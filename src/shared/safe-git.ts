@@ -74,9 +74,9 @@ export async function safeGit(
   },
 ): Promise<ProcessResult | null> {
   // Never one inside the folder, which is the repository's code.
-  const git = await toolOnPath("git", options.cwd);
+  const git = toolOnPath("git", options.cwd);
   if (!git) return null;
-  const user = await userEnvironment(options.cwd);
+  const user = userEnvironment(options.cwd, [git]);
   const run = (argv: string[], pairs: [string, string][], maxBytes: number) =>
     runProcess(git, argv, {
       cwd: options.cwd,

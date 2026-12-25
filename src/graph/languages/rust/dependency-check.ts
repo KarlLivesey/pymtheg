@@ -228,7 +228,7 @@ export async function checkDependencySources(
   const contexts = await cargoContexts(root, paths);
   const home = cargoHome(process.env);
   const prepared = await withDerivedLocks(contexts, home, {
-    cargo: await hostCargo(root),
+    cargo: hostCargo(root),
     fetch: true,
   });
   const locked = paths.some((path) => posix.basename(path) === "Cargo.lock");

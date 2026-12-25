@@ -56,7 +56,7 @@ export async function dependencyGaps(
   // "yes" runs only the project's own tool: say up front when it is absent.
   for (const gap of found) {
     const name = gap.command.split(" ")[0]!;
-    if (!(await toolOnPath(name, root))) gap.notInstalled = name;
+    if (!toolOnPath(name, root)) gap.notInstalled = name;
   }
   return found;
 }

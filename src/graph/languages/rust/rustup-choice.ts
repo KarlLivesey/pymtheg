@@ -9,23 +9,24 @@
  * rustup would take another first.
  */
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import {
   insideCheckout,
   insideFolder,
+  toolInsideCheckout,
+  userHome,
 } from "../../../project/repository-programs.js";
 import { string } from "./cargo-manifest.js";
 import { readToml, table } from "./toml.js";
 
 type Environment = Readonly<Record<string, string | undefined>>;
-export const TOOLCHAIN_INSIDE =
-  "the Rust toolchain resolves inside the checkout";
+export const toolchainInside = (path: string) =>
+  `the Rust toolchain at ${path} is part of this repository; choose one outside it (RUSTUP_TOOLCHAIN, the toolchain file or rustup default)`;
 
 export const rustupHome = (env: Environment) =>
   env.RUSTUP_HOME && isAbsolute(env.RUSTUP_HOME)
     ? env.RUSTUP_HOME
-    : join(homedir(), ".rustup");
+    : join(userHome(), ".rustup");
 const textOf = (path: string) => {
   try {
     return readFileSync(path, "utf8").replace(/^\ufeff/, "");
@@ -64,11 +65,11 @@ function filed(folder: string): string[] | "unreadable" {
 }
 
 /** The reason not to start a Rust program in `folder`, if there is one. */
-export async function refusedToolchain(
+export function refusedToolchain(
   root: string,
   folder: string,
   env: Environment,
-): Promise<string | undefined> {
+): string | undefined {
   const file = filed(folder);
   if (file === "unreadable")
     return "the Rust toolchain file cannot be read, so which toolchain it names is not known";
@@ -81,7 +82,7 @@ export async function refusedToolchain(
   for (const [dir, toolchain] of Object.entries(
     table(settings?.overrides) ?? {},
   ))
-    if (await insideFolder(folder, dir)) named.push(string(toolchain));
+    if (insideFolder(folder, dir)) named.push(string(toolchain));
   const toolchains = join(rustupHome(env), "toolchains");
   let installed: string[] = [];
   try {
@@ -97,8 +98,16 @@ export async function refusedToolchain(
       : installed
           .filter((each) => each === name || each.startsWith(`${name}-`))
           .map((each) => join(toolchains, each));
+    // The folder itself, as written too: rustup takes libraries from beside
+    // its programs. Or programs in it that lead into the checkout.
     for (const each of folders)
-      if (await insideCheckout(each, root)) return TOOLCHAIN_INSIDE;
+      if (
+        insideCheckout(each, root) ||
+        ["rustc", "cargo", "rust-analyzer"].some((tool) =>
+          toolInsideCheckout(join(each, "bin", tool), root),
+        )
+      )
+        return toolchainInside(each);
   }
   return undefined;
 }

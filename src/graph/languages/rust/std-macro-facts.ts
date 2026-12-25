@@ -54,14 +54,11 @@ export interface Rustc {
 }
 /** The rustc that `root`'s index would use: on PATH, outside the checkout, as
  * is the toolchain it stands for. It is asked in the user's cache folder. */
-export async function projectRustc(root: string): Promise<Rustc | undefined> {
-  const path = await toolOnPath("rustc", root);
-  if (
-    !path ||
-    (await refusedToolchain(root, userCacheDirectory(), process.env))
-  )
+export function projectRustc(root: string): Rustc | undefined {
+  const path = toolOnPath("rustc", root);
+  if (!path || refusedToolchain(root, userCacheDirectory(), process.env))
     return undefined;
-  return { path, env: await userEnvironment(root) };
+  return { path, env: userEnvironment(root, [path]) };
 }
 
 /**
@@ -73,7 +70,7 @@ export async function standardMacroFacts(
   root: string,
   signal?: AbortSignal,
 ): Promise<StandardMacroFacts | undefined> {
-  const rustc = await projectRustc(root);
+  const rustc = projectRustc(root);
   if (!rustc) return undefined;
   for (;;) {
     signal?.throwIfAborted();

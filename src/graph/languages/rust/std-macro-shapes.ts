@@ -39,7 +39,7 @@ const EXPRESSION = new Set(["expr", "tt", "literal"]);
 export async function standardMacroShapes(
   root: string,
 ): Promise<Map<string, MacroShape> | undefined> {
-  const rustc = await projectRustc(root);
+  const rustc = projectRustc(root);
   const facts = await standardMacroFacts(root);
   const definitions = rustc && (await readDefinitions(rustc));
   if (!rustc || !facts || !definitions) return undefined;

@@ -30,7 +30,7 @@ const RETURNS = [
 export async function standardMacroResults(
   root: string,
 ): Promise<Map<string, string> | undefined> {
-  const rustc = await projectRustc(root);
+  const rustc = projectRustc(root);
   const definitions = rustc && (await readDefinitions(rustc));
   if (!rustc || !definitions) return undefined;
   const results = new Map<string, string>();

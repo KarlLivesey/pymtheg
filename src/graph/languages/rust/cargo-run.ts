@@ -22,8 +22,10 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, posix } from "node:path";
 import {
   insideCheckout,
+  outsideTool,
+  pathFolders,
+  refusedTool,
   toolInsideCheckout,
-  toolOnPath,
   userEnvironment,
 } from "../../../project/repository-programs.js";
 import { toolMessage } from "../../tool-message.js";
@@ -46,6 +48,8 @@ export type HostCargo = {
   /** The checkout, whose inferred target files the copy mirrors. */
   checkout?: string;
 };
+/** Why the cargo there is is not started: it is the repository's. */
+export type RefusedCargo = { refused: string };
 /** Every captured Cargo.toml: path and text (null when unreadable). */
 export type Manifests = readonly (readonly [string, string | null])[];
 type Outcome = { ok: true } | { ok: false; error: string };
@@ -130,24 +134,27 @@ function userToolchain(
  * A toolchain program on the user's PATH outside the checkout (by real
  * path), as the toolchain's own binary: a rustup proxy stands for the
  * user's toolchain's program of that name, which must lie outside the
- * checkout too. Undefined when there is none or the toolchain is unclear.
+ * checkout too. No path when there is none or the toolchain is unclear, with
+ * the reason when it is the repository's.
  */
-async function toolchainBinary(
+function toolchainBinary(
   name: string,
   root: string,
   env: Readonly<Record<string, string | undefined>>,
-): Promise<string | undefined> {
-  const path = await toolOnPath(name, root);
-  if (path === undefined || !rustupProxy(path)) return path;
+): { path: string } | { refused?: string } {
+  const found = outsideTool(name, pathFolders(env), root);
+  if (!("path" in found) || !rustupProxy(found.path)) return found;
   const toolchain = userToolchain(env);
   const real = toolchain && join(toolchain, "bin", exe(name));
-  if (!real) return undefined;
+  if (!real) return {};
   try {
-    if (!statSync(real).isFile() || rustupProxy(real)) return undefined;
+    if (!statSync(real).isFile() || rustupProxy(real)) return {};
   } catch {
-    return undefined;
+    return {};
   }
-  return (await toolInsideCheckout(real, root)) ? undefined : real;
+  return toolInsideCheckout(real, root)
+    ? { refused: refusedTool(name, real) }
+    : { path: real };
 }
 
 /** Cargo's environment settings that choose a compiler, a wrapper or a credential provider. */
@@ -166,19 +173,25 @@ const CARGO_HOOKS =
  * - without such a rustc, Cargo is given none: it still resolves a lock
  *   offline, and no fetch is made (`noFetch`).
  */
-export async function hostCargo(
+export function hostCargo(
   root: string,
   trusted = false,
-): Promise<HostCargo | undefined> {
+): HostCargo | RefusedCargo | undefined {
   // Its calls run in a copy under the temporary folder (inCopy).
-  if (await refusedToolchain(root, tmpdir(), process.env)) return undefined;
-  const path = await toolchainBinary("cargo", root, process.env);
-  if (path === undefined) return undefined;
-  const env = await userEnvironment(root);
+  const refused = refusedToolchain(root, tmpdir(), process.env);
+  if (refused) return { refused };
+  const cargo = toolchainBinary("cargo", root, process.env);
+  if (!("path" in cargo))
+    return cargo.refused === undefined ? undefined : { refused: cargo.refused };
+  const rustc = toolchainBinary("rustc", root, process.env);
+  const rustcPath = "path" in rustc ? rustc.path : undefined;
+  const env = userEnvironment(root, [
+    cargo.path,
+    ...(rustcPath ? [rustcPath] : []),
+  ]);
   for (const name of Object.keys(env))
     if (CARGO_HOOKS.test(name)) delete env[name];
-  const rustc = await toolchainBinary("rustc", root, process.env);
-  env.RUSTC = rustc ?? NO_RUSTC;
+  env.RUSTC = rustcPath ?? NO_RUSTC;
   // Empty disables a wrapper from any Cargo configuration too.
   env.RUSTC_WRAPPER = "";
   env.RUSTC_WORKSPACE_WRAPPER = "";
@@ -186,16 +199,17 @@ export async function hostCargo(
   // Build output would land in the copy: no call here builds (see runCargo).
   delete env.CARGO_TARGET_DIR;
   return {
-    path,
+    path: cargo.path,
     env,
     checkout: root,
     ...(trusted
       ? {}
       : { args: ["--config", "registry.global-credential-providers=[]"] }),
-    ...(rustc
+    ...("path" in rustc
       ? {}
       : {
           noFetch:
+            rustc.refused ??
             "no rustc of the user's toolchain outside the checkout, which Cargo needs to fetch",
         }),
   };
@@ -322,7 +336,7 @@ async function writeCopy(
   try {
     // Cargo reads configuration from every folder above the copy: none of
     // them may be the checkout's (a temporary folder set inside it).
-    if (checkout !== undefined && (await insideCheckout(dir, checkout)))
+    if (checkout !== undefined && insideCheckout(dir, checkout))
       throw Error("the temporary folder is inside the checkout");
     for (const [path, text] of manifests) {
       await mkdir(join(dir, posix.dirname(path)), { recursive: true });

@@ -21,7 +21,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { executeGraph } from "../dist/graph/commands.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
-import { trustFile } from "../dist/project/local-trust.js";
+import { readLocalTrust, trustFile } from "../dist/project/local-trust.js";
 import {
   committedToolPaths,
   graphConfig,
@@ -186,6 +186,12 @@ test("no way into the repository starts a program of it, and the user's own tool
       write: () => {},
     });
   const inside = (repo) => join(repo, "tc");
+  const linked = (folder, tools, target) => {
+    mkdirSync(folder, { recursive: true });
+    for (const tool of tools)
+      symlinkSync(join(target, tool), join(folder, tool));
+    return folder;
+  };
   const toolchainFile = (folder, line) =>
     writeFile(join(folder, "rust-toolchain.toml"), `[toolchain]\n${line}\n`);
   // What each row adds to a repository with a crate, the user's go and git in
@@ -251,6 +257,77 @@ test("no way into the repository starts a program of it, and the user's own tool
       act: fetched("go"),
       ran: "tools/go",
     },
+    ...["overrides", "default"].map((by) => ({
+      name: `rustup's ${by} lead to the repository's toolchain`,
+      add: async ({ repo, user, shims }) => {
+        symlinkSync(join(repo, "tc"), join(user, "rustup/toolchains/mine"));
+        await writeFile(
+          join(user, "rustup/settings.toml"),
+          by === "default"
+            ? 'default_toolchain = "mine"\n'
+            : `[overrides]\n"${repo}" = "mine"\n`,
+        );
+        // Before rustup, so that only its files can tell.
+        return { PATH: await shims() };
+      },
+      act: index("index"),
+    })),
+    {
+      name: "a toolchain outside whose rustc is the repository's",
+      add: ({ repo, user }) => {
+        linked(
+          join(user, "mixed/bin"),
+          ["cargo", "rustc"],
+          join(repo, "tc/bin"),
+        );
+        return { RUSTUP_TOOLCHAIN: join(user, "mixed") };
+      },
+      act: index("index"),
+    },
+    {
+      name: "the main tree of a linked worktree",
+      add: async ({ repo, main }) => {
+        await rm(join(repo, ".git"), { recursive: true });
+        await writeFile(
+          join(repo, ".git"),
+          `gitdir: ${main}/.git/worktrees/repo\n`,
+        );
+        return { PATH: join(main, "bin") };
+      },
+      act: index("index"),
+      ran: "default/rustc",
+    },
+    {
+      name: "the repository's programs first on PATH, the user's after them",
+      add: ({ repo }) => ({ PATH: join(repo, "bin") }),
+      act: index("index"),
+      ran: "default/rustc",
+    },
+    {
+      name: "links in the project to a store outside",
+      add: ({ repo, user }) => ({
+        PATH: linked(
+          join(repo, ".env/bin"),
+          ["cargo", "rustc", "rust-analyzer", "go"],
+          join(user, "store"),
+        ),
+      }),
+      act: index("index"),
+      ran: "store/rustc",
+    },
+    {
+      name: "a project below a configuration folder kept in Git",
+      add: ({ user }) => {
+        mkdirSync(join(user, ".config/.git"), { recursive: true });
+        return { HOME: user, PYMTHEG_CONFIG_HOME: join(user, ".config/own") };
+      },
+      act: async (_project, user) => {
+        const own = join(user, ".config/app");
+        mkdirSync(own);
+        await initializeWorkspace(own, undefined, { trust: "trusted" });
+        assert.equal((await readLocalTrust(own))?.trust, "trusted");
+      },
+    },
     {
       name: "a home folder kept in Git",
       add: ({ user }) => {
@@ -287,6 +364,7 @@ test("no way into the repository starts a program of it, and the user's own tool
       const root = realpathSync(at);
       const user = join(root, "user");
       const repo = join(user, "code/repo");
+      const main = join(user, "code/main");
       const project = join(repo, row.project ?? ".");
       const log = join(root, "ran.txt");
       const program = async (path, then = "exit 1") => {
@@ -294,25 +372,24 @@ test("no way into the repository starts a program of it, and the user's own tool
         await writeFile(path, `#!/bin/sh\necho "$0" >> '${log}'\n${then}\n`);
         chmodSync(path, 0o755);
       };
-      const linked = (folder, tools, target) => {
-        mkdirSync(folder, { recursive: true });
-        for (const tool of tools)
-          symlinkSync(join(target, tool), join(folder, tool));
-        return folder;
-      };
       for (const tool of ["cargo", "rustc", "rust-analyzer"]) {
         await program(join(user, "default", tool));
         await program(join(user, "other/bin", tool));
         await program(join(repo, "tc/bin", tool));
       }
+      for (const tool of ["cargo", "rustc", "rust-analyzer", "go"])
+        await program(join(user, "store", tool));
       for (const tool of ["cargo", "rustc", "git", "go", "go1.99.9"])
-        await program(join(repo, "bin", tool));
+        for (const tree of [repo, main]) await program(join(tree, "bin", tool));
       await program(join(user, "tools/go"), "git --version; go1.99.9 version");
       await program(join(user, "tools/rust-analyzer"));
       await program(
         join(user, "cargo/rustup"),
         `name=\${0##*/}; tc=$RUSTUP_TOOLCHAIN; dir=$PWD
 while [ -z "$tc" ] && [ "$dir" != / ]; do tc=$(sed -n 's/^path = "\\(.*\\)"$/\\1/p' "$dir/rust-toolchain.toml" 2>/dev/null); dir=$(dirname "$dir"); done
+settings=$RUSTUP_HOME/settings.toml; named=$(sed -n 's/^default_toolchain = "\\(.*\\)"$/\\1/p' "$settings" 2>/dev/null)
+case "$PWD/" in "${repo}/"*) over=$(sed -n 's#^"${repo}" = "\\(.*\\)"$#\\1#p' "$settings" 2>/dev/null); named=\${over:-$named};; esac
+[ -n "$tc" ] || [ -z "$named" ] || tc=$RUSTUP_HOME/toolchains/$named
 bin=\${tc:+$tc/bin}; bin=\${bin:-${join(user, "default")}}
 [ "$name $1" != "rustup which" ] || { echo "$bin/$2"; exit 0; }
 exec "$bin/$name" "$@"`,
@@ -353,6 +430,7 @@ exec "$bin/$name" "$@"`,
         ...more
       } = (await row.add({
         repo,
+        main,
         user,
         links: (folder) =>
           linked(join(root, "links"), ["cargo", "rustc"], folder),
@@ -388,14 +466,18 @@ exec "$bin/$name" "$@"`,
       };
       set(env);
       try {
-        await row.act(project);
+        await row.act(project, user);
+      } catch (error) {
+        wrong[row.name] = error.message;
       } finally {
         set(saved);
       }
       const ran = started(log);
       // By its own path or a link's.
       const own = ran.filter((path) =>
-        [path, realpathSync(path)].some((at) => at.startsWith(repo + sep)),
+        [path, realpathSync(path)].some((at) =>
+          [repo, main].some((tree) => at.startsWith(tree + sep)),
+        ),
       );
       if (own.length) wrong[row.name] = own.map((path) => relative(repo, path));
       else if (row.ran && !ran.includes(join(user, row.ran)))
@@ -525,11 +607,7 @@ test("graph answers report the trust on this machine; untrusted, Pymtheg starts 
         // Whatever the answer: no program of the checkout, no wrapper.
         assert.deepEqual(started(log("checkout")), [], `${at} checkout`);
         assert.deepEqual(started(log("wrapper")), [], `${at} wrapper`);
-        assert.equal(
-          existsSync(log("go")),
-          answer === "trusted" && variant !== "local",
-          at,
-        );
+        assert.equal(existsSync(log("go")), answer === "trusted", at);
         assert.equal(response.trust, answer ?? "unanswered");
         if (answer === "trusted") {
           // rustc still runs (the toolchain's facts), as a proxy may; the

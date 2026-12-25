@@ -380,7 +380,7 @@ test("command-line init: flags answer, no terminal records source only and says 
       [join(away, "dangling-away", "missing"), false],
       [join(home, ".cache", "pymtheg"), false],
     ])
-      assert.equal(await insideCheckout(folder, box), refused, folder);
+      assert.equal(insideCheckout(folder, box), refused, folder);
     const env = { ...process.env };
     delete env.PYMTHEG_CONFIG_HOME;
     const lost = init([e, "--trust"], {

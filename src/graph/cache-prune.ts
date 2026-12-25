@@ -20,7 +20,7 @@ import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { userCacheDirectory } from "../project/local-trust.js";
-import { insideCheckout } from "../project/repository-programs.js";
+import { insideFolder } from "../project/repository-programs.js";
 
 /** How long another build's folder may go unused before it is removed. */
 export const UNUSED_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -166,7 +166,7 @@ export async function usedCacheFolder(
     return undefined;
   if (root === undefined) return undefined;
   const cache = userCacheDirectory();
-  if (await insideCheckout(cache, root)) return undefined;
+  if (insideFolder(cache, root)) return undefined;
   // A folder on the way that is not a plain folder (a link, say, which
   // could lead into the checkout) is not used.
   if (!(await useAndPrune(cache, namespace, key))) return undefined;

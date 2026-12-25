@@ -139,10 +139,7 @@ export async function verifyRustInputs(
     } catch {
       return { unavailable: `${path} contents cannot be read` };
     }
-    if (
-      (await overlaps(files, root)) ||
-      (await insideFolder(commitObject, root))
-    )
+    if (overlaps(files, root) || insideFolder(commitObject, root))
       return { unavailable: `${path} contents overlap the checkout` };
     const commit = await recordedCommit(root, path, signal);
     if (typeof commit !== "string") return commit;

@@ -6,76 +6,81 @@
  * `toolInsideCheckout`) and the environment it gets (`userEnvironment`).
  * What rustup would choose is Rust's own part (languages/rust/rustup-choice.ts).
  */
-import { readFileSync, statSync } from "node:fs";
-import { readlink, realpath, stat } from "node:fs/promises";
-import { homedir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { homedir, userInfo } from "node:os";
+import {
+  basename,
+  delimiter,
+  dirname,
+  isAbsolute,
+  join,
+  resolve,
+} from "node:path";
+
+const quiet = <T>(read: () => T): T | undefined => {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+};
+/** A folder by what it is, however it is spelled. */
+const identity = (path: string) => {
+  const info = quiet(() => statSync(path));
+  return info && `${info.dev}:${info.ino}`;
+};
+/** The user's home folder; an empty HOME says no more than none. */
+export const userHome = () => homedir() || userInfo().homedir;
 
 /**
- * Whether a path is a folder or lies inside it, by file identity: levels of
- * the path are compared with the folder by device and inode, so neither
- * spelling, symlinks nor a case-insensitive or normalising file system can
- * hide it. The path as written, its nearest existing ancestor resolved, and
- * the path resolved are each walked up; any of them reaching the folder
- * counts.
+ * Some folders, each read once, and what is known to lie inside them. Made
+ * for one question or one start and then let go: nothing here notices a
+ * folder that is made or replaced later.
  */
-export async function insideFolder(
-  path: string,
-  folder: string,
-): Promise<boolean> {
-  const folderInfo = await stat(folder).catch(() => undefined);
-  if (!folderInfo) return false;
-  // Each level up from `start`, compared with the folder by identity.
-  const reaches = async (start: string): Promise<boolean> => {
-    for (let dir = start; ; ) {
-      try {
-        const info = await stat(dir);
-        if (info.dev === folderInfo.dev && info.ino === folderInfo.ino)
-          return true;
-      } catch {
-        /* an unreadable or missing level: keep walking up */
-      }
-      const parent = dirname(dir);
-      if (parent === dir) return false;
-      dir = parent;
-    }
-  };
-  // Three walks, any of which may reach it:
-  // (1) the path as written, level by level (a link inside the folder is a
-  // level of it, wherever the link points);
-  if (await reaches(path)) return true;
-  // (3) the path resolved, when it exists;
-  try {
-    if (await reaches(await realpath(path))) return true;
-  } catch {
-    /* not there (or a dangling link): walk (2) decides */
-  }
-  // (2) where a folder not made yet would be made: its nearest existing
-  // ancestor, resolved through any link, a dangling one followed to where
-  // it points.
+interface Area {
+  readonly folders: ReadonlySet<string>;
+  readonly known: Map<string, boolean>;
+}
+const area = (folders: readonly string[]): Area => ({
+  folders: new Set(folders.flatMap((folder) => identity(folder) ?? [])),
+  known: new Map(),
+});
+/** Whether a path as written reaches one of the folders, level by level. */
+function reaches(path: string, within: Area): boolean {
+  const known = within.known.get(path);
+  if (known !== undefined) return known;
+  const parent = dirname(path);
+  // An unreadable or missing level does not end the walk.
+  const inside =
+    within.folders.has(identity(path) ?? "") ||
+    (parent !== path && reaches(parent, within));
+  within.known.set(path, inside);
+  return inside;
+}
+/**
+ * Whether a path is one of the folders or lies inside one, by file identity:
+ * levels of the path are compared with them by device and inode, so neither
+ * spelling, symlinks nor a case-insensitive or normalising file system can
+ * hide it. Three walks, any of which may reach one: (1) the path as written
+ * (a link inside a folder is a level of it, wherever the link points); (2)
+ * where a path not made yet would be made: its nearest existing ancestor,
+ * resolved through any link, a dangling one followed to where it points; (3)
+ * the path resolved, which is where (2) begins when it exists.
+ */
+function inside(path: string, within: Area): boolean {
+  if (reaches(path, within)) return true;
   let dir = path;
   for (let links = 0; ; ) {
-    try {
-      dir = await realpath(dir);
-      break;
-    } catch {
-      /* not there: a dangling link, or a level to go up from */
-    }
-    let target: string | undefined;
-    try {
-      target = await readlink(dir);
-    } catch {
-      /* not a link */
-    }
+    const real = quiet(() => realpathSync(dir));
+    if (real !== undefined) return reaches(real, within);
+    const target = quiet(() => readlinkSync(dir));
     if (target !== undefined && ++links <= 40) {
       dir = resolve(dirname(dir), target);
       continue;
     }
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
+    if (dirname(dir) === dir) return reaches(dir, within);
+    dir = dirname(dir);
   }
-  return reaches(dir);
 }
 
 /**
@@ -85,91 +90,116 @@ export async function insideFolder(
  * tree that is or holds the home folder does not count: dotfiles kept in Git
  * do not make every tool of the user's the repository's.
  */
-async function repositoryFolders(root: string): Promise<string[]> {
+function repository(root: string): Area {
   const folders = [root];
-  const home = homedir();
-  const add = async (tree: string) => {
-    if (!isAbsolute(home) || !(await insideFolder(home, tree)))
-      folders.push(tree);
+  const home = userHome();
+  const add = (tree: string) => {
+    if (!isAbsolute(home) || !inside(home, area([tree]))) folders.push(tree);
   };
-  let real = root;
-  try {
-    real = await realpath(root);
-  } catch {
-    /* a missing root holds nothing */
-  }
-  for (let dir = real; ; dir = dirname(dir)) {
+  for (
+    let dir = quiet(() => realpathSync(root)) ?? root;
+    ;
+    dir = dirname(dir)
+  ) {
     const git = join(dir, ".git");
-    const info = statSync(git, { throwIfNoEntry: false });
-    if (info) await add(dir);
-    if (info?.isFile()) {
-      const main = /^gitdir: (.+)[/\\]\.git[/\\]worktrees[/\\]/.exec(
-        readFileSync(git, "utf8"),
+    const info = quiet(() => statSync(git));
+    if (info) add(dir);
+    const main =
+      info?.isFile() &&
+      /^gitdir: (.+)[/\\]\.git[/\\]worktrees[/\\]/.exec(
+        quiet(() => readFileSync(git, "utf8")) ?? "",
       )?.[1];
-      if (main) await add(resolve(dir, main));
-    }
-    if (dirname(dir) === dir) return folders;
+    if (main) add(resolve(dir, main));
+    if (dirname(dir) === dir) return area(folders);
   }
 }
 
+/** Whether a path is a folder or lies inside it (`inside`). For what the
+ * user, not the repository, places: Pymtheg's own configuration and cache. */
+export const insideFolder = (path: string, folder: string): boolean =>
+  inside(path, area([folder]));
 /** Whether a path is or lies inside the checkout: the repository's folders. */
-export const insideCheckout = async (path: string, root: string) =>
-  insideAny(path, await repositoryFolders(root));
-async function insideAny(path: string, folders: readonly string[]) {
-  for (const folder of folders)
-    if (await insideFolder(path, folder)) return true;
-  return false;
-}
-/** Whether a program is the checkout's: the file, or a link to it, lies
- * inside (a hard link outside does not tell). */
-export async function toolInsideCheckout(
-  tool: string,
-  root: string,
-): Promise<boolean> {
-  if (await insideCheckout(dirname(tool), root)) return true;
-  try {
-    return await insideCheckout(dirname(await realpath(tool)), root);
-  } catch {
-    return false; // The caller reports a missing tool.
-  }
-}
+export const insideCheckout = (path: string, root: string): boolean =>
+  inside(path, repository(root));
+
+/** Whether a program is one of the repository's: where the file itself lies.
+ * A link in the checkout to a program outside is the user's (a store that an
+ * environment manager links into the project). */
+const ofRepository = (program: string, of: Area) =>
+  inside(dirname(quiet(() => realpathSync(program)) ?? program), of);
+export const toolInsideCheckout = (program: string, root: string): boolean =>
+  ofRepository(program, repository(root));
+
+/** Why a program is not started, and what to do about it. */
+export const refusedTool = (name: string, path: string) =>
+  `${name} at ${path} is a program of this repository; put one from outside it first on PATH`;
+
 /**
- * A tool on the user's PATH by name, as an absolute file path, unless it
- * resolves inside the checkout (never run: it is the repository's code).
+ * The first program of a name in some folders that is not the repository's:
+ * one of its own on the way is passed over. Without any, why: `refused` when
+ * only the repository has one.
  */
-export async function toolOnPath(
+export function outsideTool(
   name: string,
+  folders: readonly string[],
   root: string,
-): Promise<string | undefined> {
+): { path: string } | { refused?: string } {
   const file = process.platform === "win32" ? `${name}.exe` : name;
-  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
-    if (!isAbsolute(dir)) continue;
-    const path = join(dir, file);
-    try {
-      if (!statSync(path).isFile()) continue;
-    } catch {
-      continue;
-    }
-    return (await toolInsideCheckout(path, root)) ? undefined : path;
+  const of = repository(root);
+  let refused: string | undefined;
+  for (const folder of folders) {
+    if (!isAbsolute(folder)) continue;
+    const path = join(folder, file);
+    if (!quiet(() => statSync(path))?.isFile()) continue;
+    if (!ofRepository(path, of)) return { path: outsideName(path, of) };
+    refused ??= refusedTool(name, path);
   }
+  return refused === undefined ? {} : { refused };
 }
-/**
- * The environment a program of the user's is started with: theirs, its PATH
- * without the checkout's folders and without relative ones, so that what it
- * starts by name is not the repository's either.
- */
-export async function userEnvironment(
-  root: string,
+/** A program's own path where the checkout only links to it, so that the link
+ * cannot lead elsewhere later; but not where the link's name tells the program
+ * which one it is (rustup's proxies). */
+function outsideName(path: string, of: Area): string {
+  const real = quiet(() => realpathSync(path));
+  return real && basename(real) === basename(path) && inside(dirname(path), of)
+    ? real
+    : path;
+}
+/** The folders of a PATH. */
+export const pathFolders = (
   env: Readonly<Record<string, string | undefined>> = process.env,
-): Promise<Record<string, string | undefined>> {
-  const outside = { ...env };
-  const folders = await repositoryFolders(root);
+) => (env.PATH ?? "").split(delimiter);
+/** `outsideTool` on the user's PATH: its path, or undefined. */
+export function toolOnPath(name: string, root: string): string | undefined {
+  const found = outsideTool(name, pathFolders(), root);
+  return "path" in found ? found.path : undefined;
+}
+
+/**
+ * The environment programs of the user's are started with: theirs, its PATH
+ * without the checkout's folders and without relative ones, so that what they
+ * start by name is not the repository's either. The folders of `tools`, the
+ * programs chosen, come first where that took them away: they find each other.
+ */
+export function userEnvironment(
+  root: string,
+  tools: readonly string[],
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Record<string, string | undefined> {
+  const of = repository(root);
+  const result = { ...env };
   // Windows writes it `Path`.
   for (const name of Object.keys(env).filter((n) => /^path$/i.test(n))) {
-    const kept: string[] = [];
-    for (const dir of (env[name] ?? "").split(delimiter))
-      if (isAbsolute(dir) && !(await insideAny(dir, folders))) kept.push(dir);
-    outside[name] = kept.join(delimiter);
+    const all = (env[name] ?? "").split(delimiter);
+    const kept = all.filter((dir) => isAbsolute(dir) && !inside(dir, of));
+    const own = tools.map((tool) =>
+      inside(dirname(tool), of)
+        ? dirname(quiet(() => realpathSync(tool)) ?? tool)
+        : dirname(tool),
+    );
+    result[name] = [
+      ...new Set([...own.filter((dir) => !kept.includes(dir)), ...kept]),
+    ].join(delimiter);
   }
-  return outside;
+  return result;
 }

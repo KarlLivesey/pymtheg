@@ -9,7 +9,7 @@ export async function trustCommand(run: CliRun): Promise<void> {
   const { listTrust, revokeTrust, trustFile, writeRustInputs } = await import(
     "../project/local-trust.js"
   );
-  const { insideCheckout } = await import("../project/repository-programs.js");
+  const { insideFolder } = await import("../project/repository-programs.js");
   // --format takes a value (text or json); every other argument is positional.
   const rest: string[] = [];
   for (let i = 1; i < args.length; i++)
@@ -44,7 +44,7 @@ export async function trustCommand(run: CliRun): Promise<void> {
       );
     } else {
       const file = await realpath(resolve(rest[1]!));
-      if (await insideCheckout(file, root))
+      if (insideFolder(file, root))
         throw Error(
           "The Rust compiler inputs declaration must lie outside the checkout.",
         );

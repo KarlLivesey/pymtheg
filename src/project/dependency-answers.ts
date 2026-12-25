@@ -30,7 +30,11 @@ import {
   type DependencyLanguage,
 } from "./dependencies.js";
 import { readLocalTrust } from "./local-trust.js";
-import { toolOnPath, userEnvironment } from "./repository-programs.js";
+import {
+  outsideTool,
+  pathFolders,
+  userEnvironment,
+} from "./repository-programs.js";
 
 export type DependencyAnswers = {
   [language in DependencyLanguage]?: DependencyAnswer | undefined;
@@ -216,18 +220,19 @@ async function carryOut(
   if (answer === "temp" && gap.language !== "go")
     return "no temp copy for this language";
   const [name, ...args] = gap.command.split(" ");
-  const tool = await toolOnPath(name!, root);
+  const found = outsideTool(name!, pathFolders(), root);
   // The project's own tool only: no other package manager stands in.
-  if (!tool)
-    return `${name} is not installed (a ${name} inside the project is never run), so \`${gap.command}\` did not run; no other package manager is used instead`;
-  const env = await userEnvironment(root);
+  if (!("path" in found))
+    return `${found.refused ?? `${name} is not installed`}, so \`${gap.command}\` did not run; no other package manager is used instead`;
+  const tool = found.path;
+  const env = userEnvironment(root, [tool]);
   if (answer === "yes") {
     const folder = join(root, gap.directory);
     if (gap.language === "rust") {
       const { refusedToolchain } = await import(
         "../graph/languages/rust/rustup-choice.js"
       );
-      const refused = await refusedToolchain(root, folder, env);
+      const refused = refusedToolchain(root, folder, env);
       if (refused) return `${refused}, so \`${gap.command}\` did not run`;
     }
     return run(tool, args, folder, env, write, signal);

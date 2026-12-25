@@ -755,7 +755,7 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
     // The kept path: a resolution a run kept for the same Cargo files,
     // Cargo and registry cache state is what the check reads; a change in
     // the cache for those packages leaves it unknown.
-    const cargo = await hostCargo(mixed, false);
+    const cargo = hostCargo(mixed, false);
     if (cargo) {
       const unlocked = [
         {

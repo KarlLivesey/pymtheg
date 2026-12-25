@@ -20,8 +20,8 @@ import {
 import { byName, type Unavailable } from "./toolchain-inputs-git.js";
 
 /** Whether two real folders overlap either way, by file identity. */
-export const overlaps = async (a: string, b: string) =>
-  (await insideFolder(a, b)) || (await insideFolder(b, a));
+export const overlaps = (a: string, b: string) =>
+  insideFolder(a, b) || insideFolder(b, a);
 
 /**
  * The declared native files as they are now: each path's real location,
@@ -81,7 +81,7 @@ export async function nativeDigest(
     } catch {
       return { unavailable: `declared native input ${path} cannot be read` };
     }
-    if (await overlaps(real, root))
+    if (overlaps(real, root))
       return {
         unavailable: `declared native input ${path} overlaps the checkout`,
       };
@@ -124,7 +124,7 @@ export async function effectivePkgConfig(
   }
   if (!found) return "absent";
   const real = await realpath(found);
-  if (await insideCheckout(real, root))
+  if (insideCheckout(real, root))
     return {
       unavailable:
         "the pkg-config on the Rust route's PATH lies inside the checkout",

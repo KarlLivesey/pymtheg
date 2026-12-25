@@ -32,7 +32,7 @@ import { homedir } from "node:os";
 import { setTimeout as pause } from "node:timers/promises";
 import { basename, isAbsolute, join } from "node:path";
 import { identity, json } from "../shared/identity.js";
-import { insideCheckout } from "./repository-programs.js";
+import { insideFolder } from "./repository-programs.js";
 import {
   projectTrustValues,
   rustInputs as readRustInputs,
@@ -130,9 +130,8 @@ export function toolchainToolsDirectory(): string {
   return tools;
 }
 /** Whether the cache folder resolves inside the checkout (then no toolchain runs). */
-export async function cacheInsideCheckout(root: string): Promise<boolean> {
-  return insideCheckout(userCacheDirectory(), root);
-}
+export const cacheInsideCheckout = (root: string): boolean =>
+  insideFolder(userCacheDirectory(), root);
 /** The user's trust answers. */
 export const trustFile = () => join(userConfigDirectory(), "trust.json");
 
@@ -254,7 +253,7 @@ export async function readLocalTrust(
     return undefined;
   }
   // A configuration folder inside the checkout is the repository's: refused.
-  if (await insideCheckout(userConfigDirectory(), real)) return undefined;
+  if (insideFolder(userConfigDirectory(), real)) return undefined;
   const entry = (await readAll())[real];
   if (!entry || entry.project !== (await projectId(real))) return undefined;
   return {
@@ -390,7 +389,7 @@ export async function writeLocalTrust(
   const real = await realpath(root);
   const project = await projectId(real);
   if (!project) throw Error("The trust answer needs an initialised project");
-  if (await insideCheckout(userConfigDirectory(), real))
+  if (insideFolder(userConfigDirectory(), real))
     throw Error(
       `The Pymtheg configuration folder ${userConfigDirectory()} lies inside this checkout, so no trust answer is kept there. Set PYMTHEG_CONFIG_HOME to a folder outside it.`,
     );
@@ -413,7 +412,7 @@ export async function writeRustInputs(
   const real = await realpath(root);
   const project = await projectId(real);
   if (!project) throw Error("Declared inputs need an initialised project");
-  if (await insideCheckout(userConfigDirectory(), real))
+  if (insideFolder(userConfigDirectory(), real))
     throw Error(
       `The Pymtheg configuration folder ${userConfigDirectory()} lies inside this checkout, so nothing is kept there. Set PYMTHEG_CONFIG_HOME to a folder outside it.`,
     );

@@ -25,7 +25,12 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
-import { toolInsideCheckout } from "../../../project/repository-programs.js";
+import {
+  outsideTool,
+  pathFolders,
+  refusedTool,
+  toolInsideCheckout,
+} from "../../../project/repository-programs.js";
 import { hashParts } from "../../../shared/identity.js";
 import { cleanGoErrors, cleanKeptMessages } from "../../kept-messages.js";
 import { readOwnFile } from "../../own-files.js";
@@ -79,23 +84,19 @@ async function locate(
   root: string,
   env: Readonly<Record<string, string | undefined>>,
 ): Promise<string | Unavailable> {
-  let candidate: string | undefined;
+  let candidate: string;
   if (typeof setting === "string") {
     if (!isAbsolute(setting))
       return { unavailable: `graph.toolchain.go is not absolute: ${setting}` };
+    if (toolInsideCheckout(setting, root))
+      return { unavailable: refusedTool("go", setting) };
     candidate = setting;
-  } else
-    for (const directory of (env.PATH ?? "").split(delimiter)) {
-      if (!directory || !isAbsolute(directory)) continue;
-      const path = join(directory, "go");
-      if (existsSync(path)) {
-        candidate = path;
-        break;
-      }
-    }
-  if (!candidate) return { unavailable: "go was not found on PATH" };
-  if (await toolInsideCheckout(candidate, root))
-    return { unavailable: "go resolves inside the checkout" };
+  } else {
+    const found = outsideTool("go", pathFolders(env), root);
+    if (!("path" in found))
+      return { unavailable: found.refused ?? "go was not found on PATH" };
+    candidate = found.path;
+  }
   try {
     const real = await realpath(candidate);
     if (!(await stat(real)).isFile())

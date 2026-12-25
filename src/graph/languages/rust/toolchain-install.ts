@@ -8,11 +8,14 @@ import { existsSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import {
+  outsideTool,
+  pathFolders,
+  refusedTool,
   toolInsideCheckout,
   userEnvironment,
 } from "../../../project/repository-programs.js";
 import { rustupBehind } from "./cargo-run.js";
-import { refusedToolchain, TOOLCHAIN_INSIDE } from "./rustup-choice.js";
+import { refusedToolchain, toolchainInside } from "./rustup-choice.js";
 import { hashParts } from "../../../shared/identity.js";
 import { runProcess, type ProcessResult } from "../../../backends/process.js";
 import { errorLine } from "../../tool-message.js";
@@ -62,19 +65,6 @@ export const ANALYZER_CONFIG = {
   cfg: { setTest: true },
 };
 
-const find = (name: string, dirs: readonly string[]): string | undefined => {
-  for (const dir of dirs) {
-    if (!dir || !isAbsolute(dir)) continue;
-    const path = join(dir, name);
-    try {
-      if (statSync(path).isFile()) return path;
-    } catch {
-      /* next */
-    }
-  }
-  return undefined;
-};
-
 /**
  * The trusted rust-analyzer: the setting's absolute path, or rust-analyzer
  * on the user's PATH. Not resolved through symlinks: a rustup proxy picks
@@ -83,9 +73,18 @@ const find = (name: string, dirs: readonly string[]): string | undefined => {
 function locate(
   setting: unknown,
   env: Readonly<Record<string, string | undefined>>,
+  checkout: string,
 ): { analyzer: string; cargo: string; rustc: string } | Unavailable {
-  const path = (env.PATH ?? "").split(delimiter);
-  let analyzer: string | undefined;
+  const path = pathFolders(env);
+  const find = (name: string, folders: readonly string[], hint = "") => {
+    const found = outsideTool(name, folders, checkout);
+    return "path" in found
+      ? found.path
+      : {
+          unavailable: found.refused ?? `${name} was not found on PATH${hint}`,
+        };
+  };
+  let analyzer: string | Unavailable;
   if (typeof setting === "string") {
     if (!isAbsolute(setting))
       return {
@@ -97,18 +96,17 @@ function locate(
     } catch {
       return { unavailable: `${setting} does not exist` };
     }
+    if (toolInsideCheckout(setting, checkout))
+      return { unavailable: refusedTool("rust-analyzer", setting) };
     analyzer = setting;
-  } else analyzer = find("rust-analyzer", path);
-  if (!analyzer)
-    return {
-      unavailable: `rust-analyzer was not found on PATH (${addAnalyzer})`,
-    };
+  } else analyzer = find("rust-analyzer", path, ` (${addAnalyzer})`);
+  if (typeof analyzer !== "string") return analyzer;
   // cargo and rustc beside rust-analyzer first (one toolchain), then PATH.
   const dirs = [dirname(analyzer), ...path];
   const cargo = find("cargo", dirs);
   const rustc = find("rustc", dirs);
-  if (!cargo) return { unavailable: "cargo was not found on PATH" };
-  if (!rustc) return { unavailable: "rustc was not found on PATH" };
+  if (typeof cargo !== "string") return cargo;
+  if (typeof rustc !== "string") return rustc;
   return { analyzer, cargo, rustc };
 }
 
@@ -148,20 +146,12 @@ export async function installation(
   signal?: AbortSignal,
   recorded?: RustProbe,
 ): Promise<RustInstallation | Unavailable> {
-  const tools = locate(setting, env);
+  const tools = locate(setting, env, checkout);
   if ("unavailable" in tools) return tools;
-  // Guard discovery as well as explicit settings, before any version probe.
-  // Keep the original invocation path: rustup proxies dispatch by basename.
-  for (const [name, tool] of [
-    ["rust-analyzer", tools.analyzer],
-    ["cargo", tools.cargo],
-    ["rustc", tools.rustc],
-  ] as const)
-    if (await toolInsideCheckout(tool, checkout))
-      return { unavailable: `${name} resolves inside the checkout` };
-  const refused = await refusedToolchain(checkout, root, env);
+  const refused = refusedToolchain(checkout, root, env);
   if (refused) return { unavailable: refused };
-  const user = await userEnvironment(checkout, env);
+  const own = [tools.analyzer, tools.cargo, tools.rustc];
+  const folders = pathFolders(userEnvironment(checkout, own, env));
   const scratch = join(workDir, "env");
   const home = env.HOME ?? "";
   const base: Record<string, string> = {
@@ -170,10 +160,8 @@ export async function installation(
     // pkg-config or cmake, as building the project would.
     PATH: [
       ...new Set([
-        dirname(tools.analyzer),
-        dirname(tools.cargo),
-        dirname(tools.rustc),
-        ...(user.PATH ?? "").split(delimiter).filter(Boolean),
+        ...own.map((tool) => dirname(tool)).filter((d) => folders.includes(d)),
+        ...folders.filter(Boolean),
       ]),
     ].join(delimiter),
     ...(isAbsolute(home) ? { HOME: home } : {}),
@@ -253,8 +241,8 @@ export async function installation(
   const which = rustup && (await ask(rustup, ["which", "rustc"], {}, root));
   if (which) cancelled(which);
   const chosen = which && which.stdout.trim();
-  if (chosen && (await toolInsideCheckout(chosen, checkout)))
-    return { unavailable: TOOLCHAIN_INSIDE };
+  if (chosen && toolInsideCheckout(chosen, checkout))
+    return { unavailable: toolchainInside(chosen) };
   const sysrootRun = await ask(tools.rustc, ["--print", "sysroot"], {}, root);
   cancelled(sysrootRun);
   if (sysrootRun.kind !== "exited" || sysrootRun.code !== 0)
@@ -264,8 +252,8 @@ export async function installation(
         : `${tools.rustc} did not answer --print sysroot: ${firstLine(sysrootRun)}`,
     };
   const sysroot = sysrootRun.stdout.trim();
-  if (await toolInsideCheckout(sysroot, checkout))
-    return { unavailable: TOOLCHAIN_INSIDE };
+  if (toolInsideCheckout(sysroot, checkout))
+    return { unavailable: toolchainInside(sysroot) };
   // rustup: pin every process to this toolchain (the project's choice, or
   // the user's), so every process of the run uses the same one. A toolchain rustup installed is named by
   // its folder under `toolchains/`; any other (`rustup toolchain link`, a

@@ -132,7 +132,7 @@ export async function listFiles(
           // target. Lexical normalization can erase a parent step that
           // the filesystem applies after following a link.
           const real = await realpath(full).catch(() => undefined);
-          if (!real || !(await insideFolder(real, dir)))
+          if (!real || !insideFolder(real, dir))
             return {
               unavailable: `${path} links out of its Git link or cannot be resolved`,
             };

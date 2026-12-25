@@ -108,7 +108,7 @@ async function rustContexts(
     cargoHome(process.env),
     analysis
       ? {
-          cargo: await hostCargo(analysis.root, analysis.trusted),
+          cargo: hostCargo(analysis.root, analysis.trusted),
           fetch: analysis.fetch !== false,
           reuse: analysis.reuse === true,
           signal: analysis.signal,
@@ -268,7 +268,7 @@ async function cargoResolutionHolds({
   const contexts = await knownDerivedLocks(
     cargoInputs(contextFiles),
     home,
-    await hostCargo(root, trusted),
+    hostCargo(root, trusted),
     fetchDependencies,
   );
   if (!contexts) return false;

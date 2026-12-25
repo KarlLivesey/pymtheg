@@ -90,13 +90,13 @@ export async function loadCommandSettings(
     // user's own configuration names it. The route stays off.
     // The cache folder holds the routes' helpers and facts: one inside the
     // checkout would let the repository supply them, so no route runs.
-    if (Object.keys(toolchains).length && (await cacheInsideCheckout(root))) {
+    if (Object.keys(toolchains).length && cacheInsideCheckout(root)) {
       toolchains = {};
       cacheInside = true;
     }
     for (const [key, setting] of Object.entries(toolchains)) {
       if (typeof setting !== "string") continue;
-      if (await toolInsideCheckout(setting, root)) {
+      if (toolInsideCheckout(setting, root)) {
         delete toolchains[key];
         insidePaths.push(key);
       } else if (((await stat(setting).catch(() => null))?.nlink ?? 1) > 1)
