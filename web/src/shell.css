@@ -319,6 +319,16 @@
     padding-left: 0;
     border-left: 0;
   }
+  /* The question about trust gives way before the page grows wider. */
+  .where-end {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .where-end > .trust-unanswered {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .where-end {
     --run-mark: 116px;
   }

@@ -76,6 +76,23 @@ function picked({
 // A revision's IDs never change. Remember only whether they repeat,
 // without keeping the view alive after Studio moves to another revision.
 const repeatedIds = new WeakMap<ArchitectureView, boolean>();
+/** Whether an ID is in the rows more than once, asked while they are those of
+ * `view`. */
+export function repeatsRecordIds(
+  db: ArchitectureStore["db"],
+  view: ArchitectureView,
+): boolean {
+  let repeated = repeatedIds.get(view);
+  if (repeated === undefined) {
+    repeated = !!db
+      .prepare(
+        "SELECT 1 FROM plan_records GROUP BY id HAVING COUNT(*) > 1 LIMIT 1",
+      )
+      .get();
+    repeatedIds.set(view, repeated);
+  }
+  return repeated;
+}
 
 /** Count and page with the same filter. search_pre contains the lower-cased
  * title twice, then the description. A word cannot cross the spaces between
@@ -94,16 +111,7 @@ function planningPage(
   return readFresh(db, (fresh) => {
     if (!fresh || storeActiveRevisionId(store) !== view.id) return;
     // Leave renamed identities to the view.
-    let repeated = repeatedIds.get(view);
-    if (repeated === undefined) {
-      repeated = !!db
-        .prepare(
-          "SELECT 1 FROM plan_records GROUP BY id HAVING COUNT(*) > 1 LIMIT 1",
-        )
-        .get();
-      repeatedIds.set(view, repeated);
-    }
-    if (repeated) return;
+    if (repeatsRecordIds(db, view)) return;
     const conditions: string[] = [];
     const args: string[] = [];
     if (first) {
