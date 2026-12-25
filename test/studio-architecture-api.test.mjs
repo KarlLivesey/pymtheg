@@ -104,6 +104,10 @@ async function withStudio(run, prepare = async () => {}) {
     await rm(root, { recursive: true, force: true });
   }
 }
+/** One turn of the event loop, while another process or a watch is at work.
+ * How many it takes depends on the machine, so they are not counted: a wait
+ * that never ends is ended by the test run's own limit. */
+const turn = () => new Promise((resolve) => setImmediate(resolve));
 /** A write to one Studio, its answer as it came. */
 const post = (app, path, data) =>
   fetch(new URL("/api/" + path, app.url), {
@@ -694,19 +698,14 @@ test("invalid requests, missing content and busy stores return actionable errors
         join(dirname(storagePath(copy, "planning")), "design.lock"),
       );
       designLock.exec("PRAGMA busy_timeout = 0");
-      // A hang backstop, not a time limit: polls, failing with what they saw.
-      for (let polls = 0; ; polls++) {
-        assert.ok(
-          polls < 1_000_000,
-          `the start-up child never held the design lock (exit ${load.child.exitCode}, signal ${load.child.signalCode})`,
-        );
+      for (;;) {
+        await turn();
         try {
           designLock.exec("BEGIN IMMEDIATE");
           designLock.exec("ROLLBACK");
         } catch {
           break;
         }
-        await new Promise((resolve) => setImmediate(resolve));
       }
       designLock.close();
       load.child.kill("SIGKILL");
@@ -742,13 +741,9 @@ test("invalid requests, missing content and busy stores return actionable errors
       join(dirname(storagePath(root, "planning")), "design.lock"),
     );
     designLock.exec("PRAGMA busy_timeout = 0");
-    // A hang backstop, not a time limit: polls, failing with what they saw.
     let reload = "";
-    for (let polls = 0; ; polls++) {
-      assert.ok(
-        polls < 100000,
-        `no reload child holding the design lock (children: ${reload || "none"}; noticed ${app.design.noticed}, handled ${app.design.handled})`,
-      );
+    for (;;) {
+      await turn();
       reload = spawnSync(
         "pgrep",
         ["-P", String(process.pid), "-f", "design-load-child"],
@@ -761,7 +756,6 @@ test("invalid requests, missing content and busy stores return actionable errors
         } catch {
           break;
         }
-      await new Promise((resolve) => setImmediate(resolve));
     }
     designLock.close();
     process.kill(Number(reload.split("\n")[0]), "SIGKILL");
@@ -769,16 +763,7 @@ test("invalid requests, missing content and busy stores return actionable errors
     // the store.
     store.exec("ROLLBACK");
     store.close();
-    for (let polls = 0; app.design.loading; polls++) {
-      assert.ok(
-        polls < 1_000_000,
-        `the watch's load did not end (noticed ${app.design.noticed}, handled ${app.design.handled})`,
-      );
-      await Promise.race([
-        app.design.loading,
-        new Promise((resolve) => setImmediate(resolve)),
-      ]);
-    }
+    while (app.design.loading) await app.design.loading;
     assert.notEqual(app.design.outcome, "refused");
     assert.equal(app.design.handled, handled);
     assert.ok(app.design.noticed > handled);
@@ -804,19 +789,7 @@ test("invalid requests, missing content and busy stores return actionable errors
     const { designLoadsForked } = await import(
       "../dist/studio/design-load-process.js"
     );
-    const settled = async (what) => {
-      for (let polls = 0; app.design.loading; polls++) {
-        assert.ok(
-          polls < 1_000_000,
-          `${what}: the watch's load did not end (noticed ${app.design.noticed}, handled ${app.design.handled})`,
-        );
-        await Promise.race([
-          app.design.loading,
-          new Promise((resolve) => setImmediate(resolve)),
-        ]);
-      }
-    };
-    await settled("before the burst");
+    while (app.design.loading) await app.design.loading;
     const planning = [];
     const listening = new AbortController();
     const events = await fetch(new URL("/api/events", app.url), {
@@ -844,15 +817,9 @@ test("invalid requests, missing content and busy stores return actionable errors
         join(root, ".pymtheg/design/documents", `many-${i}.md`),
         `# Many ${i}\n`,
       );
-    for (let polls = 0; app.design.loads === loads; polls++) {
-      assert.ok(polls < 1_000_000, "the watch did not load the burst");
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    await settled("the burst");
-    for (let polls = 0; !planning.length; polls++) {
-      assert.ok(polls < 1_000_000, "the burst's load was not announced");
-      await new Promise((resolve) => setImmediate(resolve));
-    }
+    while (app.design.loads === loads) await turn();
+    while (app.design.loading) await app.design.loading;
+    while (!planning.length) await turn();
     listening.abort();
     assert.deepEqual(
       {
