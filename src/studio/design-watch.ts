@@ -31,10 +31,11 @@ import {
 import {
   caughtUp,
   closeWatch,
+  streamRebuilt,
   watchProject,
   type ProjectWatch,
 } from "../graph/watch.js";
-import { designFolder } from "../storage/layout.js";
+import { designFolder, layout } from "../storage/layout.js";
 import { ownNotice } from "../architecture/design-vouch.js";
 import { holdPlanningForLoad, type PlanningWatch } from "./planning-watch.js";
 
@@ -139,7 +140,9 @@ export async function armDesignWatch(design: DesignWatch): Promise<void> {
     design.parent.on("error", () => {
       design.parent?.close();
       design.parent = null;
+      streamRebuilt();
     });
+    streamRebuilt();
     // A folder replaced after its watch was set and before the parent's
     // was is caught here.
     void rearm(design);
@@ -217,7 +220,13 @@ export function startDesignWatch(
         design.watch = null;
         design.unavailable = reason;
       },
-      { everything: true },
+      // One watch of the whole tree is set above it: its marks are not
+      // written among the design files.
+      {
+        everything: true,
+        top: dirname(top),
+        markAt: join(design.root, layout.watchMark),
+      },
     );
     if ("unavailable" in watch) {
       design.unavailable = watch.unavailable;
@@ -336,6 +345,7 @@ export async function stopDesignWatch(design: DesignWatch): Promise<void> {
   design.watch = null;
   design.parent?.close();
   design.parent = null;
+  streamRebuilt();
   design.unavailable = "Studio closed";
   await design.starting;
   await design.loading;
@@ -362,6 +372,7 @@ export const designSeen = (design: DesignWatch) =>
   design.watch &&
   !design.watch.closed &&
   !design.starting &&
+  !design.watch.relooking &&
   design.watch.walking === 0
     ? {
         notices: design.noticed + design.watch.walksEnded,

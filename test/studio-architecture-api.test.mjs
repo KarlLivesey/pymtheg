@@ -652,7 +652,11 @@ test("invalid requests, missing content and busy stores return actionable errors
     );
     const copy = await mkdtemp(join(tmpdir(), "pym-arch-killed-"));
     try {
-      await cp(root, copy, { recursive: true });
+      // Without the marks a watch writes and removes meanwhile (macOS).
+      await cp(root, copy, {
+        recursive: true,
+        filter: (path) => !path.includes("watch-mark"),
+      });
       await writeFile(
         join(copy, ".pymtheg/design/documents/later.md"),
         "# Later\n",
@@ -1673,11 +1677,13 @@ test("a planning record shows its requirement links to code and their state afte
     // save's check a read checks in full; and the saved file then edited
     // outside is loaded.
     {
+      const { designCaughtUp } = await import("../dist/studio/design-watch.js");
       const { setVouchClock, vouchLifetimeMs, vouchedChecks, vouchedReads } =
         await import("../dist/architecture/design-vouch.js");
       let now = 0;
       const restoreClock = setVouchClock(() => now);
       try {
+        await designCaughtUp(app.design);
         while (app.design.loading) await app.design.loading;
         await ok("overview");
         const head = (await ok("architecture")).index.id;
