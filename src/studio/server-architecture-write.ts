@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { personInStudio } from "../architecture/recent-saves.js";
 import { architectureLimits } from "../architecture/limits.js";
 import { revisionIndex } from "./service-revision-index.js";
 import { changeDesignCall } from "./design-call.js";
@@ -250,6 +251,7 @@ export async function architectureWriteRoutes({
           service,
           data.revision,
           abortOnClose(res).signal,
+          personInStudio,
         ),
       );
     }
@@ -325,6 +327,7 @@ export async function architectureWriteRoutes({
         data.label,
         cancel.signal,
         target,
+        personInStudio,
       );
       // `answer: "saved"`: only the new revision and the saved record's ID,
       // not the whole index (megabytes for a large plan); Studio reloads
@@ -365,6 +368,8 @@ export async function architectureWriteRoutes({
         data.label,
         cancel.signal,
         data.createOnly === true,
+        undefined,
+        personInStudio,
       );
       // `answer: "saved"`: only the new revision, not the whole index (tens
       // of megabytes for a large design); Studio reloads what it shows.

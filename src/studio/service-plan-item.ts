@@ -111,7 +111,8 @@ export async function savePlanItem(
   raw: unknown,
   label: string,
   signal: AbortSignal,
-  target?: PlanEditTarget,
+  target: PlanEditTarget | undefined,
+  source: string,
 ) {
   // A new record sent with an empty ID gets the first free readable one
   // (R1, R2, …), chosen inside the write so two saves cannot both take it.
@@ -529,7 +530,7 @@ export async function savePlanItem(
     const saved = await saveStorePreparedCheckpoint(
       store,
       label,
-      "Edited planning record",
+      source,
       prepared.documents,
       prepared.save,
       headId,

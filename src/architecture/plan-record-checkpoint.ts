@@ -31,9 +31,10 @@ import { documentHash } from "./stored-document.js";
 import { storeActiveRevisionId, type ArchitectureStore } from "./store.js";
 
 /** What a write of the plan's records uses from its caller. */
-export type RecordWriteInput = CodeLinkOptions & {
-  studio?: StudioService;
-  source?: string;
+export type RecordReadInput = CodeLinkOptions & { studio?: StudioService };
+export type RecordWriteInput = RecordReadInput & {
+  /** Who saves, shown with the revision and told of on Home. */
+  source: string;
 };
 
 /** A record an imported plan document defines alone, where it is. */
