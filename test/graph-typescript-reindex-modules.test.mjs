@@ -155,7 +155,7 @@ const SHAPES = [
       // An ES module's free require is read as the loader only under a
       // bundler's assumption.
       "src/g.js":
-        'import { f } from "./f";\nconst m = require("./m");\nf().toUpperCase();\nm.run();\n',
+        '// We never declare global names here.\nimport { f } from "./f";\nconst m = require("./m");\nf().toUpperCase();\nm.run();\n',
       "src/m.ts": "export function run() {}\n",
     },
     edit: "export function f(): number {\n  return 1;\n}\n" + TOUCH,
