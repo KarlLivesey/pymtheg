@@ -181,6 +181,8 @@ export function ArchitectureView({
   // A form the map asked for goes back there; one asked for from anywhere
   // else is the list's own.
   const graphRequest = formRequest?.action === "add" ? undefined : formRequest;
+  /** The last request of the map that was answered: opened, or dropped. */
+  const [graphAsk, setGraphAsk] = useState(0);
   const [planning, setPlanning] = useState(false),
     [planInitial, setPlanInitial] = useState<PlanItem | undefined>(),
     [planRecovered, setPlanRecovered] = useState(false);
@@ -273,6 +275,7 @@ export function ArchitectureView({
     request?: RecordRequest,
   ) {
     setFormRequest(request);
+    if (request) setGraphAsk(request.count);
     setDraftBase(base);
     setPlanInitial(initial);
     setPlanRecovered(recovered);
@@ -448,7 +451,7 @@ export function ArchitectureView({
       openPlanEditor(revision, item, target, false, request);
     },
     setError,
-    (request) => setFormRequest(request),
+    (request) => setGraphAsk(request.count),
   );
   const showAsked = useEffectEvent(() => {
     if (
@@ -562,8 +565,7 @@ export function ArchitectureView({
     if (next === "changes" && to.with && to.with !== baseline)
       compareWith(at.id, to.with);
   }
-  const graphDue =
-    !!openRecord?.action && formRequest !== openRecord && !blockedByEdit;
+  const graphDue = !!openRecord?.action && openRecord.count !== graphAsk;
   const recordDue =
     !!openRecord && !openRecord.action && openRecord.count !== recordAsk;
   useArchitectureAddress({

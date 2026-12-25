@@ -3,6 +3,7 @@
  * C-43: the rebuildable folder's cached indexes. Metadata is accepted only
  * together with the exact SCIP bytes it describes, read with bounded memory.
  */
+import type { RunLock } from "../../../storage/process-lock.js";
 import { createHash, randomUUID } from "node:crypto";
 import {
   constants,
@@ -33,6 +34,34 @@ export const SCIP_LIMIT = 1024 * 1024 * 1024;
 /** Cached indexes kept in the rebuildable folder. */
 const KEEP = 2;
 
+/**
+ * A package or workspace in a folder of the checkout that the root's own does
+ * not count as its. It can name what lies beside it (`path = ".."`), so its
+ * run has the whole checkout in its copy.
+ */
+export interface NestedFolder {
+  /** The checkout, where its runs are, and the folder in it. */
+  checkout: string;
+  runs: string;
+  dir: string;
+  /** The checkout's captured sources and Cargo files. */
+  files: readonly { path: string; text: string }[];
+  /** Folders of others like it: what they hold is no input of this one. */
+  others: readonly string[];
+  /** What a folder of the checkout holds that a build can read, without
+   * those folders (toolchain-nested-key.ts). */
+  listing: (folder: string, without: readonly string[]) => string;
+  /**
+   * The copy that the runs of one pass share, and the lock on the folder it
+   * is in, held to the pass's end. A run that changed something in the copy
+   * leaves it unfit for the next, which makes it anew: its files are newer
+   * then, so Cargo runs build scripts again too.
+   */
+  copy: { lock?: RunLock; path?: string; fit?: boolean };
+  /** How long one of its processes may take: a hang backstop. */
+  limitMs: number;
+}
+
 /** Test hooks: a controlled clock and run limit (the timeout path). */
 export interface RunControls {
   clock?: ProcessClock;
@@ -58,6 +87,8 @@ export interface RunControls {
    * have; without it such a record is as good as a new one.
    */
   joined?: boolean;
+  /** Set for a package below the checkout's root (toolchain-nested.ts). */
+  nested?: NestedFolder;
   /** See `ToolchainRequest`. */
   scriptsSince?: number;
   inBackground?: boolean;
@@ -176,6 +207,8 @@ interface CacheRecord {
   expansions?: Expansions;
   builds?: PackageBuilds[];
   secondRun?: SecondRunFacts;
+  /** How long rust-analyzer took: what a limit for others rests on. */
+  analyzerMs?: number;
   target: string;
   cfgFlags?: string[];
   inputs?: ResolvedInputs;

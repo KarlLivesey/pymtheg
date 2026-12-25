@@ -82,6 +82,32 @@ export function libraryReader(
       if (manifest || directory === "." || directory === "/") return manifest;
     }
   };
+  /** Whether the installed `@types/*` package that `path` finds is a stub: the
+   * package it was for has types of its own, and the compiler leaves it out
+   * (`"typings": null`, as `getAutomaticTypeDirectiveNames` reads it). */
+  const stubs = new Map<string, boolean | undefined>();
+  const isTypeStub = (path: string, name: string): boolean => {
+    if (!inputs) return false;
+    for (let dir = posix.dirname(path); ; dir = posix.dirname(dir)) {
+      const file = posix.join(dir, "node_modules", name, "package.json");
+      if (!stubs.has(file)) {
+        const text = readDependency(inputs, file);
+        let stub: boolean | undefined;
+        if (text !== undefined)
+          try {
+            stub =
+              (JSON.parse(text) as { typings?: unknown } | null)?.typings ===
+              null;
+          } catch {
+            stub = false;
+          }
+        stubs.set(file, stub);
+      }
+      const known = stubs.get(file);
+      if (known !== undefined) return known;
+      if (dir === "." || dir === "/") return false;
+    }
+  };
   /**
    * The `@types/*` packages the manifests above `path` declare, as type
    * directive names (`@types/node` -> `node`): the compiler includes each
@@ -97,7 +123,8 @@ export function libraryReader(
           if (
             name.startsWith("@types/") &&
             typeof version === "string" &&
-            version.length > 0
+            version.length > 0 &&
+            !isTypeStub(path, name)
           )
             names.add(name.slice("@types/".length));
       }

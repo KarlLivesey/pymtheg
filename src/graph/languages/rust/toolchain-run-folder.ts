@@ -153,11 +153,11 @@ export async function sweepStaleRuns(workDir: string): Promise<number> {
       if (!lock) continue; // in use
       try {
         const used = (await stat(join(workDir, name))).mtimeMs;
-        if (
-          Date.now() - used > WARM_UNUSED_MS &&
-          (await removeRun(join(workDir, name)))
-        )
-          removed++;
+        if (Date.now() - used > WARM_UNUSED_MS) {
+          if (await removeRun(join(workDir, name))) removed++;
+        } else if (existsSync(join(workDir, name, "project")))
+          // One that was killed left its copy of the project.
+          await removeRun(join(workDir, name, "project"));
       } catch {
         // Gone already.
       } finally {

@@ -356,6 +356,11 @@ export const markedVersion = ({ version, source }: Package): string =>
     ? (version ?? "0.0.0")
     : `${version ?? "0.0.0"}${version?.includes("+") ? "." : "+"}${MARK}`;
 
+/** Whether our project file says that a package with this version is not
+ * source here: one that was published, also where the checkout has the same. */
+export const fromElsewhere = (version: string): boolean =>
+  version.endsWith(MARK);
+
 /** The version Cargo knows a package by, from the one SCIP has. */
 export const cargoVersion = (version: string): string =>
   version.endsWith(MARK) ? version.slice(0, -MARK.length - 1) : version;

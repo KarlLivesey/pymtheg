@@ -42,7 +42,7 @@ import {
   libraryStruct,
 } from "./library-impls.js";
 import { parseSymbol, type ScipDocument } from "./scip.js";
-import { cargoVersion } from "./toolchain-cargo.js";
+import { cargoVersion, fromElsewhere } from "./toolchain-cargo.js";
 import {
   category,
   GRAPH_KINDS,
@@ -98,6 +98,9 @@ export interface JoinFacts {
    */
   unmarked?: { files: ReadonlySet<string>; outside: ReadonlySet<string> };
   selected?: SelectedTarget;
+  /** For a package below the checkout's root, whose run marks versions: the
+   * graph id of an item in a crate that it names by path, or why none. */
+  beside?: (symbol: string) => { id: string } | { why: string };
   /** The library source that says which impl a bare owner's name means. */
   libraryImpls?: LibraryImpls;
   /** The names attribute macros kept, by file (toolchain-expansions). */
@@ -171,6 +174,9 @@ export interface JoinOutcome {
    * prefix before its site).
    */
   functionTraces: Map<string, { entries: TraceEntry[]; at: number[] }>;
+  /** Where these documents declare a symbol, if one place does and the graph
+   * has it. */
+  declared: (symbol: string) => { path: string; id: string } | undefined;
   /** With `explain`: every parsed link's join outcome, by file, in link order. */
   reasons?: Map<string, string[]>;
   /** Why links took no answer, and answers not applied (library, generated). */
@@ -502,6 +508,20 @@ export function joinScip(
         if (ambiguous(f.path, `${p.crate} ${p.version}`))
           return "none:ambiguous-package";
         if (!def) {
+          // A crate of the checkout, by its path: one that was published has
+          // a mark in its version, whatever its name is.
+          if (
+            facts.beside &&
+            !STD.has(p.crate) &&
+            !fromElsewhere(p.version) &&
+            !checkoutCrates.has(`${p.crate} ${p.version}`)
+          ) {
+            const item = facts.beside(best.symbol);
+            if ("why" in item) return `unapplied:beside:${item.why}`;
+            offer(f.path, index, item.id);
+            trace(index, site.s, e, dispatch, header);
+            return dispatch ? "answer:trait-method" : "answer:beside";
+          }
           if (checkoutCrates.has(`${p.crate} ${p.version}`)) {
             const method = derived(best.symbol, p);
             if (!method) return "unapplied:generated";
@@ -588,7 +608,20 @@ export function joinScip(
       }
     });
   }
+  const declared = (symbol: string) => {
+    const def = defs.get(symbol);
+    if (!def || defCount.get(symbol) !== 1) return undefined;
+    const found = symbolAt(
+      symbols,
+      def.path,
+      def.s,
+      textSlice(texts.get(def.path)!, def.s, def.e).replace(/^r#/, ""),
+      GRAPH_KINDS[category(parseSymbol(symbol))],
+    );
+    return found && { path: def.path, id: found.id };
+  };
   return {
+    declared,
     answers,
     localAnswers,
     libraryAnswers,
