@@ -402,6 +402,42 @@ test("several tsconfig projects in one repository each resolve by their own sett
   } finally {
     delete process.env.PYMTHEG_TEST_TS_KILL_STARTING;
   }
+  // Many small projects, most without a config: all folders are listed in one
+  // go, and what types there are is asked once where the same places are looked
+  // in, here the root's, and the root's and p0's.
+  const types = (name) => ({
+    [`${name}/index.d.ts`]: "export {};\n",
+    [`${name}/package.json`]: '{"name":"@types/any","types":"index.d.ts"}',
+  });
+  // (Any of these makes the analysis start its workers.)
+  process.env.PYMTHEG_TEST_TS_OUT_OF_MEMORY_GROUP = "none";
+  resetGraphWork();
+  try {
+    await project(
+      {
+        ...types("node_modules/@types/one"),
+        ...types("p0/node_modules/@types/two"),
+        "own/tsconfig.json": '{"include":["**/*"]}',
+        "own/deep/use.ts": "export {};\n",
+        ...Object.fromEntries(
+          Array.from({ length: 12 }, (_, at) => [
+            [`p${at}/package.json`, `{"name":"p${at}"}`],
+            [`p${at}/use.js`, `function go${at}() {}\ngo${at}();\n`],
+          ]).flat(),
+        ),
+      },
+      (graph) =>
+        assert.equal(
+          graph.target(graph.link("p11/use.js", "go11", "calls")),
+          "p11/use.js#go11",
+        ),
+    );
+  } finally {
+    delete process.env.PYMTHEG_TEST_TS_OUT_OF_MEMORY_GROUP;
+  }
+  const { counts } = graphWork;
+  assert.equal(counts["typescript.foldersListed"], 1);
+  assert.equal(counts["typescript.typePackagesAsked"], 2);
   // A worker whose end is seen before its channel's is waited for.
   const waited = spawnSync(
     process.execPath,

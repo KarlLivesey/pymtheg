@@ -5,6 +5,7 @@
 // would, from its own options and folder, and compares.
 import { posix } from "node:path";
 import ts from "typescript";
+import { count } from "../../work.js";
 import type { ProjectGroup, ProjectModel } from "./project.js";
 import type { CompilerProgram } from "./project-view.js";
 
@@ -70,6 +71,7 @@ export const foldersOf = (model: ProjectModel, { directory }: ProjectGroup) =>
  * differs are not worth putting together.
  */
 export function typePackages(model: ProjectModel, group: ProjectGroup): string {
+  count("typescript.typePackagesAsked");
   const host = model.asking(group);
   const options = { ...group.options };
   delete options.types;
