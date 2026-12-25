@@ -409,6 +409,8 @@ export function ArchitectureView({
     blockedByEdit,
     (request, revision, item, target) => {
       setNotice("");
+      // A record belongs to the plan, wherever it was asked for.
+      if (request.action === "add") setView("records");
       openPlanEditor(revision, item, target, false, request);
     },
     setError,

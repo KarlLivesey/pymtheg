@@ -72,6 +72,8 @@ export function useFoundList({
   const reads = useRef<AbortController | undefined>(undefined);
   /** The last answer of each kind: the next letter begins with it. */
   const known = useRef(new Map<SearchedKind, FoundRow[]>());
+  /** A second has passed: Enter opens the best line there is. */
+  const patient = useRef(true);
   /** Enter came before there was a line to open. */
   const entered = useRef(false);
 
@@ -86,7 +88,9 @@ export function useFoundList({
       row?.kind === "records" &&
       !next.waiting.includes("records") &&
       matchRank(next.words, row) === matchRanks.exact;
-    if (next.waiting.length && !best) return;
+    if (next.waiting.length && !best && patient.current) return;
+    // Nothing yet: it goes on waiting for a line.
+    if (next.waiting.length && !row) return;
     entered.current = false;
     // What leads on from the answers was not meant.
     if (row && !row.leads) onOpen(row);
@@ -98,6 +102,7 @@ export function useFoundList({
     reads.current = read;
     const { signal } = read;
     entered.current = false;
+    patient.current = true;
     setTyped(next);
     setFailed([]);
     setSlow(false);
@@ -139,7 +144,11 @@ export function useFoundList({
       late = true;
       if (!entered.current) show(settled(now.current));
     }, openOrderMs);
-    const wait = setTimeout(() => setSlow(true), slowMs);
+    const wait = setTimeout(() => {
+      patient.current = false;
+      setSlow(true);
+      show(settled(now.current));
+    }, slowMs);
     signal.addEventListener("abort", () => {
       clearTimeout(timer);
       clearTimeout(wait);

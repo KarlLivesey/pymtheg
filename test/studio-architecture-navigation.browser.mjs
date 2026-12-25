@@ -231,16 +231,37 @@ try {
       },
     }),
   );
+  // The page's clock stands still: how long an answer takes counts below.
+  await page.clock.install();
+  await page.clock.pauseAt(new Date("2100-01-01"));
   await everything.fill("Q9");
   await page.keyboard.press("Enter");
   await expect(line("Q9 in a note notes.md")).toBeVisible();
-  await expect(found).toContainText("Still searching in records");
   records();
   await expect(opened("Second record")).toBeVisible();
   await page.unroute("**/api/search?in=records*");
-  await page.unroute("**/api/search?in=documents*");
   await page.goBack();
   await expect(opened("Second record")).toHaveCount(0);
+  // One that takes longer than a second is not waited for.
+  let never;
+  const silent = new Promise((r) => (never = r));
+  await page.route("**/api/search?in=records*", async (route) => {
+    await silent;
+    await route.abort().catch(() => {});
+  });
+  await page.keyboard.press("Control+k");
+  await everything.fill("in a note");
+  await page.keyboard.press("Enter");
+  await expect(line("Q9 in a note notes.md")).toBeVisible();
+  await expect(found).toBeVisible();
+  await page.clock.runFor(1500);
+  await expect(page).toHaveURL(/#view=documents&doc=notes.md/);
+  never();
+  await page.clock.resume();
+  await page.unroute("**/api/search?in=records*");
+  await page.unroute("**/api/search?in=documents*");
+  await page.goBack();
+  await expect(row("First record")).toBeVisible();
   await page.keyboard.press("Control+k");
   // An ID, whole, is first; Enter opens it as a step that Back takes back.
   await everything.fill("R2");
@@ -258,6 +279,9 @@ try {
   await expect(found.getByRole("option")).toHaveCount(1);
   await page.keyboard.press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  // Asked for from Documents it is still a record of the plan.
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await expect(page).toHaveURL(/#view=documents/);
   await page.keyboard.press("Control+k");
   await everything.fill("Nowhere yet");
   await expect(chosen).toHaveText(/New record “Nowhere yet”/);
