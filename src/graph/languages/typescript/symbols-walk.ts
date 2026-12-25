@@ -10,8 +10,6 @@ import { isEntityName, unwrap } from "./symbols-syntax.js";
 export interface Walked {
   /** The names whose value the file calls, or extends or implements. */
   readonly values: ReadonlySet<string>;
-  /** The names it calls as a member of something. */
-  readonly members: ReadonlySet<string>;
   /** The names it uses as types. */
   readonly types: ReadonlySet<string>;
   /** Every node that can be a symbol, by its kind. */
@@ -56,22 +54,13 @@ export function walkedFile(file: ts.SourceFile): Walked {
   const known = walks.get(file);
   if (known) return known;
   const values = new Set<string>();
-  const members = new Set<string>();
   const types = new Set<string>();
   const candidates: ts.Node[] = [];
   const calls: (ts.CallExpression | ts.NewExpression)[] = [];
   const asked = mayLeaveOut(file);
   let leavesOut = false;
   const value = (expression: ts.Node) => {
-    const callee = unwrap(expression as ts.Expression);
     if (ts.isIdentifier(expression)) values.add(expression.text);
-    else if (ts.isPropertyAccessExpression(callee))
-      members.add(callee.name.text);
-    else if (
-      ts.isElementAccessExpression(callee) &&
-      ts.isStringLiteralLike(callee.argumentExpression)
-    )
-      members.add(callee.argumentExpression.text);
   };
   const walk = (node: ts.Node): void => {
     if (asked && isLeftOut(node)) {
@@ -94,7 +83,7 @@ export function walkedFile(file: ts.SourceFile): Walked {
     ts.forEachChild(node, walk);
   };
   walk(file);
-  const walked = { values, members, types, candidates, calls, leavesOut };
+  const walked = { values, types, candidates, calls, leavesOut };
   walks.set(file, walked);
   return walked;
 }

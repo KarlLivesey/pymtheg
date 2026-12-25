@@ -14,6 +14,9 @@ import {
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
+import { selectSymbols } from "../dist/graph/command-queries-select.js";
+import { queryView } from "../dist/graph/command-queries-view.js";
+import { shownName } from "../dist/shared/symbol-names.js";
 import * as graphStore from "../dist/graph/store.js";
 
 const tsconfig = JSON.stringify({
@@ -315,11 +318,7 @@ test("a member of a literal bound to a name, through a value that can change, is
     "src/use.ts",
   );
   assert.deepEqual(got, {
-    // Both objects it can be.
-    "state.run();": [
-      "src/use.ts#reset.[inline].[object].run",
-      "src/use.ts#state.run",
-    ],
+    "state.run();": "unresolved:multiple-object-producers",
     "(pick ? first : second).stop();": [
       "src/use.ts#first.stop",
       "src/use.ts#second.stop",
@@ -344,12 +343,18 @@ test("member symbols of literals leave every contains link resolved", async () =
         "export function render(db: { getConfig(): number }) { db.getConfig(); }",
         "export const one = { run() {}, inner: { go() {} } };",
         "export declare const both: { run(): void } & { stop(): void };",
-        // In types and objects that no declaration holds: only what a call
-        // can go to, and of an object only what its file calls.
+        // In types that no declaration names, what a call can go to.
         "export declare const list: Array<() => { send(): void; size: number }>;",
+        "export declare const made: Array<() => {",
+        "  close(): void;",
+        "  baseUrl(): string;",
+        "  size: number;",
+        "}>;",
+        "made[0]!().close();",
+        "export const close = () => {};",
+        "export const baseUrl = () => 'x';",
         "export function start(on: (o: object) => void) {",
-        "  on({ open() {}, shut() {}, title: 'x' });",
-        "  one.inner.go(); (one as any).open();",
+        "  on({ open() {}, shut() {} });",
         "}",
         "",
       ].join("\n"),
@@ -372,16 +377,29 @@ test("member symbols of literals leave every contains link resolved", async () =
       s.identity.includes(".[type]."),
     );
     assert.ok(members.length >= 4, "type-literal member symbols");
-    assert.deepEqual(
-      [...symbols.values()]
-        .filter((s) => s.identity.includes("[inline]"))
-        .map((s) => [s.name, s.data.scoped])
-        .sort(),
-      [
-        ["open", true],
-        ["send", true],
-      ],
-    );
+    const inline = [...symbols.values()].filter((s) => s.data?.anonymous);
+    assert.deepEqual(inline.map(shownName).sort(), [
+      "list › send (inline type)",
+      "made › baseUrl (inline type)",
+      "made › close (inline type)",
+    ]);
+    // Asked by name it stands behind a declared one, and is no second answer
+    // unless something calls it.
+    const view = queryView(store, 10);
+    const asked = (selector) =>
+      selectSymbols(store, view, selector, 10).map((s) => s.identity);
+    const identity = (name) => inline.find((s) => s.name === name).identity;
+    assert.deepEqual(asked("baseUrl"), ["baseUrl"]);
+    assert.deepEqual(asked("close"), ["close", identity("close")]);
+    assert.deepEqual(asked("send"), [identity("send")]);
+    // A line is its owner's, but for the one that the member is alone on.
+    const { text: source } = graphStore.getFile(store, "src/api.ts");
+    const line = (text) =>
+      `src/api.ts:${source.slice(0, source.indexOf(text)).split("\n").length}`;
+    assert.deepEqual(asked(line("const list")), ["list"]);
+    assert.deepEqual(asked(line("const made")), ["made"]);
+    assert.deepEqual(asked(line("  size: number;")), ["made"]);
+    assert.deepEqual(asked(line("  baseUrl():")), [identity("baseUrl")]);
     const contains = graphStore
       .links(store)
       .filter((l) => l.kind === "contains");
@@ -423,7 +441,7 @@ test("a call that is not on a declared member of a literal stays unlinked", asyn
     "keyed.run();": "unresolved:index-signature",
     "mapped.a();": got["mapped.a();"],
     "cb();": "src/use.ts#f.[param].cb",
-    "factory();": "src/use.ts#f.[inline].[object].factory",
+    "factory();": "src/use.ts#f.[local].factory",
     // Nobody else can call what the parameter's own type declares.
     "done();": "src/use.ts#g.[param].done",
   });

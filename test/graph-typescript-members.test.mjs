@@ -398,7 +398,6 @@ test("object-member calls account for every explicit producer and withhold opaqu
           "composedSignal?.clear();",
           ["clear: () => {}", "clear: () => controller.abort()"],
         ],
-        ["lr.run();", ["run() { return 1; }", "run() { return 2; }"]],
         ["choice.take();", ["take() { return 1; }", "take() { return 2; }"]],
         ["otherwise.pick();", ["pick() { return 1; }", "pick() { return 2; }"]],
         ["viaOr.pick();", ["pick() { return 1; }", "pick() { return 3; }"]],
@@ -412,10 +411,12 @@ test("object-member calls account for every explicit producer and withhold opaqu
         assert.deepEqual(declarations, expected.sort(), line);
       }
       for (const [line, reason] of [
+        ["lr.run();", "multiple-object-producers"],
         // C-41 review 2: the walk counts every write to a member
-        // (`alias.inner = …`, `this.state = …` in another method).
-        ["holder.inner.next();", "object-producer-unverified"],
-        ["this.state.update();", "object-producer-unverified"],
+        // (`alias.inner = …`, `this.state = …` in another method): two
+        // producers, one of them without an anchor.
+        ["holder.inner.next();", "multiple-object-producers"],
+        ["this.state.update();", "multiple-object-producers"],
         ["list[index]!.item();", "object-producer-unverified"],
         ["list[0]!.item();", "object-producer-unverified"],
       ]) {

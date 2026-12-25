@@ -19,7 +19,6 @@ import {
   isScopedDeclaration,
   isStatic,
   outerExpression,
-  unwrap,
 } from "./symbols-syntax.js";
 
 /**
@@ -399,7 +398,7 @@ export function objectMember(node: ts.Node): SymbolDraft | undefined {
   const draft = memberDraft(node);
   return draft && { key: keyOf(node), ...draft };
 }
-/** What no call can go to, as the type or the value of a member. */
+/** The types of a member that no call can go to. */
 const DATA = new Set<ts.SyntaxKind>([
   ts.SyntaxKind.StringKeyword,
   ts.SyntaxKind.NumberKeyword,
@@ -412,41 +411,15 @@ const DATA = new Set<ts.SyntaxKind>([
   ts.SyntaxKind.TypeLiteral,
   ts.SyntaxKind.ArrayType,
   ts.SyntaxKind.TupleType,
-  ts.SyntaxKind.StringLiteral,
-  ts.SyntaxKind.NoSubstitutionTemplateLiteral,
-  ts.SyntaxKind.TemplateExpression,
-  ts.SyntaxKind.NumericLiteral,
-  ts.SyntaxKind.BigIntLiteral,
-  ts.SyntaxKind.PrefixUnaryExpression,
-  ts.SyntaxKind.RegularExpressionLiteral,
-  ts.SyntaxKind.TrueKeyword,
-  ts.SyntaxKind.FalseKeyword,
-  ts.SyntaxKind.NullKeyword,
-  ts.SyntaxKind.ObjectLiteralExpression,
-  ts.SyntaxKind.ArrayLiteralExpression,
 ]);
-/**
- * Whether a member of an inline type or object, one that no declaration
- * holds, is worth a symbol: it can be called, and one of an object is, by its
- * name in its own file. There are many, and most are data.
- */
-function isInlineCallable(node: ts.Node): boolean {
+/** Whether a member of an inline type, one that no declaration holds, is worth
+ * a symbol: it can be called. Most are data. One of an inline object is not:
+ * calls go to the type that it is checked against, or to its variable. */
+const isInlineCallable = (node: ts.Node) =>
   // A type in a JSDoc comment is not walked, so nothing in it has a key.
-  if (node.flags & ts.NodeFlags.JSDoc) return false;
-  if (ts.isPropertySignature(node))
-    return !!node.type && !DATA.has(node.type.kind);
-  if (ts.isMethodSignature(node)) return true;
-  if (ts.isPropertyAssignment(node) && DATA.has(unwrap(node.initializer).kind))
-    return false;
-  const { members, values } = walkedFile(node.getSourceFile());
-  const label = (node as ts.NamedDeclaration).name as ts.PropertyName;
-  const name = (
-    ts.isComputedPropertyName(label)
-      ? (label.expression as ts.LiteralExpression)
-      : label
-  ).text;
-  return members.has(name) || values.has(name);
-}
+  !(node.flags & ts.NodeFlags.JSDoc) &&
+  (ts.isMethodSignature(node) ||
+    (ts.isPropertySignature(node) && !!node.type && !DATA.has(node.type.kind)));
 function memberDraft(node: ts.Node): Draft | undefined {
   const parent = node.parent;
   if (!parent) return undefined;
@@ -529,10 +502,11 @@ function memberDraft(node: ts.Node): Draft | undefined {
     }
   } else if (literal && ts.isReturnStatement(holder)) {
     const signature = ts.findAncestor(holder, ts.isFunctionLike);
-    owner = signature && anchorOf(signature);
-    if (owner) slot = `${scopeOf(holder, signature)}[return].`;
+    if (!signature || !(owner = anchorOf(signature))) return undefined;
+    slot = `${scopeOf(holder, signature)}[return].`;
   } else if (literal && ts.isArrowFunction(holder)) {
-    if (owner) slot = "[return].";
+    if (!owner) return undefined;
+    slot = "[return].";
   } else if (
     !literal &&
     !owner &&

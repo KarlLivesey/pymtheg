@@ -56,8 +56,18 @@ export function selectSymbols(
     offset ?? range.end,
     column !== null,
   );
+  // A member that no declaration names stands for the line it is written on,
+  // where no declaration begins there; any other line is its owner's.
+  const onLine = ({ range: { start } }: GraphSymbol) =>
+    start >= range.start && start < range.end;
+  const unnamed = ({ data }: GraphSymbol) =>
+    !!(data as { anonymous?: unknown } | undefined)?.anonymous;
+  const declared = found.some((one) => !unnamed(one) && onLine(one));
+  const kept = found.filter(
+    (one) => !unnamed(one) || (onLine(one) && (column !== null || !declared)),
+  );
   // Remove strict containers, keeping equal-range declarations and same-line siblings ambiguous.
-  found.sort(
+  kept.sort(
     (a, b) =>
       b.range.start - a.range.start ||
       a.range.end - b.range.end ||
@@ -66,13 +76,13 @@ export function selectSymbols(
   let minimumEnd = Infinity,
     maximumStart = -1;
   const inner: GraphSymbol[] = [];
-  for (let i = 0; i < found.length; ) {
-    const value = found[i]!;
+  for (let i = 0; i < kept.length; ) {
+    const value = kept[i]!;
     let end = i + 1;
     while (
-      end < found.length &&
-      found[end]!.range.start === value.range.start &&
-      found[end]!.range.end === value.range.end
+      end < kept.length &&
+      kept[end]!.range.start === value.range.start &&
+      kept[end]!.range.end === value.range.end
     )
       end++;
     if (
@@ -81,7 +91,7 @@ export function selectSymbols(
         (minimumEnd === value.range.end && maximumStart > value.range.start)
       )
     )
-      inner.push(...found.slice(i, end));
+      inner.push(...kept.slice(i, end));
     if (value.range.end < minimumEnd) {
       minimumEnd = value.range.end;
       maximumStart = value.range.start;
