@@ -23,6 +23,7 @@ import {
   type Address,
   type Place,
 } from "../address";
+import { searchedKinds } from "../../../src/shared/search-found";
 import { signs } from "../Rail";
 import { isComposing, pageStep } from "../search-keys";
 import { Segmented } from "../ui/Segmented";
@@ -323,12 +324,14 @@ function SearchPanel({
   const matches = rows.filter((row) => !row.leads).length;
   const done = words.length > 0 && !waiting.length;
   const nothing = done && !matches && !failed.length;
+  /** How many kinds were asked. */
+  const asked = only ? 1 : searchedKinds.length;
   // Said while it lasts: what is not known yet must not look like nothing.
   const asking =
     slow && waiting.length > 0
       ? `Still searching in ${waiting.map(titleOf).join(" and ")}…`
       : done && failed.length
-        ? `No answer for ${failed.map(titleOf).join(" and ")}${matches ? "" : "; nothing found in the others"}.`
+        ? `No answer for ${failed.map(titleOf).join(" and ")}${matches || failed.length === asked ? "" : "; nothing found in the others"}.`
         : "";
   const said = nothing
     ? `Nothing ${only ? `in ${titleOf(only)} ` : ""}matches “${query.trim()}”.`

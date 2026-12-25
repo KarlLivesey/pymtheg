@@ -165,6 +165,10 @@ try {
   await expect(line("First record")).toBeVisible();
   await expect(line("Second record")).toBeVisible();
   await page.keyboard.press("ArrowDown");
+  // Its place counts once the panel has opened.
+  await found.evaluate((panel) =>
+    Promise.all(panel.getAnimations().map((a) => a.finished)),
+  );
   const kept = await chosen.textContent(),
     place = await chosen.boundingBox();
   answerLate();
@@ -203,6 +207,41 @@ try {
   await page.unroute("**/api/search?in=records*");
   await page.keyboard.press("Enter");
   await expect(found).toContainText("Nothing matches “Nothing at all”");
+  // The kind that answers first is not opened for being first.
+  let records;
+  const recordsHeld = new Promise((r) => (records = r));
+  await page.route("**/api/search?in=records*", async (route) => {
+    if (!new URL(route.request().url()).searchParams.get("q"))
+      return route.continue();
+    await recordsHeld;
+    await route.fulfill({
+      json: {
+        items: [
+          { id: "plan:R2", name: "Q9", kind: "risk", status: "open", text: "" },
+        ],
+        more: false,
+      },
+    });
+  });
+  await page.route("**/api/search?in=documents*", (route) =>
+    route.fulfill({
+      json: {
+        items: [{ path: "notes.md", name: "Q9 in a note", text: "" }],
+        more: false,
+      },
+    }),
+  );
+  await everything.fill("Q9");
+  await page.keyboard.press("Enter");
+  await expect(line("Q9 in a note notes.md")).toBeVisible();
+  await expect(found).toContainText("Still searching in records");
+  records();
+  await expect(opened("Second record")).toBeVisible();
+  await page.unroute("**/api/search?in=records*");
+  await page.unroute("**/api/search?in=documents*");
+  await page.goBack();
+  await expect(opened("Second record")).toHaveCount(0);
+  await page.keyboard.press("Control+k");
   // An ID, whole, is first; Enter opens it as a step that Back takes back.
   await everything.fill("R2");
   await expect(chosen).toContainText("Second record");
@@ -224,6 +263,7 @@ try {
   await expect(chosen).toHaveText(/New record “Nowhere yet”/);
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Short title")).toHaveValue("Nowhere yet");
+  await expect(page).toHaveURL(/#view=plan&.*edit=1/);
   await page.getByLabel("Short title").fill("Nowhere yet, but soon");
   // Opening something else leaves the form as a click does: kept as a draft.
   await expect(

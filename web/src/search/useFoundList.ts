@@ -9,7 +9,11 @@ import {
   type FoundOf,
   type SearchedKind,
 } from "../../../src/shared/search-found";
-import { searchWords } from "../../../src/shared/search-match";
+import {
+  matchRank,
+  matchRanks,
+  searchWords,
+} from "../../../src/shared/search-match";
 import { api } from "../api";
 import {
   answered,
@@ -74,11 +78,18 @@ export function useFoundList({
   function show(next: FoundList) {
     now.current = next;
     setList(next);
-    if (!entered.current || !next.still) return;
+    if (!entered.current) return;
     const row = next.rows.find(({ key }) => key === next.chosen);
-    // A real match: what leads on from the answers was not meant.
+    // The best match, so every kind has to have answered; but nothing goes
+    // before a record of that very ID or name.
+    const best =
+      row?.kind === "records" &&
+      !next.waiting.includes("records") &&
+      matchRank(next.words, row) === matchRanks.exact;
+    if (next.waiting.length && !best) return;
+    entered.current = false;
+    // What leads on from the answers was not meant.
     if (row && !row.leads) onOpen(row);
-    if (row || !next.waiting.length) entered.current = false;
   }
 
   function type(next: Typed) {
@@ -104,7 +115,12 @@ export function useFoundList({
           list,
           lead(next.query.trim(), more, !list.rows.length, silent),
         );
-      show(late || !list.waiting.length ? settled(list) : list);
+      // Who pressed Enter already waits for the best line, not for a still one.
+      show(
+        (late && !entered.current) || !list.waiting.length
+          ? settled(list)
+          : list,
+      );
     };
     place(
       asked(
@@ -121,7 +137,7 @@ export function useFoundList({
     if (!waiting.length) return;
     const timer = setTimeout(() => {
       late = true;
-      show(settled(now.current));
+      if (!entered.current) show(settled(now.current));
     }, openOrderMs);
     const wait = setTimeout(() => setSlow(true), slowMs);
     signal.addEventListener("abort", () => {

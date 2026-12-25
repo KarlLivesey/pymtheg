@@ -64,7 +64,8 @@ export function searchRoutes(
   return async ({ req, res, url, service, send }: StudioRoute) => {
     if (req.method !== "GET" || url.pathname !== "/api/search") return false;
     const kind = url.searchParams.get("in") as SearchedKind;
-    const query = url.searchParams.get("q") ?? "";
+    // No name holds this letter, and a database reads text only up to it.
+    const query = (url.searchParams.get("q") ?? "").replaceAll("\0", " ");
     const ids = url.searchParams.getAll("id");
     if (!searchedKinds.includes(kind))
       throw new StudioError(400, "Search in " + searchedKinds.join(", "));

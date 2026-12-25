@@ -34,10 +34,24 @@ import type { SourceCatalogue } from "../architecture/source-contracts.js";
 
 /** The most given of one kind. */
 const foundLimit = 12;
-/** Records matched before the server looks at anything else. */
-const recordsAtOnce = 10_000;
-/** Sections matched before it does. */
-const sectionsAtOnce = 500;
+/** Records read in one statement, a millisecond or a few. */
+const recordsAtOnce = 1_000;
+/** How long a search holds the server before anything else has its turn. */
+const heldMs = 6;
+
+/** Lets everything else have its turn once this has held the server for a
+ * moment, and ends a search that was dropped meanwhile. */
+function pauses(signal: AbortSignal) {
+  let since = performance.now();
+  return () => {
+    signal.throwIfAborted();
+    if (performance.now() - since < heldMs) return;
+    return breathe().then(() => {
+      signal.throwIfAborted();
+      since = performance.now();
+    });
+  };
+}
 
 interface Ranked {
   rank: number;
@@ -49,76 +63,104 @@ const byRank = (a: Ranked, b: Ranked) => a.rank - b.rank || a.length - b.length;
 const keepBest = <T extends Ranked>(best: T[], next: readonly T[]): T[] =>
   [...best, ...next].sort(byRank).slice(0, foundLimit + 1);
 
-/** Whether a plan's text is all ASCII, asked once for each revision. */
-const asciiPlans = new WeakMap<ArchitectureView, boolean>();
-function isAscii(store: ArchitectureStore, view: ArchitectureView) {
-  let ascii = asciiPlans.get(view);
-  if (ascii === undefined) {
-    const other = "length(search_pre) <> octet_length(search_pre)";
-    ascii = !store.db
-      .prepare(
-        `SELECT 1 FROM plan_records WHERE ${other} OR length(id) <> octet_length(id) OR length(title) <> octet_length(title) LIMIT 1`,
-      )
-      .get();
-    asciiPlans.set(view, ascii);
-  }
-  return ascii;
-}
-
 type RankedRow = Ranked & { document: string; position: number };
 
-/** Each row's rank as `matchRank` gives it: `search_pre` begins with the
- * lower-cased title. A word inside a title (`placeOrder`) counts as within
- * the name here; the page looks closer. Text outside ASCII is put into the
- * form that is compared, a call for each; a plan without any is read as it
- * is (`ascii`). */
+/** What was typed as a plan may have it written, in small letters: with its
+ * accents as one letter or as two, and without them. */
+function writtenForms(query: string): string[][] {
+  const plain = searchWords(query);
+  const typed = query
+    .trim()
+    .replace(/^plan:/i, "")
+    .toLowerCase()
+    .split(/\s+/)
+    .slice(0, plain.length);
+  const forms = [
+    typed.map((word) => word.normalize("NFC")),
+    typed.map((word) => word.normalize("NFD")),
+    plain,
+  ];
+  return [...new Map(forms.map((words) => [words.join(" "), words])).values()];
+}
+
+/** Reads the best rows of a piece of the plan, ranked as `matchRank` ranks
+ * them: `search_pre` begins with the lower-cased title. A word inside a
+ * title (`placeOrder`) counts as within the name here; the page looks
+ * closer. With `plain`, only rows with a letter outside ASCII, each put
+ * into the form without accents, which costs a call for each; else the rows
+ * as they are written, against every form. */
 function rankRows(
   store: ArchitectureStore,
-  words: readonly string[],
-  ascii: boolean,
+  forms: readonly (readonly string[])[],
+  plain: boolean,
 ) {
-  const typed = words.join(" ");
-  const plain = (text: string, lower = text) =>
-    ascii
-      ? lower
-      : `CASE WHEN length(${text}) = octet_length(${text}) THEN ${lower} ELSE pym_plain(${text}) END`;
-  // Several words can be an ID and its name; joining them costs each row.
-  const both = words.length > 1 ? "lid || ' ' || name" : "name";
+  const count = forms[0]!.length;
+  const among = (test: (value: string) => string, value: string) =>
+    `(${forms.map((_, form) => test(`:${value}_${form}`)).join(" OR ")})`;
   const each = (test: (word: string) => string) =>
-    words.map((_, i) => test(`:w${i}`)).join(" AND ");
+    Array.from({ length: count }, (_, i) => among(test, "w" + i)).join(" AND ");
+  // Several words can be an ID and its name; joining them costs each row.
+  const both = count > 1 ? "lid || ' ' || name" : "name";
+  // `LIMIT -1` keeps each step apart, so that a row's texts are made once,
+  // and a title's only for a row that matches.
   const statement = store.db.prepare(
     `SELECT document, position, length(title) AS length, CASE
-        WHEN lid = :typed OR name = :typed OR ${both} = :typed THEN ${matchRanks.exact}
-        WHEN instr(lid, :typed) = 1 OR instr(name, :typed) = 1 OR instr(${both}, :typed) = 1 THEN ${matchRanks.prefix}
+        WHEN ${among((t) => `lid = ${t} OR name = ${t} OR ${both} = ${t}`, "typed")} THEN ${matchRanks.exact}
+        WHEN ${among((t) => `instr(lid, ${t}) = 1 OR instr(name, ${t}) = 1 OR instr(${both}, ${t}) = 1`, "typed")} THEN ${matchRanks.prefix}
         WHEN ${each((w) => `instr(' ' || lid || ' ' || name, ' ' || ${w})`)} THEN ${matchRanks.words}
         WHEN ${each((w) => `instr(lid || ' ' || name, ${w})`)} THEN ${matchRanks.name}
         ELSE ${matchRanks.text} END AS rank
-     FROM (SELECT rowid AS at, document, position, title,
-        ${plain("search_pre")} AS says, ${plain("id", "lower(id)")} AS lid,
-        ${plain("title", "substr(search_pre, 1, length(title))")} AS name
-        FROM plan_records WHERE rowid > :after AND rowid <= :to AND kind <> 'owner')
-     WHERE ${each((w) => `(instr(says, ${w}) OR instr(lid, ${w}))`)}
+     FROM (SELECT *, ${plain ? "pym_plain(title)" : "substr(says, 1, length(title))"} AS name
+        FROM (SELECT rowid AS at, document, position, title,
+          ${plain ? "pym_plain(search_pre)" : "search_pre"} AS says,
+          ${plain ? "CASE WHEN length(id) = octet_length(id) THEN lower(id) ELSE pym_plain(id) END" : "lower(id)"} AS lid
+          FROM plan_records WHERE rowid > :after AND rowid <= :to AND kind <> 'owner'
+          ${plain ? "AND (length(search_pre) <> octet_length(search_pre) OR length(id) <> octet_length(id))" : ""}
+          LIMIT -1)
+        WHERE ${each((w) => `instr(says, ${w}) OR instr(lid, ${w})`)} LIMIT -1)
      ORDER BY rank, length, at LIMIT :limit`,
   );
-  const values = Object.fromEntries(words.map((word, i) => ["w" + i, word]));
+  const values: Record<string, string> = {};
+  forms.forEach((words, form) => {
+    values[`typed_${form}`] = words.join(" ");
+    words.forEach((word, i) => (values[`w${i}_${form}`] = word));
+  });
   return (after: number) =>
     statement.all({
       ...values,
-      typed,
       after,
       to: after + recordsAtOnce,
       limit: foundLimit + 1,
     }) as unknown as RankedRow[];
 }
 
+/** One search of records at a time: the next begins when the one before has
+ * ended or was dropped, and one dropped while it waited costs nothing. */
+const turns = new WeakMap<ArchitectureAccess, Promise<unknown>>();
+async function inTurn<T>(
+  access: ArchitectureAccess,
+  signal: AbortSignal,
+  search: () => Promise<T>,
+): Promise<T> {
+  const before = turns.get(access);
+  const mine = (async () => {
+    await before?.catch(() => {});
+    signal.throwIfAborted();
+    return search();
+  })();
+  turns.set(access, mine);
+  return mine;
+}
+
 /** The records of the current plan from its rows, or undefined when those
  * cannot answer (they are behind, or an ID is there twice). */
 async function searchRows(
   { view, store }: { view: ArchitectureView; store: ArchitectureStore },
-  words: readonly string[],
+  query: string,
   signal: AbortSignal,
 ): Promise<Found<FoundRecord> | undefined> {
   const { db } = store;
+  const words = searchWords(query);
   /** `read` over the rows of `view`, unless a save has come between. */
   const current = <T>(read: () => T) =>
     readFresh(db, (fresh) =>
@@ -130,16 +172,24 @@ async function searchRows(
       : Number(db.prepare("SELECT max(rowid) AS n FROM plan_records").get()!.n),
   );
   if (last === undefined) return;
-  const ascii = current(() => isAscii(store, view));
-  if (ascii === undefined) return;
-  const read = rankRows(store, words, ascii);
+  const rest = pauses(signal);
   let best: RankedRow[] = [];
-  for (let after = 0; after < last; after += recordsAtOnce) {
-    if (after) await breathe();
-    signal.throwIfAborted();
-    const rows = current(() => read(after));
-    if (!rows) return;
-    best = keepBest(best, rows);
+  // As it is written first. Only when that finds little are the rows with
+  // accents compared without them.
+  for (const plain of [false, true]) {
+    if (plain && best.length > foundLimit) break;
+    const read = rankRows(store, plain ? [words] : writtenForms(query), plain);
+    const known = new Set(best.map((row) => `${row.position} ${row.document}`));
+    for (let after = 0; after < last; after += recordsAtOnce) {
+      const pause = rest();
+      if (pause) await pause;
+      const rows = current(() => read(after));
+      if (!rows) return;
+      best = keepBest(
+        best,
+        rows.filter((row) => !known.has(`${row.position} ${row.document}`)),
+      );
+    }
   }
   return current(() => {
     const body = db.prepare(
@@ -171,7 +221,9 @@ export async function searchRecords(
   const read = await revisionView(access);
   if (!read || !words.length) return { items: [], more: false };
   signal.throwIfAborted();
-  const found = read.view.nativeRows && (await searchRows(read, words, signal));
+  const found =
+    read.view.nativeRows &&
+    (await inTurn(access, signal, () => searchRows(read, query, signal)));
   if (found) return found;
   const page = await recordPickerPage(access, {
     query: words.join(" "),
@@ -228,13 +280,11 @@ export async function searchDocuments(
   let best: (Ranked & FoundDocument)[] = [];
   // Sections of one document follow each other.
   let document = "",
-    fragments = new Set<string>(),
-    seen = 0;
+    fragments = new Set<string>();
+  const rest = pauses(signal);
   for (const entity of view.residentEntities?.() ?? view.entities()) {
-    if (++seen % sectionsAtOnce === 0) {
-      await breathe();
-      signal.throwIfAborted();
-    }
+    const pause = rest();
+    if (pause) await pause;
     const { kind, document: path, name } = entity;
     if (kind !== "heading" && kind !== "document") continue;
     // Planning records and Studio's own lists are no reading matter.
