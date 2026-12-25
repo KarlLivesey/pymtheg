@@ -193,10 +193,10 @@ export function DesignBoard({
                 ? "Show its records"
                 : chosen.type === "record"
                   ? chosen.conflict
-                    ? "Open in Architecture"
+                    ? "Open in the list"
                     : "Explore record"
                   : chosen.type === "declaration"
-                    ? "Open in the design editor"
+                    ? "Open in Designs"
                     : "Show more"}
             </button>
           </div>

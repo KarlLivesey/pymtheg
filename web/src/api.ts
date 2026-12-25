@@ -147,46 +147,9 @@ export function project(value: unknown): ProjectView {
   projectConfig(value.config);
   return value as unknown as ProjectView;
 }
-const viewKey = "pymtheg-view";
-/** Remembers the screen this tab shows, for a reload; with `address`, in
- * the address too (`#view=`), so the two never disagree. */
-export function rememberView(
-  view: string,
-  address = false,
-  state: unknown = null,
-) {
-  try {
-    sessionStorage.setItem(viewKey, view);
-  } catch {
-    // Storage refused: the address keeps it.
-  }
-  if (!address) return;
-  try {
-    history.replaceState(
-      state,
-      "",
-      location.pathname + location.search + "#view=" + view,
-    );
-  } catch {
-    // A browser can throttle history writes during rapid navigation.
-  }
-}
-const addressView = new URLSearchParams(location.hash.slice(1)).get("view");
-// Kept at once: a reload before the first render shows the same screen.
-if (addressView) rememberView(addressView);
-/** The screen the page was opened on: the address's (`#view=editor`,
- * `architecture`, `design-graph` or `code-graph`, read before `token` clears
- * it), else the last screen in this tab, else the Overview. */
-export const openingView =
-  addressView ??
-  (() => {
-    try {
-      return sessionStorage.getItem(viewKey);
-    } catch {
-      return null;
-    }
-  })() ??
-  "overview";
+/** The page's address as it was opened, read before `token` clears it. It can
+ * hold the session token: only readAddress reads it, which leaves that out. */
+export const openingHash = location.hash;
 export function token(): string {
   const value = new URLSearchParams(location.hash.slice(1)).get("token");
   if (value) {

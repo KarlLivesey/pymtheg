@@ -43,9 +43,7 @@ try {
     if (request.url().includes("tracker.invalid")) remote.push(request.url());
   });
   await page.goto(app.url + "&view=editor");
-  await page
-    .getByRole("button", { name: "Documents and decisions", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page.getByRole("button", { name: /docs\/plan.md/ }).click();
   const reader = page.getByRole("region", {
     name: "Retained document",

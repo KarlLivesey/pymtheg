@@ -14,6 +14,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import { createCodeLink } from "../dist/architecture/code-links.js";
 import { interceptFirst } from "./browser-intercept.ts";
+import { openHistory, openMap } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-code-graph-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -42,17 +43,19 @@ try {
   await page.goto(app.url + "&view=editor");
   for (let i = 0; i < 3 && (await page.getByRole("dialog").count()); i++)
     await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Code graph", exact: true }).click();
+  await page.getByRole("link", { name: "Code", exact: true }).click();
   const graph = page.getByRole("region", { name: "Code graph" });
   const node = (id) => graph.locator(`.code-graph-node[data-node="${id}"]`);
   const open = async (id) => {
     await node(id).focus();
     await page.keyboard.press("Enter");
   };
-  const history = graph.getByRole("group", { name: "Graph history" });
-  const back = history.getByRole("button", { name: "Back" });
-  const forward = history.getByRole("button", { name: "Forward" });
-  await expect(back).toBeDisabled();
+  // The browser's own Back and Forward go through the levels.
+  const back = { click: () => page.goBack(), press: () => page.goBack() };
+  const forward = {
+    click: () => page.goForward(),
+    press: () => page.goForward(),
+  };
   // The example follows the selection, with missing globals first.
   const hint = graph.getByRole("region", { name: "Missing global types" });
   await node("sample.ts").press("Space");
@@ -76,7 +79,7 @@ try {
   await expect(showAffected).toBeVisible();
   // Search with the keyboard, keeping focus in the field while choosing.
   const search = page.getByRole("combobox", { name: "Search the code graph" });
-  const results = graph.getByRole("listbox", { name: "Search results" });
+  const results = page.getByRole("listbox", { name: "Search results" });
   await search.fill("ComputeTotal");
   await expect(results).toContainText("ComputeTotal");
   await search.press("ArrowDown");
@@ -100,7 +103,7 @@ try {
   await expect(search).toHaveValue("");
   // A file graph and its stored source are distinct choices. Changing
   // scope keeps the query and replaces the results, even for the same text.
-  const scope = graph.getByRole("combobox", { name: "Search in", exact: true });
+  const scope = page.getByRole("combobox", { name: "Search in", exact: true });
   await search.fill("total.go");
   await expect(results).toContainText("File graph");
   const selectedResult = results.getByRole("option", { selected: true });
@@ -195,10 +198,9 @@ try {
   // Levels: the project, a folder, a file; the path above goes back out.
   await open("service");
   await expect(node("main.go")).toBeVisible();
-  await expect(forward).toBeDisabled();
   await open("pricing");
   await expect(
-    graph.getByRole("navigation", { name: "Graph level" }),
+    page.getByRole("navigation", { name: "Graph level" }),
   ).toContainText("Project / service / pricing");
   await open("total.go");
   const total = graph.locator(".code-graph-node.type-symbol", {
@@ -219,7 +221,7 @@ try {
   const caller = graph.locator(".code-graph-node.type-symbol", {
     hasText: "main",
   });
-  const level = graph.locator(".code-graph-crumbs strong");
+  const level = page.locator(".code-graph-crumbs strong");
   // Focus: what touches ComputeTotal, one click.
   await panel.getByRole("button", { name: "What touches this" }).click();
   await expect(level).toHaveText("what touches ComputeTotal");
@@ -339,7 +341,7 @@ try {
     fullPage: true,
   });
   // Planned where you are: an item planned in a folder lives there.
-  const crumbs = graph.getByRole("navigation", { name: "Graph level" });
+  const crumbs = page.getByRole("navigation", { name: "Graph level" });
   const planHere = async (name) => {
     await page.getByText("Plan something here").click();
     const here = page.locator(".code-graph-plan-form form").first();
@@ -425,7 +427,7 @@ try {
   await expect(crumbs).toContainText("inside planned Pricing");
   // The design graph shows Pricing as a group with its part; opening the
   // group lists its records.
-  await page.getByRole("button", { name: "Design graph", exact: true }).click();
+  await openMap(page);
   const design = page.getByRole("region", { name: "Design graph" });
   const designList = design.locator(".code-graph-list");
   // On arrival the panel shows the level's first node, pressed in the
@@ -456,7 +458,7 @@ try {
     design.getByRole("navigation", { name: "Graph level" }),
   ).toContainText("Pricing");
   await expect(designList).toContainText("Compute the total");
-  const addFunction = design.getByRole("button", {
+  const addFunction = page.getByRole("button", {
     name: "Add function",
     disabled: false,
   });
@@ -487,7 +489,7 @@ try {
   await expect(design.getByRole("region", { name: "Outgoing" })).toContainText(
     "Check the refund",
   );
-  await record.getByRole("button", { name: "Open in Architecture" }).click();
+  await record.getByRole("button", { name: "Open in the list" }).click();
   await expect(page.locator(".architecture-detail h2")).toHaveText("Refunds");
   await page.getByRole("button", { name: "Back to design graph" }).click();
   await expect(record.getByRole("heading", { name: "Refunds" })).toBeFocused();
@@ -510,7 +512,7 @@ try {
     path: browserEvidence("product-audit/design-graph-group.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Code graph", exact: true }).click();
+  await page.getByRole("link", { name: "Code", exact: true }).click();
   // Once its version finishes, built code keeps its planned item and note
   // beside it under the next version.
   await changePlanVersion({
@@ -530,7 +532,7 @@ try {
   await page.reload();
   for (let i = 0; i < 3 && (await page.getByRole("dialog").count()); i++)
     await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Code graph", exact: true }).click();
+  await page.getByRole("link", { name: "Code", exact: true }).click();
   for (const id of ["service", "pricing", "total.go"]) await open(id);
   await total.focus();
   await page.keyboard.press(" ");
@@ -580,7 +582,7 @@ try {
   ).toBeVisible();
   // Editing the built function shows its status from code, read-only,
   // beside the design status the form records.
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page
     .getByRole("button", { name: /^Compute the total/ })
     .first()
@@ -595,6 +597,7 @@ try {
   );
   await editForm.getByRole("button", { name: "Cancel" }).click();
   const revisionSelect = page.getByLabel("Stored revision");
+  await openHistory(page);
   const builtAt = await revisionSelect.inputValue();
   // Drift in the planning view: a hint per item, and the offered change
   // applied only after a confirmation that lists it.
@@ -605,7 +608,7 @@ try {
     items: [{ item: "TAX", title: "Tax", kind: "function" }],
   });
   await createCodeLink({ root, writer, record: "TAX", selector: "taxFor" });
-  await page.getByRole("button", { name: "Code graph", exact: true }).click();
+  await page.getByRole("link", { name: "Code", exact: true }).click();
   const drift = page.getByRole("region", { name: "Plan and code drift" });
   await expect(drift).toContainText("Compute the total → Tax");
   // The hint for an agent is behind "What to do".
@@ -827,7 +830,9 @@ try {
   // An earlier revision shows the status it stored, in the list and the
   // record alike; the current one shows it from its linked code.
   const recordStatus = async (revision) => {
+    await openHistory(page);
     await revisionSelect.selectOption(revision);
+    await page.getByRole("button", { name: "List", exact: true }).click();
     const row = page.getByRole("button", { name: /^Compute the total/ });
     await row.first().click();
     const detail = page.locator(".architecture-detail");
@@ -840,7 +845,7 @@ try {
       await detail.locator(".record-state").innerText(),
     ];
   };
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
   const [pastRow, pastEyebrow, pastBadge] = await recordStatus(builtAt);
   assert.match(pastRow, /function · \s*proposed/);
   assert.match(pastEyebrow, /Status as it was recorded/);
@@ -910,7 +915,7 @@ try {
       ];
     }).flat(),
   });
-  await page.getByRole("button", { name: "Design graph", exact: true }).click();
+  await openMap(page);
   const zones = page
     .getByRole("region", { name: "Design graph" })
     .locator(".code-graph-list");
@@ -942,7 +947,7 @@ try {
   await expect(
     zones.getByRole("button", { name: /^Zone 61 /, pressed: true }),
   ).toBeVisible();
-  const network = design.getByRole("button", { name: "Network", exact: true });
+  const network = page.getByRole("button", { name: "Network", exact: true });
   await network.click();
   await expect(network).toBeInViewport({ ratio: 1 });
   // Regrouping outside Studio removes the last page. Keep the layout and
@@ -1074,10 +1079,12 @@ try {
   await expect(outgoing).toContainText("No outgoing plan links");
   // At phone width neither graph view scrolls sideways, and the canvas
   // keeps a width (the side panel goes below it).
-  for (const view of ["Code graph", "Design graph"]) {
+  for (const view of ["Code", "Map"]) {
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.getByRole("button", { name: view, exact: true }).click();
-    if (view === "Design graph") await network.click();
+    if (view === "Map") {
+      await openMap(page);
+      await network.click();
+    } else await page.getByRole("link", { name: view, exact: true }).click();
     const canvas = page.locator(".code-graph-canvas");
     await canvas.getByRole("button", { name: "Fit", exact: true }).click();
     for (const width of [360, 390, 425, 460]) {

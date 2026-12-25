@@ -8,6 +8,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, rm, readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { openMap } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-first-journey-"));
 let app, browser;
@@ -110,33 +111,33 @@ try {
   await page.keyboard.press("Escape");
   // With a design file and no plan yet, the Overview's plan card leads to
   // where a plan starts: adding a planning record.
-  await page.getByRole("link", { name: "Pymtheg: Overview" }).click();
+  await page.getByRole("link", { name: /^Pymtheg, .*: Home$/ }).click();
   await page
     .getByRole("region", { name: "Overview" })
     .getByRole("button", { name: "No plan yet: add a planning record" })
     .click();
   await expect(
-    page.getByRole("button", { name: "Add planning record", exact: true }),
+    page.getByRole("button", { name: "New record", exact: true }),
   ).toBeEnabled();
   // A reload opens the screen that was showing, whatever the address said
   // when the page was loaded.
   await page.goto(new URL("/#view=editor", app.url).href);
   await page.reload();
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Architecture workspace", exact: true }),
+    page.getByRole("heading", { level: 1, name: "Plan", exact: true }),
   ).toBeVisible();
   // A module is a named group from the first save, before it has any parts.
-  await page.getByRole("button", { name: "Design graph", exact: true }).click();
+  await openMap(page);
   const graph = page.getByRole("region", { name: "Design graph" });
-  await graph.getByRole("button", { name: "Add module" }).click();
+  await page.getByRole("button", { name: "Add module" }).click();
   const editor = page.getByRole("region", { name: "Planning record" });
   await editor.getByLabel("Short title").fill("Pricing");
   await editor.getByRole("button", { name: "Save module" }).click();
   await expect(graph.getByRole("heading", { name: "Pricing" })).toBeFocused();
   await expect(
-    graph.getByRole("button", { name: "Add function" }),
+    page.getByRole("button", { name: "Add function" }),
   ).toBeInViewport();
   await graph
     .getByRole("button", { name: "Edit module", disabled: false })

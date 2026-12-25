@@ -65,16 +65,14 @@ try {
     page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page
-    .getByRole("button", { name: "Documents and decisions", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   const rows = page.locator(".architecture-rows .architecture-row");
   await expect(rows.filter({ hasText: "design.md" })).toBeVisible();
   await expect(rows.first()).toBeInViewport({ ratio: 1 });
   const counts = page.getByText("Design counts and imported sections");
   await counts.click();
-  // Imported sections are links; "Add planning record" stays the page's
-  // one primary action.
+  // Imported sections are links; "Add planning record" is in the plan: here no
+  // action stands out.
   await expect(
     page
       .getByRole("list", { name: "First imported sections" })
@@ -82,7 +80,7 @@ try {
   ).toHaveText(["Project design", "D1 Keep history", "Notes"]);
   await expect(
     page.locator(".architecture-workspace .button.primary:visible"),
-  ).toHaveText(["Add planning record"]);
+  ).toHaveCount(0);
   // Browsing them lists each section by name and, for a Markdown section,
   // its first paragraph as plain text, whatever the markup: emphasis, code,
   // links and an "e.g." whole, and a declared ID keeping its title. Any
@@ -92,7 +90,7 @@ try {
   await page
     .getByRole("button", { name: "Browse all imported sections" })
     .press("Enter");
-  await expect(counts).toBeFocused();
+  await expect(page.getByLabel("Search architecture")).toBeFocused();
   const sections = page
     .getByRole("list", { name: "Design records" })
     .getByRole("listitem");
@@ -143,8 +141,8 @@ try {
   // rule's "*" is multiplication, never emphasis.
   await page
     .getByRole("combobox")
-    .filter({ hasText: "All design records" })
-    .selectOption({ label: "All design records" });
+    .filter({ hasText: "All kinds" })
+    .selectOption({ label: "All kinds" });
   // A long planning ID stays available in full, even without clipboard access.
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", { value: undefined });
@@ -161,9 +159,7 @@ try {
   await expect(summary).toHaveText(rule);
   await expect(manual).toHaveCount(0);
   await expect(summary.locator("em")).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Documents and decisions", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   assert.equal(
     await rows.count(),
     3,

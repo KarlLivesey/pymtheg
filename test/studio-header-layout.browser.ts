@@ -76,7 +76,10 @@ try {
 
   page.on("pageerror", (error) => console.error("Page error:", String(error)));
   await page.goto(app.url + "&view=editor");
-  await expect(page.locator(".connection.online")).toHaveText("Connected");
+  await expect(page.locator(".app-shell")).toHaveAttribute(
+    "data-connected",
+    "true",
+  );
   for (let width = 320; width <= 1440; width += 20) {
     await page.setViewportSize({ width, height: 844 });
     assert.equal(
@@ -196,10 +199,8 @@ try {
       assert.ok(hit, `Analysis occluded at ${width}x${height}`);
     }
   }
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Add planning record", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "New record", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Planning record" }),
   ).toBeVisible();
@@ -258,14 +259,12 @@ try {
   // pane keeps room to edit. The run is held: the next run request is
   // answered with a copy of a real run that no event ever finishes.
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page
-    .getByRole("button", { name: "Design editor", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Designs", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Design files" })
     .getByRole("button", { name: longFile, exact: true })
     .click();
-  await expect(page.locator(".current-file")).toContainText(longFile);
+  await expect(page.locator(".where")).toContainText(longFile);
   await page.getByRole("button", { name: /Check design/ }).click();
   await expect(page.locator(".statusbar")).toContainText("completed");
   // The long file's finished check, as the workspace lists it (with the
@@ -298,7 +297,7 @@ try {
   );
   for (const width of [720, 970, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    const toolbar = await page.locator(".workspace-toolbar button").evaluateAll(
+    const toolbar = await page.locator(".tools button").evaluateAll(
       (buttons, width) =>
         buttons
           .map((b) => {

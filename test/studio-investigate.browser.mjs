@@ -46,7 +46,7 @@ try {
     return data.id;
   }
   console.log("stage: evidence");
-  const overview = page.getByRole("button", { name: "Overview", exact: true });
+  const overview = page.getByRole("link", { name: "Home", exact: true });
   const counts = page.getByRole("article", { name: "Findings and checks" });
   await page.getByLabel("Search findings").fill("unmatched");
   await overview.click();

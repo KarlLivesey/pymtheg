@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: MIT
+// Which of Studio's places is shown, what the views in it are asked to show,
+// and its address. A place gone back to shows what it showed last.
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import type { Address, Place } from "./address";
+import {
+  codeAddress,
+  codeLevel,
+  startPlace,
+  type GraphStart,
+} from "./code-graph-history";
+import {
+  afterDesignEdit,
+  followRecord,
+  mapAddress,
+  mapPosition,
+  type DesignPosition,
+} from "./design-position";
+import { useAddress, type Ask } from "./useAddress";
+import type { RecordAction, RecordRequest } from "./useGraphEditor";
+
+/** What fills the page. Plan is the records view or the map; Documents is
+ * the records view too, on its documents. */
+export type Shown = "home" | "records" | "map" | "designs" | "code";
+
+const shownAt = ({ view, show }: Address): Shown =>
+  view === "documents" || (view === "plan" && show !== "map")
+    ? "records"
+    : view === "plan"
+      ? "map"
+      : view;
+
+/** A view of the records place another screen asks for. */
+export interface ViewRequest {
+  view: string;
+  /** Its filters; without them the view is shown as it was left. */
+  filter?: { kind?: string; state?: string } | undefined;
+  count: number;
+}
+
+const codeStart = (address: Address): GraphStart =>
+  address.view === "code" ? codeLevel(address) : "project";
+
+export function usePlaces() {
+  const { ask, report, announce, open } = useAddress();
+  const [shown, setShown] = useState<Shown>(() => shownAt(ask.address));
+  const [place, setPlace] = useState<Place>(ask.address.view);
+  // The records view stays, with its drafts, once it has been opened.
+  const [visited, setVisited] = useState(shown === "records");
+  if (shown === "records" && !visited) setVisited(true);
+  const [code, setCode] = useState<GraphStart>(() => codeStart(ask.address));
+  const [design, setDesign] = useState<DesignPosition | null>(() =>
+    shown === "map" ? mapPosition(ask.address, ask.more) : null,
+  );
+  const [openView, setOpenView] = useState<ViewRequest>();
+  // Each request to open a record, even the same one again.
+  const [openRecord, setOpenRecord] = useState<RecordRequest>();
+  // Someone has chosen where to be: a late answer must not move them.
+  const chosen = useRef(ask.address.view !== "designs");
+  const last = useRef<Partial<Record<Place, Address>>>({});
+
+  // Back, Forward or a typed address: the view it names is asked for it.
+  const [asked, setAsked] = useState(ask.count);
+  if (asked !== ask.count) {
+    setAsked(ask.count);
+    const next = shownAt(ask.address);
+    setShown(next);
+    setPlace(ask.address.view);
+    if (next === "code") setCode(codeStart(ask.address));
+    if (next === "map") setDesign(mapPosition(ask.address, ask.more));
+  }
+
+  function show(next: Shown, to: Address, more?: unknown) {
+    const at = to.view;
+    announce(to, more);
+    chosen.current = true;
+    setShown(next);
+    setPlace(at);
+  }
+  function openRecords(view: string, filter?: ViewRequest["filter"]) {
+    show(
+      "records",
+      view === "documents"
+        ? (last.current.documents ?? { view: "documents" })
+        : { view: "plan", show: showOf(view) ?? "" },
+    );
+    setOpenView((old) => ({ view, filter, count: (old?.count ?? 0) + 1 }));
+  }
+  function requestRecord(action: RecordAction) {
+    if ("id" in action && !action.action)
+      show("records", { view: "plan", record: action.id });
+    else {
+      chosen.current = true;
+      setShown("records");
+      setPlace("plan");
+    }
+    setOpenRecord((old) => ({ ...action, count: (old?.count ?? 0) + 1 }));
+  }
+  const openMap = (position = design) =>
+    show(
+      "map",
+      position ? mapAddress(position) : { view: "plan", show: "map" },
+      position,
+    );
+  function openCode(start?: GraphStart) {
+    const before = last.current.code;
+    const next = start ?? (before ? codeLevel(before) : "project");
+    setCode(next);
+    show("code", codeAddress(startPlace(next)));
+  }
+  /** Goes to a place as it was left; from inside it, to its start. */
+  function go(to: Place) {
+    const before = place === to ? undefined : last.current[to];
+    if (to === "home") show("home", { view: "home" });
+    else if (to === "designs")
+      show("designs", before ?? last.current.designs ?? { view: "designs" });
+    else if (to === "code") openCode(before ? undefined : "project");
+    else if (to === "documents") openRecords("documents");
+    else if (before?.show === "map") openMap();
+    else openRecords(viewOf(before?.show));
+  }
+
+  /** What the shown view shows, as its address. */
+  const onShown = (address: Address, more?: unknown) => {
+    last.current[address.view] = address;
+    setPlace(address.view);
+    report(address, more);
+  };
+  const atHome = useEffectEvent(() => report({ view: "home" }));
+  useEffect(() => {
+    if (shown === "home") atHome();
+  }, [shown, ask.count]);
+
+  // The record stays there behind the code. A refresh may have replaced its
+  // button, in which case the focus stays where it is.
+  const opener = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (shown === "code") return;
+    const button = opener.current;
+    opener.current = null;
+    if (shown === "records" && button?.isConnected) button.focus();
+  }, [shown]);
+
+  // Leaving while a save is in flight must not pull the user back.
+  const activeRequest =
+    openRecord?.action && (shown !== "records" || !design)
+      ? undefined
+      : openRecord;
+  const graphEditor = useRef<RecordRequest | undefined>(undefined);
+  useLayoutEffect(() => {
+    graphEditor.current = activeRequest;
+  }, [activeRequest]);
+
+  return {
+    ask,
+    shown,
+    place,
+    visited,
+    chosen,
+    code,
+    design,
+    openView,
+    openRecord: activeRequest,
+    go,
+    open,
+    openRecords,
+    requestRecord,
+    openMap: () => openMap(),
+    openCode,
+    openDesigns: () => {
+      setDesign(null);
+      show("designs", { view: "designs" });
+    },
+    openCodeFrom: (start: GraphStart, from: HTMLButtonElement) => {
+      opener.current = from;
+      setCode(start);
+      show("code", codeAddress(startPlace(start)));
+    },
+    openRecordFromMap: (action: RecordAction, position: DesignPosition) => {
+      setDesign(position);
+      requestRecord(action);
+    },
+    leaveMap: () => setDesign(null),
+    recordEdited: (original: string, id: string, title: string) =>
+      setDesign((position) => afterDesignEdit(position, original, id, title)),
+    graphEditorClosed: (request: RecordRequest, id?: string) => {
+      if (graphEditor.current !== request) return;
+      if (id)
+        setDesign((position) =>
+          position
+            ? { ...position, trail: followRecord(position.trail, id) }
+            : null,
+        );
+      openMap();
+    },
+    onShown,
+  };
+}
+export type Places = ReturnType<typeof usePlaces>;
+export type { Ask };
+
+/** The records view's own names for its parts, and those in its address. */
+const parts: Record<string, string> = {
+  versions: "versions",
+  attention: "work",
+  history: "changes",
+};
+export const viewOf = (show: string | undefined) =>
+  (show && parts[show]) || "records";
+export const showOf = (view: string) =>
+  Object.keys(parts).find((show) => parts[show] === view);

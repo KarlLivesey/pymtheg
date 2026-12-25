@@ -175,10 +175,6 @@ export function FileExplorer({
     : "Your project";
   return (
     <aside className="sidebar" inert={modalOpen} hidden={architectureOpen}>
-      {/* The view's title, where every view has its own. */}
-      <div className="editor-title">
-        <h1 className="view-title">Design editor</h1>
-      </div>
       <div className="workspace-name">
         {/* The name takes the room the button leaves, cut short with an
             ellipsis (in full as its title); the button keeps its size. */}
@@ -201,6 +197,8 @@ export function FileExplorer({
       >
         <input
           className="file-search"
+          data-filter
+          title="Filter (/)"
           aria-label="Find design files"
           placeholder="Find a design file…"
           value={fileQuery}

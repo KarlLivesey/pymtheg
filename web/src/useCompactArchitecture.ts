@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { useSyncExternalStore } from "react";
 
-// Share the single-column breakpoint between the workspace actions and filters.
-const narrow = window.matchMedia("(max-width: 700px)");
+// Below this the filters of the records do not fit in the row of tools.
+const narrow = window.matchMedia("(max-width: 1280px)");
 function subscribe(notify: () => void) {
   narrow.addEventListener("change", notify);
   return () => narrow.removeEventListener("change", notify);

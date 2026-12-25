@@ -24,7 +24,6 @@ import { ArchitectureViewImport } from "./ArchitectureViewImport";
 import {
   ArchitectureViewEmpty,
   ArchitectureViewOverview,
-  PlanningKinds,
 } from "./ArchitectureViewOverview";
 import {
   ArchitectureViewRevisions,
@@ -39,15 +38,12 @@ import { ArchitectureViewBrowser } from "./ArchitectureViewBrowser";
 import { ReadStatus } from "./ReadStatus";
 import { ArchitectureViewDetail } from "./ArchitectureViewDetail";
 import { Button } from "./ui/Button";
-import { Tabs } from "./ui/Tabs";
-
-const architectureViews = [
-  ["records", "Design records"],
-  ["documents", "Documents and decisions"],
-  ["changes", "Revision changes"],
-  ["work", "Needs attention"],
-  ["versions", "Plan versions"],
-] as const;
+import { Notice } from "./ui/Notice";
+import { useArchitectureAddress } from "./useArchitectureAddress";
+import { showOf, viewOf, type ViewRequest } from "./usePlaces";
+import { readAddress, type Address } from "./address";
+import type { Ask } from "./useAddress";
+import { PlanViews } from "./PlanViews";
 
 /**
  * The architecture workspace. This component owns the edit, filter and view
@@ -65,6 +61,10 @@ export function ArchitectureView({
   openRecord,
   onOpenPlanRecord,
   openView,
+  ask,
+  visible,
+  onShown,
+  onOpenMap,
 }: {
   refresh?: number;
   /** Each planning store change seen by Studio, with its head revision. */
@@ -77,11 +77,14 @@ export function ArchitectureView({
   onOpenPlanRecord: (item: string) => void;
   /** A record to open at the current revision (`plan:R1`), counted per ask. */
   openRecord?: RecordRequest | undefined;
-  /** A tab another screen asked to show (the Overview), with the record
-   * kind or state to filter by, counted per ask. */
-  openView?:
-    | { view: string; kind?: string; state?: string; count: number }
-    | undefined;
+  /** A view another screen asked to show, counted per ask. */
+  openView?: ViewRequest | undefined;
+  /** The address the browser asked for last, of any place. */
+  ask: Ask;
+  /** This view is the one on the screen. */
+  visible: boolean;
+  onShown: (address: Address) => void;
+  onOpenMap: () => void;
 }) {
   const draft = useArchitectureDraft();
   const [naming, setNaming] = useState(false),
@@ -97,7 +100,11 @@ export function ArchitectureView({
     [kind, setKind] = useState(""),
     [stateFilter, setStateFilter] = useState(""),
     [conflictsOnly, setConflictsOnly] = useState(false),
-    [view, setView] = useState("records"),
+    [view, setView] = useState(() =>
+      ask.address.view === "documents"
+        ? "documents"
+        : viewOf(ask.address.view === "plan" ? ask.address.show : undefined),
+    ),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
@@ -376,7 +383,7 @@ export function ArchitectureView({
   }, [openRecord, openView]);
   // A record another screen asked for: shown once the current records are
   // loaded and no edit is open.
-  const openedAsk = useRef(0);
+  const [recordAsk, setRecordAsk] = useState(0);
   // A graph save returns to the graph before this view finishes refreshing.
   // The next edit waits for that revision. Only an existing edit takes priority.
   const blockedByEdit = editOpen || !!draft.restored;
@@ -405,28 +412,140 @@ export function ArchitectureView({
     if (
       !openRecord ||
       openRecord.action ||
-      openRecord.count === openedAsk.current ||
+      openRecord.count === recordAsk ||
       !index
     )
       return;
-    openedAsk.current = openRecord.count;
     clearRecordFilters();
+    setRecordAsk(openRecord.count);
     setView("records");
     void inspect(openRecord.id, index);
   });
   useEffect(() => {
-    if (!editOpen && atHead) showAsked();
+    if (editOpen || !atHead) return;
+    let live = true;
+    void Promise.resolve().then(() => live && showAsked());
+    return () => {
+      live = false;
+    };
   }, [openRecord, index, editOpen, atHead]);
-  // A tab another screen asked for (the Overview), with its filters:
-  // applied as the ask arrives, once no edit is open.
+  // A view another screen asked for. With filters it starts afresh, once no
+  // edit is open; without, it is shown as it was left, as by its own tab.
   const [viewAsk, setViewAsk] = useState(0);
-  if (openView && openView.count !== viewAsk && !editOpen) {
+  const viewDue = !!openView && openView.count !== viewAsk;
+  if (viewDue && (!openView.filter || !editOpen)) {
     setViewAsk(openView.count);
-    resetFilters(openView.view, openView.kind, openView.state);
-    setDetail(null);
-    setDocument(null);
+    if (openView.filter) {
+      const { kind, state } = openView.filter;
+      resetFilters(openView.view, kind, state);
+      setDetail(null);
+      setDocument(null);
+    }
     setView(openView.view);
   }
+  function leaveSelection(next: string) {
+    if (window.matchMedia("(max-width: 1100px)").matches) closeSelection();
+    else if (view !== next) cancelSelection();
+  }
+  const leftForView = useEffectEvent(() => {
+    if (openView && !openView.filter) leaveSelection("");
+  });
+  useEffect(() => {
+    if (viewAsk) leftForView();
+  }, [viewAsk]);
+
+  // Going back from an editor closes it as Cancel does: its draft is kept.
+  const leaveEditors = () => {
+    if (planning || editing) draft.keep();
+    setPlanning(false);
+    setEditing(false);
+    setNaming(false);
+  };
+  const returning = useRef(false);
+  const mine =
+    ask.address.view === "documents" ||
+    (ask.address.view === "plan" && ask.address.show !== "map");
+  // Back to the map from an editor it opened.
+  const leaveGraphEditor = useEffectEvent(() => {
+    if (readAddress(location.hash)?.show === "map" && planning && graphRequest)
+      leaveEditors();
+  });
+  useEffect(() => {
+    const went = () => leaveGraphEditor();
+    window.addEventListener("popstate", went);
+    return () => window.removeEventListener("popstate", went);
+  }, []);
+  async function showAddress(to: Address, first: boolean) {
+    // An editor that is still open is what its address asks for.
+    if (!first && !to.edit) leaveEditors();
+    const next = to.view === "documents" ? "documents" : viewOf(to.show);
+    setView(next);
+    if (next === "records") {
+      setOwner(to.owner ?? "");
+      setKind(to.kind ?? "");
+      setStateFilter(to.state ?? "");
+      setConflictsOnly(to.conflicts === "1");
+    }
+    if (next === "documents") setPathsOnly(to.paths === "1");
+    if (next === "records" || next === "documents") setQuery(to.q ?? "", next);
+    const wanted = to.rev ?? activeRevision;
+    const at =
+      wanted && index && wanted !== index.id
+        ? (await load(to.rev)).index
+        : index;
+    if (!at) return;
+    if (to.record) {
+      if (detail?.entity.id !== to.record || at !== index)
+        await inspect(to.record, at);
+    } else if (to.doc) {
+      if (openedDocument?.path !== to.doc || at !== index)
+        await openDocument(to.doc, to.at, at);
+    } else if (detail || openedDocument) {
+      returning.current = true;
+      closeSelection();
+    }
+    if (next === "changes" && to.with && to.with !== baseline)
+      compareWith(at.id, to.with);
+  }
+  const recordDue =
+    !!openRecord && !openRecord.action && openRecord.count !== recordAsk;
+  useArchitectureAddress({
+    ask: mine ? ask : undefined,
+    visible,
+    ready: overviewLoaded && !overviewPending && !busy,
+    settled: !opening && !viewDue && !recordDue,
+    address: {
+      view: view === "documents" ? "documents" : "plan",
+      show: showOf(view) ?? "",
+      ...(view === "records"
+        ? {
+            owner,
+            kind,
+            state: stateFilter,
+            conflicts: conflictsOnly ? "1" : "",
+          }
+        : {}),
+      ...(view === "documents" ? { paths: pathsOnly ? "1" : "" } : {}),
+      ...(view === "records" || view === "documents"
+        ? {
+            q: query,
+            record: detail?.entity.id ?? "",
+            doc: openedDocument?.path ?? "",
+            at: openedDocument?.fragment ?? "",
+          }
+        : {}),
+      ...(view === "changes" ? { with: baseline } : {}),
+      rev:
+        index && activeRevision && index.id !== activeRevision ? index.id : "",
+      edit: planning || editing ? "1" : "",
+    },
+    apply: (address, first) =>
+      void showAddress(address, first).catch((e: unknown) => {
+        if (!(e instanceof Error && e.name === "AbortError"))
+          setError(String(e));
+      }),
+    onShown,
+  });
   const openError = opening?.error;
   const openTarget = opening?.target;
   const openName =
@@ -453,50 +572,50 @@ export function ArchitectureView({
           setNaming={setNaming}
           setVersionName={setVersionName}
           moreButton={moreButton}
-          detailShown={!!detail && (view === "records" || view === "documents")}
+          view={view}
+          setView={setView}
         />
       )}
       {!graphForm && planningActionHelp && (
-        <p id="planning-action-help" className="muted">
+        <p id="planning-action-help" className="sr-only">
           {planningActionHelp}
         </p>
       )}
       {index && index.id !== activeRevision && (
-        <p role="status" className="message notice-message">
+        <Notice
+          role="status"
+          actions={
+            <>
+              <Button
+                bar
+                onClick={() => void load().catch((e) => setError(String(e)))}
+              >
+                Return to current architecture
+              </Button>
+            </>
+          }
+        >
           You are viewing a historical revision. Edits are applied to the
-          current architecture only if the edited record has not changed.{" "}
-          <Button
-            bar
-            onClick={() => void load().catch((e) => setError(String(e)))}
-          >
-            Return to current architecture
-          </Button>
-        </p>
+          current architecture only if the edited record has not changed.
+        </Notice>
       )}
       {privateConflicts.length > 0 && (
-        <p
-          role="status"
-          aria-label="Private source conflicts"
-          className="message notice-message"
-        >
-          The shared design and a private source both hold{" "}
+        <Notice role="status" label="Private source conflicts">
+          The shared design and a private source both hold
           {privateConflicts
             .map((c) => `${c.path} (private source “${c.source}”)`)
             .join(", ")}
           . The shared text is kept; the private text stays in this
           machine&apos;s history. To resolve this, rename the document in the
           private source and import that source again.
-        </p>
-      )}
-      {!graphForm && (planning || editing) && (
-        <p>Closing the editor keeps your unfinished draft for recovery.</p>
+        </Notice>
       )}
       {behind && editOpen && (
-        <p role="status" className="message notice-message">
+        <Notice role="status">
           Planning records changed elsewhere (CLI, MCP or another Studio). This
           view refreshes when you close the editor; saving checks your edit
           against the newest records.
-        </p>
+        </Notice>
       )}
       {opening && openTarget && !editOpen && (
         <ReadStatus
@@ -519,72 +638,93 @@ export function ArchitectureView({
         />
       )}
       {error && (
-        <p className="message error-message" role="alert">
-          {error}{" "}
-          <Button
-            bar
-            onClick={() => {
-              setError("");
-              // The design folder is checked again: a repaired file loads.
-              void load(undefined, true).catch((e) => setError(String(e)));
-            }}
-          >
-            Load again
-          </Button>
-        </p>
+        <Notice
+          level="danger"
+          role="alert"
+          actions={
+            <>
+              <Button
+                bar
+                onClick={() => {
+                  setError("");
+                  // The design folder is checked again: a repaired file loads.
+                  void load(undefined, true).catch((e) => setError(String(e)));
+                }}
+              >
+                Load again
+              </Button>
+            </>
+          }
+        >
+          {error}
+        </Notice>
       )}
-      {shownNotice && (
-        <p className="message notice-message" role="status">
-          {shownNotice}
-        </p>
-      )}
+      {shownNotice && <Notice role="status">{shownNotice}</Notice>}
       {recoveryWarning && (
-        <p
-          className="message recovery-warning"
+        <Notice
+          level="look"
           role="status"
-          aria-label="Recovery cleanup warning"
+          label="Recovery cleanup warning"
+          actions={
+            <>
+              <Button
+                bar
+                aria-label="Dismiss recovery note"
+                onClick={() => setRecoveryWarning("")}
+              >
+                Dismiss
+              </Button>
+            </>
+          }
         >
           <strong>Recovery note: </strong>
           {recoveryWarning}
-          <Button
-            bar
-            aria-label="Dismiss recovery note"
-            onClick={() => setRecoveryWarning("")}
-          >
-            Dismiss
-          </Button>
-        </p>
+        </Notice>
       )}
       {(planning || editing) && (
-        <p role="status" className={graphForm ? "graph-draft" : undefined}>
-          {draft.status}
-          {graphForm && " · Cancel keeps unfinished work for recovery."}
+        <p role="status" className="graph-draft">
+          <span>{draft.status}</span>
+          <span> · Closing the editor keeps your unfinished draft.</span>
         </p>
       )}
       {conflictCount > 0 && (
-        <p className="message error-message" role="alert">
-          {conflictCount} conflicting record{" "}
+        <Notice
+          level="danger"
+          role="alert"
+          actions={
+            <>
+              <Button
+                bar
+                onClick={() => {
+                  clearRecordFilters();
+                  setConflictsOnly(true);
+                  setView("records");
+                }}
+              >
+                Show conflicting records
+              </Button>
+            </>
+          }
+        >
+          {conflictCount} conflicting record
           {conflictCount === 1 ? "identity" : "identities"}. All definitions are
-          shown; references to those identities are unresolved.{" "}
-          <Button
-            bar
-            onClick={() => {
-              clearRecordFilters();
-              setConflictsOnly(true);
-              setView("records");
-            }}
-          >
-            Show conflicting records
-          </Button>
-        </p>
+          shown; references to those identities are unresolved.
+        </Notice>
       )}
       {draft.error && (
-        <p className="message error-message" role="alert">
-          {draft.error}{" "}
-          <Button bar onClick={draft.download}>
-            Download local draft
-          </Button>
-        </p>
+        <Notice
+          level="danger"
+          role="alert"
+          actions={
+            <>
+              <Button bar onClick={draft.download}>
+                Download local draft
+              </Button>
+            </>
+          }
+        >
+          {draft.error}
+        </Notice>
       )}
       {!planning && !editing && (
         <ArchitectureViewRecovery
@@ -696,6 +836,14 @@ export function ArchitectureView({
           }}
         />
       )}
+      <PlanViews
+        current={view}
+        onChoose={(next) => {
+          if (next === "map") return onOpenMap();
+          leaveSelection(next);
+          setView(next);
+        }}
+      />
       {!index ? (
         <ArchitectureViewEmpty
           overviewPending={overviewPending}
@@ -704,34 +852,10 @@ export function ArchitectureView({
         />
       ) : (
         <>
-          <Tabs
-            className="architecture-tabs"
-            label="Architecture views"
-            tabs={architectureViews}
-            current={view}
-            onChoose={(id) => {
-              if (window.matchMedia("(max-width: 1100px)").matches)
-                closeSelection();
-              else if (view !== id) cancelSelection();
-              setView(id);
-            }}
-          >
-            {/* The records by kind, in the same row as the views. */}
-            {(view === "records" || view === "documents") && (
-              <PlanningKinds
-                summary={summary}
-                kind={kind}
-                view={view}
-                clearFilters={clearRecordFilters}
-                setKind={setKind}
-                setView={setView}
-              />
-            )}
-          </Tabs>
           {/* The planning overview belongs to the record and document views,
               the stored-revision picker to the views that read a stored
               revision; Plan versions has its own and starts under the tabs. */}
-          {(view === "records" || view === "documents") && (
+          {view === "documents" && (
             <ArchitectureViewOverview
               index={index}
               summary={summary}
@@ -744,6 +868,8 @@ export function ArchitectureView({
           )}
           {view !== "versions" && (
             <ArchitectureViewRevisions
+              picker={view === "changes"}
+              showHistory={() => setView("changes")}
               index={index}
               revisions={revisions}
               activeRevision={activeRevision}
@@ -801,6 +927,11 @@ export function ArchitectureView({
             <ArchitectureViewBrowser
               selected={detail?.entity.id ?? openedDocument?.path}
               onBack={closeSelection}
+              wentBack={() => {
+                const back = returning.current;
+                returning.current = false;
+                return back;
+              }}
               index={index}
               kindCounts={summary?.kinds ?? {}}
               view={view}

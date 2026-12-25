@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import * as studio from "../dist/studio/service.js";
+import { openHistory, openImport } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-arch-import-"));
 let app, browser, context;
@@ -27,10 +28,8 @@ try {
   });
   const page = await context.newPage();
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Import documents", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await openImport(page);
   const files = page.getByLabel("Architecture files", { exact: true });
   await files.setInputFiles({
     name: "invalid.json",
@@ -131,13 +130,11 @@ try {
   // Closing and opening the panel reads it again.
   const reopen = async () => {
     for (let i = 0; i < 2; i++)
-      await page
-        .getByRole("button", { name: "Plan versions", exact: true })
-        .click();
+      await page.getByRole("link", { name: "Plan", exact: true }).click();
+    await page.getByRole("button", { name: "Versions", exact: true }).click();
   };
-  await page
-    .getByRole("button", { name: "Plan versions", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
   // A gate is added and edited in Studio; it is a design document, so the
   // design folder holds it, and MCP reads the gate Studio shows.
   const gateFile = join(
@@ -219,9 +216,8 @@ try {
   await expect(
     page.getByRole("heading", { level: 2, name: "Start", exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Plan versions", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
   await scoring.getByRole("button", { name: "Save scores" }).click();
   await expect(gate.getByRole("listitem")).toContainText("R1 accepted");
   await expect(gate.getByRole("listitem")).toContainText("bob 5");
@@ -322,10 +318,10 @@ try {
   const imported = await document(
     "# Design\n\nStart counting.\n\n## R20 Export totals\n\nWrites them out.\n",
   );
-  await page
-    .getByRole("button", { name: "Documents and decisions", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await openHistory(page);
   await expect(page.getByLabel("Stored revision")).toHaveValue(imported);
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page
     .locator(".architecture-rows .architecture-row")
     .filter({ hasText: "requirements.md" })
@@ -426,12 +422,9 @@ try {
     .getByRole("button", { name: "Plan records from this document" })
     .click();
   await firstSent;
-  await page
-    .getByRole("button", { name: "Plan versions", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Documents and decisions", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page
     .locator(".architecture-rows .architecture-row")
     .filter({ hasText: "requirements.md" })
@@ -457,9 +450,7 @@ try {
   // Each reload restores what was open when it started: one still restoring
   // a record (its record lookup held) does not close a document opened
   // meanwhile, which the next reload restores.
-  await page
-    .getByRole("button", { name: "Design records", exact: true })
-    .click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
   await page
     .getByRole("button", { name: /^Total/ })
     .first()
@@ -481,13 +472,12 @@ try {
     "# Design\n\nStart counting.\n\n## R20 Export totals\n\nText.\n\n## R21 Import totals\n\nText.\n\n## R22 Check totals\n\nText.\n\n## R23 Sum totals\n\nText.\n\n",
   );
   await lookupSent;
+  await openHistory(page);
   await expect(page.getByLabel("Stored revision")).toHaveValue(await headNow());
   await expect(
     page.getByRole("button", { name: "Edit planning record" }),
   ).toBeDisabled();
-  await page
-    .getByRole("button", { name: "Documents and decisions", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page
     .locator(".architecture-rows .architecture-row")
     .filter({ hasText: "requirements.md" })

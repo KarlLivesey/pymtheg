@@ -1,0 +1,281 @@
+/* SPDX-License-Identifier: MIT */
+.app-shell {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  height: 100dvh;
+}
+/* Two rows, 88 px together, then the view. */
+.stage {
+  display: grid;
+  grid-template:
+    "where where" 48px
+    "tools tools" auto
+    "notices notices" auto
+    "side main" minmax(0, 1fr) / auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.where {
+  grid-area: where;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: 0 var(--space-4);
+  background: var(--surface);
+}
+.where h1 {
+  flex: none;
+  margin: 0;
+}
+.where-slot {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+}
+/* Search over everything stands here (320 px wide, a sign on a phone). */
+.where-search:empty {
+  display: none;
+}
+.where-search {
+  flex: 0 1 320px;
+  min-width: 0;
+}
+.where-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+.tools {
+  grid-area: tools;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.tools > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+.tools > div:empty,
+.tools:not(:has(> div:not(:empty))) {
+  display: none;
+}
+.tools-filter {
+  flex: 1;
+}
+.app-shell:not(.architecture-mode) :is(.tools, .tools > div) {
+  flex-wrap: wrap;
+}
+.app-shell:not(.architecture-mode) .tools-filter {
+  flex: none;
+}
+.tools-actions {
+  margin-left: auto;
+}
+.tools-views:not(:empty) + .tools-filter:not(:empty) {
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--line);
+}
+/* Everything in the row has the height of a control in a bar. */
+.tools :is(.button, select, input:not([type="checkbox"], [type="radio"])) {
+  min-height: var(--control-bar);
+  height: var(--control-bar);
+  padding-block: 0;
+}
+.tools .search {
+  flex: 0 1 240px;
+  min-width: 140px;
+}
+.tools select {
+  width: 150px;
+}
+.where .code-graph-crumbs {
+  margin: 0;
+  overflow: hidden;
+  font-size: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.where-slot :is(h2, p) {
+  margin: 0;
+  font-size: inherit;
+  white-space: nowrap;
+}
+.main-workspace {
+  grid-area: main;
+}
+.main-workspace:focus-visible {
+  outline: none;
+}
+.trust-unanswered {
+  color: var(--lichen);
+}
+.connection {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--lichen);
+}
+.connection::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+/* As wide whatever the run says, so that nothing moves as it works. */
+.run-mark .button {
+  width: 240px;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+}
+.tools .count {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run-mark .state-mark {
+  max-width: calc(100% - 20px);
+  vertical-align: middle;
+}
+.run-mark-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1100px) {
+  .run-mark .button {
+    width: 180px;
+  }
+}
+/* A phone scrolls the page; the first row and the places stay. */
+@media (max-width: 700px) {
+  /* What covers the bottom of the page. */
+  :root {
+    --bar-below: calc(52px + env(safe-area-inset-bottom));
+    scroll-padding: 56px 0 64px;
+  }
+  .app-shell {
+    display: block;
+    height: auto;
+    min-height: 100dvh;
+    padding-bottom: var(--bar-below);
+  }
+  .rail {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 15;
+  }
+  .stage {
+    grid-template:
+      "where" 48px
+      "tools" auto
+      "notices" auto
+      "side" auto
+      "main" auto / minmax(0, 1fr);
+  }
+  .where {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding-inline: var(--space-3);
+    gap: var(--space-2);
+  }
+  .tools {
+    flex-wrap: wrap;
+    padding: var(--space-1) var(--space-3);
+  }
+  .tools > div {
+    flex-wrap: wrap;
+  }
+  .tools-views,
+  .tools-filter {
+    flex: 1 1 auto;
+  }
+  .tools .search {
+    flex: 1 1 140px;
+  }
+  /* Heard, not shown: the list itself is all there is to see here. */
+  .tools .count {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .tools-views:not(:empty) + .tools-filter:not(:empty) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .run-mark .button {
+    width: 116px;
+  }
+}
+
+/* The view: it scrolls, unless it divides its room itself. */
+@media (min-width: 701px) {
+  .main-workspace {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .architecture-mode .main-workspace {
+    overflow: auto;
+  }
+}
+.sidebar {
+  grid-area: side;
+  width: 200px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-3) var(--space-2);
+  border-right: 1px solid var(--line);
+  background: var(--surface-2);
+}
+@media (max-width: 1100px) {
+  .sidebar {
+    width: 160px;
+  }
+}
+@media (max-width: 700px) {
+  .sidebar {
+    width: auto;
+    max-height: 240px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+/* The counts of what was imported come after the documents themselves. */
+.architecture-workspace {
+  display: flex;
+  flex-direction: column;
+}
+.architecture-overview {
+  order: 1;
+}
+/* Stacked, the views of the analysis stay above the source: what the check
+   finds makes the source longer, and nothing one can press may move. */
+@media (max-width: 920px) {
+  .analysis-pane {
+    display: contents;
+  }
+  .analysis-pane > .tabs {
+    order: -1;
+  }
+  .work-area {
+    display: flex;
+    flex-direction: column;
+  }
+}

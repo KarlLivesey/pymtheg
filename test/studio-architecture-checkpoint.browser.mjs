@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
+import { openHistory } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-name-version-ui-"));
 let app, browser;
@@ -58,7 +59,7 @@ try {
     .getByRole("button", { name: "Save named version", exact: true })
     .click();
   const changes = page.getByRole("button", {
-    name: "Revision changes",
+    name: "Needs attention",
     exact: true,
   });
   await changes.click();
@@ -69,6 +70,7 @@ try {
   const current = (await studio.architectureOverview(app.service)).index;
   assert.notEqual(current.id, original.id);
   assert.equal(current.snapshotHash, original.snapshotHash);
+  await openHistory(page);
   await expect(page.getByLabel("Stored revision")).toHaveValue(current.id);
   await expect(page.locator(".architecture-revision-context")).toContainText(
     "Saved after: Initial baseline",
@@ -83,9 +85,6 @@ try {
     path: browserEvidence("product-audit/named-checkpoint.png"),
     fullPage: true,
   });
-  await page
-    .getByRole("button", { name: "Revision changes", exact: true })
-    .click();
   await page
     .getByLabel("Compare with", { exact: true })
     .selectOption(original.id);
@@ -129,7 +128,7 @@ try {
   await page.keyboard.press("Escape");
   // The Overview counts the current architecture: its links open that, not
   // the historical revision on show.
-  await page.getByRole("link", { name: "Pymtheg: Overview" }).click();
+  await page.getByRole("link", { name: /^Pymtheg, .*: Home$/ }).click();
   await page
     .getByRole("region", { name: "Overview" })
     .getByRole("article", { name: "Design" })

@@ -47,13 +47,10 @@ try {
   );
   await page.goto(app.url + "&view=editor");
   await arrived;
-  const architecture = page.getByRole("button", {
-    name: "Architecture",
-    exact: true,
-  });
+  const architecture = page.getByRole("link", { name: "Plan", exact: true });
   await architecture.click();
   await architecture.click();
-  await expect(architecture).toHaveAttribute("aria-pressed", "true");
+  await expect(architecture).toHaveAttribute("aria-current", "page");
   await expect(
     page.getByText("Loading saved architecture…", { exact: true }),
   ).toBeVisible();

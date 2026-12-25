@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+// The frame of Studio: the rail, one row that says where one is, one row of
+// tools, and below them the view with all the room there is. The views fill
+// the rows through their slots.
+import { useMemo, useState, type ReactNode, type RefObject } from "react";
+import type { Place } from "./address";
+import { placeNames, Rail } from "./Rail";
+import { SlotsContext, type SlotElements } from "./Slots";
+import { NoticeLine } from "./ui/Notice";
+import { useStudioKeys } from "./useStudioKeys";
+import "./shell.css";
+
+export function Shell({
+  project,
+  projectTitle,
+  place,
+  connected,
+  blocked,
+  main,
+  foot,
+  search,
+  end,
+  side,
+  children,
+  onGo,
+  onKeys,
+}: {
+  project: string;
+  projectTitle: string | undefined;
+  place: Place;
+  connected: boolean;
+  /** A dialog is open above all of this. */
+  blocked: boolean;
+  main: RefObject<HTMLElement | null>;
+  foot: Parameters<typeof Rail>[0]["foot"];
+  /** The search over everything: the first row keeps its place free. */
+  search?: ReactNode;
+  /** At the end of the first row: the run, a lost connection, a question. */
+  end: ReactNode;
+  /** A list of its own beside the view (the design files). */
+  side: ReactNode;
+  children: ReactNode;
+  onGo: (place: Place) => void;
+  onKeys: () => void;
+}) {
+  const [where, setWhere] = useState<HTMLElement | null>(null);
+  const [views, setViews] = useState<HTMLElement | null>(null);
+  const [filter, setFilter] = useState<HTMLElement | null>(null);
+  const [actions, setActions] = useState<HTMLElement | null>(null);
+  const [last, setLast] = useState<HTMLElement | null>(null);
+  const [run, setRun] = useState<HTMLElement | null>(null);
+  const [notices, setNotices] = useState<HTMLElement | null>(null);
+  const slots = useMemo<SlotElements>(
+    () => ({ where, views, filter, actions, end: last, run, notices }),
+    [where, views, filter, actions, last, run, notices],
+  );
+  useStudioKeys({ blocked, onGo, onKeys });
+  return (
+    <div
+      className={`app-shell ${place === "designs" ? "" : "architecture-mode"}`.trim()}
+      data-connected={connected}
+    >
+      <Rail
+        project={project}
+        title={projectTitle}
+        current={place}
+        inert={blocked}
+        onGo={onGo}
+        foot={foot}
+      />
+      <div className="stage">
+        <header className="where" inert={blocked}>
+          <h1>{placeNames[place]}</h1>
+          <div className="where-slot" ref={setWhere} />
+          <div className="where-search">{search}</div>
+          <div className="where-end">
+            {end}
+            <div className="run-slot" ref={setRun} />
+          </div>
+        </header>
+        <section
+          className="tools"
+          aria-label={`${placeNames[place]} tools`}
+          inert={blocked}
+        >
+          <div className="tools-views" ref={setViews} />
+          <div className="tools-filter" ref={setFilter} />
+          <div className="tools-actions" ref={setActions} />
+          <div className="tools-end" ref={setLast} />
+        </section>
+        <NoticeLine onElement={setNotices} />
+        {side}
+        <main
+          className="main-workspace"
+          inert={blocked}
+          ref={main}
+          tabIndex={-1}
+        >
+          <SlotsContext value={slots}>{children}</SlotsContext>
+        </main>
+      </div>
+    </div>
+  );
+}

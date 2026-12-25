@@ -184,8 +184,9 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   // Resizing replaces the phone picker. Wait for the desktop field before
   // typing so the input cannot go to the picker being unmounted.
+  await page.getByRole("button", { name: /^Owner: Team 14/ }).click();
   const desktopOwner = page
-    .getByRole("navigation", { name: "Architecture owners" })
+    .getByRole("group", { name: "Owner", exact: true })
     .getByRole("searchbox", { name: "Find an owner" });
   await expect(desktopOwner).toHaveValue("TEAM 14");
   await desktopOwner.fill("team 7");
@@ -201,8 +202,8 @@ try {
   await expect(search).toHaveValue("Payment");
 
   // Clearing a document search must leave the record search and owner intact.
-  const documentsTab = page.getByRole("button", {
-    name: "Documents and decisions",
+  const documentsTab = page.getByRole("link", {
+    name: "Documents",
     exact: true,
   });
   await documentsTab.click();
@@ -215,9 +216,7 @@ try {
   await expect(page.getByRole("button", { name: /doc124\.md/ })).toBeVisible();
   await clear.click();
   await expect(pathsOnly).not.toBeChecked();
-  await page
-    .getByRole("button", { name: "Design records", exact: true })
-    .click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
   await expect(search).toHaveValue("Payment");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Team 7");
@@ -279,7 +278,7 @@ try {
     .getByRole("button", { name: "Browse all imported sections" })
     .click();
   await expect(search).toHaveValue("");
-  const count = page.locator(".architecture-list").getByRole("status");
+  const count = page.locator(".tools .count");
   await expect(count).toHaveText("Showing 100 of 125 records");
   await documentsTab.click();
   await expect(search).toHaveValue("doc124");

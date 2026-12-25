@@ -14,6 +14,7 @@ import {
 } from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
+import { openHistory, openImport } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-v3-ui-"));
 let app, browser, store;
@@ -45,11 +46,9 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
-  const openImport = async (value) => {
-    await page
-      .getByRole("button", { name: "Import documents", exact: true })
-      .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  const startImport = async (value) => {
+    await openImport(page);
     await page.getByLabel("Architecture files", { exact: true }).setInputFiles({
       name: "bundle.json",
       mimeType: "application/json",
@@ -59,7 +58,7 @@ try {
       .getByRole("button", { name: "Preview import", exact: true })
       .click();
   };
-  await openImport(bundle);
+  await startImport(bundle);
   await expect(
     page.getByRole("button", { name: "Save reviewed import", exact: true }),
   ).toBeVisible();
@@ -67,6 +66,7 @@ try {
   await page
     .getByRole("button", { name: "Save reviewed import", exact: true })
     .click();
+  await openHistory(page);
   await expect(page.getByLabel("Stored revision")).toBeVisible();
   const current = (await studio.architectureOverview(app.service)).index;
   assert.equal(
@@ -104,7 +104,7 @@ try {
   const broken = structuredClone(exported);
   broken.documents.find((d) => d.path === "règles.md").text =
     "changed without updating the checksum";
-  await openImport(broken);
+  await startImport(broken);
   await expect(page.getByRole("alert")).toContainText("recorded checksum");
   assert.equal(
     (await studio.architectureOverview(app.service)).activeRevision,

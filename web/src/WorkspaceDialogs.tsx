@@ -7,6 +7,7 @@ import type { ProjectView } from "../../src/studio/protocol";
 import type { RecoveryView } from "../../src/studio/recovery";
 import { downloadJson } from "./app-helpers";
 import { Dialog } from "./ui/Dialog";
+import { KeyList } from "./StudioDialogs";
 
 export function AgentConnectionDialog({
   agentConnection,
@@ -167,14 +168,7 @@ export function GuideDialog({ onClose }: { onClose: () => void }) {
           you are ready. Old evidence stays tied to its source.
         </li>
       </ol>
-      <div className="shortcut-grid">
-        <span>Check current file</span>
-        <kbd>Ctrl / ⌘ Enter</kbd>
-        <span>Save</span>
-        <kbd>Ctrl / ⌘ S</kbd>
-        <span>Completion</span>
-        <kbd>Ctrl / ⌘ Space</kbd>
-      </div>
+      <KeyList />
       <h3>Reading results</h3>
       <ul className="guide-notes">
         <li>

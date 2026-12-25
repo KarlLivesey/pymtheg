@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: MIT
+// The ways to Studio's places that take more than one press, for the
+// browser journeys: where a thing moves to is then changed once, here.
+import type { Page } from "@playwright/test";
+
+const press = (
+  page: Page,
+  role: "link" | "button" | "menuitem",
+  name: string,
+) => page.getByRole(role, { name, exact: true }).click();
+
+export async function openMap(page: Page) {
+  await press(page, "link", "Plan");
+  await press(page, "button", "Map");
+}
+/** The stored revisions, from any view of the plan or the documents. */
+export async function openHistory(page: Page) {
+  await press(page, "button", "More");
+  await press(page, "menuitem", "History");
+}
+export async function openImport(page: Page) {
+  await press(page, "link", "Documents");
+  await press(page, "button", "Import documents");
+}
+export async function openSetup(page: Page) {
+  await press(page, "button", "Settings");
+  await press(page, "button", "Project setup");
+}

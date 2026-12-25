@@ -57,7 +57,10 @@ try {
         page.setDefaultTimeout(0);
         page.on("pageerror", (e) => console.error("pageerror", String(e)));
         await page.goto(app.url + "&view=editor");
-        await expect(page.locator(".connection")).toHaveText("Connected");
+        await expect(page.locator(".app-shell")).toHaveAttribute(
+          "data-connected",
+          "true",
+        );
         await expect(page.locator(".statusbar")).toContainText("completed");
       }
       console.log(mode + ": both pages ready");
@@ -161,7 +164,7 @@ try {
       if (mode === "edit-before-save") {
         await B.evaluate(() => window.resumeStream());
         console.log(mode + ": B retry released");
-        await expect(B.locator(".connection")).toHaveText("Connected");
+        await expect(B.locator(".connection")).toHaveCount(0);
         console.log(mode + ": B reconnected");
         await expect(B.locator(".cm-content")).toContainText("B pending");
       }

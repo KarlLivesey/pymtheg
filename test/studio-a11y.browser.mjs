@@ -9,6 +9,7 @@ import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { startStudio } from "../dist/studio/server.js";
 import { writeFile, mkdir } from "node:fs/promises";
+import { openSetup } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-a11y-"));
 let browser, context, app, typedRoot;
@@ -43,14 +44,14 @@ try {
   });
   await page.goto(app.url + "&view=editor");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Design editor" }),
+    page.getByRole("heading", { level: 1, name: "Designs" }),
   ).toBeAttached();
   // Released, the route lets every later request through at once.
   release();
   await expect(page.locator(".statusbar")).toContainText("completed");
   const results = [];
   // Every main screen: the design editor and its analysis views, its
-  // dialogs, the architecture workspace and the code graph.
+  // dialogs, the plan and the code.
   const button = (name) => page.getByRole("button", { name, exact: true });
   const dialog = async (name) => {
     await (
@@ -60,16 +61,11 @@ try {
     ).click();
     await page.getByRole("dialog").first().waitFor();
   };
-  // The project's one-off actions sit in the top bar's Project menu.
-  const fromMenu = async (name) => {
-    await button("Project").click();
-    await page.getByRole("menuitem", { name, exact: true }).click();
-    await page.getByRole("dialog").first().waitFor();
-  };
+
   // A screen that loads after opening is audited in its settled state: this
   // project stores no architecture and has no code graph index.
   const screen = async (name, settled) => {
-    await button(name).click();
+    await page.getByRole("link", { name, exact: true }).click();
     await expect(settled).toBeVisible();
   };
   const views = [
@@ -85,13 +81,14 @@ try {
     ].map((tab) => [tab.toLowerCase(), () => button(tab).click()]),
     ["scenario", () => dialog("Scenario")],
     ["guide", () => dialog(/Guide/)],
-    ["agent", () => fromMenu("Connect agent")],
-    ["project-setup", () => fromMenu("Project setup")],
+    ["agent", () => dialog("Connect agent")],
+    ["settings", () => dialog("Settings")],
+    ["project-setup", () => openSetup(page)],
     [
       "architecture",
       () =>
         screen(
-          "Architecture",
+          "Plan",
           page.getByText("No records or documents yet.", { exact: true }),
         ),
     ],
@@ -99,7 +96,7 @@ try {
       "code-graph",
       () =>
         screen(
-          "Code graph",
+          "Code",
           page.getByRole("heading", { name: "No code graph yet" }),
         ),
     ],
@@ -142,7 +139,7 @@ try {
   // The page's heading is the view's title; the file it edits heads the
   // editing area.
   await expect(
-    page.getByRole("heading", { level: 1, name: "Design editor" }),
+    page.getByRole("heading", { level: 1, name: "Designs" }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { level: 2, name: "Design editor: typed.pym" }),
