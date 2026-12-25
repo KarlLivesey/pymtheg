@@ -126,7 +126,9 @@ export function groupExtractor(env: GroupExtraction) {
       fromVirtual(
         host.realpath?.(resolved.resolvedFileName) ?? resolved.resolvedFileName,
       );
-    return path === undefined ? undefined : { path };
+    return path === undefined
+      ? undefined
+      : { path, withoutExtension: "withoutExtension" in resolved! };
   };
   /**
    * What a captured target file is. `script` means only: analysed, no
