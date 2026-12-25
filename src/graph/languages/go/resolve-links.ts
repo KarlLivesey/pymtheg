@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { LOCAL_CALLS } from "../../link-kinds.js";
 import type { GraphLink, GraphSymbol } from "../../types.js";
 import type { Desc, TypeRef } from "./model.js";
 import {
@@ -80,6 +81,7 @@ export function resolveLink(r: GoResolver, link: GraphLink): Decision {
     }
     case "embeds":
     case "references":
+    case LOCAL_CALLS:
     case "calls": {
       // A call through a local binding that holds exactly one func literal
       // (parse fact, `localBinding`): the enclosing function's own.

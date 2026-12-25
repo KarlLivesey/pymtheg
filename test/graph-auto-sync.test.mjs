@@ -977,6 +977,15 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     // A file that fails to parse: each sync keeps its stored failure.
     write(staged, "src/broken.ts", "export const = ;\n");
     renameSync(join(staged, "src"), join(root, "src"));
+    // A search right after finds them, or says that it is behind them.
+    const { summary: early } = await graphCall("search", { query: "b" });
+    assert.ok(
+      early.resultCounts.symbols + early.resultCounts.matches > 0 ||
+        early.sync.autoSync?.pending ||
+        early.sync.complete === false ||
+        early.staleFileCount > 0,
+      JSON.stringify(early),
+    );
     let connections;
     const equalToCold = async (step) => {
       const reader = openSqliteGraphStore(graph, undefined, { readOnly: true });

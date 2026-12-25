@@ -36,5 +36,7 @@ serveGraphRequests({
   port: {
     on: (listener) => process.on("message", listener),
     post: (message) => process.send!(message),
+    keeps: (alive) =>
+      alive ? process.channel?.ref() : process.channel?.unref(),
   },
 });

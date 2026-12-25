@@ -459,7 +459,9 @@ Source-only unless the Go toolchain route is on.
   and results of checkout functions; field, type, receiver and embedding
   references; interface calls to the interface method; `implements` when the
   method set matches by Go type identity; calls through a local that provably
-  holds one func literal, including immutable local copies. An explicit
+  holds one func literal, including immutable local copies (kind
+  `local-calls`: `callees` shows the local or parameter that is called, and no
+  function has it as a caller; Rust does the same). An explicit
   func type on an unchanged local also preserves named callees and copies
   of func literals (`var copy func() = f`). Calls through unchanged local
   copies of instantiated functions (`pick := Identity[int]`) can also resolve

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { LOCAL_CALLS } from "./link-kinds.js";
 import { possibleCallsOf, type PossibleCall } from "./command-possible.js";
 import type { SqliteGraphStore } from "./store.js";
 import { graphLocations, locate, type Located } from "./command-locations.js";
@@ -62,6 +63,14 @@ export function queryView(store: SqliteGraphStore, limit: number) {
     }
     return cache.get(id) ?? null;
   };
+  // A call through a local or parameter calls no declaration that is known.
+  const targetOf = (link: Omit<GraphLink, "candidates">) => {
+    if (link.kind !== LOCAL_CALLS)
+      return { target: link.targetId ? symbol(link.targetId) : null };
+    const { through = "local" } = link.data as { through?: string };
+    const local = { name: link.targetName, through };
+    return { targetId: null, target: null, local };
+  };
   const links = (items: GraphLink[]) =>
     items.map(({ candidates, ...link }) => ({
       ...link,
@@ -78,7 +87,7 @@ export function queryView(store: SqliteGraphStore, limit: number) {
       // origin). Absent for source-only links.
       ...(decidedByToolchain(link) ? { decidedBy: "toolchain" as const } : {}),
       source: link.sourceId ? symbol(link.sourceId) : null,
-      target: link.targetId ? symbol(link.targetId) : null,
+      ...targetOf(link),
       targets: candidates.map((item) => ({
         ...item,
         symbol: symbol(item.id),

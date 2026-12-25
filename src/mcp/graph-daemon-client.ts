@@ -55,7 +55,8 @@ export function rootIdentity(root: string): string | undefined {
   }
 }
 export type DaemonRequest =
-  | { id: number; op: "status" }
+  // `shown`: see graphSyncStatus.
+  | { id: number; op: "status"; shown?: boolean }
   | { id: number; op: "snapshot"; since?: number }
   // An explicit index holds the daemon's syncs while it runs (holdAutoSync);
   // closing the connection releases its holds too.
@@ -181,8 +182,9 @@ export async function holdRunningDaemon(
 
 export async function daemonStatus(
   client: DaemonClient,
+  shown = false,
 ): Promise<AutoSyncStatus> {
-  return (await ask(client, { op: "status" })).status as AutoSyncStatus;
+  return (await ask(client, { op: "status", shown })).status as AutoSyncStatus;
 }
 
 function open(path: string): Promise<Socket | undefined> {

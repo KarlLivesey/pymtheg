@@ -167,7 +167,12 @@ test("locals and generic parameters: a proved binding targets its enclosing item
         span(source, "total = helper", "total"),
       ),
       local("values", "v", "v > total", span(source, "v: u32", "v")),
-      local("calls", "check", "check(total)", span(source, "check =", "check")),
+      local(
+        "local-calls",
+        "check",
+        "check(total)",
+        span(source, "check =", "check"),
+      ),
       local(
         "values",
         "total",
