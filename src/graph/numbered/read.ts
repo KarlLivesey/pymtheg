@@ -3,6 +3,8 @@
 // and one state of the database for all its statements.
 import type { SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { parsedLinkIds } from "../identity.js";
+import { GraphIndexTakenOver } from "../store-errors.js";
+import { indexRunMark } from "../store-run-state.js";
 import type { GraphLibrary, GraphSymbol, Json, ParseStatus } from "../types.js";
 import { byPublicId } from "./schema.js";
 import { fileOfKey, firstKey, idBytes } from "./keys.js";
@@ -57,12 +59,21 @@ export function rowsOf(store: NumberedStore): Rows {
 export const atSyntaxLevel = (store: NumberedStore): boolean =>
   !isFinished(store);
 
+/** What a failed read is to throw: a run that another took the store from
+ * may find rows of its own gone, whatever the failure then says. */
+const ownRows = (store: NumberedStore, error: unknown): unknown =>
+  store.run !== undefined && indexRunMark(store.db) !== store.run
+    ? new GraphIndexTakenOver()
+    : error;
+
 /** Runs one read on one state of the database: a finish drops the parsed
  * files, and a transaction for each statement costs more than many of them. */
 export function read<T>(store: NumberedStore, answer: (rows: Rows) => T): T {
   const letGo = holdState(store);
   try {
     return answer(rowsOf(store));
+  } catch (error) {
+    throw ownRows(store, error);
   } finally {
     letGo();
   }
@@ -75,6 +86,8 @@ export function* readEach<T>(
   const letGo = holdState(store);
   try {
     yield* answer(rowsOf(store));
+  } catch (error) {
+    throw ownRows(store, error);
   } finally {
     letGo();
   }

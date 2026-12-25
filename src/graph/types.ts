@@ -349,6 +349,9 @@ export interface ToolchainRequest {
     | { mode: "defer" }
     | { mode: "source-first" };
   signal?: AbortSignal;
+  /** Runs a pass of the toolchain's programs, which can take an hour: others
+   * may index the project meanwhile (commands.ts). */
+  pass?: <T>(run: () => Promise<T>) => Promise<T>;
   /** Adds a note to the index report (`toolchains`). */
   note(note: Json): void;
 }
