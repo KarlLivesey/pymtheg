@@ -104,6 +104,15 @@
 .rail.folded .rail-fold {
   align-self: center;
 }
+/* Folded by the width alone, in the same frame as the width. */
+@media (min-width: 701px) and (max-width: 1200px) {
+  .rail.auto {
+    width: 48px;
+  }
+  .rail.auto .rail-name {
+    display: none;
+  }
+}
 .menu:has(> .rail-more) {
   display: none;
 }

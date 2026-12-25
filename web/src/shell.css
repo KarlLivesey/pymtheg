@@ -165,8 +165,15 @@
   border-radius: 50%;
 }
 /* As wide whatever the run says, so that nothing moves as it works. */
+.where-end {
+  --run-mark: 240px;
+}
+/* Its place is kept beside a Cancel that comes before it. */
+.where-end:not(:has(.run-mark)) .run-slot:has(.button) {
+  margin-right: calc(var(--run-mark) + var(--space-2));
+}
 .run-mark .button {
-  width: 240px;
+  width: var(--run-mark);
   overflow: hidden;
   text-align: right;
   text-overflow: ellipsis;
@@ -186,8 +193,8 @@
   text-overflow: ellipsis;
 }
 @media (max-width: 1100px) {
-  .run-mark .button {
-    width: 180px;
+  .where-end {
+    --run-mark: 180px;
   }
   /* The editor's tools stay in one row on a small laptop. */
   .tools .run-controls,
@@ -294,8 +301,11 @@
     padding-left: 0;
     border-left: 0;
   }
-  .run-mark .button {
-    width: 116px;
+  .where-end {
+    --run-mark: 116px;
+  }
+  .tools-end {
+    margin-left: auto;
   }
   /* The editor has the most tools: how one works and the menu, then what
      one runs. They come in parts, so their place is kept. */
