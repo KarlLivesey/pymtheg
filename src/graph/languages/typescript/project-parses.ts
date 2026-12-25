@@ -449,7 +449,12 @@ export function sharedLibraryResolution(
     const key = `${libraryName}\0${from}`;
     let resolved = resolutions.answers.get(key);
     if (!resolved) {
-      resolved = resolveLibrary!(libraryName, from, options, host);
+      // Where it was not found, only a compiler that watches asks: some
+      // sixty paths for each library and folder.
+      resolved = {
+        ...resolveLibrary!(libraryName, from, options, host),
+        failedLookupLocations: [],
+      } as ts.ResolvedModuleWithFailedLookupLocations;
       resolutions.answers.set(key, resolved);
     }
     return resolved;

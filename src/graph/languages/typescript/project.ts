@@ -220,7 +220,8 @@ export interface ProjectModel {
   readonly parses: SharedParses;
   dependencyLimit(group: ProjectGroup): boolean;
   /** Lets go of what is known of a project's programs, once it is analysed:
-   * the names of all they loaded. */
+   * the names of all they loaded, and what they started from, which holds
+   * every file another program parsed. */
   finished(group: ProjectGroup): void;
   /** The folders with a `node_modules`, from a checkout folder up. */
   packageFolders(directory: string): readonly string[];
@@ -812,6 +813,7 @@ export function projectModel(
     finished(group) {
       budgets.delete(group);
       loads.delete(group);
+      state.answers.delete(group);
     },
     realName: (group, name) =>
       group.options.preserveSymlinks ? access.real(name) : name,
