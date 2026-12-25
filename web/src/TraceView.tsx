@@ -14,6 +14,7 @@ import { traceTargets } from "./TraceLink";
 import { TraceValues } from "./TraceValues";
 import { isAnalysisStacked, type TraceSettings } from "./useAnalysisSelection";
 import { useSnapshotLocation } from "./useSnapshotLocation";
+import { Empty } from "./ui/Empty";
 
 const visibleSteps = 11;
 
@@ -251,10 +252,10 @@ export function TraceView({
           <div className="trace-event">
             <span className="eyebrow">
               {index === 0
-                ? "INITIAL STATE"
+                ? "Initial state"
                 : state?.event === -1
                   ? "STUTTER"
-                  : "SOURCE EVENT"}
+                  : "Source event"}
             </span>
             <h3>
               {index === 0
@@ -289,14 +290,12 @@ export function TraceView({
           />
         </Fragment>
       ) : (
-        <div className="empty-state">
-          <span className="empty-symbol">↝</span>
-          <h2>No counterexample trace available</h2>
+        <Empty title="No counterexample trace available">
           <p>
             Choose an entry, then Simulate or Verify; results cover the explored
             scope.
           </p>
-        </div>
+        </Empty>
       )}
     </>
   );

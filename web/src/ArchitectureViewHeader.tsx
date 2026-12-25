@@ -8,7 +8,7 @@ import { HistorySpaceDialog } from "./HistorySpaceDialog";
 import { ArchitectureExportDialog } from "./ArchitectureExportDialog";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
 import type { PlanTarget } from "./ArchitectureViewData";
-import { ActionMenu, type MenuAction } from "./ActionMenu";
+import { Menu, type MenuAction } from "./ui/Menu";
 import { useCompactArchitecture } from "./useCompactArchitecture";
 
 /** The workspace title and the actions that start an edit or an export. */
@@ -132,7 +132,7 @@ export function ArchitectureViewHeader({
             </button>
           ))}
         {index && (
-          <ActionMenu
+          <Menu
             label="More"
             className="button secondary"
             buttonRef={moreButton}

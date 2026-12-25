@@ -230,6 +230,7 @@ export async function startStudio(options: {
             ".js": "text/javascript; charset=utf-8",
             ".css": "text/css; charset=utf-8",
             ".svg": "image/svg+xml",
+            ".woff2": "font/woff2",
           } as Record<string, string>
         )[extname(path)] ?? "application/octet-stream",
       );

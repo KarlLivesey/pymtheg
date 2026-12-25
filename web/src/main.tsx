@@ -2,6 +2,8 @@
 // Studio entry point. App owns the workspace state shared by the source pane,
 // the analysis pane, the notices and the dialogs, and wires their actions;
 // each responsibility lives in its own component or hook.
+import "./theme.css";
+import "./ui/base.css";
 import "./schema-config";
 import {
   useCallback,
@@ -89,8 +91,8 @@ import {
   useRunScopes,
   WorkspaceToolbar,
 } from "./WorkspaceToolbar";
-import "./theme.css";
 import "./style.css";
+import { Button } from "./ui/Button";
 
 function App() {
   const [editorMode, setEditorMode] = useState<"text" | "blocks">("text");
@@ -750,9 +752,9 @@ function App() {
         {source.readProgress && (
           <div className="message" role="status">
             <span>{source.readProgress.message}</span>
-            <button onClick={source.readProgress.cancel}>
+            <Button bar onClick={source.readProgress.cancel}>
               Cancel file load
-            </button>
+            </Button>
           </div>
         )}
         {reportImport.previousInput}
@@ -761,7 +763,9 @@ function App() {
           <div className="message notice-message" role="status">
             <span>{connectionMessage}</span>
             {retryConnection && (
-              <button onClick={retryConnection}>Retry now</button>
+              <Button bar onClick={retryConnection}>
+                Retry now
+              </Button>
             )}
           </div>
         )}

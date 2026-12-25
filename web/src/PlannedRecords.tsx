@@ -1,28 +1,22 @@
 // SPDX-License-Identifier: MIT
 import { useLayoutEffect, useRef } from "react";
-import { ActionMenu } from "./ActionMenu";
+import { Menu } from "./ui/Menu";
 import { shownRecordId } from "./display";
 import {
   useVersionItems,
   type VersionItem,
   type VersionPage,
 } from "./useVersionItems";
+import { Button } from "./ui/Button";
+import { StateMark } from "./ui/StateMark";
+import { shownItemState, shownState } from "./ui/state";
+import type { Done } from "./ui/Toast";
 
-/** A question is answered (built) by the decision that satisfies it. */
-const questionLabel: Record<string, string> = {
-  built: "Answered",
-  accepted: "Answered",
-  planned: "Open",
-};
-const stateLabel: Record<string, string> = {
-  planned: "To build",
-  built: "Built",
-  accepted: "Accepted",
-  unverified: "Cannot be checked",
-  dropped: "Dropped",
-  carried: "Carried to next",
-  disabled: "Optional, disabled",
-};
+/** Sends a change to the plan's versions; `done` gets the server's answer. */
+export type ChangeVersion = (
+  data: Record<string, unknown>,
+  done?: (answer: unknown) => void,
+) => Promise<void>;
 
 export interface ScopeDraft {
   item: string;
@@ -40,6 +34,7 @@ export function PlannedRecords({
   onOpenRecord,
   busy,
   change,
+  onDone,
   draft,
   setDraft,
 }: {
@@ -49,7 +44,9 @@ export function PlannedRecords({
   refresh: () => void;
   onOpenRecord: (item: string) => void;
   busy: boolean;
-  change: (data: Record<string, unknown>, done?: () => void) => Promise<void>;
+  change: ChangeVersion;
+  /** Told what was just done, with the way back. */
+  onDone: (done: Done) => void;
   draft: ScopeDraft | null;
   setDraft: (draft: ScopeDraft | null) => void;
 }) {
@@ -77,37 +74,74 @@ export function PlannedRecords({
     }
   }, [page]);
 
+  /** Changes a record's place in the version, and offers the way back. The
+   * undo names the entry this change saved, so that a later change made
+   * elsewhere is refused, not overwritten. */
+  function changeScope(
+    { item, entry }: { item: string; entry: string | undefined },
+    action: "drop" | "carry" | "disable" | "select",
+    said: string,
+    reason = "",
+    after = () => {},
+  ) {
+    const back =
+      action === "select"
+        ? "disable"
+        : action === "disable"
+          ? "select"
+          : "replan";
+    void change(
+      {
+        item,
+        expectedEntry: entry,
+        action,
+        includeSavedEntry: true,
+        ...(reason ? { reason } : {}),
+      },
+      (answer) => {
+        after();
+        const saved = (answer as { savedEntry: { outcome: { entry: string } } })
+          .savedEntry.outcome;
+        onDone({
+          text: `${said} ${shownRecordId(item)}`,
+          undo: () =>
+            void change({ item, action: back, expectedEntry: saved.entry }),
+        });
+      },
+    );
+  }
+
   function actions({ item, entry, state }: VersionItem) {
     const target = { item, expectedEntry: entry };
-    const disable = () => void change({ ...target, action: "disable" });
+    const disable = () => changeScope({ item, entry }, "disable", "Left out");
     if (state === "disabled")
       return (
-        <button
+        <Button
           disabled={busy}
-          onClick={() => void change({ ...target, action: "select" })}
+          onClick={() => changeScope({ item, entry }, "select", "Selected")}
         >
           Select
-        </button>
+        </Button>
       );
     if (state === "dropped" || state === "carried")
       return (
-        <button
+        <Button
           disabled={busy}
           onClick={() => void change({ ...target, action: "replan" })}
         >
           Plan again
-        </button>
+        </Button>
       );
     if (state === "built" || state === "accepted")
       return (
-        <button disabled={busy} onClick={disable}>
+        <Button disabled={busy} onClick={disable}>
           Disable (optional)
-        </button>
+        </Button>
       );
 
     if (draft?.item !== item)
       return (
-        <ActionMenu
+        <Menu
           label="Actions"
           ariaLabel={`Actions for ${item}`}
           className="text-link"
@@ -131,9 +165,11 @@ export function PlannedRecords({
         aria-label={`${label} ${item}`}
         onSubmit={(event) => {
           event.preventDefault();
-          const reason = draft.reason.trim();
-          void change(
-            { ...target, action: draft.action, ...(reason ? { reason } : {}) },
+          changeScope(
+            { item, entry },
+            draft.action,
+            draft.action === "drop" ? "Dropped" : "Carried to next:",
+            draft.reason.trim(),
             () => setDraft(null),
           );
         }}
@@ -149,10 +185,10 @@ export function PlannedRecords({
             }
           />
         </label>{" "}
-        <button type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy}>
           {label}
-        </button>{" "}
-        <button
+        </Button>{" "}
+        <Button
           type="button"
           onClick={() => {
             setDraft(null);
@@ -160,7 +196,7 @@ export function PlannedRecords({
           }}
         >
           Cancel
-        </button>
+        </Button>
       </form>
     );
   }
@@ -169,15 +205,15 @@ export function PlannedRecords({
     <>
       {first.nextOffset !== null && (
         <div className="code-graph-actions">
-          <button disabled={!offset} onClick={() => browse(records.previous)}>
+          <Button disabled={!offset} onClick={() => browse(records.previous)}>
             Previous records
-          </button>
-          <button
+          </Button>
+          <Button
             disabled={page?.nextOffset == null}
             onClick={() => page?.nextOffset != null && browse(page.nextOffset)}
           >
             Next records
-          </button>
+          </Button>
           <span role="status">
             {page
               ? `${offset + 1}–${offset + page.items.length} of ${first.itemsTotal} records`
@@ -237,9 +273,7 @@ export function PlannedRecords({
                 {i.group ? ` [${i.group}]` : ""}
               </td>
               <td>
-                {(i.kind === "question" ? questionLabel[i.state] : undefined) ??
-                  stateLabel[i.state] ??
-                  i.state}
+                <StateMark state={shownItemState(i.state, i.kind)} />
                 {i.reason ? ` (${i.reason})` : ""}
                 {i.unchangedSincePlanned && (
                   <div className="muted">
@@ -253,7 +287,7 @@ export function PlannedRecords({
                     {i.missingParts
                       .map(
                         (p) =>
-                          `${shownRecordId(p.item)} ${p.title} (${stateLabel[p.state] ?? p.state})`,
+                          `${shownRecordId(p.item)} ${p.title} (${shownState(p.state).word})`,
                       )
                       .join(", ")}
                     {(i.missingPartsTotal ?? 0) > i.missingParts.length

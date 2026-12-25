@@ -191,7 +191,7 @@ export function WorkspaceToolbar({
           </span>
           <span className="sr-only">{saveAnnouncement()}</span>
         </span>
-        {frozen && <span className="badge snapshot">RUN SNAPSHOT</span>}
+        {frozen && <span className="badge snapshot">Text of the check</span>}
         <button
           className="button secondary"
           onClick={() => onSave()}

@@ -1,0 +1,53 @@
+/* SPDX-License-Identifier: MIT */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-6);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: calc(100vw - 16px);
+  min-height: 40px;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+  border-radius: var(--corner-panel);
+  background: var(--rail);
+  color: var(--rail-ink-strong);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+  animation: toast-in var(--calm);
+}
+.toast button {
+  color: var(--rail-ink);
+}
+.toast button:hover {
+  background: var(--rail-on);
+  color: var(--rail-ink-strong);
+}
+.toast button:focus-visible {
+  outline-color: var(--rail-action);
+}
+.toast .toast-undo {
+  min-height: var(--control-bar);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--rail-action);
+  font-weight: 600;
+}
+.toast kbd {
+  color: var(--rail-ink);
+  font-weight: 400;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+@media (forced-colors: active) {
+  .toast {
+    border: 1px solid CanvasText;
+  }
+}

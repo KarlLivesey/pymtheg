@@ -313,6 +313,22 @@ try {
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 1 carried, 1 to build",
   );
+  // What was just done can be taken back, by its button and by the keyboard.
+  await panel.getByRole("button", { name: /^Undo/ }).click();
+  await expect(panel.getByLabel("Version progress")).toHaveText(
+    "0 of 2 built, 2 to build",
+  );
+  await mark(/R2 Total/, "Carry", "needs the totals API");
+  await expect(panel.getByText("Carried to next: R2")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(panel.getByText("Carried to next: R2")).toHaveCount(0);
+  await expect(panel.getByLabel("Version progress")).toHaveText(
+    "0 of 2 built, 2 to build",
+  );
+  await mark(/R2 Total/, "Carry", "needs the totals API");
+  await expect(panel.getByLabel("Version progress")).toHaveText(
+    "0 of 2 built, 1 carried, 1 to build",
+  );
   const remaining = panel.getByLabel("Show only records to build");
   await jump.press("Enter");
   await expect(remaining).toBeFocused();
@@ -342,7 +358,7 @@ try {
     panel.getByRole("heading", { name: "Version v2 (open)" }),
   ).toBeVisible();
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
-    "To build",
+    "planned",
   );
   // A change sent for v1 from a page that still showed it open is refused,
   // and v2 (open now) keeps R2 to build.
@@ -385,7 +401,7 @@ try {
   });
   assert.equal(staleAdd.status, 409, await staleAdd.text());
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
-    "To build",
+    "planned",
   );
   // R1, dropped from v1, is an existing record: add it to v2 from here.
   const add = panel.getByRole("form", { name: "Add records to this version" });
@@ -397,7 +413,7 @@ try {
   await add.getByRole("button", { name: "Add to v2" }).click();
   await expect(
     items.getByRole("row", { name: /R1 Start \[core\]/ }),
-  ).toContainText("To build");
+  ).toContainText("planned");
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 2 to build",
   );
@@ -611,7 +627,7 @@ try {
   await expect(items.locator("tbody tr")).toHaveText([/R1 Start/]);
   await panel.getByRole("button", { name: "Next records" }).press("Enter");
   await expect(items.locator("tbody tr")).toHaveText([
-    /R2 Total.*Carried to next \(needs the totals API\)/,
+    /R2 Total.*carried to next \(needs the totals API\)/,
   ]);
   await expect(items).toBeFocused();
   await panel.getByRole("button", { name: "Previous records" }).press("Enter");

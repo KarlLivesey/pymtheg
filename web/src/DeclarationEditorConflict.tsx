@@ -8,6 +8,7 @@ import type {
   NewDeclaration,
   ResourceDescription,
 } from "../../src/studio/declaration-data";
+import { Button } from "./ui/Button";
 
 // Compares an edited lifecycle with the one now on disk and resolves them.
 export function DeclarationEditorConflict({
@@ -72,7 +73,7 @@ export function DeclarationEditorConflict({
           </section>
         ))}
       </div>
-      <button
+      <Button
         disabled={!combinedResource?.definition}
         onClick={() => {
           if (!combinedResource?.definition) return;
@@ -80,24 +81,24 @@ export function DeclarationEditorConflict({
         }}
       >
         Combine independent changes
-      </button>
+      </Button>
       {combinedResource?.conflicts.map((conflict) => (
         <p key={conflict}>{conflict}</p>
       ))}
-      <button
+      <Button
         onClick={() => {
           onResolve(resourceConflict.definition!);
         }}
       >
         Use current lifecycle
-      </button>
-      <button
+      </Button>
+      <Button
         onClick={() => {
           onResolve(declaration!);
         }}
       >
         Replace current rules with my edited lifecycle
-      </button>
+      </Button>
     </section>
   );
 }

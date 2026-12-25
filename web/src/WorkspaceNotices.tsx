@@ -11,6 +11,7 @@ import type { useDeclarationForms } from "./useDeclarationForms";
 import type { FormDrafts } from "./useFormDrafts";
 import type { useInterfaceForm } from "./useInterfaceForm";
 import type { useTypeForm } from "./useTypeForm";
+import { Button } from "./ui/Button";
 
 export function WorkspaceNotices({
   recoveryError,
@@ -79,7 +80,8 @@ export function WorkspaceNotices({
       {recoveryError !== null && (
         <div className="message error-message" role="alert">
           {recoveryError}
-          <button
+          <Button
+            bar
             onClick={() =>
               void api("recovery")
                 .then((data) => {
@@ -93,7 +95,7 @@ export function WorkspaceNotices({
             }
           >
             Review recovery and retry
-          </button>
+          </Button>
         </div>
       )}
       {persistenceError && (
@@ -104,23 +106,30 @@ export function WorkspaceNotices({
       {newDesign && !newFile && (
         <div className="message notice-message" role="status">
           Unfinished new design: {newDesign.path}.
-          <button onClick={onResumeNewDesign}>Resume new design</button>
-          <button onClick={() => setNewDesign(null)}>Discard new design</button>
+          <Button bar onClick={onResumeNewDesign}>
+            Resume new design
+          </Button>
+          <Button bar onClick={() => setNewDesign(null)}>
+            Discard new design
+          </Button>
         </div>
       )}
       {interfaceDraft && !interfaceSession && (
         <div className="message notice-message" role="status">
           Unfinished interface: {interfaceDraft.edit.name} (
           {interfaceDraft.file}). Your form fields are saved locally.
-          <button onClick={() => void resumeInterface()}>
+          <Button bar onClick={() => void resumeInterface()}>
             Resume interface form
-          </button>
-          <button
+          </Button>
+          <Button
+            bar
             onClick={() => downloadJson(interfaceDraft, "interface-draft.json")}
           >
             Download form
-          </button>
-          <button onClick={() => setInterfaceDraft(null)}>Discard form</button>
+          </Button>
+          <Button bar onClick={() => setInterfaceDraft(null)}>
+            Discard form
+          </Button>
         </div>
       )}
       {declarationDraft && !declarationOpen && (
@@ -165,11 +174,12 @@ export function WorkspaceNotices({
           >
             Resume operation form
           </button>
-          <button
+          <Button
+            bar
             onClick={() => downloadJson(operationDraft, "operation-draft.json")}
           >
             Download operation form
-          </button>
+          </Button>
           <button className="text-link" onClick={() => setOperationDraft(null)}>
             Discard operation form
           </button>
@@ -179,17 +189,18 @@ export function WorkspaceNotices({
         <div className="message notice-message" role="status">
           Unfinished data shape: {typeDraft.name} ({typeDraft.file}). Your form
           fields are saved locally.
-          <button onClick={() => void openType()}>
+          <Button bar onClick={() => void openType()}>
             Resume data-shape form
-          </button>
-          <button
+          </Button>
+          <Button
+            bar
             onClick={() => downloadJson(typeDraft, "data-shape-draft.json")}
           >
             Download data-shape draft
-          </button>
-          <button onClick={() => setTypeDraft(null)}>
+          </Button>
+          <Button bar onClick={() => setTypeDraft(null)}>
             Discard data-shape form
-          </button>
+          </Button>
         </div>
       )}
       {rangeDrafts.length > 0 && (
@@ -208,16 +219,17 @@ export function WorkspaceNotices({
                 {draft.file} · {draft.label}: {draft.min || "(blank)"} to{" "}
                 {draft.max || "(blank)"}
               </span>
-              <button onClick={() => onOpenRange(draft)}>
+              <Button bar onClick={() => onOpenRange(draft)}>
                 Open range for {draft.label}
-              </button>
-              <button
+              </Button>
+              <Button
+                bar
                 onClick={() =>
                   setRangeDrafts((old) => old.filter((item) => item !== draft))
                 }
               >
                 Discard range for {draft.label}
-              </button>
+              </Button>
             </div>
           ))}
         </div>
@@ -225,12 +237,13 @@ export function WorkspaceNotices({
       {recoveryNotice && (
         <div className="message notice-message" role="status">
           {recoveryNotice}
-          <button
+          <Button
+            bar
             aria-label="Dismiss recovery notice"
             onClick={onDismissRecoveryNotice}
           >
             ×
-          </button>
+          </Button>
         </div>
       )}
       {staleFile !== null && (
@@ -254,9 +267,9 @@ export function WorkspaceNotices({
           role={error ? "alert" : "status"}
         >
           {error || notice}
-          <button aria-label="Dismiss message" onClick={onDismissMessage}>
+          <Button bar aria-label="Dismiss message" onClick={onDismissMessage}>
             ×
-          </button>
+          </Button>
         </div>
       )}
     </>

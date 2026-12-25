@@ -5,7 +5,7 @@
     auto-fit,
     minmax(min(100%, max(45%, 220px)), 1fr)
   );
-  column-gap: 20px;
+  column-gap: var(--space-4);
   overflow-wrap: anywhere;
 }
 .function-design .function-purpose,
@@ -18,14 +18,14 @@
 }
 .architecture-import .function-design textarea {
   font: inherit;
-  padding: 8px;
+  padding: var(--space-2);
 }
 .architecture-import.plan-editor .text-input {
   margin-left: 0;
 }
 @media (max-width: 600px) {
   .architecture-import.plan-editor {
-    padding: 12px;
+    padding: var(--space-3);
   }
   .architecture-import.plan-editor .button {
     white-space: normal;
@@ -34,5 +34,4 @@
 }
 .design-note {
   white-space: pre-wrap;
-  line-height: 1.6;
 }

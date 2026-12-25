@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: MIT */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--row);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  text-align: left;
+}
+button.row {
+  transition: background-color var(--quick);
+}
+button.row:hover {
+  background: var(--surface-2);
+}
+button.row:active {
+  background: var(--selection);
+}
+.row-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.row-text small {
+  display: block;
+  color: var(--ink-2);
+}
+.row .warn {
+  color: var(--lichen);
+}
+.row .bad {
+  color: var(--danger);
+}

@@ -5,7 +5,7 @@
 // (overview-protocol.ts); rows still to come show as placeholders, and a
 // part that could not be read says why. The design files and
 // declarations come from the workspace and its latest check.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ComponentProps } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { SymbolView } from "../../src/studio/protocol";
 import type {
@@ -17,6 +17,10 @@ import { api } from "./api";
 import type { RunContext } from "./run-context";
 import { reportCounts } from "./app-helpers";
 import { shownRecordId } from "./display";
+import { Panel } from "./ui/Panel";
+import { Row } from "./ui/Row";
+import { StateMark } from "./ui/StateMark";
+import { shownState } from "./ui/state";
 
 /** Where a row leads: an Architecture tab (optionally filtered by record
  * kind or state), one record, the code or design graph, or the design
@@ -96,43 +100,11 @@ function usePart<T>(path: string, changes: number, ready = true) {
   };
 }
 
-/** One row: a label, an optional note, and its number on the right. */
-function Row({
-  label,
-  note,
-  value,
-  tone,
-  onClick,
-}: {
-  label: ReactNode;
-  note?: ReactNode;
-  value: ReactNode;
-  tone?: "warn" | "bad" | "" | undefined;
-  /** Opens the view listing exactly what the row counts; without it the
-   * row is a count only. */
-  onClick?: (() => void) | undefined;
-}) {
-  const content = (
-    <>
-      <span>
-        {label}
-        {note && <small>{note}</small>}
-      </span>
-      <strong>{value}</strong>
-    </>
-  );
-  return (
-    <li>
-      {onClick ? (
-        <button className={`overview-row ${tone ?? ""}`} onClick={onClick}>
-          {content}
-        </button>
-      ) : (
-        <div className={`overview-row ${tone ?? ""}`}>{content}</div>
-      )}
-    </li>
-  );
-}
+const OverviewRow = (row: ComponentProps<typeof Row>) => (
+  <li>
+    <Row {...row} />
+  </li>
+);
 /** Placeholder rows while a part is read; why it was not, when it failed
  * (nothing older is shown in its place). */
 const Pending = ({ rows = 3, error }: { rows?: number; error: string }) =>
@@ -233,7 +205,7 @@ export function Overview({
   )
     return (
       <section className="overview overview-empty" aria-label="Overview">
-        <article className="overview-card" aria-label="Get started">
+        <article className="panel" aria-label="Get started">
           <h1 className="overview-title">Get started</h1>
           <p>
             Pymtheg needs a project to keep the design in, an agent to work with
@@ -321,8 +293,7 @@ export function Overview({
           </button>
         </div>
       )}
-      <article className="overview-card" aria-label="Design">
-        <h2>Design</h2>
+      <Panel label="Design">
         {data && !data.errors.plan ? (
           // What the design holds, each figure opening where it is listed.
           <p className="overview-headline design-counts">
@@ -361,7 +332,7 @@ export function Overview({
         )}
         <ul className="overview-rows">
           {[...byKind].map(([kind, shown]) => (
-            <Row
+            <OverviewRow
               key={kind}
               label={capital(counted(shown.count, kind).replace(/^\d+ /, ""))}
               note={shown.statuses.join(" · ")}
@@ -382,16 +353,17 @@ export function Overview({
         {failed("plan")}
         {failed("documents")}
         {failed("statuses")}
-      </article>
-      <article className="overview-card" aria-label="Plan version">
-        <h2>
-          Plan version
-          {version && (
-            <span className="overview-sub">
+      </Panel>
+      <Panel
+        label="Plan version"
+        note={
+          version ? (
+            <>
               {version.title || version.id} · {version.status}
-            </span>
-          )}
-        </h2>
+            </>
+          ) : null
+        }
+      >
         {!progress.value ? (
           <Pending error={progress.error} />
         ) : version ? (
@@ -421,9 +393,9 @@ export function Overview({
             <ul className="overview-rows">
               {(["built", "accepted", "unverified", "planned"] as const).map(
                 (state) => (
-                  <Row
+                  <OverviewRow
                     key={state}
-                    label={capital(state)}
+                    label={<StateMark state={shownState(state)} />}
                     value={version.progress[state]}
                     tone={
                       state === "unverified" && version.progress[state]
@@ -480,14 +452,11 @@ export function Overview({
           )
         )}
         {failed("version")}
-      </article>
-      <article className="overview-card" aria-label="Design to code">
-        <h2>
-          Design to code
-          {code && !code.indexed && (
-            <span className="overview-sub">code not indexed</span>
-          )}
-        </h2>
+      </Panel>
+      <Panel
+        label="Design to code"
+        note={code && !code.indexed ? <>code not indexed</> : null}
+      >
         {!data ? (
           <Pending error={overview.error} />
         ) : (
@@ -512,12 +481,12 @@ export function Overview({
                     filter. Links by state are counts only. */}
                 {records &&
                   (["built", "unverified", "planned"] as const).map((state) => (
-                    <Row
+                    <OverviewRow
                       key={state}
                       label={
-                        state === "planned"
-                          ? "Planned, not built"
-                          : capital(state)
+                        <StateMark state={shownState(state)}>
+                          {state === "planned" ? "planned, not built" : null}
+                        </StateMark>
                       }
                       value={shownStatus(state)}
                       tone={
@@ -530,13 +499,13 @@ export function Overview({
                       }
                     />
                   ))}
-                <Row label="Links that hold" value={code.links.ok} />
-                <Row
+                <OverviewRow label="Links that hold" value={code.links.ok} />
+                <OverviewRow
                   label="Links whose code changed"
                   value={drifted}
                   tone={drifted ? "warn" : ""}
                 />
-                <Row
+                <OverviewRow
                   label="Links whose code is missing"
                   value={code.links.missing}
                   tone={code.links.missing ? "bad" : ""}
@@ -552,9 +521,8 @@ export function Overview({
             </>
           )
         )}
-      </article>
-      <article className="overview-card" aria-label="Findings and checks">
-        <h2>Findings and checks</h2>
+      </Panel>
+      <Panel label="Findings and checks">
         {issues ? (
           <p className="overview-headline">
             <strong className={issues.total ? "overview-warn" : ""}>
@@ -614,10 +582,14 @@ export function Overview({
         <ul className="overview-rows">
           {issues &&
             Object.entries(issues.byKind).map(([kind, count]) => (
-              <Row key={kind} label={capital(words(kind))} value={count} />
+              <OverviewRow
+                key={kind}
+                label={capital(words(kind))}
+                value={count}
+              />
             ))}
           {!!gates?.total && (
-            <Row
+            <OverviewRow
               label={`Review gates not yet accepted (of ${gates.total})`}
               value={gates.open}
               tone={gates.open ? "warn" : ""}
@@ -633,14 +605,11 @@ export function Overview({
         )}
         {failed("issues")}
         {failed("checks")}
-      </article>
-      <article className="overview-card" aria-label="Recent changes">
-        <h2>
-          Recent changes
-          {data?.history && (
-            <span className="overview-sub">{data.history.total} saved</span>
-          )}
-        </h2>
+      </Panel>
+      <Panel
+        label="Recent changes"
+        note={data?.history ? <>{data.history.total} saved</> : null}
+      >
         {!data ? (
           <Pending error={overview.error} />
         ) : (
@@ -664,22 +633,24 @@ export function Overview({
           </ul>
         )}
         {failed("history")}
-      </article>
-      <article className="overview-card" aria-label="Components">
-        <h2>
-          Where components sit
-          {data && data.components.total > data.components.items.length && (
-            <span className="overview-sub">
+      </Panel>
+      <Panel
+        label="Components"
+        title="Where components sit"
+        note={
+          data && data.components.total > data.components.items.length ? (
+            <>
               {data.components.items.length} of {data.components.total}
-            </span>
-          )}
-        </h2>
+            </>
+          ) : null
+        }
+      >
         {!data ? (
           <Pending error={overview.error} />
         ) : (
           <ul className="overview-rows">
             {data.components.items.map((c) => (
-              <Row
+              <OverviewRow
                 key={c.item}
                 label={c.title || c.item}
                 note={[
@@ -702,7 +673,7 @@ export function Overview({
         >
           Open the design graph
         </button>
-      </article>
+      </Panel>
     </section>
   );
 }

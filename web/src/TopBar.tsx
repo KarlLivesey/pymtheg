@@ -3,7 +3,7 @@
 // architecture, code graph), the trust question, one menu of project actions
 // (setup, report import, agent connection), the guide and connection state.
 import type React from "react";
-import { ActionMenu } from "./ActionMenu";
+import { Menu } from "./ui/Menu";
 import { ThemePicker } from "./ThemePicker";
 import type { ProjectView } from "../../src/studio/protocol";
 import { basename } from "./app-helpers";
@@ -131,7 +131,7 @@ export function TopBar({
             Do you trust this repository? Answer
           </button>
         )}
-        <ActionMenu
+        <Menu
           label="Project"
           buttonRef={projectButton}
           className="quiet-action"

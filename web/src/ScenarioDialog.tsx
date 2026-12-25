@@ -331,7 +331,7 @@ export function ScenarioDialog({
             }
           }}
         >
-          <span className="eyebrow">REPRODUCIBLE EXPLORATION</span>
+          <span className="eyebrow">Reproducible exploration</span>
           <h2 id="scenario-title">Choose what to explore</h2>
           <p>
             Every result records its scope, assumptions and engine. Local checks

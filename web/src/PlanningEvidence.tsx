@@ -3,6 +3,7 @@ import { object, status, type Detail } from "./ArchitectureViewData";
 import { QuestionAnswer } from "./QuestionAnswer";
 import { RecordTitle } from "./RecordTitle";
 import type { EntityLookup } from "./useEntityLookup";
+import { shownState } from "./ui/state";
 
 /** A decision can settle a question without delivering a requirement.
  * Only the question's recorded answers say which links actually settled it. */
@@ -67,7 +68,7 @@ export function PlanningEvidence({
                     <>
                       {" "}
                       · {status(source.kind)} · recorded as{" "}
-                      {status(source.status)}
+                      {shownState(source.status).word}
                     </>
                   )}
                 </span>

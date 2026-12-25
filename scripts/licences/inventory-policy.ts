@@ -14,6 +14,7 @@ export const allowed = new Set([
   "CC0-1.0",
   "Unlicense",
   "Unicode-3.0",
+  "OFL-1.1",
 ]);
 
 /** One-line obligations, plain words, not legal advice. */
@@ -31,6 +32,8 @@ export const obligations: Record<string, string> = {
   "CC0-1.0": "no conditions (public-domain dedication)",
   Unlicense: "no conditions (public-domain dedication)",
   "Unicode-3.0": "keep the copyright and permission notice with copies",
+  "OFL-1.1":
+    "keep the copyright notice and licence text with copies; do not sell the font by itself or use its reserved names for a changed one",
   "MPL-2.0":
     "file-level copyleft: changed MPL files must stay MPL and their source be available",
 };
@@ -72,6 +75,7 @@ export function classify(text: string): string[] {
   if (/Mozilla Public License,? (Version )?2\.0/i.test(t))
     found.push("MPL-2.0");
   if (/CC0 1\.0 Universal/i.test(t)) found.push("CC0-1.0");
+  if (/SIL Open Font License,? Version 1\.1/i.test(t)) found.push("OFL-1.1");
   if (
     /This is free and unencumbered software released into the public domain/i.test(
       t,
