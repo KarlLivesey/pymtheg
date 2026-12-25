@@ -321,7 +321,7 @@ test("near matches: a selector that selects nothing suggests, never selects; a R
   project(
     {
       "Cargo.toml":
-        '[package]\nname = "n"\nversion = "0.1.0"\nedition = "2021"\n',
+        '[package]\nname = "own-name"\nversion = "0.1.0"\nedition = "2021"\n',
       "src/lib.rs":
         "pub struct B;\nimpl B { pub fn new() -> B { B } }\npub struct W<T> { v: T }\nimpl<T: Clone> W<T> { pub fn get(&self) -> T { self.v.clone() } }\npub mod conn;\n",
       "src/conn/mod.rs": "pub mod http1;\npub mod http2;\npub struct Pool;\n",
@@ -368,6 +368,8 @@ test("near matches: a selector that selects nothing suggests, never selects; a R
         ["http1::Maker", "src/conn/http1.rs:1:1"],
         ["crate::conn::http2::Maker::make", "src/conn/http2.rs:2:14"],
         ["conn::Pool", "src/conn/mod.rs:3:1"],
+        ["own_name::conn::http1::Maker", "src/conn/http1.rs:1:1"],
+        ["other_name::conn::http1::Maker"],
         ["conn::Maker"],
         ["c.Size", "c/c.go:9:1"],
         ["c.Cache.Size", "c/c.go:7:1"],

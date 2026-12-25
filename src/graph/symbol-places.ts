@@ -4,6 +4,7 @@
 import type { GraphSymbol } from "./types.js";
 import type { SqliteGraphStore } from "./store.js";
 import * as graphStore from "./store.js";
+import { readToml, table } from "./languages/rust/toml.js";
 
 /** The parts of a written path or of a recorded identity, without `impl`, a
  * trait-for prefix, generic arguments, receiver punctuation or spaces. */
@@ -39,15 +40,23 @@ function filePaths({ module, file }: GraphSymbol): string[][] {
     const named = [...folders, ...stem.split(".")];
     return stem === "index" ? [folders, named] : [named];
   }
-  // Cargo's source folder is no module, and a package's `-` is a `_` in code.
-  const modules = /^(?:mod|lib|main)$/.test(stem)
-    ? folders
-    : [...folders, stem];
-  return [
-    modules
-      .filter((part) => part !== "src")
-      .map((part) => part.replaceAll("-", "_")),
-  ];
+  return [modulesOf(file)];
+}
+
+/** Cargo's source folder is no module, and a package's `-` is `_` in code. */
+const modulesOf = (file: string) =>
+  file
+    .replace(/(?:(?:^|\/)(?:mod|lib|main))?\.rs$/, "")
+    .split("/")
+    .filter((part) => part && part !== "src")
+    .map((part) => part.replaceAll("-", "_"));
+
+/** The name code gives a manifest's library. */
+function crateName(store: SqliteGraphStore, path: string): string | undefined {
+  const [manifest] = graphStore.selectedContexts(store, [path]);
+  const value = readToml(manifest?.text ?? "") ?? {};
+  const name = table(value.lib)?.name ?? table(value.package)?.name;
+  return typeof name === "string" ? name.replaceAll("-", "_") : undefined;
 }
 
 /**
@@ -67,15 +76,25 @@ export function placedSymbols(
   const wanted = pathParts(input.replaceAll("/", "."));
   if (wanted[0] === "crate") wanted.shift();
   if (wanted.length < 2) return [];
-  const packages = new Map<string, string | undefined>();
-  /** A Go package can have another name than its folder. */
-  const packageOf = (file: string) => {
-    if (!packages.has(file))
-      packages.set(
+  const known = new Map<string, string | undefined>();
+  const kept = (key: string, read: () => string | undefined) => {
+    if (!known.has(key)) known.set(key, read());
+    return known.get(key);
+  };
+  /** The place by its package's own name, which its folder need not have. */
+  const packagePath = ({ module, file }: GraphSymbol): string[] => {
+    if (module === "go") {
+      const name = kept(
         file,
-        graphStore.findSymbols(store, { file, kind: "package" })[0]?.name,
+        () => graphStore.findSymbols(store, { file, kind: "package" })[0]?.name,
       );
-    return packages.get(file);
+      return name === undefined ? [] : [name];
+    }
+    const at = module === "rust" ? `/${file}`.lastIndexOf("/src/") : -1;
+    if (at < 0) return [];
+    const manifest = file.slice(0, at) + "Cargo.toml";
+    const name = kept(manifest, () => crateName(store, manifest));
+    return name === undefined ? [] : [name, ...modulesOf(file.slice(at + 4))];
   };
   return graphStore
     .namedSymbols(store, wanted.at(-1)!, 10001, under)
@@ -83,10 +102,8 @@ export function placedSymbols(
       const own = pathParts(symbol.identity);
       if (filePaths(symbol).some((path) => endsWith([...path, ...own], wanted)))
         return true;
-      if (symbol.module !== "go" || wanted.length !== own.length + 1)
-        return false;
-      const name = packageOf(symbol.file);
-      return name !== undefined && endsWith([name, ...own], wanted);
+      const place = packagePath(symbol);
+      return !!place.length && endsWith([...place, ...own], wanted);
     })
     .slice(0, limit + 1);
 }
