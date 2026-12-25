@@ -30,6 +30,7 @@ import {
   groupLimits,
   macMemory,
   memoryWatch,
+  roomToSwap,
 } from "../dist/graph/usable-memory.js";
 import { enoughFor } from "../dist/graph/languages/rust/toolchain-memory.js";
 import { storeRows } from "../scripts/reindex/dump.ts";
@@ -163,12 +164,39 @@ async function overlapping(source) {
         groupLimits((path) => files[path] ?? assert.fail(path)),
         [{ limit, used: 600 }],
       );
+    // Over a swap file it goes on, while a tenth of that is left, and of what
+    // a container may use of it.
+    const swap = (left, more = {}, size = 4e6) =>
+      roomToSwap(
+        0,
+        (path) =>
+          ({
+            "/proc/meminfo": `SwapTotal: ${size} kB\nSwapFree: ${left} kB\n`,
+            ...more,
+          })[path] ?? "",
+        "linux",
+      );
+    const share = (used) => ({
+      "/proc/self/cgroup": "0::/a\n",
+      [`${v2}/memory.swap.max`]: "3000000000\n",
+      [`${v2}/memory.swap.current`]: `${used}\n`,
+    });
+    assert.deepEqual(
+      [
+        ...[swap(1e6), swap(3e5), swap(0, {}, 0)],
+        ...[swap(2e6, share(1e9)), swap(2e6, share(2.8e9))],
+        ...[roomToSwap(1e8, undefined, "darwin")],
+        ...[roomToSwap(0, undefined, "darwin")],
+      ],
+      [true, false, false, true, false, true, false],
+    );
     // A run is ended while there is room for all else, the last of two that
     // began. One that a server makes by itself waits for what it needs, or
     // for no amount.
     let left = 3;
-    const first = memoryWatch(() => left, 1);
-    const watch = memoryWatch(() => left, 1);
+    const noSwap = () => false;
+    const first = memoryWatch(() => left, 1, noSwap);
+    const watch = memoryWatch(() => left, 1, noSwap);
     const stopped = once(watch.signal, "abort");
     left = 0.5;
     await stopped;
@@ -177,8 +205,8 @@ async function overlapping(source) {
     assert.deepEqual([watch.had, watch.end()], [3, 0.5]);
     assert.deepEqual(
       [
-        // Another program took the memory, or had it before; it used up what
-        // it had twice, or all there is; cargo was at work.
+        // Another program took the memory, or had it before, or had it twice;
+        // it used up all there is; cargo was at work.
         { had: 8, took: 0.5 },
         { had: 4, took: 1.8 },
         { had: 4, took: 3.2 },
@@ -187,7 +215,7 @@ async function overlapping(source) {
         { had: 4 },
         { had: 0.5 },
       ].map((short) => enoughFor(short, 10, 1)),
-      [2, 4, 4, undefined, undefined, 4, 1.25],
+      [2, 4, 4, 7.4, undefined, 4, 1.25],
     );
     // Rust's analysis is held until TypeScript's has ended: progress then
     // names Rust's again, and the thread still awaits a module's promise.
