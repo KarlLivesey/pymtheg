@@ -171,9 +171,9 @@ const HEADROOM = 1.25;
  * held at most 100 MiB more.
  */
 export const OUTSIDE_HEAP_MB = 256;
-/** The heap with which nearly every program gets by: on webpack, 23,000
- * projects, the most in use was 1.7 GB. */
-const USUAL_HEAP_MB = 2048;
+/** The heap with which nearly every program gets by: on webpack a worker had
+ * up to 1.3 GB in use, and took no longer with this than with 8 GB. */
+const USUAL_HEAP_MB = 2560;
 /** A worker process as the coordinator follows it. */
 interface Running {
   child: ChildWorker;
