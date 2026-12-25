@@ -24,7 +24,6 @@ import { ArchitectureViewImport } from "./ArchitectureViewImport";
 import {
   ArchitectureViewEmpty,
   ArchitectureViewOverview,
-  PlanningKinds,
 } from "./ArchitectureViewOverview";
 import {
   ArchitectureViewRevisions,
@@ -39,15 +38,13 @@ import { ArchitectureViewBrowser } from "./ArchitectureViewBrowser";
 import { ReadStatus } from "./ReadStatus";
 import { ArchitectureViewDetail } from "./ArchitectureViewDetail";
 import { Button } from "./ui/Button";
-import { Tabs } from "./ui/Tabs";
-
-const architectureViews = [
-  ["records", "Design records"],
-  ["documents", "Documents and decisions"],
-  ["changes", "Revision changes"],
-  ["work", "Needs attention"],
-  ["versions", "Plan versions"],
-] as const;
+import { Notice } from "./ui/Notice";
+import { useArchitectureAddress } from "./useArchitectureAddress";
+import { showOf, viewOf, type ViewRequest } from "./usePlaces";
+import { readAddress, type Address } from "./address";
+import type { Ask } from "./useAddress";
+import { PlanViews } from "./PlanViews";
+import { Slot } from "./Slots";
 
 /**
  * The architecture workspace. This component owns the edit, filter and view
@@ -65,23 +62,40 @@ export function ArchitectureView({
   openRecord,
   onOpenPlanRecord,
   openView,
+  ask,
+  visible,
+  onShown,
+  onOpenMap,
+  moves,
+  onReturn,
 }: {
   refresh?: number;
   /** Each planning store change seen by Studio, with its head revision. */
   planningChange?: { count: number; revision: string | null; at: number };
   onOpenCode: OpenCode;
   onReturnToDesign?: (() => void) | undefined;
-  onGraphEditorClosed: (request: RecordRequest, id?: string) => void;
+  onGraphEditorClosed: (
+    request: RecordRequest,
+    id?: string,
+    left?: boolean,
+  ) => void;
+  /** How often someone went somewhere (`usePlaces`). */
+  moves: () => number;
+  /** Shows the plan with the form that is open in it. */
+  onReturn: () => void;
   onRecordEdited: (original: string, id: string, title: string) => void;
   onOpenSource?: ((file: string) => void) | undefined;
   onOpenPlanRecord: (item: string) => void;
   /** A record to open at the current revision (`plan:R1`), counted per ask. */
   openRecord?: RecordRequest | undefined;
-  /** A tab another screen asked to show (the Overview), with the record
-   * kind or state to filter by, counted per ask. */
-  openView?:
-    | { view: string; kind?: string; state?: string; count: number }
-    | undefined;
+  /** A view another screen asked to show, counted per ask. */
+  openView?: ViewRequest | undefined;
+  /** The address still to be shown here, of any place. */
+  ask: Ask | undefined;
+  /** This view is the one on the screen. */
+  visible: boolean;
+  onShown: (address: Address) => void;
+  onOpenMap: () => void;
 }) {
   const draft = useArchitectureDraft();
   const [naming, setNaming] = useState(false),
@@ -97,7 +111,11 @@ export function ArchitectureView({
     [kind, setKind] = useState(""),
     [stateFilter, setStateFilter] = useState(""),
     [conflictsOnly, setConflictsOnly] = useState(false),
-    [view, setView] = useState("records"),
+    [view, setView] = useState(() =>
+      ask?.address.view === "documents"
+        ? "documents"
+        : viewOf(ask?.address.view === "plan" ? ask.address.show : undefined),
+    ),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
@@ -138,6 +156,10 @@ export function ArchitectureView({
     finishSelection,
     cancelSelection,
   } = useArchitectureOverview({ refresh, setError, onRead: draft.retry });
+  /** Says why something failed; a read that a newer one ended has not. */
+  const failed = (e: unknown) => {
+    if (!(e instanceof Error && e.name === "AbortError")) setError(String(e));
+  };
   const query = queries[view] ?? "";
   const setQuery = (value: string, target = view) =>
     setQueries((previous) => ({ ...previous, [target]: value }));
@@ -155,7 +177,12 @@ export function ArchitectureView({
   if (useChanged([query, pathsOnly, owner, kind, stateFilter, view, index?.id]))
     setVisibleCount(100);
   const [planTarget, setPlanTarget] = useState<PlanTarget | undefined>();
-  const [graphRequest, setGraphRequest] = useState<RecordRequest>();
+  const [formRequest, setFormRequest] = useState<RecordRequest>();
+  // A form the map asked for goes back there; one asked for from anywhere
+  // else is the list's own.
+  const graphRequest = formRequest?.action === "add" ? undefined : formRequest;
+  /** The last request of the map that was answered: opened, or dropped. */
+  const [graphAsk, setGraphAsk] = useState(0);
   const [planning, setPlanning] = useState(false),
     [planInitial, setPlanInitial] = useState<PlanItem | undefined>(),
     [planRecovered, setPlanRecovered] = useState(false);
@@ -247,7 +274,8 @@ export function ArchitectureView({
     recovered = false,
     request?: RecordRequest,
   ) {
-    setGraphRequest(request);
+    setFormRequest(request);
+    if (request) setGraphAsk(request.count);
     setDraftBase(base);
     setPlanInitial(initial);
     setPlanRecovered(recovered);
@@ -261,19 +289,41 @@ export function ArchitectureView({
   ) {
     openPlanEditor(index?.id ?? "", initial, target);
   }
-  async function finishSavedEdit(message: string, id?: string) {
+  // Where the form was saved from. Someone who has gone on by the time of the
+  // answer stays where they are, and hears of a refusal there.
+  const savedAt = useRef(0);
+  const [refused, setRefused] = useState<{
+    title: string;
+    reason: string;
+  } | null>(null);
+  const isLeft = () => moves() !== savedAt.current;
+  function setSaving(saving: boolean) {
+    setBusy(saving);
+    if (!saving) return;
+    savedAt.current = moves();
+    setRefused(null);
+  }
+  async function finishSavedEdit(
+    message: string,
+    id?: string,
+    left = isLeft(),
+  ) {
     // Busy until the saved revision is shown: a reload for a planning change
     // (this save's, announced before its answer, or the draft cleared below)
     // would otherwise replace the load below and the saved record would
     // never open. Once no longer busy, a newer change reloads as usual.
     setBusy(true);
     try {
-      await showSavedEdit(message, id);
+      await showSavedEdit(message, id, left);
     } finally {
       setBusy(false);
     }
   }
-  async function showSavedEdit(message: string, id?: string) {
+  async function showSavedEdit(
+    message: string,
+    id: string | undefined,
+    left: boolean,
+  ) {
     // Persistence is already confirmed. Close the saved form regardless of
     // follow-up recovery/network failures, and never label it an unsaved edit.
     setPlanning(false);
@@ -285,7 +335,7 @@ export function ArchitectureView({
     const warning = await draft.afterCommit();
     try {
       const loaded = await load();
-      if (id) {
+      if (id && !left) {
         clearRecordFilters();
         setView("records");
         await inspect(id, loaded.index);
@@ -304,7 +354,9 @@ export function ArchitectureView({
       ? "Restore or discard the recovered draft below before adding another planning record."
       : planning || editing || naming
         ? "Finish or close the current edit before adding another planning record."
-        : "";
+        : index && index.id !== activeRevision
+          ? "Go back to the current version of the plan to add a record."
+          : "";
   // The planning store moved past the shown head revision (a CLI, MCP or
   // other Studio write): reload it, keeping the open record or document,
   // once no edit, save or load is running.
@@ -349,10 +401,7 @@ export function ArchitectureView({
         setDetail(null);
         setDocument(null);
       })
-      .catch((e: unknown) => {
-        if (!(e instanceof Error && e.name === "AbortError"))
-          setError(String(e));
-      })
+      .catch(failed)
       .finally(() => {
         if (current()) restoring.current = null;
       });
@@ -369,20 +418,20 @@ export function ArchitectureView({
   // current architecture: a historical revision on show gives way to it.
   const atHead = !index || !activeRevision || index.id === activeRevision;
   const toHead = useEffectEvent(() => {
-    if (!atHead) void load().catch((e) => setError(String(e)));
+    if (!atHead) void load().catch(failed);
   });
   useEffect(() => {
     if (openRecord || openView) toHead();
   }, [openRecord, openView]);
   // A record another screen asked for: shown once the current records are
   // loaded and no edit is open.
-  const openedAsk = useRef(0);
+  const [recordAsk, setRecordAsk] = useState(0);
   // A graph save returns to the graph before this view finishes refreshing.
   // The next edit waits for that revision. Only an existing edit takes priority.
   const blockedByEdit = editOpen || !!draft.restored;
   const shownNotice =
     openRecord?.action && busy && !blockedByEdit
-      ? `Opening the ${openRecord.action === "edit" ? openRecord.kind : openRecord.action === "add-module" ? "module" : "function"} editor after the design refreshes…`
+      ? `Opening the ${openRecord.action === "edit" ? openRecord.kind : openRecord.action === "add-module" ? "module" : openRecord.action === "add" ? "record" : "function"} editor after the design refreshes…`
       : notice;
   useGraphEditor(
     openRecord,
@@ -397,36 +446,161 @@ export function ArchitectureView({
     blockedByEdit,
     (request, revision, item, target) => {
       setNotice("");
+      // A record belongs to the plan, wherever it was asked for.
+      if (request.action === "add") setView("records");
       openPlanEditor(revision, item, target, false, request);
     },
     setError,
+    (request) => setGraphAsk(request.count),
   );
   const showAsked = useEffectEvent(() => {
     if (
       !openRecord ||
       openRecord.action ||
-      openRecord.count === openedAsk.current ||
+      openRecord.count === recordAsk ||
       !index
     )
       return;
-    openedAsk.current = openRecord.count;
     clearRecordFilters();
+    setRecordAsk(openRecord.count);
     setView("records");
     void inspect(openRecord.id, index);
   });
   useEffect(() => {
-    if (!editOpen && atHead) showAsked();
+    if (editOpen || !atHead) return;
+    let live = true;
+    void Promise.resolve().then(() => live && showAsked());
+    return () => {
+      live = false;
+    };
   }, [openRecord, index, editOpen, atHead]);
-  // A tab another screen asked for (the Overview), with its filters:
-  // applied as the ask arrives, once no edit is open.
+  // A view another screen asked for. With filters it starts afresh, once no
+  // edit is open; without, it is shown as it was left, as by its own tab.
   const [viewAsk, setViewAsk] = useState(0);
-  if (openView && openView.count !== viewAsk && !editOpen) {
+  const viewDue = !!openView && openView.count !== viewAsk;
+  if (viewDue && (!openView.filter || !editOpen)) {
     setViewAsk(openView.count);
-    resetFilters(openView.view, openView.kind, openView.state);
-    setDetail(null);
-    setDocument(null);
+    if (openView.filter) {
+      const { kind, state } = openView.filter;
+      resetFilters(openView.view, kind, state);
+      setDetail(null);
+      setDocument(null);
+    }
     setView(openView.view);
   }
+  function leaveSelection(next: string) {
+    if (window.matchMedia("(max-width: 1100px)").matches) closeSelection();
+    else if (view !== next) cancelSelection();
+  }
+  const leftForView = useEffectEvent(() => {
+    if (openView && !openView.filter) leaveSelection("");
+  });
+  useEffect(() => {
+    if (viewAsk) leftForView();
+  }, [viewAsk]);
+
+  // Going back from an editor closes it as Cancel does: its draft is kept.
+  const leaveEditors = () => {
+    if (planning || editing) draft.keep();
+    setPlanning(false);
+    setEditing(false);
+    setNaming(false);
+  };
+  const returning = useRef(false);
+  const mine =
+    ask?.address.view === "documents" ||
+    (ask?.address.view === "plan" && ask.address.show !== "map");
+  // Back to the map from an editor it opened.
+  const leaveGraphEditor = useEffectEvent(() => {
+    if (
+      readAddress(location.hash)?.show === "map" &&
+      planning &&
+      graphRequest &&
+      // Its save is under way: the answer closes it, or says why not.
+      !busy
+    )
+      leaveEditors();
+  });
+  useEffect(() => {
+    const went = () => leaveGraphEditor();
+    window.addEventListener("popstate", went);
+    return () => window.removeEventListener("popstate", went);
+  }, []);
+  async function showAddress(to: Address, first: boolean) {
+    // Going back is a change of mind about a record still waiting to open.
+    if (!first && openRecord && !openRecord.action)
+      setRecordAsk(openRecord.count);
+    // An editor that is still open is what its address asks for.
+    if (!first && !to.edit) leaveEditors();
+    const next = to.view === "documents" ? "documents" : viewOf(to.show);
+    setView(next);
+    if (next === "records") {
+      setOwner(to.owner ?? "");
+      setKind(to.kind ?? "");
+      setStateFilter(to.state ?? "");
+      setConflictsOnly(to.conflicts === "1");
+    }
+    if (next === "documents") setPathsOnly(to.paths === "1");
+    if (next === "records" || next === "documents") setQuery(to.q ?? "", next);
+    const wanted = to.rev ?? activeRevision;
+    const at =
+      wanted && index && wanted !== index.id
+        ? (await load(to.rev)).index
+        : index;
+    if (!at) return;
+    if (to.record) {
+      if (detail?.entity.id !== to.record || at !== index)
+        await inspect(to.record, at);
+    } else if (to.doc) {
+      if (
+        openedDocument?.path !== to.doc ||
+        (openedDocument.fragment ?? "") !== (to.at ?? "") ||
+        at !== index
+      )
+        await openDocument(to.doc, to.at, at);
+    } else if (detail || openedDocument) {
+      returning.current = true;
+      closeSelection();
+    }
+    if (next === "changes" && to.with && to.with !== baseline)
+      compareWith(at.id, to.with);
+  }
+  const graphDue = !!openRecord?.action && openRecord.count !== graphAsk;
+  const recordDue =
+    !!openRecord && !openRecord.action && openRecord.count !== recordAsk;
+  useArchitectureAddress({
+    ask: mine ? ask : undefined,
+    visible,
+    ready: overviewLoaded && !overviewPending && !busy,
+    settled: !opening && !viewDue && !recordDue && !graphDue,
+    address: {
+      view: view === "documents" ? "documents" : "plan",
+      show: showOf(view) ?? "",
+      ...(view === "records"
+        ? {
+            owner,
+            kind,
+            state: stateFilter,
+            conflicts: conflictsOnly ? "1" : "",
+          }
+        : {}),
+      ...(view === "documents" ? { paths: pathsOnly ? "1" : "" } : {}),
+      ...(view === "records" || view === "documents"
+        ? {
+            q: query,
+            record: detail?.entity.id ?? "",
+            doc: openedDocument?.path ?? "",
+            at: openedDocument?.fragment ?? "",
+          }
+        : {}),
+      ...(view === "changes" ? { with: baseline } : {}),
+      rev:
+        index && activeRevision && index.id !== activeRevision ? index.id : "",
+      edit: planning || editing ? "1" : "",
+    },
+    apply: (address, first) => void showAddress(address, first).catch(failed),
+    onShown,
+  });
   const openError = opening?.error;
   const openTarget = opening?.target;
   const openName =
@@ -440,6 +614,7 @@ export function ArchitectureView({
       {!graphForm && (
         <ArchitectureViewHeader
           index={index}
+          empty={!index && !overviewPending}
           activeRevision={activeRevision}
           draft={draft}
           planning={planning}
@@ -453,50 +628,69 @@ export function ArchitectureView({
           setNaming={setNaming}
           setVersionName={setVersionName}
           moreButton={moreButton}
-          detailShown={!!detail && (view === "records" || view === "documents")}
+          view={view}
+          setView={setView}
         />
       )}
       {!graphForm && planningActionHelp && (
-        <p id="planning-action-help" className="muted">
+        <p id="planning-action-help" className="sr-only">
           {planningActionHelp}
         </p>
       )}
       {index && index.id !== activeRevision && (
-        <p role="status" className="message notice-message">
-          You are viewing a historical revision. Edits are applied to the
-          current architecture only if the edited record has not changed.{" "}
-          <Button
-            bar
-            onClick={() => void load().catch((e) => setError(String(e)))}
-          >
-            Return to current architecture
-          </Button>
-        </p>
+        <Notice
+          slot="planNotice"
+          level="look"
+          role="status"
+          actions={
+            <Button bar onClick={() => void load().catch(failed)}>
+              Back to the current version
+            </Button>
+          }
+        >
+          {visible
+            ? "This is an earlier version of the plan. An edit here goes into the current one, if the record has not changed since."
+            : "The list and the documents show an earlier version of the plan. This is the current one."}
+        </Notice>
+      )}
+      {refused && (
+        <Notice
+          slot="anywhere"
+          level="danger"
+          role="alert"
+          actions={
+            <>
+              {!visible && (
+                <Button bar onClick={onReturn}>
+                  Go to it
+                </Button>
+              )}
+              <Button bar onClick={() => setRefused(null)}>
+                Dismiss
+              </Button>
+            </>
+          }
+        >
+          “{refused.title}” was not saved, its text is kept. {refused.reason}
+        </Notice>
       )}
       {privateConflicts.length > 0 && (
-        <p
-          role="status"
-          aria-label="Private source conflicts"
-          className="message notice-message"
-        >
-          The shared design and a private source both hold{" "}
+        <Notice role="status" label="Private source conflicts">
+          The shared design and a private source both hold
           {privateConflicts
             .map((c) => `${c.path} (private source “${c.source}”)`)
             .join(", ")}
           . The shared text is kept; the private text stays in this
           machine&apos;s history. To resolve this, rename the document in the
           private source and import that source again.
-        </p>
-      )}
-      {!graphForm && (planning || editing) && (
-        <p>Closing the editor keeps your unfinished draft for recovery.</p>
+        </Notice>
       )}
       {behind && editOpen && (
-        <p role="status" className="message notice-message">
+        <Notice role="status">
           Planning records changed elsewhere (CLI, MCP or another Studio). This
           view refreshes when you close the editor; saving checks your edit
           against the newest records.
-        </p>
+        </Notice>
       )}
       {opening && openTarget && !editOpen && (
         <ReadStatus
@@ -519,72 +713,93 @@ export function ArchitectureView({
         />
       )}
       {error && (
-        <p className="message error-message" role="alert">
-          {error}{" "}
-          <Button
-            bar
-            onClick={() => {
-              setError("");
-              // The design folder is checked again: a repaired file loads.
-              void load(undefined, true).catch((e) => setError(String(e)));
-            }}
-          >
-            Load again
-          </Button>
-        </p>
+        <Notice
+          level="danger"
+          role="alert"
+          actions={
+            <>
+              <Button
+                bar
+                onClick={() => {
+                  setError("");
+                  // The design folder is checked again: a repaired file loads.
+                  void load(undefined, true).catch(failed);
+                }}
+              >
+                Load again
+              </Button>
+            </>
+          }
+        >
+          {error}
+        </Notice>
       )}
-      {shownNotice && (
-        <p className="message notice-message" role="status">
-          {shownNotice}
-        </p>
-      )}
+      {shownNotice && <Notice role="status">{shownNotice}</Notice>}
       {recoveryWarning && (
-        <p
-          className="message recovery-warning"
+        <Notice
+          level="look"
           role="status"
-          aria-label="Recovery cleanup warning"
+          label="Recovery cleanup warning"
+          actions={
+            <>
+              <Button
+                bar
+                aria-label="Dismiss recovery note"
+                onClick={() => setRecoveryWarning("")}
+              >
+                Dismiss
+              </Button>
+            </>
+          }
         >
           <strong>Recovery note: </strong>
           {recoveryWarning}
-          <Button
-            bar
-            aria-label="Dismiss recovery note"
-            onClick={() => setRecoveryWarning("")}
-          >
-            Dismiss
-          </Button>
-        </p>
+        </Notice>
       )}
       {(planning || editing) && (
-        <p role="status" className={graphForm ? "graph-draft" : undefined}>
-          {draft.status}
-          {graphForm && " · Cancel keeps unfinished work for recovery."}
+        <p role="status" className="graph-draft">
+          <span>{draft.status}</span>
+          <span> · Closing the editor keeps your unfinished draft.</span>
         </p>
       )}
       {conflictCount > 0 && (
-        <p className="message error-message" role="alert">
-          {conflictCount} conflicting record{" "}
+        <Notice
+          level="danger"
+          role="alert"
+          actions={
+            <>
+              <Button
+                bar
+                onClick={() => {
+                  clearRecordFilters();
+                  setConflictsOnly(true);
+                  setView("records");
+                }}
+              >
+                Show conflicting records
+              </Button>
+            </>
+          }
+        >
+          {conflictCount} conflicting record
           {conflictCount === 1 ? "identity" : "identities"}. All definitions are
-          shown; references to those identities are unresolved.{" "}
-          <Button
-            bar
-            onClick={() => {
-              clearRecordFilters();
-              setConflictsOnly(true);
-              setView("records");
-            }}
-          >
-            Show conflicting records
-          </Button>
-        </p>
+          shown; references to those identities are unresolved.
+        </Notice>
       )}
       {draft.error && (
-        <p className="message error-message" role="alert">
-          {draft.error}{" "}
-          <Button bar onClick={draft.download}>
-            Download local draft
-          </Button>
-        </p>
+        <Notice
+          level="danger"
+          role="alert"
+          actions={
+            <>
+              <Button bar onClick={draft.download}>
+                Download local draft
+              </Button>
+            </>
+          }
+        >
+          {draft.error}
+        </Notice>
       )}
       {!planning && !editing && (
         <ArchitectureViewRecovery
@@ -609,6 +824,11 @@ export function ArchitectureView({
           initial={planInitial}
           recovered={planRecovered}
           targetRecord={planTarget}
+          busy={busy}
+          onSaving={setSaving}
+          onRefused={(title, reason) => {
+            if (isLeft()) setRefused({ title, reason });
+          }}
           onBaseChanged={setDraftBase}
           onCancel={() => {
             draft.keep();
@@ -626,13 +846,20 @@ export function ArchitectureView({
             )
           }
           onSaved={(id, title) => {
+            // Asked before the map is shown again, which is a move too.
+            const left = isLeft();
             if (planTarget)
               onRecordEdited("plan:" + planTarget.originalId, id, title);
             if (graphRequest)
-              onGraphEditorClosed(graphRequest, planTarget ? undefined : id);
+              onGraphEditorClosed(
+                graphRequest,
+                planTarget ? undefined : id,
+                left,
+              );
             return finishSavedEdit(
               "Planning record saved in a new revision.",
               id,
+              left,
             );
           }}
         />
@@ -686,8 +913,12 @@ export function ArchitectureView({
           documentConflict={documentConflict}
           setDocumentConflict={setDocumentConflict}
           busy={busy}
-          setError={setError}
-          setBusy={setBusy}
+          setError={(message) => {
+            setError(message);
+            if (message && isLeft())
+              setRefused({ title: path, reason: message });
+          }}
+          setBusy={setSaving}
           activeRevision={activeRevision}
           finishSavedEdit={finishSavedEdit}
           onCancel={() => {
@@ -696,6 +927,22 @@ export function ArchitectureView({
           }}
         />
       )}
+      <PlanViews
+        current={view}
+        onChoose={(next) => {
+          if (next === "map") return onOpenMap();
+          leaveSelection(next);
+          setView(next);
+        }}
+      />
+      {!index &&
+        overviewPending &&
+        (view === "records" || view === "documents") && (
+          // The filters come with the design: their place is kept.
+          <Slot name="filter">
+            <span className="filter-place" />
+          </Slot>
+        )}
       {!index ? (
         <ArchitectureViewEmpty
           overviewPending={overviewPending}
@@ -704,34 +951,10 @@ export function ArchitectureView({
         />
       ) : (
         <>
-          <Tabs
-            className="architecture-tabs"
-            label="Architecture views"
-            tabs={architectureViews}
-            current={view}
-            onChoose={(id) => {
-              if (window.matchMedia("(max-width: 1100px)").matches)
-                closeSelection();
-              else if (view !== id) cancelSelection();
-              setView(id);
-            }}
-          >
-            {/* The records by kind, in the same row as the views. */}
-            {(view === "records" || view === "documents") && (
-              <PlanningKinds
-                summary={summary}
-                kind={kind}
-                view={view}
-                clearFilters={clearRecordFilters}
-                setKind={setKind}
-                setView={setView}
-              />
-            )}
-          </Tabs>
           {/* The planning overview belongs to the record and document views,
               the stored-revision picker to the views that read a stored
               revision; Plan versions has its own and starts under the tabs. */}
-          {(view === "records" || view === "documents") && (
+          {view === "documents" && (
             <ArchitectureViewOverview
               index={index}
               summary={summary}
@@ -744,6 +967,8 @@ export function ArchitectureView({
           )}
           {view !== "versions" && (
             <ArchitectureViewRevisions
+              picker={view === "changes"}
+              showHistory={() => setView("changes")}
               index={index}
               revisions={revisions}
               activeRevision={activeRevision}
@@ -774,7 +999,7 @@ export function ArchitectureView({
               changes={planningChange.count}
               changedAt={planningChange.at}
               onChanged={() => {
-                void load().catch((e) => setError(String(e)));
+                void load().catch(failed);
               }}
             />
           </Activity>
@@ -801,6 +1026,11 @@ export function ArchitectureView({
             <ArchitectureViewBrowser
               selected={detail?.entity.id ?? openedDocument?.path}
               onBack={closeSelection}
+              wentBack={() => {
+                const back = returning.current;
+                returning.current = false;
+                return back;
+              }}
               index={index}
               kindCounts={summary?.kinds ?? {}}
               view={view}
@@ -859,7 +1089,7 @@ export function ArchitectureView({
                     setNotice(
                       `Deleted planning record ${shownRecordId(id)} in a new revision; earlier revisions keep it.`,
                     );
-                    void load().catch((e) => setError(String(e)));
+                    void load().catch(failed);
                   }}
                 />
               )}

@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { openHistory } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-architecture-ui-"));
 let app, browser;
@@ -29,7 +30,7 @@ try {
     }),
     page = await context.newPage();
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   // An empty workspace can start with a design document.
   await page.getByRole("button", { name: "Add document", exact: true }).click();
   // The form takes focus, so it is in view wherever the page was scrolled.
@@ -44,9 +45,8 @@ try {
   await expect(
     page.getByText("Saved a new architecture revision."),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Add planning record", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "New record", exact: true }).click();
   const form = page.getByRole("region", { name: "Planning record" });
   await form.getByLabel("Short title").fill("Keep accepted writes");
   await form.getByLabel("Owner or team").fill("storage");
@@ -60,25 +60,16 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  const planning = page.getByRole("region", { name: "Planning overview" });
-  await expect(planning).toContainText("1 planning record");
-  // The records by kind sit in the views' row: one row of toggles under the
-  // top bar, the kind one click away.
-  const views = page.getByRole("navigation", { name: "Architecture views" });
-  await expect(views.getByRole("button")).toHaveText([
-    "Design records",
-    "Documents and decisions",
-    "Revision changes",
-    "Needs attention",
-    "Plan versions",
-    "1 Requirement",
-  ]);
-  await views
-    .getByRole("button", { name: "1 Requirement", exact: true })
-    .click();
+  // One row holds the views of the plan and the filter by kind, with how
+  // many records there are of each.
   await expect(
-    views.getByRole("button", { name: "1 Requirement", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+    page.getByRole("group", { name: "Views of the plan" }).getByRole("button"),
+  ).toHaveText(["List", "Map", "Versions", "Needs attention"]);
+  const kinds = page.getByLabel("Record type");
+  await expect(kinds.locator('option[value="requirement"]')).toHaveText(
+    "requirement (1)",
+  );
+  await kinds.selectOption("requirement");
   await page.getByLabel("Record status").selectOption("proposed");
   // The records are a list, each record one item of it.
   await page
@@ -150,9 +141,7 @@ try {
   await form.getByLabel("Status", { exact: true }).selectOption("accepted");
   await save.click();
   await expect(form).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Revision changes", exact: true })
-    .click();
+  await openHistory(page);
   await page.getByLabel("Compare with").selectOption({ index: 1 });
   await expect(page.locator(".architecture-changes")).toContainText(
     "1 record changed",
@@ -170,9 +159,7 @@ try {
   });
   await copyId.focus();
   await expect(copyId).toBeFocused();
-  await page
-    .getByRole("button", { name: "Documents and decisions", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page.getByLabel("Search architecture").fill("power failure");
   await expect(page.locator(".architecture-row")).toContainText(
     "power failure",
@@ -183,8 +170,9 @@ try {
   if (audit.violations.length) throw Error(JSON.stringify(audit.violations));
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Architecture workspace", exact: true }),
+    page.getByRole("heading", { level: 1, name: "Documents", exact: true }),
   ).toBeVisible();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(
     page
       .locator(".architecture-row")
@@ -192,9 +180,7 @@ try {
   ).toBeVisible();
   // A record's place in the design: part of another, a planned location and
   // a code connection kind; the stored record shows them and its parent lists it.
-  await page
-    .getByRole("button", { name: "Add planning record", exact: true })
-    .click();
+  await page.getByRole("button", { name: "New record", exact: true }).click();
   // A code kind keeps only design statuses; built comes from code links.
   await form.getByLabel("Kind").selectOption("function");
   await expect(
@@ -237,7 +223,7 @@ try {
         .click(),
     requiresParts = form.getByLabel("Built only when all its parts are"),
     addRecord = page.getByRole("button", {
-      name: "Add planning record",
+      name: "New record",
       exact: true,
     }),
     restore = page.getByRole("button", {

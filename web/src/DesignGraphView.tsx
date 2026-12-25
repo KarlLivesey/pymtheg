@@ -4,7 +4,7 @@
 // counted by kind, then one group's records a page at a time; beside them
 // the design files' declarations (machines, interfaces, flows, …) with the
 // dependencies the latest check found. Both layouts use the same level.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { DesignGraphAnswer } from "../../src/studio/design-graph";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
@@ -12,13 +12,15 @@ import {
   designPageSize as PAGE,
   type SymbolView,
 } from "../../src/studio/protocol";
-import { api, rememberView } from "./api";
+import { api } from "./api";
 import { GraphReadError } from "./GraphReadError";
 import { PageNavigation } from "./GraphPages";
 import { useChanged } from "./useChanged";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import {
   followRecord,
+  mapAddress,
+  mapPosition,
   type DesignPosition,
   type Stop,
 } from "./design-position";
@@ -34,6 +36,10 @@ import {
 
 import { DesignBoard, type DesignLevel, type DesignNode } from "./DesignBoard";
 import { Segmented } from "./ui/Segmented";
+import { PlanViews } from "./PlanViews";
+import { Slot } from "./Slots";
+import type { Address } from "./address";
+import type { Ask } from "./useAddress";
 
 type Level = DesignPosition["level"];
 const top: Level = { group: "", label: "All groups", offset: 0 };
@@ -123,6 +129,9 @@ function designFilesLevel(
 
 export function DesignGraphView({
   start,
+  ask,
+  onShown,
+  onOpenView,
   recordChanges,
   planningChanges,
   symbols,
@@ -132,6 +141,11 @@ export function DesignGraphView({
   onOpenDeclaration,
 }: {
   start: DesignPosition | null;
+  /** The address the browser asked for last, of any place. */
+  ask: Ask;
+  onShown: (address: Address, position: DesignPosition) => void;
+  /** Another view of the plan. */
+  onOpenView: (view: string) => void;
   recordChanges: number;
   /** A plan or code-link change refreshes the graph and record card. */
   planningChanges: number;
@@ -181,15 +195,26 @@ export function DesignGraphView({
     start?.selectedId ? { at: page, id: start.selectedId } : null,
   );
   const selectedId = selected?.at === page ? selected.id : null;
-  useEffect(() => {
-    const designPosition: DesignPosition = {
-      level,
-      network,
-      trail,
-      selectedId,
-    };
-    rememberView("design-graph", true, { designPosition });
-  }, [level, network, trail, selectedId]);
+  // Back, Forward or a typed address while the map is shown.
+  const [asked, setAsked] = useState(ask.count);
+  if (asked !== ask.count) {
+    setAsked(ask.count);
+    const to =
+      ask.address.show === "map" ? mapPosition(ask.address, ask.more) : null;
+    if (to) {
+      setNetwork(to.network);
+      setTrail(to.trail);
+      setLevel(to.level);
+      // Out of a group: it is the one chosen where one arrives.
+      const id = to.selectedId ?? (to.level.group ? null : level.group);
+      setSelected(id ? { at: pageKey(to.level), id } : null);
+    }
+  }
+  const say = useEffectEvent(() => {
+    const position = { level, network, trail, selectedId };
+    onShown(mapAddress(position), position);
+  });
+  useEffect(() => say(), [level, network, trail, selectedId]);
   const inspect = (action: RecordAction) =>
     onOpenRecord(action, { level, network, trail, selectedId });
   const key = readKey(page, planningChanges);
@@ -377,6 +402,17 @@ export function DesignGraphView({
       </button>
     );
 
+  const views = (
+    <PlanViews
+      current="map"
+      onChoose={(view) => {
+        if (view !== "map") return onOpenView(view);
+        // Pressed again, it is the way back to the whole map.
+        setTrail([]);
+        allGroups();
+      }}
+    />
+  );
   if (addModule && !data)
     return (
       <section
@@ -385,7 +421,7 @@ export function DesignGraphView({
         className="code-graph-view design-graph"
         aria-label="Design graph"
       >
-        <h1 className="view-title">Design graph</h1>
+        {views}
         <div className="design-start">
           <h2>Start with a module</h2>
           <p>
@@ -404,60 +440,46 @@ export function DesignGraphView({
       className="code-graph-view design-graph"
       aria-label="Design graph"
     >
-      <header className="code-graph-header">
-        <div className="design-heading">
-          <h1 className="view-title">Design graph</h1>
-          {focus ? (
-            <nav
-              key="history"
-              ref={historyNav}
-              aria-label="Graph history"
-              className="design-history"
-            >
-              <button
-                className="text-link"
-                onClick={() => setTrail((t) => t.slice(0, -1))}
-              >
-                ← Back
-              </button>
-              <button className="text-link" onClick={() => setTrail([])}>
-                Return to {label}
-              </button>
-            </nav>
-          ) : (
-            <nav aria-label="Graph level" className="code-graph-crumbs">
-              {level.group ? (
-                <>
-                  <button className="text-link" onClick={allGroups}>
-                    {top.label}
-                  </button>
-                  {" / "}
-                  <strong aria-current="location">{label}</strong>
-                </>
-              ) : (
-                <strong aria-current="location">{top.label}</strong>
-              )}
-            </nav>
-          )}
-          {!focus && data && data.total > 0 && (
-            <p className="muted">
-              {level.group
-                ? `${level.group === DESIGN ? "Declarations" : "Records"} ${data.offset + 1}–${data.offset + data.nodes.filter((n) => n.type === "record" || n.type === "declaration").length} of ${data.total}`
-                : data.total === 1
-                  ? "1 group"
-                  : `${data.total} groups`}
-            </p>
-          )}
-        </div>
-        {addModule}
-        {!focus && canAddFunction(data?.rootKind) && (
-          <button
-            className="button primary"
-            onClick={() => inspect({ id: level.group, action: "add-function" })}
+      {views}
+      <Slot name="where">
+        {focus ? (
+          <nav
+            key="history"
+            ref={historyNav}
+            aria-label="Graph history"
+            className="design-history"
           >
-            Add function
-          </button>
+            <button className="text-link" onClick={() => setTrail([])}>
+              Return to {label}
+            </button>
+          </nav>
+        ) : (
+          <nav aria-label="Graph level" className="code-graph-crumbs">
+            {level.group ? (
+              <>
+                <button className="text-link" onClick={allGroups}>
+                  {top.label}
+                </button>
+                {" / "}
+                <strong aria-current="location">{label}</strong>
+              </>
+            ) : (
+              <strong aria-current="location">{top.label}</strong>
+            )}
+          </nav>
         )}
+        {!focus && data && data.total > 0 && (
+          <p className="muted">
+            {level.group
+              ? `${level.group === DESIGN ? "Declarations" : "Records"} ${data.offset + 1}–${data.offset + data.nodes.filter((n) => n.type === "record" || n.type === "declaration").length} of ${data.total}`
+              : data.total === 1
+                ? "1 group"
+                : `${data.total} groups`}
+          </p>
+        )}
+      </Slot>
+      <Slot name="filter">
+        <DesignSearch follow={follow} planningChanges={recordChanges} />
         {!focus && (
           <Segmented
             label="Graph layout"
@@ -469,8 +491,18 @@ export function DesignGraphView({
             onChange={(layout) => setNetwork(layout === "network")}
           />
         )}
-        <DesignSearch follow={follow} planningChanges={recordChanges} />
-      </header>
+      </Slot>
+      <Slot name="actions">
+        {addModule}
+        {!focus && canAddFunction(data?.rootKind) && (
+          <button
+            className="button primary"
+            onClick={() => inspect({ id: level.group, action: "add-function" })}
+          >
+            Add function
+          </button>
+        )}
+      </Slot>
       {focus && (
         <DesignFocusView
           key={focus.id}

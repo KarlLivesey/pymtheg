@@ -5,6 +5,8 @@ import { shownName } from "../shared/symbol-names.js";
 import { sourceDigestOf } from "../architecture/code-links-fingerprint.js";
 import { isProblemScope, type ProblemScope } from "../shared/graph-problems.js";
 import { lineOf } from "../shared/lines.js";
+import { matchRank, plainText, searchWords } from "../shared/search-match.js";
+import { placedSymbols } from "../graph/symbol-places.js";
 import { nearMatches, selectSymbols } from "../graph/command-queries-select.js";
 import { queryView } from "../graph/command-queries-view.js";
 import { codeLines } from "../graph/symbol-code.js";
@@ -78,7 +80,12 @@ export type GraphSearchScope =
   | "selector"
   | ProblemScope;
 /** Linking code uses both declaration names and notes, without file paths. */
-export type SearchScope = GraphSearchScope | "declarations" | "suggestions";
+export type SearchScope =
+  | GraphSearchScope
+  | "declarations"
+  | "suggestions"
+  /** The best few files and declarations, for the search over everything. */
+  | "everywhere";
 export interface SearchHit {
   node: NodeRef;
   name: string;
@@ -90,6 +97,8 @@ export interface SearchHit {
   at?: string;
   /** A file to open with its indexing problem selected. */
   problem?: "failed" | "partial";
+  /** The text is its name with the path to it, as its language writes it. */
+  placed?: true;
   /** Excerpt from the first diagnostic in problem results. */
   diagnosticExcerpt?: string;
   /** Set on the last hit of a limited group, e.g. the last file in All. */
@@ -271,6 +280,7 @@ export function searchNodes(
     if (matches.length > hits.length) hits.at(-1)!.moreMatches = true;
     return hits;
   }
+  if (scope === "everywhere") return bestHits(store, text.trim());
   if (scope === "files") return fileHits(store, text, SEARCH_LIMIT);
   if (scope === "folder-files")
     return fileHits(store, text, SEARCH_LIMIT, { folder: path });
@@ -290,12 +300,119 @@ export function searchNodes(
   ];
 }
 
+/** The first of `nameTiers`, which are looked up and not searched for: the
+ * whole name, the whole identity, the beginning of the name. */
+const NAME_BEGINNINGS = 3;
+const FILES_RANKED = 500,
+  FILES_FOUND = 10;
+
+/** Declarations by a name with its path (`de::Deserializer`,
+ * `QuoteLine.sku`, `QuoteLine sku`), as graph commands find them; with
+ * nothing after the last dot, what has that name and what it holds; else,
+ * while it is still being typed or in other letters, those whose shown name
+ * holds it. */
+function placedHits(store: SqliteGraphStore, typed: string): SearchHit[] {
+  const text = typed.replace(/\s+/g, ".");
+  const [, holder = "", own] = /^(.*?)(?:\.|::)([^.:]*)$/.exec(text) ?? [];
+  if (own === undefined) return [];
+  const hit = (s: GraphSymbol): SearchHit => ({
+    node: { type: "symbol", id: s.id },
+    name: shownName(s),
+    kind: s.kind,
+    file: s.file,
+    placed: true,
+  });
+  if (!own) {
+    const holders = selectSymbols(
+      store,
+      queryView(store, FILES_FOUND),
+      holder,
+      FILES_FOUND,
+    ).slice(0, FILES_FOUND);
+    return holders.flatMap((s) => [
+      hit(s),
+      ...graphStore
+        .findSymbols(store, { file: s.file })
+        .filter(({ identity }) => identity.startsWith(s.identity + "."))
+        .slice(0, SEARCH_LIMIT)
+        .map(hit),
+    ]);
+  }
+  const placed = placedSymbols(store, text, FILES_FOUND);
+  if (placed.length) return placed.slice(0, FILES_FOUND).map(hit);
+  if (/\s/.test(typed)) return [];
+  const dotted = (name: string) => plainText(name).replaceAll("::", ".");
+  return [...matchingNames(store, own, "").values()].filter(({ name }) =>
+    dotted(name).includes(dotted(text)),
+  );
+}
+
+/** Files whose path holds every word, the best first, then declarations by
+ * name (`place order` finds `placeOrder` and `PLACE_ORDER`), and by their
+ * notes when there are few of either. */
+function bestHits(store: SqliteGraphStore, typed: string): SearchHit[] {
+  const words = searchWords(typed);
+  if (!words.length) return [];
+  const longest = words.reduce((a, b) => (b.length > a.length ? b : a));
+  const files = graphStore
+    .matchingFiles(store, longest, FILES_RANKED)
+    .flatMap(({ path }) => {
+      const name = path.slice(path.lastIndexOf("/") + 1);
+      const rank = matchRank(words, { names: [name, path], path });
+      return rank === null ? [] : [{ rank, path }];
+    })
+    .sort((a, b) => a.rank - b.rank || a.path.length - b.path.length)
+    .slice(0, FILES_FOUND)
+    .map(
+      ({ path }): SearchHit => ({
+        node: { type: "file", path },
+        name: path,
+        kind: "file",
+        file: path,
+      }),
+    );
+  const text = typed.replace(/\s+/g, "");
+  const first = text[0]!;
+  const names = matchingNames(store, text, "", [
+    (first === first.toUpperCase()
+      ? first.toLowerCase()
+      : first.toUpperCase()) + text.slice(1),
+  ]);
+  if (words.length > 1)
+    for (const [id, hit] of matchingNames(store, words.join("_"), ""))
+      if (!names.has(id)) names.set(id, hit);
+  for (const hit of placedHits(store, typed))
+    if (hit.node.type === "symbol") names.set(hit.node.id, hit);
+  // A file's own entry is the file, which is there already.
+  for (const [id, { kind, name, file }] of names)
+    if (kind === "file" || name === file) names.delete(id);
+  const found = [...files, ...names.values()];
+  return found.length >= FILES_FOUND
+    ? found
+    : [...found, ...noteHits(store, words.join(" "), "", names)];
+}
+
 function matchingNames(
   store: SqliteGraphStore,
   text: string,
   path: SearchPath,
+  /** Other spellings, looked up whole and as a beginning, before the rest. */
+  spellings: readonly string[] = [],
 ) {
   const found = new Map<string, SearchHit>();
+  for (const spelling of spellings) {
+    let tiers = 0;
+    for (const tier of graphStore.nameTiers(
+      store,
+      spelling,
+      SEARCH_LIMIT / 4,
+      path,
+    )) {
+      for (const { id, ...label } of graphStore.declarationLabels(store, tier))
+        found.set(id, { node: { type: "symbol", id }, ...label });
+      if (++tiers === NAME_BEGINNINGS) break;
+    }
+  }
   // Look one ID ahead in each tier. Keep that ID out of the detail query
   // so it cannot displace a visible result when SQLite orders by ID.
   for (const tier of graphStore.nameTiers(

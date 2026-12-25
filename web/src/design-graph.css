@@ -311,31 +311,6 @@
     grid-template-columns: 1fr;
   }
 }
-
-.design-graph .code-graph-header {
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-}
-.design-heading {
-  flex: 1 1 300px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-4);
-  min-width: 0;
-}
-.design-heading .view-title,
-.design-heading p,
-.design-heading .code-graph-crumbs {
-  margin: 0;
-}
-.design-heading .code-graph-crumbs {
-  font-size: var(--text-lead);
-}
-.design-heading p {
-  font-size: var(--text-body);
-}
 .design-graph .design-search {
   width: min(360px, 100%);
 }
@@ -482,13 +457,6 @@
   .design-board .code-graph-list .muted {
     font-size: var(--text-caption);
   }
-  .design-heading .view-title {
-    font-size: var(--text-lead);
-  }
-  .design-heading {
-    flex-basis: 150px;
-    gap: var(--space-1) var(--space-2);
-  }
   .design-board .code-graph-selected {
     padding: var(--space-2) var(--space-3);
   }
@@ -523,7 +491,11 @@
     height: 100dvh;
     min-height: 0;
   }
+  .app-shell:has(.design-map:not([hidden]) .design-board) .stage {
+    grid-template-rows: 48px auto auto minmax(0, 1fr);
+    height: 100%;
+  }
   .main-workspace:has(.design-map:not([hidden]) .design-board) {
-    flex: 1;
+    min-height: 0;
   }
 }

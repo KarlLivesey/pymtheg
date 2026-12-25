@@ -4,7 +4,6 @@
   max-width: 100%;
   display: flex;
   flex-shrink: 0;
-  gap: var(--space-1);
   overflow-x: auto;
   border-bottom: 1px solid var(--line);
 }

@@ -17,6 +17,7 @@ import {
 } from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
+import { openHistory } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-branches-ui-"));
 let a, b, peer, app, browser;
@@ -109,6 +110,7 @@ try {
     current.id,
     { reviewer: "Second reviewer", reason: "Independent availability concern" },
   );
+  await openHistory(page);
   await page.getByLabel("Stored revision").selectOption(other.id);
   await page
     .locator("summary")
@@ -137,6 +139,7 @@ try {
     new AbortController().signal,
   );
   await page.reload();
+  await openHistory(page);
   await page.getByLabel("Stored revision").selectOption(other.id);
   await page
     .locator("summary")

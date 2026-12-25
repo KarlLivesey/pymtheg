@@ -584,7 +584,7 @@ export async function architectureReadRoutes({
 /** Code items' shown status (from their code links) for `revision` when it
  * is the head the statuses were read at, or no revision was named; an
  * earlier revision shows the status it stored, as MCP's reads do. */
-async function headCodeStatuses(
+export async function headCodeStatuses(
   service: studio.StudioService,
   revision: string | undefined,
   options: { noSync?: true; storedGraph?: true; signal: AbortSignal },

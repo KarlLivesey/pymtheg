@@ -16,6 +16,7 @@ import { RecordTitle } from "./RecordTitle";
 import { proseSummary, TextGist } from "./TextGist";
 import { StateMark } from "./ui/StateMark";
 import { shownState } from "./ui/state";
+import { Slot } from "./Slots";
 
 /** A record's status as shown: a code item's comes from its code links
  * (built, planned, unverified, superseded) at the head revision, read once
@@ -54,12 +55,22 @@ export function useCodeStatus(revision: string) {
   );
 }
 
+/** "26 of 40" for the eye, the whole sentence for the ear. */
+const Count = (said: { shown: number; total: number; what: string }) => (
+  <>
+    <span className="sr-only">Showing </span>
+    {said.shown} of {said.total}
+    <span className="sr-only"> {said.what}</span>
+  </>
+);
+
 /**
  * Filters and lists design records or documents, beside the detail of the
  * one selected.
  */
 export function ArchitectureViewBrowser({
   selected,
+  wentBack,
   onBack,
   index,
   view,
@@ -97,6 +108,8 @@ export function ArchitectureViewBrowser({
   setOwner: (owner: string) => void;
   selected: string | undefined;
   onBack: () => void;
+  /** The browser went back from a record: the focus goes to its row. */
+  wentBack: () => boolean;
   kind: string;
   setKind: (kind: string) => void;
   stateFilter: string;
@@ -145,13 +158,17 @@ export function ArchitectureViewBrowser({
   const listing = view === "records" ? recordResults : documentResults;
   const { error, pending, retry, setSubmittedKey } = listing;
   const { back, search, results, navigate, remember, returnToList } =
-    useRecordNavigation(selected, onBack, query ? listing : undefined);
+    useRecordNavigation(
+      selected,
+      onBack,
+      query ? listing : undefined,
+      wentBack,
+    );
   const [ownerQuery, setOwnerQuery] = useState("");
   if (useChanged([index.id, view])) setOwnerQuery("");
   const ownerPicker = (
     <RecordOwners
       owners={owners}
-      compact={compact}
       owner={owner}
       query={ownerQuery}
       setQuery={setOwnerQuery}
@@ -205,11 +222,12 @@ export function ArchitectureViewBrowser({
         : "record-reader";
   return (
     <div className={`architecture-browser ${layout}`}>
-      {view === "records" && !compact && ownerPicker}
       <div className="architecture-list">
-        <div className="filter-bar">
+        <Slot name="filter">
           <input
             className="search"
+            data-filter
+            title="Filter (/)"
             ref={search}
             enterKeyHint="search"
             aria-keyshortcuts="ArrowDown Enter"
@@ -242,7 +260,8 @@ export function ArchitectureViewBrowser({
           {view === "records" && (
             <RecordFilterControls
               filters={filters}
-              ownerPicker={compact ? ownerPicker : null}
+              compact={compact}
+              ownerPicker={ownerPicker}
               statuses={records?.statuses ?? []}
               kindCounts={kindCounts}
               setKind={setKind}
@@ -268,26 +287,38 @@ export function ArchitectureViewBrowser({
               Clear filters
             </button>
           )}
-        </div>
-        {view === "records" ? (
-          <p className="muted" role="status">
-            {records &&
-              (records.total === 0
-                ? "No matching design records."
-                : `Showing ${entities.length} of ${records.total} ${records.total === 1 ? "record" : "records"}`)}
-            {pending &&
-              (records ? " · Loading more…" : "Searching design records…")}
-          </p>
-        ) : (
-          <p className="muted" role="status">
-            {documentCount !== undefined &&
-              (query && documentCount === 0
-                ? "No matching documents."
-                : `Showing ${visibleDocuments.length} of ${documentCount} ${documentCount === 1 ? "document" : "documents"}`)}
-            {pending &&
-              (documentPage ? " · Loading more…" : "Searching documents…")}
-          </p>
-        )}
+          {view === "records" ? (
+            <p className="muted count" role="status">
+              {records &&
+                (records.total === 0 ? (
+                  "No matching design records."
+                ) : (
+                  <Count
+                    shown={entities.length}
+                    total={records.total}
+                    what={records.total === 1 ? "record" : "records"}
+                  />
+                ))}
+              {pending &&
+                (records ? " · Loading more…" : "Searching design records…")}
+            </p>
+          ) : (
+            <p className="muted count" role="status">
+              {documentCount !== undefined &&
+                (query && documentCount === 0 ? (
+                  "No matching documents."
+                ) : (
+                  <Count
+                    shown={visibleDocuments.length}
+                    total={documentCount}
+                    what={documentCount === 1 ? "document" : "documents"}
+                  />
+                ))}
+              {pending &&
+                (documentPage ? " · Loading more…" : "Searching documents…")}
+            </p>
+          )}
+        </Slot>
         {view === "documents" && !query && paths.length === 0 && (
           <p>
             No design documents yet. Add a document or start a planning record.

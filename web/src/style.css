@@ -1,98 +1,4 @@
 /* SPDX-License-Identifier: MIT */
-.app-shell {
-  display: grid;
-  grid-template-columns: 222px minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  height: 100vh;
-  min-height: 520px;
-}
-.topbar {
-  flex-wrap: wrap;
-  min-height: 60px;
-  grid-column: 1/-1;
-  background: var(--rail);
-  color: var(--rail-ink-strong);
-  display: flex;
-  align-items: center;
-  padding: 0 var(--space-6);
-  gap: var(--space-4);
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  text-decoration: none;
-  font-size: var(--text-title);
-  font-weight: 600;
-}
-.brand > span:last-child {
-  display: flex;
-  flex-direction: column;
-}
-.brand-mark {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 2.375rem;
-  aspect-ratio: 1;
-  padding-top: var(--space-2);
-  border-radius: var(--corner);
-  background: var(--brand);
-  color: var(--on-brand);
-  font-size: var(--text-display);
-  line-height: 1;
-}
-.brand-mark span {
-  position: absolute;
-  top: 2px;
-  left: 4px;
-  font-size: var(--text-small);
-}
-.project-breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-body);
-}
-.breadcrumb-dot {
-  width: 6px;
-  height: 6px;
-  background: var(--brand);
-  border-radius: var(--corner);
-}
-/* The views: the current one is underlined. */
-.view-switch {
-  display: flex;
-  align-self: stretch;
-  gap: var(--space-1);
-}
-.view-switch .quiet-action {
-  flex-shrink: 0;
-  padding: 0 var(--space-2);
-  white-space: nowrap;
-  border-bottom: 2px solid transparent;
-}
-.view-switch .quiet-action[aria-pressed="true"] {
-  color: var(--rail-ink-strong);
-  font-weight: 600;
-  border-bottom-color: var(--rail-action);
-}
-/* One menu of project actions, below its button. */
-.top-actions {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-.quiet-action {
-  background: none;
-  border: 0;
-  color: var(--rail-ink);
-  font-size: var(--text-body);
-  text-decoration: none;
-  padding: var(--space-2) 0;
-}
 .theme-picker {
   display: grid;
   align-items: center;
@@ -105,55 +11,12 @@
   pointer-events: none;
   margin-inline-start: var(--space-2);
 }
-.theme-picker select {
-  color-scheme: dark;
-  color: var(--rail-ink-strong);
-  background: var(--rail-on);
-  border-color: var(--rail-line);
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-6);
-}
-.topbar :is(.quiet-action, .brand, .theme-picker select):focus-visible {
-  outline-color: var(--rail-action);
-  outline-offset: -2px;
-}
-.connection {
-  font-size: var(--text-body);
-  color: var(--rail-lichen);
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-}
-.connection:before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.connection.online {
-  color: var(--rail-ink);
-}
-.quiet-action kbd {
-  color: var(--rail-ink);
-  margin-left: var(--space-2);
-}
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  background: var(--surface-2);
-  border-right: 1px solid var(--line);
-  min-height: 0;
-}
-/* The design editor's title, where every view keeps its own, on one line. */
-.editor-title {
-  padding: var(--space-6) var(--space-2) var(--space-1) var(--space-4);
-}
 .workspace-name {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: var(--space-2);
-  padding: 0 var(--space-4) var(--space-4);
+  padding: 0 var(--space-2) var(--space-2);
   font-weight: 600;
   font-size: var(--text-body);
 }
@@ -176,9 +39,7 @@
   margin-top: var(--space-1);
 }
 .file-list {
-  overflow: auto;
-  padding: 0 var(--space-2);
-  min-height: 80px;
+  min-height: 0;
 }
 .file-row {
   display: flex;
@@ -242,37 +103,6 @@
   color: var(--ink-2);
   cursor: default;
 }
-.main-workspace:focus {
-  outline: none;
-}
-.main-workspace {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-/* The file and its controls wrap rather than squeeze each other: a long
-   file name keeps a readable width, and no control leaves the viewport. */
-.workspace-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-3) var(--space-4);
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
-  gap: var(--space-3);
-  min-height: 65px;
-}
-.current-file {
-  display: flex;
-  flex: 1 1 240px;
-  gap: var(--space-2);
-  align-items: center;
-  min-width: 0;
-  font-size: var(--text-body);
-}
-.current-file strong,
 .current-file-name {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -281,8 +111,10 @@
    the explorer's). */
 .current-file-name {
   margin: 0;
+  overflow: hidden;
   font-size: inherit;
   font-weight: 600;
+  text-overflow: ellipsis;
 }
 /* The behaviour controls, apart from the design check. */
 .behaviour-controls {
@@ -297,9 +129,6 @@
 }
 .muted {
   color: var(--ink-2);
-  font-size: var(--text-body);
-}
-.current-file .muted {
   font-size: var(--text-body);
 }
 .run-controls {
@@ -388,12 +217,6 @@
   color: var(--ink-2);
   font-size: var(--text-body);
   font-weight: 600;
-}
-/* Every view's title: its level-one heading, first at the top left of the
-   view, as the Architecture workspace's. */
-.view-title {
-  font-size: var(--text-display);
-  margin: var(--space-2) 0;
 }
 .analysis-heading h2 {
   font-size: var(--text-title);
@@ -572,11 +395,6 @@
   font-size: var(--text-body);
   margin-top: var(--space-2);
   overflow-wrap: anywhere;
-}
-.finding-arrow {
-  font-size: var(--text-body);
-  color: var(--ink-2);
-  align-self: center;
 }
 .run-scope,
 .snapshot-banner {
@@ -1044,10 +862,6 @@
 .status-busy {
   background: var(--lichen);
 }
-.status-separator {
-  color: var(--ink-2);
-  margin: 0 var(--space-1);
-}
 .message {
   padding: var(--space-2) var(--space-4);
   display: flex;
@@ -1088,31 +902,11 @@
   color: var(--ink-2);
   font-weight: 600;
 }
-.shortcut-grid {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: var(--space-3);
-  background: var(--surface-2);
-  padding: var(--space-4);
-  border-radius: var(--corner);
-  margin: var(--space-6) 0;
-  font-size: var(--text-body);
-  color: var(--ink-2);
-}
 /* The guide's text scrolls inside the dialog; its action stays below it. */
 /* The dialog clips its edges, so the focus ring is drawn inside. */
 @media (max-width: 1150px) {
-  .app-shell {
-    grid-template-columns: 185px minmax(0, 1fr);
-  }
-  .editor-title .view-title {
-    font-size: var(--text-title);
-  }
   .work-area {
     grid-template-columns: minmax(280px, 0.9fr) minmax(350px, 1.1fr);
-  }
-  .workspace-toolbar {
-    padding: var(--space-3);
   }
   .analysis-heading,
   .analysis-content {
@@ -1125,16 +919,6 @@
   }
 }
 @media (max-width: 920px) {
-  .app-shell {
-    grid-template-columns: 165px minmax(0, 1fr);
-  }
-  .workspace-toolbar {
-    flex-wrap: wrap;
-  }
-  .run-controls {
-    width: 100%;
-    justify-content: flex-end;
-  }
   .work-area {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(230px, 0.8fr) minmax(260px, 1fr);
@@ -1147,12 +931,6 @@
   }
   .summary-strip {
     padding-bottom: var(--space-3);
-  }
-  .top-actions {
-    gap: var(--space-3);
-  }
-  .project-breadcrumb {
-    display: none;
   }
   .editor-footer {
     display: none;
@@ -1763,12 +1541,12 @@
   font-size: var(--text-body);
 }
 .file-search {
-  width: calc(100% - 24px);
-  margin: var(--space-1) var(--space-3) var(--space-3);
+  width: 100%;
+  margin: 0 0 var(--space-2);
   min-width: 0;
 }
 .file-filter {
-  margin: 0 var(--space-3) var(--space-2);
+  margin: 0 var(--space-2) var(--space-2);
   font-size: var(--text-body);
 }
 .evidence-card h4 {
@@ -2084,39 +1862,9 @@
   color: var(--ink-2);
   font-size: var(--text-body);
 }
-.architecture-mode .main-workspace {
-  grid-column: 1/-1;
-  overflow: auto;
-}
-.architecture-mode .sidebar {
-  display: none;
-}
 .architecture-workspace {
   min-height: 0;
   padding: var(--space-3) var(--space-6);
-}
-.architecture-heading {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-6);
-  align-items: center;
-}
-.architecture-heading h1 {
-  font-size: var(--text-title);
-  margin: 0;
-}
-.architecture-heading p {
-  color: var(--ink-2);
-  max-width: 700px;
-}
-.architecture-actions {
-  /* The More menu arrives with the saved design. Keep the same starting
-     position and wrap point for actions already under the pointer. */
-  flex: 1 1 34rem;
-  min-width: 0;
-  display: flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
 }
 .architecture-overview {
   display: flex;
@@ -2163,34 +1911,10 @@
 }
 .architecture-browser {
   display: grid;
-  grid-template-columns: 170px minmax(280px, 1fr) minmax(340px, 1.1fr);
+  grid-template-columns: minmax(280px, 1fr) minmax(340px, 1.1fr);
   gap: var(--space-4);
   margin-top: var(--space-3);
   align-items: start;
-}
-.architecture-owners h2 {
-  font-size: var(--text-body);
-  margin: 0 0 var(--space-3);
-}
-.architecture-owners > button {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-2) var(--space-2);
-  font-size: var(--text-body);
-  border: 0;
-  border-radius: var(--corner);
-  background: transparent;
-  text-align: left;
-  color: var(--ink-2);
-}
-.architecture-owners > button[aria-pressed="true"] {
-  background: var(--selection);
-  color: var(--action);
-}
-.architecture-owners > button span {
-  font-size: var(--text-body);
 }
 /* The records or documents, a list for assistive technology. */
 .architecture-rows {
@@ -2245,19 +1969,8 @@
    every view has its title, at the top left, as the records scroll: the
    header sticks where it starts (the workspace's top padding is its own). */
 @media (min-width: 1101px) {
-  .architecture-mode .main-workspace {
-    scroll-padding-top: var(--architecture-heading-height, 0px);
-  }
   .architecture-workspace {
     padding-top: 0;
-  }
-  .architecture-heading {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    padding-top: var(--space-3);
-    padding-bottom: var(--space-2);
-    background: var(--canvas);
   }
   .architecture-detail {
     top: var(--architecture-heading-height, 0px);
@@ -2351,7 +2064,7 @@
 }
 @media (max-width: 1100px) {
   .architecture-browser {
-    grid-template-columns: 140px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
   .architecture-back {
     display: block;
@@ -2360,7 +2073,6 @@
     scroll-margin-top: 8px;
   }
   .architecture-browser:has(.architecture-back) > .architecture-list,
-  .architecture-browser:has(.architecture-back) > .architecture-owners,
   .architecture-browser:not(:has(.architecture-back)) .architecture-detail {
     display: none;
   }
@@ -2586,33 +2298,6 @@
 .planning-overview p {
   margin-block: var(--space-1) var(--space-2);
 }
-/* The architecture views and the records by kind share one row; the kinds
-   wrap below the views on a narrow screen. */
-.tabs.architecture-tabs {
-  margin: 0;
-  padding-bottom: var(--space-1);
-  flex-wrap: wrap;
-  align-items: center;
-  overflow: visible;
-  gap: var(--space-1) var(--space-3);
-}
-.tabs-divider {
-  width: 1px;
-  height: 18px;
-  background: var(--canvas);
-}
-.tabs .tab-kind {
-  border: 1px solid var(--line);
-  background: var(--selection);
-  border-radius: var(--corner);
-  color: var(--action);
-  padding: var(--space-1) var(--space-3);
-  font-weight: 400;
-}
-.tabs .tab-kind[aria-pressed="true"] {
-  border-color: var(--action);
-  background: var(--built-bg);
-}
 .imported-sections {
   display: flex;
   flex-wrap: wrap;
@@ -2621,66 +2306,13 @@
   padding: 0;
   margin: 0 0 var(--space-3);
 }
-.architecture-list .filter-bar {
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-}
-.architecture-list .filter-bar select {
-  max-width: 100%;
-}
 .architecture-list > .muted {
   margin-block: var(--space-1) var(--space-2);
   font-size: var(--text-body);
 }
-.architecture-owners > button {
-  overflow-wrap: anywhere;
-  gap: var(--space-2);
-}
 @media (max-width: 700px) {
   .architecture-workspace {
     padding: var(--space-3) var(--space-3);
-  }
-  .tabs.architecture-tabs {
-    gap: 0 var(--space-3);
-    margin-top: var(--space-1);
-  }
-  .architecture-tabs > button:not(.tab-kind) {
-    padding-block: var(--space-2);
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .architecture-browser:not(.documents-mode) .filter-bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-2);
-  }
-  .architecture-list .filter-bar .text-link {
-    justify-self: start;
-    min-height: 32px;
-  }
-  .record-filter-toggle[aria-expanded="true"] {
-    background: var(--selection);
-    border-color: var(--action);
-    color: var(--action);
-  }
-  .record-filter-options {
-    grid-column: 1/-1;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
-    gap: var(--space-2);
-  }
-  .record-filter-options select {
-    min-width: 0;
-  }
-  .record-filter-options .owner-picker {
-    grid-column: 1/-1;
-  }
-  .record-filter-summary {
-    overflow-wrap: anywhere;
-    color: var(--action);
-    font-size: var(--text-body);
-    font-weight: 600;
   }
 }
 /* The list keeps its place while the reader follows links in the detail. */
@@ -2704,7 +2336,6 @@
     grid-template-rows: minmax(0, 1fr);
     align-items: stretch;
   }
-  .architecture-owners,
   .architecture-list,
   .architecture-browser .architecture-detail {
     position: static;
@@ -2724,12 +2355,6 @@
     overflow: auto;
     padding: var(--space-1);
     scroll-padding: 5px;
-  }
-  .architecture-list .filter-bar {
-    padding-block: var(--space-1);
-  }
-  .architecture-list .filter-bar .search {
-    flex: 1 1 210px;
   }
 }
 .architecture-row > span:not(.record-description),
@@ -2852,11 +2477,6 @@
     flex-direction: column;
     align-items: stretch;
   }
-}
-.recovery-warning {
-  background: var(--lichen-bg);
-  color: var(--lichen);
-  border-bottom: 1px solid var(--lichen-line);
 }
 .interface-type-editor {
   flex: 2;
@@ -2988,67 +2608,6 @@
   overflow: auto;
 }
 @media (max-width: 700px) {
-  .app-shell {
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .topbar {
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-2);
-  }
-  .topbar .brand {
-    font-size: var(--text-lead);
-  }
-  .topbar .brand-mark {
-    width: 2rem;
-    font-size: var(--text-title);
-  }
-  .topbar .quiet-action kbd {
-    display: none;
-  }
-  .top-actions {
-    flex-wrap: wrap;
-    justify-content: space-between;
-    width: 100%;
-    gap: var(--space-1);
-  }
-  /* Seat the views beside the element mark. Let multi-word labels wrap
-     within a cell before wrapping the row. */
-  .view-switch {
-    flex: 1;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-  }
-  .view-switch .quiet-action {
-    flex: 1 0 min-content;
-    min-height: 38px;
-    padding: var(--space-1);
-    line-height: 1.25;
-    white-space: normal;
-    background: var(--rail-on);
-    border-radius: var(--corner);
-  }
-  .view-switch .quiet-action[aria-pressed="true"] {
-    color: var(--rail-ink-strong);
-  }
-  .behaviour-controls {
-    flex-wrap: wrap;
-    padding-left: 0;
-    border-left: 0;
-  }
-  .current-file {
-    flex-wrap: wrap;
-  }
-  .workspace-toolbar {
-    flex-wrap: wrap;
-    gap: var(--space-3);
-  }
-  .run-controls {
-    flex-wrap: wrap;
-  }
-  .sidebar {
-    min-width: 0;
-  }
 }
 .branch-review.message {
   display: block;
@@ -3093,18 +2652,6 @@
   display: block;
   color: var(--built);
   background: var(--built-bg);
-}
-.project-title {
-  min-width: 0;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.project-breadcrumb {
-  min-width: 0;
-  /* When space is short the name is cut, never drawn under the actions. */
-  overflow: hidden;
 }
 .document-reader {
   margin-top: var(--space-4);
@@ -3238,13 +2785,11 @@
   gap: var(--space-4);
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }
 .source-link-choice p {
   margin: var(--space-1) 0 0;
   color: var(--ink-2);
-}
-.source-link-choice code {
-  overflow-wrap: anywhere;
 }
 .source-plan-card {
   margin: var(--space-4) 0;
@@ -3308,27 +2853,11 @@
   margin: var(--space-2) 0;
   overflow-wrap: anywhere;
 }
-/* Source and visual modes share one editor buffer and history. */
-.source-mode-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--line);
-}
-.source-mode-bar > span {
-  color: var(--ink-2);
-  font-size: var(--text-body);
-}
 .source-mode-switch {
   display: flex;
-  gap: var(--space-1);
-  padding: var(--space-1);
-  background: var(--canvas);
-  border-radius: var(--corner-panel);
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
 }
 .source-mode-switch button {
   font: inherit;
@@ -3716,62 +3245,8 @@
   .visual-section {
     padding-left: var(--space-2);
   }
-  .source-mode-bar > span {
-    font-size: var(--text-small);
-  }
 }
 @media (max-width: 700px) {
-  .app-shell {
-    display: flex;
-    flex-direction: column;
-    height: auto;
-    min-height: 100vh;
-  }
-  .topbar {
-    flex-shrink: 0;
-  }
-  .sidebar {
-    flex-flow: row wrap;
-    align-items: flex-start;
-    padding: var(--space-2);
-    border-bottom: 1px solid var(--line);
-    border-right: 0;
-  }
-  .sidebar > .editor-title {
-    padding: var(--space-2);
-    min-width: 108px;
-    gap: var(--space-3);
-  }
-  .sidebar > .editor-title .view-title {
-    font-size: var(--text-lead);
-    margin: 0;
-  }
-  .sidebar .workspace-name,
-  .sidebar .file-list {
-    flex: 1;
-    max-height: 150px;
-    min-height: 0;
-    padding: 0;
-  }
-  /* Its name is cut short inside it (.workspace-label); the row itself
-     never clips, so the new-design button stays in view. */
-  .sidebar .workspace-name {
-    min-width: 0;
-  }
-  .sidebar .file-list {
-    min-width: 50%;
-  }
-  .sidebar .file-search {
-    margin: 0 0 var(--space-2);
-    width: 100%;
-  }
-  .sidebar .file-filter {
-    margin: 0;
-  }
-  .main-workspace {
-    min-height: 0;
-    overflow: visible;
-  }
   .work-area {
     display: flex;
     flex-direction: column;
@@ -3789,12 +3264,6 @@
   }
   .analysis-pane {
     min-height: 400px;
-  }
-  .source-mode-bar > span {
-    font-size: var(--text-caption);
-  }
-  .run-controls {
-    justify-content: flex-start;
   }
   .pane-heading {
     flex-wrap: wrap;
@@ -4093,50 +3562,7 @@
     overflow-wrap: anywhere;
   }
 }
-/* Keep workspace actions inside the viewport, wrapping when needed. */
-.top-actions .quiet-action {
-  white-space: nowrap;
-}
 @media (min-width: 701px) and (max-width: 1200px) {
-  .behaviour-controls {
-    padding-left: 0;
-    border-left: 0;
-  }
-  .topbar {
-    gap: var(--space-2) var(--space-3);
-    padding-inline: var(--space-4);
-  }
-  .view-switch .quiet-action {
-    padding-inline: var(--space-2);
-  }
-  .topbar .top-actions {
-    gap: var(--space-2);
-  }
-}
-@media (min-width: 701px) and (max-width: 1060px) {
-  .topbar {
-    flex-wrap: wrap;
-    padding-block: var(--space-2);
-  }
-}
-@media (max-width: 620px) {
-  .topbar .brand > span:last-child {
-    display: none;
-  }
-}
-/* Keep the two graphs together on the second line on small phones. */
-@media (max-width: 379px) {
-  .view-switch .quiet-action {
-    flex-basis: 28%;
-    padding-inline: var(--space-1);
-  }
-}
-.topbar:has(.trust-unanswered) {
-  flex-wrap: wrap;
-  padding-block: var(--space-2);
-}
-.top-actions:has(.trust-unanswered) {
-  flex-wrap: wrap;
 }
 /* Analysis navigation precedes report-dependent toolbars and source content. */
 .main-workspace > .tabs {
@@ -4161,9 +3587,6 @@
   min-height: 18rem;
 }
 @media (max-width: 920px) {
-  .main-workspace {
-    overflow: auto;
-  }
   .work-area {
     flex: 1 0 auto;
     grid-template-rows: auto auto;
@@ -4195,9 +3618,6 @@
 }
 /* Keep tablet navigation/save controls outside the scrolling editing surface. */
 @media (min-width: 701px) and (max-width: 920px) {
-  .main-workspace {
-    overflow: hidden;
-  }
   .work-area {
     flex: 1 1 0%;
     overflow: auto;
@@ -4206,9 +3626,6 @@
   }
 }
 @media (max-width: 700px) {
-  .main-workspace {
-    overflow: visible;
-  }
   .work-area {
     overflow: visible;
   }
@@ -4216,16 +3633,7 @@
 /* Keep the editing surface visible on short laptop screens. Extra editor
    actions and guidance follow the text, rather than consuming its first rows. */
 @media (min-width: 921px) and (max-height: 700px) {
-  .source-mode-bar {
-    padding: var(--space-1) var(--space-2);
-  }
-  .source-mode-bar > span {
-    display: none;
-  }
   .source-mode-switch button {
-    padding: var(--space-1) var(--space-2);
-  }
-  .source-mode-bar > .button {
     padding: var(--space-1) var(--space-2);
   }
 }
@@ -4237,13 +3645,6 @@
 }
 /* Short stacked screens need page scrolling to reach a complete text surface. */
 @media (min-width: 701px) and (max-width: 920px) and (max-height: 650px) {
-  .app-shell {
-    height: auto;
-    min-height: 100vh;
-  }
-  .main-workspace {
-    overflow: visible;
-  }
   .work-area {
     flex: 1 0 auto;
     overflow: visible;
@@ -4282,25 +3683,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-6) var(--space-8);
+  padding: var(--space-4);
   min-height: 0;
   height: 100%;
-}
-.code-graph-header {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-4);
-  align-items: flex-start;
-}
-.code-graph-heading,
-.code-graph-heading [role="group"] {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.code-graph-heading {
-  flex-wrap: wrap;
-  column-gap: var(--space-4);
 }
 .code-graph-crumbs {
   font-size: var(--text-title);
@@ -4428,6 +3813,10 @@
   gap: var(--space-2) var(--space-4);
   align-items: center;
   font-size: var(--text-body);
+}
+/* A choice stands under its name, not beside another's. */
+.code-graph-legend label[for] {
+  flex: 1 1 100%;
 }
 .code-graph-legend .swatch {
   display: inline-block;
@@ -4573,9 +3962,6 @@
 @media (max-width: 700px) {
   .code-graph-view {
     padding: var(--space-4);
-  }
-  .code-graph-header {
-    flex-wrap: wrap;
   }
   .code-graph-search {
     width: 100%;
@@ -4735,7 +4121,7 @@
 .overview {
   columns: 2 420px;
   column-gap: var(--space-4);
-  padding: var(--space-6) var(--space-8);
+  padding: var(--space-4);
   max-width: 1280px;
 }
 @media (max-width: 700px) {
@@ -4910,4 +4296,22 @@ div.overview-skeleton.overview-headline {
 }
 .overview-line .overview-warn {
   color: var(--lichen);
+}
+/* Stacked, the views of the analysis stay above the source: what the check
+   finds makes the source longer, and nothing one can press may move. */
+@media (max-width: 920px) {
+  .analysis-pane {
+    display: contents;
+  }
+  .analysis-pane > .tabs {
+    order: -1;
+  }
+  .work-area {
+    display: flex;
+    flex-direction: column;
+  }
+  .work-area > *,
+  .analysis-pane > * {
+    flex: none;
+  }
 }

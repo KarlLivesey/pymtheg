@@ -10,14 +10,12 @@ const pageSize = 12;
 export function RecordOwners({
   owners,
   owner,
-  compact,
   query,
   setQuery,
   choose,
 }: {
   owners: [string, number][];
   owner: string;
-  compact: boolean;
   query: string;
   setQuery: (query: string) => void;
   choose: (name: string) => void;
@@ -83,52 +81,22 @@ export function RecordOwners({
       </div>
     </div>
   );
-  if (compact)
-    return (
-      <div className="owner-picker">
-        {finder}
-        <select
-          aria-label="Record owner"
-          value={owner}
-          onChange={(event) => choose(event.currentTarget.value)}
-        >
-          <option value="">All owners</option>
-          {pinned && <option value={owner}>{owner}</option>}
-          {shown.map(([name, count]) => (
-            <option key={name} value={name}>
-              {name} ({count})
-            </option>
-          ))}
-        </select>
-      </div>
-    );
   return (
-    <nav className="architecture-owners" aria-label="Architecture owners">
-      <h2>Owners</h2>
+    <div className="owner-picker">
       {finder}
-      <button aria-pressed={!owner} onClick={() => choose("")}>
-        All owners
-      </button>
-      {pinned && (
-        <button
-          aria-pressed="true"
-          onClick={() => choose("")}
-          aria-label={`Clear owner ${owner}`}
-        >
-          <span className="owner-name">{owner}</span>
-          <span aria-hidden="true">×</span>
-        </button>
-      )}
-      {shown.map(([name, count]) => (
-        <button
-          key={name}
-          aria-pressed={owner === name}
-          onClick={() => choose(name)}
-        >
-          <span className="owner-name">{name}</span>
-          <span>{count}</span>
-        </button>
-      ))}
-    </nav>
+      <select
+        aria-label="Record owner"
+        value={owner}
+        onChange={(event) => choose(event.currentTarget.value)}
+      >
+        <option value="">All owners</option>
+        {pinned && <option value={owner}>{owner}</option>}
+        {shown.map(([name, count]) => (
+          <option key={name} value={name}>
+            {name} ({count})
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }

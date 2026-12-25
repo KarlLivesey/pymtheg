@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: MIT
+// The browser's history and Studio, both ways: what the browser asks for (at
+// the start, by Back and Forward, or an address typed) goes to the views as
+// an ask, and what the views show is reported back as the address.
+import { useEffect, useRef, useState } from "react";
+import { isStep, readAddress, writeAddress, type Address } from "./address";
+import { openingHash } from "./session";
+
+const lastKey = "pymtheg-view";
+function keepLast(hash: string) {
+  try {
+    sessionStorage.setItem(lastKey, hash);
+  } catch {
+    // Storage refused: the address keeps it.
+  }
+}
+/** The address the page was opened on, else the last one of this tab. */
+function openingAddress(): Address {
+  const here = readAddress(openingHash);
+  if (here) return here;
+  let last: string | null = null;
+  try {
+    last = sessionStorage.getItem(lastKey);
+  } catch {
+    // Storage refused: the page opens on Home.
+  }
+  return (last && readAddress(last)) || { view: "home" };
+}
+const opened = openingAddress();
+// At once: a reload before anything is shown comes back to the same place.
+keepLast(writeAddress(opened));
+
+export interface Ask {
+  address: Address;
+  /** What the entry kept beside its address. */
+  more: unknown;
+  /** Each ask has its own; the page's opening is 0. */
+  count: number;
+}
+
+/** One entry of the browser's history. */
+interface Entry {
+  /** Its name, for where it was scrolled to. */
+  key?: string;
+  /** The address before it, when it was a step from there. */
+  from?: string;
+  more?: unknown;
+}
+const entry = () => (history.state ?? {}) as Entry;
+export const entryKey = () => entry().key ?? "";
+/** Where the shown entry was reached from, by a step of its own. */
+export const cameFrom = () => readAddress(entry().from ?? "");
+
+export function useAddress() {
+  const [ask, setAsk] = useState<Ask>(() => ({
+    address: opened,
+    more: entry().more,
+    count: 0,
+  }));
+  // Where one is: always what the browser's address says, whoever changed it.
+  // The name of the place, its mark in the rail and the title follow it.
+  const [here, setHere] = useState(opened);
+  // The first report after an ask settles its address. It is no step.
+  const settling = useRef(true);
+  // Closing an editor goes back over its own entry: the views are there.
+  const closing = useRef(false);
+  useEffect(() => {
+    const asked = () => {
+      setHere(readAddress(location.hash) ?? { view: "home" });
+      if (closing.current) {
+        closing.current = false;
+        return;
+      }
+      settling.current = true;
+      setAsk((old) => ({
+        address: readAddress(location.hash) ?? { view: "home" },
+        more: entry().more,
+        count: old.count + 1,
+      }));
+    };
+    window.addEventListener("popstate", asked);
+    return () => window.removeEventListener("popstate", asked);
+  }, []);
+  // With `done`, what the entry was about is over: this takes its place.
+  const [report] = useState(
+    () =>
+      (address: Address, more?: unknown, done = false) => {
+        const hash = writeAddress(address);
+        keepLast(hash);
+        setHere(address);
+        const before = readAddress(location.hash);
+        const step = !settling.current && isStep(before, address);
+        settling.current = false;
+        const { key, from } = entry();
+        // The editor was closed, not left open behind another place.
+        const closed =
+          done ||
+          (!!before?.edit &&
+            !address.edit &&
+            before.view === address.view &&
+            (from === hash || (before.show || "") === (address.show || "")));
+        if (step && closed && from === hash) {
+          closing.current = true;
+          history.back();
+          return;
+        }
+        const url = location.pathname + location.search + hash;
+        try {
+          // A closed editor is no place to come back to: what follows it takes
+          // its entry.
+          if (step && !closed)
+            history.pushState(
+              { key: crypto.randomUUID(), from: location.hash, more },
+              "",
+              url,
+            );
+          else
+            history.replaceState(
+              { key: key ?? crypto.randomUUID(), from, more },
+              "",
+              url,
+            );
+        } catch {
+          // A browser can refuse history writes that follow each other too fast.
+        }
+      },
+  );
+  /** Says at once where one goes; the view there then settles it. */
+  const [announce] = useState(
+    () =>
+      (address: Address, more?: unknown, done = false) => {
+        report(address, more, done);
+        settling.current = true;
+      },
+  );
+  /** Opens what an address names, as if it had been followed: a step of its
+   * own, shown by the same way as Back and a typed address. */
+  const [open] = useState(() => (address: Address) => {
+    const hash = writeAddress(address);
+    setHere(address);
+    try {
+      if (hash !== location.hash)
+        history.pushState(
+          { key: crypto.randomUUID(), from: location.hash },
+          "",
+          location.pathname + location.search + hash,
+        );
+    } catch {
+      // Refused as too fast: it is opened, without a step of its own.
+    }
+    settling.current = true;
+    setAsk((old) => ({ address, more: undefined, count: old.count + 1 }));
+  });
+  return { ask, here, report, announce, open };
+}

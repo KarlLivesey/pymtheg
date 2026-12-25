@@ -1,0 +1,178 @@
+/* SPDX-License-Identifier: MIT */
+.rail {
+  display: flex;
+  flex-direction: column;
+  width: 200px;
+  padding: 0 var(--space-2) var(--space-2);
+  background: var(--rail);
+  color: var(--rail-ink);
+  overflow: hidden auto;
+}
+.rail.folded {
+  width: 48px;
+}
+.rail-project {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: 48px;
+  padding: 0 4px;
+  color: var(--rail-ink-strong);
+  font-size: var(--text-lead);
+  font-weight: 600;
+  text-decoration: none;
+}
+.brand-mark {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--corner);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: var(--text-lead);
+  line-height: 28px;
+  text-align: center;
+}
+.brand-mark span {
+  position: absolute;
+  top: 1px;
+  left: 3px;
+  font-size: 0.5em;
+  line-height: 1.25;
+}
+.rail-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail-places,
+.rail-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rail :is(.rail-places a, .rail-foot > button:not(.rail-fold)) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  transition: background-color var(--quick);
+}
+.rail :is(.rail-places a, .rail-foot > button):hover {
+  background: color-mix(in srgb, var(--rail-on) 60%, transparent);
+  color: var(--rail-ink-strong);
+}
+.rail :is(.rail-places a, .rail-foot > button):active {
+  transform: translateY(1px);
+}
+.rail-places a[aria-current] {
+  background: var(--rail-on);
+  color: var(--rail-ink-strong);
+  font-weight: 600;
+}
+.rail :focus-visible {
+  outline-color: var(--rail-action);
+  outline-offset: -2px;
+}
+.rail svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+.rail-foot {
+  margin-top: auto;
+  padding-top: var(--space-4);
+}
+.rail-fold {
+  align-self: flex-end;
+  color: inherit;
+}
+.rail.folded .rail-name {
+  display: none;
+}
+.rail.folded .rail-fold {
+  align-self: center;
+}
+/* Folded by the width alone, in the same frame as the width. */
+@media (min-width: 701px) and (max-width: 1200px) {
+  .rail.auto {
+    width: 48px;
+  }
+  .rail.auto .rail-name {
+    display: none;
+  }
+}
+.menu:has(> .rail-more) {
+  display: none;
+}
+/* A phone: the places at the bottom, the foot in one menu beside them. */
+@media (max-width: 700px) {
+  .rail,
+  .rail.folded {
+    flex-direction: row;
+    align-items: stretch;
+    width: auto;
+    padding: 0 var(--space-1);
+    padding-bottom: env(safe-area-inset-bottom);
+    overflow: visible;
+  }
+  .rail-project,
+  .rail-foot {
+    display: none;
+  }
+  .rail-places {
+    flex: 5;
+    flex-direction: row;
+    gap: 0;
+  }
+  .rail-places a,
+  .rail-more {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    height: 52px;
+    padding: 0;
+    font-size: var(--text-small);
+  }
+  .rail-places a[aria-current] {
+    background: none;
+    box-shadow: inset 0 2px var(--rail-action);
+    border-radius: 0;
+  }
+  .rail.folded .rail-places .rail-name {
+    display: inline;
+  }
+  .menu:has(> .rail-more) {
+    display: grid;
+    flex: 1;
+  }
+  .rail-more {
+    border: 0;
+    background: none;
+    color: inherit;
+  }
+  .rail .menu-list {
+    top: auto;
+    bottom: calc(100% + 4px);
+    transform-origin: bottom right;
+  }
+}
+@media (forced-colors: active) {
+  .rail-places a[aria-current] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

@@ -206,7 +206,7 @@ export function Overview({
     return (
       <section className="overview overview-empty" aria-label="Overview">
         <article className="panel" aria-label="Get started">
-          <h1 className="overview-title">Get started</h1>
+          <h2 className="overview-title">Get started</h2>
           <p>
             Pymtheg needs a project to keep the design in, an agent to work with
             it, and a design to check.
@@ -280,7 +280,6 @@ export function Overview({
   const issues = checks.value?.issues;
   return (
     <section className="overview" aria-label="Overview">
-      <h1 className="view-title overview-title">Overview</h1>
       {status && (
         <p className="message notice-message" role="status">
           {status}
@@ -671,7 +670,7 @@ export function Overview({
           className="overview-link"
           onClick={() => onOpen({ to: "design-graph" })}
         >
-          Open the design graph
+          Open the map
         </button>
       </Panel>
     </section>

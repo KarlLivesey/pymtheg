@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import { allNotices } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-committed-recovery-ui-"));
 let app, browser;
@@ -78,6 +79,8 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
+  // The note on the recovery comes first; the save is told behind it.
+  await allNotices(page);
   await expect(
     page.getByText("Planning record saved in a new revision.", { exact: true }),
   ).toBeVisible();

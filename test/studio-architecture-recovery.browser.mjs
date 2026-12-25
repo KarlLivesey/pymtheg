@@ -20,20 +20,18 @@ try {
     viewport: { width: 1500, height: 1050 },
   });
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Add planning record", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "New record", exact: true }).click();
   const form = page.getByRole("region", { name: "Planning record" });
   await expect(form).toBeVisible();
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
   // A reload stays on the screen the tab showed.
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Architecture workspace", exact: true }),
+    page.getByRole("heading", { level: 1, name: "Plan", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Add planning record", exact: true }),
+    page.getByRole("button", { name: "New record", exact: true }),
   ).toBeEnabled();
   await expect(
     page.getByRole("button", {
@@ -41,9 +39,7 @@ try {
       exact: true,
     }),
   ).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Add planning record", exact: true })
-    .click();
+  await page.getByRole("button", { name: "New record", exact: true }).click();
   const stored = page.waitForResponse(
     (r) =>
       r.url().endsWith("/api/architecture/draft") &&
@@ -60,13 +56,13 @@ try {
   app = await startStudio({ path: root });
   await page.goto(app.url + "&view=editor");
   await expect(
-    page.getByRole("heading", { name: "Architecture workspace", exact: true }),
+    page.getByRole("heading", { level: 1, name: "Plan", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText(/Unsaved requirement “Unfinished idea”/),
   ).toBeVisible();
   const addRecord = page.getByRole("button", {
-    name: "Add planning record",
+    name: "New record",
     exact: true,
   });
   await expect(addRecord).toBeDisabled();
@@ -91,7 +87,7 @@ try {
   await expect(form).toHaveCount(0);
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Architecture workspace", exact: true }),
+    page.getByRole("heading", { level: 1, name: "Plan", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".architecture-row")).toContainText(
     "Unfinished idea",
@@ -109,16 +105,14 @@ try {
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.reload();
   await expect(
-    page.getByRole("button", { name: "Add planning record", exact: true }),
+    page.getByRole("button", { name: "New record", exact: true }),
   ).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "Restore architecture draft" }),
   ).toHaveCount(0);
   // A draft is kept per tab: a new tab is not blocked by this one's, and
   // may take it over as its own recovered draft.
-  await page
-    .getByRole("button", { name: "Add planning record", exact: true })
-    .click();
+  await page.getByRole("button", { name: "New record", exact: true }).click();
   const left = page.waitForResponse(
     (r) =>
       r.url().endsWith("/api/architecture/draft") &&
@@ -132,7 +126,7 @@ try {
   });
   await other.goto(app.url + "&view=editor");
   await expect(
-    other.getByRole("button", { name: "Add planning record", exact: true }),
+    other.getByRole("button", { name: "New record", exact: true }),
   ).toBeEnabled();
   const notice = other.getByRole("region", { name: "Draft in another tab" });
   await expect(notice).toContainText(
@@ -148,7 +142,7 @@ try {
     .getByRole("button", { name: "Discard recovered draft", exact: true })
     .click();
   await expect(
-    other.getByRole("button", { name: "Add planning record", exact: true }),
+    other.getByRole("button", { name: "New record", exact: true }),
   ).toBeEnabled();
   await other.close();
   // Studio started while a record's file is broken: once that is repaired the
@@ -176,20 +170,18 @@ try {
         },
       );
     await screen.goto(app.url);
-    await screen
-      .getByRole("button", { name: "Architecture", exact: true })
-      .click();
-    await expect(screen.locator(".error-message")).toHaveCount(late ? 1 : 2);
+    await screen.getByRole("link", { name: "Plan", exact: true }).click();
+    await expect(screen.locator(".notice.danger")).toHaveCount(late ? 1 : 2);
     screens.push(screen);
   }
   await writeFile(record, whole);
-  await expect(screens[1].locator(".error-message")).toHaveCount(0);
+  await expect(screens[1].locator(".notice.danger")).toHaveCount(0);
   answer.resolve();
   for (const screen of screens) {
     await expect(
-      screen.getByRole("button", { name: "Add planning record" }),
+      screen.getByRole("button", { name: "New record" }),
     ).toBeEnabled();
-    await expect(screen.locator(".error-message")).toHaveCount(0);
+    await expect(screen.locator(".notice.danger")).toHaveCount(0);
   }
   console.log(
     "Architecture recovery: incomplete input persisted, restored across server restart, explicitly committed and draft cleared; drafts are per tab and another tab's can be taken over.",
