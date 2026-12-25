@@ -13,6 +13,7 @@ import { executeGraph } from "../dist/graph/commands.js";
 import { startStudio } from "../dist/studio/server.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import { createCodeLink } from "../dist/architecture/code-links.js";
+import { interceptFirst } from "./browser-intercept.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-code-graph-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -247,14 +248,10 @@ try {
   await expect(graph.getByText(/No call path within 6 calls/)).toBeVisible();
   const maxCalls = graph.getByRole("combobox", { name: "Maximum calls" });
   const heldPath = Promise.withResolvers();
-  await page.route(
-    "**/api/code-graph/path?*",
-    async (route) => {
-      await heldPath.promise;
-      await route.continue();
-    },
-    { times: 1 },
-  );
+  await interceptFirst(page, "**/api/code-graph/path?*", async (route) => {
+    await heldPath.promise;
+    await route.continue();
+  });
   const pendingPath = page.waitForRequest("**/api/code-graph/path?*");
   await maxCalls.selectOption("1");
   await pendingPath;
@@ -557,19 +554,17 @@ try {
   });
   // A failed lookup on the folder must not say that no record links to it.
   await crumbs.getByRole("button", { name: "Project" }).click();
-  await page.route(
-    "**/api/code-graph/planned-for?*",
-    (route) => route.fulfill({ status: 503, json: { error: "Lookup failed" } }),
-    { times: 1 },
+  await interceptFirst(page, "**/api/code-graph/planned-for?*", (route) =>
+    route.fulfill({ status: 503, json: { error: "Lookup failed" } }),
   );
   await node("service").focus();
   await page.keyboard.press(" ");
   await expect(panel).toContainText("Lookup failed");
   await expect(panel).not.toContainText("No planned record links");
-  await page.route(
+  await interceptFirst(
+    page,
     "**/api/code-graph/plan-item?item=TOTAL*",
     (route) => route.fulfill({ status: 503, json: { error: "Note failed" } }),
-    { times: 1 },
   );
   await panel.getByRole("button", { name: "Retry linked records" }).click();
   await expect(planned).toContainText("Note failed");
@@ -849,13 +844,13 @@ try {
   // The row already knows the code status. Opening it must not briefly
   // show the stored claim while the revision-wide lookup is still pending.
   const lookup = Promise.withResolvers();
-  await page.route(
+  await interceptFirst(
+    page,
     "**/api/architecture/code-status?*",
     async (route) => {
       await lookup.promise;
       await route.continue();
     },
-    { times: 1 },
   );
   const [nowRow, nowEyebrow, nowBadge] = await recordStatus(current);
   lookup.resolve();
@@ -1013,14 +1008,10 @@ try {
   await expect(saveFunction).toBeInViewport({ ratio: 1 });
   // Hold Architecture's background read while adding the next function.
   const refresh = Promise.withResolvers();
-  await page.route(
-    "**/api/architecture/record?*",
-    async (route) => {
-      await refresh.promise;
-      await route.continue();
-    },
-    { times: 1 },
-  );
+  await interceptFirst(page, "**/api/architecture/record?*", async (route) => {
+    await refresh.promise;
+    await route.continue();
+  });
   await saveFunction.click();
   await expect(
     record.getByRole("heading", { name: "Round the total" }),

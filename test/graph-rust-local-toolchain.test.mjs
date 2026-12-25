@@ -237,6 +237,14 @@ trait Whole: Sized { fn all(self) -> Self { self } }
 impl<T> Whole for T { fn all(self) -> Self { self } }
 impl Made for (Plain, Plain) { fn made() -> Self { (Plain, Plain) } }
 impl Other { fn aliased() -> Self { Plain } }
+#[identity_macro::opaque]
+pub struct r#type;
+impl r#type { fn raw() -> Self { r#type } }
+#[cfg(test)]
+use std::rc::Weak;
+#[cfg(not(test))]
+use std::sync::Weak;
+impl<T> Made for Weak<T> { fn made() -> Self { Weak::new() } }
 macro_rules! written { ($name:ident) => { impl Made for $name { fn made() -> Self { $name } } } }
 written!(Plain);
 `;
@@ -365,6 +373,9 @@ written!(Plain);
         ["impl<T> Whole for T", undefined, "unresolved"],
         ["impl Made for (Plain, Plain)", undefined, "unresolved"],
         ["impl Other", undefined, "unresolved"],
+        ["impl r#type", "type", "unresolved"],
+        // The header's name is another type in another build.
+        ["impl<T> Made for Weak<T>", undefined, "unresolved"],
       ],
     );
     // An attribute leaves its item as written where rust-analyzer names the

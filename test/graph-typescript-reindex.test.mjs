@@ -240,6 +240,18 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
       "pass(use(px, py).open()).it.same();",
       "",
     ].join("\n");
+  const kind = (name) => `export interface ${name} {\n  still(): void;\n}\n`;
+  const using = (left) =>
+    `import type { Right } from "./right";\nimport type { Left } from "./${left}";\ndeclare function given<T>(take: (value: T) => void): T;\ntype Each<T> = T extends unknown ? (value: T) => void : never;\ndeclare const either: Each<Left | Right>;\ngiven(either).still();\n`;
+  const takes = (file) => (store) => {
+    const { data } = graphStore
+      .linksForFile(store, "src/order/use.ts")
+      .find(({ targetName }) => targetName.endsWith(".still"));
+    assert.deepEqual(
+      data.targets.map((target) => target.file),
+      [`src/order/${file}`],
+    );
+  };
   const followed = [];
   await equalAfterEdits(
     {
@@ -260,8 +272,39 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
         'import { Box, Merge, Y, fy, py } from "./merge";\nexport function one(y: Y, box: Merge<Box<Y>>): void {\n  y.close();\n  box.get().close();\n  py.install(y);\n  fy(y);\n}\n',
       "src/unwritten.ts": unwritten,
       "src/z.ts": merged,
+      "src/order/left.ts": kind("Left"),
+      "src/order/right.ts": kind("Right"),
+      "src/order/use.ts": using("left"),
     },
     [
+      // Named types are created in the order of their files' paths: a file
+      // added between others, or renamed, changes it for its own types only.
+      {
+        name: "a file added before the others",
+        edit: { "src/order/early.ts": kind("Early") },
+        check: takes("right.ts"),
+      },
+      {
+        name: "a comment beside it",
+        edit: { "src/order/use.ts": using("left") + "// edit\n" },
+        scoped: true,
+        check: takes("right.ts"),
+      },
+      {
+        name: "a file renamed past the other",
+        edit: {
+          "src/order/left.ts": null,
+          "src/order/west.ts": kind("Left"),
+          "src/order/use.ts": using("west"),
+        },
+        check: takes("west.ts"),
+      },
+      {
+        name: "a comment after the rename",
+        edit: { "src/order/use.ts": using("west") + "// edit\n" },
+        scoped: true,
+        check: takes("west.ts"),
+      },
       {
         name: "a comment where merged types choose an overload",
         edit: { "src/z.ts": merged + "// edit\n" },
