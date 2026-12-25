@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef } from "react";
 import type { FanCount, NodeDetail } from "../../src/studio/code-graph-detail";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { usePanelRead } from "./usePanelRead";
-import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
+import { stateWord, type PlanStatus } from "./code-graph-plan";
 import { PlanDrift, PlanProgress } from "./CodeGraphPlan";
 import { PlannedNotes, type NoteVersion } from "./PlannedNotes";
 import { LinkedRecords, type LinkedPage } from "./LinkedRecords";
@@ -247,7 +247,7 @@ export function CodeGraphPanel({
       >
         <h2>{item?.title || selected.item}</h2>
         <p className="muted">
-          {item ? STATE_LABEL[item.state] : "planned"}
+          {item ? stateWord(item.state) : "planned"}
           {item?.links.length ? "" : "; no code links to it yet."}
         </p>
         <PlannedNotes

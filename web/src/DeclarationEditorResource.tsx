@@ -3,6 +3,7 @@ import type {
   NewDeclaration,
   ResourceDefinition,
 } from "../../src/studio/declaration-data";
+import { Button } from "./ui/Button";
 
 // Edits a resource lifecycle: its states, cleanup states and transitions.
 export function DeclarationEditorResource({
@@ -91,7 +92,7 @@ export function DeclarationEditorResource({
               />
               Cleanup complete in state {i + 1}
             </label>
-            <button
+            <Button
               type="button"
               disabled={resource.states.length === 1}
               onClick={() =>
@@ -103,11 +104,11 @@ export function DeclarationEditorResource({
               }
             >
               Remove state {i + 1}
-            </button>
+            </Button>
           </div>
         ))}
       </div>
-      <button
+      <Button
         type="button"
         disabled={resource.states.length >= 40}
         onClick={() => {
@@ -120,7 +121,7 @@ export function DeclarationEditorResource({
         }}
       >
         Add state
-      </button>
+      </Button>
       <label>
         Starting state
         <select
@@ -168,7 +169,7 @@ export function DeclarationEditorResource({
               {stateOptions(edge.to)}
             </select>
           </label>
-          <button
+          <Button
             type="button"
             onClick={() =>
               change({
@@ -178,10 +179,10 @@ export function DeclarationEditorResource({
             }
           >
             Remove transition {i + 1}
-          </button>
+          </Button>
         </div>
       ))}
-      <button
+      <Button
         type="button"
         disabled={resource.transitions.length >= 80}
         onClick={() =>
@@ -198,7 +199,7 @@ export function DeclarationEditorResource({
         }
       >
         Add allowed transition
-      </button>
+      </Button>
       <p>
         These are lifecycle rules. The checker will still require cleanup on
         each exit; no cleanup steps are added for you.

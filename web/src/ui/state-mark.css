@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: MIT */
+.state-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--ink-2);
+  overflow-wrap: normal;
+}
+.state-mark svg {
+  flex: none;
+  fill: currentColor;
+}
+.state-mark .ring {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.state-mark .tick {
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 1.6;
+}
+.state-mark.good {
+  color: var(--built);
+}
+.state-mark.look {
+  color: var(--lichen);
+}
+@media (forced-colors: active) {
+  .state-mark {
+    color: CanvasText;
+  }
+  .state-mark .tick {
+    stroke: Canvas;
+  }
+}

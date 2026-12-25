@@ -9,7 +9,11 @@ import {
 } from "./useVersionItems";
 import { VersionDrift } from "./VersionDrift";
 import type { OpenCode } from "./CodeLinkActions";
-import { PlannedRecords, type ScopeDraft } from "./PlannedRecords";
+import {
+  PlannedRecords,
+  type ChangeVersion,
+  type ScopeDraft,
+} from "./PlannedRecords";
 import { NextToBuild } from "./NextToBuild";
 import { PlanVersionPicker } from "./PlanVersionPicker";
 import { ReviewGates } from "./ReviewGates";
@@ -23,6 +27,7 @@ import {
 import { CodeIndexNotice } from "./ReindexCode";
 import { shownRecordId } from "./display";
 import { RecordPicker, type PickedRecord } from "./RecordPicker";
+import { Button } from "./ui/Button";
 
 interface Counts {
   total: number;
@@ -166,7 +171,7 @@ export function PlanVersionsPanel({
   // Once saved, `done` clears only the fields of the form that asked, so
   // what was typed elsewhere meanwhile (the version may refresh before the
   // save returns) stays.
-  const change = async (data: Record<string, unknown>, done = () => {}) => {
+  const change: ChangeVersion = async (data, done = () => {}) => {
     setBusy(true);
     setError("");
     // A change to the open version names the version shown, so a stale
@@ -180,8 +185,11 @@ export function PlanVersionsPanel({
     // reloads, as that view is not shown.
     const saved = await whileWriting(versions.current, read, async () => {
       try {
-        await api("plan-versions", { ...data, ...expected });
-        done();
+        const answer = await api("plan-versions", {
+          ...data,
+          ...expected,
+        });
+        done(answer);
         setSaves((n) => n + 1);
         return true;
       } catch (e) {
@@ -194,6 +202,24 @@ export function PlanVersionsPanel({
       }
     });
     if (saved) onChanged();
+  };
+
+  /** Takes back a change to a record's place in the version, also from
+   * another screen: a refusal is told by whoever asked. */
+  const takeBack: ChangeVersion = async (data) => {
+    let refused: unknown;
+    const saved = await whileWriting(versions.current, read, async () => {
+      try {
+        await api("plan-versions", data);
+        setSaves((n) => n + 1);
+        return true;
+      } catch (e) {
+        refused = e;
+        return false;
+      }
+    });
+    if (!saved) throw refused;
+    onChanged();
   };
 
   const v = status?.version ?? null;
@@ -328,6 +354,7 @@ export function PlanVersionsPanel({
               onOpenRecord={onOpenRecord}
               busy={busy}
               change={change}
+              takeBack={takeBack}
               draft={marking}
               setDraft={setMarking}
             />
@@ -379,9 +406,9 @@ export function PlanVersionsPanel({
                   onChange={(e) => setAddGroup(e.target.value)}
                 />
               </label>{" "}
-              <button type="submit" disabled={busy || !adding}>
+              <Button type="submit" disabled={busy || !adding}>
                 Add to {v.id}
-              </button>
+              </Button>
             </form>
           ) : null}
         </>
@@ -424,9 +451,9 @@ export function PlanVersionsPanel({
               onChange={(e) => setNextTitle(e.target.value)}
             />
           </label>{" "}
-          <button type="submit" disabled={busy || !nextId.trim()}>
+          <Button type="submit" disabled={busy || !nextId.trim()}>
             {open ? "Finish and start next" : "Start version"}
-          </button>
+          </Button>
         </form>
       ) : null}
       <ReviewGates reads={reads} onOpenRecord={onOpenRecord} />

@@ -17,6 +17,7 @@ import { narrowingSearch } from "./narrowing-search";
 import { TraceLink, traceTargets } from "./TraceLink";
 import type { useEvidenceSettings } from "./useAnalysisSelection";
 import type { SourceLink } from "./useSnapshotLocation";
+import { Empty } from "./ui/Empty";
 
 function firstMatch(items: string[], needle: string) {
   return needle
@@ -322,8 +323,7 @@ export function EvidenceView({
         }}
       </AnalysisList>
       {!rows.length && ordered.length > 0 && (
-        <div className="empty-state">
-          <h3>No matching checks</h3>
+        <Empty title="No matching checks">
           <button
             className="button"
             onClick={() => {
@@ -333,17 +333,16 @@ export function EvidenceView({
           >
             Clear all filters
           </button>
-        </div>
+        </Empty>
       )}
       {!ordered.length && (
-        <div className="empty-state">
-          <h3>{report ? "No checks in this report" : "No report yet"}</h3>
+        <Empty title={report ? "No checks in this report" : "No report yet"}>
           <p>
             {report
               ? "Open Findings to review any issues recorded for this run."
               : "Run a check or import a report to inspect its evidence."}
           </p>
-        </div>
+        </Empty>
       )}
     </>
   );

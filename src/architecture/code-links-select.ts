@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Choosing one graph symbol by selector and capturing what a link records about it. */
 import type { GraphSymbol } from "../graph/types.js";
+import { identity } from "../shared/identity.js";
 import {
   graphView,
   openGraph,
@@ -120,7 +121,9 @@ export async function chooseSymbols(
       matches,
       message: matches.length
         ? `Selector “${selector}” matches ${matches.length} symbols; choose one (a symbol: ID or path:line).`
-        : `No symbol matches “${selector}”.${failedNote}${near.length ? ` Near matches (not selected): ${near.map((s) => `“${s.identity}” at ${s.file}${typeof s.line === "number" ? ":" + s.line : ""}`).join("; ")}.` : ""}`,
+        : !response.indexExists && !response.data
+          ? `Not indexed yet: run ${identity.cli} graph index. Nothing can be looked up in this project before.`
+          : `No symbol matches “${selector}”.${failedNote}${near.length ? ` Near matches (not selected): ${near.map((s) => `“${s.identity}” at ${s.file}${typeof s.line === "number" ? ":" + s.line : ""}`).join("; ")}.` : ""}`,
     };
   });
 }

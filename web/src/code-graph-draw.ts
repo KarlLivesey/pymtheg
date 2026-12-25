@@ -10,7 +10,7 @@ import type { FanCount } from "../../src/studio/code-graph-detail";
 import type { FolderNodes } from "../../src/studio/code-graph-folders";
 import type { FocusView } from "../../src/studio/code-graph-focus";
 import { groupOf, type DrawnEdge, type DrawnNode } from "./CodeGraphCanvas";
-import { plannedNode, STATE_LABEL, type PlanOverlay } from "./code-graph-plan";
+import { plannedNode, stateWord, type PlanOverlay } from "./code-graph-plan";
 import type { PanelNode } from "./CodeGraphPanel";
 
 export type Level =
@@ -158,7 +158,7 @@ export function draw(
         detail:
           item.state === "planned"
             ? `planned ${item.kind}${item.group ? ` · ${item.group}` : ""}`
-            : `${item.kind} · ${STATE_LABEL[item.state]}`,
+            : `${item.kind} · ${stateWord(item.state)}`,
         type: "planned",
         unresolved: 0,
         library: 0,

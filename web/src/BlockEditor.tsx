@@ -18,6 +18,7 @@ import {
 } from "./BlockEditorFocus";
 import { BlockEditorCard } from "./BlockEditorBlock";
 import { BlockEditorNote } from "./BlockEditorField";
+import { Button } from "./ui/Button";
 
 export function BlockEditor(props: BlockEditorProps) {
   const [document, setDocument] = useState<BlockDocument | null>(null);
@@ -313,7 +314,9 @@ export function BlockEditor(props: BlockEditorProps) {
               renamed, or cannot be edited in Blocks. Your input is preserved
               above. Inspect Text or discard the range edit; it will not be
               applied to another state.
-              <button onClick={() => props.onText()}>Inspect Text</button>
+              <Button bar onClick={() => props.onText()}>
+                Inspect Text
+              </Button>
             </div>
           ))}
       {document && current && (

@@ -1,28 +1,22 @@
 // SPDX-License-Identifier: MIT
 import { useLayoutEffect, useRef } from "react";
-import { ActionMenu } from "./ActionMenu";
+import { Menu } from "./ui/Menu";
 import { shownRecordId } from "./display";
 import {
   useVersionItems,
   type VersionItem,
   type VersionPage,
 } from "./useVersionItems";
+import { Button } from "./ui/Button";
+import { StateMark } from "./ui/StateMark";
+import { shownItemState, shownState } from "./ui/state";
+import { tellDone } from "./ui/undo";
 
-/** A question is answered (built) by the decision that satisfies it. */
-const questionLabel: Record<string, string> = {
-  built: "Answered",
-  accepted: "Answered",
-  planned: "Open",
-};
-const stateLabel: Record<string, string> = {
-  planned: "To build",
-  built: "Built",
-  accepted: "Accepted",
-  unverified: "Cannot be checked",
-  dropped: "Dropped",
-  carried: "Carried to next",
-  disabled: "Optional, disabled",
-};
+/** Sends a change to the plan's versions; `done` gets the server's answer. */
+export type ChangeVersion = (
+  data: Record<string, unknown>,
+  done?: (answer: unknown) => void,
+) => Promise<void>;
 
 export interface ScopeDraft {
   item: string;
@@ -40,6 +34,7 @@ export function PlannedRecords({
   onOpenRecord,
   busy,
   change,
+  takeBack,
   draft,
   setDraft,
 }: {
@@ -49,7 +44,9 @@ export function PlannedRecords({
   refresh: () => void;
   onOpenRecord: (item: string) => void;
   busy: boolean;
-  change: (data: Record<string, unknown>, done?: () => void) => Promise<void>;
+  change: ChangeVersion;
+  /** Sends the reverse of a change; it fails when that is refused. */
+  takeBack: ChangeVersion;
   draft: ScopeDraft | null;
   setDraft: (draft: ScopeDraft | null) => void;
 }) {
@@ -57,7 +54,10 @@ export function PlannedRecords({
   const records = useVersionItems(first, toBuildOnly, revision);
   const { page, offset } = records;
   const table = useRef<HTMLTableElement>(null);
+  /** The record that was opened from here: the focus comes back to it. */
   const returning = useRef<string | null>(null);
+  /** The record to go on with after a change. */
+  const goingOn = useRef<string | null>(null);
   function browse(start: number) {
     // The page button can become disabled. Focus the table now, so a later
     // response never pulls focus back from somewhere else.
@@ -71,43 +71,111 @@ export function PlannedRecords({
     (link ?? table.current)?.focus();
   }
   useLayoutEffect(() => {
-    if (page && returning.current) {
-      focusRecord(returning.current);
-      returning.current = null;
-    }
+    if (!page) return;
+    const next = goingOn.current;
+    goingOn.current = null;
+    const active = document.activeElement;
+    // Only for someone who still waits here.
+    if (
+      next &&
+      (!active || active === document.body || table.current?.contains(active))
+    )
+      focusRecord(next);
+    if (returning.current) focusRecord(returning.current);
+    returning.current = null;
   }, [page]);
 
-  function actions({ item, entry, state }: VersionItem) {
-    const target = { item, expectedEntry: entry };
-    const disable = () => void change({ ...target, action: "disable" });
+  /** The row to go on with once this one is done: the next, at the end the
+   * one before. */
+  function neighbour(item: string) {
+    const items = page?.items ?? [];
+    const at = items.findIndex((i) => i.item === item);
+    return (items[at + 1] ?? items[at - 1])?.item ?? item;
+  }
+  /** Changes a record's place in the version, and offers the way back: the
+   * place it had, with its reason. The undo names the entry this change
+   * saved, so that a later change made elsewhere is refused, not lost. */
+  function changeScope(
+    { item, entry, state, reason: before }: VersionItem,
+    action: "drop" | "carry" | "disable" | "select" | "replan",
+    said: string,
+    reason = "",
+    after = () => {},
+  ) {
+    const back =
+      state === "dropped"
+        ? "drop"
+        : state === "carried"
+          ? "carry"
+          : state === "disabled"
+            ? "disable"
+            : "replan";
+    const next = neighbour(item);
+    void change(
+      {
+        item,
+        expectedEntry: entry,
+        action,
+        includeSavedEntry: true,
+        ...(reason ? { reason } : {}),
+      },
+      (answer) => {
+        after();
+        // The row may go, or its button: the list is read again.
+        goingOn.current = next;
+        focusRecord(next);
+        const { version, savedEntry } = answer as {
+          version: { id: string };
+          savedEntry: { outcome: { entry: string } };
+        };
+        tellDone({
+          text: `${said} ${shownRecordId(item)}`,
+          undo: () =>
+            takeBack({
+              item,
+              action: back,
+              expectedVersion: version.id,
+              expectedEntry: savedEntry.outcome.entry,
+              ...(before ? { reason: before } : {}),
+            }),
+          here: () => !!table.current?.getClientRects().length,
+          focus: () => focusRecord(item),
+        });
+      },
+    );
+  }
+
+  function actions(record: VersionItem) {
+    const { item, state } = record;
+    const disable = () => changeScope(record, "disable", "Left out");
     if (state === "disabled")
       return (
-        <button
+        <Button
           disabled={busy}
-          onClick={() => void change({ ...target, action: "select" })}
+          onClick={() => changeScope(record, "select", "Selected")}
         >
           Select
-        </button>
+        </Button>
       );
     if (state === "dropped" || state === "carried")
       return (
-        <button
+        <Button
           disabled={busy}
-          onClick={() => void change({ ...target, action: "replan" })}
+          onClick={() => changeScope(record, "replan", "Planned again:")}
         >
           Plan again
-        </button>
+        </Button>
       );
     if (state === "built" || state === "accepted")
       return (
-        <button disabled={busy} onClick={disable}>
+        <Button disabled={busy} onClick={disable}>
           Disable (optional)
-        </button>
+        </Button>
       );
 
     if (draft?.item !== item)
       return (
-        <ActionMenu
+        <Menu
           label="Actions"
           ariaLabel={`Actions for ${item}`}
           className="text-link"
@@ -131,9 +199,11 @@ export function PlannedRecords({
         aria-label={`${label} ${item}`}
         onSubmit={(event) => {
           event.preventDefault();
-          const reason = draft.reason.trim();
-          void change(
-            { ...target, action: draft.action, ...(reason ? { reason } : {}) },
+          changeScope(
+            record,
+            draft.action,
+            draft.action === "drop" ? "Dropped" : "Carried to next:",
+            draft.reason.trim(),
             () => setDraft(null),
           );
         }}
@@ -149,10 +219,10 @@ export function PlannedRecords({
             }
           />
         </label>{" "}
-        <button type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy}>
           {label}
-        </button>{" "}
-        <button
+        </Button>{" "}
+        <Button
           type="button"
           onClick={() => {
             setDraft(null);
@@ -160,7 +230,7 @@ export function PlannedRecords({
           }}
         >
           Cancel
-        </button>
+        </Button>
       </form>
     );
   }
@@ -169,15 +239,15 @@ export function PlannedRecords({
     <>
       {first.nextOffset !== null && (
         <div className="code-graph-actions">
-          <button disabled={!offset} onClick={() => browse(records.previous)}>
+          <Button disabled={!offset} onClick={() => browse(records.previous)}>
             Previous records
-          </button>
-          <button
+          </Button>
+          <Button
             disabled={page?.nextOffset == null}
             onClick={() => page?.nextOffset != null && browse(page.nextOffset)}
           >
             Next records
-          </button>
+          </Button>
           <span role="status">
             {page
               ? `${offset + 1}–${offset + page.items.length} of ${first.itemsTotal} records`
@@ -201,7 +271,7 @@ export function PlannedRecords({
       <table
         ref={table}
         tabIndex={-1}
-        className="data-table"
+        className="data-table planned-records"
         aria-label="Planned records"
       >
         <thead>
@@ -237,9 +307,7 @@ export function PlannedRecords({
                 {i.group ? ` [${i.group}]` : ""}
               </td>
               <td>
-                {(i.kind === "question" ? questionLabel[i.state] : undefined) ??
-                  stateLabel[i.state] ??
-                  i.state}
+                <StateMark state={shownItemState(i.state, i.kind)} />
                 {i.reason ? ` (${i.reason})` : ""}
                 {i.unchangedSincePlanned && (
                   <div className="muted">
@@ -253,7 +321,7 @@ export function PlannedRecords({
                     {i.missingParts
                       .map(
                         (p) =>
-                          `${shownRecordId(p.item)} ${p.title} (${stateLabel[p.state] ?? p.state})`,
+                          `${shownRecordId(p.item)} ${p.title} (${shownState(p.state).word})`,
                       )
                       .join(", ")}
                     {(i.missingPartsTotal ?? 0) > i.missingParts.length
@@ -270,7 +338,8 @@ export function PlannedRecords({
                 {i.links.length
                   ? i.links.map((l) => (
                       <div key={l.id}>
-                        <code>{l.identity}</code> in {l.path} ({l.state})
+                        <code>{l.identity}</code> in {l.path}{" "}
+                        <StateMark state={shownState(l.state)} />
                       </div>
                     ))
                   : i.builtThrough?.length

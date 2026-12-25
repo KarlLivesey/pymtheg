@@ -3,6 +3,7 @@ import { useState } from "react";
 import { planKinds } from "../../src/architecture/schema";
 import { status } from "./ArchitectureViewData";
 import type { RecordFilters } from "./useRecordsPage";
+import { shownState } from "./ui/state";
 
 export function RecordFilterControls({
   filters: { owner, kind, state, conflicts },
@@ -62,11 +63,11 @@ export function RecordFilterControls({
       >
         <option value="">All statuses</option>
         {state && !statuses.includes(state) && (
-          <option value={state}>{status(state)}</option>
+          <option value={state}>{shownState(state).word}</option>
         )}
         {[...statuses].sort().map((value) => (
           <option key={value} value={value}>
-            {status(value)}
+            {shownState(value).word}
           </option>
         ))}
       </select>

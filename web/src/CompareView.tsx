@@ -20,6 +20,7 @@ import type {
   FileFindingScope,
   useComparisonSettings,
 } from "./useAnalysisSelection";
+import { Empty } from "./ui/Empty";
 
 type Comparison = ReturnType<typeof compareReports> & {
   events: ReturnType<typeof compareEvents>;
@@ -266,10 +267,9 @@ export function CompareView({
         )}
       </div>
       {!comparison ? (
-        <div className="empty-state">
-          <h3>Select two runs to compare</h3>
+        <Empty title="Select two runs to compare">
           <p>Check, change and check again: each run keeps its own copy.</p>
-        </div>
+        </Empty>
       ) : (
         <>
           {current && previous && (

@@ -35,6 +35,8 @@ try {
       loader: "tsx",
     },
     bundle: true,
+    // The styles do not matter here.
+    loader: { ".css": "empty" },
     write: false,
     format: "iife",
     platform: "browser",

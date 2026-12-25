@@ -24,11 +24,13 @@ import { functionDesignOf } from "../../src/architecture/function-design";
 import {
   object,
   planEdit,
-  status,
   type Detail,
   type OpenedDocument,
   type PlanTarget,
 } from "./ArchitectureViewData";
+import { Button } from "./ui/Button";
+import { StateMark } from "./ui/StateMark";
+import { shownState } from "./ui/state";
 
 /**
  * The selected design record with its contract, connections and possible
@@ -134,10 +136,10 @@ export function ArchitectureViewDetail({
         <>
           <span className="eyebrow">
             {displayStatus === detail.entity.status
-              ? "STORED DESIGN · STATUS IS A RECORDED CLAIM"
+              ? "Status as it was recorded"
               : detail.entity.kind === "question"
-                ? "STORED DESIGN · STATUS FROM ITS ANSWER"
-                : "STORED DESIGN · STATUS FROM LINKED CODE"}
+                ? "Status from its answer"
+                : "Status from its linked code"}
           </span>
           <h2>
             <RecordTitle record={detail.entity} />
@@ -154,7 +156,9 @@ export function ArchitectureViewDetail({
           ) : (
             <p className="record-summary">{detail.entity.summary}</p>
           )}
-          <p className="badge pending">{status(displayStatus)}</p>
+          <p className="record-state">
+            <StateMark state={shownState(displayStatus)} />
+          </p>
           {!detail.entity.id.startsWith("plan:") && (
             <>
               <button
@@ -427,9 +431,9 @@ export function ArchitectureViewDetail({
                 </button>
               ))}
               {detail.impact[kind].length > impactCount && (
-                <button onClick={() => setImpactCount((n) => n + 100)}>
+                <Button onClick={() => setImpactCount((n) => n + 100)}>
                   Show more {kind} records
-                </button>
+                </Button>
               )}
             </section>
           ))}

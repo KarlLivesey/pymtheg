@@ -33,6 +33,7 @@ import {
 } from "./CodeGraphCanvas";
 
 import { DesignBoard, type DesignLevel, type DesignNode } from "./DesignBoard";
+import { Segmented } from "./ui/Segmented";
 
 type Level = DesignPosition["level"];
 const top: Level = { group: "", label: "All groups", offset: 0 };
@@ -458,14 +459,15 @@ export function DesignGraphView({
           </button>
         )}
         {!focus && (
-          <div role="group" aria-label="Graph layout" className="design-layout">
-            <button aria-pressed={!network} onClick={() => setNetwork(false)}>
-              Browse
-            </button>
-            <button aria-pressed={network} onClick={() => setNetwork(true)}>
-              Network
-            </button>
-          </div>
+          <Segmented
+            label="Graph layout"
+            options={[
+              ["browse", "Browse"],
+              ["network", "Network"],
+            ]}
+            value={network ? "network" : "browse"}
+            onChange={(layout) => setNetwork(layout === "network")}
+          />
         )}
         <DesignSearch follow={follow} planningChanges={recordChanges} />
       </header>
