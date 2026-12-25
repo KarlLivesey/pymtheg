@@ -1318,10 +1318,10 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     process.kill(client.transport.pid, "SIGKILL");
     await until(() => !alive(third));
     // One that ends with 2, as a file does not parse, has done its work: the
-    // next edit gets its answers too.
+    // next edit gets its answers too, also where no auto-sync starts a run.
     writeFileSync(go, "");
-    write(crate, "src/broken.rs", "pub fn (\n");
-    client = await session(crate, { ...env, PYMTHEG_GRAPH_DAEMON: "0" });
+    write(crate, "src/broken.ts", "export const = ;\n");
+    client = await session(crate, { ...env, PYMTHEG_AUTO_SYNC: "0" });
     await graphCall("index");
     await until(async () => (await rust()).state === "used");
     const before = runs(tools);
