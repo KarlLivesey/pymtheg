@@ -718,8 +718,7 @@ export async function scopedAnalysis(
     dependencies: context.dependencyInputs,
     edit,
     groups: elsewhere,
-    // A file that failed before is left out of this model by hand.
-    workers: retried.length ? 0 : attempt.workers(model),
+    workers: attempt.workers(model),
     reserved: context.reservedMemory ?? 0,
     signal: context.signal,
     judge,

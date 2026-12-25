@@ -161,7 +161,12 @@ export function compareInWorkers(comparing: Comparing): {
       );
       while (!sent && running.has(worker)) await changed();
       if (!running.has(worker)) continue;
-      worker.child.send({ kind: "edit", edit } satisfies CoordinatorMessage);
+      worker.child.send({
+        kind: "edit",
+        edit,
+        syntaxFailures: [...model.syntaxFailures],
+        parseFailures: [...model.parseFailures],
+      } satisfies CoordinatorMessage);
       assign(worker);
     }
   };

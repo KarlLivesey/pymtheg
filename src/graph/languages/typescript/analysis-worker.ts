@@ -17,6 +17,7 @@ import { analyzeProjects, type GroupRun } from "./analysis-group.js";
 import type { GroupEvent } from "./analysis-order.js";
 import { libraryReader } from "./library.js";
 import { projectModel, type ModelShare, type ProjectGroup } from "./project.js";
+import type { SyntaxFailure } from "./project-syntax.js";
 import {
   programComparison,
   type ComparedEdit,
@@ -48,7 +49,13 @@ export interface WorkerInput {
 export type CoordinatorMessage =
   | { readonly kind: "input"; readonly input: WorkerInput }
   | { readonly kind: "groups"; readonly indexes: readonly number[] }
-  | { readonly kind: "edit"; readonly edit: ComparedEdit }
+  | {
+      readonly kind: "edit";
+      readonly edit: ComparedEdit;
+      /** The files known not to parse, which programs load as absent. */
+      readonly syntaxFailures: [string, SyntaxFailure][];
+      readonly parseFailures: [string, string][];
+    }
   | { readonly kind: "compare"; readonly index: number }
   | { readonly kind: "stop" };
 
@@ -146,8 +153,13 @@ function serve(input: WorkerInput): void {
       send({ kind: "done", added: added() }, () => process.disconnect());
       return;
     }
-    if (message.kind === "edit")
+    if (message.kind === "edit") {
+      for (const [path, failure] of message.syntaxFailures)
+        model.syntaxFailures.set(path, failure);
+      for (const [path, cause] of message.parseFailures)
+        model.parseFailures.set(path, cause);
       compare = programComparison(model, message.edit);
+    }
     if (message.kind === "compare") {
       const group = model.groups[message.index]!;
       if (groupName(group) === input.crashGroup)
