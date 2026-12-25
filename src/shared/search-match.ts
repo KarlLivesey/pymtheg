@@ -89,7 +89,8 @@ export function matchPassage(
     .map((word) => lower.indexOf(word))
     .filter((at) => at >= 0);
   const at = found.length ? Math.min(...found) : 0;
-  const from = at > length / 2 ? line.indexOf(" ", at - length / 3) + 1 : 0;
+  // Just before it: a line in a list shows little of a text.
+  const from = at > 24 ? Math.min(at, line.indexOf(" ", at - 16) + 1) : 0;
   const { text: shown, nextOffset } = textPage(line, from, length);
   return (from ? "…" : "") + shown + (nextOffset === null ? "" : "…");
 }

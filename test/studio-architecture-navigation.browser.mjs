@@ -93,7 +93,7 @@ try {
       await studio.savePlanItem(
         app.service,
         revision,
-        { ...newPlanItem(id), title },
+        { ...newPlanItem(id), title, detail: "Second thoughts on a record" },
         "Plan",
         new AbortController().signal,
       )
@@ -172,6 +172,10 @@ try {
   assert.deepEqual(await chosen.boundingBox(), place);
   await expect(line("Stale record")).toHaveCount(0);
   await page.unroute("**/api/search?in=documents*");
+  // A title comes before a record that only says so, though that is earlier.
+  await everything.fill("second record");
+  await expect(line("First record")).toBeVisible();
+  await expect(chosen).toContainText("Second record");
   // An ID, whole, is first; Enter opens it as a step that Back takes back.
   await everything.fill("R2");
   await expect(chosen).toContainText("Second record");

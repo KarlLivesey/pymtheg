@@ -2182,6 +2182,15 @@ test("a planning record shows its requirement links to code and their state afte
       all.filter((h) => h.node.type === "symbol"),
     );
     const hit = declarations.find((h) => h.name === "total");
+    // The search over everything: the ID, the declaration and its file.
+    const found = async (kind, q) => ok(`search?in=${kind}&q=${q}`);
+    assert.equal((await found("records", "r1")).items[0].id, "plan:R1");
+    const inCode = await found("code", "TOTAL");
+    assert.equal(inCode.index, "current");
+    assert.deepEqual(
+      inCode.items.filter((h) => !h.text).map((h) => h.id ?? h.file),
+      ["total.ts", hit.node.id],
+    );
     const quoted = await ok("code-graph/search?scope=notes&text=x%22");
     assert.deepEqual(
       quoted.map((h) => h.node),
