@@ -9,13 +9,12 @@
 // table's keys; the resolver reads them from there.
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  toolOnPath,
-  userCacheDirectory,
-} from "../../../project/local-trust.js";
+import { userCacheDirectory } from "../../../project/local-trust.js";
 import {
   type Definition,
   readDefinitions,
+  projectRustc,
+  type Rustc,
   runWithError,
 } from "./std-macro-facts.js";
 import { sampleCalls } from "./std-macro-shapes.js";
@@ -31,7 +30,7 @@ const RETURNS = [
 export async function standardMacroResults(
   root: string,
 ): Promise<Map<string, string> | undefined> {
-  const rustc = await toolOnPath("rustc", root);
+  const rustc = await projectRustc(root);
   const definitions = rustc && (await readDefinitions(rustc));
   if (!rustc || !definitions) return undefined;
   const results = new Map<string, string>();
@@ -63,7 +62,7 @@ export async function standardMacroResults(
  * the input does not compile, "" when the type has no head.
  */
 async function resultType(
-  rustc: string,
+  rustc: Rustc,
   dir: string,
   d: Definition,
   call: string,

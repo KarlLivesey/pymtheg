@@ -7,8 +7,12 @@
 import { existsSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
-import { toolInsideCheckout } from "../../../project/local-trust.js";
+import {
+  toolInsideCheckout,
+  userEnvironment,
+} from "../../../project/repository-programs.js";
 import { rustupBehind } from "./cargo-run.js";
+import { refusedToolchain, TOOLCHAIN_INSIDE } from "./rustup-choice.js";
 import { hashParts } from "../../../shared/identity.js";
 import { runProcess, type ProcessResult } from "../../../backends/process.js";
 import { errorLine } from "../../tool-message.js";
@@ -139,11 +143,10 @@ export async function installation(
   setting: unknown,
   env: Readonly<Record<string, string | undefined>>,
   workDir: string,
-  root: string,
+  /** The folder it is for, and the checkout, whose folder that can be. */
+  { root, checkout }: { root: string; checkout: string },
   signal?: AbortSignal,
   recorded?: RustProbe,
-  /** The checkout, where `root` is a folder of it. */
-  checkout: string = root,
 ): Promise<RustInstallation | Unavailable> {
   const tools = locate(setting, env);
   if ("unavailable" in tools) return tools;
@@ -156,6 +159,9 @@ export async function installation(
   ] as const)
     if (await toolInsideCheckout(tool, checkout))
       return { unavailable: `${name} resolves inside the checkout` };
+  const refused = await refusedToolchain(checkout, root, env);
+  if (refused) return { unavailable: refused };
+  const user = await userEnvironment(checkout, env);
   const scratch = join(workDir, "env");
   const home = env.HOME ?? "";
   const base: Record<string, string> = {
@@ -167,7 +173,7 @@ export async function installation(
         dirname(tools.analyzer),
         dirname(tools.cargo),
         dirname(tools.rustc),
-        ...(env.PATH ?? "").split(delimiter).filter((dir) => isAbsolute(dir)),
+        ...(user.PATH ?? "").split(delimiter).filter(Boolean),
       ]),
     ].join(delimiter),
     ...(isAbsolute(home) ? { HOME: home } : {}),
@@ -242,31 +248,24 @@ export async function installation(
     });
   // Asked at the project root, so rustup applies the project's toolchain
   // file (as building the project would) when that toolchain is installed.
-  const atRoot = async (tool: string, args: string[]) => {
-    const run = await ask(tool, args, {}, root);
-    cancelled(run);
-    return run.kind === "exited" && run.code === 0
-      ? run.stdout.trim()
-      : {
-          unavailable: /is not installed/.test(firstLine(run))
-            ? `the Rust toolchain rustup selects for this project is not installed (${firstLine(run)}); Pymtheg never installs it`
-            : `${tool} did not answer ${args.join(" ")}: ${firstLine(run)}`,
-        };
-  };
-  const inside = {
-    unavailable: "the Rust toolchain resolves inside the checkout",
-  };
-  // That file can name a folder: rustup says which rustc it is without
-  // running it, which its proxy would.
+  // It says which rustc that is without running it, which its proxy would.
   const rustup = rustupBehind(tools.rustc);
-  if (rustup) {
-    const chosen = await atRoot(rustup, ["which", "rustc"]);
-    if (typeof chosen !== "string") return chosen;
-    if (await toolInsideCheckout(chosen, checkout)) return inside;
-  }
-  const sysroot = await atRoot(tools.rustc, ["--print", "sysroot"]);
-  if (typeof sysroot !== "string") return sysroot;
-  if (await toolInsideCheckout(sysroot, checkout)) return inside;
+  const which = rustup && (await ask(rustup, ["which", "rustc"], {}, root));
+  if (which) cancelled(which);
+  const chosen = which && which.stdout.trim();
+  if (chosen && (await toolInsideCheckout(chosen, checkout)))
+    return { unavailable: TOOLCHAIN_INSIDE };
+  const sysrootRun = await ask(tools.rustc, ["--print", "sysroot"], {}, root);
+  cancelled(sysrootRun);
+  if (sysrootRun.kind !== "exited" || sysrootRun.code !== 0)
+    return {
+      unavailable: /is not installed/.test(firstLine(sysrootRun))
+        ? `the Rust toolchain rustup selects for this project is not installed (${firstLine(sysrootRun)}); Pymtheg never installs it`
+        : `${tools.rustc} did not answer --print sysroot: ${firstLine(sysrootRun)}`,
+    };
+  const sysroot = sysrootRun.stdout.trim();
+  if (await toolInsideCheckout(sysroot, checkout))
+    return { unavailable: TOOLCHAIN_INSIDE };
   // rustup: pin every process to this toolchain (the project's choice, or
   // the user's), so every process of the run uses the same one. A toolchain rustup installed is named by
   // its folder under `toolchains/`; any other (`rustup toolchain link`, a

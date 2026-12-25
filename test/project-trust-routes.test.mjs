@@ -16,7 +16,7 @@ import {
 } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, relative, resolve, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { executeGraph } from "../dist/graph/commands.js";
@@ -159,6 +159,250 @@ const started = (log) =>
         .map((line) => line.trim())
         .filter(Boolean)
     : [];
+
+/**
+ * No program of the repository runs as one of the user's, whichever way leads
+ * to it. Every program here is a script that notes the path it was started by;
+ * `rustup` stands for the real one: its proxies run the toolchain that
+ * RUSTUP_TOOLCHAIN, a toolchain file or the default names.
+ */
+test("no way into the repository starts a program of it, and the user's own tools go on working", async () => {
+  const { settleDependencies } = await import(
+    "../dist/project/dependency-answers.js"
+  );
+  const { standardMacroFacts } = await import(
+    "../dist/graph/languages/rust/std-macro-facts.js"
+  );
+  const { safeGit } = await import("../dist/shared/safe-git.js");
+  const index = (command) => (project) =>
+    executeGraph({
+      command,
+      root: project,
+      ...(command === "search" ? { args: ["f"] } : {}),
+    });
+  const fetched = (language) => (project) =>
+    settleDependencies(project, {
+      given: { [language]: "yes" },
+      write: () => {},
+    });
+  const inside = (repo) => join(repo, "tc");
+  const toolchainFile = (folder, line) =>
+    writeFile(join(folder, "rust-toolchain.toml"), `[toolchain]\n${line}\n`);
+  // What each row adds to a repository with a crate, the user's go and git in
+  // `tools`, and rustup's proxies in `cargo`; what it does; and the program
+  // of the user's that must have run, if one must.
+  const rows = [
+    {
+      name: "a query of a crate in a folder, a link to the repository's rustc",
+      crate: "crate",
+      // Rust alone: Go's key, asked first, would settle the query.
+      without: ["go.mod", "a.go"],
+      add: ({ repo, links }) => ({ PATH: links(join(repo, "bin")) }),
+      act: async (project) => {
+        await index("index")(project);
+        await index("search")(project);
+      },
+    },
+    {
+      name: "a download with the repository's toolchain",
+      add: ({ repo }) => toolchainFile(repo, `path = "${inside(repo)}"`),
+      act: fetched("rust"),
+    },
+    {
+      name: "the macros' facts with RUSTUP_TOOLCHAIN in the repository",
+      add: ({ repo }) => ({ RUSTUP_TOOLCHAIN: inside(repo) }),
+      act: (project) => standardMacroFacts(project),
+    },
+    {
+      name: "a project in a folder of its repository, not trusted",
+      project: "sub",
+      trust: undefined,
+      without: ["Cargo.lock"],
+      add: ({ repo }) => ({ PATH: join(repo, "bin") }),
+      act: index("index"),
+    },
+    {
+      name: "Git asked in a folder of the repository",
+      project: "sub",
+      add: ({ repo }) => ({ PATH: join(repo, "bin") }),
+      act: (project) =>
+        safeGit(["status"], { cwd: project, maxBytes: 1 << 20 }),
+    },
+    {
+      name: "the repository's toolchain with a link to the user's rustc",
+      add: async ({ repo, user }) => {
+        await rm(join(inside(repo), "bin/rustc"));
+        symlinkSync(join(user, "default/rustc"), join(repo, "tc/bin/rustc"));
+        await toolchainFile(repo, `path = "${inside(repo)}"`);
+      },
+      act: index("index"),
+    },
+    {
+      name: "a version manager's script before rustup",
+      add: async ({ repo, shims }) => {
+        await toolchainFile(repo, `path = "${inside(repo)}"`);
+        return { PATH: await shims() };
+      },
+      act: index("index"),
+    },
+    {
+      name: "what go starts by name",
+      add: ({ repo }) => ({ PATH: "", after: join(repo, "bin") }),
+      act: fetched("go"),
+      ran: "tools/go",
+    },
+    {
+      name: "a home folder kept in Git",
+      add: ({ user }) => {
+        mkdirSync(join(user, ".git"));
+        return { HOME: user };
+      },
+      act: index("index"),
+      ran: "default/rustc",
+    },
+    {
+      name: "a version manager's script, no toolchain file",
+      add: async ({ shims }) => ({ PATH: await shims() }),
+      act: index("index"),
+      ran: "default/rustc",
+    },
+    {
+      name: "a toolchain file with a channel",
+      add: ({ repo }) => toolchainFile(repo, 'channel = "stable"'),
+      act: index("index"),
+      ran: "default/rustc",
+    },
+    {
+      name: "a toolchain file with a folder outside",
+      add: ({ repo, user }) =>
+        toolchainFile(repo, `path = "${join(user, "other")}"`),
+      act: index("index"),
+      ran: "other/bin/rustc",
+    },
+  ];
+  /** Per row: what of the repository ran, or that the user's own did not. */
+  const wrong = {};
+  for (const row of rows)
+    await scratch(async (at) => {
+      const root = realpathSync(at);
+      const user = join(root, "user");
+      const repo = join(user, "code/repo");
+      const project = join(repo, row.project ?? ".");
+      const log = join(root, "ran.txt");
+      const program = async (path, then = "exit 1") => {
+        mkdirSync(dirname(path), { recursive: true });
+        await writeFile(path, `#!/bin/sh\necho "$0" >> '${log}'\n${then}\n`);
+        chmodSync(path, 0o755);
+      };
+      const linked = (folder, tools, target) => {
+        mkdirSync(folder, { recursive: true });
+        for (const tool of tools)
+          symlinkSync(join(target, tool), join(folder, tool));
+        return folder;
+      };
+      for (const tool of ["cargo", "rustc", "rust-analyzer"]) {
+        await program(join(user, "default", tool));
+        await program(join(user, "other/bin", tool));
+        await program(join(repo, "tc/bin", tool));
+      }
+      for (const tool of ["cargo", "rustc", "git", "go", "go1.99.9"])
+        await program(join(repo, "bin", tool));
+      await program(join(user, "tools/go"), "git --version; go1.99.9 version");
+      await program(join(user, "tools/rust-analyzer"));
+      await program(
+        join(user, "cargo/rustup"),
+        `name=\${0##*/}; tc=$RUSTUP_TOOLCHAIN; dir=$PWD
+while [ -z "$tc" ] && [ "$dir" != / ]; do tc=$(sed -n 's/^path = "\\(.*\\)"$/\\1/p' "$dir/rust-toolchain.toml" 2>/dev/null); dir=$(dirname "$dir"); done
+bin=\${tc:+$tc/bin}; bin=\${bin:-${join(user, "default")}}
+[ "$name $1" != "rustup which" ] || { echo "$bin/$2"; exit 0; }
+exec "$bin/$name" "$@"`,
+      );
+      for (const tool of ["cargo", "rustc"])
+        symlinkSync("rustup", join(user, "cargo", tool));
+      mkdirSync(join(user, "rustup/toolchains"), { recursive: true });
+      mkdirSync(join(root, "crates"));
+      mkdirSync(join(repo, ".git"));
+      const crate = join(project, row.crate ?? ".");
+      mkdirSync(join(crate, "src"), { recursive: true });
+      await writeFile(
+        join(crate, "Cargo.toml"),
+        '[package]\nname = "a"\nversion = "0.1.0"\n\n[dependencies]\nitoa = "1"\n',
+      );
+      await writeFile(
+        join(crate, "Cargo.lock"),
+        'version = 4\n\n[[package]]\nname = "a"\nversion = "0.1.0"\ndependencies = ["itoa"]\n\n[[package]]\nname = "itoa"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "00"\n',
+      );
+      await writeFile(join(crate, "src/lib.rs"), "pub fn f() {}\n");
+      await writeFile(
+        join(project, "go.mod"),
+        "module a\n\ngo 1.22\n\ntoolchain go1.99.9\n\nrequire example.invalid/b v1.0.0\n",
+      );
+      await writeFile(
+        join(project, "a.go"),
+        'package a\n\nimport _ "example.invalid/b"\n',
+      );
+      for (const file of row.without ?? []) await rm(join(project, file));
+      await initializeWorkspace(
+        project,
+        undefined,
+        "trust" in row ? {} : { trust: "trusted" },
+      );
+      const {
+        PATH = "",
+        after = "",
+        ...more
+      } = (await row.add({
+        repo,
+        user,
+        links: (folder) =>
+          linked(join(root, "links"), ["cargo", "rustc"], folder),
+        shims: async () => {
+          for (const tool of ["cargo", "rustc"])
+            await program(
+              join(root, "shims", tool),
+              `exec '${join(user, "cargo", tool)}' "$@"`,
+            );
+          return join(root, "shims");
+        },
+      })) ?? {};
+      const env = {
+        PATH: [PATH, join(user, "tools"), join(user, "cargo"), after]
+          .concat("/usr/bin", "/bin")
+          .filter(Boolean)
+          .join(delimiter),
+        HOME: join(root, "home"),
+        CARGO_HOME: join(root, "crates"),
+        RUSTUP_HOME: join(user, "rustup"),
+        RUSTUP_TOOLCHAIN: undefined,
+        GOPATH: join(root, "gopath"),
+        GOMODCACHE: undefined,
+        ...more,
+      };
+      const saved = Object.fromEntries(
+        Object.keys(env).map((name) => [name, process.env[name]]),
+      );
+      const set = (values) => {
+        for (const [name, value] of Object.entries(values))
+          if (value === undefined) delete process.env[name];
+          else process.env[name] = value;
+      };
+      set(env);
+      try {
+        await row.act(project);
+      } finally {
+        set(saved);
+      }
+      const ran = started(log);
+      // By its own path or a link's.
+      const own = ran.filter((path) =>
+        [path, realpathSync(path)].some((at) => at.startsWith(repo + sep)),
+      );
+      if (own.length) wrong[row.name] = own.map((path) => relative(repo, path));
+      else if (row.ran && !ran.includes(join(user, row.ran)))
+        wrong[row.name] = `${row.ran} did not run`;
+    });
+  assert.deepEqual(wrong, {});
+});
 
 test("graph answers report the trust on this machine; untrusted, Pymtheg starts no rustc and Cargo runs only the user's own toolchain binaries", async (t) => {
   await scratch(async (root) => {

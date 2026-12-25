@@ -25,8 +25,8 @@ import {
   trustFile,
   trustLockHooks,
   writeLocalTrust,
-  insideCheckout,
 } from "../dist/project/local-trust.js";
+import { insideCheckout } from "../dist/project/repository-programs.js";
 import { askTrust, TrustCancelled } from "../dist/project/trust.js";
 import * as agentWorkspace from "../dist/mcp/workspace.js";
 import * as architectureAccess from "../dist/studio/service-architecture-access.js";

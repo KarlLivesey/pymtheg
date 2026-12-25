@@ -45,7 +45,7 @@ import {
 import { join } from "node:path";
 import { hashParts } from "../../../shared/identity.js";
 import type { RustInputs } from "../../../shared/config.js";
-import { insideCheckout } from "../../../project/local-trust.js";
+import { insideFolder } from "../../../project/repository-programs.js";
 import {
   digestOf,
   gitObject,
@@ -141,7 +141,7 @@ export async function verifyRustInputs(
     }
     if (
       (await overlaps(files, root)) ||
-      (await insideCheckout(commitObject, root))
+      (await insideFolder(commitObject, root))
     )
       return { unavailable: `${path} contents overlap the checkout` };
     const commit = await recordedCommit(root, path, signal);

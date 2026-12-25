@@ -17,30 +17,22 @@
  * worktree is its own path and is asked once.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, mkdirSync, realpathSync, statSync } from "node:fs";
+import { chmodSync, mkdirSync, realpathSync } from "node:fs";
 import {
   chmod,
   link,
   mkdir,
   readFile,
-  readlink,
   realpath,
   rename,
-  stat,
   unlink,
   writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { setTimeout as pause } from "node:timers/promises";
-import {
-  basename,
-  delimiter,
-  dirname,
-  isAbsolute,
-  join,
-  resolve,
-} from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import { identity, json } from "../shared/identity.js";
+import { insideCheckout } from "./repository-programs.js";
 import {
   projectTrustValues,
   rustInputs as readRustInputs,
@@ -140,104 +132,6 @@ export function toolchainToolsDirectory(): string {
 /** Whether the cache folder resolves inside the checkout (then no toolchain runs). */
 export async function cacheInsideCheckout(root: string): Promise<boolean> {
   return insideCheckout(userCacheDirectory(), root);
-}
-/**
- * Whether a folder is the checkout or lies inside it, by file identity:
- * levels of the folder are compared with the checkout root by device and
- * inode, so neither spelling, symlinks nor a case-insensitive or
- * normalising file system can hide it. The folder as written, its nearest
- * existing ancestor resolved, and the folder resolved are each walked up;
- * any of them reaching the checkout refuses it.
- */
-export async function insideCheckout(
-  folder: string,
-  root: string,
-): Promise<boolean> {
-  const rootInfo = await stat(root).catch(() => undefined);
-  if (!rootInfo) return false;
-  // Each level up from `start`, compared with the checkout by identity.
-  const reaches = async (start: string): Promise<boolean> => {
-    for (let dir = start; ; ) {
-      try {
-        const info = await stat(dir);
-        if (info.dev === rootInfo.dev && info.ino === rootInfo.ino) return true;
-      } catch {
-        /* an unreadable or missing level: keep walking up */
-      }
-      const parent = dirname(dir);
-      if (parent === dir) return false;
-      dir = parent;
-    }
-  };
-  // Refused when any of three walks reaches the checkout:
-  // (1) the folder as written, level by level (a link inside the checkout
-  // is a level of it, wherever the link points);
-  if (await reaches(folder)) return true;
-  // (3) the folder resolved, when it exists;
-  try {
-    if (await reaches(await realpath(folder))) return true;
-  } catch {
-    /* not there (or a dangling link): walk (2) decides */
-  }
-  // (2) where a folder not made yet would be made: its nearest existing
-  // ancestor, resolved through any link, a dangling one followed to where
-  // it points.
-  let dir = folder;
-  for (let links = 0; ; ) {
-    try {
-      dir = await realpath(dir);
-      break;
-    } catch {
-      /* not there: a dangling link, or a level to go up from */
-    }
-    let target: string | undefined;
-    try {
-      target = await readlink(dir);
-    } catch {
-      /* not a link */
-    }
-    if (target !== undefined && ++links <= 40) {
-      dir = resolve(dirname(dir), target);
-      continue;
-    }
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  return reaches(dir);
-}
-/** Whether a tool file lies inside the checkout (its folder, by identity). */
-export async function toolInsideCheckout(
-  tool: string,
-  root: string,
-): Promise<boolean> {
-  let path = tool;
-  try {
-    path = await realpath(tool);
-  } catch {
-    /* the route reports a missing tool */
-  }
-  return insideCheckout(dirname(path), root);
-}
-/**
- * A tool on the user's PATH by name, as an absolute file path, unless it
- * resolves inside the checkout (never run: it is the repository's code).
- */
-export async function toolOnPath(
-  name: string,
-  root: string,
-): Promise<string | undefined> {
-  const file = process.platform === "win32" ? `${name}.exe` : name;
-  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
-    if (!isAbsolute(dir)) continue;
-    const path = join(dir, file);
-    try {
-      if (!statSync(path).isFile()) continue;
-    } catch {
-      continue;
-    }
-    return (await toolInsideCheckout(path, root)) ? undefined : path;
-  }
 }
 /** The user's trust answers. */
 export const trustFile = () => join(userConfigDirectory(), "trust.json");

@@ -6,8 +6,10 @@ import type { CliRun } from "./main-run.js";
 export async function trustCommand(run: CliRun): Promise<void> {
   const { args, wantsJson } = run;
   // D22: the user's trust answers, kept outside every checkout.
-  const { insideCheckout, listTrust, revokeTrust, trustFile, writeRustInputs } =
-    await import("../project/local-trust.js");
+  const { listTrust, revokeTrust, trustFile, writeRustInputs } = await import(
+    "../project/local-trust.js"
+  );
+  const { insideCheckout } = await import("../project/repository-programs.js");
   // --format takes a value (text or json); every other argument is positional.
   const rest: string[] = [];
   for (let i = 1; i < args.length; i++)

@@ -13,13 +13,12 @@
 // from there, since a parse result cannot depend on the user's toolchain.
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  toolOnPath,
-  userCacheDirectory,
-} from "../../../project/local-trust.js";
+import { userCacheDirectory } from "../../../project/local-trust.js";
 import {
   type Definition,
   readDefinitions,
+  projectRustc,
+  type Rustc,
   runWithError,
   SAMPLE,
   standardMacroFacts,
@@ -40,7 +39,7 @@ const EXPRESSION = new Set(["expr", "tt", "literal"]);
 export async function standardMacroShapes(
   root: string,
 ): Promise<Map<string, MacroShape> | undefined> {
-  const rustc = await toolOnPath("rustc", root);
+  const rustc = await projectRustc(root);
   const facts = await standardMacroFacts(root);
   const definitions = rustc && (await readDefinitions(rustc));
   if (!rustc || !facts || !definitions) return undefined;
@@ -119,7 +118,7 @@ function classify(
  * failed), and whether its only errors repeat a literal of the input.
  */
 async function expand(
-  rustc: string,
+  rustc: Rustc,
   dir: string,
   d: Definition,
   name: string,

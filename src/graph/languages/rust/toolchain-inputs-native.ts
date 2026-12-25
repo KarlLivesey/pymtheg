@@ -13,12 +13,15 @@ import {
 } from "node:fs/promises";
 import { delimiter, isAbsolute, join } from "node:path";
 import { hashParts } from "../../../shared/identity.js";
-import { insideCheckout } from "../../../project/local-trust.js";
+import {
+  insideCheckout,
+  insideFolder,
+} from "../../../project/repository-programs.js";
 import { byName, type Unavailable } from "./toolchain-inputs-git.js";
 
 /** Whether two real folders overlap either way, by file identity. */
 export const overlaps = async (a: string, b: string) =>
-  (await insideCheckout(a, b)) || (await insideCheckout(b, a));
+  (await insideFolder(a, b)) || (await insideFolder(b, a));
 
 /**
  * The declared native files as they are now: each path's real location,

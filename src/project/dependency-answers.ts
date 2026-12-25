@@ -29,7 +29,8 @@ import {
   type DependencyGap,
   type DependencyLanguage,
 } from "./dependencies.js";
-import { readLocalTrust, toolOnPath } from "./local-trust.js";
+import { readLocalTrust } from "./local-trust.js";
+import { toolOnPath, userEnvironment } from "./repository-programs.js";
 
 export type DependencyAnswers = {
   [language in DependencyLanguage]?: DependencyAnswer | undefined;
@@ -178,12 +179,14 @@ function run(
   tool: string,
   args: string[],
   cwd: string,
+  env: NodeJS.ProcessEnv,
   write: (text: string) => void,
   signal?: AbortSignal,
 ): Promise<string | undefined> {
   return new Promise((resolve) => {
     const child = spawn(tool, args, {
       cwd,
+      env,
       stdio: ["ignore", "pipe", "pipe"],
       ...(signal ? { signal } : {}),
     });
@@ -217,8 +220,18 @@ async function carryOut(
   // The project's own tool only: no other package manager stands in.
   if (!tool)
     return `${name} is not installed (a ${name} inside the project is never run), so \`${gap.command}\` did not run; no other package manager is used instead`;
-  if (answer === "yes")
-    return run(tool, args, join(root, gap.directory), write, signal);
+  const env = await userEnvironment(root);
+  if (answer === "yes") {
+    const folder = join(root, gap.directory);
+    if (gap.language === "rust") {
+      const { refusedToolchain } = await import(
+        "../graph/languages/rust/rustup-choice.js"
+      );
+      const refused = await refusedToolchain(root, folder, env);
+      if (refused) return `${refused}, so \`${gap.command}\` did not run`;
+    }
+    return run(tool, args, folder, env, write, signal);
+  }
   // Go's temp copy: the missing modules by version, from an empty folder,
   // so nothing of the project (go.mod, go.work, toolchain lines) applies.
   const { missingModules } = await import(
@@ -237,6 +250,7 @@ async function carryOut(
       tool,
       ["mod", "download", ...targets],
       folder,
+      env,
       write,
       signal,
     );

@@ -25,7 +25,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
-import { toolInsideCheckout } from "../../../project/local-trust.js";
+import { toolInsideCheckout } from "../../../project/repository-programs.js";
 import { hashParts } from "../../../shared/identity.js";
 import { cleanGoErrors, cleanKeptMessages } from "../../kept-messages.js";
 import { readOwnFile } from "../../own-files.js";

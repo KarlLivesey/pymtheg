@@ -263,10 +263,9 @@ async function route(
     request.setting,
     request.environment,
     workDir,
-    request.root,
+    { root: request.root, checkout: request.checkout ?? request.root },
     request.signal,
     sub?.probe ?? previous?.probe,
-    request.checkout,
   );
   if ("unavailable" in install) return unavailable(install.unavailable);
   sub?.onProbe(probeOf(install));

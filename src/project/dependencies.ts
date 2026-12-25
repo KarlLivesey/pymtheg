@@ -51,7 +51,7 @@ export async function dependencyGaps(
     ...goGaps(root, paths),
     ...nodeGaps(root, paths),
   ];
-  const { toolOnPath } = await import("./local-trust.js");
+  const { toolOnPath } = await import("./repository-programs.js");
   const found = gaps.filter((gap) => gap.missing.length > 0);
   // "yes" runs only the project's own tool: say up front when it is absent.
   for (const gap of found) {

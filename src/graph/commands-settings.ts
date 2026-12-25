@@ -4,11 +4,8 @@
 import { readFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { loadConfig } from "../project/config.js";
-import {
-  cacheInsideCheckout,
-  readLocalTrust,
-  toolInsideCheckout,
-} from "../project/local-trust.js";
+import { cacheInsideCheckout, readLocalTrust } from "../project/local-trust.js";
+import { toolInsideCheckout } from "../project/repository-programs.js";
 import {
   committedToolPaths,
   type GraphConfig,

@@ -19,7 +19,8 @@
 import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { insideCheckout, userCacheDirectory } from "../project/local-trust.js";
+import { userCacheDirectory } from "../project/local-trust.js";
+import { insideCheckout } from "../project/repository-programs.js";
 
 /** How long another build's folder may go unused before it is removed. */
 export const UNUSED_AGE_MS = 7 * 24 * 60 * 60 * 1000;

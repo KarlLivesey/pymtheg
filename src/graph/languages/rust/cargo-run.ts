@@ -13,21 +13,26 @@ import { execFile } from "node:child_process";
 import {
   existsSync,
   readdirSync,
-  readFileSync,
   realpathSync,
   rmSync,
   statSync,
 } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, posix } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, posix } from "node:path";
 import {
   insideCheckout,
   toolInsideCheckout,
   toolOnPath,
-} from "../../../project/local-trust.js";
+  userEnvironment,
+} from "../../../project/repository-programs.js";
 import { toolMessage } from "../../tool-message.js";
 import { string } from "./cargo-manifest.js";
+import {
+  refusedToolchain,
+  rustupHome,
+  rustupSettings,
+} from "./rustup-choice.js";
 import { readToml, table } from "./toml.js";
 
 /** A cargo outside the checkout and the environment it runs with. */
@@ -106,17 +111,10 @@ const rustupProxy = (tool: string) => rustupBehind(tool) !== undefined;
 function userToolchain(
   env: Readonly<Record<string, string | undefined>>,
 ): string | undefined {
-  const home =
-    env.RUSTUP_HOME && isAbsolute(env.RUSTUP_HOME)
-      ? env.RUSTUP_HOME
-      : join(homedir(), ".rustup");
+  const home = rustupHome(env);
   try {
     const name =
-      env.RUSTUP_TOOLCHAIN ||
-      string(
-        readToml(readFileSync(join(home, "settings.toml"), "utf8"))
-          ?.default_toolchain,
-      );
+      env.RUSTUP_TOOLCHAIN || string(rustupSettings(env)?.default_toolchain);
     if (!name || /[/\\]/.test(name)) return undefined;
     const folders = readdirSync(join(home, "toolchains"));
     const found = folders.includes(name)
@@ -172,9 +170,11 @@ export async function hostCargo(
   root: string,
   trusted = false,
 ): Promise<HostCargo | undefined> {
+  // Its calls run in a copy under the temporary folder (inCopy).
+  if (await refusedToolchain(root, tmpdir(), process.env)) return undefined;
   const path = await toolchainBinary("cargo", root, process.env);
   if (path === undefined) return undefined;
-  const env: Record<string, string | undefined> = { ...process.env };
+  const env = await userEnvironment(root);
   for (const name of Object.keys(env))
     if (CARGO_HOOKS.test(name)) delete env[name];
   const rustc = await toolchainBinary("rustc", root, process.env);
