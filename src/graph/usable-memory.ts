@@ -212,9 +212,8 @@ export function memoryWatch(
   usable: () => number = usableMemory,
   least = leastFree(),
   // Nor are they to depend on its swap file (leastFree).
-  goesOn: (
-    free: number,
-  ) => boolean = process.env.PYMTHEG_TEST_LEAST_FREE === undefined
+  goesOn: (free: number) => boolean = process.env.PYMTHEG_TEST_LEAST_FREE ===
+  undefined
     ? roomToSwap
     : () => false,
 ) {
