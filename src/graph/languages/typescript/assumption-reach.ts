@@ -6,7 +6,10 @@
 // types from there, so its answers are labelled, except those its names
 // alone settle by a route without the assumption.
 import ts from "typescript";
-import { unbuiltEntryAssumption } from "./entry-build.js";
+import {
+  statedEntryAssumption,
+  unbuiltEntryAssumption,
+} from "./entry-build.js";
 import {
   type Extraction,
   type ExtractionState,
@@ -15,6 +18,7 @@ import {
 } from "./extract-context.js";
 import type { ProjectModel } from "./project.js";
 import { fromVirtual } from "./project-paths.js";
+import type { UnbuiltEntry } from "./workspace-entries.js";
 
 /** What one assumption reaches in a program. */
 export interface AssumedReach {
@@ -333,24 +337,31 @@ export function assumedReaches(
   const compiler = program as Compiler;
   const notes = model.unbuiltEntries(host);
   const reaches: (AssumedReach | undefined)[] = [];
-  if (notes && [...notes.values()].some((entry) => entry.assumed))
+  for (const [label, stated] of [
+    [unbuiltEntryAssumption, false],
+    [statedEntryAssumption, true],
+  ] as const) {
+    const rests = (entry: UnbuiltEntry | undefined) =>
+      entry?.assumed === true && (entry.proof === "build-config") === stated;
+    if (!notes || ![...notes.values()].some(rests)) continue;
     reaches.push(
       reachOf(
         program,
-        unbuiltEntryAssumption,
+        label,
         {
           imports: (specifier) => {
             const resolved =
               compiler.getResolvedModuleFromModuleSpecifier(
                 specifier,
               )?.resolvedModule;
-            return !!resolved && notes.get(resolved)?.assumed === true;
+            return !!resolved && rests(notes.get(resolved));
           },
           names: () => false,
         },
         new Set(),
       ),
     );
+  }
   // program-reader: renames (scoped-readers.ts PROGRAM_READERS)
   const loaders = new Map<string, ReadonlySet<number>>();
   for (const {

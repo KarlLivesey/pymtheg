@@ -349,6 +349,29 @@ test("a JavaScript-only emit cannot lend the TypeScript source's types or values
         clean(await graph.reindex());
         assert.equal(open().resolution, "unresolved", source);
       }
+      // A source outside the folder of the inputs moves the output only if a
+      // file in it can lead there.
+      await graph.write("tsconfig.json", config());
+      await graph.write("src/b.ts", "export {};");
+      await graph.write(
+        "tool.js",
+        'import { open } from "./dist/a.js"; open();',
+      );
+      for (const [first, target] of [
+        ["", "src/a.ts#open"],
+        ["/* don't */ export const path = '../tool.js'; ", "src/a.ts#open"],
+        ["/* don't */ import '../tool.js'; ", null],
+        ["import '#tool'; ", null],
+      ]) {
+        await graph.write("src/a.ts", first + plain);
+        clean(await graph.reindex());
+        const call = graph.link("tool.js", "open", "calls");
+        assert.equal(
+          call.resolution === "resolved" ? graph.target(call) : null,
+          target,
+          first,
+        );
+      }
     },
   );
 });
@@ -467,6 +490,129 @@ test("the checkout names the source of a package entry that is not built", async
       assert.deepEqual(graph.link("use.ts", "o2", "calls").data.assumes, [
         "ts-unbuilt-entry-is-compiler-emit",
       ]);
+    },
+  );
+});
+
+test("a build config that states an entry's file and its source leads to it", async () => {
+  const stated = (input, file) =>
+    `import { resolve } from "node:path";\nimport { shared } from "./shared.config.js";\nexport default tool([{ ...shared, input: ${input}, output: [{ file: ${file}, banner: read("x.js") }], plugins: [Promise.resolve(), ["a", "b"].join()], sourcemap: !process.env.CI }]);`;
+  const lib = (name, files) => [
+    [
+      `packages/${name}/package.json`,
+      JSON.stringify({ name, exports: "./dist/main.js" }),
+    ],
+    [`packages/${name}/shared.config.js`, "export const shared = { a: 'b' };"],
+    ...["src/one.ts", "src/two.ts", "src/main.ts"].map((file) => [
+      `packages/${name}/${file}`,
+      "export function open() {}",
+    ]),
+    ...Object.entries(files).map(([file, text]) => [
+      `packages/${name}/${file}`,
+      text,
+    ]),
+  ];
+  const here = 'resolve(import.meta.dirname, "dist/main.js")';
+  const config = (text) => ({ "tool.config.js": `export default ${text};` });
+  const stating = {
+    stated: { "tool.config.js": stated('"src/one.ts"', here) },
+    pattern: {
+      "tool.config.js":
+        'import { resolve } from "node:path";\nconst here = import.meta.dirname;\nexport default { input: { main: resolve(here, "src/one.ts"), other: "src/two.ts" }, output: { dir: "dist", names: "[name].js" } };',
+    },
+    // A later property replaces an earlier one.
+    replaced: {
+      "tool.config.js":
+        'const base = tool({ input: "src/main.ts", file: "dist/main.js" });\nexport default { ...base, input: "src/two.ts" };',
+    },
+  };
+  const file = 'output: { file: "dist/main.js" }';
+  const main = 'entry: "src/main.ts"';
+  const silent = {
+    // Computed, or found by a pattern.
+    computed: { "tool.config.js": stated("find()", here) },
+    nested: config(`{ build: { entry: find() }, test: { ${main} }, ${file} }`),
+    beside: config(
+      '{ input: ["src/one.ts", find()], output: { file: "dist/main.js" } }',
+    ),
+    found: {
+      "tool.config.js": stated('["src/main.ts", "src/*.ts"]', here),
+    },
+    twice: {
+      "a.config.js": stated('"src/one.ts"', here),
+      "b.config.js": stated('"src/two.ts"', here),
+    },
+    several: {
+      "tool.config.js": stated('["src/one.ts", "src/two.ts"]', here),
+    },
+    unextended: config(
+      '{ input: ["src/one.ts", "src/two"], output: { file: "dist/main.js" } }',
+    ),
+    // How the output is called in a folder, no object says.
+    folder: config(`{ ${main}, outDir: "dist" }`),
+    elsewhere: config(
+      '{ entry: { main: "src/one.ts" }, output: { path: "lib", filename: "[name].js" }, server: { from: "./dist" } }',
+    ),
+    // Not the source, and not the output.
+    made: config(
+      '{ input: "src/made.js", helper: "src/one.ts", output: { file: "dist/main.js" } }',
+    ),
+    listed: config('{ input: "src/one.ts", external: ["./dist/main.js"] }'),
+    // The object is not what the config gives, or not all of it.
+    changed: {
+      "tool.config.js": `const config = { ${main}, file: "dist/main.js" };\nconfig.entry = "src/two.ts";\nexport default config;`,
+    },
+    pushed: {
+      "tool.config.js": `const entry = ["src/main.ts"];\nentry.push("src/two.ts");\nexport default { entry, file: "dist/main.js" };`,
+    },
+    assigned: config(`Object.assign({}, { ${main}, file: "dist/main.js" })`),
+    merged: config(`merge({ ${main}, file: "dist/main.js" }, other)`),
+    either: config(
+      `(env) => { if (env) return { ${main}, file: "dist/main.js" }; return {}; }`,
+    ),
+    hidden: {
+      "tool.config.js": `const entry = "src/main.ts";\nexport default (entry) => ({ entry, file: "dist/main.js" });`,
+    },
+  };
+  const names = Object.keys(stating);
+  const open = Object.keys(silent);
+  await project(
+    Object.fromEntries([
+      ["package.json", '{"workspaces":["packages/*"],"type":"module"}'],
+      ...Object.entries({ ...stating, ...silent }).flatMap(([name, files]) =>
+        lib(name, files),
+      ),
+      [
+        "use.ts",
+        [...names, ...open]
+          .map(
+            (name) => `import { open as ${name} } from "${name}"; ${name}();`,
+          )
+          .join("\n"),
+      ],
+    ]),
+    async (graph, report) => {
+      clean(report);
+      const calls = (each) =>
+        each.map((name) => graph.link("use.ts", name, "calls"));
+      const found = calls(names);
+      assert.deepEqual(
+        found.map((link) => graph.target(link)),
+        [
+          "packages/stated/src/one.ts#open",
+          "packages/pattern/src/one.ts#open",
+          "packages/replaced/src/two.ts#open",
+        ],
+      );
+      assert.deepEqual(found[0].data.assumes, [
+        "ts-unbuilt-entry-is-stated-by-build",
+      ]);
+      for (const link of calls(open))
+        assert.deepEqual(
+          [link.resolution, link.data.reason, link.data.assumes],
+          ["unresolved", "workspace-entry-source-not-stated", undefined],
+          link.targetName,
+        );
     },
   );
 });
