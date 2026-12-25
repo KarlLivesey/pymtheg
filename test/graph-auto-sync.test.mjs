@@ -37,6 +37,7 @@ import {
 import * as graphStore from "../dist/graph/store.js";
 import { captureInventory } from "../dist/graph/command-snapshot.js";
 import {
+  caughtUp,
   closeWatch,
   watchProject,
   watchHolds,
@@ -227,6 +228,45 @@ test("a live inventory fed change notices captures what a full walk does", async
     // (spawnSync) while a child fills a watched folder past the limit and
     // then makes a new folder, whose creation is so lost: the new folder is
     // watched afterwards, and a write in it is noticed.
+    // Elsewhere the watches of a thread share one stream, made anew when one
+    // is opened or closed: what is written meanwhile is noticed all the same,
+    // itself or as the whole tree after it.
+    if (process.platform !== "linux") {
+      const [tree, beside] = ["tree", "beside"].map((name) => {
+        const path = mkdtempSync(join(tmpdir(), `pym-stream-${name}-`));
+        mkdirSync(join(path, ".pymtheg"));
+        return path;
+      });
+      const written = new Set();
+      const watch = await watchProject(
+        tree,
+        undefined,
+        (path) => (path === "" ? written.clear() : written.delete(path)),
+        () => {},
+      );
+      try {
+        for (let i = 0; i < 20; i++) {
+          const other = await watchProject(
+            beside,
+            undefined,
+            () => {},
+            () => {},
+          );
+          for (let j = 0; j < 20; j++) {
+            if (j === 10) closeWatch(other);
+            written.add(`f${i}-${j}`);
+            writeFileSync(join(tree, `f${i}-${j}`), "");
+            await new Promise((resolve) => setImmediate(resolve));
+          }
+        }
+        await caughtUp(watch);
+        assert.deepEqual([...written], []);
+      } finally {
+        closeWatch(watch);
+        for (const path of [tree, beside])
+          rmSync(path, { recursive: true, force: true });
+      }
+    }
     if (process.platform === "linux") {
       const limit = Number(
         readFileSync("/proc/sys/fs/inotify/max_queued_events", "utf8"),

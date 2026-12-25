@@ -36,7 +36,6 @@ import {
   type ProjectWatch,
 } from "../graph/watch.js";
 import { designFolder, layout } from "../storage/layout.js";
-import { untilAborted } from "../architecture/design-lock.js";
 import { ownNotice } from "../architecture/design-vouch.js";
 import { holdPlanningForLoad, type PlanningWatch } from "./planning-watch.js";
 
@@ -317,8 +316,8 @@ async function load(design: DesignWatch, whole: boolean): Promise<boolean> {
   } finally {
     // Announces the store change the load made, if any; once Studio is
     // closing, nothing is announced and close does not wait for it.
-    const settled = settle();
-    if (!design.closed) await untilClosed(design, settled);
+    if (design.closed) void settle();
+    else await settle();
   }
   if (design.closed || !ended) return ended;
   const before = design.outcome;
@@ -326,13 +325,9 @@ async function load(design: DesignWatch, whole: boolean): Promise<boolean> {
   // The store change was announced as the hold on the planning watch ended.
   const told = design.planning?.seen !== stored;
   if (outcome === "refused" || before === "refused" || !told)
-    await untilClosed(design, design.announce(outcome));
+    await design.announce(outcome);
   return true;
 }
-/** An announcement's end, or Studio's closing: what announces reads the
- * design, and may wait for its lock as long as another process holds it. */
-const untilClosed = (design: DesignWatch, announced: Promise<void>) =>
-  untilAborted(announced, design.abort.signal).catch(() => {});
 
 /** Settles once every change made to the folder before the call has been
  * noticed; false when that cannot be told. */
@@ -348,9 +343,11 @@ export async function stopDesignWatch(design: DesignWatch): Promise<void> {
   design.abort.abort();
   if (design.watch) closeWatch(design.watch);
   design.watch = null;
-  design.parent?.close();
-  design.parent = null;
-  streamRebuilt();
+  if (design.parent) {
+    design.parent.close();
+    design.parent = null;
+    streamRebuilt();
+  }
   design.unavailable = "Studio closed";
   await design.starting;
   await design.loading;

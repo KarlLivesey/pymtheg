@@ -23,7 +23,9 @@ export function checkerSurface(
   steps = SURFACE_STEPS,
 ): string | undefined {
   const source = program.getSourceFile(fileName);
-  if (!source || !checker.getSymbolAtLocation(source)) return undefined;
+  // The checker names the symbol of an ES module alone, the binder that of a
+  // CommonJS one too.
+  if (!source || !(source as { symbol?: ts.Symbol }).symbol) return undefined;
   const out: string[] = [];
   let left = steps;
   const step = () => {
@@ -33,12 +35,11 @@ export function checkerSurface(
   const where = (declaration: ts.Node): string => {
     if (declaration.getSourceFile() !== source)
       return `${declaration.getSourceFile().fileName}@${declaration.kind}:${declaration.pos}-${declaration.end}`;
-    // A named declaration inside a function body (a local class, interface,
-    // enum, type alias or function): its printed name can stand for
-    // different declarations, and its members are not compared (C-38
-    // review). An anonymous one (an object or type literal, a function or
-    // arrow expression, their members) is described here by its place, with
-    // all it holds (type-identity.ts).
+    // A class, interface, enum or type alias inside a function body: its
+    // name can stand for different declarations, and its members are not
+    // compared (C-38 review). Any other one (an object or type literal, a
+    // function, their members) is described here by its place, with all it
+    // holds (type-identity.ts).
     if (!inBody(declaration)) return `here:${placeOf(declaration)}`;
     if (!structural(declaration)) throw new SurfaceLimit();
     return `here:${placeOf(declaration)} ${writtenAs(declaration, step)}`;
@@ -100,8 +101,33 @@ export function checkerSurface(
       if (child !== body) implicitReturns(child);
     });
   };
+  /** The types of members that bodies declare (JavaScript). */
+  const members = (node: ts.Node): void => {
+    if (ts.isFunctionLike(node) && (node as { body?: ts.Node }).body) {
+      for (const member of declaredFromBody(
+        (node as { body?: ts.Node }).body!,
+      )) {
+        step();
+        const { symbol } = member as unknown as { symbol: ts.Symbol };
+        // `this[key] = …`: the binder knows no name, the type of the key does.
+        const key =
+          ts.isBinaryExpression(member) &&
+          ts.isElementAccessExpression(member.left)
+            ? describe(
+                checker.getTypeAtLocation(member.left.argumentExpression),
+              )
+            : "";
+        out.push(
+          `member ${symbol.name} ${key} ${describe(checker.getTypeOfSymbol(symbol))}`,
+        );
+      }
+      return;
+    }
+    ts.forEachChild(node, members);
+  };
   try {
     visit(source);
+    if (source.flags & ts.NodeFlags.JavaScriptFile) members(source);
     if (!surfaceTesting.omit.has("implicit-return")) implicitReturns(source);
   } catch (error) {
     if (
@@ -116,6 +142,52 @@ export function checkerSurface(
 }
 
 class SurfaceLimit extends Error {}
+
+/** What a body declares for itself, by writing it. */
+const OWN_DECLARATIONS = new Set([
+  ts.SyntaxKind.Parameter,
+  ts.SyntaxKind.VariableDeclaration,
+  ts.SyntaxKind.BindingElement,
+  ts.SyntaxKind.FunctionDeclaration,
+  ts.SyntaxKind.FunctionExpression,
+  ts.SyntaxKind.ArrowFunction,
+  ts.SyntaxKind.ClassDeclaration,
+  ts.SyntaxKind.ClassExpression,
+  ts.SyntaxKind.Constructor,
+  ts.SyntaxKind.PropertyDeclaration,
+  ts.SyntaxKind.MethodDeclaration,
+  ts.SyntaxKind.GetAccessor,
+  ts.SyntaxKind.SetAccessor,
+  ts.SyntaxKind.ObjectLiteralExpression,
+  ts.SyntaxKind.PropertyAssignment,
+  ts.SyntaxKind.ShorthandPropertyAssignment,
+  ts.SyntaxKind.JsxAttributes,
+  ts.SyntaxKind.JsxAttribute,
+]);
+/**
+ * The nodes in a function's body that the binder made declarations though
+ * nothing is declared there in writing, as it does in JavaScript: `this.x =`,
+ * `exports.x =`, `F.x =`, `Object.defineProperty(F, "x", …)`. A node of any
+ * other kind that has a symbol is one of them, so what a later compiler
+ * declares in a new way is not missed.
+ */
+export function declaredFromBody(body: ts.Node): ts.Node[] {
+  const found: ts.Node[] = [];
+  const visit = (node: ts.Node): void => {
+    const { symbol } = node as { symbol?: ts.Symbol };
+    if (
+      symbol &&
+      (!OWN_DECLARATIONS.has(node.kind) ||
+        // `module.exports = { a, b }` exports each name.
+        (ts.isShorthandPropertyAssignment(node) &&
+          symbol.flags & ts.SymbolFlags.Alias))
+    )
+      found.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(body);
+  return found;
+}
 
 /**
  * A declaration's place in its file without positions: its named ancestors,
@@ -160,7 +232,9 @@ function leftOut(node: ts.Node): ts.Node | undefined {
   return expando(node) ? (node as ts.BinaryExpression).right : undefined;
 }
 const labels = new WeakMap<ts.Node, ReadonlyMap<ts.Node, string>>();
-/** The children of a node by kind and name, those alike by their order. */
+/** The children of a node by kind and name, those alike by their order. A
+ * statement that declares a member (`this.x = …`) has the member's name: one
+ * added above it does not move it. */
 function labelsIn(parent: ts.Node): ReadonlyMap<ts.Node, string> {
   const known = labels.get(parent);
   if (known) return known;
@@ -175,7 +249,9 @@ function labelsIn(parent: ts.Node): ReadonlyMap<ts.Node, string> {
         ts.isStringLiteralLike(name) ||
         ts.isNumericLiteral(name))
         ? name.text
-        : undefined;
+        : ts.isExpressionStatement(child) && expando(child.expression)
+          ? (child.expression as ts.BinaryExpression).left.getText()
+          : undefined;
     const label = `${ts.SyntaxKind[child.kind]}${written === undefined ? "" : `:${JSON.stringify(written)}`}`;
     const order = alike.get(label) ?? 0;
     alike.set(label, order + 1);
@@ -186,9 +262,8 @@ function labelsIn(parent: ts.Node): ReadonlyMap<ts.Node, string> {
 }
 
 /**
- * An anonymous declaration, which `reach` compares by its members and
- * signatures: an object or type literal and their members, a function or
- * arrow expression, a parameter of one.
+ * A declaration whose type is compared by its members and signatures: an
+ * object or type literal and their members, a function, a parameter of one.
  */
 function structural(node: ts.Node): boolean {
   const parent = node.parent;
@@ -196,6 +271,9 @@ function structural(node: ts.Node): boolean {
     ts.isObjectLiteralExpression(node) ||
     ts.isTypeLiteralNode(node) ||
     ts.isFunctionExpression(node) ||
+    ts.isFunctionDeclaration(node) ||
+    // JavaScript's `const all = {}`: the variable stands for the object.
+    ts.isVariableDeclaration(node) ||
     ts.isArrowFunction(node) ||
     ((ts.isPropertyAssignment(node) ||
       ts.isShorthandPropertyAssignment(node) ||

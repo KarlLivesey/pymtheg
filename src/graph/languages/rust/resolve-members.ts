@@ -282,8 +282,9 @@ export function unknownMethods(
 export function implReceivers(
   st: RustResolver,
   emit: (link: AddedLink) => void,
+  symbols: Iterable<GraphSymbol> = st.symbols,
 ): void {
-  for (const impl of st.symbols) {
+  for (const impl of symbols) {
     if (impl.kind !== "impl" || !decided(st, impl.file)) continue;
     const own = st.implSelfTypes.get(impl.id);
     if (!own || own.uncertain || !own.ids.size) continue;

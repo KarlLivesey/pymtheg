@@ -141,13 +141,8 @@ export async function installation(
   if ("unavailable" in tools) return tools;
   // Guard discovery as well as explicit settings, before any version probe.
   // Keep the original invocation path: rustup proxies dispatch by basename.
-  for (const [name, tool] of [
-    ["rust-analyzer", tools.analyzer],
-    ["cargo", tools.cargo],
-    ["rustc", tools.rustc],
-  ] as const)
-    if (await toolInsideCheckout(tool, root))
-      return { unavailable: `${name} resolves inside the checkout` };
+  if (await toolInsideCheckout(tools.analyzer, root))
+    return { unavailable: "rust-analyzer resolves inside the checkout" };
   const scratch = join(workDir, "env");
   const home = env.HOME ?? "";
   const base: Record<string, string> = {

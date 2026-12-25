@@ -171,9 +171,6 @@ test("graph answers report the trust on this machine; untrusted, Pymtheg starts 
     // plain: the user's cargo and rustc on PATH.
     await fakeCargo(join(root, "plain", "cargo"), log("cargo"));
     await parentSpy(join(root, "plain", "rustc"), log("rustc"));
-    // With one on PATH a trusted project's toolchain is asked about itself:
-    // not beside a rustc, which it would take first.
-    await parentSpy(join(root, "go-bin", "rust-analyzer"), log("analyzer"));
     // proxy: cargo and rustc on PATH are rustup's proxy; the user's default
     // toolchain is read from rustup's settings.
     await writeFile(

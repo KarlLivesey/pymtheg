@@ -28,13 +28,7 @@ export function derefTarget(
   owner: Typed,
   s: GraphSymbol,
 ): Typing {
-  const impls = st.symbols.filter(
-    (impl) =>
-      impl.kind === "impl" &&
-      !!data(impl).trait &&
-      /(?:^|::)Deref$/.test(withoutLifetimes(str(data(impl).trait))) &&
-      st.implSelfTypes.get(impl.id)?.ids.has(s.id),
-  );
+  const impls = st.derefImpls.get(s.id) ?? [];
   const impl = impls[0];
   if (impls.length !== 1 || !impl) return { gap: "field-deref" };
   const self = st.implSelfTypes.get(impl.id)!;
@@ -65,13 +59,8 @@ export function derefTarget(
   )
     return { gap: "field-deref" };
   // The impl's associated type, written inside it.
-  const targets = st.symbols.filter(
-    (m) =>
-      m.kind === "type" &&
-      m.name === "Target" &&
-      m.file === impl.file &&
-      m.range.start > impl.range.start &&
-      m.range.end <= impl.range.end,
+  const targets = (st.targetTypes.get(impl.file) ?? []).filter(
+    (m) => m.range.start > impl.range.start && m.range.end <= impl.range.end,
   );
   const target = targets[0];
   if (
