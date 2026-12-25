@@ -30,6 +30,14 @@ const stateWords: Record<string, string> = {
   unverifiable: "its code cannot be checked",
 };
 
+const briefWords: Record<string, string> = {
+  changed: "its code changed",
+  moved: "its code moved",
+  ambiguous: "its code is there twice",
+  missing: "its code is gone",
+  unverifiable: "its code cannot be checked",
+};
+
 /** Test seams: how many times the code checks were made (not kept), how
  * many times their kept answer's key was taken (it opens the code index),
  * a hook run before drift is read (a test makes it fail once), and ones run
@@ -144,6 +152,7 @@ async function codeChecks(
     issues.push({
       id: r.link.record,
       kind: "linked-code",
+      brief: briefWords[r.state] ?? "it changed after its code",
       message: `Link to ${r.link.symbol.name} in ${r.link.symbol.path}: ${reasons.join(" and ")} since it was reviewed. Review it, then accept or remove the link.`,
       origin: "authored",
       target: r.link.symbol.path,

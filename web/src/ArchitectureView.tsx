@@ -3,7 +3,14 @@ import type { OpenCode } from "./CodeLinkActions";
 import { PlanVersionsPanel } from "./PlanVersionsPanel";
 import type { PlanItem } from "../../src/architecture/schema";
 import { useGraphEditor, type RecordRequest } from "./useGraphEditor";
-import { Activity, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  Activity,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { lookupEntity, useEntityLookup } from "./useEntityLookup";
 import { useChanged } from "./useChanged";
 import { useArchitectureDraft } from "./useArchitectureDraft";
@@ -29,12 +36,12 @@ import {
   ArchitectureViewRevisions,
   useBranchAudit,
 } from "./ArchitectureViewRevisions";
-import {
-  ArchitectureViewWork,
-  useArchitectureWork,
-} from "./ArchitectureViewWork";
 import { ArchitectureViewChanges } from "./ArchitectureViewChanges";
 import { ArchitectureViewBrowser } from "./ArchitectureViewBrowser";
+import { planListViews } from "../../src/shared/plan-list";
+import { PlanRecords } from "./plan/PlanRecords";
+import { addressOf, everyRecord, filtersAt } from "./plan/plan-filters";
+import type { PlanFilters } from "./plan/usePlanList";
 import { ReadStatus } from "./ReadStatus";
 import { ArchitectureViewDetail } from "./ArchitectureViewDetail";
 import { Button } from "./ui/Button";
@@ -94,12 +101,11 @@ export function ArchitectureView({
   const [draftBase, setDraftBase] = useState("");
   const [reviewer, setReviewer] = useState("");
   const [reviewReason, setReviewReason] = useState("");
-  const [queries, setQueries] = useState<Record<string, string>>({}),
+  const [query, setQuery] = useState(""),
     [pathsOnly, setPathsOnly] = useState(false),
-    [owner, setOwner] = useState(""),
-    [kind, setKind] = useState(""),
-    [stateFilter, setStateFilter] = useState(""),
-    [conflictsOnly, setConflictsOnly] = useState(false),
+    [filters, setFilters] = useState<PlanFilters>(() =>
+      filtersAt(ask.address.view === "plan" ? ask.address : { view: "plan" }),
+    ),
     [view, setView] = useState(() =>
       ask.address.view === "documents"
         ? "documents"
@@ -145,9 +151,6 @@ export function ArchitectureView({
     finishSelection,
     cancelSelection,
   } = useArchitectureOverview({ refresh, setError, onRead: draft.retry });
-  const query = queries[view] ?? "";
-  const setQuery = (value: string, target = view) =>
-    setQueries((previous) => ({ ...previous, [target]: value }));
   const imports = useArchitectureImport({
     label,
     sources,
@@ -159,7 +162,7 @@ export function ArchitectureView({
   });
   const { importing, setImporting } = imports;
   const [visibleCount, setVisibleCount] = useState(100);
-  if (useChanged([query, pathsOnly, owner, kind, stateFilter, view, index?.id]))
+  if (useChanged([query, pathsOnly, view, index?.id]))
     setVisibleCount(100);
   const [planTarget, setPlanTarget] = useState<PlanTarget | undefined>();
   const [graphRequest, setGraphRequest] = useState<RecordRequest>();
@@ -178,7 +181,6 @@ export function ArchitectureView({
       });
   }, [editing, path, text, label, draft.ready, draftBase, createOnly]);
   const indexId = index?.id;
-  const work = useArchitectureWork(indexId, view);
   const conflictCount = summary?.conflictCount ?? 0;
   const selectedRevision = revisions.find((r) => r.id === index?.id);
   // Branches come from the store; the picker lists a page of revisions.
@@ -203,20 +205,9 @@ export function ArchitectureView({
     setDetail(null);
     setDocument(null);
   }
-  // A shortcut can open a different list. Only reset the destination.
-  function resetFilters(target: string, nextKind = "", nextState = "") {
-    if (target === "records") {
-      setOwner("");
-      setKind(nextKind);
-      setStateFilter(nextState);
-      setConflictsOnly(false);
-    }
-    if (target === "documents") setPathsOnly(false);
-    if (target === "records" || target === "documents") setQuery("", target);
-  }
-  function clearRecordFilters() {
+  function clearRecordFilters(change: Partial<PlanFilters> = {}) {
     closeSelection();
-    resetFilters("records");
+    setFilters({ ...everyRecord, ...change });
   }
   const [workspaceFileLimit, setWorkspaceFileLimit] = useState(100);
   // Records are paged and looked up by ID: the overview carries counts.
@@ -441,13 +432,18 @@ export function ArchitectureView({
   const viewDue = !!openView && openView.count !== viewAsk;
   if (viewDue && (!openView.filter || !editOpen)) {
     setViewAsk(openView.count);
-    if (openView.filter) {
-      const { kind, state } = openView.filter;
-      resetFilters(openView.view, kind, state);
+    const { view: asked, filter } = openView;
+    // Next, Attention and Built are filters of the one list.
+    const list = planListViews.find((name) => name === asked);
+    if (filter || list) {
+      if (asked === "documents") {
+        setPathsOnly(false);
+        setQuery("");
+      } else setFilters({ ...everyRecord, view: list ?? "all", ...filter });
       setDetail(null);
       setDocument(null);
     }
-    setView(openView.view);
+    setView(list ? "records" : asked);
   }
   function leaveSelection(next: string) {
     if (window.matchMedia("(max-width: 1100px)").matches) closeSelection();
@@ -486,14 +482,11 @@ export function ArchitectureView({
     if (!first && !to.edit) leaveEditors();
     const next = to.view === "documents" ? "documents" : viewOf(to.show);
     setView(next);
-    if (next === "records") {
-      setOwner(to.owner ?? "");
-      setKind(to.kind ?? "");
-      setStateFilter(to.state ?? "");
-      setConflictsOnly(to.conflicts === "1");
+    if (next === "records") setFilters(filtersAt(to));
+    if (next === "documents") {
+      setPathsOnly(to.paths === "1");
+      setQuery(to.q ?? "");
     }
-    if (next === "documents") setPathsOnly(to.paths === "1");
-    if (next === "records" || next === "documents") setQuery(to.q ?? "", next);
     const wanted = to.rev ?? activeRevision;
     const at =
       wanted && index && wanted !== index.id
@@ -527,18 +520,12 @@ export function ArchitectureView({
     address: {
       view: view === "documents" ? "documents" : "plan",
       show: showOf(view) ?? "",
-      ...(view === "records"
-        ? {
-            owner,
-            kind,
-            state: stateFilter,
-            conflicts: conflictsOnly ? "1" : "",
-          }
+      ...(view === "records" ? addressOf(filters) : {}),
+      ...(view === "documents"
+        ? { paths: pathsOnly ? "1" : "", q: query }
         : {}),
-      ...(view === "documents" ? { paths: pathsOnly ? "1" : "" } : {}),
       ...(view === "records" || view === "documents"
         ? {
-            q: query,
             record: detail?.entity.id ?? "",
             doc: openedDocument?.path ?? "",
             at: openedDocument?.fragment ?? "",
@@ -706,8 +693,7 @@ export function ArchitectureView({
               <Button
                 bar
                 onClick={() => {
-                  clearRecordFilters();
-                  setConflictsOnly(true);
+                  clearRecordFilters({ conflicts: true });
                   setView("records");
                 }}
               >
@@ -870,8 +856,10 @@ export function ArchitectureView({
               index={index}
               summary={summary}
               designDocumentCount={designDocumentCount}
-              clearFilters={clearRecordFilters}
-              setKind={setKind}
+              browse={(kind) => {
+                clearRecordFilters({ kind });
+                setView("records");
+              }}
               setView={setView}
               inspect={inspect}
             />
@@ -914,16 +902,7 @@ export function ArchitectureView({
               }}
             />
           </Activity>
-          {view === "versions" ? null : view === "work" ? (
-            <ArchitectureViewWork
-              work={work}
-              byId={byId}
-              need={lookup.need}
-              setView={setView}
-              inspect={inspect}
-              openDocument={openDocument}
-            />
-          ) : view === "changes" ? (
+          {view === "versions" ? null : view === "changes" ? (
             <ArchitectureViewChanges
               index={index}
               revisions={revisions}
@@ -934,41 +913,51 @@ export function ArchitectureView({
               compareWith={compareWith}
             />
           ) : (
-            <ArchitectureViewBrowser
-              selected={detail?.entity.id ?? openedDocument?.path}
-              onBack={closeSelection}
-              wentBack={() => {
-                const back = returning.current;
-                returning.current = false;
-                return back;
+            <Browser
+              shared={{
+                selected: detail?.entity.id ?? openedDocument?.path,
+                wentBack: () => {
+                  const back = returning.current;
+                  returning.current = false;
+                  return back;
+                },
               }}
-              index={index}
-              kindCounts={summary?.kinds ?? {}}
-              view={view}
-              query={query}
-              setQuery={setQuery}
-              pathsOnly={view === "documents" && pathsOnly}
-              setPathsOnly={setPathsOnly}
-              owner={owner}
-              setOwner={setOwner}
-              kind={kind}
-              setKind={setKind}
-              stateFilter={stateFilter}
-              setStateFilter={setStateFilter}
-              conflictsOnly={conflictsOnly}
-              clearFilters={() => {
-                closeSelection();
-                resetFilters(view);
+              records={
+                view === "records" && {
+                  revision: index.id,
+                  past: !atHead,
+                  filters,
+                  onFilter: (change) =>
+                    setFilters((old) => ({ ...old, ...change })),
+                  kindCounts: summary?.kinds ?? {},
+                  changes: planningChange.count,
+                  onOpen: (id, label) => void inspect(id, index, label),
+                  onClose: () => {
+                    returning.current = true;
+                    closeSelection();
+                  },
+                }
+              }
+              documents={{
+                onBack: closeSelection,
+                index,
+                query,
+                setQuery,
+                pathsOnly,
+                setPathsOnly,
+                clearFilters: () => {
+                  closeSelection();
+                  setPathsOnly(false);
+                  setQuery("");
+                },
+                visibleCount,
+                setVisibleCount,
+                planningDocuments: summary?.planningDocuments,
+                localDocuments,
+                workspaceFileLimit,
+                setWorkspaceFileLimit,
+                openDocument,
               }}
-              visibleCount={visibleCount}
-              setVisibleCount={setVisibleCount}
-              planningDocuments={summary?.planningDocuments}
-              localDocuments={localDocuments}
-              planningChanges={planningChange.count}
-              workspaceFileLimit={workspaceFileLimit}
-              setWorkspaceFileLimit={setWorkspaceFileLimit}
-              inspect={(id, label) => inspect(id, index, label)}
-              openDocument={openDocument}
             >
               {(rowStatus) => (
                 <ArchitectureViewDetail
@@ -1004,10 +993,40 @@ export function ArchitectureView({
                   }}
                 />
               )}
-            </ArchitectureViewBrowser>
+            </Browser>
           )}
         </>
       )}
     </section>
+  );
+}
+
+type Common = Pick<
+  ComponentProps<typeof PlanRecords>,
+  "selected" | "wentBack" | "children"
+>;
+/** The list of records or of documents, with what is open beside it. */
+function Browser({
+  shared,
+  records,
+  documents,
+  children,
+}: {
+  shared: Omit<Common, "children">;
+  records: Omit<ComponentProps<typeof PlanRecords>, keyof Common> | false;
+  documents: Omit<
+    ComponentProps<typeof ArchitectureViewBrowser>,
+    keyof Common
+  >;
+  children: Common["children"];
+}) {
+  return records ? (
+    <PlanRecords {...shared} {...records}>
+      {children}
+    </PlanRecords>
+  ) : (
+    <ArchitectureViewBrowser {...shared} {...documents}>
+      {children(undefined)}
+    </ArchitectureViewBrowser>
   );
 }

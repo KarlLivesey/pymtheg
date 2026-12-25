@@ -36,6 +36,8 @@ import { CodeLinkError } from "../architecture/code-links-types.js";
 import { designFocus } from "./design-focus.js";
 import { designRecordPage } from "./design-graph.js";
 import { recordPickerPage } from "./service-record-picker.js";
+import { planList, recordIssues } from "./service-plan-list.js";
+import { planListViews, type PlanListView } from "../shared/plan-list.js";
 import {
   studioOverview,
   studioOverviewChecks,
@@ -337,6 +339,56 @@ export async function architectureReadRoutes({
       ),
     );
   }
+  if (req.method === "GET" && url.pathname === "/api/architecture/plan-list") {
+    // One page of the plan's list, from the last code index.
+    const cancel = abortOnClose(res);
+    const param = (name: string) => url.searchParams.get(name) || undefined;
+    const view = param("view") ?? "all";
+    if (!planListViews.includes(view as PlanListView))
+      throw new StudioError(400, "Show " + planListViews.join(", "));
+    const number = (name: string, fallback: number, max: number) => {
+      const n = Number(param(name) ?? fallback);
+      if (!Number.isSafeInteger(n) || n < 0 || n > max)
+        throw new StudioError(400, `${name} must be 0..${max}`);
+      return n;
+    };
+    return send(
+      await planList(
+        service,
+        {
+          view: view as PlanListView,
+          revision: param("revision"),
+          query: param("query"),
+          kind: param("kind"),
+          owner: param("owner"),
+          state: param("state"),
+          group: param("group"),
+          conflicts: param("conflicts") === "1",
+          withoutCheck: param("withoutCheck") === "1",
+          offset: number("offset", 0, Number.MAX_SAFE_INTEGER),
+          limit: Math.max(1, number("limit", 100, 1000)),
+        },
+        () =>
+          headCodeStatuses(service, param("revision"), {
+            noSync: true,
+            signal: cancel.signal,
+          }),
+        { root: service.root, storedGraph: true, signal: cancel.signal },
+      ),
+    );
+  }
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/record-issues"
+  )
+    return send(
+      await recordIssues(
+        service,
+        url.searchParams.get("revision") || undefined,
+        url.searchParams.get("id") ?? "",
+        abortOnClose(res).signal,
+      ),
+    );
   if (
     req.method === "GET" &&
     url.pathname === "/api/architecture/code-status"

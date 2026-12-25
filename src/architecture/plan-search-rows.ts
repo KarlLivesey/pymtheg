@@ -26,6 +26,12 @@ export interface RecordsAsk {
   kind?: string | undefined;
   /** A shown status. */
   state?: string | undefined;
+  /** Only these shown statuses. */
+  states?: readonly string[] | undefined;
+  /** Only the records with these IDs. */
+  members?: readonly string[] | undefined;
+  /** Sections of documents are left out unless they are the kind asked. */
+  sections?: boolean | undefined;
   /** Only records with a conflicting identity. */
   conflicts?: boolean | undefined;
   /** Lower-cased; empty for none. */
@@ -73,8 +79,13 @@ export function recordMatches(
   return (
     e.id !== ask.first?.id &&
     (!ask.owner || e.owner === ask.owner) &&
-    (ask.kind ? e.kind === ask.kind : e.kind !== "document") &&
+    (ask.kind
+      ? e.kind === ask.kind
+      : e.kind !== "document" &&
+        (ask.sections !== false || e.kind !== "heading")) &&
     (!ask.state || status === ask.state) &&
+    (!ask.states || ask.states.includes(status)) &&
+    (!ask.members || ask.members.includes(e.id)) &&
     (!ask.conflicts || !!e.conflictOf) &&
     (!ask.query || matchesText(e, status, ask.query))
   );
@@ -220,6 +231,13 @@ export function searchRows(
     ask.kind ? ["r.kind = ?", ask.kind] : ["r.kind <> 'document'"],
   );
   if (ask.state) conditions.push([`${shown} = ?`, ask.state]);
+  const within = (value: string, among: readonly string[]) =>
+    conditions.push([
+      `${value} IN (SELECT value FROM json_each(?))`,
+      JSON.stringify(among),
+    ]);
+  if (ask.states) within(shown, ask.states);
+  if (ask.members) within("'plan:' || r.id", ask.members);
   if (ask.conflicts)
     conditions.push([repeatedJoined ? "d.id IS NOT NULL" : "0"]);
   if (ask.query)

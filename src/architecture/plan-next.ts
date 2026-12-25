@@ -25,7 +25,7 @@ import { chunks } from "./view.js";
 import * as table from "./plan-versions-table.js";
 import { withPlan } from "./plan-versions-store.js";
 import type { PlanReading } from "./plan-version-shape.js";
-import type { PlanLocation } from "./schema.js";
+import type { PlanItem, PlanLocation } from "./schema.js";
 import { bare } from "./plan-records-read.js";
 import { buildScope, type ExcludedState } from "./plan-waits.js";
 import { orderedWork } from "./plan-order.js";
@@ -125,6 +125,10 @@ export interface PlanNextInput extends CodeLinkOptions {
   readiness?: "ready" | "waiting";
   work?: WorkKind;
   owner?: string;
+  /** Only the records it keeps, chosen from the finished order. */
+  keep?: (
+    record: Pick<PlanItem, "id" | "title" | "kind" | "owner" | "detail">,
+  ) => boolean;
 }
 
 export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
@@ -287,7 +291,7 @@ function workPage(
   },
   offset: number,
   limit: number,
-  { readiness }: Pick<PlanNextInput, "readiness">,
+  { readiness, keep }: Pick<PlanNextInput, "readiness" | "keep">,
 ): PlanNext {
   const {
     order,
@@ -310,13 +314,18 @@ function workPage(
     titles.set(item, name);
     return name;
   }
+  const kept = (item: string) => {
+    const record = plan.records.record(item);
+    return !!record && keep!(record);
+  };
   // A ready record can follow a long chain of earlier work. Keep the
   // order, but select across the whole queue before taking a page.
   const visible =
-    matches || readiness
+    matches || readiness || keep
       ? sequence.filter(
           (item) =>
             (!matches || matches.has(item)) &&
+            (!keep || kept(item)) &&
             (!readiness ||
               (waits.get(item)!.size === 0) === (readiness === "ready")),
         )
@@ -365,7 +374,7 @@ function workPage(
     ...(orderDigest ? { orderDigest } : {}),
     total: visible.length,
     ready: ready(visible),
-    ...(matches || readiness
+    ...(matches || readiness || keep
       ? { all: { total: sequence.length, ready: ready(sequence) } }
       : {}),
     items,

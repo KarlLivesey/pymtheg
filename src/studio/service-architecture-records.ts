@@ -25,6 +25,12 @@ export interface RecordFilters {
   kind?: string | undefined;
   /** A shown status. */
   state?: string | undefined;
+  /** Only these shown statuses. */
+  states?: readonly string[] | undefined;
+  /** Only the records with these IDs. */
+  members?: readonly string[] | undefined;
+  /** Without a kind: also the sections of documents (the default). */
+  sections?: boolean | undefined;
   /** Only records with a conflicting identity. */
   conflicts?: boolean;
   query?: string | undefined;
@@ -114,6 +120,12 @@ export function recordsPage(
       continue;
     }
     if (e.kind === "owner") continue;
+    if (
+      ask.sections === false &&
+      ask.kind !== e.kind &&
+      (e.kind === "heading" || e.kind === "document")
+    )
+      continue;
     owners.set(e.owner, (owners.get(e.owner) ?? 0) + 1);
     const status = shownStatus(e, ask.codeStatuses);
     statuses.add(status);
@@ -173,6 +185,9 @@ export async function architectureRecordsPage(
     owner: filters.owner,
     kind: filters.kind,
     state: filters.state,
+    states: filters.states,
+    members: filters.members,
+    sections: filters.sections,
     conflicts: filters.conflicts,
     query: (filters.query ?? "").toLowerCase(),
     codeStatuses,

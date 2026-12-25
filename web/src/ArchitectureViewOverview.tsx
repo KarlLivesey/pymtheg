@@ -18,8 +18,7 @@ export function ArchitectureViewOverview({
   index,
   summary,
   designDocumentCount,
-  clearFilters,
-  setKind,
+  browse,
   setView,
   inspect,
 }: {
@@ -27,8 +26,8 @@ export function ArchitectureViewOverview({
   /** The overview's counts (records are not loaded with it). */
   summary: OverviewSummary | null;
   designDocumentCount: number;
-  clearFilters: () => void;
-  setKind: (kind: string) => void;
+  /** Lists the records of one kind. */
+  browse: (kind: string) => void;
   setView: (view: string) => void;
   inspect: (id: string) => Promise<void>;
 }) {
@@ -104,9 +103,7 @@ export function ArchitectureViewOverview({
               className="button secondary"
               onClick={() => {
                 focusList();
-                clearFilters();
-                setKind("heading");
-                setView("records");
+                browse("heading");
               }}
             >
               Browse all imported sections

@@ -89,7 +89,7 @@ export function usePlaces() {
       "records",
       view === "documents"
         ? (last.current.documents ?? { view: "documents" })
-        : { view: "plan", show: showOf(view) ?? "" },
+        : { view: "plan", show: showOf(view) ?? (view === "records" ? "" : view) },
     );
     setOpenView((old) => ({ view, filter, count: (old?.count ?? 0) + 1 }));
   }
@@ -211,7 +211,6 @@ export type { Ask };
 /** The records view's own names for its parts, and those in its address. */
 const parts: Record<string, string> = {
   versions: "versions",
-  attention: "work",
   history: "changes",
 };
 export const viewOf = (show: string | undefined) =>
