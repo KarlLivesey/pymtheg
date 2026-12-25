@@ -49,24 +49,21 @@ export function implementsOverloads(node: ts.Node): boolean {
   if (!(isMethod || ts.isFunctionDeclaration(node)) || !node.body) return false;
   if (node.flags & ts.NodeFlags.JavaScriptFile) return false;
   const beside: readonly ts.Node[] | undefined = isMethod
-    ? (parent).members
+    ? parent.members
     : (parent as ts.BlockLike).statements;
-  const before = beside?.[beside.indexOf(node) - 1];
+  const before = beside?.[beside.indexOf(node) - 1] as typeof node | undefined;
+  if (before?.kind !== node.kind || before.end !== node.pos || before.body)
+    return false;
   // Two names or modifiers that differ can be two symbols.
-  const named = (name: ts.Node | undefined) =>
+  const named = ({ name }: typeof node) =>
     name && (ts.isIdentifier(name) || ts.isPrivateIdentifier(name))
       ? name.text
       : undefined;
+  const apart = (of: typeof node) => ts.getCombinedModifierFlags(of) & APART;
   return (
-    before?.kind === node.kind &&
-    before.end === node.pos &&
-    !(before as typeof node).body &&
-    named(node.name) !== undefined &&
-    named((before as typeof node).name) === named(node.name) &&
-    ((ts.getCombinedModifierFlags(before as typeof node) ^
-      ts.getCombinedModifierFlags(node)) &
-      APART) ===
-      0
+    named(node) !== undefined &&
+    named(before) === named(node) &&
+    apart(before) === apart(node)
   );
 }
 
