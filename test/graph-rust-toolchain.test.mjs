@@ -34,7 +34,10 @@ import {
   toolMessage,
 } from "../dist/graph/tool-message.js";
 import { graphWork } from "../dist/graph/work.js";
-import { trustFile } from "../dist/project/local-trust.js";
+import {
+  toolchainWorkDirectory,
+  trustFile,
+} from "../dist/project/local-trust.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { graphConfig, graphToolchains } from "../dist/shared/config.js";
 import {
@@ -56,7 +59,8 @@ import {
   sym,
   writeProject,
 } from "./rust-toolchain-harness.ts";
-import { secondRunView } from "../dist/graph/rust-second-run.js";
+import { nestedRunView, secondRunView } from "../dist/graph/rust-second-run.js";
+import { enoughAfter } from "../dist/graph/languages/rust/toolchain-nested.js";
 import * as graphView from "../dist/mcp/graph-view.js";
 
 // Each test has its own project, tools and Cargo cache, passed to the index
@@ -1001,6 +1005,33 @@ test("a module behind a non-default feature: by itself its links name the featur
     // Only memory is worth another look.
     assert.equal(view(peak(11)).short, true);
     assert.equal(view({}).short, false);
+    // More than was free, never more than can be; where all of it was free,
+    // no amount is waited for.
+    assert.deepEqual(
+      [4, 7, 7.2].map((had) => enoughAfter(had, 8)),
+      [5, 7.2, undefined],
+    );
+    // What stands in the way of a folder below the root from outside is tried
+    // again, but not for ever.
+    const below = (had, more = {}) => {
+      const failed = [{ dir: "a", reason: "no", had }];
+      const nested = { answered: 1, waiting: [], failed, small: 0 };
+      const { ready, short, note } = nestedRunView(
+        { ...off.state, nested },
+        { usableBytes: () => 1, leftFree: 2e9, running: false, ...more },
+      );
+      return [ready, short, /\(a: no; (.*?)[,)]/.exec(note)[1]];
+    };
+    const ended = "it was tried three times";
+    assert.deepEqual(
+      [below(0), below(0, { ended }), below(8e8), below(1e18)],
+      [
+        [true, false, "it is tried again"],
+        [false, false, ended],
+        [false, true, "it is tried again once 1.0 GB are free"],
+        [false, false, "it needs more memory than can be free here"],
+      ],
+    );
     const crashed = { files: 1, state: "unavailable", reason: "it crashed" };
     assert.match(
       secondRunView({ ...off.state, allFeatures: crashed }, {}).note,
@@ -1115,6 +1146,16 @@ test("graph answers report the Rust route's state beside Go's", async () => {
       response.toolchain.rust.reason,
       /none\/rust-analyzer does not exist$/,
     );
+    // A run that was killed left its copy of the project: an index with
+    // nothing to do removes it, and keeps the rest.
+    const warm = join(
+      toolchainWorkDirectory(realpathSync(project)),
+      "rust",
+      `warm-${"0".repeat(32)}`,
+    );
+    mkdirSync(join(warm, "project", "src"), { recursive: true });
+    await executeGraph({ command: "index", root: project });
+    assert.deepEqual(readdirSync(warm), []);
   });
 });
 
