@@ -84,8 +84,9 @@ function processes({ workers, reserved, groups, cost }: Comparing) {
     testHooks().comparison ? workers : Math.floor(cost / LEAST_COST),
     Math.floor(budget / (least + OUTSIDE_HEAP_MB)),
   );
-  const heap = Math.floor(budget / Math.max(1, many)) - OUTSIDE_HEAP_MB;
-  return { many, heap: Math.min(ANALYSIS_HEAP_MB, Math.max(least, heap)) };
+  // As in the full analysis, which may follow in them: twice their share.
+  const share = Math.max(least, Math.floor(budget / Math.max(1, workers)));
+  return { many, heap: Math.min(ANALYSIS_HEAP_MB, 2 * share) };
 }
 
 /** Each time workers are asked to compare: a late answer to an earlier one

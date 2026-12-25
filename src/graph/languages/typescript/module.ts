@@ -151,6 +151,7 @@ import {
 } from "./analysis-common.js";
 import { failedDigest, invalidResult } from "./analysis-results.js";
 import { analysisWorkers, runAnalysisInWorkers } from "./analysis-parallel.js";
+import { usableMemory } from "../../usable-memory.js";
 import { endWorkers, type StartedWorker } from "./started-worker.js";
 import { runAnalysis } from "./analysis-run.js";
 import { rekeyKept, surfaceSource } from "./scoped.js";
@@ -423,6 +424,7 @@ export function typescriptAnalysis(
         context.dependencyInputs && heldInputs(context.dependencyInputs);
       /** Worker processes that compared the edit, for the full analysis. */
       const started: StartedWorker[] = [];
+      const free = usableMemory();
       try {
       try {
         const attempt = {
@@ -518,10 +520,15 @@ export function typescriptAnalysis(
       // Project groups are independent programs: a full analysis spreads
       // them over worker threads when free memory holds more than one
       // worker's heap (analysis-parallel.ts). Test hooks run in this thread.
+      // What was free before the attempt is again: its programs are let go,
+      // and what the started workers hold is theirs.
+      const reserved =
+        (context.reservedMemory ?? 0) +
+        (started.length ? usableMemory() - free : 0);
       const workers = analysisWorkers(
         model,
         files.length,
-        context.reservedMemory,
+        reserved,
         context.notice,
       );
       if (workers && sink && !Object.keys(hooks).length)
@@ -533,7 +540,7 @@ export function typescriptAnalysis(
           sink,
           workers,
           context.signal,
-          context.reservedMemory,
+          reserved,
           started,
         );
       return run(model);
