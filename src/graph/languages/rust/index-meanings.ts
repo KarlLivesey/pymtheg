@@ -76,6 +76,19 @@ export function meanings(
     add(byName, fact.name, fact);
     add(bySite, `${fact.file}\0${fact.scope}`, fact);
   }
+  let opened: Set<string> | undefined;
+  /** Whether a glob can bring an item: a variant only if some `use` in the
+   * project names its enum so. */
+  const byGlob = ({ kind, identity }: SymbolFact): boolean => {
+    if (kind !== "variant") return true;
+    opened ??= new Set(
+      [...importsByFile.values()]
+        .flat()
+        .filter(({ glob }) => glob)
+        .map(({ path }) => lastSegment(path.replace(/::\*$/, ""))),
+    );
+    return opened.has(identity.split("::").at(-2) ?? "");
+  };
   /** Whether a path that starts so leads into the project. */
   const local = (first: string, at: Site) =>
     KEYWORD.has(first) ||
@@ -145,7 +158,9 @@ export function meanings(
     const all = byName.get(name) ?? [];
     const uses = (importsByFile.get(at.file) ?? []).filter(visible);
     if (path.length === 1 && !use) {
-      const own = all.filter((fact) => fact.file === at.file && visible(fact));
+      const own = all.filter(
+        (fact) => fact.file === at.file && visible(fact) && byGlob(fact),
+      );
       if (own.length) return own.map(({ id }) => id);
       const bound = uses.filter((each) => !each.glob && each.name === name);
       if (bound.length) return bound.flatMap((each) => brought(each, at));
@@ -153,7 +168,8 @@ export function meanings(
       const globs = uses.some(
         (each) => each.glob && local(each.path.split("::")[0]!, at),
       );
-      return globs && all.length ? all.map(({ id }) => id) : [`~::${name}`];
+      const others = globs ? all.filter(byGlob) : [];
+      return others.length ? others.map(({ id }) => id) : [`~::${name}`];
     }
     const first = path[0]!;
     const folder = crates.get(first);

@@ -1335,6 +1335,25 @@ test("builds: the work of what can take another's place grows with what is asked
     ],
     [["S"], undefined, undefined, ["S", "S"], ["S", "S"], ["S"]],
   );
+  // A variant is no type by its name, unless a glob names its enum.
+  const variant = (...paths) => {
+    const { symbol, facts } = project();
+    symbol("V", "variant", "Text", { identity: "Value::Text" });
+    symbol("W", "variant", "Text", { identity: "Other::Text" });
+    for (const [id, condition] of [
+      ["f", one],
+      ["g", not],
+    ])
+      symbol(id, "function", "make", { type: "Text", conditions: [condition] });
+    const glob = { scope: "", targets: [], conditions: [], notTrait: false };
+    facts.importsByFile.set(
+      "src/lib.rs",
+      paths.map((path) => ({ ...glob, name: "*", glob: true, path })),
+    );
+    return asks(exchanges(facts, new Map(), true), () => true)("V");
+  };
+  assert.equal(variant("crate::m::*"), false);
+  assert.equal(variant("crate::Value::*", "crate::Other::*"), true);
   // A type of the language is itself where the path says it.
   const { symbol, facts } = project();
   for (const [id, type, condition] of [
