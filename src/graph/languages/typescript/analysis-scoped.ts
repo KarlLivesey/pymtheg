@@ -532,6 +532,8 @@ export async function scopedAnalysis(
   contained: () => boolean = () => false,
 ): Promise<ScopedAnalysis | undefined> {
   const { context, files, hooks, declined, quiet, buildModel, run } = attempt;
+  // Known without a model: the dependents would be asked for in vain.
+  if (dependents && assumes(previous)) return declined(ASSUMPTION);
   const model = buildModel();
   if (model.omitted.size || model.failures.has(path))
     return declined("a failed config or project");
@@ -606,8 +608,6 @@ export async function scopedAnalysis(
     for (const path of again) characters += lengths.get(path) ?? 0;
     return compared + analysing(characters) > most;
   };
-  // Known without a program: the dependents would be asked for in vain.
-  if (dependents && assumes(previous)) return declined(ASSUMPTION);
   if (tooMuch(walkers)) return declined(TOO_MUCH);
   // Files extracted with the edited one: the walkers, and after an edit of
   // its surface every file that can see it in a loading program.
