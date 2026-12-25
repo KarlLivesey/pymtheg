@@ -701,6 +701,9 @@ test("what every caller in the project hands over settles an untyped parameter",
     "lib/written.js":
       "export function written(plugin) { plugin.start(); ({ plugin } = globalThis); }\n",
     "use/written.js": call("written", "new X()"),
+    "lib/steps.js": "export function steps(next) { next(); }\n",
+    "use/steps.js":
+      'import { steps } from "../lib/steps.js";\nsteps([][Symbol.iterator]);\n',
     "lib/trims.js": "export function trims(text) { text.trim(); }\n",
     "use/trims.js":
       'import { trims } from "../lib/trims.js";\ntrims(" a");\ntrims(globalThis.other);\n',
@@ -773,6 +776,10 @@ test("what every caller in the project hands over settles an untyped parameter",
     };
     const targets = (link) =>
       link.data.targets?.map(({ key }) => key.replace("method:", "")) ?? [];
+    // The compiler's number of a symbol is not its name in another program.
+    const { handed } = graphStore.getFile(graph.store, "use/steps.js").result
+      .data;
+    assert.match(handed, /"id":"__@iterator [0-9a-f]+"/);
     for (const [name, [, kinds]] of Object.entries(ways)) {
       const link = graph.link(file[name] ?? `lib/${name}.js`, "start", "calls");
       const said = JSON.stringify(link.data);
