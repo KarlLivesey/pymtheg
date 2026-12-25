@@ -48,7 +48,8 @@ interface Mapper {
   source?: ts.Type;
   target?: ts.Type;
   sources?: readonly ts.Type[];
-  targets?: readonly ts.Type[];
+  /** Of the deferred kind: what works each out when it is asked for. */
+  targets?: readonly ts.Type[] | readonly (() => ts.Type)[];
   mapper1?: Mapper;
   mapper2?: Mapper;
 }
@@ -222,7 +223,14 @@ export function typeIdentities(
     const { kind, source, target, sources, targets, mapper1, mapper2 } = mapper;
     if (kind === 0 && source && target)
       return `(${describe(source)}>${describe(target)})`;
-    if (kind === 1 && sources) return `(${all(sources)}>${all(targets)})`;
+    if (kind === 1 && sources)
+      return `(${all(sources)}>${all(targets as readonly ts.Type[])})`;
+    // Type arguments inferred late: the compiler asks for them as here, and
+    // both programs are asked in the same order.
+    if (kind === 2 && sources && targets) {
+      const late = targets as readonly (() => ts.Type)[];
+      return `(late ${all(sources)}>${all(late.map((infer) => infer()))})`;
+    }
     if ((kind === 4 || kind === 5) && mapper1 && mapper2)
       return `(${kind}${replaced(mapper1)}${replaced(mapper2)})`;
     throw new Undescribed("a replacement worked out later");
