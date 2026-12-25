@@ -1,5 +1,34 @@
 # Changes
 
+## 0.9.13
+
+This release fixes a security fault: with a folder of the repository on your `PATH`, or in a project that you trust, Pymtheg could run a build tool that comes from the repository. It also makes a first index of a repository with many small TypeScript projects take less work.
+
+Upgrading from 0.9.12 does not change your planning database. Your code is indexed again at the next sync. That sync is started by an agent's MCP server or Studio on its own, by the first query of the code graph that syncs, or by `pymtheg graph index`. This can take a while on a large project.
+
+In a trusted Rust project, the answers from rust-analyzer that 0.9.12 kept are used again if the tools and the project's inputs are still the same.
+
+### Security
+
+- Pymtheg could run a `cargo`, `rustc`, `rust-analyzer`, `go` or `git` that lies in the repository itself, or that the repository brings in. Releases from 0.2.0 on have at least a part of this. It needed one of these:
+  - a folder of the repository on your `PATH`, such as its `bin`. In some cases this also reached projects that you do not trust: when the project is in a folder below the repository's top, or when the repository holds a link to a program that its own dependency brings in;
+  - in a project that you trust: a `rust-toolchain.toml` or another setting of rustup that leads to a toolchain in the repository.
+
+  Every start of such a tool now goes through one check. A program of the repository is passed over, and the next one on your `PATH` is taken. If there is none, Pymtheg says which program it did not run, and what to do (#2696).
+- In a project that you do not trust, a link in the repository never counts as your tool. An environment manager that links its tools into the project, such as devbox, works there once you trust the project with `pymtheg init --trust` (#2696).
+- Not changed: in a project that you trust, build scripts and the project's own Cargo configuration still run code of the project. And if you have linked a tool of your own by hand to a link in the repository, that still counts as yours.
+- **What to do:** if a folder of a repository that you do not trust was on your `PATH` when you used Pymtheg in it, its code may have run on your machine.
+- More forms of a login or a token are now taken out of what tools say, such as a token in a list or in quotes after `authorization`, or on the line after it. A very long line from a tool is now cut instead of slowing the index down. Some rare forms are still not recognised, such as a password that begins with digits and a slash (#2699).
+
+### TypeScript and JavaScript
+
+- A first index takes less processor work where many projects of a repository share files: 15% less on astro and 3% less on vite than with 0.9.12. Projects now share more work, and where an import leads is worked out once for all of them. The links are the same (#2692, #2697).
+- Where the code chooses between two objects of the same shape, as in `run(flag ? a : b)`, both are now shown as possible targets of a call in `run`. Before, only one was, by the order in which files were read (#2692).
+
+### Rust
+
+- In a trusted Rust project where 200 links or more are in code behind features that are off, `graph index`, `graph status`, agents and Studio now also say how much memory a run with all features would take, and how much is free. If Cargo cannot turn all features on, for example because a package is not downloaded, they say so (#2693).
+
 ## 0.9.12
 
 This release fixes a security fault: a login written in the address of a private package registry or Git repository could be shown and stored. It also makes many indexes after an edit much shorter in TypeScript and JavaScript projects, and needs less memory for a large Rust project.
