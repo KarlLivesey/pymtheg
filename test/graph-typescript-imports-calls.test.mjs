@@ -113,7 +113,7 @@ api.unstable()();
 api.generator()();
 api.branches(true)();
 api.each([1])("a");
-api.table`x`("a");
+api.table\`x\`("a");
 api.handler()?.("e");
 api.outer(1)("e");
 api.either()("e");
