@@ -21,6 +21,11 @@ type Parameter = ts.TypeParameter & {
   target?: ts.Type;
   mapper?: Mapper;
 };
+/** A symbol's name without the running number that the compiler gives it, for
+ * a private member (`__#1@#name`) or one by a symbol (`__@iterator@123`). */
+export const unnumbered = (name: string) =>
+  name.replace(/^__#\d+@|(?<=^__@.*)@\d+$/, "");
+
 type Index = ts.IndexType & { indexFlags?: number };
 type Access = ts.IndexedAccessType & { accessFlags?: number };
 type Conditional = ts.ConditionalType & {
@@ -112,11 +117,7 @@ export function typeIdentities(
     const flags = symbol.flags & ~SymbolFlags.Transient;
     const places = symbol.declarations?.map(placeOf).join("+");
     const checked = (symbol as SymbolLinks).links?.checkFlags ?? 0;
-    // The names of private members and unique symbols carry a running number.
-    const name = String(symbol.escapedName).replace(
-      /^__#\d+@|(?<=^__@.*)@\d+$/,
-      "",
-    );
+    const name = unnumbered(String(symbol.escapedName));
     return `${flags}:${checked}:${name}@${places ?? "nowhere"}`;
   };
 

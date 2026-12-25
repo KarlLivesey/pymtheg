@@ -13,6 +13,7 @@ import type {
   Overload,
   Place,
 } from "./handed-facts.js";
+import { unnumbered } from "./type-identity.js";
 
 /** What a call gives with so many arguments: the types it can be, undefined
  * where one is not known. */
@@ -190,7 +191,7 @@ export function typesHandedOver(ex: Extraction) {
     const signatures = type.getCallSignatures();
     const description = {
       id: digest(
-        type.symbol?.name ?? type.aliasSymbol?.name ?? "",
+        unnumbered(type.symbol?.name ?? type.aliasSymbol?.name ?? ""),
         members.map(([name, { places, library }]) => [
           name,
           places,
