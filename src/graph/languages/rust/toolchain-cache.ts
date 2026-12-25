@@ -319,6 +319,9 @@ export async function resolvedKey(
 
 /** Ends the names of the second pass's records; `2` since 0.9.9. */
 export const ALL_FEATURES = "-allfeatures2";
+/** Whether a second pass is kept for these inputs; reading it says if it is good. */
+export const hasSecondRun = (workDir: string, key: string): boolean =>
+  existsSync(join(workDir, `scip-${key.slice(0, 32)}${ALL_FEATURES}.json`));
 
 /**
  * Keeps the newest KEEP cached indexes. Records written in the same clock

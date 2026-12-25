@@ -350,6 +350,37 @@ serial(
         assert.equal(all.sync.report.indexed, all.counts.files);
         assert.equal(all.sync.report.unchanged, 0);
         assert.equal(runs(tools), 2);
+        // The run a server makes by itself, with nothing in the settings,
+        // stores the same links; until then, and never by an index, none.
+        const everyFeature = links();
+        writeFileSync(
+          join(project, ".pymtheg/settings.json"),
+          JSON.stringify({ version: 1, scenarios: {} }),
+        );
+        const kept = join(toolchainWorkDirectory(project), "rust");
+        for (const name of readdirSync(kept))
+          if (name.includes("-allfeatures"))
+            await rm(join(kept, name), { force: true });
+        const source = readFileSync(lib, "utf8");
+        for (const [asked, state, edit = ""] of [
+          [{}, undefined],
+          [{ rustSecondRun: true }, "used"],
+          [{}, "used"],
+          // Also one that analyses again has its answers, an edit does not,
+          // and with the edit taken back they are there again.
+          [{ full: true }, "used"],
+          [{ full: true }, undefined, "pub fn more() {}\n"],
+          [{ full: true }, "used"],
+        ]) {
+          writeFileSync(lib, source + edit);
+          let { toolchain } = await executeGraph({ ...request, ...asked });
+          // After an edit the toolchain's round follows, as the command makes it.
+          if (toolchain.rust.state === "stale")
+            ({ toolchain } = await executeGraph(request));
+          assert.equal(toolchain.rust.state, "used");
+          assert.equal(toolchain.rust.allFeatures?.state, state);
+        }
+        assert.deepEqual(links(), everyFeature);
         const before = readFileSync(tools.processCalls, "utf8");
         await rm(join(project, "src"), { recursive: true });
         // A Go-only checkout with Go explicitly off has no active route.

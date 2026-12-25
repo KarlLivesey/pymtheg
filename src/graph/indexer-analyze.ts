@@ -453,7 +453,7 @@ export async function analyzeModule(
               ? { rustManifest: options.rustManifest }
               : {}),
             ...(module.id === "rust" && options.rustAllFeatures
-              ? { rustAllFeatures: true }
+              ? { rustAllFeatures: options.rustAllFeatures }
               : {}),
             ...(options.scriptsSince === undefined
               ? {}

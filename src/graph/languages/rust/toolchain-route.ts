@@ -31,6 +31,7 @@ import {
 } from "./toolchain-roots.js";
 import type { RustProbe } from "./toolchain-install.js";
 import type { Environment } from "./toolchain-script-variables.js";
+import { hasSecondRun } from "./toolchain-cache.js";
 import { gapOf, unfinishedScripts } from "./toolchain-script-gaps.js";
 import {
   allFeaturesPass,
@@ -307,7 +308,7 @@ async function route(
     request.signal,
     {
       ...controls,
-      ...(request.rustAllFeatures ? { joined: true } : {}),
+      ...(request.rustAllFeatures === true ? { joined: true } : {}),
       ...retried(request),
     },
     (key) => {
@@ -382,9 +383,11 @@ async function route(
   // Files where a proc macro failed to expand give no answers, nor do the
   // files of a package whose build script did not finish.
   const libraryImpls = await openLibrary(install.sysroot);
-  const missingSites = request.rustAllFeatures
-    ? new Map<string, number[]>()
-    : undefined;
+  const everyFeature =
+    request.rustAllFeatures === "kept"
+      ? hasSecondRun(workDir, base.key)
+      : request.rustAllFeatures;
+  const missingSites = everyFeature ? new Map<string, number[]>() : undefined;
   const { joined, items, withheld, scriptWithheld } = joinPass(
     run,
     rust,
@@ -413,7 +416,7 @@ async function route(
     !partial.length && !plan.manifest
       ? waitingPackages(rust, builds, conditions)
       : [];
-  const allFeatures =
+  const second =
     missingSites && (gates.size || waiting.length)
       ? await allFeaturesPass(
           request,
@@ -428,6 +431,7 @@ async function route(
             base,
             controls,
             cacheOnly:
+              request.rustAllFeatures === "kept" ||
               !run.cached ||
               !!previous ||
               request.rustRefresh?.mode === "source-first",
@@ -445,6 +449,11 @@ async function route(
           (second) => (allFeaturesBuilds = second),
         )
       : undefined;
+  // One that is not as it was kept counts for nothing.
+  const allFeatures =
+    request.rustAllFeatures === "kept" && second?.state !== "used"
+      ? undefined
+      : second;
   const why = whyOff(allFeatures);
   request.note({
     status: "available",

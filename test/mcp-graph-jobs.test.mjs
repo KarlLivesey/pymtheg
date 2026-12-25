@@ -34,6 +34,11 @@ import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
 import { module as synthetic } from "./fixtures/graph-core/synthetic.mjs";
 import * as graphStore from "../dist/graph/store.js";
 import * as graphJobs from "../dist/mcp/graph-jobs.js";
+import {
+  closeSecondRun,
+  createRustSecondRun,
+  yieldSecondRun,
+} from "../dist/mcp/rust-second-run.js";
 import { upgradeAfter, upgradeTurn } from "../dist/mcp/rust-upgrade.js";
 
 const worker = new URL(
@@ -199,6 +204,29 @@ test("a cancel inside a module call ends the worker; the next job repairs the st
   }
   const turn = await upgradeTurn(root, new AbortController().signal);
   turn.close();
+  // The second Rust run waits while an index is at work; an edit ends it.
+  let asked = 0;
+  await new Promise((started) => {
+    const second = createRustSecondRun(root, () => ++asked < 3, {
+      quietMs: 1,
+      launch: () => {
+        const child = spawn(
+          process.execPath,
+          ["-e", "setInterval(() => {}, 1000)"],
+          { stdio: "ignore", detached: true },
+        );
+        setImmediate(() => started([second, child]));
+        return child;
+      },
+    });
+    void yieldSecondRun(second);
+  }).then(async ([second, child]) => {
+    assert.equal(asked, 3);
+    await yieldSecondRun(second);
+    assert.equal(child.signalCode, "SIGTERM");
+    await closeSecondRun(second);
+    assert.equal(second.run.child, undefined);
+  });
   rmSync(base, { recursive: true, force: true });
 });
 
