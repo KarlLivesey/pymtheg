@@ -592,7 +592,8 @@ try {
   // beside the design status the form records.
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page
-    .getByRole("button", { name: /^Compute the total/ })
+    .locator(".plan-row")
+    .filter({ hasText: "Compute the total" })
     .first()
     .click();
   await page.getByRole("button", { name: "Edit planning record" }).click();
@@ -844,7 +845,9 @@ try {
     await openHistory(page);
     await revisionSelect.selectOption(revision);
     await page.getByRole("button", { name: "List", exact: true }).click();
-    const row = page.getByRole("button", { name: /^Compute the total/ });
+    const row = page
+      .locator(".plan-row")
+      .filter({ hasText: "Compute the total" });
     await row.first().click();
     const detail = page.locator(".architecture-detail");
     await expect(
@@ -858,7 +861,7 @@ try {
   };
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   const [pastRow, pastEyebrow, pastBadge] = await recordStatus(builtAt);
-  assert.match(pastRow, /function · \s*proposed/);
+  assert.match(pastRow, /function[^]*\bproposed$/);
   assert.match(pastEyebrow, /Status as it was recorded/);
   assert.equal(pastBadge, "proposed");
   await openHistory(page);
@@ -878,7 +881,7 @@ try {
   );
   const [nowRow, nowEyebrow, nowBadge] = await recordStatus(current);
   lookup.resolve();
-  assert.match(nowRow, /function · \s*built/);
+  assert.match(nowRow, /function[^]*\bbuilt$/);
   assert.match(nowEyebrow, /Status from its linked code/);
   assert.equal(nowBadge, "built");
   await page
@@ -897,7 +900,8 @@ try {
   await editor.getByRole("button", { name: "Save planning record" }).click();
   await expect(editor).toHaveCount(0);
   await page
-    .getByRole("button", { name: /^Compute the total/ })
+    .locator(".plan-row")
+    .filter({ hasText: "Compute the total" })
     .first()
     .click();
   await expect(page.locator(".architecture-detail")).toContainText(

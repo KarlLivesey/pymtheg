@@ -2,7 +2,7 @@
 // The browser's history and Studio, both ways: what the browser asks for (at
 // the start, by Back and Forward, or an address typed) goes to the views as
 // an ask, and what the views show is reported back as the address.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isStep, readAddress, writeAddress, type Address } from "./address";
 import { openingHash } from "./session";
 
@@ -64,19 +64,24 @@ export function useAddress() {
   const settling = useRef(true);
   // Closing an editor goes back over its own entry: the views are there.
   const closing = useRef(false);
+  // The browser has asked and the views do not know yet: what they still say
+  // is of the place before, and must not be written over the one asked for.
+  const asking = useRef(false);
+  useLayoutEffect(() => {
+    asking.current = false;
+  }, [ask]);
   useEffect(() => {
     const asked = () => {
-      setHere(readAddress(location.hash) ?? { view: "home" });
+      const address = readAddress(location.hash) ?? { view: "home" as const },
+        { more } = entry();
+      setHere(address);
       if (closing.current) {
         closing.current = false;
         return;
       }
       settling.current = true;
-      setAsk((old) => ({
-        address: readAddress(location.hash) ?? { view: "home" },
-        more: entry().more,
-        count: old.count + 1,
-      }));
+      asking.current = true;
+      setAsk((old) => ({ address, more, count: old.count + 1 }));
     };
     window.addEventListener("popstate", asked);
     return () => window.removeEventListener("popstate", asked);
@@ -125,6 +130,12 @@ export function useAddress() {
         }
       },
   );
+  /** What a view says it shows. */
+  const [said] = useState(
+    () => (address: Address, more?: unknown, done?: boolean) => {
+      if (!asking.current) report(address, more, done);
+    },
+  );
   /** Says at once where one goes; the view there then settles it. */
   const [announce] = useState(
     () =>
@@ -151,5 +162,5 @@ export function useAddress() {
     settling.current = true;
     setAsk((old) => ({ address, more: undefined, count: old.count + 1 }));
   });
-  return { ask, here, report, announce, open };
+  return { ask, here, report: said, announce, open };
 }

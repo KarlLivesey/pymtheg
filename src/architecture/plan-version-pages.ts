@@ -233,6 +233,7 @@ function inVersionRows(
           entry ?? { item: record.id, group: "" },
           judge.state(record.id),
           code.linksOf(record.id),
+          version?.status === "open",
         ),
         inVersion: !!entry,
         parts: plan.records.partsCount(record.id),
@@ -288,7 +289,15 @@ export async function visitItemsWithCodeAtPaths(
     for (const path of new Set(input.paths)) {
       const entries = entriesWithCodeAt(store, plan, code, version, path);
       for (const { entry, state } of entries)
-        visit(itemRow(plan.records, entry, state, code.linksOf(entry.item)));
+        visit(
+          itemRow(
+            plan.records,
+            entry,
+            state,
+            code.linksOf(entry.item),
+            version?.status === "open",
+          ),
+        );
     }
   });
 }
@@ -311,7 +320,15 @@ function codeAtAnswer(
   for (const { entry, state } of entries) {
     countProgress(counts, state);
     if (total >= offset && items.length < limit)
-      items.push(itemRow(plan.records, entry, state, code.linksOf(entry.item)));
+      items.push(
+        itemRow(
+          plan.records,
+          entry,
+          state,
+          code.linksOf(entry.item),
+          version?.status === "open",
+        ),
+      );
     else unlisted?.(path, entry.item);
     total++;
   }

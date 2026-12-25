@@ -101,8 +101,7 @@ try {
         new AbortController().signal,
       )
     ).id;
-  const row = (title) =>
-    page.locator(".architecture-row").filter({ hasText: title });
+  const row = (title) => page.locator(".plan-row").filter({ hasText: title });
   const opened = (name) => page.getByRole("heading", { level: 2, name });
   const steps = () => page.evaluate(() => history.length);
   await row("Second record").click();
@@ -120,8 +119,10 @@ try {
   await expect(row("Second record")).toBeFocused();
   await page.goForward();
   await expect(opened("Second record")).toBeVisible();
+  // Back at once: a last word of the record does not take the list's place.
   await page.goBack();
   await expect(opened("Second record")).toHaveCount(0);
+  await expect(page).toHaveURL(/#view=plan$/);
   // A filter is part of the address, but no step of its own.
   const before = await steps();
   await page.keyboard.press("/");
@@ -225,20 +226,27 @@ try {
       },
     });
   });
-  await page.route("**/api/search?in=documents*", (route) =>
-    route.fulfill({
-      json: {
-        items: [{ path: "notes.md", name: "Q9 in a note", text: "" }],
-        more: false,
-      },
-    }),
-  );
+  // The documents answer when asked to: before Enter, or after it.
+  let documentsAnswer = Promise.resolve();
+  await page.route("**/api/search?in=documents*", async (route) => {
+    await documentsAnswer;
+    await route
+      .fulfill({
+        json: {
+          items: [{ path: "notes.md", name: "Q9 in a note", text: "" }],
+          more: false,
+        },
+      })
+      .catch(() => {});
+  });
   // The page's clock stands still: how long an answer takes counts below.
   await page.clock.install();
   await page.clock.pauseAt(new Date("2100-01-01"));
   await everything.fill("Q9");
-  await page.keyboard.press("Enter");
+  // An ID names a record: a section of that name, first and settled, waits.
   await expect(line("Q9 in a note notes.md")).toBeVisible();
+  await page.clock.runFor(200);
+  await page.keyboard.press("Enter");
   records();
   await expect(opened("Second record")).toBeVisible();
   await page.unroute("**/api/search?in=records*");
@@ -252,8 +260,11 @@ try {
     await route.abort().catch(() => {});
   });
   await page.keyboard.press("Control+k");
+  let documents;
+  documentsAnswer = new Promise((r) => (documents = r));
   await everything.fill("in a note");
   await page.keyboard.press("Enter");
+  documents();
   await expect(line("Q9 in a note notes.md")).toBeVisible();
   await expect(found).toBeVisible();
   await page.clock.runFor(1500);

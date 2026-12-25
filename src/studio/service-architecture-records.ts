@@ -10,8 +10,8 @@ import {
 } from "../architecture/plan-entities.js";
 import type { SearchListing } from "../architecture/plan-entity.js";
 import {
+  askedStatus,
   recordMatches,
-  shownStatus,
   type RecordsAsk,
   type RowsBlock,
 } from "../architecture/plan-search-rows.js";
@@ -25,6 +25,14 @@ export interface RecordFilters {
   kind?: string | undefined;
   /** A shown status. */
   state?: string | undefined;
+  /** Only these shown statuses. */
+  states?: readonly string[] | undefined;
+  /** Only the records in this group of a version. */
+  group?: RecordsAsk["group"] | undefined;
+  /** Every record's shown state, where a table keeps them. */
+  kept?: RecordsAsk["kept"] | undefined;
+  /** Without a kind: also the sections of documents (the default). */
+  sections?: boolean | undefined;
   /** Only records with a conflicting identity. */
   conflicts?: boolean;
   query?: string | undefined;
@@ -93,7 +101,7 @@ export function recordsPage(
   if (ask.first && offset === 0 && limit > 0)
     shown.push({
       e: ask.first,
-      status: shownStatus(ask.first, ask.codeStatuses),
+      status: askedStatus(ask.first, ask),
     });
   for (const e of entities) {
     if ("tally" in e) {
@@ -108,14 +116,20 @@ export function recordsPage(
         for (const listed of e.page(from, to - from))
           shown.push({
             e: listed,
-            status: shownStatus(listed, ask.codeStatuses),
+            status: askedStatus(listed, ask),
           });
       total += tally.matched;
       continue;
     }
     if (e.kind === "owner") continue;
+    if (
+      ask.sections === false &&
+      ask.kind !== e.kind &&
+      (e.kind === "heading" || e.kind === "document")
+    )
+      continue;
     owners.set(e.owner, (owners.get(e.owner) ?? 0) + 1);
-    const status = shownStatus(e, ask.codeStatuses);
+    const status = askedStatus(e, ask);
     statuses.add(status);
     if (recordMatches(e, status, ask)) {
       if (total >= offset && total < offset + limit) shown.push({ e, status });
@@ -173,6 +187,10 @@ export async function architectureRecordsPage(
     owner: filters.owner,
     kind: filters.kind,
     state: filters.state,
+    states: filters.states,
+    ...(filters.group ? { group: filters.group } : {}),
+    kept: filters.kept,
+    sections: filters.sections,
     conflicts: filters.conflicts,
     query: (filters.query ?? "").toLowerCase(),
     codeStatuses,
@@ -185,7 +203,7 @@ export async function architectureRecordsPage(
       exact &&
       !exact.conflictOf &&
       exact.kind !== "owner" &&
-      recordMatches(exact, shownStatus(exact, codeStatuses), {
+      recordMatches(exact, askedStatus(exact, ask), {
         ...ask,
         query: "",
       })

@@ -53,6 +53,12 @@ export async function withRequestScope<T>(
     );
   }
 }
+/** Runs `run` as a request of its own, though another may be running: it
+ * reads the stores it is given, not that one's. */
+export const withOwnScope = <T>(
+  run: () => Promise<T>,
+  signal: AbortSignal | undefined,
+): Promise<T> => scopes.exit(() => withRequestScope(run, signal));
 /** The running request, or none (outside one, or after it ended). */
 export function requestScope(): RequestScope | undefined {
   const scope = scopes.getStore();
