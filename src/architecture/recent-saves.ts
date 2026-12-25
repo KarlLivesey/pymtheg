@@ -136,6 +136,7 @@ function runReader(db: Database, named: number) {
         change: "changed",
       };
     });
+    const told = records.length;
     const without = JSON.stringify(moved);
     for (const [change, n] of counts)
       if (n > 0)
@@ -144,7 +145,7 @@ function runReader(db: Database, named: number) {
           end,
           change,
           without,
-          change === "changed" ? named - records.length : named,
+          change === "changed" ? named - told : named,
         ))
           records.push({
             id: String(r.id),

@@ -1803,6 +1803,22 @@ test("a planning record shows its requirement links to code and their state afte
       // The plan goes from one document into pages: no old record changed.
       await add(1500, "New");
       assert.deepEqual(await said(), [null, { added: 1500 }, "New 0"]);
+      // Each kind of change is named, however many there are of another.
+      await changePlanVersion({
+        root: away,
+        noSync: true,
+        action: "plan",
+        items: ["Old0", "Old1", "Next0", "Next1", "Next2"].map((item) => ({
+          item,
+          title: `${item} now`,
+          kind: "requirement",
+        })),
+      });
+      const [{ records: mixed }] = await latestOf(away);
+      assert.deepEqual(
+        [mixed.counts, mixed.first.map(({ id }) => id).toSorted()],
+        [{ added: 3, changed: 2 }, ["Next0", "Next1", "Old0", "Old1"]],
+      );
       pym("link", "requirement", "Q2", "--title", "Asked");
       assert.deepEqual(await said(), ["command", { added: 1 }, "Asked"]);
       pym("plan", "remove", "Q2");
