@@ -311,7 +311,7 @@ export function meanings(
   /** The function of a module that a place is in, if it is in one. */
   const functionAt = (at: Site): SymbolFact | undefined => {
     const scope = sitesOf(moduleBy(["self"], at))[0]!.scope;
-    const [name] = at.scope.slice(scope && scope.length + 2).split("::");
+    const [name] = at.scope.slice(scope ? scope.length + 2 : 0).split("::");
     return bySite
       .get(`${at.file}\0${scope}`)
       ?.find((fact) => fact.kind === "function" && fact.name === name);
