@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import type { LibraryTarget } from "../../types.js";
+import { NAMED_BY_COMPILER } from "../../target-lists.js";
 import { LIB_ROOT } from "./project.js";
 import { propertyWriteKeys } from "./object-producers.js";
 import { bindingSpecifier, unwrap } from "./symbols.js";
@@ -235,13 +236,17 @@ export function targetResolution(state: ExtractionState) {
     const failed =
       context.anyFailed &&
       from &&
-      ex.throughReceiver(
+      (ex.throughReceiver(
         from,
         found.name,
         result.targets.length || result.libraryFacts?.length
           ? (found.symbol?.declarations ?? [])
           : undefined,
-      );
+      ) ??
+        // A possible target is no answer: an unread file can have left it open.
+        (NAMED_BY_COMPILER.has(result.reason)
+          ? ex.throughReceiver(from, found.name, undefined)
+          : undefined));
     if (failed) return invalid(failed.files, failed.via, found.receiver);
     if (
       from &&

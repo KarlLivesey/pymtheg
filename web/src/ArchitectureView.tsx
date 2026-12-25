@@ -73,13 +73,23 @@ export function ArchitectureView({
   visible,
   onShown,
   onOpenMap,
+  moves,
+  onReturn,
 }: {
   refresh?: number;
   /** Each planning store change seen by Studio, with its head revision. */
   planningChange?: { count: number; revision: string | null; at: number };
   onOpenCode: OpenCode;
   onReturnToDesign?: (() => void) | undefined;
-  onGraphEditorClosed: (request: RecordRequest, id?: string) => void;
+  onGraphEditorClosed: (
+    request: RecordRequest,
+    id?: string,
+    left?: boolean,
+  ) => void;
+  /** How often someone went somewhere (`usePlaces`). */
+  moves: () => number;
+  /** Shows the plan with the form that is open in it. */
+  onReturn: () => void;
   onRecordEdited: (original: string, id: string, title: string) => void;
   onOpenSource?: ((file: string) => void) | undefined;
   onOpenPlanRecord: (item: string) => void;
@@ -266,19 +276,41 @@ export function ArchitectureView({
   ) {
     openPlanEditor(index?.id ?? "", initial, target);
   }
-  async function finishSavedEdit(message: string, id?: string) {
+  // Where the form was saved from. Someone who has gone on by the time of the
+  // answer stays where they are, and hears of a refusal there.
+  const savedAt = useRef(0);
+  const [refused, setRefused] = useState<{
+    title: string;
+    reason: string;
+  } | null>(null);
+  const isLeft = () => moves() !== savedAt.current;
+  function setSaving(saving: boolean) {
+    setBusy(saving);
+    if (!saving) return;
+    savedAt.current = moves();
+    setRefused(null);
+  }
+  async function finishSavedEdit(
+    message: string,
+    id?: string,
+    left = isLeft(),
+  ) {
     // Busy until the saved revision is shown: a reload for a planning change
     // (this save's, announced before its answer, or the draft cleared below)
     // would otherwise replace the load below and the saved record would
     // never open. Once no longer busy, a newer change reloads as usual.
     setBusy(true);
     try {
-      await showSavedEdit(message, id);
+      await showSavedEdit(message, id, left);
     } finally {
       setBusy(false);
     }
   }
-  async function showSavedEdit(message: string, id?: string) {
+  async function showSavedEdit(
+    message: string,
+    id: string | undefined,
+    left: boolean,
+  ) {
     // Persistence is already confirmed. Close the saved form regardless of
     // follow-up recovery/network failures, and never label it an unsaved edit.
     setPlanning(false);
@@ -290,7 +322,7 @@ export function ArchitectureView({
     const warning = await draft.afterCommit();
     try {
       const loaded = await load();
-      if (id) {
+      if (id && !left) {
         clearRecordFilters();
         setView("records");
         await inspect(id, loaded.index);
@@ -309,7 +341,9 @@ export function ArchitectureView({
       ? "Restore or discard the recovered draft below before adding another planning record."
       : planning || editing || naming
         ? "Finish or close the current edit before adding another planning record."
-        : "";
+        : index && index.id !== activeRevision
+          ? "Go back to the current version of the plan to add a record."
+          : "";
   // The planning store moved past the shown head revision (a CLI, MCP or
   // other Studio write): reload it, keeping the open record or document,
   // once no edit, save or load is running.
@@ -470,7 +504,13 @@ export function ArchitectureView({
     (ask?.address.view === "plan" && ask.address.show !== "map");
   // Back to the map from an editor it opened.
   const leaveGraphEditor = useEffectEvent(() => {
-    if (readAddress(location.hash)?.show === "map" && planning && graphRequest)
+    if (
+      readAddress(location.hash)?.show === "map" &&
+      planning &&
+      graphRequest &&
+      // Its save is under way: the answer closes it, or says why not.
+      !busy
+    )
       leaveEditors();
   });
   useEffect(() => {
@@ -479,6 +519,9 @@ export function ArchitectureView({
     return () => window.removeEventListener("popstate", went);
   }, []);
   async function showAddress(to: Address, first: boolean) {
+    // Going back is a change of mind about a record still waiting to open.
+    if (!first && openRecord && !openRecord.action)
+      setRecordAsk(openRecord.count);
     // An editor that is still open is what its address asks for.
     if (!first && !to.edit) leaveEditors();
     const next = to.view === "documents" ? "documents" : viewOf(to.show);
@@ -580,17 +623,39 @@ export function ArchitectureView({
       )}
       {index && index.id !== activeRevision && (
         <Notice
+          slot="planNotice"
+          level="look"
           role="status"
           actions={
+            <Button bar onClick={() => void load().catch(failed)}>
+              Back to the current version
+            </Button>
+          }
+        >
+          {visible
+            ? "This is an earlier version of the plan. An edit here goes into the current one, if the record has not changed since."
+            : "The list and the documents show an earlier version of the plan. This is the current one."}
+        </Notice>
+      )}
+      {refused && (
+        <Notice
+          slot="anywhere"
+          level="danger"
+          role="alert"
+          actions={
             <>
-              <Button bar onClick={() => void load().catch(failed)}>
-                Return to current architecture
+              {!visible && (
+                <Button bar onClick={onReturn}>
+                  Go to it
+                </Button>
+              )}
+              <Button bar onClick={() => setRefused(null)}>
+                Dismiss
               </Button>
             </>
           }
         >
-          You are viewing a historical revision. Edits are applied to the
-          current architecture only if the edited record has not changed.
+          “{refused.title}” was not saved, its text is kept. {refused.reason}
         </Notice>
       )}
       {privateConflicts.length > 0 && (
@@ -742,6 +807,11 @@ export function ArchitectureView({
           initial={planInitial}
           recovered={planRecovered}
           targetRecord={planTarget}
+          busy={busy}
+          onSaving={setSaving}
+          onRefused={(title, reason) => {
+            if (isLeft()) setRefused({ title, reason });
+          }}
           onBaseChanged={setDraftBase}
           onCancel={() => {
             draft.keep();
@@ -759,13 +829,20 @@ export function ArchitectureView({
             )
           }
           onSaved={(id, title) => {
+            // Asked before the map is shown again, which is a move too.
+            const left = isLeft();
             if (planTarget)
               onRecordEdited("plan:" + planTarget.originalId, id, title);
             if (graphRequest)
-              onGraphEditorClosed(graphRequest, planTarget ? undefined : id);
+              onGraphEditorClosed(
+                graphRequest,
+                planTarget ? undefined : id,
+                left,
+              );
             return finishSavedEdit(
               "Planning record saved in a new revision.",
               id,
+              left,
             );
           }}
         />
@@ -819,8 +896,12 @@ export function ArchitectureView({
           documentConflict={documentConflict}
           setDocumentConflict={setDocumentConflict}
           busy={busy}
-          setError={setError}
-          setBusy={setBusy}
+          setError={(message) => {
+            setError(message);
+            if (message && isLeft())
+              setRefused({ title: path, reason: message });
+          }}
+          setBusy={setSaving}
           activeRevision={activeRevision}
           finishSavedEdit={finishSavedEdit}
           onCancel={() => {

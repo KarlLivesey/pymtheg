@@ -119,13 +119,22 @@ try {
   await expect(page.getByLabel("Stored revision")).toHaveValue(current.id);
   await page.getByLabel("Stored revision").selectOption(original.id);
   await expect(
-    page.getByText(/You are viewing a historical revision/),
+    page.getByText(/This is an earlier version of the plan/),
   ).toBeVisible();
   await page.getByRole("button", { name: "More", exact: true }).click();
   await expect(
     page.getByRole("menuitem", { name: "Name current version", exact: true }),
   ).toBeDisabled();
   await page.keyboard.press("Escape");
+  // Nothing is added to it, and beside the map, which is of today, it says
+  // that the list is not.
+  await expect(
+    page.getByRole("button", { name: "New record", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Map", exact: true }).click();
+  await expect(
+    page.getByText(/show an earlier version of the plan/),
+  ).toBeVisible();
   // The Overview counts the current architecture: its links open that, not
   // the historical revision on show.
   await page.getByRole("link", { name: /^Pymtheg, .*: Home$/ }).click();
@@ -135,7 +144,7 @@ try {
     .getByRole("button", { name: /records$/ })
     .click();
   await expect(
-    page.getByText(/You are viewing a historical revision/),
+    page.getByText(/This is an earlier version of the plan/),
   ).toHaveCount(0);
   console.log(
     "Named checkpoint GUI: two names, one content snapshot, no invented content diff, portable v4 history, reload and historical-view protection.",

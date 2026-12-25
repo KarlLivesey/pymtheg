@@ -4,7 +4,7 @@
 // an ask, and what the views show is reported back as the address.
 import { useEffect, useRef, useState } from "react";
 import { isStep, readAddress, writeAddress, type Address } from "./address";
-import { openingHash } from "./api";
+import { openingHash } from "./session";
 
 const lastKey = "pymtheg-view";
 function keepLast(hash: string) {
@@ -57,12 +57,16 @@ export function useAddress() {
     more: entry().more,
     count: 0,
   }));
+  // Where one is: always what the browser's address says, whoever changed it.
+  // The name of the place, its mark in the rail and the title follow it.
+  const [here, setHere] = useState(opened);
   // The first report after an ask settles its address. It is no step.
   const settling = useRef(true);
   // Closing an editor goes back over its own entry: the views are there.
   const closing = useRef(false);
   useEffect(() => {
     const asked = () => {
+      setHere(readAddress(location.hash) ?? { view: "home" });
       if (closing.current) {
         closing.current = false;
         return;
@@ -83,6 +87,7 @@ export function useAddress() {
       (address: Address, more?: unknown, done = false) => {
         const hash = writeAddress(address);
         keepLast(hash);
+        setHere(address);
         const before = readAddress(location.hash);
         const step = !settling.current && isStep(before, address);
         settling.current = false;
@@ -131,18 +136,20 @@ export function useAddress() {
   /** Opens what an address names, as if it had been followed: a step of its
    * own, shown by the same way as Back and a typed address. */
   const [open] = useState(() => (address: Address) => {
-    const url = location.pathname + location.search + writeAddress(address);
+    const hash = writeAddress(address);
+    setHere(address);
     try {
-      history.pushState(
-        { key: crypto.randomUUID(), from: location.hash },
-        "",
-        url,
-      );
+      if (hash !== location.hash)
+        history.pushState(
+          { key: crypto.randomUUID(), from: location.hash },
+          "",
+          location.pathname + location.search + hash,
+        );
     } catch {
       // Refused as too fast: it is opened, without a step of its own.
     }
     settling.current = true;
     setAsk((old) => ({ address, more: undefined, count: old.count + 1 }));
   });
-  return { ask, report, announce, open };
+  return { ask, here, report, announce, open };
 }

@@ -1149,6 +1149,30 @@ test("builds: the work of what can take another's place grows with what is asked
     return now().map((count, i) => count - before[i]);
   };
 
+  // A name a `use` brings beside a glob's: another item in some build only
+  // where the glob can be there without the `use`, which hides it.
+  const beside = (own, glob) => {
+    const { symbol, facts } = project();
+    symbol("m", "module", "m");
+    symbol("S", "struct", "Span", { scope: "m" });
+    const use = { scope: "", targets: [], notTrait: false };
+    facts.importsByFile.set("src/lib.rs", [
+      { ...use, name: "Span", path: "clock::Span", conditions: own },
+      { ...use, name: "*", glob: true, path: "self::m::*", conditions: glob },
+    ]);
+    return asks(exchanges(facts, new Map(), true), () => true)("S");
+  };
+  const [one, two] = [feature(1), feature(2)];
+  assert.deepEqual(
+    [
+      beside([one], []),
+      beside([one], [two]),
+      beside([one], [one, two]),
+      beside([], [two]),
+    ],
+    [true, true, false, false],
+  );
+
   // `size` functions with two versions, each leading to the same types: a
   // pair is followed once, however many conditions and places lead there.
   const types = (size) => {

@@ -225,7 +225,7 @@ try {
   await page.getByRole("link", { name: "Home", exact: true }).click();
   const card = page.getByRole("article", { name: "Findings and checks" });
   await expect(card).toContainText("Source changed");
-  await expect(card).toContainText("a.pym · 1 file in snapshot");
+  await expect(card).toContainText("a.pym · 1 file checked");
   await card
     .getByRole("button", { name: "Check current source" })
     .press("Enter");

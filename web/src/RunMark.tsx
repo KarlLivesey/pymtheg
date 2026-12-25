@@ -20,13 +20,26 @@ const kinds = {
 
 // Remembers just the ID of the run seen in progress in this view, without
 // keeping a report alive after it leaves History.
+/** A check that could not be started, and why. */
+export interface NotStarted {
+  kind: StudioRun["request"]["kind"];
+  file: string;
+  reason: string;
+}
+
 export function RunMark({
+  notStarted,
+  onSeen,
+  onDesigns,
   active,
   runs,
   editor,
   cancellation,
   onOpen,
 }: {
+  notStarted: NotStarted | null;
+  onSeen: () => void;
+  onDesigns: () => void;
   active: StudioRun | undefined;
   runs: StudioRun[];
   editor:
@@ -55,6 +68,19 @@ export function RunMark({
     const { findings, pending } = reportCounts(report);
     return findings + pending;
   }, [report]);
+  if (notStarted && !active)
+    return (
+      <Mark
+        box={box}
+        whole={`${kinds[notStarted.kind]} of ${notStarted.file} could not start. ${notStarted.reason}`}
+        file={basename(notStarted.file)}
+        mark={{ mark: "unchecked", word: "not started", tone: "look" }}
+        items={[
+          { label: "Go to the design", onSelect: onDesigns },
+          { label: "Dismiss run status", onSelect: onSeen },
+        ]}
+      />
+    );
   if (!run || run.status === "superseded") return null;
   const file = basename(run.request.file);
   const said = active
@@ -85,6 +111,23 @@ export function RunMark({
         { label: "Dismiss run status", onSelect: () => setSeen(undefined) },
       ];
   const whole = `${kinds[run.request.kind]} of ${run.request.file}: ${active ? said : (outcome ?? run.status)}`;
+  return <Mark box={box} whole={whole} file={file} mark={mark} items={items} />;
+}
+
+function Mark({
+  box,
+  whole,
+  file,
+  mark,
+  items,
+}: {
+  box: ReturnType<typeof useFocusOnRemoval>;
+  /** All of it in words, for assistive technology and the tooltip. */
+  whole: string;
+  file: string;
+  mark: ShownState;
+  items: MenuAction[];
+}) {
   return (
     <div className="run-mark" ref={box}>
       <span className="sr-only" role="status">
@@ -96,9 +139,9 @@ export function RunMark({
         title={whole}
         label={
           <StateMark state={mark}>
-            <span className="run-mark-text">
-              {file}: {said}
-            </span>
+            {/* Where there is little room the name is cut, not the outcome. */}
+            <span className="run-mark-file">{file}:</span>
+            <span className="run-mark-said">{mark.word}</span>
           </StateMark>
         }
         items={items}

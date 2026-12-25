@@ -4,7 +4,9 @@
   grid-template-columns: auto minmax(0, 1fr);
   height: 100dvh;
 }
-/* Two rows, 88 px together, then the view. */
+/* Two rows, 88 px together, then the view. What does not fit in the row of
+   tools goes to a next line, part by part: nothing in it shrinks but its
+   search fields, so no control ever lies over another. */
 /* What floats at the bottom stands above a notice. */
 :root:has(.notice) {
   --bar-below: 40px;
@@ -12,7 +14,7 @@
 .stage {
   display: grid;
   grid-template:
-    "where where" 48px
+    "where where" minmax(48px, auto)
     "tools tools" auto
     "side main" minmax(0, 1fr)
     "notices notices" auto / auto minmax(0, 1fr);
@@ -22,8 +24,9 @@
 .where {
   grid-area: where;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  gap: 0 var(--space-4);
   min-width: 0;
   padding: 0 var(--space-4);
   background: var(--surface);
@@ -52,6 +55,8 @@
 .where-end {
   display: flex;
   flex: none;
+  max-width: 100%;
+  margin-left: auto;
   align-items: center;
   gap: var(--space-2);
 }
@@ -59,6 +64,7 @@
   grid-area: tools;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-1) var(--space-3);
   min-height: 40px;
   padding: 0 var(--space-4);
@@ -67,6 +73,7 @@
 }
 .tools > div {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-2);
   min-width: 0;
@@ -76,10 +83,7 @@
   display: none;
 }
 .tools-filter {
-  flex: 1;
-}
-.app-shell:not(.architecture-mode) :is(.tools, .tools > div) {
-  flex-wrap: wrap;
+  flex: 1 1 auto;
 }
 .app-shell:not(.architecture-mode) .tools-filter {
   flex: none;
@@ -97,17 +101,20 @@
 /* Everything in the row has the height of a control in a bar. */
 .tools :is(.button, select, input:not([type="checkbox"], [type="radio"])) {
   min-height: var(--control-bar);
-  height: var(--control-bar);
   padding-block: 0;
+}
+.tools .text-link {
+  white-space: nowrap;
 }
 /* One width, whatever comes beside it: nothing one can press moves while
    the view is still being read. */
 .tools .search {
   flex: none;
-  width: 200px;
+  width: clamp(9rem, 14vw, 12.5rem);
+  max-width: 100%;
 }
 .tools .design-search {
-  flex: 0 1 240px;
+  flex: 0 1 15rem;
   min-width: 120px;
 }
 .tools .mode-switch {
@@ -124,7 +131,8 @@
   width: auto;
 }
 .tools select {
-  width: 150px;
+  width: 8rem;
+  max-width: 100%;
 }
 /* The count beside them gives way, not they. */
 .tools-filter > select {
@@ -137,7 +145,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.where-slot :is(h2, p) {
+.tools .segmented {
+  flex: 0 1 auto;
+}
+.where-slot :is(h2, p, nav) {
   margin: 0;
   font-size: inherit;
   white-space: nowrap;
@@ -178,7 +189,11 @@
   text-align: right;
   text-overflow: ellipsis;
 }
+/* It takes what room is left, and none of its own. */
 .tools .count {
+  flex: 1 1 0;
+  contain: inline-size;
+  min-width: 0;
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -188,11 +203,20 @@
   max-width: calc(100% - 20px);
   vertical-align: middle;
 }
-.run-mark-text {
+.run-mark-file {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-@media (max-width: 1100px) {
+.run-mark-said {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.run-mark-file {
+  flex: 1 1000 auto;
+}
+@media (max-width: 1280px) {
   .where-end {
     --run-mark: 180px;
   }
@@ -210,12 +234,6 @@
   }
   .tools .mode-switch {
     padding-inline: 0;
-  }
-}
-/* Between a phone and a laptop the tools may take a second line. */
-@media (max-width: 900px) {
-  .tools {
-    flex-wrap: wrap;
   }
 }
 /* A phone scrolls the page; the first row and the places stay. */
@@ -249,7 +267,7 @@
   }
   .stage {
     grid-template:
-      "where" 48px
+      "where" minmax(48px, auto)
       "tools" auto
       "side" auto
       "main" auto / minmax(0, 1fr);

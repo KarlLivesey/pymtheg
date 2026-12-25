@@ -155,7 +155,7 @@ export function useRecovery(
       stopped.current = true;
       setStatus("error");
       setError(
-        "Another Studio window now owns recovery. This window’s source and forms are kept here, but its recovery is paused. Review recovery before taking ownership back.",
+        "Another Studio window now owns recovery. Your edits stay in this one, but its recovery is paused.",
       );
     },
     status: effectiveStatus,
