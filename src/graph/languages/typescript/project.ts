@@ -19,7 +19,9 @@ import { workspaceEntries, type UnbuiltEntry } from "./workspace-entries.js";
 import { buildSources } from "./workspace-entries-build.js";
 import { namedSources } from "./workspace-entries-named.js";
 import {
+  classify,
   freshNames,
+  mayMention,
   renameShadowed,
   type FreshNames,
   type ModuleNames,
@@ -246,6 +248,9 @@ export interface ProjectModel {
   failures: Map<string, string>;
   /** Same-length renames applied to each JS file's compiler text. */
   renames: Map<string, Renamed>;
+  /** The renames another text of the file at `path` would get, and what each
+   * occurrence of the names is, in order. */
+  renamesOf: (path: string, text: string) => Renamed & { order: string };
   /** The program-wide fresh names used by every rename. */
   fresh: FreshNames;
   /** Files whose names cannot be renamed in place, with the cause. */
@@ -451,6 +456,13 @@ export function projectModel(
       )[0];
     return manifest?.json.type;
   };
+  /** Whether a file's name or manifest says that it is an ES module. */
+  const saidModule = (path: string) =>
+    path.endsWith(".mjs") ||
+    ((path.endsWith(".js") || path.endsWith(".jsx")) &&
+      typeOf(path) === "module")
+      ? true
+      : undefined;
   const freshKey = JSON.stringify(fresh);
   // Entries computed with other fresh names are not reused.
   const previous =
@@ -461,12 +473,7 @@ export function projectModel(
       addVirtualFile(fs, file.path, renames.get(file.path)?.text ?? file.text);
       continue;
     }
-    const esm =
-      file.path.endsWith(".mjs") ||
-      ((file.path.endsWith(".js") || file.path.endsWith(".jsx")) &&
-        typeOf(file.path) === "module")
-        ? true
-        : undefined;
+    const esm = saidModule(file.path);
     const key = `${file.hash}|${esm === true}`;
     const kept = previous?.renames.get(file.path);
     const hit = kept?.key === key;
@@ -842,6 +849,19 @@ export function projectModel(
     ties,
     failures,
     renames,
+    renamesOf(path, text) {
+      const esm = saidModule(path);
+      const kind = esm ? { esm } : {};
+      const renamed = renameShadowed(path, text, fresh, kind);
+      const order =
+        renamed.error !== undefined || !mayMention(path, text)
+          ? []
+          : classify(path, text, kind).map(
+              ({ name, classification, reason, assumed }) =>
+                [name, classification, reason, assumed].join(),
+            );
+      return { ...renamed, order: order.join(" ") };
+    },
     fresh,
     renameErrors,
     share: {

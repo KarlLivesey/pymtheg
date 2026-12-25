@@ -14,6 +14,7 @@
 import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { basename, relative, sep } from "node:path";
+import { toolMessage } from "../../tool-message.js";
 import { attributeRules } from "./parse-attribute-rules.js";
 
 /** The message layout read here; any other version is passed through unread. */
@@ -387,7 +388,7 @@ export function macroRecorder(
   const failed = new Set<string>();
   const fail = (what: string, call?: { dir: string; names: WrittenName[] }) => {
     const key = `${what} ${call?.names.join() ?? ""}`;
-    if (!failed.has(key)) record({ failed: what, ...call });
+    if (!failed.has(key)) record({ failed: toolMessage(what), ...call });
     failed.add(key);
   };
   const inProject = (dir: string | undefined): dir is string =>

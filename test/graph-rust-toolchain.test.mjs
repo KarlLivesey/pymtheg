@@ -6,6 +6,7 @@ import "./isolated-config.ts";
 import assert from "node:assert/strict";
 import {
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   symlinkSync,
@@ -27,6 +28,7 @@ import {
   withoutValues,
   withScriptVariables,
 } from "../dist/graph/languages/rust/toolchain-script-variables.js";
+import { toolMessage } from "../dist/graph/tool-message.js";
 import { graphWork } from "../dist/graph/work.js";
 import { trustFile } from "../dist/project/local-trust.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
@@ -584,11 +586,20 @@ test("unavailable: no rust-analyzer, no rust-src, no Cargo.toml, a missing confi
   });
 });
 
+const LOGIN = "Zq7planted";
 test("partial: offline cargo metadata fails, or a proc macro fails to expand; no answer is applied", async () => {
   for (const [behaviour, reason] of [
     [
       { metadata: null },
       /^cargo metadata failed offline \(dependencies not in the crate cache\?\): error: failed to get `dep`/,
+    ],
+    // A login in an address: in no answer and in no file written (below).
+    [
+      {
+        metadata: null,
+        metadataSays: `warning: virtual workspace\nerror: failed to download \`dep v1.0.0 (registry \`sparse+http://me:${LOGIN}@localhost/i/?token=${LOGIN}\`)\` "authorization": "Bearer ${LOGIN}"`,
+      },
+      /: error: failed to download `dep v1\.0\.0 \(registry `sparse\+http:\/\/localhost\/i\/\?token=…`\)` "authorization": "…"$/,
     ],
     [
       {
@@ -613,10 +624,29 @@ test("partial: offline cargo metadata fails, or a proc macro fails to expand; no
       const scip = join(root, "answer.scip");
       writeFileSync(scip, gateScip());
       const tools = fakeToolchain(join(root, "tools"), { scip, ...behaviour });
+      // The user's own configuration, which a run copies.
+      mkdirSync(join(root, "tools", "cargo-home"));
+      writeFileSync(
+        join(root, "tools", "cargo-home", "config.toml"),
+        `[registries.own]\nindex = "sparse+http://${LOGIN}@localhost/i/"\n`,
+      );
       const dump = await index(project, root, {
         environment: environment(tools),
       });
       assert.equal(dump.state.state, "partial", dump.state.reason);
+      assert.ok(!JSON.stringify(dump).includes(LOGIN));
+      const written = readdirSync(root, {
+        recursive: true,
+        withFileTypes: true,
+      }).filter((file) => file.isFile());
+      assert.ok(written.some(({ name }) => name.endsWith(".sqlite")));
+      assert.deepEqual(
+        written
+          .map(({ parentPath, name }) => join(parentPath, name))
+          .filter((path) => !path.startsWith(join(root, "tools")))
+          .filter((path) => readFileSync(path).includes(LOGIN)),
+        [],
+      );
       assert.match(dump.state.reason, reason);
       assert.equal(dump.state.upgradedLinks, 0);
       assert.equal(
@@ -654,8 +684,8 @@ test("build scripts: an unfinished one withholds only the answers in or through 
     // A path that is there, beside another in the same folder.
     [
       resolve("package.json"),
-      `no ${resolve("libfoo.so")} for ${resolve("package.json")}`,
-      `no ${resolve("libfoo.so")} for $V`,
+      `no /opt/libfoo.so for ${resolve("package.json")}`,
+      "no /opt/libfoo.so for $V",
     ],
     ["build", "cannot build it", "cannot $V it"],
     ["a b c d", "abcd", HOLDS_VALUE],
@@ -675,6 +705,31 @@ test("build scripts: an unfinished one withholds only the answers in or through 
     ).get("needs");
     assert.equal(reason, shown, said);
   }
+  // Nor with the login an address holds, in whatever form it is written.
+  for (const [said, shown] of [
+    [`https://me:${LOGIN}@host/r.git`, "https://host/r.git"],
+    [
+      `registry+http://${LOGIN}@host:80/i#dep@1.0.0`,
+      "registry+http://host:80/i#dep@1.0.0",
+    ],
+    [`git+ssh://git:${LOGIN}@host/r`, "git+ssh://host/r"],
+    [`sparse+http//me:a/${LOGIN}@host/`, "sparse+http//host/"],
+    [`git@${LOGIN}@host:org/r.git`, "host:org/r.git"],
+    [`me:${LOGIN}@host/r`, "host/r"],
+    [
+      `https://host/r?x=1&api_key=${LOGIN}&y=2`,
+      "https://host/r?x=1&api_key=…&y=2",
+    ],
+    [`Some("u") password: Some("${LOGIN}")`, 'Some("u") password: Some("…")'],
+    [`{"authorization": "Bearer ${LOGIN}"}`, '{"authorization": "…"}'],
+    [`sent Bearer ${LOGIN}`, "sent Bearer …"],
+    [`PRIVATE-TOKEN: ${LOGIN}`, "PRIVATE-TOKEN: …"],
+    [`//host/:_authToken=${LOGIN}`, "//host/:_authToken=…"],
+    [`https://host/r?pat=${LOGIN}`, "https://host/r?pat=…"],
+    ["it needs basic authentication", undefined],
+    ["go: x.io/m@v1.2.3: https://host:80/@scope/a", undefined],
+  ])
+    assert.equal(toolMessage(said), shown ?? said);
   // Nor is a word of a value kept as the name of a variable.
   await scratch(async (folder) => {
     const { variables } = await withScriptVariables(
