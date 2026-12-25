@@ -257,9 +257,11 @@ function serve(input: WorkerInput): void {
         name: groupName(group),
         events: [...events],
         loaded: run.loadedBy.has(group)
-          ? [...run.loadedBy.get(group)!] : undefined,
+          ? [...run.loadedBy.get(group)!]
+          : undefined,
         asked: run.askedBy.has(group)
-          ? [...run.askedBy.get(group)!] : undefined,
+          ? [...run.askedBy.get(group)!]
+          : undefined,
         names: run.namedBy.get(group),
         added: added(),
       });

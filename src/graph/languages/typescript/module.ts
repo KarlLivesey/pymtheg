@@ -426,124 +426,125 @@ export function typescriptAnalysis(
       const started: StartedWorker[] = [];
       const free = usableMemory();
       try {
-      try {
-        const attempt = {
-          context,
-          files,
-          hooks,
-          firstIndex,
-          declined,
-          quiet,
-          buildModel: () => buildModel(true),
-          run,
-          workers: (model: ProjectModel) =>
-            Object.keys(hooks).length
-              ? 0
-              : analysisWorkers(model, files.length, context.reservedMemory),
-          started,
-          ...(named ? { named } : {}),
-        };
-        const candidate = scopedCandidate(attempt);
-        if (candidate) {
-          const analysed = (dependents: typeof candidate.dependents) =>
-            scopedAnalysis(
-              attempt,
-              candidate.path,
-              candidate.previous,
-              candidate.retried,
-              candidate.sharedReceiverPrograms,
-              candidate.sameSyntax,
-              candidate.outside,
-              candidate.walkers,
-              dependents,
-              candidate.contained,
-            );
-          let result = candidate.retriedOnly
-            ? retriedOnly(attempt, candidate.retried)
-            : await analysed(candidate.dependents);
-          if (
-            !result &&
-            candidate.otherwise &&
-            OTHERS_READ_IT.has(declines.at(-1))
-          ) {
-            declines.pop();
-            result = await analysed(candidate.otherwise);
+        try {
+          const attempt = {
+            context,
+            files,
+            hooks,
+            firstIndex,
+            declined,
+            quiet,
+            buildModel: () => buildModel(true),
+            run,
+            workers: (model: ProjectModel) =>
+              Object.keys(hooks).length
+                ? 0
+                : analysisWorkers(model, files.length, context.reservedMemory),
+            started,
+            ...(named ? { named } : {}),
+          };
+          const candidate = scopedCandidate(attempt);
+          if (candidate) {
+            const analysed = (dependents: typeof candidate.dependents) =>
+              scopedAnalysis(
+                attempt,
+                candidate.path,
+                candidate.previous,
+                candidate.retried,
+                candidate.sharedReceiverPrograms,
+                candidate.sameSyntax,
+                candidate.outside,
+                candidate.walkers,
+                dependents,
+                candidate.contained,
+              );
+            let result = candidate.retriedOnly
+              ? retriedOnly(attempt, candidate.retried)
+              : await analysed(candidate.dependents);
+            if (
+              !result &&
+              candidate.otherwise &&
+              OTHERS_READ_IT.has(declines.at(-1))
+            ) {
+              declines.pop();
+              result = await analysed(candidate.otherwise);
+            }
+            if (result) {
+              note(candidate.retriedOnly ? "reused" : "scoped");
+              const memo = scoped.model?.memo;
+              if (memo && memo.bytes <= MODEL_MEMO_BYTES)
+                context.kept?.set(MODEL_MEMO, MODULE_VERSION, memo);
+              const parses = scoped.model?.keptParses();
+              if (parses)
+                context.kept?.set(KEPT_PARSES, MODULE_VERSION, parses);
+              return result;
+            }
           }
-          if (result) {
-            note(candidate.retriedOnly ? "reused" : "scoped");
-            const memo = scoped.model?.memo;
-            if (memo && memo.bytes <= MODEL_MEMO_BYTES)
-              context.kept?.set(MODEL_MEMO, MODULE_VERSION, memo);
-            const parses = scoped.model?.keptParses();
-            if (parses) context.kept?.set(KEPT_PARSES, MODULE_VERSION, parses);
-            return result;
-          }
+        } catch {
+          context.signal?.throwIfAborted();
+          declined("an exception");
         }
-      } catch {
-        context.signal?.throwIfAborted();
-        declined("an exception");
-      }
-      // The full analysis must not grow over what the session kept: let it
-      // go. A declined scoped attempt's programs are reachable from the
-      // cached library files and the last node asked about (C-40), and
-      // through them its host and the kept state.
-      const held = !!(scoped.memo ?? scoped.parses ?? scoped.model);
-      scoped.memo = undefined;
-      scoped.parses = undefined;
-      scoped.model = undefined;
-      if (held) {
-        detachLibraryFiles();
-        forgetAsked();
-      }
-      // The full analysis reads the installed declarations afresh.
-      giveUp?.();
-      if (context.dependencyInputs) context.dependencyInputs.refreshed = true;
-      note("full");
-      if (context.releaseStoredResults) {
-        storedResults = undefined;
-        kept.length = 0;
-        files.length = 0;
-        context.releaseStoredResults();
-        files = context.files.filter(readable);
-      }
-      // Held until the model has them, no longer.
-      const names = context.runState?.get(OUTLINED_NAMES) as
-        | ReadonlyMap<string, ModuleNames>
-        | undefined;
-      context.runState?.delete(OUTLINED_NAMES);
-      const model = buildModel(false, names);
-      // Collected before the analysis begins, once the model is built: until
-      // then an optimizing compile of the declined attempt's checker code
-      // can still hold its closures, and through them its program (V8).
-      if (held) context.kept?.release();
-      const sink = sinkOf();
-      // Project groups are independent programs: a full analysis spreads
-      // them over worker threads when free memory holds more than one
-      // worker's heap (analysis-parallel.ts). Test hooks run in this thread.
-      // What was free before the attempt is again: its programs are let go,
-      // and what the started workers hold is theirs.
-      const reserved =
-        (context.reservedMemory ?? 0) +
-        (started.length ? usableMemory() - free : 0);
-      const workers = analysisWorkers(
-        model,
-        files.length,
-        reserved,
-        context.notice,
-      );
-      if (workers && sink && !Object.keys(hooks).length)
-          return await runAnalysisInWorkers(
-          inputsOf(),
-          context.contextFiles,
-          context.dependencyInputs,
+        // The full analysis must not grow over what the session kept: let it
+        // go. A declined scoped attempt's programs are reachable from the
+        // cached library files and the last node asked about (C-40), and
+        // through them its host and the kept state.
+        const held = !!(scoped.memo ?? scoped.parses ?? scoped.model);
+        scoped.memo = undefined;
+        scoped.parses = undefined;
+        scoped.model = undefined;
+        if (held) {
+          detachLibraryFiles();
+          forgetAsked();
+        }
+        // The full analysis reads the installed declarations afresh.
+        giveUp?.();
+        if (context.dependencyInputs) context.dependencyInputs.refreshed = true;
+        note("full");
+        if (context.releaseStoredResults) {
+          storedResults = undefined;
+          kept.length = 0;
+          files.length = 0;
+          context.releaseStoredResults();
+          files = context.files.filter(readable);
+        }
+        // Held until the model has them, no longer.
+        const names = context.runState?.get(OUTLINED_NAMES) as
+          | ReadonlyMap<string, ModuleNames>
+          | undefined;
+        context.runState?.delete(OUTLINED_NAMES);
+        const model = buildModel(false, names);
+        // Collected before the analysis begins, once the model is built: until
+        // then an optimizing compile of the declined attempt's checker code
+        // can still hold its closures, and through them its program (V8).
+        if (held) context.kept?.release();
+        const sink = sinkOf();
+        // Project groups are independent programs: a full analysis spreads
+        // them over worker threads when free memory holds more than one
+        // worker's heap (analysis-parallel.ts). Test hooks run in this thread.
+        // What was free before the attempt is again: its programs are let go,
+        // and what the started workers hold is theirs.
+        const reserved =
+          (context.reservedMemory ?? 0) +
+          (started.length ? usableMemory() - free : 0);
+        const workers = analysisWorkers(
           model,
-          sink,
-          workers,
-          context.signal,
+          files.length,
           reserved,
-          started,
+          context.notice,
         );
-      return run(model);
+        if (workers && sink && !Object.keys(hooks).length)
+          return await runAnalysisInWorkers(
+            inputsOf(),
+            context.contextFiles,
+            context.dependencyInputs,
+            model,
+            sink,
+            workers,
+            context.signal,
+            reserved,
+            started,
+          );
+        return run(model);
       } finally {
         endWorkers(started);
       }

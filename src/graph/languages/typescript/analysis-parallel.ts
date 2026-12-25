@@ -480,7 +480,8 @@ export async function runAnalysisInWorkers(
         : alone
           ? heapFree()
           : cap;
-    const own = (!alone && takeWorker(started)) || startWorker(workerInput.root, limit);
+    const own =
+      (!alone && takeWorker(started)) || startWorker(workerInput.root, limit);
     count("analyze.typescript.workers");
     count("analyze.typescript.worker-heap-mb", own.heap);
     const worker: Running = {

@@ -59,7 +59,9 @@ export function startWorker(
 export const READY_AGAIN = 60_000;
 
 /** Takes one that still runs out of `started`, if there is any. */
-export function takeWorker(started: StartedWorker[]): StartedWorker | undefined {
+export function takeWorker(
+  started: StartedWorker[],
+): StartedWorker | undefined {
   for (;;) {
     const worker = started.shift();
     if (!worker?.ended) return worker;
