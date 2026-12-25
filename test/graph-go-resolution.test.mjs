@@ -251,7 +251,7 @@ test("locals shadow imports and package functions", async () => {
     ].join("\n"),
   });
   const calls = links.filter(
-    (link) => link.kind === "calls" && link.file === "p/p.go",
+    (link) => /^(local-)?calls$/.test(link.kind) && link.file === "p/p.go",
   );
   assert.deepEqual(
     calls.map((link) => [link.at, link.target]),

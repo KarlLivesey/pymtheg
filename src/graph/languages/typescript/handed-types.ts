@@ -4,15 +4,17 @@
 // which of the types handed over it gives.
 import ts from "typescript";
 import type { LibraryTarget } from "../../types.js";
-import { contentHash } from "../../identity.js";
+import { compare, contentHash } from "../../identity.js";
 import type { Extraction } from "./extract-context.js";
 import { otherRuntime } from "./global-types.js";
+import { factKey } from "./handed-facts.js";
 import type {
   HandedFacts,
   HandedType,
   Overload,
   Place,
 } from "./handed-facts.js";
+import { unnumbered } from "./type-identity.js";
 
 /** What a call gives with so many arguments: the types it can be, undefined
  * where one is not known. */
@@ -110,6 +112,25 @@ export function typesHandedOver(ex: Extraction) {
       return undefined;
     return [...new Set(parts.map(declaredType))];
   }
+  /** Kinds of a union in an order of their own. The compiler lists them as
+   * it made them, which follows what was asked before. */
+  function inOrder(parts: readonly ts.Type[]): ts.Type[] {
+    if (parts.length < 2) return [...parts];
+    return parts
+      .map((part) => {
+        const declared = (part.symbol ?? part.aliasSymbol)?.declarations?.[0];
+        return {
+          part,
+          id: descriptionOf(part).id,
+          file: declared?.getSourceFile().fileName ?? "",
+          at: declared?.pos ?? 0,
+        };
+      })
+      .sort(
+        (a, b) => compare(a.id, b.id) || compare(a.file, b.file) || a.at - b.at,
+      )
+      .map(({ part }) => part);
+  }
   function placeOf(type: ts.Type): number {
     let at = typePlaces.get(type);
     if (at === undefined) typePlaces.set(type, (at = types.push(type) - 1));
@@ -129,7 +150,9 @@ export function typesHandedOver(ex: Extraction) {
     const describes = (types: readonly number[]) =>
       !types.length || types.some((type) => type >= 0);
     const handed = (parts: readonly ts.Type[] | undefined) =>
-      parts?.map((part) => typePlaces.get(part) ?? -1) ?? [-1];
+      parts
+        ?.map((part) => typePlaces.get(part) ?? -1)
+        .sort((a, b) => a - b) ?? [-1];
     const overloads = (given: readonly Given[]) => {
       const all = given.map(
         ({ least, most, parts }): Overload => [least, most, handed(parts)],
@@ -172,14 +195,21 @@ export function typesHandedOver(ex: Extraction) {
         {
           ...(!found.reason &&
             found.targets.length && {
-              places: found.targets.map(({ file, key }): Place => [file, key]),
+              places: found.targets
+                .map(({ file, key }): Place => [file, key])
+                .sort((a, b) => compare(factKey(a), factKey(b))),
             }),
           ...(!found.reason &&
             found.libraryFacts?.length && {
-              library: found.libraryFacts.map(({ symbol = "", ...unit }) => [
-                unitOf(program, unit),
-                symbol,
-              ]),
+              library: found.libraryFacts
+                .map(({ symbol = "", ...unit }): [Unit, string] => [
+                  unitOf(program, unit),
+                  symbol,
+                ])
+                .sort(
+                  ([a, one], [b, other]) =>
+                    compare(a.text, b.text) || compare(one, other),
+                ),
             }),
           ...(signatures.length
             ? { gives: givenBy(signatures, type) }
@@ -187,12 +217,12 @@ export function typesHandedOver(ex: Extraction) {
         },
       ]);
     }
+    // Of a mapped type they come in the order of a union's kinds.
+    members.sort(([a], [b]) => compare(a, b));
     const signatures = type.getCallSignatures();
     const description = {
       id: digest(
-        (type.symbol?.name ?? type.aliasSymbol?.name ?? "")
-          // A member by a symbol: the compiler numbers it, as it comes.
-          .replace(/(?<=^__@.*)@\d+$/, ""),
+        unnumbered(type.symbol?.name ?? type.aliasSymbol?.name ?? ""),
         members.map(([name, { places, library }]) => [
           name,
           places,
@@ -233,5 +263,5 @@ export function typesHandedOver(ex: Extraction) {
       units: [...units.keys()].map(({ target }) => target),
     };
   }
-  return { partsOf, placeOf, described };
+  return { partsOf, inOrder, placeOf, described };
 }

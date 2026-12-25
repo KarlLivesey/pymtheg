@@ -252,6 +252,11 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
       [`src/order/${file}`],
     );
   };
+  const iterates =
+    'import { steps } from "./steps.js";\nsteps([][Symbol.iterator]);\nclass Own {\n  #go() {}\n  run() {\n    steps(this.#go);\n  }\n}\nvoid Own;\n';
+  // `asks.ts` has the second of each pair made first.
+  const kinds =
+    'import { text } from "./text";\nexport function kinds(\n  either: string[] | Promise<string>,\n  mapped: { [K in "first" | "second"]: () => void },\n  giving: { give(): string[] | Promise<string> },\n): void {\n  text(either);\n  text(mapped);\n  text(giving);\n}\n';
   const followed = [];
   await equalAfterEdits(
     {
@@ -272,6 +277,12 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
         'import { Box, Merge, Y, fy, py } from "./merge";\nexport function one(y: Y, box: Merge<Box<Y>>): void {\n  y.close();\n  box.get().close();\n  py.install(y);\n  fy(y);\n}\n',
       "src/unwritten.ts": unwritten,
       "src/z.ts": merged,
+      "src/steps.js": "export function steps(next) {\n  next();\n}\n",
+      "src/iterates.js": iterates,
+      "src/asks.ts":
+        'export function asks(p: Promise<string>, a: string[], k: "second"): void {\n  p.then(() => k.trim());\n  a.push("b");\n}\n',
+      "src/kinds.ts": kinds,
+      "src/text.ts": "export function text(v: any) {\n  v.trim();\n}\n",
       "src/order/left.ts": kind("Left"),
       "src/order/right.ts": kind("Right"),
       "src/order/use.ts": using("left"),
@@ -380,6 +391,16 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
               `offset ${range.start}`,
             );
         },
+      },
+      {
+        name: "a comment where a method named by a symbol is handed over",
+        edit: { "src/iterates.js": iterates + "// edit\n" },
+        scoped: true,
+      },
+      {
+        name: "a comment where a union and a mapped type are handed over",
+        edit: { "src/kinds.ts": kinds + "// edit\n" },
+        scoped: true,
       },
       // Each alias names the one before it twice: the work grows by the
       // levels, not by doubling.

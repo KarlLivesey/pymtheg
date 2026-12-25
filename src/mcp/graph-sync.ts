@@ -15,6 +15,7 @@ import {
   autoSyncDisabled,
   autoSyncStatus,
   holdAutoSync,
+  noticedSoFar,
   startAutoSync,
   stopAutoSync,
   watchedSource,
@@ -45,6 +46,7 @@ import {
   emptySnapshot,
   stopWaiting,
   waitForSource,
+  waitingCaughtUp,
   type WaitingSync,
 } from "./graph-sync-waiting.js";
 
@@ -106,14 +108,25 @@ export async function stopGraphSync(sync: GraphSync): Promise<void> {
   await closeDaemonClient(sync.client);
 }
 
+/**
+ * Auto-sync as it stands. What is decided by it (nothing pending, so the
+ * index is current) must hold for every edit made before the call, which is
+ * waited for where events come late (`caughtUp`). `shown`: it is only told,
+ * beside an answer that has seen to that itself.
+ */
 export async function graphSyncStatus(
   sync: GraphSync | undefined,
+  { shown = false }: { shown?: boolean } = {},
 ): Promise<AutoSyncStatus> {
   if (!sync) return { mode: "off", pending: false };
   if (sync.kind === "waiting") {
     const { started, startEnded, sync: running } = sync.waiting;
-    if (running) return graphSyncStatus(running);
-    if (!started) return { mode: "watching", pending: false };
+    if (running) return graphSyncStatus(running, { shown });
+    if (!started) {
+      if (!shown) await waitingCaughtUp(sync.waiting);
+      if (sync.waiting.started) return graphSyncStatus(sync, { shown });
+      return { mode: "watching", pending: false };
+    }
     // While auto-sync starts, the source found is not yet indexed; a start
     // that failed leaves none, as when auto-sync does not start at all.
     return startEnded
@@ -121,12 +134,14 @@ export async function graphSyncStatus(
       : { mode: "watching", pending: true };
   }
   if (sync.kind === "local") {
-    // As the daemon answers: file events already waiting are noticed first.
-    await new Promise(setImmediate);
+    // As the daemon answers: what was edited before is noticed first.
+    await (shown
+      ? new Promise(setImmediate)
+      : noticedSoFar(sync.project.autoSync));
     return autoSyncStatus(sync.project.autoSync);
   }
   try {
-    return await daemonStatus(sync.client);
+    return await daemonStatus(sync.client, shown);
   } catch {
     return {
       mode: "on-demand",
@@ -168,7 +183,7 @@ export async function autoSyncSettled(
   const until = Date.now() + agentLimits.autoSyncWaitMs;
   while (status.pending && Date.now() < until) {
     await pause(100, undefined, { signal });
-    status = await graphSyncStatus(sync);
+    status = await graphSyncStatus(sync, { shown: true });
   }
   return status;
 }
@@ -185,7 +200,9 @@ export async function workerInventory(
   if (sync.kind === "waiting") {
     // Until auto-sync has started, a read takes the tree as waiting saw it
     // (nothing to index; status says a sync is pending once source was
-    // found), without waiting for the start.
+    // found), without waiting for the start; but every file made before the
+    // read has been noticed.
+    await waitingCaughtUp(sync.waiting);
     const running = sync.waiting.sync;
     if (running) return workerInventory(running, signal);
     const snapshot = emptySnapshot(sync.waiting);

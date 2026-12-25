@@ -1608,7 +1608,7 @@
     },
     {
       "file": "app/src/lib.rs",
-      "kind": "calls",
+      "kind": "local-calls",
       "targetName": "private",
       "source": {
         "name": "run",
