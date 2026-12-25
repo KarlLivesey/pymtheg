@@ -34,7 +34,7 @@
 .architecture-row .record-fields .state-mark {
   display: inline-flex;
 }
-.architecture-row .record-fields span:not(.state-mark) {
+.architecture-row .record-fields > span {
   display: inline;
   color: inherit;
 }

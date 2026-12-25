@@ -83,7 +83,7 @@ export function classify(text: string): string[] {
   )
     found.push("Unlicense");
   if (
-    /Permission is hereby granted, free of charge, to any person obtaining/i.test(
+    /Permission is hereby granted, free of charge, to any person obtaining (?!a copy of the Font Software)/i.test(
       t,
     )
   )

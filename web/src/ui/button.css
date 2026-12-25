@@ -12,8 +12,7 @@
   white-space: nowrap;
   transition:
     background-color var(--quick),
-    border-color var(--quick),
-    transform var(--quick);
+    border-color var(--quick);
 }
 .button.in-bar {
   min-height: var(--control-bar);
@@ -78,9 +77,7 @@
   color: var(--ink-2);
   font-size: var(--text-lead);
   line-height: 1;
-  transition:
-    background-color var(--quick),
-    transform var(--quick);
+  transition: background-color var(--quick);
 }
 .icon-button:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--canvas);
@@ -99,7 +96,9 @@
   text-underline-offset: 3px;
 }
 /* Alone in a list it has the height of a target, not of a line. */
-:where(li, td, summary) > .text-link {
+:where(li, td, summary) > .text-link,
+.text-link:is(.comparison-action),
+.view-intro > .text-link {
   min-height: 24px;
 }
 .text-link:hover:not(:disabled, [aria-disabled="true"]) {

@@ -104,7 +104,7 @@ export async function render(
     "## Summary",
     "",
     `${components.length} third-party components are shipped: ${by("dependency")} installed npm dependencies` +
-      ` (direct and transitive, production only; ${by("optional")} optional), ${by("bundled")} packages bundled into \`dist-web/\`,` +
+      ` (direct and transitive, production only; ${by("optional")} optional), ${by("bundled")} packages bundled into \`dist-web/\`, ${by("font")} packages of font files copied there,` +
       ` ${by("build-tool")} sources of code the build tools write into \`dist-web/\` themselves,` +
       ` ${by("embedded")} origins of code embedded inside bundled packages (their notices are in source-file headers that minification removes),` +
       ` ${by("vendored")} vendored grammars, and ${by("compiled into")} library compiled into the Go reader (\`readers/go/\`).` +

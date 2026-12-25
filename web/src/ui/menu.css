@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 .menu {
   position: relative;
-  display: inline-block;
+  display: inline-grid;
 }
 .menu-list {
   position: absolute;
@@ -45,7 +45,6 @@
 }
 @keyframes menu-in {
   from {
-    opacity: 0;
     transform: scale(0.97);
   }
 }

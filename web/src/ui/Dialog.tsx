@@ -10,7 +10,7 @@ export function Dialog({
   wide,
   light,
   onClose,
-  closeLabel = "Close",
+  closeLabel = "Close this dialog",
   actions,
   children,
 }: {

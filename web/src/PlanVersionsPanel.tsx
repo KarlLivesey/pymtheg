@@ -479,10 +479,8 @@ export function PlanVersionsPanel({
         <Toast
           key={done.text}
           done={done}
-          onClose={() => {
-            setDone(null);
-            versionSelect.current?.focus({ preventScroll: true });
-          }}
+          onClose={() => setDone(null)}
+          returnTo={versionSelect}
         />
       )}
     </section>

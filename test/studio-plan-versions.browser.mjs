@@ -185,7 +185,7 @@ try {
     page.getByRole("region", { name: "Design graph", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Overview", exact: true }).click();
-  await versionTile.getByRole("button", { name: /^Planned/ }).click();
+  await versionTile.getByRole("button", { name: /^planned/ }).click();
   await expect(
     page.getByRole("region", { name: "Plan versions" }),
   ).toBeVisible();
@@ -350,7 +350,7 @@ try {
     "0 of 2 built, 1 dropped, 1 carried",
   );
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
-    "Dropped (start is fixed at one)",
+    "dropped (start is fixed at one)",
   );
   const finish = panel.getByRole("form", { name: "Finish version" });
   await finish.getByRole("button", { name: "Finish and start next" }).click();
@@ -545,9 +545,7 @@ try {
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
   await expect(linked).toContainText("No code is linked to this record yet.");
   await suggested.getByRole("button", { name: "Link start" }).click();
-  await expect(linked).toContainText(
-    "start (function) in app.ts:1 — unchanged",
-  );
+  await expect(linked).toContainText("start (function) in app.ts:1 unchanged");
   await expect(suggested).toHaveCount(0);
   // Code planned at one place and written at another is still proposed,
   // with the reason.

@@ -1,8 +1,9 @@
-import { Button } from "./ui/Button";
 // SPDX-License-Identifier: MIT
 // The parameterised machine form: fixed sizes (`machine Pool(workers: Nat
 // = 3)`) and the "repeat for each" index binders of an event or safety rule
 // (`event start(w in workers)`).
+import { Button } from "./ui/Button";
+
 type Binder = { name: string; size: string };
 
 export function MachineForEach({

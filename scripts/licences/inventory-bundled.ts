@@ -121,7 +121,9 @@ export async function bundled(): Promise<{
     const component: Component & { preProblems: string[] } = {
       name: pkg.name,
       version: pkg.version,
-      shipped: "bundled in dist-web",
+      shipped: [...files_].every((file) => file.endsWith(".woff2"))
+        ? "font files copied into dist-web"
+        : "bundled in dist-web",
       direct: false,
       declared: declaredLicence(pkg),
       files,
