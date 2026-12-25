@@ -192,6 +192,37 @@ try {
     ).text,
     original.text,
   );
+  // A document read far down is come back to where it was, through Plan as
+  // through any other place, and by one step.
+  await studio.editArchitectureDocument(
+    app.service,
+    (await studio.architectureHead(app.service))!,
+    "long.md",
+    "# Long\n" + "\nWhy it is so, at some length.\n".repeat(150),
+    "Add a long one",
+    signal,
+    true,
+  );
+  for (const width of [1440, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.getByRole("link", { name: "Documents", exact: true }).click();
+    await rows.filter({ hasText: "long.md" }).click();
+    const reader = page.locator(".architecture-detail");
+    await expect(reader).toContainText("at some length");
+    await expect(page).toHaveURL(/#view=documents&doc=long\.md$/);
+    const place = () => reader.evaluate((e) => Math.round(e.scrollTop));
+    await reader.evaluate((e) => e.scrollTo({ top: 1500 }));
+    await expect.poll(place).toBe(1500);
+    for (const via of ["Plan", "Home"]) {
+      await page.getByRole("link", { name: via, exact: true }).click();
+      await expect(
+        page.getByRole("heading", { level: 1, name: via, exact: true }),
+      ).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(/#view=documents&doc=long\.md$/);
+      await expect.poll(place).toBe(1500);
+    }
+  }
   await page.screenshot({
     path: browserEvidence("product-audit/document-browsing.png"),
     fullPage: true,

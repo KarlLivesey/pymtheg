@@ -439,6 +439,9 @@ try {
   for (const width of [390, 1024]) {
     await page.setViewportSize({ width, height: 844 });
     const chosen = line("Design 60");
+    // A person's own scrolling: until then the page keeps its place.
+    await page.mouse.move(200, 400);
+    await page.mouse.wheel(0, 40);
     await page
       .getByRole("list", { name: "Design records" })
       .evaluate((list) => {

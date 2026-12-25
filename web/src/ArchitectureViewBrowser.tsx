@@ -202,6 +202,7 @@ export function ArchitectureViewBrowser({
         )}
         <ul
           className="architecture-rows"
+          data-place="documents"
           ref={results}
           onKeyDown={navigate}
           role="list"

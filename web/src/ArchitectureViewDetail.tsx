@@ -137,6 +137,7 @@ export function ArchitectureViewDetail({
   return (
     <div
       className="architecture-detail"
+      data-place="detail"
       key={detail?.entity.id ?? openedDocument?.path}
     >
       {onReturnToDesign && (detail || openedDocument) && (
