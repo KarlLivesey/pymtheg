@@ -7,7 +7,8 @@
  * together otherwise later. So the receiver is read backwards, from a member
  * to what it is read from, up to the first place that writes a type: an
  * annotation, a declared result, a cast, a class that `new` names. A function
- * without a declared result is gone through where it has one `return`. The
+ * without a declared result is gone through where it has one `return` and
+ * nothing can be put in its place. The
  * member that the compiler names stands if that written type declares it,
  * itself or through the types that it names. One that only a type argument
  * brings in was inferred, and can stand for another of its shape (C-41).
@@ -42,6 +43,42 @@ const isTypeDeclaration = (node: ts.Node): node is TypeDeclaration =>
   ts.isInterfaceDeclaration(node) ||
   ts.isClassLike(node);
 
+/** Whether a function can be put in the place of this one: it is kept where
+ * code can write, or a class below can have its own. */
+function isReplaceable(fn: ts.SignatureDeclaration): boolean {
+  if (ts.isMethodDeclaration(fn)) return true;
+  if (!ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) return false;
+  let value: ts.Node = fn;
+  while (
+    ts.isParenthesizedExpression(value.parent) ||
+    ts.isAsExpression(value.parent) ||
+    ts.isSatisfiesExpression(value.parent)
+  )
+    value = value.parent;
+  const holder = value.parent;
+  if (ts.isVariableDeclaration(holder))
+    return !(ts.getCombinedNodeFlags(holder) & ts.NodeFlags.Const);
+  if (ts.isPropertyDeclaration(holder))
+    return !(ts.getCombinedModifierFlags(holder) & ts.ModifierFlags.Readonly);
+  // Called where it stands, or given back by another function.
+  return !(
+    (ts.isCallExpression(holder) && holder.expression === value) ||
+    ts.isReturnStatement(holder) ||
+    ts.isArrowFunction(holder)
+  );
+}
+
+/** Whether a property has the type of a value that code put there, and not
+ * one that is written. */
+const isInferred = (declaration: ts.Declaration): boolean =>
+  ts.isPropertyAssignment(declaration) ||
+  ts.isShorthandPropertyAssignment(declaration) ||
+  ts.isBinaryExpression(declaration) ||
+  ts.isPropertyAccessExpression(declaration) ||
+  ((ts.isPropertyDeclaration(declaration) ||
+    ts.isGetAccessorDeclaration(declaration)) &&
+    !declaration.type);
+
 /** The most steps back: a longer way, or a circle, has no answer. */
 const MAX_STEPS = 24;
 
@@ -65,6 +102,21 @@ export function receiverOrigins(checker: ts.TypeChecker) {
    * declaration is the other's, and says nothing of its own type. */
   const isMapped = (symbol: ts.Symbol | undefined) =>
     !!symbol && !!(getCheckFlags(symbol) & CheckFlags.Mapped);
+
+  /** Where the type of a member is written: by its own declaration, or by
+   * the type of what it is read from. That one says nothing of a member whose
+   * own type is inferred, whatever else it names. */
+  function ofMember(
+    member: ts.Symbol | undefined,
+    holder: () => Origin | undefined,
+    steps: number,
+  ): Origin | undefined {
+    if (isMapped(member)) return holder();
+    const own = ofDeclaration(valueOf(member), steps);
+    return (
+      own ?? (declarationsOf(member).some(isInferred) ? undefined : holder())
+    );
+  }
 
   /** What the only `return` of a function gives. */
   function onlyReturn(fn: ts.SignatureDeclaration): ts.Expression | undefined {
@@ -141,10 +193,11 @@ export function receiverOrigins(checker: ts.TypeChecker) {
       checker.getTypeAtLocation(element.parent),
       name,
     );
-    const own = isMapped(member)
-      ? undefined
-      : ofDeclaration(valueOf(member), steps);
-    return own ?? ofDeclaration(element.parent.parent, steps);
+    return ofMember(
+      member,
+      () => ofDeclaration(element.parent.parent, steps),
+      steps,
+    );
   }
 
   /** Where the type of a value is written, going back from it. */
@@ -163,21 +216,21 @@ export function receiverOrigins(checker: ts.TypeChecker) {
     if (ts.isObjectLiteralExpression(node)) return node;
     if (ts.isIdentifier(node))
       return ofDeclaration(valueOf(symbolAt(node)), steps);
-    if (ts.isPropertyAccessExpression(node)) {
-      const member = symbolAt(node.name);
-      return (
-        (isMapped(member)
-          ? undefined
-          : ofDeclaration(valueOf(member), steps)) ??
-        ofValue(node.expression, steps)
+    if (ts.isPropertyAccessExpression(node))
+      return ofMember(
+        symbolAt(node.name),
+        () => ofValue(node.expression, steps),
+        steps,
       );
-    }
     if (ts.isNewExpression(node)) return ofNew(node.expression);
     if (!ts.isCallExpression(node)) return undefined;
     const callee = checker.getResolvedSignature(node)?.declaration;
     if (!callee || ts.isJSDocSignature(callee)) return undefined;
     noteRead(callee);
-    return callee.type ?? ofValue(onlyReturn(callee), steps);
+    if (callee.type) return callee.type;
+    return isReplaceable(callee)
+      ? undefined
+      : ofValue(onlyReturn(callee), steps);
   }
 
   /** The class that `new` names, also as an object's member. */
