@@ -3,6 +3,7 @@
 // reaches it) up to N links away, and the call path between two
 // declarations. Each step reads only the links of the declarations reached
 // so far.
+import { shownName } from "../shared/symbol-names.js";
 import { leavesOut, leftOutLine } from "../graph/left-out.js";
 import {
   callRoute,
@@ -97,7 +98,7 @@ function located(
     if (!symbol) continue;
     const node = {
       id,
-      name: symbol.identity || symbol.name,
+      name: shownName(symbol),
       kind: symbol.kind,
       file: symbol.file,
       line: 0,

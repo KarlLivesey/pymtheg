@@ -198,6 +198,9 @@ export function fileOf(
 /** The file `f` and kind `k` of the symbols `s`, for a selection or an order
  * that names them; the symbols are gone through first. */
 export const besideSymbols = `CROSS JOIN file f ON f.id=${fileOfKey("s.id")} CROSS JOIN word k ON k.id=s.kind`;
+/** Whether the symbol `s` is a member that no declaration names: nobody looks
+ * for it, and a declared one of its name comes before it. */
+export const ANONYMOUS = "coalesce(json_extract(s.data,'$.anonymous'),0)";
 /** Reads the symbols `where` selects, by public id unless told otherwise. */
 export const selectSymbols = (
   store: NumberedStore,

@@ -422,16 +422,23 @@ export function nameLookups(state: ExtractionState) {
         memberCall: true,
       };
     // A parameter with a written type: that type's member, as `param.name()`
-    // would be, while the name is never reassigned.
+    // would be, while the name is never reassigned. One that the parameter's
+    // own type declares in place has no callers but those of the name.
     if (
       ts.isParameter(holder) &&
       holder.type &&
       !holder.initializer &&
+      !writtenIn(holder.type, member) &&
       !reassigned(element, symbol)
     )
       return { symbol: member, name, memberCall: true, owner: holder };
     return undefined;
   }
+  /** Whether a member is declared in place in a type as it is written. */
+  const writtenIn = (type: ts.TypeNode, member: ts.Symbol) =>
+    !!member.declarations?.some((declaration) =>
+      ts.findAncestor(declaration, (node) => node === type),
+    );
   /** Whether the function holding a parameter binding assigns to it. */
   function reassigned(element: ts.BindingElement, symbol: ts.Symbol): boolean {
     const name = (element.name as ts.Identifier).text;

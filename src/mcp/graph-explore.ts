@@ -3,6 +3,7 @@
 // symbols, then each symbol's callers, callees and numbered source. It only
 // prints the command's facts; every link keeps the certainty it is stored with.
 
+import { shownName } from "../shared/symbol-names.js";
 import { knownCallers } from "../graph/known-callers.js";
 
 type Row = Record<string, unknown>;
@@ -16,10 +17,13 @@ const text = (v: unknown): string =>
       ? String(v)
       : "";
 
+/** What a symbol is called to a person. */
+const named = (s: Row) =>
+  shownName({ identity: text(s.identity), name: text(s.name) });
 /** A symbol as `name (file:line)`. */
 function place(value: unknown): string {
   const s = record(value);
-  return `${text(s.identity || s.name)} (${text(s.file)}:${text(s.line)})`;
+  return `${named(s)} (${text(s.file)}:${text(s.line)})`;
 }
 
 /** Where a link leads, by its stored certainty; never a guessed target. */
@@ -123,7 +127,7 @@ export function exploreText(
     const counts = record(item.callerCounts);
     out.push(
       "",
-      `## ${text(symbol.identity || symbol.name)} — ${text(symbol.kind)} ${text(symbol.file)}:${text(symbol.line)}-${text(symbol.endLine)} (ref ${text(symbol.id)})`,
+      `## ${named(symbol)} — ${text(symbol.kind)} ${text(symbol.file)}:${text(symbol.line)}-${text(symbol.endLine)} (ref ${text(symbol.id)})`,
       syntaxOnly
         ? `Callers: ${text(counts.possible)}${item.possibleCallersTruncated ? "+" : ""} calls of this name, not checked yet (use action callers)`
         : `Callers: ${text(counts.definite)} definite, ${text(counts.possible)}${item.possibleCallersTruncated ? "+" : ""} possible (unresolved calls with this name; not shown, use action callers)`,
