@@ -74,7 +74,7 @@ async function furtherRun(
   // ending the run there leaves the stored answers as they were.
   const progress = ({ phase, module, done, total }: GraphProgress) => {
     const working = phase === "analyze" && module === "rust" && done < total;
-    if (working) watch ??= setInterval(look, 1000);
+    if (working) watch ??= setInterval(look, 250);
     else if (phase !== "notice") {
       clearInterval(watch);
       watch = undefined;

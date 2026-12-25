@@ -30,6 +30,12 @@ import type { RustInputs } from "../shared/config.js";
 import { matchesPattern } from "./registry.js";
 
 /** One toolchain route's state for a command answer (W3-L2). */
+export interface RootWithoutAnswers {
+  root: string;
+  reason: string;
+  again?: true;
+}
+
 export interface ToolchainModuleState {
   /**
    * used: answers merged; partial: the toolchain ran but its index is
@@ -61,8 +67,9 @@ export interface ToolchainModuleState {
   errors?: string[];
   /** Rust: why the index is partial. */
   partial?: string[];
-  /** Rust, no root manifest: the root manifests whose index gave no answers, and why. */
-  roots?: { root: string; reason: string }[];
+  /** Rust, no root manifest: the root manifests whose index gave no answers,
+   * and why. `again`: the next `graph index` tries it, whatever has changed. */
+  roots?: RootWithoutAnswers[];
   /**
    * Rust: build scripts that did not finish; answers in or through their
    * packages are withheld, the rest are used.
@@ -92,6 +99,8 @@ export interface ToolchainModuleState {
   nested?: NestedState;
   /** Rust: what a second run, with every feature on, would need. */
   secondRun?: SecondRunFacts;
+  /** Rust: what has no answers and why, for a person, on `index` and `status`. */
+  gapNote?: string;
   /** Rust: that said for a person, on `index` and `status`. */
   secondRunNote?: string;
   /** Rust: it may start by itself now. */
@@ -234,7 +243,7 @@ function rustState(
     libraryAnswers: join["library"] ?? 0,
     ...(available.inputs ? { inputs: available.inputs as Json } : {}),
     ...(Array.isArray(available.roots)
-      ? { roots: available.roots as { root: string; reason: string }[] }
+      ? { roots: available.roots as RootWithoutAnswers[] }
       : {}),
     ...(available.featureGated && typeof available.featureGated === "object"
       ? {
@@ -543,4 +552,15 @@ export async function rustToolchainKey(
     void error;
     return null;
   }
+}
+
+/** What a person is told of links that Rust's toolchain gave no answers for. */
+export function rustGaps(rust: ToolchainModuleState): string | undefined {
+  if (rust.state === "unavailable")
+    return `Rust links are from the source only: ${rust.reason}`;
+  const roots = rust.roots ?? [];
+  if (rust.state !== "used" || !roots.length) return undefined;
+  const shown = roots.slice(0, 3).map((each) => `${each.root}: ${each.reason}`);
+  const more = roots.length - shown.length;
+  return `${roots.length} ${roots.length === 1 ? "folder has" : "folders have"} Rust links from the source only. ${shown.join(". ")}${more > 0 ? ` (and ${more} more)` : ""}`;
 }
