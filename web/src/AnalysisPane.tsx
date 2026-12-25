@@ -151,7 +151,6 @@ export function AnalysisPane({
   const evidenceSettings = useEvidenceSettings(
     current?.id,
     current?.report?.results,
-    selection.initialEvidenceFilter,
   );
   const workSettings = useResultListSettings(current?.id);
   const [findingStart, setFindingStart] = useState(0);

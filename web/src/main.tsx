@@ -42,7 +42,7 @@ import { DesignGraphView } from "./DesignGraphView";
 import { DiskConflictDialog } from "./DiskConflictDialog";
 import { FileExplorer } from "./FileExplorer";
 import { FirstUse } from "./FirstUse";
-import { Overview, type OverviewTarget } from "./Overview";
+import { Home } from "./home/Home";
 import { FormDialogs } from "./FormDialogs";
 import { ProjectSetup } from "./ProjectSetup";
 import type { RecipeDraft } from "./RecipeForm";
@@ -313,23 +313,6 @@ function App() {
     () => runContext(current, root, buffers, clientId, historical),
     [current, root, buffers, clientId, historical],
   );
-  // Home tells of a check that has an outcome: a newer one that was
-  // replaced or cancelled says nothing of the design.
-  const finished =
-    current?.status === "completed"
-      ? current
-      : (runs.find((r) => r.status === "completed") ?? null);
-  const finishedEvidence =
-    finished === current
-      ? evidence
-      : runContext(
-          finished,
-          root,
-          buffers,
-          clientId,
-          finished?.request.clientId !== clientId ||
-            finished.request.revision !== revision,
-        );
   const active = runs.find((r) => r.status === "running");
   // A different tab can start a run while this one keeps its selected report.
   const otherRun =
@@ -873,19 +856,7 @@ function App() {
           </details>
         )}
         {shown === "home" && (
-          <Overview
-            designFiles={project?.files.length ?? 0}
-            symbols={symbols}
-            report={finished?.report ?? null}
-            evidence={finishedEvidence}
-            onCheck={
-              file && connected && !active
-                ? () => {
-                    places.openDesigns();
-                    void runCheck();
-                  }
-                : undefined
-            }
+          <Home
             changes={planningChange.count}
             onSetup={
               project && !project.workspace
@@ -893,21 +864,9 @@ function App() {
                 : undefined
             }
             onConnect={() => setConnectHelp(true)}
-            onOpen={(target: OverviewTarget) => {
-              if (target.to === "editor") {
-                if (finished) setSelectedRun(finished.id);
-                if (target.view) selection.openOverviewResults(target.view);
-                places.openDesigns();
-              } else if (target.to === "code-graph") places.openCode();
-              else if (target.to === "design-graph") places.openMap();
-              else if (target.to === "record")
-                places.requestRecord({ id: target.id });
-              else
-                places.openRecords(target.view, {
-                  ...(target.kind ? { kind: target.kind } : {}),
-                  ...(target.state ? { state: target.state } : {}),
-                });
-            }}
+            onRecord={(id) => places.requestRecord({ id })}
+            onPlan={places.openRecords}
+            onDesign={places.openDesigns}
           />
         )}
         {shown === "code" && (

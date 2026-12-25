@@ -41,7 +41,9 @@ const shownAt = ({ view, show }: Address): Shown =>
 export interface ViewRequest {
   view: string;
   /** Its filters; without them the view is shown as it was left. */
-  filter?: { kind?: string; state?: string } | undefined;
+  filter?:
+    | { kind?: string; state?: string; withoutCheck?: boolean }
+    | undefined;
   count: number;
 }
 

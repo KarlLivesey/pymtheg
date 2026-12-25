@@ -4,6 +4,7 @@
 import { Fragment } from "react";
 import type { StudioOverview } from "../../../src/studio/overview-protocol";
 import { shownRecordId } from "../display";
+import { RecordLink } from "./RecordLink";
 import {
   changesSince,
   moment,
@@ -109,13 +110,9 @@ function Named({
           {title === null ? (
             <strong>{shownRecordId("plan:" + id)}</strong>
           ) : (
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => onOpen("plan:" + id)}
-            >
+            <RecordLink id={"plan:" + id} className="text-link" onOpen={onOpen}>
               {title || id}
-            </button>
+            </RecordLink>
           )}
         </Fragment>
       ))}

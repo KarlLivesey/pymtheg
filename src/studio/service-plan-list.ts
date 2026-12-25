@@ -12,7 +12,10 @@ import type {
   RowTrouble,
 } from "../shared/plan-list.js";
 import { hash } from "../shared/identity.js";
-import { openVersion } from "../architecture/plan-versions-table.js";
+import {
+  hasPlanVersionTables,
+  openVersion,
+} from "../architecture/plan-versions-table.js";
 import { planningRecordsFor } from "../architecture/plan-entities.js";
 import { inGroup } from "../architecture/plan-search-rows.js";
 import { planRowsFresh } from "../architecture/plan-rows.js";
@@ -131,7 +134,7 @@ export async function planList(
   let listed: Listed, attention: string | undefined;
   if (ask.view === "next") {
     await orderStanding(standing, signal);
-    listed = nextList(reading);
+    listed = { ...nextList(reading), ...versionOf(standing) };
   } else if (ask.view === "attention") {
     attention = await findWrong(source, reading, signal);
     listed = {
@@ -150,6 +153,7 @@ export async function planList(
     groups: groupsOf(db),
     items: withGroups(db, listed.items),
     ...(current && failed ? { unread: failed } : {}),
+    ...(current && !standing.codeRead ? { noCode: true } : {}),
   };
 }
 
@@ -414,6 +418,46 @@ function nextList(reading: Reading): Listed {
       return { ...row, ...(trouble ? { trouble } : {}) };
     }),
   };
+}
+
+/** The version whose work is listed, with its progress as it was judged for
+ * the order; the last one, when none is open. */
+function versionOf({
+  store: { db },
+  progress,
+}: PlanStanding): Pick<PlanList, "version"> {
+  if (!hasPlanVersionTables(db)) return {};
+  const open = openVersion(db);
+  if (open) {
+    const { total, dropped, carried, built, accepted, unverified } = progress;
+    return {
+      version: {
+        id: open.id,
+        title: open.title,
+        open: true,
+        total: total - dropped - carried,
+        done: built + accepted,
+        unchecked: unverified,
+      },
+    };
+  }
+  const last = db
+    .prepare(
+      "SELECT id, title FROM plan_versions ORDER BY ordinal DESC LIMIT 1",
+    )
+    .get();
+  return last
+    ? {
+        version: {
+          id: String(last.id),
+          title: String(last.title),
+          open: false,
+          total: 0,
+          done: 0,
+          unchecked: 0,
+        },
+      }
+    : {};
 }
 
 const check = "missing-criteria";

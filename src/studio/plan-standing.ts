@@ -17,6 +17,11 @@ import {
   prefixedId,
 } from "../architecture/plan-status-carry.js";
 import { storeStateKey } from "../architecture/plan-status-memo.js";
+import {
+  countProgress,
+  emptyCounts,
+  type ProgressCounts,
+} from "../architecture/plan-version-status.js";
 import type { PlanReading } from "../architecture/plan-version-shape.js";
 import {
   hasPlanVersionTables,
@@ -31,6 +36,7 @@ import {
   codeAttentionKey,
   codeChecks,
   codeStateKey,
+  noIndex,
   publishedGraph,
 } from "./code-attention.js";
 
@@ -57,8 +63,12 @@ export interface PlanStanding {
   again: readonly string[] | null;
   /** Another whenever a state, a group or a place in the version is. */
   mark: string;
+  /** Whether the code was ever read. */
+  codeRead: boolean;
   /** The mark the build order was made at. */
   ordered: string | undefined;
+  /** How far the open version was then. */
+  progress: ProgressCounts;
   /** What needs attention, in `temp.wrong` (service-plan-list.ts): what it was
    * found from, a key of it, and how many records do not say when they are
    * done. */
@@ -99,7 +109,9 @@ export function createPlanStanding(
     same: undefined,
     again: null,
     mark: "",
+    codeRead: false,
     ordered: undefined,
+    progress: emptyCounts(),
     wrong: undefined,
     checked: undefined,
   };
@@ -128,8 +140,10 @@ export async function withStanding<T>(
     const before = saved();
     // Taken first: files changed since are found changed the next time.
     const state = storeStateKey(standing.root, standing.store);
-    const files =
-      state && JSON.stringify([state, publishedGraph(standing.root)]);
+    const graph = publishedGraph(standing.root);
+    // An index being made says nothing yet; once there was one, it does.
+    if (graph !== null) standing.codeRead = graph !== noIndex;
+    const files = state && JSON.stringify([state, graph]);
     const last = attempt >= attempts;
     standing.same = last ? undefined : () => saved() === before;
     try {
@@ -356,21 +370,8 @@ export function standingOf(standing: PlanStanding) {
   );
   return (id: string) => one.get(id)?.state as string | undefined;
 }
-/** The records counted by kind and state, in that order. */
-export const standingCounts = (standing: PlanStanding) =>
-  standing.store.db
-    .prepare(
-      "SELECT kind, state, COUNT(*) AS n FROM temp.standing GROUP BY kind, state",
-    )
-    .all()
-    .map((r) => ({
-      kind: String(r.kind),
-      status: String(r.state),
-      count: Number(r.n),
-    }));
-
 /** Brings `temp.ordered` up to date: the open version's work in the order it
- * can be built. */
+ * can be built, and how far the version is. */
 export async function orderStanding(
   standing: PlanStanding,
   signal: AbortSignal,
@@ -379,12 +380,14 @@ export async function orderStanding(
   standing.ordered = undefined;
   const { db } = standing.store;
   await read(standing, signal, (plan, code, pause) => {
+    const progress = (standing.progress = emptyCounts());
     db.exec("DELETE FROM temp.ordered");
     const keep = db.prepare("INSERT INTO temp.ordered VALUES (NULL, ?, ?, ?)");
     const work = openWork(db, plan, code, {
       // The entries as they were just read, from the copy of them.
       entries: (open) => copiedEntries(db, open),
       pause,
+      judged: (state) => countProgress(progress, state),
     });
     for (const { item, waitsFor, waits } of work)
       keep.run("plan:" + item, waitsFor, waits);

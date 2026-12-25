@@ -113,6 +113,9 @@ export async function codeAttentionKey(
     ? [state, graph, mark, source.notices()].join("\u0000")
     : null;
 }
+/** Of a project whose code was never read. */
+export const noIndex = "no index";
+
 /** The code index's published state, read small: the store file's state
  * (`fileStatKey`) before and after the sequence each publication advances
  * (and any graph write removes) is read, so a hit reads no inventory; null
@@ -128,7 +131,7 @@ export function publishedGraph(root: string): string | null {
     // Replaced or removed while it was opened: no key, as for a change.
     return null;
   }
-  if (!graph) return before === undefined ? "no index" : null;
+  if (!graph) return before === undefined ? noIndex : null;
   try {
     const sequence = graphStore.readCommandSnapshot(graph, () =>
       graphStore.completionSequence(graph),
