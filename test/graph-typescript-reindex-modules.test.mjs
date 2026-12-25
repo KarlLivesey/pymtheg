@@ -535,9 +535,7 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       [`p${at}/tsconfig.json`, at ? loose : tsconfig(["."])],
       [
         `p${at}/use.ts`,
-        'import { pick } from "../lib/f";\ndeclare function see(x: string): { left(): void };\ndeclare function see(x: string | null): { right(): void };\nconst seen = see(pick(true, "a"));\nseen.left();\nseen.right();\n' +
-          // The largest is compared first, there.
-          (at ? "" : `// ${"-".repeat(500)}\n`),
+        'import { pick } from "../lib/f";\ndeclare function see(x: string): { left(): void };\ndeclare function see(x: string | null): { right(): void };\nconst seen = see(pick(true, "a"));\nseen.left();\nseen.right();\n',
       ],
     ]).flat(),
   );
@@ -563,6 +561,13 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       edit: f("void 1;\n  ", "text"),
       // Itself for the first attempt, then with the nine that see it.
       extracted: 11,
+    },
+    {
+      name: "where it is stopped and takes nothing",
+      group: "starting",
+      hangs: "1",
+      edit: f("void 3;\n  ", "text"),
+      extracted: 1,
     },
     {
       name: "where the first never ends",
@@ -591,7 +596,14 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
   set(steps[0]);
   try {
     await equalAfterEdits(
-      { ...projects, "lib/tsconfig.json": loose, "lib/f.ts": f("") },
+      {
+        ...projects,
+        // The largest is compared first, there. And the sources are more than
+        // a pipe holds of what nobody reads.
+        "p0/large.ts": `export {};\n// ${"-".repeat(2_000_000)}\n`,
+        "lib/tsconfig.json": loose,
+        "lib/f.ts": f(""),
+      },
       steps.map((step, at) => ({
         name: step.name,
         edit: { [step.file ?? "lib/f.ts"]: step.edit },

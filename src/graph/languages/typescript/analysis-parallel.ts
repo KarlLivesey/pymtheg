@@ -39,7 +39,7 @@ import type {
 import type { ProjectModel } from "./project.js";
 import { projectRuns, SHARED_SOURCE } from "./shared-projects.js";
 import {
-  READY_AGAIN,
+  readyAgainWithin,
   startWorker,
   takeWorker,
   type StartedWorker,
@@ -124,7 +124,7 @@ export function testHooks(): Pick<WorkerInput, "outOfMemoryGroup" | "hang"> & {
   killStarting?: true;
   /** Of a comparison (scoped-workers.ts): the group on which its worker is
    * killed, or never answers and is soon given up; or every worker is killed
-   * before it is given one ("starting"). */
+   * before it is given one ("starting"), or stopped, and takes nothing. */
   comparison?: { group: string; ends: boolean };
 } {
   if (process.env.PYMTHEG_TEST !== "1") return {};
@@ -507,7 +507,7 @@ export async function runAnalysisInWorkers(
       own.child.send({ kind: "again" } satisfies CoordinatorMessage);
       setTimeout(() => {
         if (!worker.ready) own.child.kill();
-      }, READY_AGAIN).unref();
+      }, readyAgainWithin(own)).unref();
     } else {
       unfed.push(worker);
       if (!feeding) feed();

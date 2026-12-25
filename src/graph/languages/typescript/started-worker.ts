@@ -22,12 +22,15 @@ export interface StartedWorker {
   /** Its memory, as it last said. */
   rss: number;
   ended: boolean;
+  /** How long it took until it had its first model, in milliseconds. */
+  readyAfter: number;
 }
 
 export function startWorker(
   root: string | undefined,
   heap: number,
 ): StartedWorker {
+  const started = performance.now();
   const worker: StartedWorker = {
     child: startChildWorker(
       new URL("./analysis-worker.js", import.meta.url),
@@ -36,6 +39,8 @@ export function startWorker(
       {
         message(message) {
           const said = message as WorkerMessage;
+          if (said.kind === "ready")
+            worker.readyAfter ||= performance.now() - started;
           if ("rss" in said) worker.rss = said.rss;
           worker.listener?.message(said);
         },
@@ -50,13 +55,16 @@ export function startWorker(
     fed: false,
     rss: 0,
     ended: false,
+    readyAfter: 0,
   };
   return worker;
 }
 
-/** How long one that did something else may take until it is ready again. A
- * call inside the compiler cannot be left: one that has no end ends here. */
-export const READY_AGAIN = 60_000;
+/** How long one that did something else may take until it is ready again: a
+ * minute, and ten times what it took when it was new. A call inside the
+ * compiler cannot be left: one that has no end ends here. */
+export const readyAgainWithin = ({ readyAfter }: StartedWorker): number =>
+  Math.max(60_000, 10 * readyAfter);
 
 /** Takes one that still runs out of `started`, if there is any. */
 export function takeWorker(

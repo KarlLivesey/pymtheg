@@ -190,8 +190,9 @@ export function compareInWorkers(comparing: Comparing): {
     const workers: Worker[] = [];
     for (let at = 0; at < many; at++) workers.push(start(heap));
     if (comparison?.group === "starting") {
-      for (const { started } of workers) started.child.kill();
-      while (running.size) await changed();
+      for (const { started: own } of workers)
+        own.child.kill(comparison.ends ? undefined : "SIGSTOP");
+      while (comparison.ends && running.size) await changed();
     }
     const input = {
       files: comparing.files.map((file) => ({ ...file, result: undefined! })),
@@ -212,7 +213,9 @@ export function compareInWorkers(comparing: Comparing): {
       });
       assign(worker);
       // All of it written: this process has no time for that once it compares.
-      while (worker.unsent && running.has(worker)) await changed();
+      // One that takes nothing is ended, and its programs go to the others.
+      while (worker.unsent && running.has(worker))
+        if (await silent()) worker.started.child.kill();
     }
   };
   let answered = performance.now();
