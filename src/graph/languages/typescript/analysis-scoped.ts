@@ -76,7 +76,7 @@ export interface ScopedAttempt {
   readonly quiet: (path: string) => boolean;
   readonly buildModel: () => ProjectModel;
   readonly run: (model: ProjectModel, scope: Scope) => AnalyzedFile[];
-  /** The most processes that may compare; 0: this one alone. */
+  /** How many processes a full analysis would run; 0: this one. */
   readonly workers: (model: ProjectModel) => number;
   /** Worker processes that run, for the next attempt or the full analysis. */
   readonly started: StartedWorker[];

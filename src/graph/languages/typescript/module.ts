@@ -150,11 +150,7 @@ import {
   type TypeScriptModuleOptions,
 } from "./analysis-common.js";
 import { failedDigest, invalidResult } from "./analysis-results.js";
-import {
-  analysisWorkers,
-  comparisonWorkers,
-  runAnalysisInWorkers,
-} from "./analysis-parallel.js";
+import { analysisWorkers, runAnalysisInWorkers } from "./analysis-parallel.js";
 import { usableMemory } from "../../usable-memory.js";
 import { endWorkers, type StartedWorker } from "./started-worker.js";
 import { runAnalysis } from "./analysis-run.js";
@@ -443,7 +439,7 @@ export function typescriptAnalysis(
             workers: (model: ProjectModel) =>
               Object.keys(hooks).length
                 ? 0
-                : comparisonWorkers(model, files.length, context.reservedMemory),
+                : analysisWorkers(model, files.length, context.reservedMemory),
             started,
             ...(named ? { named } : {}),
           };

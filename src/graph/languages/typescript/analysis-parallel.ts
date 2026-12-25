@@ -93,14 +93,6 @@ export function analysisWorkers(
   );
   return most > 1 ? most : 0;
 }
-/** As many for comparing an edit in the programs that load it. Whether they
- * are worth their start is decided by those (scoped-workers.ts), not by the
- * files of the project. */
-export const comparisonWorkers = (
-  model: ProjectModel,
-  files: number,
-  reserved = 0,
-): number => analysisWorkers(model, Math.max(files, MIN_FILES), reserved);
 /** What to say where memory does not hold two workers. */
 const littleMemory = (free: number): ModuleNotice => ({
   code: "little-memory",
