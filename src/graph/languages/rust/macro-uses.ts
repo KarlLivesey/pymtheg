@@ -39,7 +39,9 @@ function bound(tree: string, prefix = ""): Pick<MacroUse, "name" | "path">[] {
     /^([\w$:*]+)(?:\s+as\s+(\w+))?$/.exec(prefix + text) ?? [];
   if (!written) return [];
   const path = written.replace(/^::/, "").replace(/::(?:\*|self)$/, "");
-  const name = written.endsWith("*") ? "*" : (alias ?? path.split("::").at(-1)!);
+  const name = written.endsWith("*")
+    ? "*"
+    : (alias ?? path.split("::").at(-1)!);
   return name === "_" ? [] : [{ name, path }];
 }
 
@@ -63,7 +65,10 @@ export function macroUses(
       .filter(({ kind }) => kind === "macros")
       .sort((a, b) => a.range.start - b.range.start)) {
       // In the arguments of the call before it, or a derive or an attribute.
-      if (range.start < after || !/^\s*!/.test(text.slice(range.end, range.end + 20)))
+      if (
+        range.start < after ||
+        !/^\s*!/.test(text.slice(range.end, range.end + 20))
+      )
         continue;
       after = groupEnd(text, range.end);
       const call = text.slice(range.start, after);

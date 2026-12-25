@@ -347,7 +347,9 @@ export function meanings(
   };
   /** What a path names that no link has: from module to module, else by name. */
   const walked = (path: readonly string[], at: Site): Node[] => {
-    const start = path.findIndex((each) => !/^(?:self|super|crate)$/.test(each));
+    const start = path.findIndex(
+      (each) => !/^(?:self|super|crate)$/.test(each),
+    );
     if (start < 0) return meant(path, at, true);
     const folder = start ? undefined : crates.get(path[0]!);
     let nodes: Node[] =

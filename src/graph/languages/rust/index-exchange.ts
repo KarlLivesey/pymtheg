@@ -328,7 +328,9 @@ export function exchanges(
       const twice = new Map<string, Version[]>();
       const times = new Map<string, number>();
       for (const { is } of versions.length > 1 ? versions : [])
-        for (const name of new Set(is.is.flatMap((n) => [...contents(n).keys()])))
+        for (const name of new Set(
+          is.is.flatMap((n) => [...contents(n).keys()]),
+        ))
           times.set(name, (times.get(name) ?? 0) + 1);
       for (const { is, conditions } of versions)
         for (const node of is.is)

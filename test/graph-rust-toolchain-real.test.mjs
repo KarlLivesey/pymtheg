@@ -633,7 +633,7 @@ const SEL_CRATE = {
   "shared/Cargo.toml":
     '[package]\nname = "shared"\nversion = "0.1.0"\nedition = "2021"\n[features]\nscripts = []\nown = []\n',
   "shared/src/lib.rs":
-    '#[cfg(feature = "scripts")]\npub fn pick() {}\n#[cfg(not(feature = "scripts"))]\npub fn pick() {}\n#[cfg(not(feature = "own"))]\npub fn plain() {}\n#[cfg(scripted)]\npub fn printed() {}\n#[cfg(not(scripted))]\npub fn printed() {}\n',
+    '#[cfg(feature = "scripts")]\npub fn pick() {}\n#[cfg(not(feature = "scripts"))]\npub fn pick() {}\n#[cfg(not(feature = "own"))]\npub fn plain() {}\n#[cfg(scripted)]\npub fn printed() {}\n#[cfg(not(scripted))]\npub fn printed() {}\nmod first {\n    pub struct Kind;\n    impl Kind {\n        pub fn kind(&self) {}\n    }\n}\nmod second {\n    pub struct Kind;\n    impl Kind {\n        pub fn kind(&self) {}\n    }\n}\nmacro_rules! as_given { ($($i:item)*) => { $($i)* }; }\nas_given! {\n    #[cfg(not(feature = "scripts"))]\n    use first::Kind;\n}\nuse second::*;\npub fn kinds(x: &Kind) {\n    x.kind();\n}\n',
   // A build script that fails: only its own package goes without answers.
   "broken/Cargo.toml":
     '[package]\nname = "broken"\nversion = "0.1.0"\nedition = "2021"\nlinks = "broken"\n',
@@ -948,6 +948,8 @@ test(
       assert.deepEqual(outcomes("host/src/lib.rs", "shared::plain"), [
         "toolchain",
       ]);
+      // A `use` in a macro call hides what a glob brings, in one of two builds.
+      assert.deepEqual(outcomes("shared/src/lib.rs", "x.kind"), [differs]);
       // The registry's copy of a package is not the project's own.
       const copy = dump.links.find(
         (l) => l.targetName === "outer::shared::plain",
