@@ -29,20 +29,28 @@ import {
   codeAttentionKey,
   codeChecks,
   codeStateKey,
+  publishedGraph,
 } from "./code-attention.js";
 
 /** What the states were judged from. */
 interface Judged {
   revision: string;
-  /** The code, the versions and the native plan: judged in full when another. */
+  /** The code index. While a new one is being made, the last there was. */
+  graph: string | null;
+  /** The versions and the native plan: with another, or another code index,
+   * all of it is judged. */
   whole: string;
 }
 export interface PlanStanding {
   readonly root: string;
   readonly store: ArchitectureStore;
-  /** The files as they were when the states were last found to hold. */
+  /** The plan and the code index as they were when the states were last found
+   * to hold. */
   files: string | null;
   judged: Judged | undefined;
+  /** Whether nothing was saved since the reading began; none while it is read
+   * in one piece, whatever is saved. */
+  same: (() => boolean) | undefined;
   /** The records judged at the last change; null for all of them. */
   again: readonly string[] | null;
   /** Another whenever a state, a group or a place in the version is. */
@@ -84,6 +92,7 @@ export function createPlanStanding(
     store,
     files: null,
     judged: undefined,
+    same: undefined,
     again: null,
     mark: "",
     ordered: undefined,
@@ -114,21 +123,22 @@ export async function withStanding<T>(
     signal.throwIfAborted();
     const before = saved();
     // Taken first: files changed since are found changed the next time.
-    const files = storeStateKey(standing.root, standing.store);
-    const last = attempt === attempts;
+    const state = storeStateKey(standing.root, standing.store);
+    const files =
+      state && JSON.stringify([state, publishedGraph(standing.root)]);
+    const last = attempt >= attempts;
+    standing.same = last ? undefined : () => saved() === before;
     try {
       if (!files || files !== standing.files || !standing.judged)
-        await judge(
-          standing,
-          signal,
-          last ? undefined : () => saved() === before,
-        );
+        await judge(standing, signal);
       const value = await use();
-      if (!last && saved() !== before) continue;
+      if (standing.same?.() === false) continue;
       standing.files = files;
       return value;
     } catch (error) {
-      if (!(error instanceof PlanMoved)) throw error;
+      // What fails in the middle of a save is read again, too.
+      if (!(error instanceof PlanMoved) && standing.same?.() !== false)
+        throw error;
     }
   }
 }
@@ -136,10 +146,8 @@ export async function withStanding<T>(
 /** The plan and its code, read in one transaction, which `pause` ends and
  * begins again once it has lasted a moment. */
 function read<T>(
-  { root, store: { db } }: PlanStanding,
+  { root, store: { db }, same }: PlanStanding,
   signal: AbortSignal,
-  /** Whether nothing was saved since; without it the transaction is one. */
-  same: (() => boolean) | undefined,
   use: (plan: PlanReading, code: PlanCode, pause: () => void) => T,
 ) {
   let since = performance.now();
@@ -157,21 +165,17 @@ function read<T>(
   );
 }
 
-async function judge(
-  standing: PlanStanding,
-  signal: AbortSignal,
-  same: (() => boolean) | undefined,
-) {
+async function judge(standing: PlanStanding, signal: AbortSignal) {
   const { store, judged: earlier } = standing,
     { db } = store;
   // Whatever ends this before its end leaves nothing to go on from.
   standing.judged = undefined;
   standing.files = null;
-  await read(standing, signal, same, (plan, code, pause) => {
+  await read(standing, signal, (plan, code, pause) => {
     const now: Judged = {
       revision: plan.revision,
+      graph: code.graphKey ?? earlier?.graph ?? null,
       whole: JSON.stringify([
-        code.graphKey,
         hasPlanVersionTables(db)
           ? db
               .prepare("SELECT id, status FROM plan_versions ORDER BY ordinal")
@@ -186,7 +190,9 @@ async function judge(
     pause();
     for (const id of changedLinks(db, first)) moved.add(id);
     const touched =
-      earlier?.whole === now.whole && !prefixedId(db)
+      earlier?.whole === now.whole &&
+      earlier.graph === now.graph &&
+      !prefixedId(db)
         ? touchedSince(store, earlier.revision, now.revision, moved)
         : undefined;
     pause();
@@ -363,26 +369,17 @@ export async function orderStanding(
   if (standing.ordered === standing.mark) return;
   standing.ordered = undefined;
   const { db } = standing.store;
-  const version = db.prepare("PRAGMA data_version");
-  const before = version.get()!.data_version;
-  await read(
-    standing,
-    signal,
-    () => version.get()!.data_version === before,
-    (plan, code, pause) => {
-      db.exec("DELETE FROM temp.ordered");
-      const keep = db.prepare(
-        "INSERT INTO temp.ordered VALUES (NULL, ?, ?, ?)",
-      );
-      const work = openWork(db, plan, code, {
-        // The entries as they were just read, from the copy of them.
-        entries: (open) => copiedEntries(db, open),
-        pause,
-      });
-      for (const { item, waitsFor, waits } of work)
-        keep.run("plan:" + item, waitsFor, waits);
-    },
-  );
+  await read(standing, signal, (plan, code, pause) => {
+    db.exec("DELETE FROM temp.ordered");
+    const keep = db.prepare("INSERT INTO temp.ordered VALUES (NULL, ?, ?, ?)");
+    const work = openWork(db, plan, code, {
+      // The entries as they were just read, from the copy of them.
+      entries: (open) => copiedEntries(db, open),
+      pause,
+    });
+    for (const { item, waitsFor, waits } of work)
+      keep.run("plan:" + item, waitsFor, waits);
+  });
   standing.ordered = standing.mark;
 }
 

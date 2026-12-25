@@ -3708,6 +3708,13 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await after("defined twice, then edited", () =>
           plan([{ item: "F1", title: "start again()" }]),
         );
+        await after("code indexed anew", async () => {
+          await writeFile(
+            join(fresh, "ts", "app.ts"),
+            tsSource.replaceAll("start", "open"),
+          );
+          await executeGraph({ command: "index", root: fresh });
+        });
       } finally {
         statusCarryHooks.read = undefined;
         await closePlan(staying);
@@ -3736,6 +3743,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         ["earlier text unreadable", "saves not readable"],
         ["defined twice", "code links changed"],
         ["defined twice, then edited", "an ID defined more than once"],
+        ["code indexed anew", "code graph changed"],
       ]);
       await writeFile(
         join(fresh, "ts", "app.ts"),

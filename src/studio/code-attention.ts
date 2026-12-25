@@ -117,7 +117,7 @@ export async function codeAttentionKey(
  * (`fileStatKey`) before and after the sequence each publication advances
  * (and any graph write removes) is read, so a hit reads no inventory; null
  * when it has none to key by, or the file changed or went meanwhile. */
-function publishedGraph(root: string): string | null {
+export function publishedGraph(root: string): string | null {
   const path = storagePath(root, "graph");
   const before = fileStatKey(path);
   codeAttentionHooks.beforeGraphOpen?.();
