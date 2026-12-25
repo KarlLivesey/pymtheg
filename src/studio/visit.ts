@@ -3,7 +3,13 @@
  * It is kept with the checkout, not in the browser: Studio takes another port
  * each time it starts, and a browser keeps what it stores by the port. A
  * convenience: what cannot be read or written is as if nobody had been here. */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
 import { storagePath } from "../storage/local.js";
@@ -70,7 +76,10 @@ function write(root: string, visit: Visit) {
     if (!existsSync(storagePath(root, "settings"))) return;
     const file = storagePath(root, "visit");
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify(visit), { mode: 0o600 });
+    // Replaced as a whole: a reader finds the one or the other.
+    const next = `${file}.${process.pid}.tmp`;
+    writeFileSync(next, JSON.stringify(visit), { mode: 0o600 });
+    renameSync(next, file);
   } catch {
     // Not kept: the next visit is as a first one.
   }
