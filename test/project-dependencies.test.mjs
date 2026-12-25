@@ -266,6 +266,27 @@ test("the question names the packages and each answer; a capital remembers it; n
     for (let run = 0; run < 2; run++)
       await settleDependencies(yarn, { ask: yes, write: () => {} });
     assert.equal(questions, 1);
+    // What the tool writes is passed on without the login in an address,
+    // also where the address comes in two pieces; its last line may be open.
+    writeFileSync(
+      join(process.env.PATH, "yarn"),
+      `#!${process.execPath}
+const { writeSync } = require("node:fs");
+writeSync(2, "Updating \`sparse+http://me:Zq7pla");
+writeSync(2, "nted@localhost/i/\` index\\n");
+writeSync(1, "10%\\r20%\\rat https://Zq7planted@localhost/r");
+`,
+      { mode: 0o755 },
+    );
+    const passed = [];
+    await settleDependencies(yarn, {
+      given: { typescript: "yes" },
+      write: (part) => passed.push(part),
+    });
+    const all = passed.join("");
+    assert.ok(all.includes("Updating `sparse+http://localhost/i/` index\n"));
+    assert.match(all, /10%\r20%\r[^]*at https:\/\/localhost\/r/);
+    assert.ok(!all.includes("Zq7pla"));
   } finally {
     process.env.PATH = path;
   }

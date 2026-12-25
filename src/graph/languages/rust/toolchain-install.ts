@@ -10,6 +10,7 @@ import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { toolInsideCheckout } from "../../../project/local-trust.js";
 import { hashParts } from "../../../shared/identity.js";
 import { runProcess, type ProcessResult } from "../../../backends/process.js";
+import { errorLine } from "../../tool-message.js";
 import type { Environment } from "./toolchain-script-variables.js";
 
 export type Unavailable = { unavailable: string };
@@ -109,8 +110,12 @@ function locate(
 /** How a rustup user installs the missing tool; Pymtheg never installs it. */
 const addAnalyzer = "rustup component add rust-analyzer";
 
-export const firstLine = (result: ProcessResult) =>
-  (result.stderr.trim() || result.stdout.trim()).split("\n")[0] ||
+/** What went wrong, in the tool's own words as they may be shown and kept. */
+export const firstLine = (
+  result: ProcessResult,
+  shorten?: (text: string) => string,
+) =>
+  errorLine(result.stderr.trim() || result.stdout.trim(), shorten) ||
   // Nothing printed: how it ended, so a silent failure still says why.
   (result.signal
     ? `ended by ${result.signal}`
