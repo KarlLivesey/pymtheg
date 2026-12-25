@@ -323,7 +323,14 @@ test("near matches: a selector that selects nothing suggests, never selects; a R
       "Cargo.toml":
         '[package]\nname = "n"\nversion = "0.1.0"\nedition = "2021"\n',
       "src/lib.rs":
-        "pub struct B;\nimpl B { pub fn new() -> B { B } }\npub struct W<T> { v: T }\nimpl<T: Clone> W<T> { pub fn get(&self) -> T { self.v.clone() } }\n",
+        "pub struct B;\nimpl B { pub fn new() -> B { B } }\npub struct W<T> { v: T }\nimpl<T: Clone> W<T> { pub fn get(&self) -> T { self.v.clone() } }\npub mod conn;\n",
+      "src/conn/mod.rs": "pub mod http1;\npub mod http2;\npub struct Pool;\n",
+      "src/conn/http1.rs":
+        "pub struct Maker;\nimpl Maker { pub fn make() -> Maker { Maker } }\n",
+      "src/conn/http2.rs":
+        "pub struct Maker;\nimpl Maker { pub fn make() -> Maker { Maker } }\n",
+      "web/item.ts": "export class Item { put() {} }\n",
+      "web/list/index.ts": "export class Item { put() {} }\n",
       "go.mod": "module example.com/n\n\ngo 1.22\n",
       "c/c.go":
         "package c\n\ntype Cache struct{ n int }\n\nfunc (c *Cache) GetOrCompute() int { return c.n }\n\nfunc (c Cache) Size() int { return c.n }\n\nfunc Size() int { return 0 }\n",
@@ -356,6 +363,32 @@ test("near matches: a selector that selects nothing suggests, never selects; a R
           query,
         );
       assert.equal((await ask("Cache.Missing")).summary.status, "not-found");
+      // In every language, a name with the end of the path to it.
+      for (const [query, ...places] of [
+        ["http1::Maker", "src/conn/http1.rs:1:1"],
+        ["crate::conn::http2::Maker::make", "src/conn/http2.rs:2:14"],
+        ["conn::Pool", "src/conn/mod.rs:3:1"],
+        ["conn::Maker"],
+        ["c.Size", "c/c.go:9:1"],
+        ["c.Cache.Size", "c/c.go:7:1"],
+        ["item.Item", "web/item.ts:1:1"],
+        ["web/list.Item.put", "web/list/index.ts:1:21"],
+        ["Maker::make", "src/conn/http1.rs:2:14", "src/conn/http2.rs:2:14"],
+      ]) {
+        const { items } = await ask(query);
+        assert.deepEqual(
+          items.filter((i) => i.type !== "near-match").map((i) => i.at),
+          places,
+          query,
+        );
+      }
+      const search = cli(root, "graph", "search", "http1::Maker", "--json");
+      assert.deepEqual(
+        JSON.parse(search.stdout).data.matches.map((s) => s.file),
+        ["src/conn/http1.rs"],
+      );
+      cli(root, "link", "requirement", "R1", "--title", "Makes");
+      assert.equal(cli(root, "link", "add", "R1", "http1::Maker").status, 0);
       // A bare name shared by a top-level declaration and a member is
       // ambiguous, with the top-level declaration listed first.
       const shared = await ask("Size");
