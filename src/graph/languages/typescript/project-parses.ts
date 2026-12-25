@@ -60,6 +60,10 @@ const RECENT_CHARACTERS = Math.min(
 /** The files the last program parsed and the files the current one has. */
 export interface SharedParses {
   group: ProjectGroup | undefined;
+  /** The current project's files that no other project loads: those of one
+   * without a config, which are taken together by what imports what. Once its
+   * programs are done nothing asks for them again. */
+  own: ReadonlySet<string>;
   previous: Map<string, Parsed>;
   current: Map<string, Parsed>;
   /** Files of any program so far, by parse key and name, the one used last
@@ -77,12 +81,14 @@ export interface SharedParses {
   again: boolean;
 }
 
+const NONE: ReadonlySet<string> = new Set();
 /** Shared parses; `kept` and recording only for a scoped run in a session. */
 export const sharedParses = (
   kept?: KeptParses,
   record = false,
 ): SharedParses => ({
   group: undefined,
+  own: NONE,
   previous: new Map(),
   current: new Map(),
   recent: new Map(),
@@ -116,7 +122,13 @@ export function forgetParses(shared: SharedParses): void {
 }
 
 /** Marks a file as the one used last, and drops the oldest past the bound. */
-function usedLast(shared: SharedParses, key: string, parsed: Parsed): void {
+function usedLast(
+  shared: SharedParses,
+  name: string,
+  key: string,
+  parsed: Parsed,
+): void {
+  if (shared.own.has(name)) return;
   const { recent } = shared;
   if (recent.delete(key)) shared.recentCharacters -= parsed.text.length;
   if (parsed.text.length > RECENT_CHARACTERS) return;
@@ -212,7 +224,8 @@ const isNodeModule = (kind: unknown) =>
   (kind as ts.ModuleKind) <= ts.ModuleKind.NodeNext;
 
 /**
- * A program of `group` begins: the last program's files become reusable.
+ * A program of `group` begins: the last program's files become reusable, but
+ * for those that were that project's own.
  * A second program of the same project starts with no shared files.
  */
 export function beginProgram(shared: SharedParses, group: ProjectGroup): void {
@@ -222,8 +235,18 @@ export function beginProgram(shared: SharedParses, group: ProjectGroup): void {
     forgetParses(shared);
     shared.rebuilt = true;
   } else {
-    shared.previous = shared.current;
+    const roots = new Set(group.roots);
+    // Not taken out of the map itself: other programs may start from it
+    // (`SharedAnswers`).
+    shared.previous = shared.own.size
+      ? new Map(
+          [...shared.current].filter(
+            ([name]) => !shared.own.has(name) || roots.has(name),
+          ),
+        )
+      : shared.current;
     shared.group = group;
+    shared.own = group.config === null ? roots : NONE;
   }
   shared.current = new Map();
 }
@@ -330,7 +353,7 @@ export function reuseParse(
   if (!found) return undefined;
   shared.current.set(name, found);
   shared.recorded?.set(id, found);
-  usedLast(shared, id, found);
+  usedLast(shared, name, id, found);
   return found.file;
 }
 
@@ -347,7 +370,7 @@ export function keepParse(
   const id = keptKey(key, name);
   shared.current.set(name, parsed);
   shared.recorded?.set(id, parsed);
-  usedLast(shared, id, parsed);
+  usedLast(shared, name, id, parsed);
 }
 
 /** The compiler's own lookup of a `lib` file's replacement package. */
