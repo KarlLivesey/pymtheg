@@ -43,6 +43,8 @@ import type { LanguageModule, ToolchainRequest } from "./types.js";
 import { stage, stageSync } from "./work.js";
 import { noteGraphBefore, removeGraphBefore } from "../storage/graph.js";
 import { dropLeftDecisions } from "./languages/rust/decisions-folder.js";
+import { forgetTries } from "./languages/rust/toolchain-nested.js";
+import { keepSecondRunTries } from "./rust-second-run.js";
 import * as graphStore from "./store.js";
 
 export interface CommandIndexInput {
@@ -230,6 +232,10 @@ export async function runCommandIndex(
     },
   });
   const started = performance.now();
+  if (toolchains.rust !== undefined && request.full && !request.rustSecondRun) {
+    forgetTries(input.toolchainDirectory);
+    keepSecondRunTries(root, "nested", undefined);
+  }
   options.progress?.({ phase: "inventory", done: 0, total });
   // C-45: what a session kept is used only if the store is as its last
   // completed run left it (the completion record, checked at the run's

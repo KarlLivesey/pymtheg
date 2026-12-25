@@ -96,6 +96,16 @@ function readings(): MemoryReadings {
   };
 }
 
+/** The most this process could ever have: the machine's memory, or the least
+ * limit on it. */
+export const wholeMemory = (): number =>
+  Math.min(
+    totalmem(),
+    ...readings()
+      .limits.filter(isLimit)
+      .map((l) => l.limit),
+  );
+
 /**
  * The memory, in bytes, this process may still use: the least of what the
  * host can give, what Node says is available (but see `macMemory`) and what
