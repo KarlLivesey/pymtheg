@@ -6,6 +6,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { interceptFirst } from "./browser-intercept.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-arch-recovery-"));
 let app, browser;
@@ -165,14 +166,14 @@ try {
   for (const late of [false, true]) {
     const screen = await browser.newPage();
     if (late)
-      await screen.route(
+      await interceptFirst(
+        screen,
         "**/api/architecture/draft*",
         async (route) => {
           const response = await route.fetch();
           await answer.promise;
           await route.fulfill({ response });
         },
-        { times: 1 },
       );
     await screen.goto(app.url);
     await screen
