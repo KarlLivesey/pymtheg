@@ -303,6 +303,13 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
         "export const choice = { left: 1, right: 2 };\n",
       "packages/lib/src/required.ts":
         "export const choice = { left: 1, right: 'two' };\n",
+      "packages/plain/package.json": JSON.stringify({
+        name: "@fixture/plain",
+        exports: "./plain.ts",
+      }),
+      "packages/plain/plain.ts": "export const plain = { count: 1 };\n",
+      "src/plain.ts":
+        'import { plain } from "@fixture/plain";\nplain.count.toFixed();\n',
       "src/edited.ts": edited,
       "src/app.ts":
         'import { edited } from "./edited.js";\nedited().toFixed();\n',
@@ -336,6 +343,12 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
           "src/named.ts":
             "export function named(): number {\n  void { FromLib: 1 };\n  return 1;\n}\n",
         },
+        scoped: false,
+      },
+      {
+        // The other project knows it by the package's link alone.
+        name: "a type of a package read through its link",
+        edit: { "packages/plain/plain.ts": "export const plain = {};\n" },
         scoped: false,
       },
       ...[
