@@ -128,6 +128,7 @@ export function exchanges(
     globbed,
     walked,
     brings,
+    moduleScope,
   } = meanings(selection, crates, behind);
 
   const { pairOf, of, holds } = openPairs((pair) => follow(pair));
@@ -215,6 +216,13 @@ export function exchanges(
   const groups = new Map<string, Version[]>();
   const keyOf = ({ file, scope }: Site, name: string, owner = "") =>
     [file, scope, owner, name].join("\0");
+  /** What a name is around the function that has another in some build. */
+  const outerOf = (at: Site, name: string): Version[] => {
+    const scope = moduleScope(at);
+    return scope === at.scope
+      ? []
+      : (groups.get(keyOf({ file: at.file, scope }, name)) ?? []);
+  };
   const conditionsOf = (fact: SymbolFact) =>
     written([...fact.conditions, ...(moduleChain.get(fact.id) ?? [])]);
   for (const fact of symbolFact.values()) {
@@ -351,7 +359,13 @@ export function exchanges(
             const hidden = known?.some(
               (each) => !each.conditions.length && !each.glob,
             );
-            if (hidden || (!known && (times.get(name) ?? 0) < 2)) continue;
+            if (
+              hidden ||
+              (!known &&
+                (times.get(name) ?? 0) < 2 &&
+                !(conditions.length && outerOf(at, name).length))
+            )
+              continue;
             for (const each of versionsIn(node, name, at)) {
               const brings: Version = {
                 is: whole(each.nodes),
@@ -363,11 +377,27 @@ export function exchanges(
               else add(twice, name, brings);
             }
           }
-      for (const each of twice.values()) compare(each);
+      for (const [name, each] of twice) {
+        compare(each);
+        // What a function brings hides what is around it, also by a glob.
+        const beyond = outerOf(at, name);
+        if (beyond.length)
+          compare(
+            [...each, ...beyond].map(({ is, conditions }) => ({
+              ...{ is, conditions, file },
+            })),
+          );
+      }
     }
   }
-  for (const versions of groups.values())
-    if (versions.length > 1) compare(versions);
+  for (const [key, versions] of groups) {
+    const [file, scope, owner, name] = key.split("\0");
+    const all =
+      scope && !owner && versions.every((each) => each.conditions.length)
+        ? [...versions, ...outerOf({ file: file!, scope }, name!)]
+        : versions;
+    if (all.length > 1) compare(all);
+  }
 
   const implOf = new Map<Node, string>();
   /** Whether a type has the trait that a method is of. */
@@ -514,6 +544,8 @@ export function exchanged(
   enclosing: string | undefined,
   /** Whether it is of a second run: behind a feature. */
   second: boolean,
+  /** What the path there begins with. */
+  head?: string,
 ): boolean {
   const some = (node: Node, crate?: string) => {
     const own = pairs.of(node);
@@ -533,12 +565,14 @@ export function exchanged(
   if (library) {
     const crate = beyond(library.unit.replaceAll("-", "_"), "").slice(1, -2);
     // Its types, its traits and its own name; not the modules on the way.
+    // A type of the language that is written there is that type in any build.
     for (const [name] of library.symbol.matchAll(
       second
         ? /\b(?:[A-Z]\w*|[iuf]\d+|[iu]size|bool|char|str)\b|\w+$/g
         : /\b[A-Z]\w*|\w+$/g,
     ))
-      if (some(`~${name}`, crate)) return true;
+      if (!(name === head && /^[a-z]/.test(name)))
+        if (some(`~${name}`, crate)) return true;
   }
   return (statements.get(enclosing ?? "") ?? []).some(
     ({ conditions, names }) =>

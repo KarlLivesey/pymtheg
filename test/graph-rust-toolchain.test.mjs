@@ -33,6 +33,7 @@ import {
   keptMessage,
   toolMessage,
 } from "../dist/graph/tool-message.js";
+import { macroUses } from "../dist/graph/languages/rust/macro-uses.js";
 import { graphWork } from "../dist/graph/work.js";
 import {
   toolchainWorkDirectory,
@@ -1291,13 +1292,61 @@ test("builds: the work of what can take another's place grows with what is asked
           use("crate::h::*"),
         ],
       })),
+      // In a function, over what the module has in every build.
+      (use) => ({
+        uses: [use("a::S"), use("crate::b::*", [one], "c::f")],
+      }),
       // In a macro call, whatever is brought there under another name.
       ...["S", "Other"].map((name) => (use) => ({
         uses: [use("crate::b::*")],
         macros: [{ scope: "c", name, path: "crate::a::S", conditions: [not] }],
       })),
     ].map(written),
-    [true, false, true, true, true, true, false, true, false],
+    [true, false, true, true, true, true, false, true, true, false],
+  );
+
+  // What a function of a macro call uses, or a text there says, is not used
+  // around the call.
+  const call = (text) =>
+    macroUses([
+      {
+        path: "a.rs",
+        text,
+        result: {
+          symbols: [],
+          links: [
+            { kind: "macros", targetName: "m", range: { start: 0, end: 1 } },
+          ],
+        },
+      },
+    ])["a.rs"]?.map(({ name }) => name);
+  const inside = `#[cfg(${one})] use a::S;`;
+  assert.deepEqual(
+    [
+      call(`m! { ${inside} }`),
+      call(`m! { fn f() { ${inside} } mod n { ${inside} } }`),
+      call(`m! { /* ${inside} */ g("; use a::S;"); }`),
+    ],
+    [["S"], undefined, undefined],
+  );
+  // A type of the language is itself where the path says it.
+  const { symbol, facts } = project();
+  for (const [id, type, condition] of [
+    ["f", "u128", one],
+    ["g", "u64", not],
+  ])
+    symbol(id, "function", "make", { type, conditions: [condition] });
+  const bytes = { unit: "core", symbol: "num::u128::from_le_bytes" };
+  const primitives = exchanges(facts, new Map(), true);
+  const place = { swaps: () => true, decides: () => false };
+  assert.deepEqual(
+    ["u128", undefined].map((head) =>
+      exchanged(
+        ...[primitives, place, "src/lib.rs", undefined, bytes],
+        ...["from_le_bytes", undefined, true, head],
+      ),
+    ),
+    [false, true],
   );
 
   // `size` functions with two versions, each leading to the same types: a

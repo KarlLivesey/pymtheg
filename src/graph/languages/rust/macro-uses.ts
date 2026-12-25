@@ -60,6 +60,19 @@ const usesIn = (text: string) =>
       }));
     },
   );
+/** A call without what has a scope of its own there, and without its texts. */
+function outermost(call: string): string {
+  let text = call.replace(
+    /\/\/[^\n]*|\/\*[\s\S]*?\*\/|(?<!=\s*)"(?:\\[\s\S]|[^"\\])*"/g,
+    " ",
+  );
+  const body = /\b(?:fn|mod|impl|trait)\b[^{};]*(?=\{)/g;
+  for (let m = body.exec(text); m; m = body.exec(text)) {
+    const from = m.index + m[0].length;
+    text = `${text.slice(0, from)}{}${text.slice(groupEnd(text, from))}`;
+  }
+  return text;
+}
 /** The conditions of a call's blocks: `#[cfg(…)] { … }`. */
 const overBlocks = (call: string) =>
   conditionsIn(call).flatMap(({ at, condition }) =>
@@ -108,7 +121,7 @@ export function macroUses(
       };
       if (/\buse\s/.test(call)) {
         const around = [...new Set([...overBlocks(call), ...macro.conditions])];
-        for (const use of usesIn(call)) take(use, around);
+        for (const use of usesIn(outermost(call))) take(use, around);
       }
       for (const body of macro.bodies) {
         let known = written.get(body);
