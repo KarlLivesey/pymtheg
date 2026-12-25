@@ -256,6 +256,19 @@ interface Together {
   readonly loaded: Loaded[];
 }
 
+/** The keys of each file that another file has too: only these merge. */
+function mergingKeys(adds: ReturnType<typeof additions>) {
+  const declared = new Map<string, number>();
+  for (const { keys } of adds.values())
+    for (const key of keys) declared.set(key, (declared.get(key) ?? 0) + 1);
+  const found = new Map<ts.SourceFile, string[]>();
+  for (const [file, { keys }] of adds) {
+    const shared = [...keys].filter((key) => declared.get(key)! > 1);
+    if (shared.length) found.set(file, shared);
+  }
+  return found;
+}
+
 /**
  * All of the projects are built as one program, without a checker, and each
  * project's own files are read off it. What it parsed and resolved is kept
@@ -323,6 +336,7 @@ function splitProjects(
     }
   }
   const adds = additions(program);
+  const merging = mergingKeys(adds);
   const apart: ProjectGroup[] = [];
   // Those that would get another answer to some question of their files.
   const differ: ProjectGroup[] = [];
@@ -362,7 +376,7 @@ function splitProjects(
       // declared-types.ts.)
       const last = new Map<string, number>();
       for (const file of files)
-        for (const key of adds.get(file)?.keys ?? []) {
+        for (const key of merging.get(file) ?? []) {
           const at = place.get(file)!;
           if (at < (last.get(key) ?? -1)) return false;
           last.set(key, at);
