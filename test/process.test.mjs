@@ -3,6 +3,9 @@ import { processState } from "./process-safety.ts";
 import { controlledClock as manualClock } from "./controlled-clock.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:net";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -123,6 +126,32 @@ test("exiting leader cannot leave a child holding output pipes", async () => {
     );
     assert.deepEqual([ended.kind, ended.code], ["exited", 0], late);
   }
+  // A guarded tool and what it started end with a starter that is killed
+  // hard: each holds a connection here for as long as it lives.
+  const held = [];
+  const both = Promise.withResolvers();
+  const server = createServer((socket) => {
+    held.push(once(socket.on("error", () => {}).resume(), "close"));
+    if (held.length === 2) both.resolve();
+  });
+  await once(server.listen(0, "127.0.0.1"), "listening");
+  const connect = `require('net').connect(${server.address().port},'127.0.0.1');`;
+  const tool = `${connect}require('child_process').spawn(process.execPath,['-e',${JSON.stringify(connect)}],{stdio:'ignore'});`;
+  const module = new URL("../dist/backends/process.js", import.meta.url).href;
+  const starter = spawn(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `import { runProcess } from ${JSON.stringify(module)};
+      await runProcess(process.execPath, ["-e", ${JSON.stringify(tool)}], { cwd: "/", guarded: true });`,
+    ],
+    { stdio: "ignore" },
+  );
+  await both.promise;
+  starter.kill("SIGKILL");
+  await Promise.all(held);
+  server.close();
 });
 
 test("output limits are explicit failures", async () => {
