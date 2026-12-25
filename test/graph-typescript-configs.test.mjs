@@ -929,7 +929,7 @@ ${after}`;
     [`${name}/use.ts`]:
       'import { self, inner } from "../kit/src/use.js";\nself();\ninner();\n',
   });
-  const programs = statistics.programs;
+  const inOneProgram = statistics.programs;
   await project(
     {
       "kit/package.json": JSON.stringify({
@@ -955,7 +955,7 @@ ${after}`;
         Array(4).fill("kit/src/index.ts#self"),
       ),
   );
-  assert.equal(statistics.programs - programs, 2);
+  assert.equal(statistics.programs - inOneProgram, 2);
   // One file by two ways: the project's own output settings lead a name to
   // it, or what is known of an entry not built, which the link says. In
   // either order each project keeps what is said of its own.
