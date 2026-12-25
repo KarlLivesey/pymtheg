@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Project root, planning store and stored-link access for the code-link commands. */
+import { lookAtTouched } from "./design-held-save.js";
+import { DesignFileChanged, lookBeforeCommits } from "./design-look.js";
 import { lstat, realpath } from "node:fs/promises";
 import { sqliteFailure } from "../storage/sqlite-errors.js";
 import { errorMessage } from "../shared/error-message.js";
@@ -160,13 +162,15 @@ async function storeAccess<T>(
   create: boolean,
   designLoaded = false,
   signal?: AbortSignal,
+  /** A second try, after a design file was found changed outside. */
+  again = false,
 ): Promise<T> {
   // The committed design text first: a clone, pull or branch switch is
   // loaded into this checkout's store before the command reads it.
   if (write || !designLoaded)
     try {
       await (write
-        ? loadDesignTextForWrite(root, writer)
+        ? loadDesignTextForWrite(root, writer, undefined, again)
         : loadDesignTextForRead(root, writer));
     } catch (error) {
       throw lockError(error);
@@ -190,6 +194,9 @@ async function storeAccess<T>(
   // closes it when it ends.
   const held =
     !write && keepRequestSnapshot(root, store, () => closeReadStore(store));
+  const lookNoMore = write
+    ? lookBeforeCommits(store.db, () => lookAtTouched(store))
+    : undefined;
   try {
     if (write) await markDesignWrite(store);
     const result = await use(store);
@@ -200,10 +207,16 @@ async function storeAccess<T>(
     // above is cleared when the store holds nothing the folder lacks.
     // Left, the next command would compare the whole store with the folder.
     if (write) await clearFailedWriteMark(store, signal).catch(() => undefined);
-    throw lockError(error);
+    if (!(error instanceof DesignFileChanged)) throw lockError(error);
+    if (error.partly || again)
+      throw new CodeLinkError("record-conflict", error.message);
   } finally {
+    lookNoMore?.();
     if (!held) closeArchitectureStore(store);
   }
+  // Nothing was saved: the whole folder is checked, what changed loaded,
+  // and the write made once more on that.
+  return storeAccess(root, write, writer, use, create, false, signal, true);
 }
 /** A read store a request held: its reads in the architecture worker (a
  * later reader of the request may have used it) end before it closes. */

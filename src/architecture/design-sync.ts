@@ -1120,12 +1120,11 @@ export async function loadDesignTextForRead(
 /**
  * `loadDesignText` for a write, under the design lock. While the folder's
  * watch vouches for it as it would for a read (`readVouch`, every notice so
- * far taken first), no other file is looked at: the save itself checks each
- * file it writes or removes on disk right before (`heldSave`), and leaves a
- * folder where one is not as the store holds it to the full path, which
- * writes over nothing changed outside. A change to another file whose
- * notice was lost is found by the next full check, as one made right after
- * this save would be. Otherwise the full check. When the watch vouched for the whole
+ * far taken first), no other file is looked at: the save itself looks at each
+ * file it writes or removes before it commits (design-look.ts) and again
+ * before it replaces it (`heldSave`). A change to another file whose notice
+ * was lost is found by the next full check, as one made right after this
+ * save would be. Otherwise the full check. When the watch vouched for the whole
  * time it ran (`verifying`, as a read's full check), it vouches for later
  * reads as that check would, from its start: the save that follows carries
  * it to the folder it leaves (`savingOwnFiles`), so the read after a write
@@ -1135,11 +1134,15 @@ export async function loadDesignTextForWrite(
   root: string,
   writer?: HistoryWriter,
   signal?: AbortSignal,
+  /** Look at every file whatever the watch says: it missed a change. */
+  inFull = false,
 ): Promise<LoadResult> {
-  await noticesSoFar(root);
-  const vouch = readVouch(root);
-  if (vouch === "renew") renewVouch(root);
-  if (vouch === "fresh" || vouch === "renew") return "current";
+  if (!inFull) {
+    await noticesSoFar(root);
+    const vouch = readVouch(root);
+    if (vouch === "renew") renewVouch(root);
+    if (vouch === "fresh" || vouch === "renew") return "current";
+  }
   const checked = await verifying(root, () =>
     loadDesignText(root, writer, true, signal),
   );
