@@ -115,6 +115,7 @@ try {
   await page.unroute(wrongList);
   await wrong.getByRole("button", { name: "Try again" }).click();
   await expect(wrong).toContainText("records do not say when they are done");
+  await expect(wrong).toBeFocused();
   const audit = await new AxeBuilder({ page })
     .include('[aria-label="Home"]')
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
