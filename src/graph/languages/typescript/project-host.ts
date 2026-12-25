@@ -105,7 +105,7 @@ export interface HostState {
   parsedConfigs: Map<string, ts.ParsedCommandLine>;
   originals: ReadonlyMap<string, string>;
   programBudget: { characters: number };
-  budgets: Map<
+  budgets: WeakMap<
     ProjectGroup,
     { bytes: number; names: Set<string>; limited: boolean }
   >;
