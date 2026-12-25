@@ -30,8 +30,8 @@ import {
   groupLimits,
   macMemory,
   memoryWatch,
+  roomToSwap,
 } from "../dist/graph/usable-memory.js";
-import { swapWatch } from "../dist/graph/memory-pressure.js";
 import { enoughFor } from "../dist/graph/languages/rust/toolchain-memory.js";
 import { storeRows } from "../scripts/reindex/dump.ts";
 
@@ -164,6 +164,32 @@ async function overlapping(source) {
         groupLimits((path) => files[path] ?? assert.fail(path)),
         [{ limit, used: 600 }],
       );
+    // Over a swap file it goes on, while a tenth of that is left, and of what
+    // a container may use of it.
+    const swap = (left, more = {}, size = 4e6) =>
+      roomToSwap(
+        0,
+        (path) =>
+          ({
+            "/proc/meminfo": `SwapTotal: ${size} kB\nSwapFree: ${left} kB\n`,
+            ...more,
+          })[path] ?? "",
+        "linux",
+      );
+    const share = (used) => ({
+      "/proc/self/cgroup": "0::/a\n",
+      [`${v2}/memory.swap.max`]: "3000000000\n",
+      [`${v2}/memory.swap.current`]: `${used}\n`,
+    });
+    assert.deepEqual(
+      [
+        ...[swap(1e6), swap(3e5), swap(0, {}, 0)],
+        ...[swap(2e6, share(1e9)), swap(2e6, share(2.8e9))],
+        ...[roomToSwap(1e8, undefined, "darwin")],
+        ...[roomToSwap(0, undefined, "darwin")],
+      ],
+      [true, false, false, true, false, true, false],
+    );
     // A run is ended while there is room for all else, the last of two that
     // began. One that a server makes by itself waits for what it needs, or
     // for no amount.
@@ -177,43 +203,6 @@ async function overlapping(source) {
     left = 3;
     assert.equal(first.end(), undefined);
     assert.deepEqual([watch.had, watch.end()], [3, 0.5]);
-    // With a swap file a run goes on while programs do not stand still for
-    // memory (in microseconds since the start) and some of the file is left.
-    const goesOn = (still, swap = 2e6, more = {}) => {
-      let at = 0;
-      const files = {
-        "/proc/meminfo": () => `SwapFree: ${swap} kB\n`,
-        "/proc/pressure/memory": () => `some avg10=9 total=${at * still}\n`,
-        ...more,
-      };
-      const well = swapWatch(
-        1e9,
-        (path) => files[path]?.() ?? "",
-        () => at,
-        "linux",
-      );
-      const first = well(0);
-      at = 10_000;
-      return [first, well(0)];
-    };
-    const own = "/sys/fs/cgroup/a/memory.swap";
-    assert.deepEqual(
-      [
-        goesOn(500),
-        goesOn(800),
-        goesOn(500, 5e5),
-        goesOn(500, 2e6, { "/proc/pressure/memory": undefined }),
-        // A container's own share of the swap file.
-        goesOn(500, 2e6, {
-          "/proc/self/cgroup": () => "0::/a\n",
-          [`${own}.max`]: () => "3000000000\n",
-          [`${own}.current`]: () => "2500000000\n",
-        }),
-      ].map(([, well]) => well),
-      [true, false, false, false, false],
-    );
-    // Without a history yet, what is free decides.
-    assert.equal(goesOn(0)[0], false);
     assert.deepEqual(
       [
         // Another program took the memory, or had it before; it used up what
