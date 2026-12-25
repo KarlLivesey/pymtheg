@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The plan's list with its tools, beside the record that is open.
-import { useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { PlanList as Answer } from "../../../src/shared/plan-list";
 import { RecordOwners } from "../RecordOwners";
 import { isPlainKey } from "../search-keys";
@@ -72,6 +72,13 @@ export function PlanRecords({
     onFilter(noFilters);
     search.current?.focus();
   };
+  // Where the record takes the place of the list, the focus goes with it.
+  const back = useRef<HTMLButtonElement>(null);
+  const isOpen = selected !== undefined;
+  useLayoutEffect(() => {
+    const list = back.current?.parentElement?.querySelector(".plan-list");
+    if (isOpen && !list?.getClientRects().length) back.current?.focus();
+  }, [isOpen]);
   let status: string | undefined;
   for (const rows of shown?.pages.values() ?? [])
     status ??= rows.find((row) => row.id === selected)?.status;
@@ -141,6 +148,7 @@ export function PlanRecords({
       </PlanList>
       {selected !== undefined && (
         <button
+          ref={back}
           type="button"
           className="button secondary architecture-back"
           onClick={onClose}

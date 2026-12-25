@@ -117,7 +117,7 @@ export async function planList(
     total: page.total,
     offset: page.offset,
     nextOffset: page.nextOffset,
-    owners: page.owners,
+    owners: page.owners.toSorted(([a], [b]) => a.localeCompare(b)),
     statuses: page.statuses,
     groups: groupsOf(store.db),
     items: withGroups(
@@ -143,6 +143,9 @@ export async function planList(
           document,
           ...(wrong.has(id) ? { trouble: wrong.get(id)! } : {}),
           ...(row.conflictOf ? { conflictOf: row.conflictOf } : {}),
+          ...(!id.startsWith("plan:") && kind !== "heading" && key !== name
+            ? { key }
+            : {}),
           ...(row.exact ? { exact: row.exact } : {}),
           ...(kind === "heading" ? { gist: summary.slice(0, 400) } : {}),
         }),

@@ -48,10 +48,7 @@ try {
   await page.getByRole("button", { name: /^Filters/ }).click();
   await page.getByLabel("Record type").selectOption("requirement");
   await page.keyboard.press("Escape");
-  await page
-    .locator(".plan-row")
-    .filter({ hasText: "Charge once" })
-    .click();
+  await page.locator(".plan-row").filter({ hasText: "Charge once" }).click();
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })
     .click();

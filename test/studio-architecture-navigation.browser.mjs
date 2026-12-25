@@ -99,8 +99,7 @@ try {
         new AbortController().signal,
       )
     ).id;
-  const row = (title) =>
-    page.locator(".plan-row").filter({ hasText: title });
+  const row = (title) => page.locator(".plan-row").filter({ hasText: title });
   const opened = (name) => page.getByRole("heading", { level: 2, name });
   const steps = () => page.evaluate(() => history.length);
   await row("Second record").click();

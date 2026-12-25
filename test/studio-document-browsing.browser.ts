@@ -94,18 +94,18 @@ try {
   const sections = page
     .getByRole("list", { name: "Design records" })
     .getByRole("listitem");
-  await expect(sections.locator("strong, .row-gist")).toHaveText([
-    "Project design",
-    "Retain the decision in log.db, e.g. per entry.",
+  await expect(sections.locator(".plan-row-name")).toHaveText([
+    "Project designRetain the decision in log.db, e.g. per entry.",
     "D1 Keep history",
-    "",
-    "Notes",
-    new RegExp(rule.replace(/[*]/g, "\\*")),
+    new RegExp("^Notes[^]*" + rule.replace(/[*]/g, "\\*")),
   ]);
   // A section's detail shows its summary whole, read the same way: its
   // markup rendered, never shown as characters.
   await sections.first().click();
-  await expect(rows.first()).toHaveAttribute("aria-current", "true");
+  await expect(page.locator(".plan-row").first()).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
   await expect(
     page.locator(".architecture-detail h2").first(),
   ).toBeInViewport();

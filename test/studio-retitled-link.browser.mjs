@@ -51,9 +51,7 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page
-    .getByRole("button", { name: "Attention", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Attention", exact: true }).click();
   const row = page.locator(".plan-row").filter({ hasText: "Adopt WAL" });
   await expect(row).toContainText("a linked record was renamed");
   await row.click();
@@ -81,9 +79,7 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Attention", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Attention", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Nothing needs attention" }),
   ).toBeVisible();

@@ -61,10 +61,7 @@ try {
   await page.getByLabel("Record type").selectOption("decision");
   await page.getByLabel("Record status").selectOption("accepted");
   await page.keyboard.press("Escape");
-  await page
-    .locator(".plan-row")
-    .filter({ hasText: "Keep backups" })
-    .click();
+  await page.locator(".plan-row").filter({ hasText: "Keep backups" }).click();
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })
     .click();
@@ -95,10 +92,7 @@ try {
   await page.getByLabel("Record type").selectOption("decision");
   await page.getByLabel("Record status").selectOption("accepted");
   await page.keyboard.press("Escape");
-  await page
-    .locator(".plan-row")
-    .filter({ hasText: "Keep backups" })
-    .click();
+  await page.locator(".plan-row").filter({ hasText: "Keep backups" }).click();
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })
     .click();

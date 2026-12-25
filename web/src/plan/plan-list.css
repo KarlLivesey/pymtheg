@@ -14,6 +14,7 @@
   padding: 0;
 }
 .architecture-browser.plan-records {
+  background: var(--surface);
   margin: 0;
   gap: 0;
 }
@@ -25,18 +26,19 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   }
   .architecture-browser.plan-records.record-reader {
-    grid-template-columns: minmax(0, 1.2fr) minmax(340px, 1fr);
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1.2fr) minmax(340px, 1fr);
   }
-  .plan-records > .plan-list {
-    grid-row: 1;
+  .plan-records.record-reader > .plan-list {
+    grid-row: 1 / 3;
+    border-right: 1px solid var(--line);
   }
   .plan-records > .architecture-back {
-    display: none;
+    grid-area: 1 / 2;
+    margin: var(--space-3) var(--space-6) 0;
   }
   .plan-records.record-reader > .architecture-detail {
-    grid-area: 1 / 2;
+    grid-area: 2 / 2;
     border: 0;
-    border-left: 1px solid var(--line);
     border-radius: 0;
     padding: var(--space-4) var(--space-6);
   }

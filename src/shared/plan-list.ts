@@ -18,6 +18,8 @@ export interface RowTrouble {
 }
 export interface PlanListRow {
   id: string;
+  /** What its catalogue calls it, for a record that has no plan ID. */
+  key?: string;
   name: string;
   kind: string;
   status: string;
@@ -27,7 +29,7 @@ export interface PlanListRow {
   document: string;
   trouble?: RowTrouble;
   conflictOf?: string;
-  /** How a section of a document begins, as Markdown. */
+  /** How a section of a document begins, as it is written there. */
   gist?: string;
   /** The text uniquely names this record. */
   exact?: true;
@@ -39,7 +41,8 @@ export interface PlanList {
   offset: number;
   items: PlanListRow[];
   nextOffset: number | null;
-  /** What the filters offer, in the plan's order (all records only). */
+  /** What the filters offer (all records only): owners by name, statuses in
+   * the plan's order. */
   owners: [string, number][];
   statuses: string[];
   /** The open version's groups with their number of records. */

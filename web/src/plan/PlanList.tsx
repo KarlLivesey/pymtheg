@@ -14,7 +14,7 @@ import { isPlainKey, pageStep } from "../search-keys";
 import { shownItemState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { ReadStatus } from "../ReadStatus";
-import { TextGist } from "../TextGist";
+import { proseSummary, TextGist } from "../TextGist";
 import type { PlanListing } from "./usePlanList";
 import { useRowHeight, useRowsInView } from "./useRowsInView";
 import "./plan-list.css";
@@ -185,17 +185,27 @@ function Line({
   /** Some record has an owner: there is a column for them. */
   owned: boolean;
 }) {
-  const { id, name, kind, status, owner, group, trouble, conflictOf, gist } =
-    record;
+  const {
+    id,
+    key,
+    name,
+    kind,
+    status,
+    owner,
+    group,
+    trouble,
+    conflictOf,
+    gist,
+  } = record;
   const state = shownItemState(status, kind);
   const short = (conflictOf ?? id).replace(/^plan:/, "");
-  const planned = id.startsWith("plan:");
+  const called = id.startsWith("plan:") ? short : key;
   return (
     <>
       <StateMark state={state}>{""}</StateMark>
-      {planned && (
-        <code className="plan-row-id" title={short}>
-          {short}
+      {called && (
+        <code className="plan-row-id" title={called}>
+          {called}
         </code>
       )}
       <span className="plan-row-name" title={name}>
@@ -205,7 +215,7 @@ function Line({
         )}
         {gist && (
           <small>
-            <TextGist text={gist} />
+            {proseSummary(record) ? <TextGist text={gist} /> : gist}
           </small>
         )}
       </span>

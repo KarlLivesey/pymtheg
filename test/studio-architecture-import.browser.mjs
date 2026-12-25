@@ -65,10 +65,7 @@ try {
       .text,
     original,
   );
-  await page
-    .locator(".plan-row")
-    .filter({ hasText: "service.run" })
-    .click();
+  await page.locator(".plan-row").filter({ hasText: "service.run" }).click();
   await page
     .getByRole("button", { name: "Propose a change", exact: true })
     .click();

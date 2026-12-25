@@ -15,6 +15,7 @@ import { PlanFromDocument } from "./PlanFromDocument";
 import { PlanningEvidence } from "./PlanningEvidence";
 import { RecordCodeLinks } from "./RecordCodeLinks";
 import { RecordIssues } from "./plan/RecordIssues";
+import { lookupEntity } from "./useEntityLookup";
 import { RemovePlanRecord } from "./RemovePlanRecord";
 import { RecordTitle } from "./RecordTitle";
 import { proseSummary, TextBody } from "./TextGist";
@@ -164,10 +165,11 @@ export function ArchitectureViewDetail({
             id={detail.entity.id}
             revision={index.id}
             changes={planningChanges}
-            onOpenCopy={(id) => {
-              const copy = byId.get(id);
-              if (copy) void openDocument(copy.document);
-            }}
+            onOpenCopy={(id) =>
+              void lookupEntity(index.id, id).then(
+                (copy) => copy && openDocument(copy.document),
+              )
+            }
           />
           {!detail.entity.id.startsWith("plan:") && (
             <>

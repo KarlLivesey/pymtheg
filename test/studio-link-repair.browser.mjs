@@ -79,16 +79,8 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page
-    .getByRole("button", { name: "Attention", exact: true })
-    .click();
-  const work = page.getByRole("region", {
-    name: "Architecture work to review",
-  });
-  await work
-    .getByRole("button", { name: "Keep backups", exact: true })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "Attention", exact: true }).click();
+  await page.locator(".plan-row").filter({ hasText: "Keep backups" }).click();
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })
     .click();

@@ -68,9 +68,7 @@ try {
   await page.reload();
   console.log("Reloaded after changing referenced type");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Attention", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Attention", exact: true }).click();
   await page
     .locator(".plan-row")
     .filter({ hasText: "Charge every order once" })
@@ -130,9 +128,7 @@ try {
       (w) => w.kind === "changed-target",
     ),
   );
-  await page
-    .getByRole("button", { name: "Attention", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Attention", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Nothing needs attention" }),
   ).toBeVisible();

@@ -2,6 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
+import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -58,7 +59,7 @@ try {
   // Fail each results page once. Retry must preserve the query and any rows.
   const failed = new Set<string>();
   await page.route(
-    "**/api/architecture/{records,search}-page?*",
+    "**/api/architecture/{plan-list,search-page}?*",
     async (route) => {
       const { pathname, searchParams } = new URL(route.request().url());
       const documents = pathname.endsWith("/search-page");
@@ -82,20 +83,33 @@ try {
     name: "Search architecture",
     exact: true,
   });
+  const filters = page.getByRole("button", { name: /^Filters/ }),
+    count = page.locator(".tools .count");
+  const showSections = async () => {
+    await filters.click();
+    await page.getByLabel("Record type").selectOption("heading");
+    await page.keyboard.press("Escape");
+  };
+  await showSections();
   await search.fill("Design");
   const rows = page
     .getByRole("list", { name: "Design records" })
     .getByRole("listitem");
-  const alert = page.locator(".architecture-list").getByRole("alert");
+  const alert = page
+    .locator(":is(.architecture-list, .plan-list)")
+    .getByRole("alert");
   const retry = alert.getByRole("button", { name: "Retry loading records" });
   await expect(alert).toContainText("Records unavailable.");
   await retry.click();
-  await expect(rows).toHaveCount(100);
-  await page.getByRole("button", { name: "Show next 100 records" }).click();
+  // The list is as long as it will be; only lines near what is in view are
+  // drawn, and the next page is read when one comes to it.
+  await expect(count).toHaveText("125 records");
+  await expect(rows.first()).toHaveAttribute("aria-setsize", "125");
+  assert.ok((await rows.count()) < 60);
+  await search.press("ArrowDown");
+  await page.keyboard.press("End");
   await expect(alert).toContainText("Couldn’t load more design records.");
-  await expect(rows).toHaveCount(100);
   await retry.click();
-  await expect(rows).toHaveCount(125);
   await expect(rows.last()).toContainText("Design 124");
   await expect(search).toHaveValue("Design");
   await expect(alert).toHaveCount(0);
@@ -146,21 +160,21 @@ try {
     name: "← Back to records",
     exact: true,
   });
-  await expect(back).toBeFocused();
+  // Beside the list the focus stays on the line.
+  await expect(lastRecord).toBeFocused();
   await back.press("Enter");
   await expect(lastRecord).toBeFocused();
   await expect(lastRecord).toBeInViewport();
-  await expect(rows).toHaveCount(125);
+  await expect(count).toHaveText("125 records");
   await expect(search).toHaveValue("Design");
 
   // On a phone the owner picker travels with the filters, above the rows.
   await page.setViewportSize({ width: 390, height: 844 });
-  const filters = page.getByRole("button", { name: /^Filters/ });
   await filters.press("Enter");
   await page.getByLabel("Record owner").selectOption("documents");
   await filters.press("Enter");
-  await expect(filters).toContainText("Filters (1)");
-  await expect(rows).toHaveCount(100);
+  await expect(filters).toHaveText(/^Filters \(2\)/);
+  await expect(rows.first()).toHaveAttribute("aria-setsize", "125");
   const clear = page.getByRole("button", { name: "Clear filters" });
   await clear.click();
   await expect(search).toBeFocused();
@@ -181,19 +195,16 @@ try {
   await expect(rows).toHaveCount(15);
   await page.getByLabel("Record owner").selectOption("Team 14");
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText(/Payment 14 f14.*Team 14/);
+  await expect(rows.first()).toContainText(/f14.*Payment 14.*Team 14/);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  // Resizing replaces the phone picker. Wait for the desktop field before
-  // typing so the input cannot go to the picker being unmounted.
-  const owners = page.getByRole("button", { name: /^(All owners|Owner: )/ });
-  await owners.click();
+  // The same menu at any width, with what was typed in it.
   const desktopOwner = page
-    .getByRole("group", { name: "Owner", exact: true })
+    .getByRole("group", { name: "Filters", exact: true })
     .getByRole("searchbox", { name: "Find an owner" });
   await expect(desktopOwner).toHaveValue("TEAM 14");
   await desktopOwner.fill("team 7");
   await desktopOwner.press("Enter");
-  await expect(rows.first()).toContainText(/Payment 7 f7.*Team 7/);
+  await expect(rows.first()).toContainText(/f7.*Payment 7.*Team 7/);
   await search.press("Enter");
   await expect(rows.first().getByRole("button")).toBeFocused();
   await page.keyboard.press("Enter");
@@ -246,23 +257,23 @@ try {
       resume();
     }
   };
-  await submitEarly("**/api/architecture/records-page?*query=B13", "B13");
-  await expect(back).toBeFocused();
+  await submitEarly("**/api/architecture/plan-list?*query=B13", "B13");
+  await expect(back).toBeVisible();
   await expect(page.locator(".architecture-detail h2").first()).toHaveText(
     "Dispatch",
   );
   await back.press("Enter");
   await expect(search).toHaveValue("B13");
   await expect(rows.first().getByRole("button")).toBeFocused();
-  await expect(rows.first()).toContainText("Dispatch B13");
+  await expect(rows.first()).toContainText(/B13.*Dispatch/);
   // Down focuses an exact match without opening it.
   await submitEarly(
-    "**/api/architecture/records-page?*query=B1",
+    "**/api/architecture/plan-list?*query=B1",
     "B1",
     "ArrowDown",
   );
   await expect(rows.first().getByRole("button")).toBeFocused();
-  await expect(rows.first()).toContainText("Receive B1");
+  await expect(rows.first()).toContainText(/B1.*Receive/);
   await rows.first().getByRole("button").click();
   await expect(page.locator(".architecture-detail h2").first()).toHaveText(
     "Receive",
@@ -282,8 +293,7 @@ try {
     .getByRole("button", { name: "Browse all imported sections" })
     .click();
   await expect(search).toHaveValue("");
-  const count = page.locator(".tools .count");
-  await expect(count).toHaveText("Showing 100 of 125 records");
+  await expect(count).toHaveText("125 records");
   await documentsTab.click();
   await expect(search).toHaveValue("doc124");
   await expect(count).toHaveText("Showing 1 of 1 document");
