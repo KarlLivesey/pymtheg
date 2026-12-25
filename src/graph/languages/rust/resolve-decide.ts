@@ -30,7 +30,7 @@ import {
 } from "./resolve-macro-safety.js";
 import { startScopeEffects } from "./resolve-macro-scope.js";
 import { adjustBindings } from "./resolve-scope-audit.js";
-import { stdPathLibrary } from "./resolve-std-paths.js";
+import { isLibraryTarget, stdPathLibrary } from "./resolve-std-paths.js";
 import { relevantFailures } from "./resolve-scope-effects.js";
 import {
   UNKNOWN,
@@ -143,7 +143,10 @@ export function decideLink(st: RustResolver, l: GraphLink): void {
         ),
       };
     } else if (library) {
-      st.resolutions.push({ linkId: l.id, library });
+      st.resolutions.push({
+        linkId: l.id,
+        ...(isLibraryTarget(library) ? { library } : { targetId: library.id }),
+      });
       return;
     }
   }
