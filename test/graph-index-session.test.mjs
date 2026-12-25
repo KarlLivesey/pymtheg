@@ -21,6 +21,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
+import { formatGraph } from "../dist/cli/graph.js";
+import { createGraphView } from "../dist/mcp/graph-view.js";
+import { nodeDetail } from "../dist/studio/code-graph-detail.js";
 import {
   abandonRun,
   beginSessionRun,
@@ -748,6 +751,253 @@ function storedNames(root) {
     graphStore.close(store);
   }
 }
+
+test("an edit of a caller, in a project the called file never reads, settles the called file as a cold index does", async () => {
+  const production = await discoverLanguages();
+  const config = '{"compilerOptions":{"module":"nodenext"},"include":["."]}';
+  const run = (name, body = "plugin.start();") =>
+    `export function ${name}(plugin: any) { ${body} return plugin; }\n`;
+  const calls = (body, names = "run") =>
+    `import { ${names} } from "../lib/run.js";\nimport { X, Y, Z } from "../lib/kinds.js";\n${body}\n`;
+  /** A function its module does not export, handed what another gives. */
+  const own = (text = "") =>
+    `import { made } from "./made.js";\nfunction own(item: any) { item.start(); }\nown(made(1));\nexport const more = 1;\n${text}`;
+  const made = (kind) =>
+    `import { ${kind} } from "./kinds.js";\nexport function made(on: any): any { void on; return new ${kind}(); }\n`;
+  const kind = (name, member = "start") =>
+    `export class ${name} { ${member}() {} }\n`;
+  const { base, root, write } = tree({
+    "lib/tsconfig.json": config,
+    "lib/package.json": '{"name":"lib","type":"module","exports":"./index.ts"}',
+    "lib/index.ts": "export const version = 1;\n",
+    "lib/run.ts": run("run"),
+    "lib/kinds.ts": kind("X") + kind("Y") + kind("Z"),
+    "app/tsconfig.json": config,
+    "app/package.json": '{"name":"app","private":true,"type":"module"}',
+    "app/a.ts": calls("run(new X());"),
+    "app/b.ts": calls("run;"),
+    "app/result.ts": calls("run(new X()).start();"),
+  });
+  const session = indexSession();
+  const reached = () =>
+    graphWork.counts["analyze.typescript.filesReached"] ?? 0;
+  /** What a call can reach, "?" with it where that is not all. */
+  const targets = (file, name) => {
+    const store = openSqliteGraphStore(graphAt(root), undefined, {
+      readOnly: true,
+    });
+    try {
+      const { data } = graphStore
+        .links(store)
+        .find(
+          (link) =>
+            link.file === file &&
+            link.kind === "calls" &&
+            link.targetName.endsWith(name),
+        );
+      const found = (data.targets ?? []).map(({ key }) =>
+        key.replace(/^method:|\.start$/g, ""),
+      );
+      return [...found, ...(data.reason ? ["?"] : [])].join();
+    } finally {
+      graphStore.close(store);
+    }
+  };
+  try {
+    await index(root, session);
+    assert.equal(targets("lib/run.ts", ".start"), "X,?");
+    for (const [what, files, now, at = "lib/run.ts"] of [
+      [
+        "a caller hands over a Y",
+        { "app/b.ts": calls("run(new Y());") },
+        "X,Y,?",
+      ],
+      ["another kind", { "app/b.ts": calls("run(new Z());") }, "X,Z,?"],
+      [
+        "through a second function",
+        {
+          "app/b.ts": calls("pass(new Y());", "pass"),
+          "lib/run.ts": `${run("run")}export function pass(item: any) { run(item); }\n`,
+        },
+        "X,Y,?",
+      ],
+      ["which nobody calls", { "app/b.ts": calls("") }, "X,?"],
+      ["and goes", { "lib/run.ts": run("run") }, "X,?"],
+      ["a value not known", { "app/b.ts": calls("run(globalThis.q);") }, "X,?"],
+      ["no caller there", { "app/b.ts": calls("") }, "X,?"],
+      [
+        "the called function calls more",
+        { "lib/run.ts": run("run", "plugin.stop?.(); plugin.start();") },
+        "X,?",
+      ],
+      [
+        "a kind loses the member",
+        { "lib/kinds.ts": kind("X", "stop") + kind("Y") + kind("Z") },
+        "?",
+      ],
+      [
+        "and has it again",
+        { "lib/kinds.ts": kind("X") + kind("Y") + kind("Z") },
+        "X,?",
+      ],
+      ["a new file calls", { "app/new.ts": calls("run(new Z());") }, "X,Z,?"],
+      ["not to be read", { "app/new.ts": calls("run(new Z(;") }, "X,?"],
+      [
+        "in bytes that are no text",
+        { "app/new.ts": Buffer.from(calls("run(new Z()); // é"), "latin1") },
+        "X,?",
+      ],
+      ["and goes", { "app/new.ts": null }, "X,?"],
+      ["renamed, not by its callers", { "lib/run.ts": run("go") }, "?"],
+      [
+        "and by them",
+        {
+          "app/a.ts": calls("go(new X());", "go"),
+          "app/b.ts": calls("go(new Y());", "go"),
+          "app/result.ts": calls("go(new X()).start();", "go"),
+        },
+        "X,Y,?",
+      ],
+      [
+        "one its module does not export",
+        { "lib/made.ts": made("X"), "lib/own.ts": own() },
+        "X,?",
+        "lib/own.ts",
+      ],
+      [
+        "what another file gives it",
+        { "lib/made.ts": made("Y") },
+        "Y,?",
+        "lib/own.ts",
+      ],
+    ]) {
+      for (const [name, text] of Object.entries(files))
+        if (text === null) rmSync(join(root, name));
+        else write(name, text);
+      assert.equal((await index(root, session)).sync.complete, true, what);
+      assert.equal(targets(at, ".start"), now, what);
+      assert.deepEqual(
+        await differencesFromCold(base, root, production),
+        [],
+        what,
+      );
+    }
+    // Edits inside functions, where only this file is analysed again.
+    const inside = (value) =>
+      calls(
+        `export function start() {\n  const made = ${value};\n  go(made);\n}\nstart();`,
+        "go",
+      );
+    for (const [what, value, now] of [
+      ["a call inside a function", "new Y()", "X,Y,?"],
+      ["another kind in a local", "new Z()", "X,Z,?"],
+      ["a value not known", "globalThis.q", "X,?"],
+      ["and back", "new Y()", "X,Y,?"],
+    ]) {
+      write("app/b.ts", inside(value));
+      const { sync } = await index(root, session);
+      if (what !== "a call inside a function")
+        assert.deepEqual(sync.report.analysisPaths, [
+          { module: "typescript", path: "scoped" },
+        ]);
+      assert.equal(targets("lib/run.ts", ".start"), now, what);
+      assert.deepEqual(
+        await differencesFromCold(base, root, production),
+        [],
+        what,
+      );
+    }
+    write("app/b.ts", calls("go(new Y());", "go"));
+    await index(root, session);
+    // What the function gives back is what each caller handed it, not all.
+    assert.equal(targets("app/result.ts", ".start"), "?");
+    // An edit that hands over what it did reaches no other file.
+    const before = reached();
+    write("app/b.ts", calls("go(new Y());\nconst more = 1;", "go"));
+    await index(root, session);
+    assert.equal(reached(), before);
+    // The work grows with the calls, not with their square.
+    const handedOn = async (line, times) => {
+      const body = Array.from({ length: times }, (_, at) => line(at, times));
+      write("app/many.ts", calls(body.join("\n"), "go"));
+      const count = () => graphWork.counts["resolve.typescript.handedOn"] ?? 0;
+      const start = count();
+      await index(root, session);
+      return count() - start;
+    };
+    for (const line of [
+      (at) => `const v${at}: any = new X();\ngo(v${at});`,
+      // Functions in a ring, where all that call one come to every other.
+      (at, times) =>
+        `export function f${at}(p: any) { f${(at + 1) % times}(p); p.start(); }\nexport function g${at}() { f${at}(new X()); f${at}(new Y()); }`,
+    ]) {
+      const some = await handedOn(line, 100);
+      assert.ok(some > 0);
+      const twice = await handedOn(line, 200);
+      assert.ok(twice <= 2.2 * some, `${some} then ${twice}`);
+    }
+    rmSync(join(root, "app/many.ts"));
+    await index(root, session);
+  } finally {
+    dropSession(session);
+  }
+  // The sentence with what is known, where each of the three shows a call.
+  const asked = await executeGraph(
+    { command: "callees", args: ["go"], root, noSync: true },
+    {},
+  );
+  const known =
+    /Possible: X\.start, Y\.start, by what the project shows \(app\/a\.ts, .*Other code may call go too\./;
+  assert.match(formatGraph(asked), known);
+  assert.ok(
+    [...createGraphView(asked).linkRows.values()].some(
+      ({ certainty, possible }) =>
+        certainty === "unresolved" && known.test(possible),
+    ),
+  );
+  // A graph an older version made, which had no keys for what files hand over.
+  const graph = (options) =>
+    openSqliteGraphStore(graphAt(root), undefined, options);
+  const older = graph();
+  const project = older.projectId;
+  // With a file go its keys, whichever version removes it.
+  older.db.exec("BEGIN; DELETE FROM file WHERE path='app/a.ts'");
+  const left =
+    "SELECT count(*) AS rows FROM fact_key WHERE file NOT IN (SELECT id FROM file)";
+  assert.equal(older.db.prepare(left).get().rows, 0);
+  older.db.exec("ROLLBACK");
+  older.db.exec(
+    "DROP TRIGGER fact_key_gone; DROP TABLE fact_key; DELETE FROM graph_meta WHERE key='command-complete'; UPDATE file SET version='older'",
+  );
+  graphStore.close(older);
+  assert.equal(targets("lib/run.ts", ".start"), "X,Y,?");
+  // Without the trigger alone, the next to open it for writing adds it.
+  const kept = graph();
+  kept.db.exec("DROP TRIGGER fact_key_gone");
+  graphStore.close(kept);
+  const again = graph();
+  assert.ok(
+    again.db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name='fact_key_gone'")
+      .get(),
+  );
+  graphStore.close(again);
+  // Brought up by a run that stopped there, then by a whole one.
+  graphStore.close(graph());
+  assert.equal((await index(root)).sync.complete, true);
+  assert.deepEqual(await differencesFromCold(base, root, production), []);
+  const store = graph({ readOnly: true });
+  try {
+    assert.equal(store.projectId, project);
+    const { id } = graphStore
+      .findSymbols(store)
+      .find(({ name, file }) => name === "go" && file === "lib/run.ts");
+    const [call] = nodeDetail(store, { type: "symbol", id }).handedOver;
+    assert.match(call.known, known);
+  } finally {
+    graphStore.close(store);
+  }
+});
 
 test("another process's complete index between the session's completion read and its baseline drops what the session kept", async () => {
   const { base, root, write } = tree({ "a.k": "k=alpha", "b.k": "k=beta" });

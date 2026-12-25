@@ -27,6 +27,7 @@ import {
   updateRow,
   writeFile,
 } from "./rows.js";
+import { removeFactKeys, writeFactKeys } from "./fact-keys.js";
 import { fileNumber, statement, write, type NumberedStore } from "./store.js";
 import { textOf } from "./text.js";
 
@@ -95,6 +96,8 @@ function writeFacts(
   if (stored)
     updateRow(store, "result", RESULT_COLUMNS, stored, result.slice(1));
   else insertRows(store, "result", 7, [result]);
+  removeFactKeys(store, id);
+  writeFactKeys(store, id, file);
   store.changedFiles?.add(id);
   return written + moved + 1;
 }

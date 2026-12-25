@@ -18,6 +18,7 @@ import type {
   ResolutionContext,
   ResolutionInput,
   ResolutionResult,
+  StoredFacts,
 } from "./types.js";
 import { count, stage } from "./work.js";
 
@@ -64,6 +65,20 @@ async function symbolsOf(
   return [...(await store.symbolsOfFiles(paths)).values()]
     .flat()
     .sort((a, b) => compare(a.id, b.id));
+}
+
+/** The module's stored files as its resolver asks for them. */
+export function storedFacts(store: GraphStorage, module: string): StoredFacts {
+  return {
+    filesWith: (keys) => read(async () => store.filesWithFacts!(module, keys)),
+    dataOf: async (paths) =>
+      new Map(
+        (await read(async () => store.resolutionFiles!([], paths))).flatMap(
+          ({ path, result }) =>
+            result.data === undefined ? [] : [[path, result.data]],
+        ),
+      ),
+  };
 }
 
 /** Files read into one page of a paged resolution input. */
@@ -284,6 +299,7 @@ export async function runResolve(
               ),
         contextFiles: structuredClone(contexts),
         ...(await linksAndSymbols()),
+        ...(store.filesWithFacts && { stored: storedFacts(store, module.id) }),
       }),
     )) ?? []
   );
