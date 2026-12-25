@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 /** A watch of the design folder vouching, to reads in its own process, that
  * the folder has not changed since a full read check found the store
- * holding it, so a read need not stat every file again. Reads only: a
- * write checks the folder in full under the design lock, always.
+ * holding it, so a read need not stat every file again. A write takes the
+ * same word for the files it leaves alone; those it writes or removes it
+ * checks on disk itself, always (`loadDesignTextForWrite`).
  *
  * A read is vouched for only when all of these hold; any doubt is a full
  * check, as without a watch:

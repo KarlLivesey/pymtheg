@@ -28,7 +28,9 @@ import {
   writing,
   written,
 } from "./design-marks.js";
-import { changedNext } from "./design-next.js";
+import type { Look } from "./design-look.js";
+import { changedNext, trackedChanges } from "./design-next.js";
+import { stateOf } from "./native-rows.js";
 import { ChangedOutside, eachFile, writeDesignChanges } from "./design-text.js";
 import type { ArchitectureStore } from "./store.js";
 import { savingOwnFiles } from "./design-vouch.js";
@@ -47,6 +49,41 @@ export async function heldSave(
   store: ArchitectureStore,
   seen: readonly string[],
 ) {
+  const kept = prepared.get(store);
+  prepared.delete(store);
+  const save =
+    kept && kept.state === stateOf(store.db)
+      ? kept.save
+      : prepareHeldSave(store, seen);
+  return save && writePrepared(store, save, seen);
+}
+
+/** What a write prepared as it looked at its files, for the folder write
+ * that follows, while the store is as it was then (`stateOf`). */
+const prepared = new WeakMap<
+  ArchitectureStore,
+  { state: string; save: HeldSave }
+>();
+
+/** Whether each design file the store's open transaction would write or
+ * remove is on disk as the store holds it (design-look.ts). Files are looked
+ * at in one go, with nothing awaited. */
+export function lookAtTouched(store: ArchitectureStore): Look {
+  prepared.delete(store);
+  const save = prepareHeldSave(store, trackedChanges(store.db));
+  if (!save) return "cannot tell";
+  const entry = heldEntries(store);
+  const absent = new Map<string, boolean>();
+  for (const path of save.touched.keys())
+    if (!asHeld(store.projectRoot, path, entry(path), absent))
+      return { changed: path };
+  prepared.set(store, { state: stateOf(store.db), save });
+  return "as held";
+}
+
+type HeldSave = NonNullable<ReturnType<typeof fromManifest>>;
+
+function prepareHeldSave(store: ArchitectureStore, seen: readonly string[]) {
   const heldDigest = meta(store, written);
   const folder = manifestDigests(store.db);
   let files = false;
@@ -63,7 +100,7 @@ export async function heldSave(
   )
     return null;
   try {
-    return await fromManifest(store, folder, heldDigest, seen);
+    return fromManifest(store, folder, heldDigest, seen);
   } catch (error) {
     // The manifest walked out of the folder digest's order (paths past
     // U+FFFF): the full path reads the folder whole.
@@ -72,7 +109,8 @@ export async function heldSave(
   }
 }
 
-async function fromManifest(
+/** What the save writes and removes, and the folder it leaves. */
+function fromManifest(
   store: ArchitectureStore,
   folder: FolderDigests,
   heldDigest: string,
@@ -173,15 +211,29 @@ async function fromManifest(
         render: authorForm.kept ? authorForm.render.digest("hex") : null,
       }
     : undefined;
+  return { heldDigest, next, nextFolder, touched, digest, ownHold };
+}
+
+/** A path's entry in the store's manifest. */
+function heldEntries(store: ArchitectureStore) {
   const entry = store.db.prepare(
     "SELECT digest, stat FROM design_text_files WHERE path = ?",
   );
-  const heldEntry = (path: string) => {
+  return (path: string) => {
     const row = entry.get(path);
     return row
       ? { digest: String(row.digest), stat: String(row.stat) }
       : undefined;
   };
+}
+
+async function writePrepared(
+  store: ArchitectureStore,
+  { heldDigest, next, nextFolder, touched, digest, ownHold }: HeldSave,
+  seen: readonly string[],
+) {
+  const root = store.projectRoot;
+  const heldEntry = heldEntries(store);
   const absentDirectories = new Map<string, boolean>();
   if (
     !(await eachFile(touched.keys(), (path) =>

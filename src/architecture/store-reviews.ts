@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Checkpoint listing and branch acknowledgements (reviews and withdrawals). */
+import { beforeDesignCommit } from "./design-look.js";
 import { beginImmediate, rolledBack } from "../storage/write-lock.js";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
@@ -178,6 +179,7 @@ export function reviewBranch(
       );
       recorded.quota();
     }
+    beforeDesignCommit(db);
     db.exec("COMMIT");
     return { tip, against: expectedActive, reviewed: true };
   } catch (error) {
@@ -250,6 +252,7 @@ export function withdrawBranchReview(
       syncAcknowledgements(db);
       recorded.quota();
     }
+    beforeDesignCommit(db);
     db.exec("COMMIT");
     return { id, withdrawn: true };
   } catch (error) {
