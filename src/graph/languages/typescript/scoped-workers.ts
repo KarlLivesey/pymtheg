@@ -55,7 +55,7 @@ export interface Comparing {
   readonly groups: readonly ProjectGroup[];
   /** What comparing them costs, worked out beforehand (scoped-cost.ts). */
   readonly cost: number;
-  /** How many processes a full analysis would run. */
+  /** The most processes there may be (`comparisonWorkers`). */
   readonly workers: number;
   readonly reserved: number;
   readonly signal: AbortSignal | undefined;
