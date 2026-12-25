@@ -490,6 +490,7 @@ export function retriedOnly(
     resolutionFiles: again.map((entry) => entry.path),
   };
 }
+const BEYOND_ITSELF = "a dependent declares beyond itself";
 const DECLARATIONS_MOVED = "declarations moved";
 /** Why an attempt was declined that another with `dependents` may not be. */
 export const OTHERS_READ_IT: ReadonlySet<string | undefined> = new Set([
@@ -513,6 +514,44 @@ function ofItsPrograms({ data }: ParseResult): { [key: string]: Json } {
   };
 }
 /**
+ * Why an edit that other files see will be refused, as far as the stored
+ * records tell without a model: a file that sees the edited one, by the paths
+ * its links name, declares globals, or together they are too much to analyse
+ * again. What this misses the programs find (`dependentFiles`), later.
+ */
+function refusedByRecords(
+  files: readonly GraphFile[],
+  path: string,
+  loadedBy: readonly string[],
+): string | undefined {
+  type Recorded = { linkPaths?: string[]; loadedBy?: string[] };
+  const importers = new Map<string, GraphFile[]>();
+  let everything = 0;
+  for (const file of files) {
+    everything += file.text.length;
+    const { linkPaths = [], loadedBy: programs = [] } = (file.result.data ??
+      {}) as Recorded;
+    if (!programs.some((name) => loadedBy.includes(name))) continue;
+    for (const to of linkPaths) {
+      const known = importers.get(to);
+      if (known) known.push(file);
+      else importers.set(to, [file]);
+    }
+  }
+  const reached = new Set<string>([path]);
+  let characters = 0;
+  for (const at of reached)
+    for (const file of importers.get(at) ?? []) {
+      if (reached.has(file.path)) continue;
+      reached.add(file.path);
+      characters += file.text.length;
+      if (/\bdeclare\s+global\b/.test(file.text)) return BEYOND_ITSELF;
+    }
+  return analysing(characters) > worthUpTo(analysing(everything))
+    ? TOO_MUCH
+    : undefined;
+}
+/**
  * Extracts only the edited file, in its own project, and keeps every
  * other stored result, when nothing another file's analysis reads of
  * it changed: its checker surface is the same before and after in
@@ -531,6 +570,9 @@ export async function scopedAnalysis(
   contained: () => boolean = () => false,
 ): Promise<ScopedAnalysis | undefined> {
   const { context, files, hooks, declined, quiet, buildModel, run } = attempt;
+  const loadedBy = (previous.result.data as { loadedBy: string[] }).loadedBy;
+  const refused = dependents && refusedByRecords(files, path, loadedBy);
+  if (refused) return declined(refused);
   const model = buildModel();
   if (model.omitted.size || model.failures.has(path))
     return declined("a failed config or project");
@@ -577,7 +619,6 @@ export async function scopedAnalysis(
   const byName = new Map<string, ProjectGroup | null>();
   for (const group of model.groups)
     byName.set(groupName(group), byName.has(groupName(group)) ? null : group);
-  const loadedBy = (previous.result.data as { loadedBy: string[] }).loadedBy;
   const loaders = loadedBy.map((name) => byName.get(name));
   if (
     owners.some((owner) => !loadedBy.includes(groupName(owner))) ||
@@ -633,7 +674,7 @@ export async function scopedAnalysis(
       if (namedOtherwise(model, path, group, program))
         return declined(OTHER_NAME);
       const seeing = dependentFiles(program, new Set([virtual]), true);
-      if (!seeing) return declined("a dependent declares beyond itself");
+      if (!seeing) return declined(BEYOND_ITSELF);
       for (const other of seeing)
         if (other !== path) (known.has(other) ? also : others).add(other);
       if (tooMuch(also)) return declined(TOO_MUCH);
