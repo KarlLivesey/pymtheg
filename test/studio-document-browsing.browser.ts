@@ -235,7 +235,21 @@ try {
   }
   // While others write, what is read stays as it is.
   const reading = page.locator(".document-reader");
-  await reading.evaluate((e) => (e.dataset.seen = "yes"));
+  await reading.evaluate((e) => {
+    e.dataset.seen = "yes";
+    // Nor is the newest called an earlier one while it is read again.
+    const seen = window as unknown as { earlier: number };
+    seen.earlier = 0;
+    new MutationObserver(() => {
+      if (document.querySelector("main")!.textContent.includes("an earlier"))
+        seen.earlier++;
+    }).observe(document.querySelector("main")!, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  });
+  const long = (await studio.architectureHead(app.service))!;
   const readAgain = page.waitForResponse("**/api/architecture/document?*");
   await studio.editArchitectureDocument(
     app.service,
@@ -257,6 +271,23 @@ try {
         .evaluate((e) => Math.round(e.scrollTop)),
     )
     .toBe(1500);
+  assert.equal(
+    await page.evaluate(
+      () => (window as unknown as { earlier: number }).earlier,
+    ),
+    0,
+  );
+  // Out of an earlier version one comes to the document one was reading.
+  await page.evaluate((rev) => {
+    location.hash = `view=documents&doc=long.md&rev=${rev}`;
+  }, long);
+  await page
+    .getByRole("button", { name: "Back to the current version" })
+    .click();
+  await expect(page).toHaveURL(/#view=documents&doc=long\.md$/);
+  await expect(page.locator(".architecture-detail")).toContainText(
+    "at some length",
+  );
   // So is whatever else scrolls, by one's own press and by Forward and Back:
   // the list of documents, which the open one hides, and the source editor.
   await studio.importArchitecture(

@@ -223,6 +223,7 @@ export function ArchitectureView({
     // A refresh may still be checking whether to reopen this record.
     reloads.current++;
     restoring.current = null;
+    setRenewing(false);
     setDetail(null);
     setDocument(null);
   }
@@ -369,14 +370,25 @@ export function ArchitectureView({
     record: string | undefined;
     document: typeof openedDocument;
   } | null>(null);
-  const openNow = useEffectEvent(() => ({
-    record: detail?.entity.id,
+  const openNow = useRef({
+    record: undefined as string | undefined,
     document: openedDocument,
-    opening: !!opening,
-  }));
-  const reloadFromStore = useEffectEvent(() => {
+    opening: false,
+  });
+  useLayoutEffect(() => {
+    openNow.current = {
+      record: detail?.entity.id,
+      document: openedDocument,
+      opening: !!opening,
+    };
+  });
+  /** The newest is being read, to be shown in place of what there is. */
+  const [renewing, setRenewing] = useState(false);
+  /** Shows the newest version, with what is open open again. */
+  function showNewest() {
     const generation = ++reloads.current;
-    const atStart = openNow();
+    setRenewing(true);
+    const atStart = openNow.current;
     if (atStart.record || atStart.document || !restoring.current)
       restoring.current = atStart;
     void refreshLatest()
@@ -387,26 +399,30 @@ export function ArchitectureView({
         if (target?.kind === "record")
           return inspect(target.id, at, target.label);
         if (target) return openDocument(target.path, target.fragment, at);
-        const now = openNow();
+        const now = openNow.current;
         const { record, document } =
           now.record || now.document ? now : (restoring.current ?? now);
         const since = reloads.current;
-        const goneOn = () => since !== reloads.current || openNow().opening;
+        const goneOn = () =>
+          since !== reloads.current || openNow.current.opening;
         if (record && at) {
           const kept = await lookupEntity(at.id, record);
           if (goneOn()) return;
           if (kept) return inspect(record, at);
         }
-        if (document && at)
+        if (document && at?.documents.some((d) => d.path === document.path))
           return openDocument(document.path, document.fragment, at);
         setDetail(null);
         setDocument(null);
       })
       .catch(failed)
       .finally(() => {
-        if (generation === reloads.current) restoring.current = null;
+        if (generation !== reloads.current) return;
+        restoring.current = null;
+        setRenewing(false);
       });
-  });
+  }
+  const reloadFromStore = useEffectEvent(showNewest);
   useEffect(() => {
     if (behind && !editOpen && !busy && !overviewPending) reloadFromStore();
   }, [behind, editOpen, busy, overviewPending, planningChange.count]);
@@ -660,7 +676,14 @@ export function ArchitectureView({
           level="look"
           role="status"
           actions={
-            <Button bar onClick={() => void load().catch(failed)}>
+            <Button
+              bar
+              onClick={() => {
+                // A comparison is of the version it was asked for.
+                if (view === "changes") void load().catch(failed);
+                else showNewest();
+              }}
+            >
               Back to the current version
             </Button>
           }
@@ -1092,6 +1115,7 @@ export function ArchitectureView({
                   view={view}
                   detail={detail}
                   openedDocument={openedDocument}
+                  reading={renewing || (!!opening && !opening.error)}
                   documentQuery={
                     view === "documents" && !pathsOnly ? query : ""
                   }
