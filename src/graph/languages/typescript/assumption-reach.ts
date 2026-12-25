@@ -26,6 +26,9 @@ export interface AssumedReach {
   readonly label: string;
   /** The checkout files that can see an assumed import; undefined: all. */
   readonly files: ReadonlySet<string> | undefined;
+  /** The global names by which a file that writes one is reached; undefined:
+   * whether it reaches every file can hang on any name. */
+  readonly written: ReadonlySet<string> | undefined;
   /** The program files an assumed import leads to, directly or not. */
   readonly through: ReadonlySet<string>;
   /** The program files that are there without the assumption. */
@@ -185,8 +188,9 @@ function hidesGlobal(
  * import or reference it, directly or through other files, and those a
  * declaration of a reached file gets to without an import: the files that
  * write a global name only reached files declare, that import an ambient
- * module of one, or that see a module one augments. Undefined for every file:
- * a reached file adds to a global that others declare too.
+ * module of one, or that see a module one augments. No files for every file: a
+ * reached file adds to a global that others declare too. Files reached by a
+ * name come last, so it is known whether that conclusion needs one.
  */
 function filesSeeing(
   program: ts.Program,
@@ -194,7 +198,7 @@ function filesSeeing(
   outgoing: ReadonlyMap<string, readonly Edge[]>,
   seeds: Iterable<string>,
   ordinary: ReadonlySet<string>,
-): Set<string> | undefined {
+): Pick<AssumedReach, "files" | "written"> {
   const importers = new Map<string, string[]>();
   for (const [from, edges] of outgoing)
     for (const { to } of edges) {
@@ -204,56 +208,70 @@ function filesSeeing(
     }
   const checker = program.getTypeChecker() as NameChecker;
   const reached = new Set(seeds);
-  for (const path of reached) {
-    const source = sources.get(path)!;
-    for (const from of importers.get(path) ?? []) reached.add(from);
-    if (source.fileName.endsWith(".json")) continue;
-    for (const { to, augments } of outgoing.get(path) ?? [])
-      if (augments) reached.add(to);
-    const names = globalNames(source);
-    for (const name of names) {
-      if (name.startsWith('"')) continue;
-      const declarations =
-        checker.resolveName(name, undefined, ts.SymbolFlags.All, false)
-          ?.declarations ?? [];
-      if (
-        declarations.some((declaration) => {
-          const other = (declaration.getSourceFile() as Source).path;
-          return other !== path && ordinary.has(other);
-        })
-      )
-        return undefined;
-    }
-    // A checkout file that writes one of these names reaches it, whatever
-    // else the name stands for there; an installed one, unless the name is its
-    // own: many packages declare the same small types.
-    const augmented = new Set(
-      source.moduleAugmentations
-        ?.filter(ts.isStringLiteral)
-        .map(({ text }) => text),
-    );
-    if (names.length || augmented.size || source.patternAmbientModules?.length)
-      for (const [other, target] of sources)
+  const written = new Set<string>();
+  /** Whether one of them adds to a global that others declare. */
+  const follow = (byName: boolean): boolean => {
+    for (const path of reached) {
+      const source = sources.get(path)!;
+      for (const from of importers.get(path) ?? []) reached.add(from);
+      if (source.fileName.endsWith(".json")) continue;
+      for (const { to, augments } of outgoing.get(path) ?? [])
+        if (augments) reached.add(to);
+      const names = globalNames(source);
+      for (const name of names) {
+        if (name.startsWith('"')) continue;
+        written.add(name);
+        const declarations =
+          checker.resolveName(name, undefined, ts.SymbolFlags.All, false)
+            ?.declarations ?? [];
         if (
-          names.some(
-            (name) =>
-              target.identifiers.has(name) &&
-              !(
-                other.includes("/node_modules/") &&
-                hidesGlobal(checker, target, name)
-              ),
-          ) ||
-          target.imports?.some(
-            ({ text }) => augmented.has(text) || declaresModule(source, text),
-          )
+          declarations.some((declaration) => {
+            const other = (declaration.getSourceFile() as Source).path;
+            return other !== path && ordinary.has(other);
+          })
         )
-          reached.add(other);
-  }
-  return new Set(
+          return true;
+      }
+      // A checkout file that writes one of these names reaches it, whatever
+      // else the name stands for there; an installed one, unless the name is its
+      // own: many packages declare the same small types.
+      const augmented = new Set(
+        source.moduleAugmentations
+          ?.filter(ts.isStringLiteral)
+          .map(({ text }) => text),
+      );
+      if (
+        names.length ||
+        augmented.size ||
+        source.patternAmbientModules?.length
+      )
+        for (const [other, target] of sources)
+          if (
+            (byName &&
+              names.some(
+                (name) =>
+                  target.identifiers.has(name) &&
+                  !(
+                    other.includes("/node_modules/") &&
+                    hidesGlobal(checker, target, name)
+                  ),
+              )) ||
+            target.imports?.some(
+              ({ text }) => augmented.has(text) || declaresModule(source, text),
+            )
+          )
+            reached.add(other);
+    }
+    return false;
+  };
+  if (follow(false)) return { files: undefined, written: new Set() };
+  if (follow(true)) return { files: undefined, written: undefined };
+  const files = new Set(
     [...reached]
       .map((path) => fromVirtual(sources.get(path)!.fileName))
       .filter((path) => path !== undefined),
   );
+  return { files, written };
 }
 
 function reachOf(
@@ -320,7 +338,7 @@ function reachOf(
   return {
     label,
     ...assumed,
-    files: filesSeeing(program, sources, outgoing, seeds, ordinary),
+    ...filesSeeing(program, sources, outgoing, seeds, ordinary),
     through,
     ordinary,
     declares: (module) =>
@@ -473,12 +491,37 @@ export function assumptionReader(state: ExtractionState) {
       .map(({ label }) => label);
 }
 
-/** Whether two texts of a file write the same names. */
-export function sameNames(before: ts.SourceFile, after: ts.SourceFile) {
+/** The names by which the assumptions of a file's programs reach the files
+ * that write one (`AssumedReach.written`), in order; true for any name. */
+export type ReachingNames = true | readonly string[];
+export function reachingNames(
+  all: Iterable<ReachingNames | undefined>,
+): ReachingNames | undefined {
+  const names = new Set<string>();
+  for (const one of all) {
+    if (one === true) return true;
+    for (const name of one ?? []) names.add(name);
+  }
+  return names.size ? [...names].sort() : undefined;
+}
+export const namesOfReaches = (reaches: readonly AssumedReach[]) =>
+  reachingNames(
+    reaches.map(({ written }) => (written ? [...written] : (true as const))),
+  );
+
+/** Whether two texts of a file write the same of these names. */
+export function sameNames(
+  before: ts.SourceFile,
+  after: ts.SourceFile,
+  among: ReachingNames | undefined,
+): boolean {
   const names = (source: ts.SourceFile) => (source as Source).identifiers;
+  const asked = among === true ? names(before).keys() : (among ?? []);
   return (
-    names(before).size === names(after).size &&
-    [...names(before).keys()].every((name) => names(after).has(name))
+    (among !== true || names(before).size === names(after).size) &&
+    [...asked].every(
+      (name) => names(before).has(name) === names(after).has(name),
+    )
   );
 }
 
@@ -486,9 +529,10 @@ export function sameNames(before: ts.SourceFile, after: ts.SourceFile) {
  * an edit changed nothing about it. */
 export const reachText = (reaches: readonly AssumedReach[]): string =>
   JSON.stringify(
-    reaches.map(({ label, files, through, ordinary }) => [
+    reaches.map(({ label, files, written, through, ordinary }) => [
       label,
       files && [...files].sort(),
+      written && [...written].sort(),
       [...through].sort(),
       [...ordinary].sort(),
     ]),
