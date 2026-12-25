@@ -249,8 +249,12 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
       const type = literalType(node) ?? checker.getTypeAtLocation(node);
       if (!(type.flags & ts.TypeFlags.Any))
         // Which one it is can change with a file read before (merged-overloads.ts).
-        return ex.unordered(node) ? UNKNOWN : typed(type);
+        return ex.unordered(node) ? UNKNOWN : typed(type, node);
     }
+    return followed(node);
+  }
+  /** A value by what is written, not by its type. */
+  function followed(node: ts.Expression): Value {
     if (ts.isIdentifier(node)) return declared(declarationOf(node));
     if (ts.isPropertyAccessExpression(node))
       return ["member", valueOf(node.expression), node.name.text];
@@ -369,13 +373,38 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     return values.length ? ["any of", [add(first), ...values]] : first;
   }
 
-  function typed(type: ts.Type): Value {
+  /** The object literal that a value is, or a name for. */
+  function literalOf(node: ts.Expression): ts.Node | undefined {
+    if (ts.isObjectLiteralExpression(node)) return node;
+    const name = ts.isPropertyAccessExpression(node) ? node.name : node;
+    if (!ts.isIdentifier(name)) return undefined;
+    const declaration = declarationOf(name);
+    return declaration && ts.isPropertyAssignment(declaration)
+      ? plain(declaration.initializer)
+      : objectOf(declaration);
+  }
+  function typed(type: ts.Type, node: ts.Expression): Value {
     const parts = types.partsOf(type);
     if (!parts) return UNKNOWN;
     if (type.flags & ts.TypeFlags.Never) return UNKNOWN;
+    // Of two literals alike the compiler keeps the type it made first: which
+    // one a choice between them hands over, only the source says.
+    const sure = parts.filter(({ symbol }) => {
+      const literal = symbol?.declarations?.[0];
+      return (
+        !literal ||
+        !ts.isObjectLiteralExpression(literal) ||
+        literal === literalOf(node)
+      );
+    });
+    if (sure.length < parts.length) {
+      const value = followed(node);
+      if (value !== UNKNOWN) return value;
+    }
     const values = types
-      .inOrder(parts)
+      .inOrder(sure)
       .map((part): Value => ["type", types.placeOf(part)]);
+    if (sure.length < parts.length) values.push(UNKNOWN);
     return values.length === 1 ? values[0]! : ["any of", values.map(add)];
   }
   // ----- what this file does with the functions -----
