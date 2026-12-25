@@ -13,6 +13,11 @@ export async function openMap(page: Page) {
   await press(page, "link", "Plan");
   await press(page, "button", "Map");
 }
+/** The list of the plan, from any place. */
+export async function openList(page: Page) {
+  await press(page, "link", "Plan");
+  await press(page, "button", "List");
+}
 /** The stored revisions, from any view of the plan or the documents. */
 export async function openHistory(page: Page) {
   await press(page, "button", "More");
@@ -25,4 +30,8 @@ export async function openImport(page: Page) {
 export async function openSetup(page: Page) {
   await press(page, "button", "Settings");
   await press(page, "button", "Project setup");
+}
+/** Notices share one line; the others are behind a button that counts them. */
+export async function allNotices(page: Page) {
+  await page.getByRole("button", { name: /^\d+ more$/ }).click();
 }

@@ -53,23 +53,26 @@ type RankedRow = Ranked & { document: string; position: number };
 
 /** Each row's rank as `matchRank` gives it: `search_pre` begins with the
  * lower-cased title. A word inside a title (`placeOrder`) counts as within
- * the name here; the page looks closer. */
+ * the name here; the page looks closer. Only text outside ASCII is put into
+ * the form that is compared, a call for each. */
 function rankRows(store: ArchitectureStore, words: readonly string[]) {
   const typed = words.join(" ");
-  const id = `CASE WHEN length(id) = octet_length(id) THEN lower(id) ELSE pym_lower(id) END`;
+  const plain = (text: string, lower = text) =>
+    `CASE WHEN length(${text}) = octet_length(${text}) THEN ${lower} ELSE pym_plain(${text}) END`;
   const each = (test: (word: string) => string) =>
     words.map((_, i) => test(`:w${i}`)).join(" AND ");
   const statement = store.db.prepare(
     `SELECT document, position, length(title) AS length, CASE
-        WHEN lid = :typed OR name = :typed THEN ${matchRanks.exact}
-        WHEN instr(lid, :typed) = 1 OR instr(name, :typed) = 1 THEN ${matchRanks.prefix}
+        WHEN lid = :typed OR name = :typed OR lid || ' ' || name = :typed THEN ${matchRanks.exact}
+        WHEN instr(lid || ' ' || name, :typed) = 1 OR instr(name, :typed) = 1 THEN ${matchRanks.prefix}
         WHEN ${each((w) => `instr(' ' || lid || ' ' || name, ' ' || ${w})`)} THEN ${matchRanks.words}
         WHEN ${each((w) => `instr(lid || ' ' || name, ${w})`)} THEN ${matchRanks.name}
         ELSE ${matchRanks.text} END AS rank
-     FROM (SELECT rowid AS at, document, position, title, search_pre,
-        ${id} AS lid, substr(search_pre, 1, length(title)) AS name
+     FROM (SELECT rowid AS at, document, position, title,
+        ${plain("search_pre")} AS says, ${plain("id", "lower(id)")} AS lid,
+        ${plain("title", "substr(search_pre, 1, length(title))")} AS name
         FROM plan_records WHERE rowid > :after AND rowid <= :to AND kind <> 'owner')
-     WHERE ${each((w) => `(instr(search_pre, ${w}) OR instr(lid, ${w}))`)}
+     WHERE ${each((w) => `(instr(says, ${w}) OR instr(lid, ${w}))`)}
      ORDER BY rank, length, at LIMIT :limit`,
   );
   const values = Object.fromEntries(words.map((word, i) => ["w" + i, word]));

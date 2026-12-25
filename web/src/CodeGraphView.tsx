@@ -44,7 +44,7 @@ export function CodeGraphView({
   /** Opens a planning record (`R1`) in the architecture view. */
   onOpenRecord?: ((item: string) => void) | undefined;
 }) {
-  const { level, setLevel, selected, setSelected } = useGraphPlace(
+  const { level, setLevel, selected, setSelected, goingInto } = useGraphPlace(
     start,
     ask,
     onShown,
@@ -209,7 +209,7 @@ export function CodeGraphView({
     });
   const open = (id: string) => {
     if (!data) return;
-    if (id !== selected) setSelected(id);
+    if (id !== selected) goingInto(id);
     if (id.startsWith("plan:")) {
       // Inside a planned item: its parts.
       const item = id.slice(5);
@@ -535,7 +535,8 @@ export function CodeGraphView({
                       showOpen: openVersion
                         ? () => {
                             setPlanVersion(openVersion.id);
-                            versionSelect.current?.focus();
+                            // The button goes with the choice it offered.
+                            graph.current?.focus({ preventScroll: true });
                           }
                         : undefined,
                       titles: Object.fromEntries(

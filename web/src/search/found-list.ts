@@ -43,10 +43,12 @@ export function inOrder(
   for (const row of rows) {
     if ((only && row.kind !== only) || found.has(row.key)) continue;
     // A declaration that only its note names is rarely the one meant.
+    const same = row.foundFor === words.join(" ");
     const rank = row.byNote
       ? matchRanks.text + 1
-      : (matchRank(words, row) ??
-        (row.foundFor === words.join(" ") ? matchRanks.text : null));
+      : row.exact && same
+        ? matchRanks.exact
+        : (matchRank(words, row) ?? (same ? matchRanks.text : null));
     if (rank !== null) found.set(row.key, { row, rank });
   }
   // The sort keeps the order given among equals.
@@ -131,7 +133,10 @@ export const choose = (list: FoundList, key: string): FoundList => ({
 
 /** The list once every kind has answered, with what leads on below it. */
 export const finished = (list: FoundList, last: FoundRow[]): FoundList => {
-  const rows = [...list.rows, ...last];
+  const rows = [
+    ...list.rows.filter((row) => !row.leads),
+    ...last.map((row) => ({ ...row, leads: true })),
+  ];
   return { ...list, rows, chosen: list.chosen ?? rows[0]?.key ?? null };
 };
 

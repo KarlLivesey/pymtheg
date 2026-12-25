@@ -82,11 +82,11 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("link", { name: "Documents", exact: true }).click();
   const actions = page.locator(".tools");
-  const add = actions.getByRole("button", {
-    name: "Add document",
-    exact: true,
-  });
-  await expect(add).toBeVisible();
+  await actions.getByRole("button", { name: "More", exact: true }).click();
+  await expect(
+    actions.getByRole("menuitem", { name: "Add document", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.screenshot({
     path: browserEvidence(
       "product-audit/post-sixth/seventh-narrow-architecture.png",
@@ -149,8 +149,16 @@ try {
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
   await page.getByRole("link", { name: "Documents", exact: true }).click();
-  await sameRow("Add document");
-  await sameRow("Import documents");
+  await more.press("Enter");
+  await expect(
+    actions.getByRole("menuitem", { name: "Import documents" }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    actions.getByRole("menuitem", { name: "Add document" }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   for (const width of [1440, 1100]) {
     await page.setViewportSize({ width, height: 1000 });

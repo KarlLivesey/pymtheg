@@ -382,7 +382,7 @@ the fields it reads; any other field stays in the document, unread.
 ## Code graph
 
 `pymtheg graph`, the MCP tools `code_graph` and `graph_result`, requirement
-links and Studio's Code graph screen read one store,
+links and Studio's Code screen read one store,
 `.pymtheg/rebuildable/code-graph.sqlite`. Earlier releases kept it in
 `graph.sqlite` beside it: that file is not read, and is removed once the new
 index has completed. Until a project's first index finishes, answers come from
@@ -809,7 +809,7 @@ Over MCP, use `review` with `op: detail`, the revision and gate path from status
 the target and a zero-based index in its totals (or `decision` for the agreed
 total). For longer evidence or reasons, pass `nextOffset` as the next `offset`.
 MCP `plan_versions`, CLI `pymtheg plan` (`finish` exits 1 while items remain),
-and Studio's Architecture → Plan versions.
+and Studio's Plan → Versions.
 Over MCP, follow `nextPage` for `status` and `next`. Pages can be shorter than
 `limit` to fit the reply. Later pages need the list's `snapshot`. If the list
 changes, restart from the first page. If a read returns `response-too-large`

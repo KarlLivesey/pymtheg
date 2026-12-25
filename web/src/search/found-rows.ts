@@ -38,6 +38,11 @@ export interface FoundRow extends Findable {
   part?: boolean;
   /** Only the note of the declaration matched. */
   byNote?: boolean;
+  /** What was typed is its name with the path to it. */
+  exact?: boolean;
+  /** It leads on from the answers: Enter pressed before them does not mean
+   * it. */
+  leads?: boolean;
   /** The words the server found it for, which it knows by more than the line
    * says. */
   foundFor?: string;
@@ -60,7 +65,7 @@ export function recordRow({
     word: wordOf(kind),
     id: short,
     name: name || short,
-    names: [short, name],
+    names: [short, name, `${short} ${name}`],
     text,
     ...(status ? { state: shownItemState(status, kind) } : {}),
     opens: { address: { view: "plan", record: id } },
@@ -128,7 +133,14 @@ const parts = new Set([
   "getter",
   "setter",
 ]);
-export function codeRow({ id, name, kind, file, text }: FoundCode): FoundRow {
+export function codeRow({
+  id,
+  name,
+  kind,
+  file,
+  text,
+  exact,
+}: FoundCode): FoundRow {
   const last = name.split(/[.:›#\s]+/).at(-1)!;
   return {
     key: `code ${file}#${id ?? ""}`,
@@ -138,6 +150,7 @@ export function codeRow({ id, name, kind, file, text }: FoundCode): FoundRow {
     names: id ? [name, last] : [basename(file), file],
     path: file,
     ...(text ? { text, byNote: true } : {}),
+    ...(exact ? { exact } : {}),
     part: parts.has(kind),
     opens: {
       address: {

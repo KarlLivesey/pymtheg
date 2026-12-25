@@ -229,7 +229,7 @@ imported), so `.pymtheg/.gitignore` is in place before any database is written.
 MCP `project_info` reports `initialised: false` until then. A graph index alone
 does not initialise a project; its cache ignores itself.
 
-To share planning records and their revisions, choose **Architecture → Export
+To share planning records and their revisions, choose **Plan → More → Export
 all history**, then put the resulting `pymtheg-architecture-history.json` in your
 team's normal shared storage or repository. Teammates use **Import documents**
 and select that archive, review its branch information, then accept the import.
@@ -258,7 +258,7 @@ import or the document editor when you explicitly want hidden content.
 
 If a folder was accidentally imported as a second source, retain its history but
 retire its current documents by refreshing that exact source with an empty folder.
-First identify its source ID in Architecture, then run:
+First identify its source ID in Documents, then run:
 
 ```sh
 mkdir /tmp/pymtheg-empty-source

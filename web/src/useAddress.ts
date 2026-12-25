@@ -48,6 +48,8 @@ interface Entry {
 }
 const entry = () => (history.state ?? {}) as Entry;
 export const entryKey = () => entry().key ?? "";
+/** Where the shown entry was reached from, by a step of its own. */
+export const cameFrom = () => readAddress(entry().from ?? "");
 
 export function useAddress() {
   const [ask, setAsk] = useState<Ask>(() => ({
@@ -75,43 +77,57 @@ export function useAddress() {
     window.addEventListener("popstate", asked);
     return () => window.removeEventListener("popstate", asked);
   }, []);
-  const [report] = useState(() => (address: Address, more?: unknown) => {
-    const hash = writeAddress(address);
-    keepLast(hash);
-    const before = readAddress(location.hash);
-    const step = !settling.current && isStep(before, address);
-    settling.current = false;
-    const { key, from } = entry();
-    if (step && before?.edit && !address.edit && from === hash) {
-      closing.current = true;
-      history.back();
-      return;
-    }
-    const url = location.pathname + location.search + hash;
-    try {
-      // A closed editor is no place to come back to: what follows it takes
-      // its entry.
-      if (step && !(before?.edit && !address.edit))
-        history.pushState(
-          { key: crypto.randomUUID(), from: location.hash, more },
-          "",
-          url,
-        );
-      else
-        history.replaceState(
-          { key: key ?? crypto.randomUUID(), from, more },
-          "",
-          url,
-        );
-    } catch {
-      // A browser can refuse history writes that follow each other too fast.
-    }
-  });
+  // With `done`, what the entry was about is over: this takes its place.
+  const [report] = useState(
+    () =>
+      (address: Address, more?: unknown, done = false) => {
+        const hash = writeAddress(address);
+        keepLast(hash);
+        const before = readAddress(location.hash);
+        const step = !settling.current && isStep(before, address);
+        settling.current = false;
+        const { key, from } = entry();
+        // The editor was closed, not left open behind another place.
+        const closed =
+          done ||
+          (!!before?.edit &&
+            !address.edit &&
+            before.view === address.view &&
+            (from === hash || (before.show || "") === (address.show || "")));
+        if (step && closed && from === hash) {
+          closing.current = true;
+          history.back();
+          return;
+        }
+        const url = location.pathname + location.search + hash;
+        try {
+          // A closed editor is no place to come back to: what follows it takes
+          // its entry.
+          if (step && !closed)
+            history.pushState(
+              { key: crypto.randomUUID(), from: location.hash, more },
+              "",
+              url,
+            );
+          else
+            history.replaceState(
+              { key: key ?? crypto.randomUUID(), from, more },
+              "",
+              url,
+            );
+        } catch {
+          // A browser can refuse history writes that follow each other too fast.
+        }
+      },
+  );
   /** Says at once where one goes; the view there then settles it. */
-  const [announce] = useState(() => (address: Address, more?: unknown) => {
-    report(address, more);
-    settling.current = true;
-  });
+  const [announce] = useState(
+    () =>
+      (address: Address, more?: unknown, done = false) => {
+        report(address, more, done);
+        settling.current = true;
+      },
+  );
   /** Opens what an address names, as if it had been followed: a step of its
    * own, shown by the same way as Back and a typed address. */
   const [open] = useState(() => (address: Address) => {

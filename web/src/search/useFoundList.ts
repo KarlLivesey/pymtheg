@@ -26,6 +26,8 @@ import { recentRecords, renameRecent } from "./recent";
 /** How long the best line may still come to stand first. A person needs
  * longer to see a line and press Enter for it. */
 const openOrderMs = 150;
+/** After this it says what is still being searched. */
+const slowMs = 1000;
 
 const address = (kind: SearchedKind, asks: [string, string][]) =>
   "search?" + new URLSearchParams([["in", kind], ...asks]).toString();
@@ -51,19 +53,22 @@ export function useFoundList({
     query: string,
     more: ReadonlySet<SearchedKind>,
     none: boolean,
+    /** The kinds that did not answer. */
+    failed: readonly SearchedKind[],
   ) => FoundRow[];
   onOpen: (row: FoundRow) => void;
 }) {
   const [typed, setTyped] = useState<Typed>({ query: "", only: "" });
   const [list, setList] = useState<FoundList>(() => asked([], "", start(), []));
   const [failed, setFailed] = useState<readonly SearchedKind[]>([]);
+  const [slow, setSlow] = useState(false);
   const [index, setIndex] = useState<FoundInCode["index"]>();
   // The list as it is now, for answers and keys between two renders.
   const now = useRef(list);
   const reads = useRef<AbortController | undefined>(undefined);
   /** The last answer of each kind: the next letter begins with it. */
   const known = useRef(new Map<SearchedKind, FoundRow[]>());
-  /** Enter came before the list was in order. */
+  /** Enter came before there was a line to open. */
   const entered = useRef(false);
 
   function show(next: FoundList) {
@@ -71,9 +76,9 @@ export function useFoundList({
     setList(next);
     if (!entered.current || !next.still) return;
     const row = next.rows.find(({ key }) => key === next.chosen);
-    if (!row) return;
-    entered.current = false;
-    onOpen(row);
+    // A real match: what leads on from the answers was not meant.
+    if (row && !row.leads) onOpen(row);
+    if (row || !next.waiting.length) entered.current = false;
   }
 
   function type(next: Typed) {
@@ -84,16 +89,21 @@ export function useFoundList({
     entered.current = false;
     setTyped(next);
     setFailed([]);
+    setSlow(false);
     const words = searchWords(next.query);
     const waiting = words.length
       ? searchedKinds.filter((kind) => !next.only || kind === next.only)
       : [];
     const more = new Set<SearchedKind>();
+    const silent: SearchedKind[] = [];
     // Once its moment has passed the first line stays as well.
     let late = false;
     const place = (list: FoundList) => {
       if (words.length && !list.waiting.length)
-        list = finished(list, lead(next.query.trim(), more, !list.rows.length));
+        list = finished(
+          list,
+          lead(next.query.trim(), more, !list.rows.length, silent),
+        );
       show(late || !list.waiting.length ? settled(list) : list);
     };
     place(
@@ -113,7 +123,11 @@ export function useFoundList({
       late = true;
       show(settled(now.current));
     }, openOrderMs);
-    signal.addEventListener("abort", () => clearTimeout(timer));
+    const wait = setTimeout(() => setSlow(true), slowMs);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      clearTimeout(wait);
+    });
     for (const kind of waiting)
       api(address(kind, [["q", next.query.trim()]]), undefined, signal)
         .then((value) => {
@@ -127,7 +141,8 @@ export function useFoundList({
         })
         .catch(() => {
           if (signal.aborted) return;
-          setFailed((old) => [...old, kind]);
+          silent.push(kind);
+          setFailed([...silent]);
           place(answered(now.current, kind, null));
         });
   }
@@ -180,6 +195,7 @@ export function useFoundList({
     typed,
     list,
     failed,
+    slow,
     index,
     type,
     again: () => type(typed),
@@ -187,8 +203,11 @@ export function useFoundList({
       show(moved(now.current, steps, round)),
     choose: (key: string) => show(choose(now.current, key)),
     enter: () => {
-      entered.current = true;
-      show(now.current);
+      const { rows, chosen } = now.current;
+      const row = rows.find(({ key }) => key === chosen);
+      // The line shown as chosen is the one that opens, at once.
+      if (row) onOpen(row);
+      else entered.current = !!now.current.waiting.length;
     },
   };
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // What has to be said on the screen as a whole. All notices stand in one
-// line above the view, the most important first; the others are behind a
+// line at the lower edge, the most important first; the others are behind a
 // button that tells how many there are.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Slot } from "../Slots";

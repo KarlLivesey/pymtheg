@@ -11,10 +11,12 @@ import type { PlanTarget } from "./ArchitectureViewData";
 import { Menu, type MenuAction } from "./ui/Menu";
 import { Slot } from "./Slots";
 import { Button } from "./ui/Button";
+import { usePhone } from "./useCompactArchitecture";
 
 /** The workspace title and the actions that start an edit or an export. */
 export function ArchitectureViewHeader({
   index,
+  empty,
   activeRevision,
   draft,
   planning,
@@ -32,6 +34,8 @@ export function ArchitectureViewHeader({
   setView,
 }: {
   index: ArchitectureIndex | null;
+  /** Nothing is stored yet: both ways to begin are offered. */
+  empty: boolean;
   activeRevision: string;
   draft: ReturnType<typeof useArchitectureDraft>;
   planning: boolean;
@@ -58,6 +62,7 @@ export function ArchitectureViewHeader({
   setView: (view: string) => void;
 }) {
   const [review, setReview] = useState<"space" | { revision?: string }>();
+  const phone = usePhone();
   const locked = planning || editing || naming || !!draft.restored;
   const documentActions: MenuAction[] = [
     {
@@ -86,7 +91,8 @@ export function ArchitectureViewHeader({
   return (
     <>
       <Slot name="actions">
-        {(view === "documents" || !index) &&
+        {!phone &&
+          (view === "documents" || empty) &&
           documentActions.map(({ label, disabled, onSelect }) => (
             <Button key={label} bar disabled={disabled} onClick={onSelect}>
               {label}
@@ -106,41 +112,50 @@ export function ArchitectureViewHeader({
             New record
           </Button>
         )}
-        {index && (
-          <Menu
-            label="More"
-            className="button secondary in-bar"
-            buttonRef={moreButton}
-            items={[
-              { label: "History", onSelect: () => setView("changes") },
-              {
-                label: "Name current version",
-                disabled:
-                  busy ||
-                  planning ||
-                  editing ||
-                  !!draft.restored ||
-                  index.id !== activeRevision,
-                onSelect: () => {
-                  setNaming(true);
-                  setVersionName("");
-                },
+        {/* There and open to a press from the start: nothing moves, and no
+            press is lost, when the plan comes. Its entries wait for it. */}
+        <Menu
+          label="More"
+          className="button secondary in-bar"
+          buttonRef={moreButton}
+          items={[
+            ...(phone && view === "documents" ? documentActions : []),
+            {
+              label: "History",
+              disabled: !index,
+              onSelect: () => setView("changes"),
+            },
+            {
+              label: "Name current version",
+              disabled:
+                busy ||
+                planning ||
+                editing ||
+                !!draft.restored ||
+                index?.id !== activeRevision,
+              onSelect: () => {
+                setNaming(true);
+                setVersionName("");
               },
-              {
-                label: "History space",
-                onSelect: () => setReview("space"),
-              },
-              {
-                label: "Export documents and records",
-                onSelect: () => setReview({ revision: index.id }),
-              },
-              {
-                label: "Export all history",
-                onSelect: () => setReview({}),
-              },
-            ]}
-          />
-        )}
+            },
+            {
+              label: "History space",
+              disabled: !index,
+              onSelect: () => setReview("space"),
+            },
+            {
+              label: "Export documents and records",
+              disabled: !index,
+              onSelect: () =>
+                setReview({ ...(index ? { revision: index.id } : {}) }),
+            },
+            {
+              label: "Export all history",
+              disabled: !index,
+              onSelect: () => setReview({}),
+            },
+          ]}
+        />
       </Slot>
       {review === "space" ? (
         <HistorySpaceDialog

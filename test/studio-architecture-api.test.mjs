@@ -2182,6 +2182,14 @@ test("a planning record shows its requirement links to code and their state afte
       all.filter((h) => h.node.type === "symbol"),
     );
     const hit = declarations.find((h) => h.name === "total");
+    // A name with its path, as the list shows it, in either spelling.
+    for (const typed of ["total.total", "total::total"])
+      assert.equal(
+        (await ok("search?in=code&q=" + encodeURIComponent(typed))).items.find(
+          (h) => h.exact,
+        )?.id,
+        hit.node.id,
+      );
     // The search over everything: the ID, the declaration and its file.
     const found = async (kind, q) => ok(`search?in=${kind}&q=${q}`);
     assert.equal((await found("records", "r1")).items[0].id, "plan:R1");

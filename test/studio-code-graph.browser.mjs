@@ -44,7 +44,8 @@ try {
   for (let i = 0; i < 3 && (await page.getByRole("dialog").count()); i++)
     await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Code", exact: true }).click();
-  const graph = page.getByRole("region", { name: "Code graph" });
+  // The view with its rows of tools.
+  const graph = page.locator(".stage");
   const node = (id) => graph.locator(`.code-graph-node[data-node="${id}"]`);
   const open = async (id) => {
     await node(id).focus();
@@ -428,7 +429,7 @@ try {
   // The design graph shows Pricing as a group with its part; opening the
   // group lists its records.
   await openMap(page);
-  const design = page.getByRole("region", { name: "Design graph" });
+  const design = page.locator(".stage");
   const designList = design.locator(".code-graph-list");
   // On arrival the panel shows the level's first node, pressed in the
   // list, and its next step, the view's one primary action.
@@ -472,7 +473,7 @@ try {
   await expect(record).toContainText("func ComputeTotal(items []int) int");
   await expect(record).toContainText("Line amounts");
   await expect(record).toContainText("Their sum");
-  await design.getByRole("button", { name: "← Back" }).click();
+  await page.goBack();
   const designSearch = design.getByLabel("Search the design graph");
   await designSearch.fill("Check the refund");
   await designSearch.press("ArrowDown");
@@ -491,9 +492,9 @@ try {
   );
   await record.getByRole("button", { name: "Open in the list" }).click();
   await expect(page.locator(".architecture-detail h2")).toHaveText("Refunds");
-  await page.getByRole("button", { name: "Back to design graph" }).click();
+  await page.getByRole("button", { name: "Back to the map" }).click();
   await expect(record.getByRole("heading", { name: "Refunds" })).toBeFocused();
-  await design.getByRole("button", { name: "← Back" }).click();
+  await page.goBack();
   await expect(
     design.getByRole("heading", { name: "Check the refund" }),
   ).toBeVisible();
@@ -542,13 +543,20 @@ try {
   // The next version is still empty, so the plan shown is the latest one
   // with items; choosing the open one says where the item was built.
   const legend = graph.locator(".code-graph-legend");
+  const show = graph.getByRole("button", { name: /^Show ?▾?$/ });
+  await show.click();
   await expect(legend).toContainText("Plan v1");
   await expect(
     planned.getByText("Edit note, criteria or connection"),
   ).toHaveCount(0);
   await planned.getByRole("button", { name: "Switch to open version" }).click();
+  await expect(
+    page.getByRole("region", { name: "Code graph", exact: true }),
+  ).toBeFocused();
+  await show.click();
   await expect(legend.getByLabel("As of")).toHaveValue("v2");
-  await expect(legend.getByLabel("As of")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(show).toBeFocused();
   await expect(planned).toContainText("built in");
   await page.screenshot({
     path: browserEvidence("product-audit/code-graph-finished.png"),
@@ -608,6 +616,8 @@ try {
     items: [{ item: "TAX", title: "Tax", kind: "function" }],
   });
   await createCodeLink({ root, writer, record: "TAX", selector: "taxFor" });
+  await page.getByRole("link", { name: "Code", exact: true }).click();
+  // Code comes back as it was left; pressed again it shows the project.
   await page.getByRole("link", { name: "Code", exact: true }).click();
   const drift = page.getByRole("region", { name: "Plan and code drift" });
   await expect(drift).toContainText("Compute the total → Tax");
@@ -792,6 +802,7 @@ try {
     problem.getByRole("button", { name: "Copy location (second.ts:2)" }),
   ).toBeVisible();
   await expect(problem).toBeFocused();
+  await show.click();
   await graph
     .getByRole("button", { name: "Open first indexing problem" })
     .press("Enter");
@@ -850,6 +861,7 @@ try {
   assert.match(pastRow, /function · \s*proposed/);
   assert.match(pastEyebrow, /Status as it was recorded/);
   assert.equal(pastBadge, "proposed");
+  await openHistory(page);
   const current = await revisionSelect
     .locator("option", { hasText: "Current" })
     .getAttribute("value");
@@ -917,7 +929,7 @@ try {
   });
   await openMap(page);
   const zones = page
-    .getByRole("region", { name: "Design graph" })
+    .getByRole("region", { name: "Design graph", exact: true })
     .locator(".code-graph-list");
   await expect(zones).toContainText("Zone 01");
   await expect(zones).not.toContainText("Zone 61");
@@ -927,7 +939,7 @@ try {
     design.getByRole("button", { name: "Show more", exact: true }),
   ).toBeInViewport({ ratio: 1 });
   await page
-    .getByRole("region", { name: "Design graph" })
+    .getByRole("region", { name: "Design graph", exact: true })
     .getByRole("button", { name: "Show more" })
     .click();
   await expect(zones).toContainText("Zone 61");
@@ -943,7 +955,7 @@ try {
   await expect(
     record.getByRole("heading", { name: "Zone part 61" }),
   ).toBeFocused();
-  await design.getByRole("button", { name: "← Back" }).click();
+  await page.goBack();
   await expect(
     zones.getByRole("button", { name: /^Zone 61 /, pressed: true }),
   ).toBeVisible();
@@ -1030,7 +1042,7 @@ try {
   ).toBeFocused();
   await expect(record).toContainText("round(total: number)");
   await expect(record.getByRole("button", { name: "Pricing" })).toBeVisible();
-  await design.getByRole("button", { name: "← Back" }).click();
+  await page.goBack();
   await expect(record.getByRole("heading", { name: "Pricing" })).toBeFocused();
   await addFunction.click();
   await expect(
@@ -1066,7 +1078,7 @@ try {
   await outgoing.getByRole("button", { name: /^Tax / }).click();
   await expect(incoming).toContainText("Called by");
   await expect(incoming).toContainText("Round the total");
-  await design.getByRole("button", { name: "← Back" }).click();
+  await page.goBack();
   await outgoing.getByRole("button", { name: /Remove call to Tax/ }).click();
   const removeCall = page.getByRole("dialog", { name: "Remove call" });
   await expect(

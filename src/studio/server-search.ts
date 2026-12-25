@@ -9,7 +9,7 @@ import {
   type FoundRecord,
   type SearchedKind,
 } from "../shared/search-found.js";
-import { maxSearchLength, searchWords } from "../shared/search-match.js";
+import { maxSearchLength } from "../shared/search-match.js";
 import type { SearchHit } from "./code-graph-detail.js";
 import { readCodeGraph, type CodeGraphJobs } from "./code-graph-jobs.js";
 import { StudioError } from "./errors.js";
@@ -49,11 +49,12 @@ export function searchRoutes(
     );
     const found = Array.isArray(hits) ? (hits as SearchHit[]) : [];
     return {
-      items: found.map(({ node, name, kind, file, noteExcerpt }) => ({
+      items: found.map(({ node, name, kind, file, noteExcerpt, placed }) => ({
         ...(node.type === "symbol" ? { id: node.id } : {}),
         name,
         kind: kind.replace(/, note mentions it$/, ""),
         file,
+        ...(placed ? { exact: true as const } : {}),
         ...(noteExcerpt === undefined ? {} : { text: noteExcerpt }),
       })),
       more: found.some((hit) => hit.moreMatches),
@@ -92,7 +93,7 @@ export function searchRoutes(
       case "designs":
         return send(await searchDeclarations(sources, query, signal));
       case "code": {
-        const found = await inCode(searchWords(query).join(" "), signal);
+        const found = await inCode(query.trim(), signal);
         return signal.aborted || send(found);
       }
     }

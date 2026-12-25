@@ -5,7 +5,8 @@ import { shownName } from "../shared/symbol-names.js";
 import { sourceDigestOf } from "../architecture/code-links-fingerprint.js";
 import { isProblemScope, type ProblemScope } from "../shared/graph-problems.js";
 import { lineOf } from "../shared/lines.js";
-import { matchRank, searchWords } from "../shared/search-match.js";
+import { matchRank, plainText, searchWords } from "../shared/search-match.js";
+import { placedSymbols } from "../graph/symbol-places.js";
 import { nearMatches, selectSymbols } from "../graph/command-queries-select.js";
 import { queryView } from "../graph/command-queries-view.js";
 import { codeLines } from "../graph/symbol-code.js";
@@ -96,6 +97,8 @@ export interface SearchHit {
   at?: string;
   /** A file to open with its indexing problem selected. */
   problem?: "failed" | "partial";
+  /** The text is its name with the path to it, as its language writes it. */
+  placed?: true;
   /** Excerpt from the first diagnostic in problem results. */
   diagnosticExcerpt?: string;
   /** Set on the last hit of a limited group, e.g. the last file in All. */
@@ -277,7 +280,7 @@ export function searchNodes(
     if (matches.length > hits.length) hits.at(-1)!.moreMatches = true;
     return hits;
   }
-  if (scope === "everywhere") return bestHits(store, searchWords(text));
+  if (scope === "everywhere") return bestHits(store, text.trim());
   if (scope === "files") return fileHits(store, text, SEARCH_LIMIT);
   if (scope === "folder-files")
     return fileHits(store, text, SEARCH_LIMIT, { folder: path });
@@ -303,13 +306,33 @@ const NAME_BEGINNINGS = 3;
 const FILES_RANKED = 500,
   FILES_FOUND = 10;
 
+/** Declarations by a name with its path (`de::Deserializer`,
+ * `QuoteLine.sku`), as graph commands find them; else, while it is still
+ * being typed or in other letters, those whose shown name holds it. */
+function placedHits(store: SqliteGraphStore, text: string): SearchHit[] {
+  const own = /(?:\.|::)([^.:]*)$/.exec(text)?.[1];
+  if (own === undefined || /\s/.test(text)) return [];
+  const placed = placedSymbols(store, text, FILES_FOUND);
+  if (placed.length)
+    return placed.slice(0, FILES_FOUND).map((s) => ({
+      node: { type: "symbol", id: s.id },
+      name: shownName(s),
+      kind: s.kind,
+      file: s.file,
+      placed: true,
+    }));
+  if (!own) return [];
+  const dotted = (name: string) => plainText(name).replaceAll("::", ".");
+  return [...matchingNames(store, own, "").values()].filter(({ name }) =>
+    dotted(name).includes(dotted(text)),
+  );
+}
+
 /** Files whose path holds every word, the best first, then declarations by
- * name (`place order` finds `placeOrder`), and by their notes when there are
- * few of either. */
-function bestHits(
-  store: SqliteGraphStore,
-  words: readonly string[],
-): SearchHit[] {
+ * name (`place order` finds `placeOrder` and `PLACE_ORDER`), and by their
+ * notes when there are few of either. */
+function bestHits(store: SqliteGraphStore, typed: string): SearchHit[] {
+  const words = searchWords(typed);
   if (!words.length) return [];
   const longest = words.reduce((a, b) => (b.length > a.length ? b : a));
   const files = graphStore
@@ -329,10 +352,18 @@ function bestHits(
         file: path,
       }),
     );
-  const text = words.join("");
+  const text = typed.replace(/\s+/g, "");
+  const first = text[0]!;
   const names = matchingNames(store, text, "", [
-    text[0]!.toUpperCase() + text.slice(1),
+    (first === first.toUpperCase()
+      ? first.toLowerCase()
+      : first.toUpperCase()) + text.slice(1),
   ]);
+  if (words.length > 1)
+    for (const [id, hit] of matchingNames(store, words.join("_"), ""))
+      if (!names.has(id)) names.set(id, hit);
+  for (const hit of placedHits(store, typed))
+    if (hit.node.type === "symbol") names.set(hit.node.id, hit);
   // A file's own entry is the file, which is there already.
   for (const [id, { kind, name, file }] of names)
     if (kind === "file" || name === file) names.delete(id);

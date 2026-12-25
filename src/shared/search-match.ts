@@ -28,27 +28,33 @@ export const matchRanks = {
 
 export const maxSearchLength = 256;
 
-/** The words typed, lower-cased; a record's ID may be given in full. */
+/** Text as it is compared: small letters, without accents, in one Unicode
+ * form. */
+export const plainText = (text: string): string =>
+  /^[\0-\x7f]*$/.test(text)
+    ? text.toLowerCase()
+    : text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** The words typed; a record's ID may be given in full. */
 export const searchWords = (query: string): string[] =>
-  query
-    .trim()
-    .replace(/^plan:/i, "")
-    .toLowerCase()
+  plainText(query.trim().replace(/^plan:/i, ""))
     .split(/\s+/)
     .filter(Boolean);
 
 const letter = /[\p{L}\p{N}]/u;
-/** Whether `word` begins a word of `name`: after a sign, or a capital after
- * a small letter (`placeOrder`). */
-function beginsWord(name: string, lower: string, word: string): boolean {
+/** Whether `word` begins a word of `name` (`plain` as compared): after a
+ * sign, or a capital after a small letter (`placeOrder`). */
+function beginsWord(name: string, plain: string, word: string): boolean {
+  // Capitals are told only where both have the same letters.
+  const written = name.length === plain.length ? name : plain;
   for (
-    let at = lower.indexOf(word);
+    let at = plain.indexOf(word);
     at >= 0;
-    at = lower.indexOf(word, at + 1)
+    at = plain.indexOf(word, at + 1)
   ) {
-    const before = name[at - 1];
+    const before = written[at - 1];
     if (before === undefined || !letter.test(before)) return true;
-    if (/\p{Lu}/u.test(name[at]!) && !/\p{Lu}/u.test(before)) return true;
+    if (/\p{Lu}/u.test(written[at]!) && !/\p{Lu}/u.test(before)) return true;
   }
   return false;
 }
@@ -60,7 +66,7 @@ export function matchRank(
 ): number | null {
   if (!words.length) return null;
   const typed = words.join(" "),
-    lower = names.map((name) => name.toLowerCase());
+    lower = names.map(plainText);
   if (lower.includes(typed)) return matchRanks.exact;
   if (lower.some((name) => name.startsWith(typed))) return matchRanks.prefix;
   if (
@@ -71,10 +77,37 @@ export function matchRank(
     return matchRanks.words;
   const inNames = lower.join("\n");
   if (words.every((word) => inNames.includes(word))) return matchRanks.name;
-  const withPath = inNames + "\n" + path.toLowerCase();
+  const withPath = inNames + "\n" + plainText(path);
   if (words.every((word) => withPath.includes(word))) return matchRanks.path;
-  const all = withPath + "\n" + text.toLowerCase();
+  const all = withPath + "\n" + plainText(text);
   return words.every((word) => all.includes(word)) ? matchRanks.text : null;
+}
+
+/** Which letters of `text` belong to one of `words`. */
+export function matchedLetters(
+  text: string,
+  words: readonly string[],
+): Uint8Array {
+  const on = new Uint8Array(text.length);
+  // What is compared, and for each of its letters the one written.
+  let plain = "";
+  const at: number[] = [];
+  let i = 0;
+  for (const written of text) {
+    const as = plainText(written);
+    for (let n = 0; n < as.length; n++) at.push(i);
+    plain += as;
+    i += written.length;
+  }
+  at.push(text.length);
+  for (const word of words)
+    for (
+      let from = plain.indexOf(word);
+      word && from >= 0;
+      from = plain.indexOf(word, from + 1)
+    )
+      on.fill(1, at[from], at[from + word.length]);
+  return on;
 }
 
 /** One line of `text` with the first word found in it in sight. */
@@ -83,12 +116,8 @@ export function matchPassage(
   words: readonly string[],
   length = 120,
 ): string {
-  const line = text.replace(/\s+/g, " ").trim(),
-    lower = line.toLowerCase();
-  const found = words
-    .map((word) => lower.indexOf(word))
-    .filter((at) => at >= 0);
-  const at = found.length ? Math.min(...found) : 0;
+  const line = text.replace(/\s+/g, " ").trim();
+  const at = Math.max(0, matchedLetters(line, words).indexOf(1));
   // Just before it: a line in a list shows little of a text.
   const from = at > 24 ? Math.min(at, line.indexOf(" ", at - 16) + 1) : 0;
   const { text: shown, nextOffset } = textPage(line, from, length);

@@ -10,6 +10,7 @@ import {
   referencesQuery,
 } from "./command-queries-relations.js";
 import { nearMatches, selectSymbols } from "./command-queries-select.js";
+import { placedSymbols } from "./symbol-places.js";
 import {
   queryResult as result,
   queryView,
@@ -49,12 +50,14 @@ export function queryGraph(
   const view = queryView(store, limit);
   const { located, links, displayPossible } = view;
   if (command === "search") {
-    const found = graphStore.searchSymbols(
+    const text = args[0]!;
+    const texts = graphStore.searchSymbols(
       store,
-      args[0]!,
+      text,
       limit + 1,
       caseSensitive,
     );
+    const found = texts.length ? texts : placedSymbols(store, text, limit);
     return result(
       {
         matches: found.slice(0, limit).map(located),
