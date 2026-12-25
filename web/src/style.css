@@ -4307,3 +4307,21 @@ div.overview-skeleton.overview-headline {
 .overview-line .overview-warn {
   color: var(--lichen);
 }
+/* Stacked, the views of the analysis stay above the source: what the check
+   finds makes the source longer, and nothing one can press may move. */
+@media (max-width: 920px) {
+  .analysis-pane {
+    display: contents;
+  }
+  .analysis-pane > .tabs {
+    order: -1;
+  }
+  .work-area {
+    display: flex;
+    flex-direction: column;
+  }
+  .work-area > *,
+  .analysis-pane > * {
+    flex: none;
+  }
+}

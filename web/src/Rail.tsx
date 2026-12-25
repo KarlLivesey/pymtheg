@@ -52,7 +52,7 @@ const readFolded = () => {
     return null;
   }
 };
-const narrow = window.matchMedia("(max-width: 1100px)");
+const narrow = window.matchMedia("(max-width: 1200px)");
 const onWidth = (notify: () => void) => {
   narrow.addEventListener("change", notify);
   return () => narrow.removeEventListener("change", notify);

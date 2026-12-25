@@ -145,6 +145,10 @@ export function useRecordNavigation(
 
   useLayoutEffect(() => {
     if (selected !== undefined) {
+      // Opened by an address, not by its row: that is still where to return.
+      const current =
+        results.current?.querySelector<HTMLButtonElement>("[aria-current]");
+      if (!origin.current && current) remember(current);
       if (!back.current?.getClientRects().length) return;
       const besideList = search.current?.getClientRects().length;
       if (besideList) {

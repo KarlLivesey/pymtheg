@@ -22,7 +22,7 @@ import {
   mapPosition,
   type DesignPosition,
 } from "./design-position";
-import { useAddress, type Ask } from "./useAddress";
+import { cameFrom, useAddress, type Ask } from "./useAddress";
 import type { RecordAction, RecordRequest } from "./useGraphEditor";
 
 /** What fills the page. Plan is the records view or the map; Documents is
@@ -76,9 +76,9 @@ export function usePlaces() {
     if (next === "map") setDesign(mapPosition(ask.address, ask.more));
   }
 
-  function show(next: Shown, to: Address, more?: unknown) {
+  function show(next: Shown, to: Address, more?: unknown, done = false) {
     const at = to.view;
-    announce(to, more);
+    announce(to, more, done);
     chosen.current = true;
     setShown(next);
     setPlace(at);
@@ -102,11 +102,12 @@ export function usePlaces() {
     }
     setOpenRecord((old) => ({ ...action, count: (old?.count ?? 0) + 1 }));
   }
-  const openMap = (position = design) =>
+  const openMap = (position = design, done = false) =>
     show(
       "map",
       position ? mapAddress(position) : { view: "plan", show: "map" },
       position,
+      done,
     );
   function openCode(start?: GraphStart) {
     const before = last.current.code;
@@ -116,11 +117,12 @@ export function usePlaces() {
   }
   /** Goes to a place as it was left; from inside it, to its start. */
   function go(to: Place) {
-    const before = place === to ? undefined : last.current[to];
+    if (place === to) return open({ view: to });
+    const before = last.current[to];
     if (to === "home") show("home", { view: "home" });
     else if (to === "designs")
       show("designs", before ?? last.current.designs ?? { view: "designs" });
-    else if (to === "code") openCode(before ? undefined : "project");
+    else if (to === "code") openCode();
     else if (to === "documents") openRecords("documents");
     else if (before?.show === "map") openMap();
     else openRecords(viewOf(before?.show));
@@ -172,6 +174,11 @@ export function usePlaces() {
     openRecords,
     requestRecord,
     openMap: () => openMap(),
+    /** The way back to the map is the browser's own where one came from it. */
+    returnToMap: () => {
+      if (cameFrom()?.show === "map") history.back();
+      else openMap();
+    },
     openCode,
     openDesigns: () => {
       setDesign(null);
@@ -191,13 +198,13 @@ export function usePlaces() {
       setDesign((position) => afterDesignEdit(position, original, id, title)),
     graphEditorClosed: (request: RecordRequest, id?: string) => {
       if (graphEditor.current !== request) return;
-      if (id)
-        setDesign((position) =>
-          position
-            ? { ...position, trail: followRecord(position.trail, id) }
-            : null,
-        );
-      openMap();
+      const position =
+        id && design
+          ? { ...design, trail: followRecord(design.trail, id) }
+          : design;
+      setDesign(position);
+      // The editor took the map's place: this takes the editor's.
+      openMap(position, true);
     },
     onShown,
   };

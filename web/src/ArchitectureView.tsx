@@ -44,6 +44,7 @@ import { showOf, viewOf, type ViewRequest } from "./usePlaces";
 import { readAddress, type Address } from "./address";
 import type { Ask } from "./useAddress";
 import { PlanViews } from "./PlanViews";
+import { Slot } from "./Slots";
 
 /**
  * The architecture workspace. This component owns the edit, filter and view
@@ -145,6 +146,10 @@ export function ArchitectureView({
     finishSelection,
     cancelSelection,
   } = useArchitectureOverview({ refresh, setError, onRead: draft.retry });
+  /** Says why something failed; a read that a newer one ended has not. */
+  const failed = (e: unknown) => {
+    if (!(e instanceof Error && e.name === "AbortError")) setError(String(e));
+  };
   const query = queries[view] ?? "";
   const setQuery = (value: string, target = view) =>
     setQueries((previous) => ({ ...previous, [target]: value }));
@@ -356,10 +361,7 @@ export function ArchitectureView({
         setDetail(null);
         setDocument(null);
       })
-      .catch((e: unknown) => {
-        if (!(e instanceof Error && e.name === "AbortError"))
-          setError(String(e));
-      })
+      .catch(failed)
       .finally(() => {
         if (current()) restoring.current = null;
       });
@@ -376,7 +378,7 @@ export function ArchitectureView({
   // current architecture: a historical revision on show gives way to it.
   const atHead = !index || !activeRevision || index.id === activeRevision;
   const toHead = useEffectEvent(() => {
-    if (!atHead) void load().catch((e) => setError(String(e)));
+    if (!atHead) void load().catch(failed);
   });
   useEffect(() => {
     if (openRecord || openView) toHead();
@@ -407,6 +409,7 @@ export function ArchitectureView({
       openPlanEditor(revision, item, target, false, request);
     },
     setError,
+    (request) => setGraphRequest(request),
   );
   const showAsked = useEffectEvent(() => {
     if (
@@ -507,13 +510,14 @@ export function ArchitectureView({
     if (next === "changes" && to.with && to.with !== baseline)
       compareWith(at.id, to.with);
   }
+  const graphDue = !!openRecord?.action && graphRequest !== openRecord;
   const recordDue =
     !!openRecord && !openRecord.action && openRecord.count !== recordAsk;
   useArchitectureAddress({
     ask: mine ? ask : undefined,
     visible,
     ready: overviewLoaded && !overviewPending && !busy,
-    settled: !opening && !viewDue && !recordDue,
+    settled: !opening && !viewDue && !recordDue && !graphDue,
     address: {
       view: view === "documents" ? "documents" : "plan",
       show: showOf(view) ?? "",
@@ -539,11 +543,7 @@ export function ArchitectureView({
         index && activeRevision && index.id !== activeRevision ? index.id : "",
       edit: planning || editing ? "1" : "",
     },
-    apply: (address, first) =>
-      void showAddress(address, first).catch((e: unknown) => {
-        if (!(e instanceof Error && e.name === "AbortError"))
-          setError(String(e));
-      }),
+    apply: (address, first) => void showAddress(address, first).catch(failed),
     onShown,
   });
   const openError = opening?.error;
@@ -559,6 +559,7 @@ export function ArchitectureView({
       {!graphForm && (
         <ArchitectureViewHeader
           index={index}
+          empty={!index && !overviewPending}
           activeRevision={activeRevision}
           draft={draft}
           planning={planning}
@@ -586,10 +587,7 @@ export function ArchitectureView({
           role="status"
           actions={
             <>
-              <Button
-                bar
-                onClick={() => void load().catch((e) => setError(String(e)))}
-              >
+              <Button bar onClick={() => void load().catch(failed)}>
                 Return to current architecture
               </Button>
             </>
@@ -648,7 +646,7 @@ export function ArchitectureView({
                 onClick={() => {
                   setError("");
                   // The design folder is checked again: a repaired file loads.
-                  void load(undefined, true).catch((e) => setError(String(e)));
+                  void load(undefined, true).catch(failed);
                 }}
               >
                 Load again
@@ -844,6 +842,14 @@ export function ArchitectureView({
           setView(next);
         }}
       />
+      {!index &&
+        overviewPending &&
+        (view === "records" || view === "documents") && (
+          // The filters come with the design: their place is kept.
+          <Slot name="filter">
+            <span className="filter-place" />
+          </Slot>
+        )}
       {!index ? (
         <ArchitectureViewEmpty
           overviewPending={overviewPending}
@@ -900,7 +906,7 @@ export function ArchitectureView({
               changes={planningChange.count}
               changedAt={planningChange.at}
               onChanged={() => {
-                void load().catch((e) => setError(String(e)));
+                void load().catch(failed);
               }}
             />
           </Activity>
@@ -990,7 +996,7 @@ export function ArchitectureView({
                     setNotice(
                       `Deleted planning record ${shownRecordId(id)} in a new revision; earlier revisions keep it.`,
                     );
-                    void load().catch((e) => setError(String(e)));
+                    void load().catch(failed);
                   }}
                 />
               )}

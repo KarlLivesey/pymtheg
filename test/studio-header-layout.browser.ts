@@ -207,47 +207,44 @@ try {
   for (const width of Array.from({ length: 57 }, (_, i) => 320 + i * 20)) {
     await page.setViewportSize({ width, height: 844 });
     const layout = await page.evaluate(() => {
-      const header = document.querySelector(".topbar")!.getBoundingClientRect(),
-        main = document.querySelector("main")!.getBoundingClientRect();
-      const brand = document
-        .querySelector(".topbar .brand")!
-        .getBoundingClientRect();
-      const views = document
-        .querySelector(".view-switch")!
-        .getBoundingClientRect();
+      const box = (name: string) =>
+        document.querySelector(name)!.getBoundingClientRect();
+      const where = box(".where"),
+        tools = box(".tools"),
+        within = (row: DOMRect, name: string) =>
+          [
+            ...document.querySelectorAll(
+              `${name} :is(button, select, input, h1)`,
+            ),
+          ]
+            .map((el) => el.getBoundingClientRect())
+            .filter((r) => r.width > 1)
+            .every(
+              (r) =>
+                r.bottom <= row.bottom + 1 &&
+                r.top >= row.top - 1 &&
+                r.right <= innerWidth + 1,
+            );
       return {
-        brandBesideViews:
-          brand.right <= views.left &&
-          brand.bottom > views.top &&
-          brand.top < views.bottom,
-        headerBottom: header.bottom,
-        mainTop: main.top,
+        whereHolds: within(where, ".where"),
+        toolsHold: within(tools, ".tools"),
+        inOrder: tools.top >= where.bottom - 1,
+        rows: where.height + tools.height,
+        railBottom: box(".rail").bottom,
+        places: [...document.querySelectorAll(".rail-places a")].every((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width >= 24 && r.height >= 24 && r.right <= innerWidth;
+        }),
         overflow: document.documentElement.scrollWidth > innerWidth,
-        actionRows: new Set(
-          [...document.querySelectorAll(".top-actions button")].map((el) =>
-            Math.round(el.getBoundingClientRect().top),
-          ),
-        ).size,
-        controls: [
-          ...document.querySelectorAll(
-            ".topbar button,.topbar .brand,.topbar .connection",
-          ),
-        ].map((el) => el.getBoundingClientRect().bottom),
       };
     });
-    if (width <= 700)
-      assert.ok(layout.brandBesideViews, JSON.stringify({ width, ...layout }));
-    if (width >= 980)
-      assert.equal(layout.actionRows, 1, JSON.stringify({ width, ...layout }));
-    assert.equal(layout.overflow, false, JSON.stringify({ width, ...layout }));
-    assert.ok(
-      layout.controls.every((bottom) => bottom <= layout.headerBottom + 1),
-      JSON.stringify({ width, ...layout }),
-    );
-    assert.ok(
-      layout.mainTop >= layout.headerBottom - 1,
-      JSON.stringify({ width, ...layout }),
-    );
+    const said = JSON.stringify({ width, ...layout });
+    assert.equal(layout.overflow, false, said);
+    assert.ok(layout.whereHolds && layout.toolsHold && layout.inOrder, said);
+    // All five places can be pressed at every width.
+    assert.ok(layout.places, said);
+    if (width > 900) assert.ok(layout.rows <= 96, said);
+    if (width <= 700) assert.ok(layout.railBottom <= 844 + 1, said);
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({

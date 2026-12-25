@@ -17,9 +17,10 @@ try {
     headless: true,
     executablePath: browserExecutable(),
   });
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: { width: 1500, height: 1050 },
   });
+  const page = await context.newPage();
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("button", { name: "New record", exact: true }).click();
@@ -104,7 +105,7 @@ try {
   const steps = () => page.evaluate(() => history.length);
   await row("Second record").click();
   await expect(opened("Second record")).toBeVisible();
-  assert.match(page.url(), /#view=plan&record=plan:R2$/);
+  await expect(page).toHaveURL(/#view=plan&record=plan:R2$/);
   await page.keyboard.press("g");
   await page.keyboard.press("h");
   await expect(
@@ -155,7 +156,7 @@ try {
   await shown("view=architecture&record=plan:R1", opened("First record"));
   // A link opens its record in a new tab; the session token stays out of
   // the address and of every step back.
-  const linked = await page.context().newPage();
+  const linked = await context.newPage();
   await linked.goto(app.url + "&view=plan&record=plan:R2");
   await expect(
     linked.getByRole("heading", { level: 2, name: "Second record" }),

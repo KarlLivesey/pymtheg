@@ -40,15 +40,19 @@ export function useGraphEditor(
     target?: PlanTarget,
   ) => void,
   setError: (message: string) => void,
+  /** An open form takes precedence: the request is dropped. */
+  onRefused: (request: RecordRequest) => void,
 ) {
   const handled = useRef(0);
   const open = useEffectEvent(start);
+  const refuse = useEffectEvent(onRefused);
   useEffect(() => {
     if (!request?.action || handled.current === request.count) return;
     // An open form or recovered draft takes precedence. Closing it must
     // never launch an edit the user asked for earlier.
     if (blocked) {
       handled.current = request.count;
+      refuse(request);
       return;
     }
     if (revision === undefined) return;

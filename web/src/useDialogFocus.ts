@@ -23,6 +23,8 @@ export type OpenDialogs = {
   preferencesOpen: boolean;
 };
 
+/** Gives back what a dialog calls when its result, not what opened it, is
+ * to have the focus next. */
 export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
   const {
     setupOpen,
@@ -45,6 +47,7 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
   const escape = useEffectEvent(onEscape);
   // What had the focus before the first of dialogs that follow each other.
   const opener = useRef<HTMLElement | null>(null);
+  const leaving = useRef(false);
   useEffect(() => {
     if (
       !setupOpen &&
@@ -101,6 +104,16 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
     document.addEventListener("keydown", key);
     return () => {
       document.removeEventListener("keydown", key);
+      // What the dialog did may have given the focus to its result already,
+      // or be about to.
+      const active = document.activeElement;
+      const taken =
+        active && active !== document.body && !dialog?.contains(active);
+      if (taken || leaving.current) {
+        opener.current = null;
+        leaving.current = false;
+        return;
+      }
       if (previous?.isConnected) previous.focus();
       // With another dialog open by now it cannot have it yet.
       if (document.activeElement === previous || !previous?.isConnected)
@@ -126,4 +139,7 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
     keysOpen,
     preferencesOpen,
   ]);
+  return () => {
+    leaving.current = true;
+  };
 }

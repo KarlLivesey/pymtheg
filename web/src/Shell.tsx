@@ -74,8 +74,9 @@ export function Shell({
           <div className="where-slot" ref={setWhere} />
           <div className="where-search">{search}</div>
           <div className="where-end">
-            {end}
+            {/* Cancel comes and goes at the left of what stays. */}
             <div className="run-slot" ref={setRun} />
+            {end}
           </div>
         </header>
         <section
@@ -88,7 +89,6 @@ export function Shell({
           <div className="tools-actions" ref={setActions} />
           <div className="tools-end" ref={setLast} />
         </section>
-        <NoticeLine onElement={setNotices} />
         {side}
         <main
           className="main-workspace"
@@ -98,6 +98,8 @@ export function Shell({
         >
           <SlotsContext value={slots}>{children}</SlotsContext>
         </main>
+        {/* At the lower edge: it comes and goes and moves nothing above it. */}
+        <NoticeLine onElement={setNotices} />
       </div>
     </div>
   );

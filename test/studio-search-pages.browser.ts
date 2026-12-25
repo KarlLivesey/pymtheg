@@ -9,6 +9,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
 import { interceptFirst } from "./browser-intercept.ts";
+import { openList } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-search-ui-"));
 const expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -158,7 +159,7 @@ try {
   await filters.press("Enter");
   await page.getByLabel("Record owner").selectOption("documents");
   await filters.press("Enter");
-  await expect(filters).toHaveText("Filters (1)");
+  await expect(filters).toContainText("Filters (1)");
   await expect(rows).toHaveCount(100);
   const clear = page.getByRole("button", { name: "Clear filters" });
   await clear.click();
@@ -184,7 +185,8 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   // Resizing replaces the phone picker. Wait for the desktop field before
   // typing so the input cannot go to the picker being unmounted.
-  await page.getByRole("button", { name: /^Owner: Team 14/ }).click();
+  const owners = page.getByRole("button", { name: /^(All owners|Owner: )/ });
+  await owners.click();
   const desktopOwner = page
     .getByRole("group", { name: "Owner", exact: true })
     .getByRole("searchbox", { name: "Find an owner" });
@@ -216,12 +218,14 @@ try {
   await expect(page.getByRole("button", { name: /doc124\.md/ })).toBeVisible();
   await clear.click();
   await expect(pathsOnly).not.toBeChecked();
-  await page.getByRole("button", { name: "List", exact: true }).click();
+  await openList(page);
   await expect(search).toHaveValue("Payment");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Team 7");
+  await owners.click();
   await desktopOwner.fill("team");
   await clear.click();
+  await owners.click();
   await expect(desktopOwner).toHaveValue("");
 
   // Enter before the first page arrives still opens the exact ID, ahead
