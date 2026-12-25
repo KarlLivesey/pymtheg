@@ -93,8 +93,6 @@ export interface RunControls {
  */
 export interface ResolvedInputs {
   folders: string[];
-  /** Folders that are skipped in those. */
-  without?: string[];
   files: string[];
   /**
    * Without a Cargo.lock: the registry packages cargo resolved from the
@@ -174,7 +172,7 @@ export function inputsFingerprint(
       .sort()
       .map((dir) =>
         existsSync(dir)
-          ? `${dir}\u0000${folderListing(dir, inputs.without)}`
+          ? `${dir}\u0000${folderListing(dir)}`
           : `${dir}\u0000absent`,
       ),
     ...[...inputs.files]

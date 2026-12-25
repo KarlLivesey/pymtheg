@@ -278,6 +278,9 @@ export function prepareRun(
   contexts: readonly { path: string; text?: string | undefined }[],
   workDir: string,
   manifest?: string,
+  /** Folders in a path dependency that are no input: others of the checkout
+   * with packages of their own (toolchain-nested.ts). */
+  without: readonly string[] = [],
 ): PreparedRun | Unavailable {
   if (manifest) {
     if (!install.cargoHome)
@@ -338,7 +341,7 @@ export function prepareRun(
     const folder = statSync(at, { throwIfNoEntry: false })?.isDirectory();
     const cargo = folder ? read(join(at, "Cargo.toml")) : read(at);
     outsideDependencies.push(
-      `${at}\u0000${existsSync(at)}\u0000${cargo === undefined ? "\u0000absent" : hashParts(cargo)}\u0000${folder ? folderListing(at) : ""}`,
+      `${at}\u0000${existsSync(at)}\u0000${cargo === undefined ? "\u0000absent" : hashParts(cargo)}\u0000${folder ? folderListing(at, without) : ""}`,
     );
     if (folder && cargo !== undefined)
       for (const { value } of pathDependencies([

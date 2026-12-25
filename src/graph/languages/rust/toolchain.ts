@@ -510,7 +510,6 @@ export async function runAnalyzer(
       features,
       macroInputsCaptured,
       macroManifests,
-      ...(nested ? { copied: { from: nested.checkout, to: copy } } : {}),
     });
     if ("unavailable" in cargoRun) return cargoRun;
     const {
@@ -660,9 +659,6 @@ export async function runAnalyzer(
     )?.text;
     const inputs: ResolvedInputs = {
       folders: [...resolvedFolders].sort(),
-      ...(nested
-        ? { without: nested.others.map((dir) => join(nested.checkout, dir)) }
-        : {}),
       files: [...resolvedFiles].sort(),
       ...(registry ? { registry } : {}),
       ...(Object.keys(built?.variables ?? {}).length

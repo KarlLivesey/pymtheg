@@ -21,7 +21,7 @@ import type { NestedFolder } from "./toolchain-cache.js";
 import { removeRun } from "./toolchain-run-folder.js";
 import { mkdir, realpath } from "node:fs/promises";
 import { availableParallelism } from "node:os";
-import { posix, resolve } from "node:path";
+import { join, posix, resolve } from "node:path";
 import type {
   ContextFile,
   GraphFile,
@@ -292,7 +292,17 @@ async function route(
   const missingTarget = sub && uninstalledTarget(contexts, install);
   if (missingTarget) return unavailable(missingTarget);
   // The cheap checks, as the warm query's key makes them.
-  const cheap = selected ?? prepareRun(root, install, contexts, workDir);
+  const { nested } = sub ?? {};
+  const cheap =
+    selected ??
+    prepareRun(
+      root,
+      install,
+      contexts,
+      workDir,
+      undefined,
+      nested?.others.map((dir) => join(nested.checkout, dir)),
+    );
   if ("unavailable" in cheap) return unavailable(cheap.unavailable);
   // C-109: this machine's declared compiler inputs, verified before the key.
   let prepared = cheap;
