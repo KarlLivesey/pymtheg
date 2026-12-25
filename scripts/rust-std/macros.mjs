@@ -33,9 +33,9 @@ const { standardMacroResults } = await import(
 const { standardMacroUnits } = await import(
   "../../dist/graph/languages/rust/library-std.js"
 );
-const shapes = await standardMacroShapes(tmpdir());
-const facts = await standardMacroFacts(tmpdir());
-const results = await standardMacroResults(tmpdir());
+const shapes = await standardMacroShapes({ root: tmpdir(), trusted: true });
+const facts = await standardMacroFacts({ root: tmpdir(), trusted: true });
+const results = await standardMacroResults({ root: tmpdir(), trusted: true });
 if (!shapes || !facts || !results)
   throw Error("rustc with rust-src is required");
 const neutral = new Set(facts.neutral);

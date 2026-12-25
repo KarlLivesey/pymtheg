@@ -5,7 +5,7 @@ import { lstat, readdir, readFile, readlink, realpath } from "node:fs/promises";
 import { isAbsolute, join, posix } from "node:path";
 import { hashPartsOf } from "../../../shared/identity.js";
 import { safeGit } from "../../../shared/safe-git.js";
-import { insideCheckout } from "../../../project/local-trust.js";
+import { insideFolder } from "../../../project/repository-programs.js";
 
 export type Unavailable = { unavailable: string };
 
@@ -132,7 +132,7 @@ export async function listFiles(
           // target. Lexical normalization can erase a parent step that
           // the filesystem applies after following a link.
           const real = await realpath(full).catch(() => undefined);
-          if (!real || !(await insideCheckout(real, dir)))
+          if (!real || !insideFolder(real, dir))
             return {
               unavailable: `${path} links out of its Git link or cannot be resolved`,
             };
