@@ -998,6 +998,14 @@ test("a module behind a non-default feature: by itself its links name the featur
     may(false, /not measured yet/, {});
     may(false, /no `dep`/, { refused: "no `dep`" });
     may(false, /1 GB left. It is not tried/, peak(2), { ended: "1 GB left" });
+    // Only memory is worth another look.
+    assert.equal(view(peak(11)).short, true);
+    assert.equal(view({}).short, false);
+    const crashed = { files: 1, state: "unavailable", reason: "it crashed" };
+    assert.match(
+      secondRunView({ ...off.state, allFeatures: crashed }, {}).note,
+      /gave no answer: it crashed\. It is not tried again/,
+    );
     // `false` is an answer already.
     assert.equal(view(peak(2), { setting: false }), undefined);
     assert.equal(view(peak(2), {}, 199), undefined);

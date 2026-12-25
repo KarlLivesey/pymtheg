@@ -111,7 +111,7 @@ export interface AutoSyncOptions {
    * route): a sync waits for it rather than both writing the store.
    */
   busy?: () => Promise<unknown> | undefined;
-  /** Ends work of the host's that gives way to an edit or an explicit index;
+  /** Ends work of the host's that gives way to what is about to be indexed;
    * nothing is indexed until it settles. */
   yields?: () => Promise<void>;
   /** Whether such work is running. */

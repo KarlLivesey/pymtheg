@@ -204,29 +204,45 @@ test("a cancel inside a module call ends the worker; the next job repairs the st
   }
   const turn = await upgradeTurn(root, new AbortController().signal);
   turn.close();
-  // The second Rust run waits while an index is at work; an edit ends it.
-  let asked = 0;
-  await new Promise((started) => {
-    const second = createRustSecondRun(root, () => ++asked < 3, {
-      quietMs: 1,
-      launch: () => {
-        const child = spawn(
-          process.execPath,
-          ["-e", "setInterval(() => {}, 1000)"],
-          { stdio: "ignore", detached: true },
-        );
-        setImmediate(() => started([second, child]));
-        return child;
-      },
-    });
-    void yieldSecondRun(second);
-  }).then(async ([second, child]) => {
-    assert.equal(asked, 3);
-    await yieldSecondRun(second);
-    assert.equal(child.signalCode, "SIGTERM");
-    await closeSecondRun(second);
-    assert.equal(second.run.child, undefined);
+  // The second Rust run waits while an index is at work, and while memory is
+  // short. Killed from outside it is made once more; an edit ends it.
+  let busy = 2;
+  const verdicts = ["later", "start"];
+  const launched = [];
+  let launch;
+  const next = () => new Promise((resolve) => (launch = resolve));
+  const gaveUp = Promise.withResolvers();
+  const second = createRustSecondRun(root, () => busy-- > 0, {
+    quietMs: 1,
+    wanted: async () => verdicts.shift() ?? "start",
+    gaveUp: gaveUp.resolve,
+    launch: () => {
+      const child = spawn(
+        process.execPath,
+        ["-e", "setInterval(() => {}, 1000)"],
+        { stdio: "ignore", detached: true },
+      );
+      launched.push(child);
+      launch(child);
+      return child;
+    },
   });
+  let starts = next();
+  await yieldSecondRun(second);
+  for (let kill = 0; kill < 2; kill++) {
+    const child = await starts;
+    starts = next();
+    child.kill("SIGKILL");
+  }
+  await gaveUp.promise;
+  assert.deepEqual([launched.length, verdicts.length], [2, 0]);
+  assert.ok(busy < 0);
+  await yieldSecondRun(second);
+  const child = await starts;
+  await yieldSecondRun(second);
+  assert.equal(child.signalCode, "SIGTERM");
+  await closeSecondRun(second);
+  assert.equal(second.run.child, undefined);
   rmSync(base, { recursive: true, force: true });
 });
 

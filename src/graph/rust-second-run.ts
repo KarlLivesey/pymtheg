@@ -49,6 +49,8 @@ interface SecondRunInput {
 export interface SecondRunView {
   /** It may start by itself now. */
   ready: boolean;
+  /** Only memory keeps it from starting: worth another look later. */
+  short: boolean;
   /** For a person. */
   note: string;
 }
@@ -59,39 +61,57 @@ export function secondRunView(
   rust: ToolchainModuleState | undefined,
   input: SecondRunInput,
 ): SecondRunView | undefined {
-  const gated = rust?.featureGated;
-  if (rust?.state !== "used" || !gated || input.setting === false)
-    return undefined;
+  if (rust?.state !== "used" || input.setting === false) return undefined;
+  const { allFeatures, featureGated: gated } = rust;
+  if (allFeatures && !["used", "pending"].includes(allFeatures.state))
+    return {
+      ready: false,
+      short: false,
+      note: `The second run, for code behind features that are off, gave no answer: ${allFeatures.reason ?? allFeatures.state}. ${input.setting ? "The next index tries again" : `${NOT_AGAIN}; ${ANYWAY}`}.`,
+    };
+  if (!gated) return undefined;
   if (gated.links < WORTH_A_RUN) return undefined;
   const waiting = `${gated.links} links are in code behind features that are off.`;
   const held = whyHeld(rust.secondRun ?? {}, input);
   return {
     ready: held === undefined,
+    short: !!held?.short,
     note: input.running
       ? `The other answers are complete. ${waiting} A second run is looking at them now.`
       : held !== undefined
-        ? `${waiting} ${held}.`
+        ? `${waiting} ${held.why}.`
         : `${waiting} A second run looks at them, in about ${gigabytes(secondRunBytes(rust.secondRun!.peakBytes!))} of memory, once an agent's MCP server or Studio is open and nothing was edited for ten minutes; "rustAllFeatures" under graph is true for the next index, false for never.`,
   };
 }
 
+const NOT_AGAIN =
+  "It is not tried again until the Rust code or its tools change";
 const ANYWAY =
   '"rustAllFeatures": true under graph has the next index make it anyway';
 /** Why it does not start by itself, if it does not. */
 function whyHeld(
   { peakBytes, refused }: SecondRunFacts,
   { ended, usableBytes, leftFree }: SecondRunInput,
-): string | undefined {
+): { why: string; short?: true } | undefined {
   if (refused !== undefined)
-    return `The second run for them does not start, as Cargo cannot turn every feature on here (${refused})`;
+    return {
+      why: `The second run for them does not start, as Cargo cannot turn every feature on here (${refused})`,
+    };
   if (ended !== undefined)
-    return `The second run for them ended without an answer: ${ended}. It is not tried again until the Rust code or its tools change; ${ANYWAY}`;
+    return {
+      why: `The second run for them ended without an answer: ${ended}. ${NOT_AGAIN}; ${ANYWAY}`,
+    };
   if (peakBytes === undefined)
-    return `The second run for them does not start by itself, as how much memory it needs is not measured yet; ${ANYWAY}`;
+    return {
+      why: `The second run for them does not start by itself, as how much memory it needs is not measured yet; ${ANYWAY}`,
+    };
   const needs = secondRunBytes(peakBytes);
   const free = usableBytes();
   return free < needs || free - growth * peakBytes < leftFree
-    ? `The second run for them needs about ${gigabytes(needs)} of memory and is to leave ${gigabytes(leftFree)} free; ${gigabytes(free)} are free, so it does not start; ${ANYWAY}`
+    ? {
+        why: `The second run for them needs about ${gigabytes(needs)} of memory and is to leave ${gigabytes(leftFree)} free; ${gigabytes(free)} are free. It starts once there is enough; ${ANYWAY}`,
+        short: true,
+      }
     : undefined;
 }
 

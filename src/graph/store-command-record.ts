@@ -25,7 +25,7 @@ export const recordSchema = "pymtheg.graph-complete/v3";
 const headerPrefix = `${recordSchema}\n`;
 
 /** The header's fields from its stored text; throws unless it is this build's. */
-function headerFields(text: string): Record<string, unknown> {
+export function headerFields(text: string): Record<string, unknown> {
   if (!text.startsWith(headerPrefix))
     throw Error(`Not a ${recordSchema} record header`);
   return JSON.parse(text.slice(headerPrefix.length)) as Record<string, unknown>;
