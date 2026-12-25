@@ -5,6 +5,7 @@ import { nodeMayDeclare } from "./node-type-globals.js";
 import type { LibraryTarget } from "../../types.js";
 import { fromVirtual, LIB_ROOT, toVirtual } from "./project.js";
 import { receiverArms, receiverStatistics } from "./receiver-arms.js";
+import { receiverOrigins } from "./receiver-origin.js";
 import { writtenReceiver } from "./receiver-written.js";
 import { libraryKey } from "./library.js";
 import {
@@ -42,6 +43,10 @@ export const writesOf = new WeakMap<
 export const receiverReaders = new WeakMap<
   ts.Program,
   ReturnType<typeof receiverArms>
+>();
+const originReaders = new WeakMap<
+  ts.Program,
+  ReturnType<typeof receiverOrigins>
 >();
 
 export const TYPE_DECLARATIONS = new Set([
@@ -460,7 +465,14 @@ export function checkedResolution(state: ExtractionState) {
         arms = receiverArms(checker, syntax.getAssignmentTargetKind, program);
         receiverReaders.set(program, arms);
       }
-      const verdict = arms.verdict(receiver, found.name, found.symbol);
+      let verdict = arms.verdict(receiver, found.name, found.symbol);
+      if (verdict === "unverified") {
+        // program-reader: receiver-arms (scoped-readers.ts PROGRAM_READERS)
+        let origins = originReaders.get(program);
+        if (!origins)
+          originReaders.set(program, (origins = receiverOrigins(checker)));
+        if (origins(receiver, found.symbol)) verdict = undefined;
+      }
       // Keep the existing interface fallback. A class member, like a
       // literal member, can belong to just one producer of a reduced
       // receiver type (C-66).
