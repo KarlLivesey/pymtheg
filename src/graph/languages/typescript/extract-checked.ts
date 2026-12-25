@@ -124,6 +124,11 @@ export function checkedResolution(state: ExtractionState) {
     let installedType = false;
     let verifyObjectProducers = false;
     const declarations: ts.Declaration[] = [];
+    /** What the compiler names in a call that stays open, if all of it can be
+     * listed: a part would pass for the whole. Possible only: it can have
+     * dropped another of the same shape. */
+    const compilerNames = () =>
+      external || local || libraryFacts?.size ? [] : [...facts.values()];
     const usableLocalCall = (
       anchor: ts.Node,
       declaration: ts.Declaration,
@@ -496,10 +501,9 @@ export function checkedResolution(state: ExtractionState) {
             ts.isTypeLiteralNode(declaration.parent) ||
             ts.isClassLike(declaration.parent));
         if (!declarations.length || declarations.some(needsProducer)) {
-          // Possible: the compiler can have dropped another of its shape.
           visit(found.symbol, 0);
           return {
-            targets: [...facts.values()],
+            targets: compilerNames(),
             reason: "receiver-unverified",
             receiver,
           };
@@ -593,9 +597,8 @@ export function checkedResolution(state: ExtractionState) {
         }
       }
       if (!verified || local)
-        // Possible, as above: another object of this shape can be there.
         return {
-          targets: [...facts.values()],
+          targets: compilerNames(),
           reason:
             members && members.length > 1
               ? "multiple-object-producers"

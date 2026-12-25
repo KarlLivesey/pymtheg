@@ -355,6 +355,8 @@ test("object-member calls account for every explicit producer and withhold opaqu
     "let legacy = { old() { return 1; } };",
     "legacy = { old() { return 2; } };",
     "legacy.old();",
+    "let joined = Object.assign([1], { push(item: number) { return item; } });",
+    "joined.push(1);",
     "const legacyFirst = { inspect() { return 1; } };",
     "const legacySecond = { inspect() { return 2; } };",
     "const legacyList = [legacyFirst, legacySecond];",
@@ -470,6 +472,10 @@ test("object-member calls account for every explicit producer and withhold opaqu
         knownCallers(callOn("legacy.old();").data),
         "Possible: legacy.old, which the compiler names. It may be something else too.",
       );
+      // The array's own `push` is not in the project: a part is not shown.
+      const joined = callOn("joined.push(1);");
+      assert.equal(joined.resolution, "unresolved");
+      assert.deepEqual(joined.data, { reason: "receiver-unverified" });
     },
   );
 });
