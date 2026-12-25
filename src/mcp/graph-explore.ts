@@ -105,8 +105,8 @@ export function exploreText(
   const symbols = list(data.symbols).map(record);
   if (!syntaxOnly)
     out.push(
-    `Explored ${symbols.length} symbol(s). Link certainty: definite → its target, or all of its targets when it has several; library → outside the project; unresolved → unknown. Unresolved and possible calls are never definite.`,
-  );
+      `Explored ${symbols.length} symbol(s). Link certainty: definite → its target, or all of its targets when it has several; library → outside the project; unresolved → unknown. Unresolved and possible calls are never definite.`,
+    );
   const routes = list(data.routes).map(record);
   out.push(
     "",

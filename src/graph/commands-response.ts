@@ -253,8 +253,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     });
   const partial = files.filter((file) => file.status === "partial");
   // Until the first index has finished, one line says what is there.
-  const early =
-    !!store && files.length > 0 && graphStore.atSyntaxLevel(store);
+  const early = !!store && files.length > 0 && graphStore.atSyntaxLevel(store);
   const readInPart = partial.filter(
     (file) => !early || file.diagnostic?.message !== AWAITING_ANALYSIS,
   );
@@ -280,13 +279,15 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       files: readInPart.map((file) => file.path),
     });
   }
-  if (stale.length)
+  // One that the first index has not come to is not stale.
+  const outdated = stale.filter(({ change }) => !early || change !== "added");
+  if (outdated.length)
     response.warnings.push({
       code: "stale-files",
       incomplete: true,
       message:
         "Captured facts differ from current content or module versions; answers may be affected. Line/column values use the stored snapshot and may not match the current file.",
-      files: stale.map((f) => f.path),
+      files: outdated.map((f) => f.path),
     });
   if (report?.analysisErrors.length || report?.resolutionErrors.length)
     response.warnings.push({
@@ -322,11 +323,11 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     response.partial = { indexedFiles, totalFiles: inventory.length };
     if (!early)
       response.warnings.push({
-      code: "index-partial",
-      incomplete: true,
-      message: `Partial: ${indexedFiles} of ${inventory.length} files indexed, and no index has completed yet. A symbol, caller or link missing from this answer may be in files not yet indexed or not yet resolved; it is not absent.`,
-      files: [],
-    });
+        code: "index-partial",
+        incomplete: true,
+        message: `Partial: ${indexedFiles} of ${inventory.length} files indexed, and no index has completed yet. A symbol, caller or link missing from this answer may be in files not yet indexed or not yet resolved; it is not absent.`,
+        files: [],
+      });
   }
   if (early) {
     response.syntaxOnly = true;

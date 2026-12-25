@@ -343,11 +343,16 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
     });
     assert.ok(outlinedCallers.partial);
     // One line says so, in place of a warning for each thing that is missing.
-    const said =
-      "Not checked yet: the first index has not finished. Names and source are complete; callers are matched by name.";
+    // Some files here give no outline.
+    const { warnings } = outlinedCallers;
     assert.deepEqual(
-      outlinedCallers.warnings.map(({ code, message }) => [code, message]),
-      [["syntax-only", said]],
+      warnings.map(({ code }) => code),
+      ["syntax-only"],
+    );
+    const said = warnings[0].message;
+    assert.match(
+      said,
+      /^Not checked yet: the first index has not finished\. Names and source are those of \d+ of \d+ files; callers are matched by name\.$/,
     );
     const text = formatGraph(outlinedCallers);
     assert.match(text, /\n1 calls of this name, not checked yet:\n/);

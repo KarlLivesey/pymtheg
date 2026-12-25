@@ -129,11 +129,14 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
       );
   // File lists in text are bounded; --json has every path.
   const shown = 20;
-  for (const file of response.staleFiles.slice(0, shown))
+  const stale = response.staleFiles.filter(
+    ({ change }) => !early || change !== "added",
+  );
+  for (const file of stale.slice(0, shown))
     lines.push(`  Stale ${file.change}: ${quote(file.path)}`);
-  if (response.staleFiles.length > shown)
+  if (stale.length > shown)
     lines.push(
-      `  ${response.staleFiles.length - shown} more stale files; use --json for every path.`,
+      `  ${stale.length - shown} more stale files; use --json for every path.`,
     );
   for (const warning of response.warnings) {
     const files = warning.files.slice(0, shown).map(quote);
@@ -244,8 +247,8 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
         );
       else
         lines.push(
-        `Possible ${calls ? "callers" : "links"} (unresolved): ${data.hasPossibleCallers ? `present; suggestions only, not definite ${calls ? "calls" : "links"}` : "none matched within reported bounds"}`,
-      );
+          `Possible ${calls ? "callers" : "links"} (unresolved): ${data.hasPossibleCallers ? `present; suggestions only, not definite ${calls ? "calls" : "links"}` : "none matched within reported bounds"}`,
+        );
       if (data.classCounts && !early)
         lines.push(
           query.countBound === undefined
