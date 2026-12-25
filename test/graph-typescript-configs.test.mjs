@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { project, clean } from "./graph-typescript-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
 import { graphWork, resetGraphWork } from "../dist/graph/work.js";
@@ -400,6 +402,14 @@ test("several tsconfig projects in one repository each resolve by their own sett
   } finally {
     delete process.env.PYMTHEG_TEST_TS_KILL_STARTING;
   }
+  // A worker whose end is seen before its channel's is waited for.
+  const waited = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL("./graph-late-channel-child.mjs", import.meta.url))],
+    { encoding: "utf8" },
+  );
+  assert.equal(waited.stdout, "waited\n", waited.stderr);
+  assert.equal(waited.status, 0);
 });
 
 /** Projects of the same settings; `apart` gives each another value of an

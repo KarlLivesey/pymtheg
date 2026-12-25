@@ -257,6 +257,8 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
   // `asks.ts` has the second of each pair made first.
   const kinds =
     'import { text } from "./text";\nexport function kinds(\n  either: string[] | Promise<string>,\n  mapped: { [K in "first" | "second"]: () => void },\n  giving: { give(): string[] | Promise<string> },\n): void {\n  text(either);\n  text(mapped);\n  text(giving);\n}\n';
+  const choice =
+    'import { run } from "./run.js";\nimport { twinA, twinB } from "./twins";\nexport function choice(q: boolean): void {\n  run(q ? twinB : twinA);\n  for (const each of [twinB, twinA]) run(each);\n}\n';
   const followed = [];
   await equalAfterEdits(
     {
@@ -282,6 +284,11 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
       "src/asks.ts":
         'export function asks(p: Promise<string>, a: string[], k: "second"): void {\n  p.then(() => k.trim());\n  a.push("b");\n}\n',
       "src/kinds.ts": kinds,
+      "src/twins.ts":
+        "export const twinA = { start() {} };\nexport const twinB = { start() {} };\n",
+      "src/afirst.ts": 'import { twinB } from "./twins";\ntwinB.start();\n',
+      "src/run.js": "export function run(plugin) {\n  plugin.start();\n}\n",
+      "src/choice.ts": choice,
       "src/text.ts": "export function text(v: any) {\n  v.trim();\n}\n",
       "src/order/left.ts": kind("Left"),
       "src/order/right.ts": kind("Right"),
@@ -401,6 +408,20 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
         name: "a comment where a union and a mapped type are handed over",
         edit: { "src/kinds.ts": kinds + "// edit\n" },
         scoped: true,
+      },
+      {
+        name: "a comment where one of two literals alike is handed over",
+        edit: { "src/choice.ts": choice + "// edit\n" },
+        scoped: true,
+        check: (store) => {
+          const { data } = graphStore
+            .linksForFile(store, "src/run.js")
+            .find(({ targetName }) => targetName.endsWith(".start"));
+          assert.deepEqual(
+            data.targets.map(({ key }) => key),
+            ["method:twinA.start", "method:twinB.start"],
+          );
+        },
       },
       // Each alias names the one before it twice: the work grows by the
       // levels, not by doubling.

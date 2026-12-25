@@ -60,6 +60,10 @@ export function startChildWorker(
     ended = true;
     on.exit(code, signal);
   };
+  // Node lets go of the channel once a large message is written: a child that
+  // is seen to end before its channel does would then leave this process with
+  // nothing to wait for, and it would end without the rest.
+  child.channel?.ref();
   child.on("message", on.message);
   // Its group is gone once the process is; it has ended once its channel
   // is closed too, so every message it sent has been received first.
