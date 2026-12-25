@@ -8,6 +8,8 @@ export function whyShown(
   { kind, status }: { kind: string; status: string },
   state: string,
   shown: ShownState | undefined,
+  /** Whether it has parts, by which a component is judged. */
+  parts: boolean,
 ): string {
   if (state === status) return "as recorded";
   if (state === "unverified") return "its code cannot be found or read";
@@ -16,6 +18,7 @@ export function whyShown(
     return state === "answered"
       ? "something accepted or built answers it"
       : "until something accepted or built answers it";
+  if (kind === "component" && parts) return "from its parts";
   return statusFromCode(kind)
     ? "from its linked code"
     : "as the open version has it";

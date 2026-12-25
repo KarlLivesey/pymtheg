@@ -20,7 +20,6 @@ import type { RecordWaits } from "../../../src/shared/plan-list";
 import { useRead } from "../home/useRead";
 import { ago } from "../ago";
 import { PlanningEvidence } from "../PlanningEvidence";
-import { PlanStructureSummary } from "../PlanStructureFields";
 import { RecordCodeLinks } from "../RecordCodeLinks";
 import { RecordTitle } from "../RecordTitle";
 import { RemovePlanRecord } from "../RemovePlanRecord";
@@ -78,6 +77,15 @@ export function Inspector({
   const id = typeof data.id === "string" ? data.id : shownRecordId(entity.id);
   const acceptance = typeof data.acceptance === "string" && data.acceptance;
   const evidence = typeof data.evidence === "string" && data.evidence;
+  const parent = typeof data.parent === "string" ? data.parent : "";
+  /** Where its code will be, as the plan has it. */
+  const lives = object(data.location)
+    ? ["path", "symbol", "signature"]
+        .flatMap(
+          (part) => (data.location as Record<string, string>)[part] ?? [],
+        )
+        .join(" · ")
+    : "";
   const owned = entity.owner && entity.owner !== "unassigned";
   const needs = edges.filter((edge) => edge.kind !== "part-of");
   // What names this record, and what only depends on it through others.
@@ -148,7 +156,9 @@ export function Inspector({
           <span className="record-state">
             <StateMark state={drift ? drifted(state) : state} />
           </span>
-          <small className="eyebrow">{whyShown(entity, status, shown)}</small>
+          <small className="eyebrow">
+            {whyShown(entity, status, shown, parts.length > 0)}
+          </small>
         </dd>
         {!!waits?.total && (
           <>
@@ -161,12 +171,26 @@ export function Inspector({
                   className="text-link"
                   onClick={() => void inspect(other.id)}
                 >
-                  <code>{shownRecordId(other.id)}</code> {other.name}
+                  <Named id={other.id} record={other} />
                 </button>
               ))}
               {waits.total > waits.records.length && (
                 <span>and {waits.total - waits.records.length} more</span>
               )}
+            </dd>
+          </>
+        )}
+        {parent && (
+          <>
+            <dt>Part of</dt>
+            <dd>{link(parent)}</dd>
+          </>
+        )}
+        {lives && (
+          <>
+            <dt>Place</dt>
+            <dd>
+              <code>{lives}</code>
             </dd>
           </>
         )}
@@ -180,12 +204,13 @@ export function Inspector({
       {setInVain(entity.status, shown) && (
         <p className="muted">{setInVain(entity.status, shown)}</p>
       )}
-      <PlanStructureSummary
-        item={data}
-        parts={parts}
-        byId={byId}
-        inspect={inspect}
-      />
+      {parts.length > 0 && (
+        <Few label="Parts">
+          {parts.map((part) => (
+            <li key={part}>{link(part)}</li>
+          ))}
+        </Few>
+      )}
       <RecordIssues
         id={entity.id}
         revision={revision}
@@ -310,7 +335,7 @@ const Named = ({
   record,
 }: {
   id: string;
-  record: ArchitectureEntity | undefined;
+  record: { name?: string; key?: string } | undefined;
 }) => (
   <>
     {id.startsWith("plan:") && <code>{shownRecordId(id)}</code>}{" "}

@@ -209,8 +209,8 @@ try {
     await page.locator(".plan-row").filter({ hasText: "Cart store" }).click();
   };
   await openCartStore();
-  const placed = page.getByRole("region", { name: "Place in the design" });
-  await expect(placed).toContainText("Part of: Keep accepted writes");
+  const placed = page.locator(".inspector-facts");
+  await expect(placed).toContainText(/Part of.*Keep accepted writes/);
   await expect(placed).toContainText("src/cart.ts");
   await expect(page.locator(".architecture-detail")).toContainText("calls");
   // Saved and read back: the form shows it still requires its parts.
@@ -328,9 +328,9 @@ try {
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(restore).toHaveCount(0);
   await placed.getByRole("button", { name: "Keep accepted writes" }).click();
-  await expect(
-    page.getByRole("region", { name: "Place in the design" }),
-  ).toContainText("Cart store");
+  await expect(page.getByRole("region", { name: "Parts" })).toContainText(
+    "Cart store",
+  );
   console.log(
     "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location, a code connection and requires parts; a value-equal change is no edit; accessibility passed.",
   );

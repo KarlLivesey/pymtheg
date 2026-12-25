@@ -440,9 +440,7 @@ try {
     root,
     source: "test",
     action: "plan",
-    items: [
-      { ...step(9), connections: [{ kind: "depends-on", to: "N1" }] },
-    ],
+    items: [{ ...step(9), connections: [{ kind: "depends-on", to: "N1" }] }],
   });
   await reading;
   await page.goBack();

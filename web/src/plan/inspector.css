@@ -45,6 +45,7 @@
 .architecture-detail dl.inspector-facts {
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr);
+  align-items: baseline;
   gap: var(--space-1) var(--space-2);
   margin: var(--space-3) 0 0;
 }
@@ -61,10 +62,11 @@
   flex-direction: column;
   align-items: start;
 }
-.inspector-waits .text-link {
+.inspector-facts .text-link {
   text-align: left;
 }
 .inspector-facts .record-state {
+  display: flex;
   margin: 0;
 }
 .inspector-facts .eyebrow {
