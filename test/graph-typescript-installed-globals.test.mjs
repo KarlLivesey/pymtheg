@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
 import { languageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
+import { knownCallers } from "../dist/graph/known-callers.js";
 import * as graphStore from "../dist/graph/store.js";
 import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 
@@ -659,10 +660,13 @@ test("Node expected but left out of the program: its installed declarations say 
     // Node declares neither `Math` nor a construct signature of `Error`.
     for (const name of ["Math.max", "Error"])
       assert.deepEqual(units(linkAt(store, name)), ["typescript-lib:es"], name);
-    // Node merges `log` into `Console`: the DOM answer alone is not the set.
+    // Node merges `log` into `Console`: the DOM answer alone is not the set,
+    // but one of it, and is shown as that.
+    const { data } = linkAt(store, "console.log");
+    assert.equal(data.reason, "missing-global-types");
     assert.equal(
-      linkAt(store, "console.log").data.reason,
-      "missing-global-types",
+      knownCallers(data),
+      "Possible: Console.prototype.log (dom), which the compiler names. It may be something else too.",
     );
   });
   // The extra types are installed only in the nested package. Its inferred

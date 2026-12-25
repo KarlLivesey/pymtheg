@@ -16,6 +16,7 @@ export const NAMED_BY_COMPILER: ReadonlySet<unknown> = new Set([
   "receiver-unverified",
   "object-producer-unverified",
   "multiple-object-producers",
+  "missing-global-types",
 ]);
 
 interface OpenData {

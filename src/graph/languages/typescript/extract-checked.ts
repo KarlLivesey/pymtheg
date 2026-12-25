@@ -117,6 +117,11 @@ export function checkedResolution(state: ExtractionState) {
     let firstAlias: ts.Symbol | undefined;
     let declaredSomewhere = false;
     let missingGlobalTypes = false;
+    /** What a type entry that is missing could add to: no answer by itself. */
+    const incomplete = new Map<
+      string | ts.Symbol | ts.Declaration,
+      LibraryTarget
+    >();
     // C-42: the compiler symbols whose declarations gave library facts, and
     // whether any library fact is synthesised or outside the global scope.
     const librarySymbols = new Set<ts.Symbol | undefined>();
@@ -131,7 +136,9 @@ export function checkedResolution(state: ExtractionState) {
       Targets,
       "targets" | "possibleLibraries"
     > => {
-      const libraries = [...(libraryFacts?.values() ?? [])];
+      const libraries = [
+        ...new Map([...(libraryFacts ?? []), ...incomplete]).values(),
+      ];
       return external || local || libraries.some(({ symbol }) => !symbol)
         ? { targets: [] }
         : {
@@ -439,6 +446,7 @@ export function checkedResolution(state: ExtractionState) {
               ex.environmentDeclaration(declaration)
             ) {
               missingGlobalTypes = true;
+              incomplete.set(importer.targetKey(proved), proved);
               continue;
             }
             // A selected declaration can arrive through another package or a
@@ -665,7 +673,7 @@ export function checkedResolution(state: ExtractionState) {
       ((firstAlias && ex.bindingReason(firstAlias)) ||
         (receiver && ex.receiverReason(receiver)));
     const result: Targets = {
-      targets,
+      ...(missingGlobalTypes && !local ? compilerNames() : { targets }),
       reason: local
         ? "local"
         : missingGlobalTypes
