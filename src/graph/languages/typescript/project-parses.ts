@@ -61,8 +61,8 @@ const RECENT_CHARACTERS = Math.min(
 export interface SharedParses {
   group: ProjectGroup | undefined;
   /** The current project's files that no other project loads: those of one
-   * without a config, which are taken together by what imports what. Once its
-   * programs are done nothing asks for them again. */
+   * without a config, which are taken together by what imports what. Only its
+   * own programs ask for them, so they are not kept in `recent`. */
   own: ReadonlySet<string>;
   previous: Map<string, Parsed>;
   current: Map<string, Parsed>;
@@ -224,8 +224,7 @@ const isNodeModule = (kind: unknown) =>
   (kind as ts.ModuleKind) <= ts.ModuleKind.NodeNext;
 
 /**
- * A program of `group` begins: the last program's files become reusable, but
- * for those that were that project's own.
+ * A program of `group` begins: the last program's files become reusable.
  * A second program of the same project starts with no shared files.
  */
 export function beginProgram(shared: SharedParses, group: ProjectGroup): void {
@@ -235,18 +234,9 @@ export function beginProgram(shared: SharedParses, group: ProjectGroup): void {
     forgetParses(shared);
     shared.rebuilt = true;
   } else {
-    const roots = new Set(group.roots);
-    // Not taken out of the map itself: other programs may start from it
-    // (`SharedAnswers`).
-    shared.previous = shared.own.size
-      ? new Map(
-          [...shared.current].filter(
-            ([name]) => !shared.own.has(name) || roots.has(name),
-          ),
-        )
-      : shared.current;
+    shared.previous = shared.current;
     shared.group = group;
-    shared.own = group.config === null ? roots : NONE;
+    shared.own = group.config === null ? new Set(group.roots) : NONE;
   }
   shared.current = new Map();
 }
