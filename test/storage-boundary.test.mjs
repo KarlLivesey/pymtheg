@@ -79,8 +79,8 @@ test("initialization and all project stores use only .pymtheg", () =>
       // the files it read only once it has, its notice count and its sync
       // process's groups once it has synced, a watch's mark while its event
       // is awaited, the import locations once a folder outside the project is
-      // imported, and the kept runs once a check has run. Only an earlier
-      // release made the graph before.
+      // imported, the last visit once Studio was open, and the kept runs once a
+      // check has run. Only an earlier release made the graph before.
       if (
         ![
           "graphSync",
@@ -91,6 +91,7 @@ test("initialization and all project stores use only .pymtheg", () =>
           "graphSyncGroups",
           "watchMark",
           "importLocations",
+          "visit",
           "verification",
           "graphBefore",
         ].includes(item)

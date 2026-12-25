@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: MIT
-// Light, dark or as the system: the choice, kept in this browser. A change
+// Light, dark or as the system: the choice, which the page comes with. A change
 // of the theme is one step. Without care every colour that eases under the
 // pointer would fade from one theme to the other through greys that cannot
 // be read.
-const key = "pymtheg.theme";
+import { keepPreference, savedPreference } from "./preferences";
+
 export type Theme = "system" | "light" | "dark";
 
 export function savedTheme(): Theme {
-  try {
-    const value = localStorage.getItem(key);
-    if (value === "light" || value === "dark") return value;
-  } catch {
-    // Storage can be disabled in a private browser.
-  }
-  return "system";
+  const value = savedPreference("theme");
+  return value === "light" || value === "dark" ? value : "system";
 }
 
 /** Makes a change of colours with no easing: the page's styles are worked
@@ -26,21 +22,10 @@ function atOnce(change: () => void) {
   root.classList.remove("at-once");
 }
 
-const show = (theme: Theme) =>
-  atOnce(() => {
-    document.documentElement.dataset.theme = theme;
-  });
-
 export function chooseTheme(theme: Theme) {
-  show(theme);
-  try {
-    localStorage.setItem(key, theme);
-  } catch {
-    // The choice still works in this tab.
-  }
+  atOnce(() => keepPreference("theme", theme));
 }
 
-show(savedTheme());
 // The browser itself changes the system's theme: what began to ease under
 // the pointer is ended before it is drawn.
 window

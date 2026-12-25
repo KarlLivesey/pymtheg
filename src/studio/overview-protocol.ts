@@ -6,6 +6,8 @@
  * `GET /api/overview/progress` (the plan version and the documents) and
  * `GET /api/overview/checks` (issues and review gates). */
 
+import type { RecentSave } from "../shared/recent-saves.js";
+
 export type OverviewLinkState =
   | "ok"
   | "changed"
@@ -57,8 +59,10 @@ export interface StudioOverview {
   };
   history: {
     total: number;
-    /** The latest saves: what made each (`source`) and when. */
-    items: { id: string; label: string; created: string; source: string }[];
+    /** The latest saves: who made each, when, and what it changed. */
+    items: RecentSave[];
+    /** When someone was last here before now; null when that is not known. */
+    since: string | null;
   } | null;
   /** Parts that could not be read, by part, with why. */
   errors: Record<string, string>;
