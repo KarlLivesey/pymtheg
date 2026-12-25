@@ -260,6 +260,8 @@ function structural(node: ts.Node): boolean {
     ts.isTypeLiteralNode(node) ||
     ts.isFunctionExpression(node) ||
     ts.isFunctionDeclaration(node) ||
+    // JavaScript's `const all = {}`: the variable stands for the object.
+    ts.isVariableDeclaration(node) ||
     ts.isArrowFunction(node) ||
     ((ts.isPropertyAssignment(node) ||
       ts.isShorthandPropertyAssignment(node) ||
