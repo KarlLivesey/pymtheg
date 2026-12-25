@@ -31,7 +31,13 @@ export async function secondRustRun(
     { signal },
   );
   if (status.staleFiles.length) return status;
-  const after = await furtherRun("features", status, request, signal, usableBytes);
+  const after = await furtherRun(
+    "features",
+    status,
+    request,
+    signal,
+    usableBytes,
+  );
   return await furtherRun("nested", after, request, signal, usableBytes);
 }
 

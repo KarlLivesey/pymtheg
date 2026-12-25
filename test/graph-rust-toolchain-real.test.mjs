@@ -260,9 +260,7 @@ test(
       const sample = (of) =>
         ["own::util::helper", "Some(made).unwrap", "inner"].map((name) => {
           const link = of.links.find((l) => l.targetName === name);
-          return (
-            link.targetSymbol?.file ?? link.libraries?.[0]?.symbol ?? null
-          );
+          return link.targetSymbol?.file ?? link.libraries?.[0]?.symbol ?? null;
         });
       const leads = [
         "app/src/util.rs",

@@ -232,7 +232,8 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       usableBytes: usableMemory,
       leftFree: memoryLeftFree(),
     };
-    const ended = (run: FurtherRun) => secondRunEnded(input.root, run, rust.key);
+    const ended = (run: FurtherRun) =>
+      secondRunEnded(input.root, run, rust.key);
     const view = secondRunView(rust, { ...asked, ended: ended("features") });
     if (view) {
       rust.secondRunNote = view.note;

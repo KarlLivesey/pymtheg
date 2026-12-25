@@ -226,6 +226,52 @@ mod unread { elsewhere!(W); }
     await rm(sysroot, { recursive: true, force: true });
   }
 });
+
+test("a crate named from a package below the root is the checkout's own by its path, never by its name and version", () => {
+  const text = "helper();";
+  const answer = (version) => {
+    const symbol = `rust-analyzer cargo app ${version} util/helper().`;
+    const joined = joinScip(
+      [
+        {
+          path: "samples/main.rs",
+          occurrences: [{ range: [0, 0, 0, 6], symbol, roles: 0 }],
+        },
+      ],
+      [
+        {
+          path: "samples/main.rs",
+          text,
+          symbolIds: [],
+          result: {
+            symbols: [],
+            links: [
+              {
+                kind: "calls",
+                targetName: "helper",
+                range: { start: 0, end: 6 },
+              },
+            ],
+          },
+        },
+      ],
+      {
+        procMacroPackages: [],
+        beside: (asked) => (asked === symbol ? "own" : undefined),
+      },
+    );
+    return [
+      joined.answers.get("samples/main.rs")?.get(0),
+      joined.libraryAnswers.get("samples/main.rs")?.get(0)?.symbol,
+    ];
+  };
+  assert.deepEqual(answer("0.1.0"), ["own", undefined]);
+  // Published with the same version: our project file marks it.
+  assert.deepEqual(answer("0.1.0+pymtheg.not-in-checkout"), [
+    undefined,
+    "util::helper",
+  ]);
+});
 const haveAnalyzer = (process.env.PATH ?? "")
   .split(delimiter)
   .some((dir) => existsSync(join(dir, "rust-analyzer")));

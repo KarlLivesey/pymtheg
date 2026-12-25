@@ -269,8 +269,8 @@ export async function runCommandIndex(
         rustAnswer: request.dependencyAnswers?.rust,
         settings:
           request.rustSecondRun === true
-          ? { ...settings, rustAllFeatures: true }
-          : settings,
+            ? { ...settings, rustAllFeatures: true }
+            : settings,
         toolchainDirectory: input.toolchainDirectory,
         toolsDirectory: input.toolsDirectory,
       }),
