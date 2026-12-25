@@ -64,12 +64,12 @@ export async function chooseSymbols(
       command: "symbol",
       args: selectors,
       root,
-      noSync: options.noSync ?? false,
+      noSync: !!options.synced || (options.noSync ?? false),
       eachInput: true,
     },
     options.signal,
   );
-  const shared: GraphSummary = {
+  const shared: GraphSummary = options.synced ?? {
     complete: response.sync.complete,
     syncMode: response.sync.mode,
     failedFiles: response.failedFiles,

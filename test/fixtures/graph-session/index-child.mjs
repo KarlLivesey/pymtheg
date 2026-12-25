@@ -6,6 +6,7 @@ import { tableModule } from "./table-module.mjs";
 
 const response = await executeGraph(
   { command: "index", root: process.argv[2] },
-  { registry: languageRegistry([tableModule]) },
+  // It takes no notice of the index it runs inside of, as an older release.
+  { registry: languageRegistry([tableModule]), indexLock: false },
 );
 process.stdout.write(JSON.stringify({ complete: response.sync.complete }));
