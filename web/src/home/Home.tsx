@@ -6,7 +6,6 @@ import { useState } from "react";
 import type { PlanList } from "../../../src/shared/plan-list";
 import type { StudioOverview } from "../../../src/studio/overview-protocol";
 import type { ViewRequest } from "../usePlaces";
-import type { DesignTrouble } from "./design-troubles";
 import { FirstSteps } from "./FirstSteps";
 import { NeedsAttention } from "./NeedsAttention";
 import { EmptyVersion, NextToBuild } from "./NextToBuild";
@@ -21,8 +20,6 @@ const wrongShown = 3;
 
 export function Home({
   changes,
-  designs,
-  onDesign,
   onCodeRead,
   onRecord,
   onPlan,
@@ -32,9 +29,6 @@ export function Home({
 }: {
   /** Another number whenever the plan or its code changed. */
   changes: number;
-  /** The designs whose last check found something. */
-  designs: readonly DesignTrouble[];
-  onDesign: (trouble: DesignTrouble) => void;
   onCodeRead: (completedRevision?: number) => void;
   onRecord: (id: string) => void;
   onPlan: (
@@ -123,13 +117,11 @@ export function Home({
       <div className="home-beside">
         <NeedsAttention
           list={wrong}
-          designs={designs}
           openReviews={
             reviews.value?.gates.filter((g) => g.accepted < g.targets).length ??
             0
           }
           reviewsError={reviews.error}
-          onDesign={onDesign}
           onReviews={() => onPlan("versions")}
           onCodeRead={onCodeRead}
           onOpen={onRecord}

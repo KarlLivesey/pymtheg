@@ -1,45 +1,36 @@
 // SPDX-License-Identifier: MIT
 // What is wrong, the worst first: the plan's own list of it, with its number,
-// then the designs and the reviews that are open.
+// then the reviews that are open.
 import type { PlanList } from "../../../src/shared/plan-list";
-import { basename } from "../app-helpers";
 import { shownRecordId } from "../display";
 import { ReindexCode } from "../ReindexCode";
-import type { DesignTrouble } from "./design-troubles";
 import { NotRead } from "./NotRead";
 import { RecordLink } from "./RecordLink";
 import type { Read } from "./useRead";
 
-const designsShown = 3;
-
 export function NeedsAttention({
   list,
-  designs,
   openReviews,
   reviewsError,
   onOpen,
   onAll,
   onWithoutCheck,
-  onDesign,
   onReviews,
   onCodeRead,
   onRetry,
 }: {
   list: Read<PlanList>;
-  designs: readonly DesignTrouble[];
   openReviews: number;
   reviewsError: string;
   onOpen: (record: string) => void;
   onAll: () => void;
   onWithoutCheck: () => void;
-  onDesign: (trouble: DesignTrouble) => void;
   onReviews: () => void;
   onCodeRead: (completedRevision?: number) => void;
   onRetry: () => void;
 }) {
   const { value } = list;
   const unsaid = value?.withoutCheck ?? 0;
-  const moreDesigns = designs.length - designsShown;
   return (
     <section
       className="home-attention"
@@ -97,27 +88,6 @@ export function NeedsAttention({
           )}
         </>
       )}
-      {designs.slice(0, designsShown).map((trouble) => (
-        <button
-          key={trouble.file}
-          type="button"
-          className="home-wrong"
-          title={trouble.file}
-          onClick={() => onDesign(trouble)}
-        >
-          <strong>{basename(trouble.file)}</strong>
-          <span>{trouble.says}</span>
-        </button>
-      ))}
-      {moreDesigns > 0 && (
-        <button
-          type="button"
-          className="text-link"
-          onClick={() => onDesign(designs[designsShown]!)}
-        >
-          {moreDesigns === 1 ? "1 more design" : `${moreDesigns} more designs`}
-        </button>
-      )}
       {openReviews > 0 && (
         <button type="button" className="text-link" onClick={onReviews}>
           {openReviews === 1
@@ -145,7 +115,7 @@ export function NeedsAttention({
 
 /** Nothing was found: among what. */
 const compared = (records: number) =>
-  "Nothing found. " +
+  "Nothing found in the plan. " +
   (records === 0
     ? "No record has code yet, so there was nothing to compare."
     : records === 1

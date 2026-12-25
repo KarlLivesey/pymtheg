@@ -42,7 +42,6 @@ import { DesignGraphView } from "./DesignGraphView";
 import { DiskConflictDialog } from "./DiskConflictDialog";
 import { FileExplorer } from "./FileExplorer";
 import { FirstUse } from "./FirstUse";
-import { designTroubles } from "./home/design-troubles";
 import { Home } from "./home/Home";
 import { FormDialogs } from "./FormDialogs";
 import { ProjectSetup } from "./ProjectSetup";
@@ -313,26 +312,6 @@ function App() {
   const evidence = useMemo(
     () => runContext(current, root, buffers, clientId, historical),
     [current, root, buffers, clientId, historical],
-  );
-  // Judged only for Home, from the last check there was of each.
-  const designs = useMemo(
-    () =>
-      shown === "home"
-        ? designTroubles(
-            runs,
-            project?.files ?? [],
-            (run) =>
-              runContext(
-                run,
-                root,
-                buffers,
-                clientId,
-                run.request.clientId !== clientId ||
-                  run.request.revision !== revision,
-              )?.warning === "Source changed",
-          )
-        : [],
-    [shown, runs, project?.files, root, buffers, clientId, revision],
   );
   const active = runs.find((r) => r.status === "running");
   // A different tab can start a run while this one keeps its selected report.
@@ -884,8 +863,6 @@ function App() {
             onConnect={() => setConnectHelp(true)}
             onRecord={(id) => places.requestRecord({ id })}
             onPlan={places.openRecords}
-            designs={designs}
-            onDesign={({ run }) => inspectRun(run, "findings")}
             onCodeRead={observeCode}
             onFirstRecord={() =>
               places.requestRecord({ action: "add", title: "" })
