@@ -36,6 +36,8 @@ export type LibraryImpls = {
   roots: Map<string, string | null>;
   /** Answers by SCIP symbol; null for none. */
   owners: Map<string, string | null>;
+  /** Whether a SCIP symbol is an attribute the compiler has built in. */
+  builtins: Map<string, boolean>;
 };
 
 export const openLibraryImpls = (
@@ -47,6 +49,7 @@ export const openLibraryImpls = (
   files: new Map(),
   roots: new Map(),
   owners: new Map(),
+  builtins: new Map(),
 });
 
 /** A module's contents in one cfg alternative, and the file they are in. */
@@ -150,6 +153,25 @@ function placesOf(
     places = next;
   }
   return places;
+}
+
+/** Whether the toolchain's library declares this attribute as a compiler built-in. */
+export function compilerBuiltin(
+  from: LibraryImpls,
+  symbol: string,
+  p: ParsedSymbol,
+): boolean {
+  let builtin = from.builtins.get(symbol);
+  if (builtin === undefined) {
+    const root = standard(p) && p.kinds.at(-1) === "meta" && crateRoot(from, p);
+    const places = root && placesOf(from, root, p.path.slice(0, -1));
+    builtin =
+      !!places &&
+      places.length > 0 &&
+      places.every(({ module }) => module.builtins.has(p.path.at(-1)!));
+    from.builtins.set(symbol, builtin);
+  }
+  return builtin;
 }
 
 const head = (path: string) =>
