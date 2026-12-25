@@ -1777,6 +1777,30 @@ test("a planning record shows its requirement links to code and their state afte
           code: "record-conflict",
         });
         assert.match(await readFile(file(entry), "utf8"), /"Three"/);
+        // A finish writes into a dropped entry too (the status its record
+        // had): one changed meanwhile is loaded first, and both are kept.
+        await loadDesignText(deaf);
+        await changePlanVersion({
+          root: deaf,
+          action: "drop",
+          item: "R2",
+          reason: "Not now",
+        });
+        const dropped = "versions/v1/entries/R2.json";
+        await outside(dropped, "Not now", "Not wanted");
+        await changePlanVersion({
+          root: deaf,
+          action: "finish",
+          next: { id: "v2" },
+          rest: "drop",
+        });
+        const { reason, baseline } = JSON.parse(
+          await readFile(file(dropped), "utf8"),
+        );
+        assert.deepEqual(
+          [reason, baseline],
+          ["Not wanted", { status: "proposed" }],
+        );
         // Where the store cannot tell its own files from the folder's, the
         // whole folder is checked: in a fresh clone, whose store was built
         // from the folder, and where two names sort one way in the store and

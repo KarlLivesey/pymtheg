@@ -119,8 +119,10 @@ try {
   await expect(row("Second record")).toBeFocused();
   await page.goForward();
   await expect(opened("Second record")).toBeVisible();
+  // Back at once: a last word of the record does not take the list's place.
   await page.goBack();
   await expect(opened("Second record")).toHaveCount(0);
+  await expect(page).toHaveURL(/#view=plan$/);
   // A filter is part of the address, but no step of its own.
   const before = await steps();
   await page.keyboard.press("/");
@@ -224,14 +226,19 @@ try {
       },
     });
   });
-  await page.route("**/api/search?in=documents*", (route) =>
-    route.fulfill({
-      json: {
-        items: [{ path: "notes.md", name: "Q9 in a note", text: "" }],
-        more: false,
-      },
-    }),
-  );
+  // The documents answer when asked to: before Enter, or after it.
+  let documentsAnswer = Promise.resolve();
+  await page.route("**/api/search?in=documents*", async (route) => {
+    await documentsAnswer;
+    await route
+      .fulfill({
+        json: {
+          items: [{ path: "notes.md", name: "Q9 in a note", text: "" }],
+          more: false,
+        },
+      })
+      .catch(() => {});
+  });
   // The page's clock stands still: how long an answer takes counts below.
   await page.clock.install();
   await page.clock.pauseAt(new Date("2100-01-01"));
@@ -253,8 +260,11 @@ try {
     await route.abort().catch(() => {});
   });
   await page.keyboard.press("Control+k");
+  let documents;
+  documentsAnswer = new Promise((r) => (documents = r));
   await everything.fill("in a note");
   await page.keyboard.press("Enter");
+  documents();
   await expect(line("Q9 in a note notes.md")).toBeVisible();
   await expect(found).toBeVisible();
   await page.clock.runFor(1500);
