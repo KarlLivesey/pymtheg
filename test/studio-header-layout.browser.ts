@@ -315,17 +315,19 @@ try {
   }, longFile);
   assert.ok(real, "the long file's check is listed");
   // A check that cannot start is told of where one is by then.
-  const asked = Promise.withResolvers<void>(),
-    answer = Promise.withResolvers<void>();
+  let started = () => {},
+    answer = () => {};
+  const asked = new Promise<void>((done) => (started = done)),
+    answered = new Promise<void>((done) => (answer = done));
   await interceptFirst(page, "**/api/run", async (route) => {
-    asked.resolve();
-    await answer.promise;
+    started();
+    await answered;
     await route.fulfill({ status: 500, json: { error: "No worker left." } });
   });
   await page.getByRole("button", { name: /Check design/ }).click();
-  await asked.promise;
+  await asked;
   await page.getByRole("link", { name: "Home", exact: true }).click();
-  answer.resolve();
+  answer();
   await page
     .getByRole("button", { name: /could not start\. No worker left\.$/ })
     .click();
