@@ -15,6 +15,7 @@ In a trusted Rust project, the answers from rust-analyzer that 0.9.12 kept are u
   - in a project that you trust: a `rust-toolchain.toml` or another setting of rustup that leads to a toolchain in the repository.
 
   Every start of such a tool now goes through one check. A program of the repository is passed over, and the next one on your `PATH` is taken. If there is none, Pymtheg says which program it did not run, and what to do (#2696).
+
 - In a project that you do not trust, a link in the repository never counts as your tool. An environment manager that links its tools into the project, such as devbox, works there once you trust the project with `pymtheg init --trust` (#2696).
 - Not changed: in a project that you trust, build scripts and the project's own Cargo configuration still run code of the project. And if you have linked a tool of your own by hand to a link in the repository, that still counts as yours.
 - **What to do:** if a folder of a repository that you do not trust was on your `PATH` when you used Pymtheg in it, its code may have run on your machine.
