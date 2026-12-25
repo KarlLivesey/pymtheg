@@ -128,10 +128,11 @@ test(
           "}",
           // A derive's method, for a type only rust-analyzer tells; and a type
           // that is another by feature, which `fast.rs` asks for.
-          "#[derive(Clone)]",
+          "#[derive(Clone, PartialEq)]",
           "pub struct Kept<T>(T);",
           "pub fn keeps(all: &[Kept<u8>]) {",
           "    all.iter().map(|each| each.clone()).count();",
+          "    all[0].eq(&all[1]);",
           "}",
           "#[cfg(test)]",
           "mod checks {",
@@ -394,6 +395,8 @@ test(
       };
       const clone = "clone::Clone::clone";
       assert.deepEqual(derived(dump, "each.clone"), [clone, "Kept"]);
+      const [equal] = derived(dump, "all[0].eq");
+      assert.equal(equal, "cmp::PartialEq::eq");
       // Also as a file is parsed, before it is stored.
       assert.deepEqual(derived(dump, "own.clone"), [clone, "checks::Own"]);
       assert.deepEqual(derived(every, "<crate::steps::Turned>::default"), [
