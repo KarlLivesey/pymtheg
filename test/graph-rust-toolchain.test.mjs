@@ -1240,23 +1240,23 @@ test("builds: the work of what can take another's place grows with what is asked
       (use) => ({
         uses: [use("a::S", [], ""), use("super::*"), use("super::b::S", [one])],
       }),
-      // Two globs of modules that have the name in one build each.
-      (use) => ({
+      // Two globs of modules that have the name in one build each, and show it.
+      ...[false, true].map((hidden) => (use) => ({
         items: [["g"], ["h"]],
         uses: [
-          use("a::S", [not], "g"),
+          { ...use("a::S", [not], "g"), hidden },
           use("b::S", [one], "h"),
           use("crate::g::*"),
           use("crate::h::*"),
         ],
-      }),
+      })),
       // In a macro call, whatever is brought there under another name.
       ...["S", "Other"].map((name) => (use) => ({
         uses: [use("crate::b::*")],
         macros: [{ scope: "c", name, path: "crate::a::S", conditions: [not] }],
       })),
     ].map(written),
-    [true, false, true, true, true, true, true, false],
+    [true, false, true, true, true, true, false, true, false],
   );
 
   // `size` functions with two versions, each leading to the same types: a
