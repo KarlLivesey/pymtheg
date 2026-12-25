@@ -7,14 +7,17 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import type {
-  PlanList as Answer,
-  PlanListRow,
+import {
+  pastViews,
+  type PlanList as Answer,
+  type PlanListRow,
 } from "../../../src/shared/plan-list";
 import { RecordOwners } from "../RecordOwners";
 import { isPlainKey } from "../search-keys";
 import { Button } from "../ui/Button";
 import { Empty } from "../ui/Empty";
+import { placeLeft } from "./list-place";
+import { forView } from "./plan-filters";
 import { PlanList } from "./PlanList";
 import { PlanTools } from "./PlanTools";
 import { usePlanList, type PlanFilters } from "./usePlanList";
@@ -100,7 +103,7 @@ function Divider({
 export function PlanRecords({
   revision,
   past,
-  filters,
+  filters: asked,
   onFilter,
   kindCounts,
   changes,
@@ -126,12 +129,22 @@ export function PlanRecords({
   /** The open record, given its line. */
   children: (row: PlanListRow | undefined) => ReactNode;
 }) {
-  const listing = usePlanList(revision, true, filters, changes);
+  const filters = forView(asked);
+  // What was next or built in an earlier version is not kept.
+  const notKept = past && !pastViews.includes(filters.view);
+  const [start] = useState(() => placeLeft(filters)?.top ?? 0);
+  const listing = usePlanList(
+    past ? revision : "",
+    !notKept,
+    filters,
+    `${changes} ${revision}`,
+    start,
+  );
   const search = useRef<HTMLInputElement>(null);
   const [submitted, setSubmitted] = useState<"Enter" | "ArrowDown" | null>(
     null,
   );
-  const { listing: shown, current } = listing;
+  const { listing: shown, own } = listing;
   const head = shown?.head;
   // Only a page of all records says who owns them and how they stand.
   const [offer, setOffer] = useState<
@@ -214,6 +227,7 @@ export function PlanRecords({
         // Another filter begins at its top.
         key={JSON.stringify(filters)}
         listing={listing}
+        filters={filters}
         selected={selected}
         search={search}
         submitted={submitted}
@@ -229,7 +243,18 @@ export function PlanRecords({
             ?.focus()
         }
       >
-        {current && head?.total === 0 && (
+        {notKept && (
+          <Empty title="An earlier version of the plan">
+            <p>
+              What was {view === "next" ? "to be built next" : "built"} then is
+              not kept. Its records are.
+            </p>
+            <Button onClick={() => onFilter({ ...noFilters, view: "all" })}>
+              Show all records
+            </Button>
+          </Empty>
+        )}
+        {own && head?.total === 0 && (
           <Nothing
             filters={filters}
             narrowed={narrowed}
@@ -237,7 +262,7 @@ export function PlanRecords({
             onAll={() => onFilter({ ...noFilters, view: "all" })}
           />
         )}
-        {view === "attention" && current && !!head?.withoutCheck && (
+        {view === "attention" && own && !!head?.withoutCheck && (
           <p className="plan-list-more">
             {withoutCheck
               ? "These do not say when they are done."

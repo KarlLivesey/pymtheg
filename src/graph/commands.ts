@@ -99,12 +99,14 @@ export interface GraphRequest {
    */
   rustSourceFirst?: boolean;
   /**
-   * The Rust run with every feature on, which the settings do not ask for
+   * The Rust run with every feature on, which the settings do not ask for;
+   * "nested": the runs of the packages below the root ("-others": as
+   * `ToolchainRequest.rustNested`)
    * (cli/rust-second-run.ts), by one that has the turn of passes, as an
    * "over-source" `rustPass`. It does not hold auto-sync, which ends it at an
    * edit.
    */
-  rustSecondRun?: boolean;
+  rustSecondRun?: boolean | "nested" | "nested-others";
   /** An `index` for the Rust route's pass, by one that has the turn of passes
    * (mcp/rust-upgrade.ts) and has published the source's links. Files that
    * changed since are published so too, without a pass, unless "at-once". */

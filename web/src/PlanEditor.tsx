@@ -16,7 +16,7 @@ import {
   keptCodeStatuses,
   statusFromCode,
 } from "../../src/architecture/plan-status";
-import { useCodeStatus } from "./ArchitectureViewBrowser";
+import { useShownState } from "./ArchitectureViewBrowser";
 import { api, ApiError } from "./api";
 import {
   linkComparisonBase,
@@ -57,6 +57,9 @@ export function PlanEditor({
   initial,
   recovered = false,
   targetRecord,
+  busy,
+  onSaving,
+  onRefused,
   onSaved,
   onCancel,
   onDraft,
@@ -76,6 +79,11 @@ export function PlanEditor({
   targetRecord?:
     | { document: string; originalId: string; itemIndex?: number | undefined }
     | undefined;
+  /** A save is under way. The view knows it, so that leaving waits for the
+   * answer: the text is saved or a draft, never both. */
+  busy: boolean;
+  onSaving: (saving: boolean) => void;
+  onRefused: (title: string, reason: string) => void;
   onSaved: (id: string, title: string) => Promise<void>;
   onCancel: () => void;
   /** The record while it differs from the one opened; null once it is
@@ -102,10 +110,12 @@ export function PlanEditor({
       : "What and why";
   // A code item's (or built component's) status comes from its code links:
   // show it read-only beside the design status this form records.
-  const shownStatus = useCodeStatus(entitiesRevision)({
-    id: "plan:" + item.id,
-    status: item.status,
-  });
+  const shownStatus =
+    useShownState(
+      entitiesRevision,
+      initial ? "plan:" + initial.id : undefined,
+      0,
+    ) ?? item.status;
   const derivedStatus =
     initial && statusFromCode(item.kind) && shownStatus !== item.status
       ? shownStatus
@@ -138,8 +148,7 @@ export function PlanEditor({
   const [target, setTarget] = useState(""),
     [relation, setRelation] =
       useState<PlanItem["links"][number]["kind"]>("depends-on"),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [error, setError] = useState("");
   const reportDraft = useEffectEvent(onDraft);
   useEffect(() => {
     if (changed) {
@@ -264,7 +273,7 @@ export function PlanEditor({
                 );
                 return;
               }
-              setBusy(true);
+              onSaving(true);
               setError("");
               void api("architecture/plan", {
                 revision,
@@ -292,6 +301,7 @@ export function PlanEditor({
                 )
                 .catch((e) => {
                   setError(String(e));
+                  onRefused(item.title, String(e));
                   if (
                     e instanceof ApiError &&
                     e.status === 409 &&
@@ -299,7 +309,7 @@ export function PlanEditor({
                   )
                     setConflict(true);
                 })
-                .finally(() => setBusy(false));
+                .finally(() => onSaving(false));
             }}
           >
             {busy

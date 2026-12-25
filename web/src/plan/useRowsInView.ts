@@ -13,14 +13,21 @@ import {
 const phone = window.matchMedia("(max-width: 700px)");
 const coarse = window.matchMedia("(pointer: coarse)");
 const onMedia = (notify: () => void) => {
-  for (const media of [phone, coarse]) media.addEventListener("change", notify);
+  const changing = [phone, coarse];
+  for (const one of changing) one.addEventListener("change", notify);
+  window.addEventListener("resize", notify);
   return () => {
-    for (const media of [phone, coarse])
-      media.removeEventListener("change", notify);
+    for (const one of changing) one.removeEventListener("change", notify);
+    window.removeEventListener("resize", notify);
   };
 };
-/** As plan.css draws them: two lines on a phone, room for a finger. */
-const rowHeightNow = () => (phone.matches ? 60 : coarse.matches ? 44 : 36);
+/** Two lines on a phone, room for a finger; more where the reader has made
+ * the text larger. */
+const rowHeightNow = () => {
+  const text = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const height = phone.matches ? 60 : coarse.matches ? 44 : 36;
+  return Math.round(height * Math.max(1, text / 16));
+};
 export const useRowHeight = () => useSyncExternalStore(onMedia, rowHeightNow);
 
 export const usePhone = () =>
@@ -52,7 +59,8 @@ export function useRowsInView(
   list: RefObject<HTMLElement | null>,
   total: number,
   height: number,
-  onSee: (from: number, to: number) => void,
+  /** The rows drawn, and the one at the top. */
+  onSee: (from: number, to: number, top: number) => void,
 ) {
   const [range, setRange] = useState<[number, number]>([0, 40]);
   const look = useEffectEvent(() => {
@@ -63,7 +71,11 @@ export function useRowsInView(
     const from = Math.max(0, Math.floor((seen.top - top) / height) - beyond),
       to = Math.max(from, Math.ceil((seen.bottom - top) / height) + beyond);
     setRange((old) => (old[0] === from && old[1] === to ? old : [from, to]));
-    onSee(from, Math.min(to, Math.max(0, total - 1)));
+    onSee(
+      from,
+      Math.min(to, Math.max(0, total - 1)),
+      Math.max(0, Math.round((seen.top - top) / height)),
+    );
   });
   useEffect(() => {
     const element = list.current;
@@ -83,7 +95,11 @@ export function useRowsInView(
       capture: true,
       passive: true,
     });
+    // Left before the next frame: seen as it is, ahead of who stores it.
+    const leaving = () => look();
+    window.addEventListener("pagehide", leaving, { capture: true });
     return () => {
+      window.removeEventListener("pagehide", leaving, { capture: true });
       cancelAnimationFrame(frame);
       size.disconnect();
       document.removeEventListener("scroll", later, { capture: true });
@@ -103,5 +119,22 @@ export function useRowsInView(
           : 0;
     if (by) (scrollerOf(element) ?? window).scrollBy({ top: by });
   };
-  return { from: range[0], to: Math.min(range[1], total - 1), reveal };
+  /** Puts a row at the top of a list that scrolls by itself. Where the page
+   * scrolls, it knows its own place (useScrollMemory). */
+  const begin = (index: number) => {
+    const element = list.current;
+    const scroller = element && scrollerOf(element);
+    if (!scroller) return;
+    const top =
+      element.getBoundingClientRect().top +
+      index * height -
+      windowOf(element).top;
+    scroller.scrollBy({ top });
+  };
+  return {
+    from: Math.min(range[0], Math.max(0, total - 1)),
+    to: Math.min(range[1], total - 1),
+    reveal,
+    begin,
+  };
 }

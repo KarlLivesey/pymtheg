@@ -17,6 +17,7 @@ import {
 import { chunks } from "./view.js";
 import { activeRevisionId } from "./store-records.js";
 import { ensureCodeLinkIndex } from "./plan-code.js";
+import { jsonReadable } from "./plan-rows.js";
 import type { ArchitectureStore } from "./store.js";
 import type { ProgressContext } from "./plan-progress.js";
 import {
@@ -79,7 +80,7 @@ function entryOf(
   return entry;
 }
 const entryColumns = "item, grp, state, reason, baseline, links";
-const toEntry = (r: Row): PlanVersionEntry =>
+export const toEntry = (r: Row): PlanVersionEntry =>
   entryOf(r.item, r.grp, r.state, r.reason, r.baseline, r.links);
 
 // Reads: each returns one row or one page; an absent table reads as empty.
@@ -129,23 +130,75 @@ export function shapeRevision(db: Database, version: string): string | null {
     .get(version);
   return typeof row?.revision === "string" ? row.revision : null;
 }
-/** The state each item ended the last finished version it was in with. */
-export function finishedStates(
+/** Entry states that settle an entry without its satisfiers or parts
+ * (plan-progress.ts `basis`). */
+export const settledEntry: ReadonlySet<string> = new Set([
+  "dropped",
+  "carried",
+  "disabled",
+  "built",
+  "accepted",
+]);
+/** The entries of some items in a version, read together. */
+export function entriesOf(
   db: Database,
-): Record<string, PlanVersionEntry["state"]> {
-  // A record's ID can be any text (`__proto__`).
-  const states = Object.create(null) as Record<
-    string,
-    PlanVersionEntry["state"]
-  >;
-  if (!hasPlanVersionTables(db)) return states;
-  for (const row of db
-    .prepare(
-      "SELECT e.item, e.state FROM plan_versions v JOIN plan_version_entries e ON e.version = v.id WHERE v.status = 'finished' AND e.state <> 'carried' ORDER BY v.ordinal",
-    )
-    .iterate())
-    states[String(row.item)] = String(row.state) as PlanVersionEntry["state"];
-  return states;
+  version: string,
+  items: readonly string[],
+): Map<string, PlanVersionEntry> {
+  return new Map(
+    rowsOf(
+      db,
+      "SELECT e.* FROM json_each(?) AS j CROSS JOIN plan_version_entries AS e ON e.version = ? AND e.item = j.value",
+      "SELECT * FROM plan_version_entries WHERE item = ? AND version = ?",
+      items,
+      version,
+    ).map(([item, row]) => [item, toEntry(row)]),
+  );
+}
+/** How the last finished version each item was in ended for it. */
+export function lastEnds(
+  db: Database,
+  items: readonly string[],
+): Map<string, { state: string; version: string }> {
+  const ended =
+    "JOIN plan_versions AS v ON v.id = e.version WHERE v.status = 'finished' AND e.state <> 'carried'";
+  return new Map(
+    rowsOf(
+      db,
+      `SELECT e.item, e.state, e.version FROM json_each(?) AS j CROSS JOIN plan_version_entries AS e ON e.item = j.value ${ended} ORDER BY v.ordinal`,
+      `SELECT e.item, e.state, e.version FROM plan_version_entries AS e ${ended} AND e.item = ? ORDER BY v.ordinal`,
+      items,
+    ).map(([item, row]) => [
+      item,
+      { state: String(row.state), version: String(row.version) },
+    ]),
+  );
+}
+/** The rows of `items`, read together; an ID `json_each` would read otherwise
+ * (`jsonReadable`) by itself, with `one`. */
+function rowsOf(
+  db: Database,
+  together: string,
+  one: string,
+  items: readonly string[],
+  ...args: string[]
+): [string, Row][] {
+  if (!items.length || !hasPlanVersionTables(db)) return [];
+  const readable = items.filter(jsonReadable);
+  return [
+    ...db
+      .prepare(together)
+      .all(JSON.stringify(readable), ...args)
+      .map((row): [string, Row] => [String(row.item), row]),
+    ...items
+      .filter((item) => !jsonReadable(item))
+      .flatMap((item) =>
+        db
+          .prepare(one)
+          .all(item, ...args)
+          .map((row): [string, Row] => [item, row]),
+      ),
+  ];
 }
 const entryStatements = new WeakMap<Database, StatementSync>();
 /** One item's entry in a version, if it is in it. */

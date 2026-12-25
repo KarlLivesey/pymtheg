@@ -148,21 +148,24 @@
     padding: var(--space-3);
   }
 }
-.tools:has(.plan-which) .search {
-  flex: 0 1 200px;
-  min-width: 96px;
-}
-.tools:has(.plan-which) .count {
-  flex: none;
-}
 .plan-list > ul {
   position: relative;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.plan-list > ul[data-old] {
+.plan-list > ul[data-old="text"] {
   opacity: 0.6;
+}
+/* Rows of another filter are not shown as this one's. */
+.plan-list > ul[data-old="other"] {
+  visibility: hidden;
+}
+.plan-list > .read-status {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: var(--space-2) var(--space-4);
 }
 .plan-list li {
   position: absolute;
@@ -193,6 +196,7 @@
   outline-offset: -2px;
 }
 .plan-row > * {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -219,31 +223,31 @@
   font-size: var(--text-caption);
 }
 .plan-row-trouble {
-  width: 200px;
+  width: 12.5rem;
   color: var(--lichen);
 }
 .plan-row-trouble.waits {
   color: var(--ink-2);
 }
 .plan-row-group {
-  width: 120px;
+  width: 7.5rem;
 }
 .plan-row-owner {
-  width: 100px;
+  width: 6.25rem;
 }
 .plan-row-state {
-  width: 88px;
+  width: 5.5rem;
 }
 /* Beside an open record what it is called has the room. */
-@container plan-list (max-width: 760px) {
+@container plan-list (max-width: 47.5rem) {
   .plan-row-group,
   .plan-row-owner {
     display: none;
   }
 }
-@container plan-list (max-width: 600px) {
+@container plan-list (max-width: 37.5rem) {
   .plan-row-trouble {
-    width: 168px;
+    width: 10.5rem;
   }
 }
 /* Its place is kept while it is read. */
@@ -316,7 +320,9 @@
   /* Two lines: what it is called, then how it stands. */
   .plan-row {
     display: grid;
-    grid-template-columns: 14px auto minmax(0, 1fr) auto;
+    grid-template-columns: 14px fit-content(12ch) minmax(6ch, 1fr) fit-content(
+        55%
+      );
     align-content: center;
     gap: 0 var(--space-2);
     border-bottom: 1px solid var(--line);
@@ -337,7 +343,6 @@
   .plan-row-trouble {
     grid-area: 2 / 4;
     width: auto;
-    max-width: 26ch;
   }
   .plan-row-owner {
     display: none;

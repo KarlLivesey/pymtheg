@@ -2,7 +2,8 @@
 /** A page of the plan's list (plan-list.ts): all records and the built ones
  * from the record browser's own page, what comes next from the build order,
  * and what needs attention from the open-work checks, one row for a record
- * however much is wrong with it. */
+ * however much is wrong with it. How each record stands is read from what was
+ * judged of all of them once (plan-standing.ts). */
 import type { DatabaseSync as Database } from "node:sqlite";
 import type {
   PlanList,
@@ -10,27 +11,28 @@ import type {
   PlanListView,
   RowTrouble,
 } from "../shared/plan-list.js";
-import {
-  planBuildOrder,
-  planVersionStates,
-  shownRecordState,
-} from "../architecture/plan-next.js";
-import type { CodeLinkOptions } from "../architecture/code-links-types.js";
-import {
-  hasPlanVersionTables,
-  openVersion,
-} from "../architecture/plan-versions-table.js";
-import { shownStatus } from "../architecture/plan-search-rows.js";
+import { hash } from "../shared/identity.js";
+import { openVersion } from "../architecture/plan-versions-table.js";
+import { planningRecordsFor } from "../architecture/plan-entities.js";
+import { inGroup } from "../architecture/plan-search-rows.js";
+import { planRowsFresh } from "../architecture/plan-rows.js";
 import {
   storeActiveRevisionId,
   type ArchitectureStore,
 } from "../architecture/store.js";
-import type { ArchitectureView } from "../architecture/view.js";
+import { chunks, type ArchitectureView } from "../architecture/view.js";
 import type { WorkIssue, WorkItem } from "../architecture/work.js";
-import { keptCodeAttention } from "./code-attention.js";
 import { StudioError } from "./errors.js";
+import {
+  checkStanding,
+  orderStanding,
+  standingOf,
+  type PlanStanding,
+} from "./plan-standing.js";
 import { architectureWorkIssues } from "./service-architecture-queries.js";
 import { architectureRecordsPage } from "./service-architecture-records.js";
+import type { ArchitectureAccess } from "./service-architecture-access.js";
+import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { revisionView } from "./service-revision-index.js";
 import type { StudioService } from "./service.js";
 
@@ -47,6 +49,12 @@ export interface PlanListAsk {
   withoutCheck?: boolean;
   offset: number;
   limit: number;
+}
+/** What the list is read with. */
+export interface PlanListSource {
+  architecture: ArchitectureAccess;
+  sources: SourceCatalogues;
+  standing: PlanStanding;
 }
 
 /** The statuses that say a record is done, as it is shown. */
@@ -81,127 +89,158 @@ const rankOf = new Map(briefs.map(([kind], i) => [kind, i]));
 const briefOf = (issue: WorkIssue) =>
   issue.brief ?? briefs[rankOf.get(issue.kind)!]![1];
 
-/** Every record's state as it is shown (`shownRecordState`), by its ID in
- * the plan. An earlier revision shows what it recorded. */
-export async function shownStates(
-  { store, view }: { store: ArchitectureStore; view: ArchitectureView },
-  codeStatuses: () => Promise<Record<string, string>>,
-  options: CodeLinkOptions,
-): Promise<Record<string, string>> {
-  const code = await codeStatuses();
-  if (storeActiveRevisionId(store) !== view.id) return code;
-  const versions = await planVersionStates(options);
-  const shown = Object.create(null) as Record<string, string>;
-  for (const states of [versions.finished, code, versions.open])
-    for (const id of Object.keys(states))
-      shown[id] = shownRecordState(id, versions, code)!;
-  return shown;
+interface Reading {
+  ask: PlanListAsk;
+  view: ArchitectureView;
+  store: ArchitectureStore;
+  /** The plan as it is now, not an earlier version of it. */
+  current: boolean;
+  /** A record's state, by its ID in the plan. */
+  stateOf: (id: string) => string | undefined;
+  group:
+    | { version: string; name: string; has: (id: string) => boolean }
+    | undefined;
+}
+type Listed = Omit<PlanList, "revision" | "view" | "groups" | "mark">;
+
+/** One page, read in the transaction that brought `standing` up to date. */
+export async function planList(
+  source: PlanListSource,
+  ask: PlanListAsk,
+  signal: AbortSignal,
+): Promise<PlanList | null> {
+  const { standing } = source;
+  const read = await revisionView(source.architecture, ask.revision);
+  if (!read) return null;
+  const { view, store } = read,
+    { db } = store;
+  const current = storeActiveRevisionId(store) === view.id;
+  if (current) await checkStanding(standing, ask.offset === 0);
+  const reading: Reading = {
+    ask,
+    view,
+    store,
+    current,
+    stateOf: current ? standingOf(standing) : () => undefined,
+    group: groupAsked(db, ask.group),
+  };
+  let listed: Listed, attention: string | undefined;
+  if (ask.view === "next") {
+    await orderStanding(standing, signal);
+    listed = nextList(reading);
+  } else if (ask.view === "attention") {
+    attention = await findWrong(source, reading, signal);
+    listed = {
+      ...attentionList(reading),
+      withoutCheck: standing.wrong!.withoutCheck,
+    };
+  } else listed = await recordList(source, reading);
+  const { failed, found } = standing.checked ?? {};
+  return {
+    ...listed,
+    revision: view.id,
+    mark: hash(
+      JSON.stringify([view.id, current && standing.mark, found, attention]),
+    ),
+    view: ask.view,
+    groups: groupsOf(db),
+    items: withGroups(db, listed.items),
+    ...(current && failed ? { unread: failed } : {}),
+  };
 }
 
-/** The code and the plan have come apart. */
-const drifts = new Set<WorkIssue["kind"]>(["linked-code", "plan-drift"]);
-const troubleOf = (issue: WorkIssue): RowTrouble => ({
-  brief: briefOf(issue),
-  more: 0,
-  ...(drifts.has(issue.kind) ? { drift: true } : {}),
-});
-
-export async function planList(
-  service: StudioService,
-  ask: PlanListAsk,
-  /** Code items' status as their code links give it. */
-  statuses: () => Promise<Record<string, string>>,
-  options: CodeLinkOptions & { signal: AbortSignal },
-): Promise<PlanList | null> {
-  const read = await revisionView(service.architecture, ask.revision);
-  if (!read) return null;
-  if (ask.view === "next") return nextList(service, ask, options);
-  // One state for a record wherever it is listed: what its code says today,
-  // but in the open version as that judges it.
-  const shown = await shownStates(read, statuses, options);
-  if (ask.view === "attention")
-    return attentionList(service, ask, shown, options.signal);
-  const { store } = read;
-  const members = ask.group ? groupMembers(store.db, ask.group) : undefined;
-  const page = await architectureRecordsPage(
-    service.architecture,
+async function recordList(
+  { architecture }: PlanListSource,
+  { ask, store, current, stateOf, group }: Reading,
+): Promise<Listed> {
+  const page = (await architectureRecordsPage(
+    architecture,
     ask.revision,
-    shown,
+    {},
     {
       ...ask,
+      group,
       sections: false,
+      ...(current ? { kept: { table: "temp.standing", of: stateOf } } : {}),
       ...(ask.view === "built" ? { states: doneStatuses } : {}),
-      ...(members ? { members } : {}),
     },
-  );
-  if (!page) return null;
-  const wrong = await codeTroubles(service, store, page.revision, ask);
+  ))!;
+  const wrong = current
+    ? troublesOf(store.db, page.items)
+    : new Map<string, RowTrouble>();
   return {
-    revision: page.revision,
-    view: ask.view,
     total: page.total,
     offset: page.offset,
     nextOffset: page.nextOffset,
     owners: page.owners.toSorted(([a], [b]) => a.localeCompare(b)),
     statuses: page.statuses,
-    groups: groupsOf(store.db),
-    items: withGroups(
-      store.db,
-      page.items.map(
-        ({
-          id,
-          name,
-          key,
-          kind,
-          status,
-          owner,
-          document,
-          summary,
-          ...row
-        }) => ({
-          id,
-          name: name || key,
-          kind,
-          status,
-          owner,
-          group: "",
-          document,
-          ...(wrong.has(id) ? { trouble: wrong.get(id)! } : {}),
-          ...(row.conflictOf ? { conflictOf: row.conflictOf } : {}),
-          ...(!id.startsWith("plan:") && kind !== "heading" && key !== name
-            ? { key }
-            : {}),
-          ...(row.exact ? { exact: row.exact } : {}),
-          ...gistOf(summary),
-        }),
-      ),
-    ),
+    items: page.items.map(({ exact, ...record }) => ({
+      ...rowOf(record, record.status),
+      ...(wrong.has(record.id) ? { trouble: wrong.get(record.id)! } : {}),
+      ...(exact ? { exact } : {}),
+    })),
   };
 }
 
-/** The beginning of what a record says. */
-const gistOf = (summary: string | undefined) =>
-  summary ? { gist: summary.slice(0, 300) } : {};
-
-/** What today's code says is wrong, for rows of the current plan. */
-async function codeTroubles(
-  service: StudioService,
-  store: ArchitectureStore,
-  revision: string,
-  ask: PlanListAsk,
-) {
-  const current = !ask.revision || ask.revision === revision;
-  const found = new Map<string, RowTrouble>();
-  if (!current) return found;
-  // A check that fails says so in Attention; the rows do without it.
-  const issues = await keptCodeAttention(service.root, store).catch(() => []);
-  for (const issue of issues) add(found, issue);
-  return found;
+function rowOf(
+  {
+    id,
+    name,
+    key,
+    kind,
+    owner,
+    document,
+    summary,
+    conflictOf,
+  }: {
+    id: string;
+    name?: string;
+    key?: string;
+    kind: string;
+    owner: string;
+    document: string;
+    summary?: string | undefined;
+    conflictOf?: string | undefined;
+  },
+  status: string,
+): PlanListRow {
+  const planned = id.startsWith("plan:");
+  return {
+    id,
+    name: name || key || id.replace(/^plan:/, ""),
+    kind,
+    status,
+    owner,
+    group: "",
+    document,
+    ...(conflictOf ? { conflictOf } : {}),
+    ...(!planned && kind !== "heading" && key && key !== name ? { key } : {}),
+    // The beginning of what it says.
+    ...(summary ? { gist: summary.slice(0, 300) } : {}),
+  };
 }
-function add(found: Map<string, RowTrouble>, issue: WorkIssue) {
-  const known = found.get(issue.id);
-  if (known) known.more++;
-  else found.set(issue.id, troubleOf(issue));
+
+const troubleOf = (row: Record<string, unknown>): RowTrouble => ({
+  brief: String(row.brief),
+  more: Number(row.more),
+  ...(row.drift ? { drift: true } : {}),
+});
+/** The code and the plan have come apart. */
+const drifts = new Set<WorkIssue["kind"]>(["linked-code", "plan-drift"]);
+
+/** What today's code says is wrong with these records. */
+function troublesOf(db: Database, rows: readonly { id: string }[]) {
+  return new Map(
+    db
+      .prepare(
+        "SELECT id, brief, more, drift FROM temp.trouble WHERE id IN (SELECT value FROM json_each(?))",
+      )
+      .all(JSON.stringify(rows.map(({ id }) => id)))
+      .map((row): [string, RowTrouble] => [
+        String(row.id),
+        troubleOf(row),
+      ]),
+  );
 }
 
 function groupsOf(db: Database): [string, number][] {
@@ -214,18 +253,24 @@ function groupsOf(db: Database): [string, number][] {
     .all(version.id)
     .map((row) => [String(row.grp), Number(row.n)]);
 }
-function groupMembers(db: Database, group: string): string[] {
-  const version = openVersion(db);
-  if (!version) return [];
-  return db
-    .prepare(
-      "SELECT item FROM plan_version_entries WHERE version = ? AND grp = ? ORDER BY position",
-    )
-    .all(version.id, group)
-    .map((row) => "plan:" + String(row.item));
+function groupAsked(db: Database, name: string | undefined): Reading["group"] {
+  if (!name) return undefined;
+  // Without an open version no record is in a group.
+  const version = openVersion(db)?.id;
+  const one =
+    version === undefined
+      ? undefined
+      : db.prepare(
+          "SELECT 1 FROM plan_version_entries WHERE version = ? AND item = ? AND grp = ?",
+        );
+  return {
+    version: version ?? "",
+    name,
+    has: (id) => !!one?.get(version!, id.replace(/^plan:/, ""), name),
+  };
 }
 function withGroups(db: Database, rows: PlanListRow[]): PlanListRow[] {
-  const version = hasPlanVersionTables(db) && openVersion(db);
+  const version = openVersion(db);
   if (!version) return rows;
   const groups = new Map(
     db
@@ -241,188 +286,204 @@ function withGroups(db: Database, rows: PlanListRow[]): PlanListRow[] {
   return rows.map((row) => ({ ...row, group: groups.get(row.id) ?? "" }));
 }
 
-/** The words of a filter, and whether a record has them all. */
-function textFilter(query = "") {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return (record: { id: string; name: string; summary?: string }) => {
-    if (!words.length) return true;
-    const text =
-      `${record.id} ${record.name} ${record.summary ?? ""}`.toLowerCase();
-    return words.every((word) => text.includes(word));
-  };
-}
-
-/** The open version's work in the order it can be built. */
-async function nextList(
-  service: StudioService,
-  ask: PlanListAsk,
-  options: CodeLinkOptions,
-): Promise<PlanList> {
-  const read = (await revisionView(service.architecture))!;
-  const text = textFilter(ask.query);
-  const members = ask.group && new Set(groupMembers(read.store.db, ask.group));
-  const filtered = ask.query || ask.kind || ask.owner || ask.group;
-  const page = await planBuildOrder({
-    ...options,
-    offset: ask.offset,
-    limit: ask.limit,
-    ...(filtered
-      ? {
-          keep: ({ id, title, kind, owner, detail }) =>
-            (!ask.kind || kind === ask.kind) &&
-            (!ask.owner || owner === ask.owner) &&
-            (!members || members.has("plan:" + id)) &&
-            text({ id, name: title, summary: detail }),
-        }
-      : {}),
-  });
-  return {
-    revision: page.revision,
-    view: "next",
-    total: page.total,
-    offset: page.offset,
-    nextOffset: page.nextOffset,
-    owners: [],
-    statuses: [],
-    groups: groupsOf(read.store.db),
-    ready: page.ready,
-    items: page.items.map((item) => ({
-      id: "plan:" + item.item,
-      name: item.title || item.item,
-      kind: item.kind,
-      status: item.state,
-      owner: item.owner,
-      group: item.group,
-      document: "",
-      ...gistOf(read.view.entity("plan:" + item.item)?.summary),
-      ...(item.waitsFor.length
-        ? {
-            trouble: {
-              brief: `waits for ${item.waitsFor[0]!.item}`,
-              more: item.waitsFor.length - 1,
-              waits: true as const,
-            },
-          }
-        : {}),
-    })),
-  };
-}
-
-/** The records something is wrong with, kept while what it is made from is
- * the same: a page or a letter in the filter does not check again. */
-interface Attention {
-  key: string;
-  rows: { id: string; rank: number; trouble: RowTrouble }[];
-  withoutCheck: number;
-}
-const kept = new WeakMap<StudioService, Attention>();
-/** More rows than this are found again for each page. */
-const keptRows = 20_000;
-
-async function attentionList(
-  service: StudioService,
-  ask: PlanListAsk,
-  statuses: Record<string, string>,
-  signal: AbortSignal,
-): Promise<PlanList> {
-  const { view, store } = (await revisionView(
-    service.architecture,
-    ask.revision,
-  ))!;
-  const { key, issues } = await architectureWorkIssues(
-    service.architecture,
-    service.sources,
-    view.id,
-    signal,
-  );
-  let found = kept.get(service);
-  if (ask.withoutCheck) found = onlyWithoutCheck(key, issues);
-  else if (found?.key !== key) {
-    found = attention(key, issues);
-    if (found.rows.length <= keptRows) kept.set(service, found);
-    else kept.delete(service);
+/** The rows of `from` (a table of records by `plan:` ID, as `w`) that the
+ * filters keep, in `order`: the IDs of one page and how many there are,
+ * with the sum of `ready` over them. */
+function kept(
+  { ask, view, store, current, stateOf, group }: Reading,
+  from: string,
+  order: string,
+  ready: string,
+) {
+  const { db } = store;
+  const words = (ask.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  // The plan's own rows, where they are those of what is shown.
+  if (current && planRowsFresh(db)) {
+    const conditions: [sql: string, ...string[]][] = [];
+    if (ask.kind) conditions.push(["r.kind = ?", ask.kind]);
+    if (ask.owner)
+      conditions.push(["IFNULL(CAST(r.owner AS TEXT), 'null') = ?", ask.owner]);
+    if (ask.state) conditions.push(["s.state = ?", ask.state]);
+    if (group) conditions.push(inGroup(group));
+    for (const word of words)
+      conditions.push([
+        "(instr(lower(w.id), ?) > 0 OR instr(IFNULL(r.search_pre, lower(r.title)), ?) > 0 OR instr(r.search_post, ?) > 0)",
+        word,
+        word,
+        word,
+      ]);
+    const args = conditions.flatMap(([, ...bound]) => bound);
+    const rows =
+      `FROM ${from} AS w` +
+      (conditions.length || ready.includes("s.") || order.includes("s.")
+        ? " LEFT JOIN temp.standing AS s ON s.id = substr(w.id, 6)"
+        : "") +
+      (conditions.length
+        ? " LEFT JOIN plan_records AS r ON r.rowid = (SELECT o.rowid FROM plan_records AS o WHERE o.id = substr(w.id, 6) LIMIT 1) WHERE " +
+          conditions.map(([sql]) => sql).join(" AND ")
+        : "");
+    const count = db
+      .prepare(`SELECT COUNT(*) AS n, SUM(${ready}) AS ready ${rows}`)
+      .get(...args)!;
+    return {
+      total: Number(count.n),
+      ready: Number(count.ready ?? 0),
+      ids: db
+        .prepare(`SELECT w.id ${rows} ORDER BY ${order} LIMIT ? OFFSET ?`)
+        .all(...args, ask.limit, ask.offset)
+        .map((row) => String(row.id)),
+    };
   }
-  const members = ask.group && new Set(groupMembers(store.db, ask.group));
-  const text = textFilter(ask.query);
-  const filtered = ask.query || ask.kind || ask.owner || ask.state;
-  const matches = ({ id }: { id: string }) => {
-    if (members && !members.has(id)) return false;
-    if (!filtered) return true;
-    const record = view.entity(id);
-    return (
-      !!record &&
-      (!ask.kind || record.kind === ask.kind) &&
-      (!ask.owner || record.owner === ask.owner) &&
-      (!ask.state || shownStatus(record, statuses) === ask.state) &&
-      text(record)
-    );
-  };
-  const rows = found.rows.filter(matches);
+  // Else each record is read.
+  const records = planningRecordsFor(store, view);
+  const ids: string[] = [];
+  let total = 0,
+    free = 0;
+  const all = db
+    .prepare(
+      `SELECT w.id, ${ready} AS ready FROM ${from} AS w LEFT JOIN temp.standing AS s ON s.id = substr(w.id, 6) ORDER BY ${order}`,
+    )
+    .all();
+  for (const chunk of chunks(all)) {
+    const found = records.getMany(chunk.map((row) => String(row.id)));
+    for (const row of chunk) {
+      const id = String(row.id);
+      const record = found.get(id) ?? view.entity(id);
+      if (!record) continue;
+      const text = `${id} ${record.name} ${record.summary}`.toLowerCase();
+      const state = stateOf(id.slice(5)) ?? record.status;
+      if (
+        (ask.kind && record.kind !== ask.kind) ||
+        (ask.owner && record.owner !== ask.owner) ||
+        (ask.state && state !== ask.state) ||
+        (group && !group.has(id)) ||
+        !words.every((word) => text.includes(word))
+      )
+        continue;
+      free += Number(row.ready);
+      if (total++ >= ask.offset && ids.length < ask.limit) ids.push(id);
+    }
+  }
+  return { total, ready: free, ids };
+}
+
+/** The rows of `ids`, in their order. */
+function rowsOf(
+  { ask, view, store, stateOf }: Reading,
+  { total, ids }: { total: number; ids: readonly string[] },
+): Listed {
+  const records = planningRecordsFor(store, view).getMany(ids);
   const end = ask.offset + ask.limit;
   return {
-    revision: view.id,
-    view: "attention",
-    total: rows.length,
+    total,
     offset: ask.offset,
-    nextOffset: end < rows.length ? end : null,
+    nextOffset: end < total ? end : null,
     owners: [],
     statuses: [],
-    groups: groupsOf(store.db),
-    withoutCheck: found.withoutCheck,
-    items: withGroups(
-      store.db,
-      rows
-        .slice(ask.offset, end)
-        .map(({ id, trouble }) => rowOf(view, id, trouble, statuses)),
-    ),
+    items: ids.map((id) => {
+      const record = records.get(id) ?? view.entity(id);
+      return rowOf(
+        record ?? { id, kind: "", owner: "", document: "" },
+        stateOf(id.slice(5)) ?? record?.status ?? "",
+      );
+    }),
   };
 }
 
-function rowOf(
-  view: ArchitectureView,
-  id: string,
-  trouble: RowTrouble,
-  statuses: Record<string, string>,
-): PlanListRow {
-  const record = view.entity(id);
+/** The open version's work: what can start first, then the rest, each after
+ * what it waits for. One whose code cannot be found is no start. */
+function nextList(reading: Reading): Listed {
+  const { db } = reading.store;
+  const free = "(w.waits = 0 AND s.state IS NOT 'unverified')";
+  const found = kept(reading, "temp.ordered", `${free} DESC, w.place`, free);
+  const listed = rowsOf(reading, found);
+  const wrong = troublesOf(db, listed.items);
+  const waits = db.prepare(
+    "SELECT waits_for, waits FROM temp.ordered WHERE id = ?",
+  );
   return {
-    id,
-    name: record?.name || record?.key || id.replace(/^plan:/, ""),
-    kind: record?.kind ?? "",
-    status: record ? shownStatus(record, statuses) : "",
-    owner: record?.owner ?? "",
-    group: "",
-    document: record?.document ?? "",
-    trouble,
-    ...gistOf(record?.summary),
-    ...(record?.conflictOf ? { conflictOf: record.conflictOf } : {}),
+    ...listed,
+    ready: found.ready,
+    items: listed.items.map((row) => {
+      const { waits_for, waits: n } = waits.get(row.id)!;
+      const trouble: RowTrouble | undefined =
+        wrong.get(row.id) ??
+        (n
+          ? {
+              brief: `waits for ${String(waits_for)}`,
+              more: Number(n) - 1,
+              waits: true,
+            }
+          : undefined);
+      return { ...row, ...(trouble ? { trouble } : {}) };
+    }),
   };
 }
 
 const check = "missing-criteria";
+/** Brings `temp.wrong` up to date: the records something is wrong with, the
+ * worst first, or those that do not say when they are done; kept while what
+ * they are made from is the same. Returns a key of what is in it. */
+async function findWrong(
+  { architecture, sources, standing }: PlanListSource,
+  { ask, view, store, current }: Reading,
+  signal: AbortSignal,
+): Promise<string> {
+  const { db } = store;
+  const from = JSON.stringify([
+    view.id,
+    !!ask.withoutCheck,
+    current && [standing.mark, standing.checked],
+  ]);
+  if (standing.wrong?.from === from) return standing.wrong.key;
+  const { key, issues } = await architectureWorkIssues(
+    architecture,
+    sources,
+    view.id,
+    signal,
+    true,
+  );
+  const found = key + String(!!ask.withoutCheck);
+  if (standing.wrong?.key !== found) {
+    db.exec(
+      "CREATE TEMP TABLE IF NOT EXISTS wrong (place INTEGER PRIMARY KEY, id TEXT NOT NULL, brief TEXT NOT NULL, more INTEGER NOT NULL, drift INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS temp.wrong_id ON wrong (id); DELETE FROM temp.wrong;",
+    );
+    const keep = db.prepare("INSERT INTO temp.wrong VALUES (NULL, ?, ?, ?, ?)");
+    const withoutCheck = ask.withoutCheck
+      ? keepUnsaid(issues, (id) => keep.run(id, briefs.at(-1)![1], 0, 0))
+      : keepWrong(issues, (id, brief, more, drift) =>
+          keep.run(id, brief, more, Number(drift)),
+        );
+    standing.wrong = { from, key: found, withoutCheck };
+  } else standing.wrong = { ...standing.wrong, from };
+  return found;
+}
+
 /** The issues of `items`, without walking a document that has only records
  * without a check: those are counted. */
-function attention(key: string, items: Iterable<WorkItem>): Attention {
-  const rows = new Map<string, Attention["rows"][number]>();
+function keepWrong(
+  items: Iterable<WorkItem>,
+  keep: (id: string, brief: string, more: number, drift: boolean) => void,
+): number {
+  const rows = new Map<
+    string,
+    { rank: number; brief: string; briefs: Set<string>; drift: boolean }
+  >();
   let withoutCheck = 0;
   const take = (issue: WorkIssue) => {
     if (issue.kind === check) return;
     const rank =
       rankOf.get(issue.kind)! +
       (issue.origin === "imported" ? briefs.length : 0);
+    const brief = briefOf(issue);
     const row = rows.get(issue.id);
+    const drift = drifts.has(issue.kind);
     if (!row)
-      rows.set(issue.id, {
-        id: issue.id,
-        rank,
-        trouble: troubleOf(issue),
-      });
+      rows.set(issue.id, { rank, brief, briefs: new Set([brief]), drift });
     else {
-      row.trouble.more++;
-      if (rank < row.rank) {
-        row.rank = rank;
-        row.trouble = { ...troubleOf(issue), more: row.trouble.more };
-      }
+      row.briefs.add(brief);
+      row.drift ||= drift;
+      if (rank < row.rank) Object.assign(row, { rank, brief });
     }
   };
   for (const item of items) {
@@ -436,24 +497,36 @@ function attention(key: string, items: Iterable<WorkItem>): Attention {
     if (item.kinds.some(({ kind }) => kind !== check))
       for (const issue of item.issues()) take(issue);
   }
-  return {
-    key,
-    withoutCheck,
-    // Among equals as the plan has them.
-    rows: [...rows.values()].sort((a, b) => a.rank - b.rank),
-  };
+  // Among equals as the plan has them.
+  for (const [id, { brief, briefs, drift }] of [...rows].sort(
+    ([, a], [, b]) => a.rank - b.rank,
+  ))
+    keep(id, brief, briefs.size - 1, drift);
+  return withoutCheck;
 }
-function onlyWithoutCheck(key: string, items: Iterable<WorkItem>): Attention {
-  const rows: Attention["rows"] = [];
+function keepUnsaid(items: Iterable<WorkItem>, keep: (id: string) => void) {
+  let count = 0;
   for (const item of items)
     for (const issue of "block" in item ? item.issues() : [item])
-      if (issue.kind === check)
-        rows.push({
-          id: issue.id,
-          rank: 0,
-          trouble: { brief: briefOf(issue), more: 0 },
-        });
-  return { key, rows, withoutCheck: rows.length };
+      if (issue.kind === check) {
+        keep(issue.id);
+        count++;
+      }
+  return count;
+}
+
+function attentionList(reading: Reading): Listed {
+  const listed = rowsOf(reading, kept(reading, "temp.wrong", "w.place", "0"));
+  const wrong = reading.store.db.prepare(
+    "SELECT brief, more, drift FROM temp.wrong WHERE id = ?",
+  );
+  return {
+    ...listed,
+    items: listed.items.map((row) => ({
+      ...row,
+      trouble: troubleOf(wrong.get(row.id)!),
+    })),
+  };
 }
 
 /** Everything the checks say about one record, in full. */

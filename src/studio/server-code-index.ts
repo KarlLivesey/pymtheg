@@ -53,11 +53,12 @@ function view(job: GraphJob | null) {
   );
   // And what code behind features waits for.
   const { rust } = (summary?.toolchain ?? {}) as {
-    rust?: { secondRunNote?: string };
+    rust?: { secondRunNote?: string; nestedNote?: string };
   };
   const notices = [
     ...failedScripts,
     ...(rust?.secondRunNote ? [rust.secondRunNote] : []),
+    ...(rust?.nestedNote ? [rust.nestedNote] : []),
   ];
   const counts = summary?.counts as Record<string, number> | undefined;
   const sync = summary?.sync as

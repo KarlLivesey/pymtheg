@@ -6,9 +6,11 @@
  * happened. Source-only links stand wherever there is no answer.
  */
 import type { DerivedFor } from "./toolchain-derives.js";
+import { configsAbove, nestedAnswers } from "./toolchain-nested.js";
+import type { NestedFolder } from "./toolchain-cache.js";
 import { mkdir, realpath } from "node:fs/promises";
 import { availableParallelism } from "node:os";
-import { posix, resolve } from "node:path";
+import { isAbsolute, posix, relative, resolve, sep } from "node:path";
 import type {
   ContextFile,
   GraphFile,
@@ -16,6 +18,7 @@ import type {
   ToolchainRequest,
 } from "../../types.js";
 import { contentHash } from "../../identity.js";
+import { hashParts } from "../../../shared/identity.js";
 import type { LibraryImpls } from "./library-impls.js";
 import type { JoinOutcome } from "./toolchain-join.js";
 import type { MacroItems } from "./toolchain-macro-items.js";
@@ -94,6 +97,8 @@ export interface RouteAnswers {
   configurations?: ReadonlyMap<string, string>;
   /** The conditions of the files the default pass has off as a whole. */
   fileConditions?: ReadonlyMap<string, string[]>;
+  /** The configurations of packages below the root, and their files. */
+  nestedConfigurations?: { configuration: string; files: string[] }[];
   /** Why links that wait for a feature have no answer. */
   whyOff?: string;
 }
@@ -198,6 +203,8 @@ export async function rustRoute(
   }
 }
 
+export type RunRoute = typeof route;
+
 async function route(
   request: ToolchainRequest,
   projectId: string,
@@ -215,7 +222,9 @@ async function route(
     /** The root's probe, once its installation is known. */
     onProbe: (probe: RustProbe) => void;
     /** A cache-only run missed: the root's index is not cached. */
-    onPending: () => void;
+    onPending: (key: string) => void;
+    /** For a folder below the checkout's root. */
+    nested?: NestedFolder;
   },
 ): Promise<RouteAnswers | undefined> {
   const previous =
@@ -276,7 +285,29 @@ async function route(
   const missingTarget = sub && uninstalledTarget(contexts, install);
   if (missingTarget) return unavailable(missingTarget);
   // The cheap checks, as the warm query's key makes them.
-  const cheap = selected ?? prepareRun(root, install, contexts, workDir);
+  const { nested } = sub ?? {};
+  const cheap =
+    selected ??
+    prepareRun(
+      root,
+      install,
+      contexts,
+      workDir,
+      undefined,
+      nested &&
+        ((folder) => {
+          const at = relative(nested.checkout, folder).split(sep).join("/");
+          return at.startsWith("..") || isAbsolute(at)
+            ? undefined
+            : nested.listing(
+                at,
+                [nested.dir, ...nested.others].filter(
+                  // One of them that it names by path is an input.
+                  (dir) => at !== dir && !at.startsWith(`${dir}/`),
+                ),
+              );
+        }),
+    );
   if ("unavailable" in cheap) return unavailable(cheap.unavailable);
   // C-109: this machine's declared compiler inputs, verified before the key.
   let prepared = cheap;
@@ -299,6 +330,7 @@ async function route(
     prepared,
     request.signal,
   );
+  if (sub?.nested) base.key = hashParts(base.key, ...configsAbove(sub.nested));
   // The verified cache load reports its key and retains its exact bytes.
   known.key = base.key;
   const run = await runAnalyzer(
@@ -312,6 +344,7 @@ async function route(
     {
       ...controls,
       ...(request.rustAllFeatures === true ? { joined: true } : {}),
+      ...(sub?.nested ? { nested: sub.nested } : {}),
       ...asRequested(request),
     },
     (key) => {
@@ -321,7 +354,7 @@ async function route(
     sub?.cacheOnly || request.rustRefresh?.mode === "source-first",
   );
   if ("pending" in run && sub) {
-    sub.onPending();
+    sub.onPending(base.key);
     return unavailable("the root's index is not cached; an index runs it");
   }
   if ("pending" in run) return pendingRoute(request);
@@ -452,6 +485,21 @@ async function route(
           (second) => (allFeaturesBuilds = second),
         )
       : undefined;
+  const below =
+    sub || plan.manifest || partial.length || !run.builds
+      ? undefined
+      : await nestedAnswers(
+          request,
+          projectId,
+          {
+            ...{ root, files, contextFiles, rust, items, indexed, workDir },
+            ...{ builds: run.builds, configuration },
+            analyzerMs: run.analyzerMs ?? run.elapsedMs,
+          },
+          joined,
+          openLibrary,
+          route,
+        );
   // One that is not as it was kept counts for nothing, nor does one that a
   // run by itself still has to make: nobody else would.
   const allFeatures =
@@ -496,6 +544,7 @@ async function route(
           },
         }
       : {}),
+    ...(below ? { nested: below.state as unknown as Json } : {}),
     withheld: withheld as unknown as Json,
     // Why answers under attribute macros stay withheld, when none is read.
     ...(run.expansions.unavailable
@@ -506,19 +555,23 @@ async function route(
   // A partial index answers no link: a missing build script output or
   // dependency can make rust-analyzer name another item of the same name.
   if (partial.length) return undefined;
+  for (const [path, own] of below?.items ?? []) items.set(path, own);
   return {
     items,
     ...routeAnswers(
       joined,
       contextFiles,
-      () => "Cargo.lock",
+      (path) => posix.join(below?.folderOf(path) ?? "", "Cargo.lock"),
       install.analyzerVersion,
       configuration,
       configurations,
     ),
     ...(why ? { whyOff: why } : {}),
+    ...(below ? { nestedConfigurations: below.configurations } : {}),
     fileConditions: conditions,
-    ...(run.builds ? { builds: run.builds } : {}),
+    ...(run.builds
+      ? { builds: [...run.builds, ...(below?.builds ?? [])] }
+      : {}),
     ...(allFeaturesBuilds ? { allFeaturesBuilds } : {}),
   };
 }

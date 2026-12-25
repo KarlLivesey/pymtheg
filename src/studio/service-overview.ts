@@ -7,7 +7,7 @@
  * and leaves the rest. The design folder is checked once for the requests
  * arriving together (`loadDesignTextForRead`). */
 import { loadDesignTextForRead } from "../architecture/design-sync.js";
-import { planOverview, planProgress } from "../architecture/plan-overview.js";
+import { planOverview } from "../architecture/plan-overview.js";
 import { reviewStatus } from "../architecture/review-gate-store.js";
 import type { OverviewSummary } from "../architecture/schema.js";
 import { reviewGateFolder } from "../architecture/review-gate.js";
@@ -18,6 +18,7 @@ import type {
   StudioOverviewChecks,
   StudioOverviewProgress,
 } from "./overview-protocol.js";
+import { askPlan } from "./plan-reader.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import * as studio from "./service.js";
 
@@ -120,7 +121,7 @@ export async function studioOverviewProgress(
   signal?: AbortSignal,
 ): Promise<StudioOverviewProgress> {
   const errors: Record<string, string> = {};
-  const { active, options } = await checked(service, errors, signal);
+  const { active } = await checked(service, errors, signal);
   const architecture = active
     ? await part(errors, "documents", () =>
         studio.architectureOverview(service, undefined, true),
@@ -134,18 +135,13 @@ export async function studioOverviewProgress(
   // one pass over the version's entries, so they always agree.
   const progress = active
     ? await part(errors, "version", () =>
-        planProgress(
-          {
-            root: options.root,
-            noSync: true,
-            designLoaded: options.designLoaded,
-            ...(signal ? { signal } : {}),
-          },
-          listed,
+        askPlan(
+          service,
+          { what: "progress", listed },
+          signal ?? new AbortController().signal,
         ),
       )
     : null;
-  if (progress?.statusesError) errors.statuses = progress.statusesError;
   const status = progress?.status ?? null;
   const version = status?.version ?? null;
   const next = progress?.next ?? null;

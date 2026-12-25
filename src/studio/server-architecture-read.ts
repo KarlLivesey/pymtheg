@@ -37,8 +37,15 @@ import { CodeLinkError } from "../architecture/code-links-types.js";
 import { designFocus } from "./design-focus.js";
 import { designRecordPage } from "./design-graph.js";
 import { recordPickerPage } from "./service-record-picker.js";
-import { planList, recordIssues, shownStates } from "./service-plan-list.js";
-import { planListViews, type PlanListView } from "../shared/plan-list.js";
+import { askPlan } from "./plan-reader.js";
+import { recordIssues } from "./service-plan-list.js";
+import { planShownStates } from "../architecture/plan-shown-state.js";
+import {
+  pastViews,
+  planListViews,
+  viewFilters,
+  type PlanListView,
+} from "../shared/plan-list.js";
 import {
   studioOverview,
   studioOverviewChecks,
@@ -357,28 +364,42 @@ export async function architectureReadRoutes({
         throw new StudioError(400, `${name} must be 0..${max}`);
       return n;
     };
+    const head = await studio.architectureHead(service);
+    if (!head) return send(null);
+    // What a view cannot do is refused, never left out of the answer.
+    for (const name of ["state", "conflicts", "withoutCheck"] as const)
+      if (param(name) && !viewFilters[view as PlanListView][name])
+        throw new StudioError(400, `${view} is not filtered by ${name}`);
+    const revision = param("revision");
+    if (
+      revision &&
+      revision !== head &&
+      !pastViews.includes(view as PlanListView)
+    )
+      throw new StudioError(
+        400,
+        `What was ${view} in an earlier version of the plan is not kept.`,
+      );
     return send(
-      await planList(
+      await askPlan(
         service,
         {
-          view: view as PlanListView,
-          revision: param("revision"),
-          query: param("query"),
-          kind: param("kind"),
-          owner: param("owner"),
-          state: param("state"),
-          group: param("group"),
-          conflicts: param("conflicts") === "1",
-          withoutCheck: param("withoutCheck") === "1",
-          offset: number("offset", 0, Number.MAX_SAFE_INTEGER),
-          limit: Math.max(1, number("limit", 100, 1000)),
+          what: "list",
+          ask: {
+            view: view as PlanListView,
+            revision,
+            query: param("query"),
+            kind: param("kind"),
+            owner: param("owner"),
+            state: param("state"),
+            group: param("group"),
+            conflicts: param("conflicts") === "1",
+            withoutCheck: param("withoutCheck") === "1",
+            offset: number("offset", 0, Number.MAX_SAFE_INTEGER),
+            limit: Math.max(1, number("limit", 100, 1000)),
+          },
         },
-        () =>
-          headCodeStatuses(service, param("revision"), {
-            noSync: true,
-            signal: cancel.signal,
-          }),
-        { root: service.root, storedGraph: true, signal: cancel.signal },
+        cancel.signal,
       ),
     );
   }
@@ -399,19 +420,24 @@ export async function architectureReadRoutes({
     url.pathname === "/api/architecture/code-status"
   ) {
     // Code items' shown status, from the last code index (never indexes,
-    // never walks the project); with `plan=1` every record's, as the plan's
-    // list shows it.
+    // never walks the project); or the shown state of the records named.
     const cancel = abortOnClose(res);
-    const revision = url.searchParams.get("revision") ?? undefined;
+    const revision = url.searchParams.get("revision") || undefined;
     const options = { storedGraph: true, signal: cancel.signal } as const;
-    const statuses = () => headCodeStatuses(service, revision, options);
-    const read =
-      url.searchParams.get("plan") === "1" &&
-      (await revisionView(service.architecture, revision));
+    const ids = url.searchParams.getAll("id");
+    if (!ids.length)
+      return send(await headCodeStatuses(service, revision, options));
+    // An earlier revision shows what it recorded.
+    const head = await studio.architectureHead(service);
     return send(
-      read
-        ? await shownStates(read, statuses, { root: service.root, ...options })
-        : await statuses(),
+      head && (!revision || revision === head)
+        ? Object.fromEntries(
+            await planShownStates(
+              { root: service.root, ...options },
+              ids.map((id) => id.replace(/^plan:/, "")),
+            ),
+          )
+        : {},
     );
   }
   if (

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 import {
+  createContext,
+  useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type ComponentProps,
+  type ReactNode,
 } from "react";
-import Markdown, { type ExtraProps } from "react-markdown";
+import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { DocumentLineJump, type SourceLine } from "./DocumentLineJump";
 import { DocumentTable, markdownDocument } from "./TextGist";
@@ -18,48 +20,6 @@ import { textPageCharacters } from "../../src/shared/text-pages";
 
 const maxQueryLength = 256;
 type Target = SourceLine | NonNullable<ReturnType<typeof documentMatch>>;
-
-// Generated DOM anchors belong to this reading view, not architecture identities.
-const slug = (children: unknown): string => {
-  const content = (value: unknown): string => {
-    if (typeof value === "string" || typeof value === "number")
-      return String(value);
-    if (Array.isArray(value)) return value.map(content).join("");
-    if (value && typeof value === "object" && "props" in value)
-      return content(
-        (value as { props: { children?: unknown } }).props.children,
-      );
-    return "";
-  };
-  const base =
-    content(children)
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, "-")
-      .replace(/^-|-$/g, "") || "section";
-  return base;
-};
-// Made once: a heading keeps its element, and the focus, as the reader draws
-// itself again.
-const heading = (Tag: "h2" | "h3" | "h4" | "h5" | "h6") =>
-  function Heading({ node, children }: ComponentProps<"h1"> & ExtraProps) {
-    return (
-      <Tag
-        id={"reader-" + node?.position?.start.offset}
-        data-fragment={slug(children)}
-        tabIndex={-1}
-      >
-        {children}
-      </Tag>
-    );
-  };
-const headings = {
-  h1: heading("h2"),
-  h2: heading("h3"),
-  h3: heading("h4"),
-  h4: heading("h5"),
-  h5: heading("h6"),
-  h6: heading("h6"),
-};
 
 export function DocumentReader({
   path,
@@ -317,65 +277,134 @@ export function DocumentReader({
             </p>
           )}
           <article ref={reader} className="document-prose">
-            <Markdown
-              remarkPlugins={[remarkGfm]}
-              urlTransform={(url) => url}
-              components={{
-                img: ({ alt }) => (
-                  <span className="document-image-note">
-                    [Image: {alt || "no description"}; remote content is not
-                    loaded]
-                  </span>
-                ),
-                a: ({ href, children }) => {
-                  const target = documentLink(path, href ?? "", paths);
-                  if (target.kind === "external")
-                    return (
-                      <a
-                        href={target.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {children}
-                        <span className="sr-only"> (opens externally)</span>
-                      </a>
-                    );
-                  if (target.kind === "unavailable")
-                    return (
-                      <span title={target.reason}>
-                        {children} <small>({target.reason})</small>
-                      </span>
-                    );
-                  return (
-                    <a
-                      href={"#" + target.fragment}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        if (target.path !== path) {
-                          onOpen(target.path, target.fragment);
-                          return;
-                        }
-                        setNotice(
-                          showFragment(reader.current, target.fragment),
-                        );
-                      }}
-                    >
-                      {children}
-                    </a>
-                  );
-                },
-                ...headings,
-                table: DocumentTable,
+            <FollowLink
+              value={(href) => {
+                const target = documentLink(path, href, paths);
+                return {
+                  target,
+                  follow: () => {
+                    if (target.kind === "external") return;
+                    if (target.kind === "unavailable") return;
+                    if (target.path !== path)
+                      onOpen(target.path, target.fragment);
+                    else
+                      setNotice(showFragment(reader.current, target.fragment));
+                  },
+                };
               }}
             >
-              {preview}
-            </Markdown>
+              <Markdown
+                remarkPlugins={[remarkGfm]}
+                urlTransform={(url) => url}
+                components={prose}
+              >
+                {preview}
+              </Markdown>
+            </FollowLink>
           </article>
         </>
       )}
     </section>
   );
 }
+
+/** Where a link of the document leads, and going there. */
+const FollowLink = createContext<
+  (href: string) => {
+    target: ReturnType<typeof documentLink>;
+    follow: () => void;
+  }
+>(() => ({
+  target: { kind: "unavailable", reason: "no document" },
+  follow: () => {},
+}));
+
+function ProseLink({
+  href,
+  children,
+}: {
+  href?: string | undefined;
+  children?: ReactNode;
+}) {
+  const { target, follow } = useContext(FollowLink)(href ?? "");
+  if (target.kind === "external")
+    return (
+      <a href={target.href} target="_blank" rel="noopener noreferrer">
+        {children}
+        <span className="sr-only"> (opens externally)</span>
+      </a>
+    );
+  if (target.kind === "unavailable")
+    return (
+      <span title={target.reason}>
+        {children} <small>({target.reason})</small>
+      </span>
+    );
+  return (
+    <a
+      href={"#" + target.fragment}
+      onClick={(event) => {
+        event.preventDefault();
+        follow();
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+// Generated DOM anchors belong to this reading view, not architecture identities.
+function slug(children: unknown): string {
+  const content = (value: unknown): string => {
+    if (typeof value === "string" || typeof value === "number")
+      return String(value);
+    if (Array.isArray(value)) return value.map(content).join("");
+    if (value && typeof value === "object" && "props" in value)
+      return content(
+        (value as { props: { children?: unknown } }).props.children,
+      );
+    return "";
+  };
+  return (
+    content(children)
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-|-$/g, "") || "section"
+  );
+}
+/** A heading of the document, one level below its own: the page has one. */
+const heading = (Level: "h2" | "h3" | "h4" | "h5" | "h6") =>
+  function ProseHeading({ node, children }: ExtraProps & Children) {
+    return (
+      <Level
+        id={"reader-" + node?.position?.start.offset}
+        data-fragment={slug(children)}
+        tabIndex={-1}
+      >
+        {children}
+      </Level>
+    );
+  };
+interface Children {
+  children?: ReactNode;
+}
+// The same for every reading: made anew they would replace what is shown,
+// and the focus in it, whenever Studio draws again.
+const prose: Components = {
+  img: ({ alt }) => (
+    <span className="document-image-note">
+      [Image: {alt || "no description"}; remote content is not loaded]
+    </span>
+  ),
+  a: ({ href, children }) => <ProseLink href={href}>{children}</ProseLink>,
+  h1: heading("h2"),
+  h2: heading("h3"),
+  h3: heading("h4"),
+  h4: heading("h5"),
+  h5: heading("h6"),
+  h6: heading("h6"),
+  table: DocumentTable,
+};
 
 // Scrolls the reader to a fragment and returns the notice to show: empty when
 // the fragment was found.

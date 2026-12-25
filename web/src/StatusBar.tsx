@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The status bar: the running or selected run, its snapshot, the buffer
-// revision and whether recovery has saved the unsaved work.
+// The status bar: the running or selected run, its snapshot, and whether
+// recovery has saved the unsaved work.
 import type { StudioRun } from "../../src/studio/protocol";
 import { runKind, runProgress, snapshotLabel } from "./app-helpers";
 
@@ -10,18 +10,24 @@ const runNames = {
   verify: "Verification",
 };
 
+const ended: Record<StudioRun["status"], string> = {
+  running: "running",
+  completed: "completed",
+  cancelled: "cancelled",
+  superseded: "replaced by a newer check",
+  failed: "failed",
+};
+
 export function StatusBar({
   current,
   active,
   previous,
-  revision,
   recovery,
   hasUnsavedWork,
 }: {
   current: StudioRun | null;
   active: StudioRun | undefined;
   previous: boolean;
-  revision: number;
   recovery: {
     status: "loading" | "saving" | "saved" | "error";
     acknowledgedRevision: number | null | undefined;
@@ -41,12 +47,10 @@ export function StatusBar({
         {active
           ? `${runNames[active.request.kind]} · ${runProgress(active)}`
           : current
-            ? `${previous ? "Previous run · " : ""}${current.status} · ${runKind(current)}`
+            ? `${previous ? "Previous run · " : ""}${ended[current.status]} · ${runKind(current)}`
             : "Ready"}
       </span>
-      <span
-        title={`${current ? snapshotLabel(current, "detail") : "No run yet"} · buffer revision ${revision}`}
-      >
+      <span title={current ? snapshotLabel(current, "detail") : "No run yet"}>
         <span aria-live="polite">
           {recovery.status === "saved"
             ? hasUnsavedWork
@@ -57,7 +61,7 @@ export function StatusBar({
                 ? "Saving local draft…"
                 : "Saving workspace state…"
               : recovery.status === "error"
-                ? "Recovery unavailable"
+                ? "Drafts are not being kept"
                 : "Loading recovery"}
         </span>
       </span>

@@ -22,7 +22,11 @@ import {
   type Type,
 } from "./index-meanings.js";
 import { openPairs, type Pair } from "./index-pairs.js";
-import type { SelectionFacts, SymbolFact } from "./index-selection-facts.js";
+import {
+  lastSegment,
+  type SelectionFacts,
+  type SymbolFact,
+} from "./index-selection-facts.js";
 
 /** What one place asks of the builds it is in (index-builds.ts). */
 export interface PlaceBuilds {
@@ -120,13 +124,17 @@ export function exchanges(
     traits,
     found,
     contents,
+    versions: versionsIn,
+    globbed,
+    walked,
+    brings,
   } = meanings(selection, crates, behind);
 
   const { pairOf, of, holds } = openPairs((pair) => follow(pair));
   /** Each list of conditions as one object, by which a place knows it. */
   const lists = new Map<string, { id: number; list: readonly string[] }>();
   const listed = (list: readonly string[]) => {
-    const key = list.join("\0");
+    const key = [...list].sort().join("\0");
     const known = lists.get(key) ?? { id: lists.size, list };
     lists.set(key, known);
     return known;
@@ -160,19 +168,33 @@ export function exchanges(
     /** Whether a glob brings it, or a trait. */
     glob?: true;
     trait?: true;
+    /** The path of a macro's `use`: with and without a condition it is one. */
+    from?: string;
   }
+  /** A glob's name that the module's own hides wherever the glob is. */
+  const neverSeen = (from: Version, own: Version) =>
+    from.glob &&
+    !own.glob &&
+    own.conditions.every((each) => from.conditions.includes(each));
   const compare = (versions: readonly Version[]) => {
     const each = versions.map((version) => ({
       ...version,
       when: listed(version.conditions),
     }));
     for (const left of each) {
-      const { file, trait: apart } = left;
+      const { file } = left;
       const known = causes.get(file) ?? new Map<string, Cause>();
       causes.set(file, known);
       for (const right of each) {
         const [gone, comes] = [left.when, right.when];
+        // Two globs that are there at once bring one item, or none that code
+        // may name.
+        const apart = left.trait ?? (left.glob && right.glob);
         if (left === right || !(gone.list.length + comes.list.length)) continue;
+        if (left.from !== undefined && left.from === right.from) continue;
+        if (neverSeen(left, right) || neverSeen(right, left)) continue;
+        // Two under the same conditions come and go together.
+        if (!apart && gone.id === comes.id) continue;
         const begins = new Set<Pair>();
         unify(left.is, right.is, begins);
         if (!begins.size) continue;
@@ -189,7 +211,7 @@ export function exchanges(
     }
   };
   const written = (conditions: readonly string[]) =>
-    conditions.filter((each) => !each.startsWith("?"));
+    [...new Set(conditions)].filter((each) => !each.startsWith("?"));
   const groups = new Map<string, Version[]>();
   const keyOf = ({ file, scope }: Site, name: string, owner = "") =>
     [file, scope, owner, name].join("\0");
@@ -278,12 +300,12 @@ export function exchanges(
     for (const use of uses) {
       const at = { file, scope: use.scope };
       const conditions = written(use.conditions);
-      const path = use.path.replace(/::\*$/, "");
       if (use.glob)
         add(globs, use.scope, {
-          is: leaf(meant(path.split("::"), at, true)),
+          is: leaf(globbed(use, at)),
           conditions,
           file,
+          glob: true,
         });
       else
         add(groups, keyOf(at, use.name), {
@@ -292,21 +314,87 @@ export function exchanges(
           file,
         });
     }
+    for (const { scope, name, path, conditions } of selection.macroUses[file] ??
+      []) {
+      const at = { file, scope };
+      const nodes = walked(path.split("::"), at);
+      if (name === "*")
+        add(globs, scope, {
+          ...{ is: leaf(nodes), conditions, file, from: path },
+          glob: true,
+        });
+      else
+        add(groups, keyOf(at, name), {
+          is: whole(nodes),
+          conditions,
+          file,
+          from: path,
+        });
+    }
     for (const [scope, versions] of globs) {
+      const at = { file, scope };
       if (versions.some(({ conditions }) => conditions.length))
         compare(versions);
       // A name of the module's own hides what a glob brings, where it is there.
+      // Two globs can bring one name, each where its module has it.
+      const twice = new Map<string, Version[]>();
+      const times = new Map<string, number>();
+      for (const { is } of versions.length > 1 ? versions : [])
+        for (const name of new Set(
+          is.is.flatMap((node) => [...brings(node, at)]),
+        ))
+          times.set(name, (times.get(name) ?? 0) + 1);
       for (const { is, conditions } of versions)
-        for (const [name, nodes] of is.is.flatMap((n) => [...contents(n)])) {
-          const known = groups.get(keyOf({ file, scope }, name));
-          if (known?.every((each) => each.conditions.length || each.glob))
-            known.push({ is: whole(nodes), conditions, file, glob: true });
-        }
+        for (const node of is.is)
+          for (const name of brings(node, at)) {
+            const known = groups.get(keyOf(at, name));
+            const hidden = known?.some(
+              (each) => !each.conditions.length && !each.glob,
+            );
+            if (hidden || (!known && (times.get(name) ?? 0) < 2)) continue;
+            for (const each of versionsIn(node, name, at)) {
+              const brings: Version = {
+                is: whole(each.nodes),
+                conditions: [...conditions, ...written(each.conditions)],
+                file,
+                glob: true,
+              };
+              if (known) known.push(brings);
+              else add(twice, name, brings);
+            }
+          }
+      for (const each of twice.values()) compare(each);
     }
   }
   for (const versions of groups.values())
     if (versions.length > 1) compare(versions);
 
+  const implOf = new Map<Node, string>();
+  /** Whether a type has the trait that a method is of. */
+  const shares = (method: Node, type: Node): boolean => {
+    let trait = implOf.get(method);
+    if (trait === undefined) {
+      const [, written = ""] =
+        /\bimpl\b(?:\s*<.*?>)?\s+(.+?)\s+for\s/s.exec(
+          symbolFact.get(method)?.identity ?? "",
+        ) ?? [];
+      implOf.set(method, (trait = lastSegment(written)));
+    }
+    return (
+      trait !== "" &&
+      (!!symbolFact.get(type)?.derives.includes(trait) ||
+        !!traits
+          .get(named(type))
+          ?.some((each) =>
+            each.trait.some(
+              (node) =>
+                (outside(node)
+                  ? lastSegment(node)
+                  : symbolFact.get(node)?.name) === trait,
+            ),
+          ))
+    );
+  };
   /** The pairs that follow from one: what the two give under one name. */
   const follow = ({ from, to }: Pair): Set<Pair> => {
     const out = new Set<Pair>();
@@ -343,8 +431,16 @@ export function exchanges(
         outside(each) ? [] : [...(members.get(each) ?? [])],
       ),
     );
-    for (const [name, nodes] of [...(members.get(named(from)) ?? []), ...lent])
-      unify(leaf(nodes), leaf(found(to, name)), out);
+    for (const [name, nodes] of [
+      ...(members.get(named(from)) ?? []),
+      ...lent,
+    ]) {
+      const others = found(to, name);
+      // One of a trait that the other has too is there without being written:
+      // by its derive, or as the trait has it.
+      const given = !others.length && nodes.some((node) => shares(node, to));
+      unify(leaf(nodes), leaf(given ? [ANY] : others), out);
+    }
     for (const [name, text] of a?.fieldTypes ?? [])
       if (b?.fieldTypes.has(name))
         unify(typed(text, a!), typed(b.fieldTypes.get(name)!, b), out);

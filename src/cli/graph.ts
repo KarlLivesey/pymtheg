@@ -119,6 +119,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
       `  Code behind features: ${second.state}${second.reason ? ` (${second.reason})` : ""}`,
     );
   if (rust?.secondRunNote) lines.push(`  ${rust.secondRunNote}`);
+  if (rust?.nestedNote) lines.push(`  ${rust.nestedNote}`);
   // C-109: the declared compiler inputs the route verified and used.
   const declared = rust?.inputs as { gitlinks?: unknown[] } | undefined;
   if (declared)

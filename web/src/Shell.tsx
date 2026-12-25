@@ -2,7 +2,13 @@
 // The frame of Studio: the rail, one row that says where one is, one row of
 // tools, and below them the view with all the room there is. The views fill
 // the rows through their slots.
-import { useMemo, useState, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { Place } from "./address";
 import { placeNames, Rail } from "./Rail";
 import { SlotsContext, type SlotElements } from "./Slots";
@@ -54,7 +60,19 @@ export function Shell({
     () => ({ where, views, filter, actions, end: last, run, notices }),
     [where, views, filter, actions, last, run, notices],
   );
-  useStudioKeys({ blocked, onGo, onKeys });
+  // Gone to by key, a place is heard by its name and read from its start.
+  const [byKey, setByKey] = useState(0);
+  useStudioKeys({
+    blocked,
+    onGo: (to) => {
+      onGo(to);
+      setByKey((n) => n + 1);
+    },
+    onKeys,
+  });
+  useEffect(() => {
+    if (byKey) main.current?.focus({ preventScroll: true });
+  }, [byKey, main]);
   return (
     <div
       className={`app-shell ${place === "designs" ? "" : "architecture-mode"}`.trim()}
@@ -70,7 +88,7 @@ export function Shell({
       />
       <div className="stage">
         <header className="where" inert={blocked}>
-          <h1>{placeNames[place]}</h1>
+          <h1 id="place-name">{placeNames[place]}</h1>
           <div className="where-slot" ref={setWhere} />
           <div className="where-search">{search}</div>
           <div className="where-end">
@@ -95,6 +113,7 @@ export function Shell({
           inert={blocked}
           ref={main}
           tabIndex={-1}
+          aria-labelledby="place-name"
         >
           <SlotsContext value={slots}>{children}</SlotsContext>
         </main>
