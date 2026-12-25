@@ -301,8 +301,13 @@ function extractGroup(
 export function analyzeProjects(
   run: GroupRun,
   groups: readonly ProjectGroup[],
-  done: (group: ProjectGroup) => void = () => {},
+  delivered: (group: ProjectGroup) => void = () => {},
 ): void {
+  const done = (group: ProjectGroup) => {
+    delivered(group);
+    // A scoped run goes on asking its open programs.
+    if (!run.scope) run.model.finished(group);
+  };
   const separately = (each: readonly ProjectGroup[]) => {
     for (const group of each) {
       analyzeGroup(run, group);
