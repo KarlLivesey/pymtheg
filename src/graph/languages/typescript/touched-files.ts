@@ -2,12 +2,15 @@
 // Which files an edit that others see touches, by declarations: a file whose
 // answers can change uses a declaration that the edit changed, or one that
 // says such a one outward, and so on, through any number of files.
+import { posix } from "node:path";
 import ts from "typescript";
 import {
   changedNames,
   type Declared,
   declaredIn,
   EVERY_NAME,
+  JSX_NAMESPACE,
+  namesWritten,
 } from "./touched-declarations.js";
 import { declaresGlobalsOtherwise } from "./analysis-workspace.js";
 
@@ -48,7 +51,7 @@ const ALIAS_TEXT =
 /**
  * The files of `now`, by their names in it, whose answers the edit can have
  * changed. Undefined where a name reaches files that do not write it: a type
- * the compiler itself looks up (`Array`, `JSX`), or a global that is no
+ * the compiler itself looks up (`Array`), or a global that is no
  * declaration (analysis-workspace.ts).
  */
 export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
@@ -57,6 +60,8 @@ export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
   const current = now.getSourceFile(edited);
   if (!previous || !current) return undefined;
   const program = now as Program;
+  // Both bound: the compiler notes there what is a CommonJS module.
+  before.getTypeChecker();
   const checker = now.getTypeChecker();
   const sources = now.getSourceFiles() as readonly Source[];
   /** The file a module name leads to: a project reference's output is given as
@@ -152,11 +157,22 @@ export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
           take((element.propertyName ?? element.name).text, element.name.text);
     }
     const declared = declaredIn(source);
+    const topLevelNodes = new Set<ts.Node>([
+      ...source.statements,
+      source.endOfFileToken,
+    ]);
     // `import("…")` and `require("…")` in a declaration touch it as a whole.
     for (const name of source.imports ?? []) {
       const statement = topLevel(name);
+      if (!statement || !topLevelNodes.has(statement)) {
+        // Written by no one: what the compiler imports for elements.
+        const from = outward.get(target(name) ?? "");
+        if (from?.sure.has(JSX_NAMESPACE) || from?.sure.has(EVERY_NAME))
+          add(JSX_NAMESPACE, true);
+        else if (from?.inferred.has(JSX_NAMESPACE)) add(JSX_NAMESPACE, false);
+        continue;
+      }
       if (
-        !statement ||
         ts.isImportDeclaration(statement) ||
         ts.isExportDeclaration(statement) ||
         !outward.has(target(name) ?? "")
@@ -253,6 +269,9 @@ export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
     return news;
   }
 
+  const ofTheLanguage = (source: ts.SourceFile) =>
+    now.isSourceFileDefaultLibrary(source) &&
+    /^lib\.(?:es|decorators)/.test(posix.basename(source.fileName));
   const seenOtherwise = new Set<string>();
   while (queue.size) {
     const file = queue.values().next().value!;
@@ -260,8 +279,8 @@ export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
     const source = now.getSourceFile(file) as Source | undefined;
     if (!source) continue;
     const names = namesIn(source);
-    if ([...names.keys()].some((name) => source.identifiers.has(name)))
-      touched.add(file);
+    const writes = namesWritten(source);
+    if ([...names.keys()].some((name) => writes.has(name))) touched.add(file);
     if (handOn(source, names)) {
       if (declaresGlobalsOtherwise(source)) return undefined;
       touched.add(file);
@@ -272,7 +291,6 @@ export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
       for (const name of own) {
         const sure = names.get(name);
         if (sure === undefined || (!sure && settled(file))) continue;
-        if (name === "JSX") return undefined;
         if (merges) {
           const key = `${file}\0${name}`;
           if (seenOtherwise.has(key)) continue;
@@ -287,18 +305,24 @@ export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
             queue.add(other);
           }
         } else if (!globals.has(name)) {
-          // The compiler looks up its own library's types by themselves.
+          // The compiler looks up the language's own types (`Array`) with no
+          // name written; a browser's are reached by one (`window`).
           if (
             checker
               .getSymbolAtLocation((node as ts.NamedDeclaration).name ?? node)
               ?.declarations?.some((declaration) =>
-                now.isSourceFileDefaultLibrary(declaration.getSourceFile()),
+                ofTheLanguage(declaration.getSourceFile()),
               )
           )
             return undefined;
           globals.add(name);
           for (const other of sources)
-            if (other.identifiers.has(name)) queue.add(other.fileName);
+            if (
+              other.identifiers.has(name) ||
+              (name === JSX_NAMESPACE &&
+                other.languageVariant === ts.LanguageVariant.JSX)
+            )
+              queue.add(other.fileName);
         }
       }
     }

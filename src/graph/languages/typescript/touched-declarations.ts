@@ -2,9 +2,14 @@
 // What a file declares, and which names each declaration says outward: what a
 // file that uses it can come to read through it.
 import ts from "typescript";
+import { moduleKindOf } from "./analysis-common.js";
 
 /** Stands for every name: of a module whose exports are not written singly. */
 export const EVERY_NAME = "*";
+
+/** The namespace that says what elements are, global or of the module that the
+ * compiler imports for them. */
+export const JSX_NAMESPACE = "JSX";
 
 export interface Declared {
   readonly names: readonly string[];
@@ -29,12 +34,70 @@ const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
 const jsDocOf = (node: ts.Node) =>
   (node as ts.Node & { jsDoc?: readonly ts.JSDoc[] }).jsDoc ?? [];
 
+/** A name that is written to declare, or that only its own type, object,
+ * parameter list or pattern knows. */
+function isOwnName(name: ts.Identifier): boolean {
+  const { parent } = name as { parent?: ts.Node };
+  if (!parent) return false;
+  if (ts.isBindingElement(parent)) return parent.propertyName === name;
+  return (
+    (ts.isPropertySignature(parent) ||
+      ts.isPropertyDeclaration(parent) ||
+      ts.isPropertyAssignment(parent) ||
+      ts.isMethodSignature(parent) ||
+      ts.isMethodDeclaration(parent) ||
+      ts.isAccessor(parent) ||
+      ts.isEnumMember(parent) ||
+      ts.isParameter(parent) ||
+      ts.isTypeParameterDeclaration(parent) ||
+      ts.isNamedTupleMember(parent) ||
+      ts.isInterfaceDeclaration(parent) ||
+      ts.isTypeAliasDeclaration(parent) ||
+      ts.isClassDeclaration(parent) ||
+      ts.isEnumDeclaration(parent) ||
+      ts.isModuleDeclaration(parent) ||
+      ts.isFunctionDeclaration(parent) ||
+      ts.isVariableDeclaration(parent) ||
+      ts.isJsxAttribute(parent)) &&
+    parent.name === name
+  );
+}
+/** The name `node` is, where that can be another declaration's. A name after a
+ * dot or in brackets can: a global is a member of `globalThis`. */
+function nameOf(node: ts.Node): string | undefined {
+  if (ts.isIdentifier(node)) return isOwnName(node) ? undefined : node.text;
+  // An element's type is looked up in a namespace of this name.
+  if (
+    ts.isJsxOpeningElement(node) ||
+    ts.isJsxSelfClosingElement(node) ||
+    ts.isJsxFragment(node)
+  )
+    return JSX_NAMESPACE;
+  if (!ts.isStringLiteralLike(node)) return undefined;
+  const { parent } = node as { parent?: ts.Node };
+  return parent &&
+    (ts.isElementAccessExpression(parent) || ts.isLiteralTypeNode(parent))
+    ? node.text
+    : undefined;
+}
+
 /** Every name written in `node`, the types of a comment among them. */
 function everyName(node: ts.Node, into: Set<string>): void {
-  if (ts.isIdentifier(node) || ts.isStringLiteralLike(node))
-    into.add(node.text);
+  const name = nameOf(node);
+  if (name !== undefined) into.add(name);
   for (const comment of jsDocOf(node)) everyName(comment, into);
   ts.forEachChild(node, (child) => everyName(child, into));
+}
+const written = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
+/** Every name a file writes that can be another declaration's. */
+export function namesWritten(source: ts.SourceFile): ReadonlySet<string> {
+  let known = written.get(source);
+  if (!known) {
+    const names = new Set<string>();
+    everyName(source, names);
+    written.set(source, (known = names));
+  }
+  return known;
 }
 
 /**
@@ -44,8 +107,8 @@ function everyName(node: ts.Node, into: Set<string>): void {
  */
 function said(node: ts.Node, into: Set<string>): void {
   for (const comment of jsDocOf(node)) everyName(comment, into);
-  if (ts.isIdentifier(node) || ts.isStringLiteralLike(node))
-    into.add(node.text);
+  const own = nameOf(node);
+  if (own !== undefined) into.add(own);
   if (ts.isFunctionLike(node)) {
     for (const part of [...(node.typeParameters ?? []), ...node.parameters])
       said(part, into);
@@ -169,7 +232,7 @@ function list(source: ts.SourceFile): Declared[] {
       }
     }
   };
-  walk(source.statements, !ts.isExternalModule(source), false);
+  walk(source.statements, !moduleKindOf(source), false);
   // Types written in comments: a JavaScript file exports them.
   for (const statement of [...source.statements, source.endOfFileToken])
     for (const comment of jsDocOf(statement))

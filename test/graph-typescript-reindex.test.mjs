@@ -1392,6 +1392,6 @@ test("the declarations an edit touches name every file whose answers it changes"
   const { files, edits } = shapesTree();
   assert.deepEqual(await touchedCoversEdits(files, edits), {
     nothing: ["exports of a JavaScript file", "an import that leads elsewhere"],
-    every: ["a type the compiler looks up", "the type of a JSX element"],
+    every: ["a type the compiler looks up"],
   });
 });

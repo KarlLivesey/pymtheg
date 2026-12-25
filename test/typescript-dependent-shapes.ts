@@ -762,6 +762,16 @@ const SHAPES: DependentShape[] = [
     to: "B as It",
   },
   {
+    name: "a member put on the browser's window",
+    files: {
+      "win.ts":
+        'import type { T } from "./t";\ndeclare global { interface Window { ofShape: T } }\nexport {};\n',
+      "use.ts": "export const r = () => window.ofShape.foo.go();\n",
+    },
+    from: "foo: A;",
+    to: "foo: B;",
+  },
+  {
     name: "a type the compiler looks up",
     files: {
       "arr.ts":
