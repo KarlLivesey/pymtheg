@@ -30,6 +30,10 @@ export function workspaceOutput(
   return undefined;
 }
 
+/** A file that an import leads to although the project's settings refuse it. */
+export interface WithoutExtension extends ts.ResolvedModuleFull {
+  readonly withoutExtension: true;
+}
 /**
  * The file that a relative import of an ES module means where only its
  * extension is not written. Node refuses it, and so does the compiler; a
@@ -41,7 +45,7 @@ export function withItsExtension(
   from: string,
   options: ts.CompilerOptions,
   host: ts.ModuleResolutionHost,
-): ts.ResolvedModuleFull | "directory" | undefined {
+): WithoutExtension | "directory" | undefined {
   const resolve = (
     text: string,
     mode?: ts.ResolutionMode,
@@ -80,7 +84,7 @@ export function withItsExtension(
   const written = resolve(specifier + found.extension, ts.ModuleKind.ESNext);
   return posix.dirname(found.resolvedFileName) === posix.dirname(candidate) &&
     written?.resolvedFileName === found.resolvedFileName
-    ? found
+    ? { ...found, withoutExtension: true }
     : undefined;
 }
 

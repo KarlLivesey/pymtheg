@@ -16,14 +16,13 @@ import {
   idList,
   symbolId,
   wordOf,
+  ANONYMOUS,
 } from "./read.js";
 import { byPublicId } from "./schema.js";
 import { fileNumber, statement, type NumberedStore } from "./store.js";
 import { textColumn, textOf } from "./text.js";
 
 const identity = "coalesce(s.identity,s.name)";
-const anonymous =
-  "CASE WHEN json_extract(s.data,'$.anonymous') THEN 1 ELSE 0 END";
 const scoped = "coalesce(json_extract(s.data,'$.scoped'),0)";
 
 export const findSymbols = (
@@ -113,7 +112,7 @@ export const searchSymbols = (
       `s.id IN (SELECT id FROM ${rows.symbol} WHERE instr(${folded("name")},${needle})>0
          UNION ALL SELECT id FROM ${rows.symbol} WHERE identity IS NOT NULL AND instr(${folded("identity")},${needle})>0)`,
       [text, limit],
-      `${anonymous},CASE WHEN ${name}=${needle} OR ${own}=${needle} THEN 0
+      `${ANONYMOUS},CASE WHEN ${name}=${needle} OR ${own}=${needle} THEN 0
          WHEN instr(${name},${needle})=1 OR instr(${own},${needle})=1 THEN 1 ELSE 2 END,
        ${scoped},${name},s.name,f.path,k.text,s.public LIMIT ?2`,
       besideSymbols,
@@ -130,7 +129,7 @@ export const symbolWordRows = (store: NumberedStore) =>
         `SELECT ${symbolId("s")} AS id,s.id AS symbol,s.name,${identity} AS identity,s.kind,s.start,
          json_extract(s.data,'$.doc') AS doc
        FROM ${rows.symbol} s
-       WHERE NOT coalesce(json_extract(s.data,'$.anonymous'),0) AND NOT ${scoped}
+       WHERE NOT ${ANONYMOUS} AND NOT ${scoped}
        ORDER BY s.public`,
       )
       .iterate())
@@ -201,12 +200,18 @@ export function symbolsForFile(
     path,
     "1",
     [limit],
-    `${anonymous},${scoped},coalesce(${member},0),CASE WHEN ${member} THEN s.start END,s.public LIMIT ?`,
+    `${ANONYMOUS},${scoped},coalesce(${member},0),CASE WHEN ${member} THEN s.start END,s.public LIMIT ?`,
   );
 }
 
+/** Whether a call leads to the symbol `s`. */
+const called = `(EXISTS(SELECT 1 FROM link l WHERE l.target=s.id AND l.kind=(SELECT id FROM word WHERE text='calls'))
+  OR EXISTS(SELECT 1 FROM candidate c JOIN link l ON l.id=c.link WHERE c.symbol=s.id AND l.kind=(SELECT id FROM word WHERE text='calls')))`;
+
 /** Symbols whose name or identity is `name`: those whose identity it is
- * before members that only share the name, block-local ones last. */
+ * before members that only share the name, block-local ones last. A member
+ * that no declaration names is left out beside a declared one, unless
+ * something calls it: a name that has one declaration gives one answer. */
 export const namedSymbols = (
   store: NumberedStore,
   name: string,
@@ -216,12 +221,16 @@ export const namedSymbols = (
 ): GraphSymbol[] =>
   read(store, (rows) => {
     queryLimit(limit);
+    const asked = `(s.name=?1 OR s.identity=?1) AND (?2='' OR f.path=?2 OR substr(f.path,1,length(?2)+1)=?2||'/')`;
+    const kept = rows.analysed
+      ? `(NOT ${ANONYMOUS} OR ${called})`
+      : `NOT ${ANONYMOUS}`;
     return selectSymbols(
       store,
       rows,
-      `(s.name=?1 OR s.identity=?1) AND (?2='' OR f.path=?2 OR substr(f.path,1,length(?2)+1)=?2||'/')`,
+      `${asked} AND (${kept} OR NOT EXISTS(SELECT 1 FROM ${rows.symbol} s ${besideSymbols} WHERE ${asked} AND NOT ${ANONYMOUS}))`,
       [textColumn(name), under, limit],
-      `${scoped},${identity}<>?1,f.path,s.public LIMIT ?3`,
+      `${ANONYMOUS},${scoped},${identity}<>?1,f.path,s.public LIMIT ?3`,
       besideSymbols,
     );
   });

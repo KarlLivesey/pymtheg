@@ -63,11 +63,12 @@ async function overlapping(source) {
       ),
     );
   const { signal } = new AbortController();
-  /** Indexes into the named store with that much memory; rows and errors. */
-  const indexed = async (name, gib, registry) => {
-    process.env.PYMTHEG_TEST_OVERLAP_GIB = gib;
+  /** Indexes into the named store with room for that many heaps; rows and
+   * errors. */
+  const indexed = async (name, heaps, registry) => {
+    process.env.PYMTHEG_TEST_OVERLAP_HEAPS = heaps;
     resetGraphWork();
-    const path = join(base, `${name}-${gib}.sqlite`);
+    const path = join(base, `${name}-${heaps}.sqlite`);
     const store = openSqliteGraphStore(path, "overlap");
     try {
       const { analysisErrors, resolutionErrors, analysisPaths } =
@@ -89,12 +90,11 @@ async function overlapping(source) {
     }
   };
   const same = async (name, registry, first) => {
-    const alone = await indexed(name, "15", registry);
-    const beside = await indexed(name, "64", registry);
+    const alone = await indexed(name, "1", registry);
+    const beside = await indexed(name, "8", registry);
     assert.deepEqual([alone.together, beside.together], [0, first ? 2 : 0]);
     // A container's limit counts, however much the host has free.
-    if (first)
-      assert.equal((await indexed(name, "64:15", registry)).together, 0);
+    if (first) assert.equal((await indexed(name, "8:1", registry)).together, 0);
     assert.deepEqual(beside.result, alone.result);
     return beside.result;
   };
@@ -136,7 +136,7 @@ async function overlapping(source) {
     assert.ok(mac(most, 0, 0, "") <= totalmem());
     // Rust's analysis is held until TypeScript's has ended: progress then
     // names Rust's again, and the thread still awaits a module's promise.
-    process.env.PYMTHEG_TEST_OVERLAP_GIB = "64";
+    process.env.PYMTHEG_TEST_OVERLAP_HEAPS = "8";
     const progress = [];
     const calls = [];
     let release;
@@ -172,7 +172,7 @@ async function overlapping(source) {
     });
     assert.equal(calls[call - 1], "awaiting");
   } finally {
-    delete process.env.PYMTHEG_TEST_OVERLAP_GIB;
+    delete process.env.PYMTHEG_TEST_OVERLAP_HEAPS;
     await rm(base, { recursive: true, force: true });
   }
 }

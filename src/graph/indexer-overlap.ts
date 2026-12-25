@@ -16,17 +16,18 @@ const MIN_FILES = 250;
 const HEAP_BYTES = GRAPH_HEAP_MB * 1024 * 1024;
 
 /**
- * What this process may use, or, in tests only, that of a machine with so
- * many GiB free, and under a limit if one follows (`64:15`), with no floor
- * on the files: a small project then overlaps, or not, on any machine.
+ * What this process may use, or, in tests only, room for so many graph heaps,
+ * and under a limit of so many if one follows (`8:1`), with no floor on the
+ * files: a small project then overlaps, or not, on any machine. A heap is less
+ * on a small one (worker-heap.ts).
  */
 function limits(): { minFiles: number; available: number } {
-  const test = process.env.PYMTHEG_TEST_OVERLAP_GIB;
+  const test = process.env.PYMTHEG_TEST_OVERLAP_HEAPS;
   if (process.env.PYMTHEG_TEST !== "1" || !test)
     return { minFiles: MIN_FILES, available: usableMemory() };
   const [free = 0, limit = 0] = test
     .split(":")
-    .map((gib) => Number(gib) * 1024 ** 3);
+    .map((heaps) => Number(heaps) * HEAP_BYTES);
   return {
     minFiles: 1,
     available: usableMemory({ free: [free], limits: [{ limit, used: 0 }] }),
