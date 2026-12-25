@@ -194,7 +194,7 @@ export async function runCommandIndex(
           const second =
             request.command === "index" &&
             !request.rustSourceFirst &&
-            rust?.allFeatures?.state === "pending";
+            (rust?.allFeatures?.state === "pending" || !!request.rustSecondRun);
           if (state === "used" && !second)
             rustRefresh =
               rust?.key && rust.rustProbe && rust.key !== invalidatedRustKey
@@ -214,7 +214,8 @@ export async function runCommandIndex(
           // pass whose files changed since does so too.
           rustRefresh ??=
             request.rustSourceFirst ||
-            (request.rustPass === "over-source" && input.stale.length)
+            ((request.rustSecondRun || request.rustPass === "over-source") &&
+              input.stale.length)
               ? { mode: "source-first" }
               : undefined;
           // As after a run that did not finish: nothing stored is taken for
@@ -266,13 +267,16 @@ export async function runCommandIndex(
       ...indexResultOptions({
         explicitIndex: request.command === "index",
         rustAnswer: request.dependencyAnswers?.rust,
-        settings,
+        settings: request.rustSecondRun
+          ? { ...settings, rustAllFeatures: true }
+          : settings,
         toolchainDirectory: input.toolchainDirectory,
         toolsDirectory: input.toolsDirectory,
       }),
       ...(request.scriptsSince === undefined
         ? {}
         : { scriptsSince: request.scriptsSince }),
+      ...(request.rustSecondRun ? { inBackground: true } : {}),
       ...(run
         ? {
             kept: (module: LanguageModule) =>
