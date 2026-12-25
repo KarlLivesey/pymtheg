@@ -725,7 +725,14 @@ test("build scripts: an unfinished one withholds only the answers in or through 
     [`PRIVATE-TOKEN: ${LOGIN}`, "PRIVATE-TOKEN: …"],
     [`//host/:_authToken=${LOGIN}`, "//host/:_authToken=…"],
     [`https://host/r?pat=${LOGIN}`, "https://host/r?pat=…"],
+    [`("authorization", "${LOGIN}")`, '("authorization", "…")'],
+    [
+      `authorization: Some(HeaderValue { inner: "${LOGIN}" })`,
+      'authorization: Some(HeaderValue { inner: "…" })',
+    ],
     ["it needs basic authentication", undefined],
+    ["the bearer token was rejected", undefined],
+    ["Basic Usage of x", undefined],
     ["go: x.io/m@v1.2.3: https://host:80/@scope/a", undefined],
   ])
     assert.equal(toolMessage(said), shown ?? said);
