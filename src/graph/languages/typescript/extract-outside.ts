@@ -164,16 +164,17 @@ export function outsideTargets(state: ExtractionState) {
       return undefined;
     if (context.anyFailed)
       return globals.hasInstalledTypes ? importFact(specifier) : undefined;
-    const declarations = checker.getSymbolAtLocation(specifier)?.declarations;
-    if (
-      !declarations?.length ||
-      !declarations.every((declaration) =>
-        importerOf(specifier).declarationUnit(declaration.getSourceFile()),
-      )
-    )
-      return undefined;
     const selection = ex.selectedSpecifier(specifier);
     const installed = selection && installedRoutes(specifier, selection);
+    const declarations = checker.getSymbolAtLocation(specifier)?.declarations;
+    if (
+      !installed &&
+      (!declarations?.length ||
+        !declarations.every((declaration) =>
+          importerOf(specifier).declarationUnit(declaration.getSourceFile()),
+        ))
+    )
+      return undefined;
     if (installed) {
       const targets = new Map<string, LibraryTarget>();
       for (const unit of installed) {

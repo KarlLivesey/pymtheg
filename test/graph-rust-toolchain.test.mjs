@@ -23,7 +23,10 @@ import {
   HOLDS_VALUE,
   scriptFailures,
 } from "../dist/graph/languages/rust/toolchain-script-messages.js";
-import { withoutValues } from "../dist/graph/languages/rust/toolchain-script-variables.js";
+import {
+  withoutValues,
+  withScriptVariables,
+} from "../dist/graph/languages/rust/toolchain-script-variables.js";
 import { graphWork } from "../dist/graph/work.js";
 import { trustFile } from "../dist/project/local-trust.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
@@ -671,6 +674,18 @@ test("build scripts: an unfinished one withholds only the answers in or through 
     ).get("needs");
     assert.equal(reason, shown, said);
   }
+  // Nor is a word of a value kept as the name of a variable.
+  await scratch(async (folder) => {
+    const { variables } = await withScriptVariables(
+      { folder, target: folder },
+      {},
+      { MOON_KEY: "idLIMA77" },
+      async ({ MOON_KEY = "" }) => ({
+        stderr: `error: failed to run custom build command for \`needs v0.1.0\`\n  bad MOON_KEY ${MOON_KEY.toUpperCase()}, see MOON_HOME\n`,
+      }),
+    );
+    assert.deepEqual(Object.keys(variables), ["MOON_HOME", "MOON_KEY"]);
+  });
   const sys = (manifest) => ({
     packages: [
       {

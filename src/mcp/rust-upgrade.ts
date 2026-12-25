@@ -11,9 +11,15 @@
  *
  * Every server on a project and its auto-sync daemon find the same edit and
  * start one each. They take turns (`upgradeTurn`): the first makes the run,
- * and those after it find its answers stored.
+ * and those after it find its answers stored. Each has the environment of
+ * its own starter, which build scripts can ask for.
+ *
+ * The run holds one end of a pipe from its starter (its stdin). The system
+ * closes that when the starter ends in any way, also killed, and the run
+ * then stops as on SIGTERM (`endWithStarter`).
  */
 import { spawn, type ChildProcess } from "node:child_process";
+import { fstatSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
@@ -47,7 +53,7 @@ export function createRustUpgrade(
           [cliMain(), "graph", "index", "--root", at, "--json"],
           {
             cwd: at,
-            stdio: "ignore",
+            stdio: ["pipe", "ignore", "ignore"],
             detached: true,
             // An edit waits for this process: the second pass, for code
             // behind features, is left to an explicit index.
@@ -106,9 +112,28 @@ export function upgradeAfter(
       resolve();
     };
     child.once("error", () => done(true));
-    child.once("exit", (code) => done(code !== 0));
+    // 2: it finished, with a file that does not parse, say.
+    child.once("exit", (code) => done(code !== 0 && code !== 2));
   });
   child.unref();
+  // Held for as long as this process lives, without keeping it alive.
+  child.stdin?.on("error", () => {});
+  (child.stdin as { unref?: () => void } | null)?.unref?.();
+}
+
+/**
+ * For a run a server or the daemon started: `stop` once that process is
+ * gone. Without the pipe (an older starter gives none) nothing is watched.
+ */
+export function endWithStarter(stop: () => void): void {
+  try {
+    const stdin = fstatSync(0);
+    if (!stdin.isFIFO() && !stdin.isSocket()) return;
+  } catch {
+    return;
+  }
+  process.stdin.once("end", stop).once("error", stop).resume();
+  (process.stdin as { unref?: () => void }).unref?.();
 }
 
 /** Stops a running upgrade (its process group) and starts no more. */

@@ -75,6 +75,7 @@ export function installResolvers(
     denoSelfExport,
     entries,
     namedSource,
+    builds,
     redirects,
     workspace,
   } = state;
@@ -102,6 +103,19 @@ export function installResolvers(
     source && entries.strips(root)
       ? { ...source, stripInternal: true as const }
       : source;
+  /** The source that a build config states for the entry that is asked for:
+   * the first of `outputs`, whatever extension the compiler looks for. */
+  function statedSource(outputs: readonly string[]) {
+    const stem = (path: string) => path.replace(/(?:\.d)?\.[cm]?[jt]sx?$/, "");
+    for (const path of outputs) {
+      if (stem(path) !== stem(outputs[0]!)) break;
+      const source =
+        builds.sourceOf(path) ??
+        builds.sourceOf(path.replace(/\.d\.([cm]?)ts$/, ".$1js"));
+      if (source) return source;
+    }
+    return undefined;
+  }
   /**
    * How the code that runs loads a module here, by `import` or by `require`,
    * for the conditions of `exports`: also where this project's settings
@@ -174,7 +188,11 @@ export function installResolvers(
     if (proof === "conflicting") return undefined;
     return (
       proof ||
-      trimmed(root, namedSource(specifier, root, outputs, from, created, mode))
+      trimmed(
+        root,
+        namedSource(specifier, root, outputs, from, created, mode) ??
+          statedSource(outputs),
+      )
     );
   }
   if (deno.active || workspaceRecovery || checkoutPackageIds) {
@@ -351,6 +369,10 @@ export function installResolvers(
             const source = entries.emittedFrom(lookup);
             if (source) return { ...result, resolvedModule: redirect(source) };
           }
+          for (const lookup of lookups ?? []) {
+            const source = builds.sourceOf(lookup);
+            if (source) return { ...result, resolvedModule: redirect(source) };
+          }
           return result;
         }
         const own = resolved || ownFirst ? undefined : byOwnName();
@@ -415,7 +437,7 @@ export function installResolvers(
                 created,
                 way,
               ),
-            ),
+            ) ?? statedSource(outputs),
           );
           return source
             ? { ...result, resolvedModule: redirect(source) }
