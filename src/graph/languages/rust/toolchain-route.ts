@@ -264,7 +264,7 @@ async function route(
     request.setting,
     request.environment,
     workDir,
-    request.root,
+    { root: request.root, checkout: request.checkout ?? request.root },
     request.signal,
     sub?.probe ?? previous?.probe,
   );

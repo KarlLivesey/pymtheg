@@ -14,6 +14,7 @@
  * its limit, Git is not run.
  */
 import { runProcess, type ProcessResult } from "../backends/process.js";
+import { toolOnPath, userEnvironment } from "../project/repository-programs.js";
 
 /** Keys that can name a command, and the value that disables each. */
 const fixed: [string, string][] = [
@@ -36,9 +37,12 @@ const executing =
 /** The most configuration the listing may print before Git is refused. */
 const LISTING_LIMIT = 8 * 1024 * 1024;
 
-const environment = (pairs: [string, string][]): NodeJS.ProcessEnv => {
+const environment = (
+  user: NodeJS.ProcessEnv,
+  pairs: [string, string][],
+): NodeJS.ProcessEnv => {
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...user,
     GIT_PAGER: "cat",
     PAGER: "cat",
     GIT_TERMINAL_PROMPT: "0",
@@ -69,14 +73,19 @@ export async function safeGit(
     maxBytes: number;
   },
 ): Promise<ProcessResult | null> {
+  // Never one inside the folder, which is the repository's code.
+  const checkout = { root: options.cwd, trusted: true };
+  const git = toolOnPath("git", checkout);
+  if (!git) return null;
+  const user = userEnvironment(checkout, [git]);
   const run = (argv: string[], pairs: [string, string][], maxBytes: number) =>
-    runProcess("git", argv, {
+    runProcess(git, argv, {
       cwd: options.cwd,
       ...(options.timeoutMs === undefined
         ? {}
         : { timeoutMs: options.timeoutMs }),
       maxBytes,
-      env: environment(pairs),
+      env: environment(user, pairs),
       ...(options.signal ? { signal: options.signal } : {}),
     });
   const listed = await run(

@@ -50,6 +50,7 @@ import { retryPending } from "./dependency-inputs.js";
 import { commandResponse } from "./commands-response.js";
 import {
   checkpointSettings,
+  checkoutOf,
   loadCommandSettings,
   projectSourceFilter,
   rustSettingsMatch,
@@ -461,8 +462,12 @@ async function executeGraphOnce(
       ? inventory.map((file) => file.path).concat(scan.listing.unclaimed)
       : undefined;
     if (checkDependencies && options.settleDependencies && !options.syncHeld) {
-      const gaps = await stage("command.dependencies", () =>
-        dependencyGaps(root, walked),
+      const gaps = await stage("command.dependencies", async () =>
+        dependencyGaps(
+          // The settings are read once it is known what is downloaded.
+          await checkoutOf(root),
+          walked,
+        ),
       );
       if (gaps.length) {
         const { answers, waited } = await options.settleDependencies(
@@ -699,7 +704,10 @@ async function executeGraphOnce(
       : finish();
     if (walked) {
       const gaps = await stage("command.dependencies", () =>
-        dependencyGaps(root, walked),
+        dependencyGaps(
+          { root, trusted: settings.effectiveTrust === "trusted" },
+          walked,
+        ),
       );
       if (gaps.length) {
         response.dependencies = gaps;

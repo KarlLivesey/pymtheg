@@ -81,7 +81,7 @@ test(
 
     // The toolchain's standard macro facts are asked once per process; the
     // launches counted below are the index's own.
-    await standardMacroFacts(root);
+    await standardMacroFacts({ root, trusted: true });
     const spawning = channel("child_process");
     let launches = 0;
     const onSpawn = () => launches++;

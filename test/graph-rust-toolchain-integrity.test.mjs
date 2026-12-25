@@ -81,9 +81,9 @@ test("an analyzer inside the checkout is rejected before anything is spawned", a
         mode === "explicit" ? join(bin, "rust-analyzer") : true,
         env,
         join(dir, "work"),
-        root,
+        { root, checkout: root },
       );
-      assert.match(result.unavailable, /inside the checkout/);
+      assert.match(result.unavailable, /is a program of this repository/);
       assert.equal(existsSync(join(bin, "spawned")), false);
       assert.equal(existsSync(join(dir, "outside", "spawned")), false);
     });
@@ -101,7 +101,7 @@ test("tools outside the checkout are used with their PATH spelling", async () =>
       true,
       { ...env, PATH: alias },
       join(dir, "work"),
-      root,
+      { root, checkout: root },
     );
     assert.equal(result.analyzer, join(alias, "rust-analyzer"));
     assert.equal(result.unavailable, undefined);
@@ -146,7 +146,10 @@ test("default indexing and queries never spawn tools from inside the checkout", 
       );
       const answer = JSON.parse(stdout);
       assert.equal(answer.toolchain.rust.state, "unavailable");
-      assert.match(answer.toolchain.rust.reason, /inside the checkout/);
+      assert.match(
+        answer.toolchain.rust.reason,
+        /is a program of this repository/,
+      );
       assert.equal(existsSync(join(env.PATH, "spawned")), false);
     }
   });
