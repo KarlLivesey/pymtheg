@@ -60,9 +60,11 @@ export const analysing = (characters: number) =>
 export const worthUpTo = (everything: number) =>
   Math.max(LITTLE, PART * everything);
 /** How much the compiler may make for one description of the edited file, two
- * in each of so many programs: together as much as the comparisons. */
+ * in each of so many programs: together no more than analysing everything
+ * costs. */
 export const describable = (everything: number, programs: number) =>
   Math.min(
     MOST_INSTANTIATIONS,
-    ((worthUpTo(everything) / DESCRIBING_PER_MILLION) * 1e6) / (2 * programs),
+    ((Math.max(LITTLE, everything) / DESCRIBING_PER_MILLION) * 1e6) /
+      (2 * programs),
   );
