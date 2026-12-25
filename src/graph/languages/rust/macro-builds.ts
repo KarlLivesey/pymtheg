@@ -11,23 +11,67 @@ import { compact } from "./parse-syntax.js";
 
 const TOKEN =
   /\/\/[^\n]*|\/\*|\*\/|r(#*)"[\s\S]*?"\1|"(?:\\[\s\S]|[^"\\])*"|'(?:\\(?:u\{[^}]*\}|x..|.)|[^\\'])'|[([{]|[)\]}]/g;
-/** Where the first bracketed group at or after an offset ends. */
-export function groupEnd(text: string, from: number): number {
+/** A bracket, or a text: a string, a character or a whole comment. */
+interface Piece {
+  start: number;
+  end: number;
+  kind: "open" | "close" | "comment" | "string";
+}
+/** The brackets and texts from an offset on, in order. What a text holds, a
+ * quote in a comment say, is no piece of its own. */
+function* pieces(text: string, from = 0): Generator<Piece> {
   const token = new RegExp(TOKEN);
   token.lastIndex = from;
-  let depth = 0;
-  let comment = 0;
   for (let m = token.exec(text); m; m = token.exec(text)) {
+    const start = m.index;
     const [found] = m;
-    if (found === "/*") comment++;
-    else if (found === "*/") comment = Math.max(0, comment - 1);
-    if (comment) {
-      // Quotes and brackets in a comment open nothing.
-      if (found !== "/*") token.lastIndex = m.index + (found === "*/" ? 2 : 1);
-    } else if (/^[([{]$/.test(found)) depth++;
-    else if (/^[)\]}]$/.test(found) && --depth === 0) return token.lastIndex;
+    if (found === "/*") {
+      // Comments can stand in each other.
+      const mark = /\/\*|\*\//g;
+      mark.lastIndex = token.lastIndex;
+      let depth = 1;
+      for (let each = mark.exec(text); depth && each; each = mark.exec(text)) {
+        depth += each[0] === "/*" ? 1 : -1;
+        token.lastIndex = mark.lastIndex;
+        if (!depth) break;
+      }
+      if (depth) return;
+      yield { start, end: token.lastIndex, kind: "comment" };
+    } else if (found !== "*/")
+      yield {
+        ...{ start, end: token.lastIndex },
+        kind: /^[([{]$/.test(found)
+          ? "open"
+          : /^[)\]}]$/.test(found)
+            ? "close"
+            : found.startsWith("//")
+              ? "comment"
+              : "string",
+      };
   }
+}
+
+/** Where the first bracketed group at or after an offset ends. */
+export function groupEnd(text: string, from: number): number {
+  let depth = 0;
+  for (const { kind, end } of pieces(text, from))
+    if (kind === "open") depth++;
+    else if (kind === "close" && --depth === 0) return end;
   return from;
+}
+
+/** A text of code without its comments and strings, but for a string of one
+ * word, as a condition compares with. */
+export function withoutTexts(text: string): string {
+  let out = "";
+  let at = 0;
+  for (const { kind, start, end } of pieces(text)) {
+    if (kind === "open" || kind === "close") continue;
+    const word = /^"[^\s;{}"']*"$/.test(text.slice(start, end));
+    out += text.slice(at, start) + (word ? text.slice(start, end) : " ");
+    at = end;
+  }
+  return out + text.slice(at);
 }
 
 /** The conditions written in a text, each as the parser writes one, with their places. */
