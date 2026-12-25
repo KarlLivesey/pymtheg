@@ -2,7 +2,10 @@
 /** What Home shows beside the plan's list (overview-protocol.ts): whether there
  * is a plan, and what changed lately. A part that fails names its error and
  * leaves the rest. */
-import { loadDesignTextForRead } from "../architecture/design-sync.js";
+import {
+  loadDesignTextForRead,
+  waitingDesign,
+} from "../architecture/design-sync.js";
 import { recentSaves } from "../architecture/recent-saves.js";
 import { planRowsFresh } from "../architecture/plan-rows.js";
 import {
@@ -53,6 +56,16 @@ async function openedVersion(service: studio.StudioService) {
 const storeHasRecords = ({ db }: ArchitectureStore) =>
   !planRowsFresh(db) ||
   !!db.prepare("SELECT 1 FROM plan_records LIMIT 1").get();
+
+/** What two versions wait of for a person's choice. A folder that cannot be
+ * read for another reason is told of where it is read. */
+export async function designWaiting(
+  { root }: studio.StudioService,
+  signal: AbortSignal,
+): Promise<{ names: readonly string[] }> {
+  await loadDesignTextForRead(root, undefined, signal).catch(() => {});
+  return { names: waitingDesign(root) };
+}
 
 export async function studioOverview(
   service: studio.StudioService,

@@ -225,10 +225,13 @@ external import sources. Keep those paths when [rebuilding the graph](#code-grap
 Every design write also writes `.pymtheg/design/`, one file per record, plan
 version, code link and change: commit it to share the design. The next
 command after a clone, pull or branch switch loads a changed folder into the
-database; when both the folder and the database changed since they last
-matched, it is refused and nothing changes. A file still holding Git's
-conflict markers is reported by name and nothing is loaded until it is
-resolved.
+database. When both changed since they last matched, changes to different
+records and documents go together. One changed in both is refused, with
+nothing changed, until a person keeps one of the two:
+`pymtheg plan keep saved` or `plan keep files`, for all or by ID; the other
+stays in the history. Studio can be read meanwhile, not saved. A file still
+holding Git's conflict markers is reported by name and nothing is loaded
+until it is resolved.
 
 - **Offline handoff.** `pymtheg handoff compare BEFORE AFTER [--json]` reads
   two directories without opening a database or running project code. It lists

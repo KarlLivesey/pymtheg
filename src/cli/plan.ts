@@ -9,6 +9,9 @@ import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { useGraphRunner } from "../architecture/code-links.js";
 import { plannedItemSchema } from "../architecture/plan-item-input.js";
+import { projectRoot } from "../architecture/code-links-store.js";
+import { keepDesign } from "../architecture/design-sync.js";
+import { chosenIn } from "../architecture/design-together.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
@@ -82,6 +85,9 @@ ${nextUsage}
                                          of 8+ characters), saved as a new checkpoint; refused
                                          while a record it would delete has a code link or is
                                          planned in the open version; versions and links stay
+  keep saved|files [ID...]               after a record was changed twice, here and in the
+                                         files (a pull, an editor): which text goes on; for
+                                         each its own: keep saved R1 R4 files D2
   finish NEXT_ID [--title TEXT] [--note TEXT] [--rest carry|drop]
                                          exit 1 while items are neither built, accepted, dropped nor carried;
                                          --rest carries or drops every item left, in the same change
@@ -415,6 +421,24 @@ export async function planCommand(
         restored.unchanged
           ? `Checkpoint ${restored.restored} already matches the current plan; nothing was saved.`
           : `Restored ${restored.restored}; new checkpoint ${restored.checkpoint.slice(0, 12)}.`,
+      ];
+    } else if (sub === "keep") {
+      const chosen = chosenIn(positional);
+      if (!chosen)
+        throw usage(
+          "plan keep takes saved or files, alone or each with the IDs it is for: plan keep saved R1 R4 files D2",
+        );
+      const waited = await keepDesign(
+        await projectRoot(common.root),
+        chosen.choose,
+        undefined,
+        signal,
+      );
+      data = { schema: planVersionsSchema, kept: waited };
+      lines = [
+        waited
+          ? "Kept. The other text is in the history."
+          : "Nothing was changed twice; there is nothing to choose.",
       ];
     } else if (sub === "remove") {
       const removed = await removePlanRecord({

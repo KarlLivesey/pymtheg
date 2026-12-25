@@ -55,6 +55,7 @@ import {
 } from "./run-navigation";
 import { ScenarioDialog } from "./ScenarioDialog";
 import { StatusBar } from "./StatusBar";
+import { TwoVersions } from "./TwoVersions";
 import { RunMark, type NotStarted } from "./RunMark";
 import { Shell } from "./Shell";
 import { ShownSlots, Slot } from "./Slots";
@@ -833,6 +834,7 @@ function App() {
           onChange={onImport}
         />
         {previousInput}
+        <TwoVersions changes={planningChange.count} />
         {importMessage}
         {connectionMessage && (
           <Notice

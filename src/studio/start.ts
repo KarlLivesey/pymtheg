@@ -8,7 +8,10 @@ import { relative, resolve } from "node:path";
 import { findWorkspace } from "../project/workspace.js";
 import { storageDirectory } from "../storage/local.js";
 import { vouchForReads } from "../architecture/design-vouch.js";
-import { shareReadCheck } from "../architecture/design-sync.js";
+import {
+  shareReadCheck,
+  readWhileWaiting,
+} from "../architecture/design-sync.js";
 import {
   type DesignLoad,
   type DesignLoadStopped,
@@ -99,12 +102,18 @@ export async function beginStudio(
     design = watch;
     // Reads in this process take the watch's word that the folder has not
     // changed, while it can give one (design-vouch.ts).
-    const withdraw = vouchForReads(
+    const distrust = vouchForReads(
       root,
       () => designWord(watch),
       () => designSeen(watch),
       () => designCaughtUp(watch),
     );
+    // Two versions of a record close the plan to saving, not to reading.
+    const close = readWhileWaiting(root);
+    const withdraw = () => {
+      distrust();
+      close();
+    };
     // The design is loaded now, by the check the first read would make, so
     // the first screen does not wait for all of it: a read arriving while
     // it runs shares it (design-sync.ts). It runs in a process of its own
