@@ -21,6 +21,7 @@ import { AnalysisList } from "./AnalysisList";
 import { narrowingSearch } from "./narrowing-search";
 import { findingTraces, TraceLink, traceTargets } from "./TraceLink";
 import { snapshotSource } from "./useSnapshotLocation";
+import { Empty } from "./ui/Empty";
 
 const severityOrder = { error: 0, warning: 1, info: 2 };
 
@@ -254,8 +255,7 @@ export function FindingsView({
         />
       )}
       {findings.length === 0 && ordered.length > 0 && (
-        <div className="empty-state">
-          <h2>No findings in this view</h2>
+        <Empty title="No findings in this view">
           <button
             className="button"
             onClick={() => {
@@ -265,11 +265,10 @@ export function FindingsView({
           >
             Clear all filters
           </button>
-        </div>
+        </Empty>
       )}
       {ordered.length === 0 && report?.session.state === "Cancelled" && (
-        <div className="empty-state">
-          <h2>The run stopped before it finished</h2>
+        <Empty title="The run stopped before it finished">
           {report.results.length ? (
             <button className="button" onClick={onReviewResults}>
               Review partial results
@@ -280,14 +279,14 @@ export function FindingsView({
               source.
             </p>
           )}
-        </div>
+        </Empty>
       )}
       {ordered.length === 0 && report?.session.state !== "Cancelled" && (
-        <div className="empty-state">
-          <span className="empty-symbol">◇</span>
-          <h2>
-            {report ? "No findings in this view" : "Describe, check, refine"}
-          </h2>
+        <Empty
+          title={
+            report ? "No findings in this view" : "Describe, check, refine"
+          }
+        >
           <p>
             {report
               ? "Review the evidence and pending checks to understand what was established."
@@ -302,7 +301,7 @@ export function FindingsView({
               Check this specification
             </button>
           )}
-        </div>
+        </Empty>
       )}
     </>
   );

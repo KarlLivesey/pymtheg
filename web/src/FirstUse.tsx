@@ -13,7 +13,7 @@ export function FirstUse({
 }) {
   return (
     <section className="first-use">
-      <span className="eyebrow">WORK OUT THE DESIGN BEFORE THE CODE</span>
+      <span className="eyebrow">Work out the design before the code</span>
       <h2>Bring your design together</h2>
       <p>
         Keep the whole architecture in one place, then check the parts where a

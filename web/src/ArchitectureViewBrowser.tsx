@@ -12,9 +12,10 @@ import type { ArchitectureIndex } from "../../src/architecture/schema";
 import { useDocumentSearch } from "./useDocumentSearch";
 import { useRecordNavigation } from "./useRecordNavigation";
 import { useRecordsPage } from "./useRecordsPage";
-import { status } from "./ArchitectureViewData";
 import { RecordTitle } from "./RecordTitle";
 import { proseSummary, TextGist } from "./TextGist";
+import { StateMark } from "./ui/StateMark";
+import { shownState } from "./ui/state";
 
 /** A record's status as shown: a code item's comes from its code links
  * (built, planned, unverified, superseded) at the head revision, read once
@@ -340,7 +341,9 @@ export function ArchitectureViewBrowser({
                     <small className="record-fields">
                       <span>{e.kind}</span>
                       <span className="field-divider"> · </span>
-                      <span className="record-status">{status(e.status)}</span>
+                      <span className="record-status">
+                        <StateMark state={shownState(e.status)} />
+                      </span>
                       <span className="field-divider"> · </span>
                       <span>{e.owner}</span>
                     </small>

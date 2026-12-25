@@ -149,7 +149,7 @@ try {
   assert.equal(await studio.architectureHead(app.service), index.id);
   await save.press("Enter");
   await expect(form).toHaveCount(0);
-  await expect(page.locator(".architecture-detail .badge").first()).toHaveText(
+  await expect(page.locator(".architecture-detail .record-state")).toHaveText(
     "accepted",
   );
   await expect(changed).toHaveCount(0);

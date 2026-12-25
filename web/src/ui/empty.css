@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: MIT */
+.empty-state {
+  max-width: 40ch;
+  margin: var(--space-8) auto;
+  color: var(--ink-2);
+  text-align: center;
+}
+.empty-state :is(h2, h3) {
+  margin: 0 0 var(--space-2);
+  color: var(--ink);
+  font-size: var(--text-lead);
+}
+.empty-state p {
+  margin: 0 0 var(--space-3);
+}

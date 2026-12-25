@@ -43,6 +43,8 @@ import type { Scaffold } from "./useScaffold";
 import { useChanged } from "./useChanged";
 import { canCopyScenario } from "./useScenarioSettings";
 import { useSnapshotLocation } from "./useSnapshotLocation";
+import { Button } from "./ui/Button";
+import { Tabs } from "./ui/Tabs";
 
 export function AnalysisPane({
   project,
@@ -254,25 +256,26 @@ export function AnalysisPane({
       {tab !== "history" && exporting.progress && (
         <div className="snapshot-banner">
           <span role="status">{exporting.progress}</span>{" "}
-          <button ref={cancelExport} onClick={exporting.cancel}>
+          <Button bar ref={cancelExport} onClick={exporting.cancel}>
             Cancel export
-          </button>
+          </Button>
         </div>
       )}
       {tab !== "history" && exporting.notice && (
         <div className="snapshot-banner" role="alert">
           {exporting.notice}{" "}
-          <button onClick={() => selection.selectTab("history", true)}>
+          <Button bar onClick={() => selection.selectTab("history", true)}>
             Open History
-          </button>{" "}
-          <button
+          </Button>{" "}
+          <Button
+            bar
             onClick={() => {
               exporting.dismiss();
               contentRef.current?.focus();
             }}
           >
             Dismiss
-          </button>
+          </Button>
         </div>
       )}
       {current?.phase === "interrupted" && current.error && (
@@ -290,9 +293,9 @@ export function AnalysisPane({
           {evidence?.warning && (
             <div className="snapshot-banner">
               {evidence.detail}{" "}
-              <button onClick={() => void runCheck()}>
+              <Button bar onClick={() => void runCheck()}>
                 Check current source
-              </button>
+              </Button>
             </div>
           )}
           <div className="summary-strip">
@@ -516,22 +519,16 @@ export function AnalysisTabs({
 }) {
   const { tab, selectTab } = selection;
   return (
-    <nav className="tabs" aria-label="Analysis views">
-      {analysisViews.map(([id, label]) => (
-        <button
-          key={id}
-          aria-pressed={tab === id}
-          className={tab === id ? "active" : ""}
-          aria-controls="analysis-content"
-          onClick={
-            id === "compare" && backToComparison
-              ? backToComparison
-              : () => selectTab(id)
-          }
-        >
-          {label}
-        </button>
-      ))}
-    </nav>
+    <Tabs
+      label="Analysis views"
+      tabs={analysisViews}
+      current={tab}
+      controls="analysis-content"
+      onChoose={(id) =>
+        id === "compare" && backToComparison
+          ? backToComparison()
+          : selectTab(id)
+      }
+    />
   );
 }

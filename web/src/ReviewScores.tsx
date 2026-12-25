@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { GateDefinition } from "./ReviewGateForm";
 import { usePanelRead } from "./usePanelRead";
+import { Button } from "./ui/Button";
 
 type Detail =
   | { changed: true }
@@ -75,14 +76,14 @@ export function ReviewScores({
         >
           {error ? (
             <p role="alert">
-              {error} <button onClick={retry}>Retry score details</button>
+              {error} <Button onClick={retry}>Retry score details</Button>
             </p>
           ) : !data ? (
             <span role="status">Reading score…</span>
           ) : "changed" in data ? (
             <p role="alert">
               The design changed.{" "}
-              <button onClick={refresh}>Refresh review gates</button>
+              <Button onClick={refresh}>Refresh review gates</Button>
             </p>
           ) : (
             <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>

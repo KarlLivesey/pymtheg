@@ -7,6 +7,7 @@ import { GraphReadError } from "./GraphReadError";
 import { PlannedNotes } from "./PlannedNotes";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { usePanelRead } from "./usePanelRead";
+import { Button } from "./ui/Button";
 
 type Drift = PlanDrift & { titles: Record<string, string> };
 type DriftList = "unplanned" | "missing" | "unconfirmed";
@@ -110,9 +111,9 @@ export function VersionDrift({
             }}
           />
           {offset > 0 && (
-            <button ref={leaving} type="button" onClick={() => browse(0)}>
+            <Button ref={leaving} type="button" onClick={() => browse(0)}>
               First drift page
-            </button>
+            </Button>
           )}
         </>
       )}
@@ -120,25 +121,25 @@ export function VersionDrift({
         <div aria-busy={!read.data}>
           {pages > 1 && (
             <div className="code-graph-actions">
-              <button
+              <Button
                 ref={leaving}
                 type="button"
                 disabled={!offset}
                 onClick={() => browse(offset - page.limit)}
               >
                 Previous drift page
-              </button>
+              </Button>
               <span role="status">
                 Page {current} of {pages}
               </span>
-              <button
+              <Button
                 ref={current < pages ? leaving : null}
                 type="button"
                 disabled={current >= pages}
                 onClick={() => browse(offset + page.limit)}
               >
                 Next drift page
-              </button>
+              </Button>
             </div>
           )}
           <DriftRows

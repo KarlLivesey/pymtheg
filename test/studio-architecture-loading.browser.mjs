@@ -61,13 +61,11 @@ try {
     name: "Import documents",
     exact: true,
   });
+  await button.hover();
+  await page.mouse.down();
+  // A pressed button gives way a little; from here on it stays.
   const before = await button.boundingBox();
   assert.ok(before);
-  await page.mouse.move(
-    before.x + before.width / 2,
-    before.y + before.height / 2,
-  );
-  await page.mouse.down();
   release();
   await expect(
     page.getByText("Loading saved architecture…", { exact: true }),

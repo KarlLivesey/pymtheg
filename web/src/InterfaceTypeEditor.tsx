@@ -7,6 +7,7 @@ import {
   appendDefinitionMember,
   type InterfaceType,
 } from "../../src/studio/interface-builder";
+import { Button } from "./ui/Button";
 const labels = {
   unselected: "Choose a type…",
   Nat: "Nonnegative whole number",
@@ -301,7 +302,7 @@ export function InterfaceTypeEditor({
                   }))
                 }
               />
-              <button
+              <Button
                 type="button"
                 disabled={value.fields.length === 1}
                 onClick={() =>
@@ -312,7 +313,7 @@ export function InterfaceTypeEditor({
                 }
               >
                 Remove field {index + 1}
-              </button>
+              </Button>
             </div>
           ))}
           <button
@@ -396,7 +397,7 @@ export function InterfaceTypeEditor({
                   }
                 />
               )}
-              <button
+              <Button
                 type="button"
                 disabled={value.variants.length === 1}
                 onClick={() =>
@@ -407,7 +408,7 @@ export function InterfaceTypeEditor({
                 }
               >
                 Remove outcome {index + 1}
-              </button>
+              </Button>
             </div>
           ))}
           <button

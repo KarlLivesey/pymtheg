@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useState } from "react";
 import { ImportedCopy } from "./ScoreTarget";
+import { Button } from "./ui/Button";
 
 interface Decision {
   by: string;
@@ -30,9 +31,9 @@ export function ReconcileScores({
     return (
       <>
         {" "}
-        <button disabled={busy} onClick={() => setOpenedAt(revision)}>
+        <Button disabled={busy} onClick={() => setOpenedAt(revision)}>
           Reconcile
-        </button>
+        </Button>
       </>
     );
   const changed = openedAt !== revision;
@@ -99,12 +100,12 @@ export function ReconcileScores({
         />
       </label>{" "}
       {sourceChanged && <ImportedCopy busy={busy} />}
-      <button type="submit" disabled={busy || changed}>
+      <Button type="submit" disabled={busy || changed}>
         Save reconciliation
-      </button>{" "}
-      <button type="button" disabled={busy} onClick={close}>
+      </Button>{" "}
+      <Button type="button" disabled={busy} onClick={close}>
         Cancel
-      </button>
+      </Button>
     </form>
   );
 }
