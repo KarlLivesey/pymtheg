@@ -23,7 +23,7 @@ import { DatabaseSync } from "node:sqlite";
 import { executeGraph } from "../dist/graph/commands.js";
 import { languageRegistry } from "../dist/graph/registry.js";
 import { openSqliteGraphStore } from "../dist/graph/store.js";
-import { writeAheadLogSafe } from "../dist/storage/local.js";
+import { openDatabase, writeAheadLogSafe } from "../dist/storage/local.js";
 import { fixtureFiles, fixtureModule } from "./graph-kill-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
 import { chooseJournal } from "../dist/graph/store-connection.js";
@@ -230,6 +230,34 @@ test("while a writer holds the write lock, readers keep reading and a second ind
 });
 
 test("a completed index is readable from a storage directory the reader cannot write", async () => {
+  // macOS: no connection that can make a checkpoint makes one with a plain
+  // sync, and a store kept in step with a cloud drive has no log.
+  if (process.platform === "darwin") {
+    const home = await mkdtemp(join(tmpdir(), "pymtheg-home-"));
+    const { HOME } = process.env;
+    try {
+      const at = async (name) => {
+        const path = join(home, "Library", name);
+        await mkdir(path, { recursive: true });
+        return path;
+      };
+      process.env.HOME = home;
+      assert.equal(
+        writeAheadLogSafe(await at("Mobile Documents/notes")),
+        false,
+      );
+      assert.equal(writeAheadLogSafe(await at("CloudStorage/drive")), false);
+      const own = await at("Mobile");
+      assert.equal(writeAheadLogSafe(own), wal);
+      const db = openDatabase(join(own, "a.sqlite"));
+      const set = db.prepare("PRAGMA checkpoint_fullfsync").get();
+      db.close();
+      assert.equal(set.checkpoint_fullfsync, 1);
+    } finally {
+      process.env.HOME = HOME;
+      await rm(home, { recursive: true, force: true });
+    }
+  }
   const root = await project();
   const directory = join(root, ".pymtheg/rebuildable");
   try {

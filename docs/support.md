@@ -264,8 +264,9 @@ resolved.
   3.53.0 or later, or 3.50.7 and 3.44.6; Node 24.15.0+, 25.9.0+ or 26 bundle
   one) on a local Linux filesystem (ext2/3/4, XFS, Btrfs, tmpfs, ZFS, F2FS,
   bcachefs, overlayfs, JFS, ReiserFS) or on APFS on macOS. Elsewhere (older
-  Node, other disks on macOS, Windows, NFS, SMB, FUSE, 9p, virtiofs, WSL drive
-  and Docker Desktop mounts) it uses the rollback journal. A second writer waits up to 30 seconds. An index cut
+  Node, other disks and cloud drives on macOS, Windows, NFS, SMB, FUSE, 9p,
+  virtiofs, WSL drive and Docker Desktop mounts) it uses the rollback journal.
+  A second writer waits up to 30 seconds. An index cut
   short by a kill or power loss leaves the previous index or one that reports
   incomplete; the next sync rebuilds it.
 - **Old layouts** (`.pymtheg.json`, `.pymtheg-architecture/`, `.pymtheg-studio/`

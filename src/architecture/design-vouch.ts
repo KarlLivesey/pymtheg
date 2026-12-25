@@ -73,7 +73,7 @@ interface Vouch {
   seen: FolderWord;
   /** Settles once the watch has noticed every change made before the call;
    * false when it cannot tell. None: reads do not wait for it. */
-  caughtUp: (() => Promise<boolean>) | undefined;
+  caughtUp: () => Promise<boolean>;
   verified: Verification | null;
   /** The vouch a renewal under way replaces: reads it holds for exactly are
    * answered while the renewal runs. */
@@ -134,8 +134,11 @@ export function setVouchClock(now: () => number): () => void {
 export function vouchForReads(
   root: string,
   word: FolderWord,
-  seen: FolderWord = word,
-  caughtUp?: () => Promise<boolean>,
+  seen: FolderWord,
+  /** Settles once the watch has noticed every change made before the call;
+   * false when that cannot be told. Without it a read right after an edit
+   * would be vouched for as it was before. */
+  caughtUp: () => Promise<boolean>,
 ): () => void {
   const vouch: Vouch = {
     word,
@@ -167,7 +170,7 @@ export function vouchForReads(
  * tell, nothing is vouched for until the next full check. */
 export async function noticesSoFar(root: string): Promise<void> {
   const vouch = vouches.get(root);
-  if (!vouch?.caughtUp || (await vouch.caughtUp())) return;
+  if (!vouch || (await vouch.caughtUp())) return;
   vouch.verified = vouch.renewing = null;
 }
 

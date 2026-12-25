@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: MIT
 /** Local storage boundary. Feature stores own schemas, transactions and queries;
  * only this module chooses project locations and opens SQLite connections. */
-import { lstatSync, mkdirSync, statfsSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import {
+  lstatSync,
+  mkdirSync,
+  realpathSync,
+  statfsSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve, sep } from "node:path";
 import type { DatabaseSync, DatabaseSyncOptions } from "node:sqlite";
 /** Loaded at first use, after the CLI has filtered node:sqlite's ExperimentalWarning
  * (src/shared/quiet-warnings.ts); a static import would load it before any code runs. */
@@ -113,10 +120,16 @@ export function openDatabase(
   options?: DatabaseSyncOptions,
 ): DatabaseSync {
   if (isDatabaseFile(file)) validateDatabaseFiles(file);
-  return new (sqlite().DatabaseSync)(file, {
+  const db = new (sqlite().DatabaseSync)(file, {
     timeout: busyWaitMs,
     ...options,
   });
+  // macOS: a plain sync does not keep the drive from writing in another order,
+  // and a checkpoint relies on the log being there before the database. Set on
+  // every connection that can make one.
+  if (process.platform === "darwin" && !options?.readOnly)
+    db.exec("PRAGMA checkpoint_fullfsync=1");
+  return db;
 }
 /** Copy a consistent SQLite snapshot without loading it into memory. */
 export async function copyDatabase(
@@ -167,7 +180,7 @@ export function sqliteWalResetFixed(version: string | undefined): boolean {
 /**
  * Why a database file in `directory` may not use a write-ahead log, or
  * undefined when it may: on a local disk (Linux's, listed above; APFS on
- * macOS), with a SQLite that has the write-ahead-log reset fix. Elsewhere the
+ * macOS, but not where it is kept in step with a cloud drive), with a SQLite that has the write-ahead-log reset fix. Elsewhere the
  * rollback journal is kept.
  */
 export function writeAheadLogRefused(
@@ -177,6 +190,8 @@ export function writeAheadLogRefused(
   if (!sqliteWalResetFixed(sqliteVersion))
     return `SQLite ${sqliteVersion ?? "of an unknown version"} has a fault in its write-ahead log`;
   try {
+    if (process.platform === "darwin" && inSyncedFolder(directory))
+      return "the project is in a folder that macOS keeps in step with a cloud drive";
     const { type } = statfsSync(directory);
     if (
       process.platform === "linux"
@@ -190,6 +205,16 @@ export function writeAheadLogRefused(
     // Not readable: taken as not safe.
   }
   return "the project is not on a disk where a write-ahead log is known to be safe";
+}
+/** macOS keeps iCloud Drive and other providers' drives in these folders, on
+ * the system's own disk. (The desktop and the documents folder, which iCloud
+ * can keep too, are not told from others.) */
+function inSyncedFolder(directory: string): boolean {
+  const path = realpathSync.native(directory) + sep;
+  const library = join(realpathSync.native(homedir()), "Library");
+  return ["Mobile Documents", "CloudStorage"].some((name) =>
+    path.startsWith(join(library, name) + sep),
+  );
 }
 export const writeAheadLogSafe = (
   ...where: Parameters<typeof writeAheadLogRefused>
@@ -220,9 +245,6 @@ export function openWriteAheadLog(
     leaveWriteAheadLog(db);
     return false;
   }
-  // macOS: a plain sync does not keep the drive from writing in another order,
-  // and a checkpoint relies on the log being there before the database.
-  if (process.platform === "darwin") db.exec("PRAGMA checkpoint_fullfsync=1");
   const mode = switchJournal(db, "WAL");
   // A checkpoint syncs the log and the database. Every 10,000 pages (40 MB
   // of log) instead of SQLite's 1,000 took a cold restic index from 73 s to
@@ -236,8 +258,9 @@ export function openWriteAheadLog(
   // store), 499 MiB on Vector (921 MiB) and 376 MiB on restic (130 MiB).
   // After a checkpoint the log is cut back to 64 MiB, so a long-lived
   // connection does not keep the largest log on disk. A completed run's
-  // record is committed with a full sync, which makes the log up to it
-  // durable whatever the threshold.
+  // record is committed with a full sync, which on Linux makes the log up to
+  // it durable whatever the threshold. On macOS the drive may still hold it
+  // unwritten: a power cut can lose a finished index, which is then made again.
   if (mode === "wal")
     db.exec(
       "PRAGMA synchronous=NORMAL; PRAGMA wal_autocheckpoint=100000; PRAGMA journal_size_limit=67108864",
