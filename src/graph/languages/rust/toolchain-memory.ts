@@ -79,7 +79,7 @@ export function runWatch(workDir: string) {
       }
       const tool = peak === undefined ? "cargo" : "rust-analyzer";
       const shortage = {
-        reason: `${tool} was stopped before this machine ran out of memory: ${gigabytes(left!)} were left${peak === undefined ? "" : ` and it had taken ${gigabytes(peak)}`}`,
+        reason: `${tool} was stopped before this machine ran out of memory: ${left! < 5e7 ? "hardly any was" : `${gigabytes(left!)} were`} left${peak === undefined ? "" : ` and it had taken ${gigabytes(peak)}`}`,
         had: memory.had,
         ...(peak === undefined ? {} : { took: peak }),
       };
