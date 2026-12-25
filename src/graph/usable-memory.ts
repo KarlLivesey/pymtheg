@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { freemem, totalmem } from "node:os";
 import { dirname, join } from "node:path";
+import { swapWatch } from "./memory-pressure.js";
 
 interface MemoryReadings {
   /** What the host can give: each reading of it. */
@@ -170,22 +171,25 @@ const watches: object[] = [];
 let givingBack = 0;
 
 /**
- * Follows what is free, and aborts its signal once that is too little. Of
+ * Follows what is free, and aborts its signal once that is too little. With
+ * a swap file that is once the machine suffers (memory-pressure.ts). Of
  * several at once the last one begun does so first, and the others go on
  * if that was enough.
  */
 export function memoryWatch(
   usable: () => number = usableMemory,
   least = leastFree(),
+  well: (free: number) => boolean = swapWatch(),
 ) {
   const had = usable();
   const short = new AbortController();
   let left: number | undefined;
   const timer = setInterval(
     () => {
-      if (watches.at(-1) !== short || performance.now() < givingBack) return;
       const free = usable();
-      if (free >= least) return;
+      const goesOn = well(free);
+      if (watches.at(-1) !== short || performance.now() < givingBack) return;
+      if (free >= least || goesOn) return;
       left = free;
       givingBack = performance.now() + 500;
       leave();
