@@ -352,7 +352,7 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
     const said = warnings[0].message;
     assert.match(
       said,
-      /^Not checked yet: the first index has not finished\. Names and source are those of \d+ of \d+ files; callers are matched by name\.$/,
+      /^Not checked yet: the first index has not finished\. Names and source are complete but for \d+ files not read yet or changed since: a name that is not found may be there; callers are matched by name\.$/,
     );
     const text = formatGraph(outlinedCallers);
     assert.match(text, /\n1 calls of this name, not checked yet:\n/);

@@ -61,17 +61,16 @@ export interface ResponseInput {
 /** What an answer says of itself until the first index has finished. */
 function notCheckedYet(
   command: GraphRequest["command"],
-  read: number,
-  files: number,
+  /** Files it has not read as they are now. */
+  toCome: number,
 ): string {
   const unfinished = "Not checked yet: the first index has not finished.";
   if (["path", "implementations", "uses"].includes(command))
     return `${unfinished} This answer needs it: ask again when it has.`;
-  const there =
-    read < files
-      ? `Names and source are those of ${read} of ${files} files`
-      : "Names and source are complete";
-  return `${unfinished} ${there}; callers are matched by name.`;
+  const missing = toCome
+    ? ` but for ${toCome} ${toCome === 1 ? "file" : "files"} not read yet or changed since: a name that is not found may be there`
+    : "";
+  return `${unfinished} Names and source are complete${missing}; callers are matched by name.`;
 }
 
 /** The command's response from the store as it is now. */
@@ -336,8 +335,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       incomplete: true,
       message: notCheckedYet(
         request.command,
-        files.length,
-        inventory.filter((file) => file.module).length,
+        new Set(stale.map((file) => file.path)).size,
       ),
       files: [],
     });
