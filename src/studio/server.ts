@@ -17,7 +17,12 @@ import { fileURLToPath } from "node:url";
 import { json } from "../shared/identity.js";
 import { withoutRunBuffers, type StudioEvent } from "./protocol.js";
 import { StudioService, StudioError } from "./service.js";
-import { omitRunBuffers, sendError, type StudioRoute } from "./server-http.js";
+import {
+  cancelRequest,
+  omitRunBuffers,
+  sendError,
+  type StudioRoute,
+} from "./server-http.js";
 import { designRoutes } from "./server-design.js";
 import { authoringRoutes } from "./server-authoring.js";
 import { implementationRoutes } from "./server-implementation.js";
@@ -44,6 +49,8 @@ import { withReaderLeases } from "./service-architecture-access.js";
 import { stopCodeWatch, watchCode } from "./code-watch.js";
 import type { DesignOutcome, DesignWatch } from "./design-watch.js";
 import { beginStudio, endStudioStart, type StudioStart } from "./start.js";
+/** The longest closing waits for the answers to writes it cancelled. */
+const answerLimitMs = 1_000;
 function eventLine(event: StudioEvent) {
   return (
     JSON.stringify(event, (_, v: unknown) =>
@@ -259,6 +266,7 @@ export async function startStudio(options: {
   });
   /** Ends what startup made: on close, and on a startup that fails. */
   const release = async () => {
+    for (const res of writes.keys()) cancelRequest(res);
     await endStudioStart(start);
     stopCodeWatch(code);
     await studio.close(service);
@@ -266,10 +274,14 @@ export async function startStudio(options: {
     if (sync) await stopGraphSync(sync);
     await closeCodeGraph(codeGraph);
     await closeCodeIndex(index);
-    // Not one still being sent to Studio: that can take for ever.
-    await Promise.all(
-      [...writes].flatMap(([{ req }, answer]) => (req.complete ? answer : [])),
-    );
+    // Not for ever: one still being sent to Studio, or whose work does not
+    // end when it is cancelled, loses its connection.
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.all(writes.values()),
+      new Promise((resolve) => (limit = setTimeout(resolve, answerLimitMs))),
+    ]);
+    clearTimeout(limit);
     for (const stream of streams.keys()) stream.end();
     server.closeAllConnections();
   };

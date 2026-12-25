@@ -123,6 +123,7 @@ export function planEditInput(raw: unknown): PlanEdit {
 export async function planHere(
   service: StudioService,
   input: PlanHere,
+  signal: AbortSignal,
 ): Promise<{ item: string; version: string }> {
   const view = await studio.architectureView(service);
   const id = nextRecordId((id) => !!view?.entity("plan:" + id));
@@ -159,12 +160,14 @@ export async function planHere(
     ? await changePlanVersion({
         root,
         storedGraph: true,
+        signal,
         action: "plan",
         items: [item],
       })
     : await changePlanVersion({
         root,
         storedGraph: true,
+        signal,
         action: "start",
         // Versions are paged; their total numbers the next one.
         id: `v${current.versionsTotal + 1}`,
@@ -264,11 +267,20 @@ const driftChangeSchema = z
  * only while the drift read now still offers every edit, so a plan or code
  * changed since is refused (409), never overwritten. It changes record
  * connections only, not plan versions. Answers with the drift left. */
-export async function applyDriftChange(service: StudioService, raw: unknown) {
+export async function applyDriftChange(
+  service: StudioService,
+  raw: unknown,
+  signal: AbortSignal,
+) {
   const parsed = driftChangeSchema.safeParse(raw);
   if (!parsed.success)
     throw new StudioError(400, "Choose the offered plan change to apply.");
-  const input = { root: service.root, studio: service, source: "Studio" };
+  const input = {
+    root: service.root,
+    studio: service,
+    source: "Studio",
+    signal,
+  };
   const { root, snapshot } = await planToChange(input);
   if (snapshot.revision !== parsed.data.revision)
     throw new StudioError(
