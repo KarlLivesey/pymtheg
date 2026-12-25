@@ -15,7 +15,6 @@
   color: var(--ink-2);
   white-space: nowrap;
   outline-offset: -2px;
-  transition: color var(--quick);
 }
 .tab:hover {
   color: var(--ink);
@@ -27,7 +26,6 @@
   height: 2px;
   background: var(--action);
   opacity: 0;
-  transition: opacity var(--quick);
 }
 .tab[aria-pressed="true"] {
   color: var(--action);

@@ -10,9 +10,6 @@
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
-  transition:
-    background-color var(--quick),
-    border-color var(--quick);
 }
 .button.in-bar {
   min-height: var(--control-bar);
@@ -82,7 +79,6 @@
   color: var(--ink-2);
   font-size: var(--text-lead);
   line-height: 1;
-  transition: background-color var(--quick);
 }
 .icon-button:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--canvas);

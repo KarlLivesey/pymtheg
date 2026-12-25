@@ -11,7 +11,6 @@
   border-radius: var(--corner);
   background: none;
   color: var(--ink-2);
-  transition: background-color var(--quick);
 }
 .segmented button:hover {
   background: var(--surface-2);

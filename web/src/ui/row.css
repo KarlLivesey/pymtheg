@@ -11,9 +11,6 @@
   background: none;
   text-align: left;
 }
-button.row {
-  transition: background-color var(--quick);
-}
 button.row:hover {
   background: var(--surface-2);
 }

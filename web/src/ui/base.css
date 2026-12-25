@@ -81,6 +81,24 @@
   outline: 2px solid var(--action);
   outline-offset: 2px;
 }
+/* Colours ease under the pointer and a press, never by themselves: a state
+   that changes, and leaving, show at once. */
+:is(.button, .icon-button, .tab, .segmented button, button.row):is(
+  :hover,
+  :active
+) {
+  transition:
+    background-color var(--quick),
+    border-color var(--quick),
+    color var(--quick);
+}
+/* A change of the theme is one step (theme.ts). */
+.at-once,
+.at-once *,
+.at-once ::before,
+.at-once ::after {
+  transition: none !important;
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
