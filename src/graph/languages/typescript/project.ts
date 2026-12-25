@@ -16,6 +16,7 @@ import {
   type WorkspaceCatalogs,
 } from "./workspace.js";
 import { workspaceEntries, type UnbuiltEntry } from "./workspace-entries.js";
+import { buildSources } from "./workspace-entries-build.js";
 import { namedSources } from "./workspace-entries-named.js";
 import {
   freshNames,
@@ -251,6 +252,8 @@ export interface ProjectModel {
   renameErrors: Map<string, string>;
   /** What another model of these files need not work out again. */
   share: ModelShare;
+  /** Whether a build config stated another source with a file's earlier text. */
+  statedOtherwise(file: string, before: string): boolean;
   /** Files the compiler's parser could not parse, with the cause. */
   parseFailures: Map<string, string>;
   /**
@@ -704,6 +707,7 @@ export function projectModel(
   const syntaxFailures = new Map<string, SyntaxFailure>();
   const asked = new WeakMap<ts.CompilerHost, Set<string>>();
   const entries = workspaceEntries(manifests, emitConfigs, fs.files, originals);
+  const builds = buildSources(manifests, originals, entries.emittedFrom);
   const redirects = new WeakMap<
     ts.CompilerHost,
     Map<ts.ResolvedModuleFull, UnbuiltEntry>
@@ -727,6 +731,7 @@ export function projectModel(
     workspace,
     entries,
     namedSource: namedSources(parsedConfigs, manifests, originals),
+    builds,
     parsedConfigs,
     originals,
     programBudget,
@@ -816,6 +821,7 @@ export function projectModel(
     workspaceRoots: new Set(workspace.links.values()),
     workspaceBoundaries: workspace.boundaries,
     workspaceCatalogs: workspace.catalogs,
+    statedOtherwise: builds.statedOtherwise,
     hasDenoImports: deno.active,
     selectSpecifier(specifier, from, literal) {
       const selected = deno.select(specifier, from);
@@ -887,6 +893,8 @@ export function projectModel(
           if (fs.outputs.has(dir)) return true;
         return false;
       });
+      const stated = builds.reason(route.target);
+      if (stated) return stated;
       return missingOutput
         ? "workspace-build-output-missing"
         : "workspace-entry-unavailable";

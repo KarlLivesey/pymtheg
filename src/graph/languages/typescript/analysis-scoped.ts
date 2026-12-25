@@ -549,6 +549,8 @@ export function scopedAnalysis(
   );
   if (JSON.stringify(fresh) !== JSON.stringify(model.fresh))
     return declined("fresh names");
+  if (model.statedOtherwise(path, previous.text))
+    return declined("what a build config states");
   const owners = model.groups.filter((group) =>
     group.roots.includes(toVirtual(path)),
   );

@@ -15,7 +15,11 @@ import {
 export { entryProvenance } from "./workspace-entries-provenance.js";
 
 export interface UnbuiltEntry {
-  proof: "tsconfig-emit" | "project-reference" | "named-source";
+  proof:
+    | "tsconfig-emit"
+    | "project-reference"
+    | "named-source"
+    | "build-config";
   build: string;
   assumed?: true;
   stripInternal?: true;
@@ -80,6 +84,8 @@ export function workspaceEntries(
   >();
   const emitted = new Map<string, UnbuiltEntry | null>();
   let writers: ReadonlyMap<string, readonly Writer[]> | undefined;
+  const staying = new Map<string, boolean>();
+  let checkoutNames: ReadonlySet<string> | undefined;
   let stripping: readonly string[] | undefined;
   let imports: readonly JsonImport[] | undefined;
   const commonRootProven = new WeakMap<ts.ParsedCommandLine, boolean>();
@@ -269,29 +275,86 @@ export function workspaceEntries(
     let root = posix.dirname(inputs[0]!);
     for (const file of inputs)
       while (!below(file, root)) root = posix.dirname(root);
-    for (const file of captured.keys()) {
-      if (!declaration.test(file) && !below("/" + file, root)) return false;
-    }
-    // An imported JSON file is an input too, wherever it lies.
-    const { paths = {}, baseUrl } = parsed.options;
+    const { paths = {}, baseUrl, rootDirs } = parsed.options;
     const { files: named = [], include = [] } = (parsed.raw ?? {}) as {
       files?: unknown[];
       include?: unknown[];
     };
     const json = (path: unknown) =>
       typeof path === "string" && path.endsWith(".json");
-    return (
-      !compiler.getResolveJsonModule(parsed.options) ||
-      // One that the config names, or an alias leads to, may lie anywhere.
-      (![...named, ...include, ...Object.values(paths).flat()].some(json) &&
+    // An imported JSON file is an input too, wherever it lies.
+    const readsJson = compiler.getResolveJsonModule(parsed.options);
+    // One that the config names, or an alias leads to, may lie anywhere.
+    if (
+      readsJson &&
+      [...named, ...include, ...Object.values(paths).flat()].some(json)
+    )
+      return false;
+    const alone =
+      ![...captured.keys()].some(
+        (file) => !declaration.test(file) && !below("/" + file, root),
+      ) &&
+      (!readsJson ||
         (imports ??= jsonImports()).every(({ from, specifier }) =>
           relativeSpecifier(specifier)
             ? below(posix.join(posix.dirname(from), specifier), root)
             : !baseUrl &&
               !specifier.startsWith("#") &&
               !matchesPathAlias(specifier, Object.keys(paths)),
-        ))
+        ));
+    return (
+      alone || (!parsed.options.paths && !baseUrl && !rootDirs && staysIn(root))
     );
+  }
+
+  /** Whether no source below a folder names a file outside it. An import by
+   * `#`, or of a package of the checkout, can lead anywhere. */
+  function staysIn(root: string) {
+    let stays = staying.get(root);
+    if (stays !== undefined) return stays;
+    checkoutNames ??= new Set(
+      [...packages.values()].flatMap(({ json: { name } }) =>
+        typeof name === "string" ? [name] : [],
+      ),
+    );
+    const names = checkoutNames;
+    const outside = (from: string, name: string) => {
+      if (/^\.{0,2}\//.test(name) || /^\.{1,2}$/.test(name)) {
+        const at = posix.resolve(posix.dirname(from), name);
+        return at !== root && !below(at, root);
+      }
+      const [scope, rest] = name.split("/");
+      return (
+        name.startsWith("#") ||
+        names.has(scope!.startsWith("@") ? `${scope}/${rest}` : scope!)
+      );
+    };
+    stays = true;
+    for (const [path, text] of captured) {
+      const from = "/" + path;
+      if (!inputExtension.test(path) || !below(from, root)) continue;
+      // Only a file with such a text in quotes is parsed.
+      if (
+        ![...text.matchAll(/["'`]([^"'`\n]+)/g)].some(([, quoted]) =>
+          outside(from, quoted!),
+        )
+      )
+        continue;
+      count("typescript.outsideParses");
+      const parsed = parseWithinLimit(path, text, ts.ScriptTarget.Latest, true);
+      if (
+        "failure" in parsed ||
+        moduleNames(parsed.source).some((name) => outside(from, name)) ||
+        parsed.source.referencedFiles.some(({ fileName }) =>
+          outside(from, "./" + fileName),
+        )
+      ) {
+        stays = false;
+        break;
+      }
+    }
+    staying.set(root, stays);
+    return stays;
   }
   /** Every import of a JSON file in the checkout. */
   function jsonImports() {
