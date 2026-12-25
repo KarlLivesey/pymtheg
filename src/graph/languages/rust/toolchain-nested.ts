@@ -22,7 +22,6 @@ import type { OpenLibrary, RunRoute } from "./toolchain-route.js";
 import { removeRun } from "./toolchain-run-folder.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { JoinOutcome } from "./toolchain-join.js";
-import { enoughNow } from "../../usable-memory.js";
 import { openBeside, otherFeatures } from "./toolchain-beside.js";
 import type { NestedFolder } from "./toolchain-cache.js";
 import { fileConditions } from "./toolchain-feature-gates.js";
@@ -51,9 +50,9 @@ export interface NestedState {
   answered: number;
   /** The next background run makes these, the first one first. */
   waiting: NestedPackage[];
-  /** Not tried again until what it reads changes; one that ran out of memory
-   * also once more is free than `had`, in bytes, when it began. With 0 there
-   * it is tried again in any case: the fault lay outside the project. */
+  /** Not tried again until what it reads changes. `had`: one that ran short of
+   * memory twice, and what was free when the last began, in bytes; with 0 the
+   * fault lay outside the project, and it is tried a few times more. */
   failed: { dir: string; reason: string; had?: number }[];
   /** Folders with too little in them for a run. */
   small: number;
@@ -164,8 +163,7 @@ function keepTries(cache: string, tries: Tries | undefined): void {
 const gaveUp = (tries: Tries | undefined, key: string | undefined) =>
   key !== undefined &&
   tries?.key === key &&
-  (tries.broken === 0 || tries.broken >= TRIES) &&
-  !(tries.had !== undefined && enoughNow(tries.had))
+  (tries.broken === 0 || tries.broken >= TRIES)
     ? tries.reason
     : undefined;
 
