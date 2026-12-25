@@ -17,9 +17,11 @@ import { compare } from "../../identity.js";
  * of whoever extends them. So these come after all others, and each after
  * the ones it extends.
  *
- * Left out: interfaces that extend in a circle, or extend one that does (they
- * come last, by path alone); enums, as declaring one evaluates its members;
- * and types without a declared name, which are created when first asked for.
+ * Not covered: a type declared in several files, whose place is that of the
+ * first one the program holds; interfaces that extend in a circle, or extend
+ * one that does, which come last, by path alone; enums, as declaring one
+ * evaluates its members; and types without a declared name, which are created
+ * when first asked for.
  */
 export function declareNamedTypes(
   program: ts.Program,
