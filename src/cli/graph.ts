@@ -61,7 +61,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
   const lines = [
     `Graph ${response.command}: ${response.status}${response.indexExists ? "" : " (no index)"}`,
     `${response.counts.files} files, ${response.counts.symbols} symbols, ${response.counts.links} links${early ? " not checked yet" : `; ${response.counts.unresolved} unresolved, ${response.counts.library} to libraries outside the project`}`,
-    `Sync: ${response.sync.mode}${response.sync.durationMs === null ? "" : `; ${response.sync.durationMs.toFixed(1)} ms (observation)`}`,
+    `Sync: ${early ? "the first index has not finished" : response.sync.mode}${response.sync.durationMs === null ? "" : `; ${response.sync.durationMs.toFixed(1)} ms (observation)`}`,
   ];
   if (response.sync.report)
     lines.push(

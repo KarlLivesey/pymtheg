@@ -356,7 +356,7 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
     );
     const text = formatGraph(outlinedCallers);
     assert.match(text, /\n1 calls of this name, not checked yet:\n/);
-    assert.doesNotMatch(text, /unresolved|definite/);
+    assert.doesNotMatch(text, /unresolved|definite|Sync: disabled/);
     assert.deepEqual(createGraphView(outlinedCallers).summary.next, [
       `${said} code_graph status says when it has (summary.sync.autoSync gives the reason when none can run).`,
     ]);
