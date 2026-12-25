@@ -215,16 +215,20 @@ export function compareInWorkers(comparing: Comparing): {
       // All of it written: this process has no time for that once it compares.
       // One that takes nothing is ended, and its programs go to the others.
       while (worker.unsent && running.has(worker))
-        if (await silent()) worker.started.child.kill();
+        if (await silent(true)) worker.started.child.kill();
     }
   };
   let answered = performance.now();
   let slowest = 0;
-  /** Waits until something changed; true when nothing did for too long. */
-  const silent = async (): Promise<boolean> => {
+  /** Waits until something changed; true when nothing did for too long.
+   * `starting`: while a worker takes its input. (Tests are soon out of patience
+   * with one that never goes on, not with one that is slow to start.) */
+  const silent = async (starting = false): Promise<boolean> => {
     const { milliseconds, times } = PATIENCE;
-    const left =
-      comparison?.ends === false
+    const never =
+      comparison?.ends === false &&
+      (!starting || comparison.group === "starting");
+    const left = never
         ? 1000
         : Math.max(milliseconds, times * slowest);
     let timer: NodeJS.Timeout;
