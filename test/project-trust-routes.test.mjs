@@ -249,13 +249,13 @@ test("graph answers report the trust on this machine; untrusted, Pymtheg starts 
           // The repository's own rustc and go, first on PATH through symlinks
           // outside the checkout.
           mkdirSync(join(root, `links-${name}`));
-          for (const tool of ["rustc", "go"]) {
-            await parentSpy(join(project, "tools", tool), log("checkout"));
+          await parentSpy(join(project, "tools", "rustc"), log("checkout"));
+          await spy(join(project, "tools", "go"), log("checkout"));
+          for (const tool of ["rustc", "go"])
             symlinkSync(
               join(project, "tools", tool),
               join(root, `links-${name}`, tool),
             );
-          }
           path.unshift(join(root, `links-${name}`));
         }
         if (variant === "proxy") {
