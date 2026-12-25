@@ -195,7 +195,16 @@ export function typeIdentities(
   function nameOf(type: ts.Type): string {
     const { intrinsicName, debugIntrinsicName } = type as Intrinsic;
     if (intrinsicName === undefined) throw new Undescribed("an own type");
-    return `${intrinsicName}/${debugIntrinsicName ?? ""}`;
+    if (!debugIntrinsicName?.startsWith("alias "))
+      return `${intrinsicName}/${debugIntrinsicName ?? ""}`;
+    // A name that nothing declares (a package that is not installed) has a
+    // type of its own, known by a running number: told by the name instead.
+    const path: string[] = [];
+    let at = type.aliasSymbol as
+      | (ts.Symbol & { parent?: ts.Symbol })
+      | undefined;
+    for (; at; at = at.parent) path.push(String(at.escapedName));
+    return `${intrinsicName}/alias ${path.join()}`;
   }
   function parameter(type: Parameter): string {
     const constraint = checker.getBaseConstraintOfType(type);
