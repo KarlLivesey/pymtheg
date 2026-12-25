@@ -38,6 +38,8 @@ const words = (element: Element | null) =>
 
 const visible = (part: Element) => part.getClientRects().length > 0;
 const page = "page";
+/** The window round it, where that is too low for all that stands there. */
+const around = "window";
 /** What scrolls the whole view: the page on a phone, else the main part. */
 const pageOf = (main: HTMLElement) =>
   window.matchMedia("(max-width: 700px)").matches
@@ -49,12 +51,14 @@ const alike = (main: HTMLElement, kind: string) =>
 /** The name of a part: the same when its view is drawn anew. */
 function nameOf(main: HTMLElement, part: Element) {
   if (part === pageOf(main)) return page;
+  if (part === document.documentElement) return around;
   const [first] = part.classList;
   const kind = part.localName + (first ? `.${CSS.escape(first)}` : "");
   return `${alike(main, kind).indexOf(part)} ${kind}`;
 }
 function partOf(main: HTMLElement, name: string) {
   if (name === page) return pageOf(main);
+  if (name === around) return document.documentElement;
   const [index, kind] = name.split(" ") as [string, string];
   return alike(main, kind)[Number(index)];
 }
