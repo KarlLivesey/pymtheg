@@ -9,7 +9,12 @@
  */
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { leastFree, memoryWatch, usableMemory } from "../../usable-memory.js";
+import {
+  leastFree,
+  memoryWatch,
+  usableMemory,
+  wholeMemory,
+} from "../../usable-memory.js";
 import type { Unavailable } from "./toolchain-install.js";
 
 interface Shortage {
@@ -18,6 +23,8 @@ interface Shortage {
   had: number;
   /** The most that rust-analyzer held of it, if it was at work. */
   took?: number;
+  /** How many in a row ran short. */
+  times?: number;
 }
 const fileIn = (workDir: string) => join(workDir, "memory.json");
 const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
@@ -25,13 +32,19 @@ const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 /**
  * What has to be free for one more run that nobody asks for: twice what the
  * last one held, but never more than it had, as another program may have taken
- * the rest. Undefined where it held nearly all of that itself.
+ * the rest. Undefined where it held nearly all that can ever be free here, or
+ * where two in a row used up what they had.
  */
 export function enoughFor(
-  { had, took }: Pick<Shortage, "had" | "took">,
+  { had, took, times = 1 }: Omit<Shortage, "reason">,
+  whole = wholeMemory(),
   reserve = leastFree(),
 ): number | undefined {
-  if (took !== undefined && took >= 0.75 * had) return undefined;
+  if (
+    took !== undefined &&
+    (took + reserve >= 0.8 * whole || (times > 1 && took >= 0.75 * had))
+  )
+    return undefined;
   const enough = took === undefined ? had : Math.min(had, 2 * took + reserve);
   // With less it would be stopped at once.
   return Math.max(enough, 1.25 * reserve);
@@ -39,24 +52,30 @@ export function enoughFor(
 
 function saidOf(short: Shortage): string {
   const enough = enoughFor(short);
+  const all = (short.took ?? 0) + leastFree() >= 0.8 * wholeMemory();
   return `${short.reason}. Links from the source are there. ${
     enough === undefined
-      ? "It needs more memory than this machine has free"
+      ? all
+        ? "It needs more memory than this machine has"
+        : "It ran short twice, and is not tried again by itself"
       : `It is tried again by itself once ${gigabytes(enough)} are free`
   }; "pymtheg graph index" tries it in any case`;
 }
 
-/** Why a run that nobody asked for is not made now. */
-export function heldBack(workDir: string): string | undefined {
+function kept(workDir: string): Shortage | undefined {
   try {
-    const kept = JSON.parse(readFileSync(fileIn(workDir), "utf8")) as Shortage;
-    return usableMemory() >= (enoughFor(kept) ?? Infinity)
-      ? undefined
-      : saidOf(kept);
+    return JSON.parse(readFileSync(fileIn(workDir), "utf8")) as Shortage;
   } catch {
-    // None is kept.
     return undefined;
   }
+}
+
+/** Why a run that nobody asked for is not made now. */
+export function heldBack(workDir: string): string | undefined {
+  const short = kept(workDir);
+  return short && usableMemory() < (enoughFor(short) ?? Infinity)
+    ? saidOf(short)
+    : undefined;
 }
 
 export type RunWatch = ReturnType<typeof runWatch>;
@@ -82,6 +101,7 @@ export function runWatch(workDir: string) {
         reason: `${tool} was stopped before this machine ran out of memory: ${gigabytes(left!)} were left${peak === undefined ? "" : ` and it had taken ${gigabytes(peak)}`}`,
         had: memory.had,
         ...(peak === undefined ? {} : { took: peak }),
+        times: (kept(workDir)?.times ?? 0) + 1,
       };
       try {
         writeFileSync(fileIn(workDir), JSON.stringify(shortage), {

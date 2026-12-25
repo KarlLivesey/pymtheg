@@ -118,7 +118,7 @@ function readings(): MemoryReadings {
 
 /** The most this process could ever have: the machine's memory, or the least
  * limit on it. */
-const wholeMemory = (): number =>
+export const wholeMemory = (): number =>
   Math.min(
     totalmem(),
     ...readings()

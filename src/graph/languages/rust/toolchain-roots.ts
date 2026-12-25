@@ -172,11 +172,26 @@ export interface RootlessOutcome {
  * Joins every root's documents to the snapshot. `failed` holds each root
  * that gave no part, with the key or reason its run recorded.
  */
+/** A root whose run gave no index. `again`: it was ended from outside, so
+ * the same files can give one. */
+export interface RootFailure {
+  dir: string;
+  reason: string;
+  key?: string;
+  again?: boolean;
+}
+/** Whether a run was ended from outside: by a signal, for its time, or before
+ * the machine ran out of memory (toolchain-memory.ts). */
+export const endedFromOutside = (reason: string): boolean =>
+  /\bended by SIG|\btimed_out\b|\bbefore this machine ran out of memory\b/.test(
+    reason,
+  );
+
 export function joinRoots(
   projectId: string,
   roots: readonly string[],
   parts: readonly (RootPart & { dir: string; covers: string[] })[],
-  failed: readonly { dir: string; reason: string; key?: string }[],
+  failed: readonly RootFailure[],
   rust: readonly GraphFile[],
   libraryImpls: LibraryImpls,
   /** For a folder below the checkout's root. */
@@ -300,8 +315,7 @@ export function joinRoots(
         .map((dir) => ({
           root: dir,
           reason: why.get(dir) ?? "no index",
-          // One that got as far as its key would not fail for its files.
-          ...(failed.some((each) => each.dir === dir && each.key !== undefined)
+          ...(failed.some((each) => each.dir === dir && each.again)
             ? { again: true }
             : {}),
         }))
