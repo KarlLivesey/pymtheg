@@ -108,45 +108,52 @@ async function cold(base, root, projectId) {
   return storeRows(path);
 }
 
-test("graph index launched twice at once from the command path: one run is taken over, and its command runs again and completes", async () => {
-  const { base, root } = project();
-  try {
-    // Two cold indexes of a project with no graph yet, as two CLI or MCP
-    // commands: the first holds its analysis until the second has started.
-    const heldA = gate();
-    const heldB = gate();
-    const runA = executeGraph(
-      { command: "index", root },
-      { registry: pausing([heldA]) },
-    );
-    await heldA.reached;
-    const runB = executeGraph(
-      { command: "index", root },
-      { registry: pausing([heldB]) },
-    );
-    await heldB.reached;
-    heldA.open();
-    heldB.open();
-    // Each command ends complete: the run taken over runs again once the
-    // other has finished (commands-retry.ts).
-    const answers = await Promise.all([runA, runB]);
-    assert.deepEqual(
-      answers.map((answer) => answer.sync.complete),
-      [true, true],
-    );
-    // The next command reports a complete graph equal to a cold index.
-    const next = await executeGraph({ command: "index", root });
-    assert.equal(next.sync.complete, true);
-    const graph = join(root, ".pymtheg/rebuildable/code-graph.sqlite");
-    assert.deepEqual(
-      compareRows(
-        storeRows(graph),
-        await cold(base, root, storeRows(graph).project[0]),
-      ),
-      [],
-    );
-  } finally {
-    rmSync(base, { recursive: true, force: true });
+test("graph index launched twice at once from the command path: the second waits for the first; without the lock one run is taken over and runs again; both complete", async () => {
+  for (const indexLock of [true, false]) {
+    const { base, root } = project();
+    try {
+      // Two cold indexes of a project with no graph yet, as two CLI or MCP
+      // commands: the first holds its analysis until the second has started.
+      const heldA = gate();
+      const heldB = gate();
+      const told = gate();
+      const runA = executeGraph(
+        { command: "index", root },
+        { registry: pausing([heldA]), indexLock },
+      );
+      await heldA.reached;
+      const runB = executeGraph(
+        { command: "index", root },
+        {
+          registry: pausing([heldB]),
+          indexLock,
+          progress: ({ message }) => message && told.open(),
+        },
+      );
+      await (indexLock ? told.wait() : heldB.reached);
+      heldA.open();
+      heldB.open();
+      // Each command ends complete: the run taken over runs again once the
+      // other has finished (commands-retry.ts).
+      const answers = await Promise.all([runA, runB]);
+      assert.deepEqual(
+        answers.map((answer) => answer.sync.complete),
+        [true, true],
+      );
+      // The next command reports a complete graph equal to a cold index.
+      const next = await executeGraph({ command: "index", root });
+      assert.equal(next.sync.complete, true);
+      const graph = join(root, ".pymtheg/rebuildable/code-graph.sqlite");
+      assert.deepEqual(
+        compareRows(
+          storeRows(graph),
+          await cold(base, root, storeRows(graph).project[0]),
+        ),
+        [],
+      );
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
   }
 });
 

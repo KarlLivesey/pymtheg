@@ -77,7 +77,7 @@ export async function upgradeTurn(
   signal: AbortSignal,
 ): Promise<{ close(): void } | undefined> {
   const [{ tryLock }, { findProjectRoot, storagePath }] = await Promise.all([
-    import("../graph/languages/rust/toolchain-run-folder.js"),
+    import("../storage/process-lock.js"),
     import("../storage/local.js"),
   ]);
   const path = storagePath(findProjectRoot(start), "rustUpgrade", true);

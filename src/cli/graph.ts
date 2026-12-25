@@ -44,7 +44,9 @@ function symbolText(symbol: DisplaySymbol, verbose: boolean) {
 }
 function writeProgress(progress: GraphProgress) {
   process.stderr.write(
-    `graph ${progress.phase}${progress.module ? " " + progress.module : ""}: ${progress.done}/${progress.total}${progress.path ? " " + quote(progress.path) : ""}\n`,
+    progress.message
+      ? `graph: ${progress.message}\n`
+      : `graph ${progress.phase}${progress.module ? " " + progress.module : ""}: ${progress.done}/${progress.total}${progress.path ? " " + quote(progress.path) : ""}\n`,
   );
 }
 

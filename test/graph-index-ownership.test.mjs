@@ -284,6 +284,39 @@ for (const language of Object.keys(LANGUAGES)) {
   );
 }
 
+test(
+  "an index keeps the store: a query answers from what is there, a second index waits",
+  { skip: !proc && "needs /proc to see the child stopped" },
+  async () => {
+    const { base, root, write } = project("go");
+    try {
+      const stored = join(root, ".pymtheg/rebuildable");
+      rmSync(stored, { recursive: true });
+      const A = await stopped(root, "locked", "before-finish");
+      const early = await cli(root, "callers", "Hello");
+      assert.equal(early.syntaxOnly, true);
+      assert.equal(early.data.possibleCallers.length, 1);
+      const waits = cli(root);
+      assert.deepEqual(await A.resume(), { complete: true });
+      assert.equal((await waits).sync.complete, true);
+      assert.equal((await cli(root, "callers", "Hello")).data.links.length, 1);
+      // Later ones too: the query's answer is the stored graph's.
+      write(...LANGUAGES.go.added);
+      const B = await stopped(root, "locked", "before-finish");
+      const stale = await cli(root, "callers", "Hello");
+      assert.equal(stale.sync.complete, false);
+      assert.equal(stale.data.links.length, 1);
+      assert.deepEqual(await B.resume(), { complete: true });
+      // One that was killed is not waited for.
+      rmSync(stored, { recursive: true });
+      await (await stopped(root, "locked", "before-finish")).kill();
+      assert.equal((await cli(root, "callers", "Hello")).sync.complete, true);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  },
+);
+
 /**
  * B: a `graph index` run in another process that waits for the write lock
  * as a graph worker does (no deadline). `waiting` resolves when it first has

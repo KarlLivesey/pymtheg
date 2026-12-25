@@ -46,6 +46,8 @@ import {
 } from "./commands-freshness.js";
 import { runCommandIndex } from "./commands-index.js";
 import { retryAfterTakeOver } from "./commands-retry.js";
+import { indexTurn } from "./index-lock.js";
+import type { RunLock } from "../storage/process-lock.js";
 import { retryPending } from "./dependency-inputs.js";
 import { commandResponse } from "./commands-response.js";
 import {
@@ -75,6 +77,8 @@ export interface GraphProgress {
   total: number;
   path?: string;
   module?: string;
+  /** What to tell a person in place of the phase and its count. */
+  message?: string;
 }
 export interface GraphRequest {
   command: GraphCommand;
@@ -252,7 +256,8 @@ export interface GraphExecutionOptions {
    * daemon, when one runs (none is started).
    */
   holdSync?: (root: string) => Promise<() => Promise<void>>;
-  /** The caller already holds auto-sync (`holdSync`) for this command. */
+  /** This command already holds auto-sync (`holdSync`), and the lock of who
+   * indexes (index-lock.ts). */
   syncHeld?: boolean;
   /**
    * A run another run took the store from runs again (commands-retry.ts),
@@ -260,6 +265,9 @@ export interface GraphExecutionOptions {
    * (C-62's ownership tests watch single runs).
    */
   retryTakeOver?: boolean;
+  /** False: takes no notice of who else is indexing, as a release before this
+   * lock and a file system without locks do (index-lock.ts). Tests alone. */
+  indexLock?: boolean;
 }
 const arity: Record<GraphCommand, number> = {
   index: 0,
@@ -603,16 +611,43 @@ async function executeGraphOnce(
     let durationMs: number | null = null;
     if (shouldIndex) {
       const seen = store ? graphStore.indexRevision(store) : null;
+      const graph = storagePath(root, "graph", true);
+      const locks = options.indexLock !== false && !options.syncHeld;
+      const query = !["index", "sync"].includes(request.command);
+      const stored = () => {
+        if (store) graphStore.close(store);
+        store = null;
+        return executeGraphOnce({ ...request, noSync: true }, options);
+      };
+      // Before auto-sync is held: that waits for the end of its first index.
+      if (locks && query && (!store || graphStore.atSyntaxLevel(store))) {
+        const turn = await indexTurn(graph, query, signal);
+        if (turn === "answers") return await stored();
+        turn?.close();
+      }
       const release =
         request.command === "sync" || options.syncHeld
           ? undefined
           : await (options.holdSync ?? holdRunningDaemon)(root);
+      let lock: RunLock | undefined;
       let indexed: Awaited<ReturnType<typeof runCommandIndex>>;
       try {
-        // Auto-sync may have indexed while this command waited for it (a
-        // project's first query arrives while its first sync runs): decide
-        // again under the hold, so that index is used, not repeated.
-        if (release && (await indexMoved(path, store, seen))) {
+        if (locks) {
+          const turn = await indexTurn(graph, query, signal, () =>
+            options.progress?.({
+              phase: "waiting",
+              done: 0,
+              total: 0,
+              message:
+                "another index of this project is running; this one waits for it, then does what is left",
+            }),
+          );
+          if (turn === "answers") return await stored();
+          lock = turn;
+        }
+        // Someone may have indexed while this command waited: decide again
+        // under the lock, so that index is used, not repeated.
+        if ((release || lock) && (await indexMoved(path, store, seen))) {
           if (store) graphStore.close(store);
           store = null;
           return await executeGraphOnce(request, {
@@ -651,6 +686,7 @@ async function executeGraphOnce(
           invalidatedRustKey,
         });
       } finally {
+        lock?.close();
         await release?.();
       }
       ({
