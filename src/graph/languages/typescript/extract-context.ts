@@ -36,10 +36,12 @@ export interface RenameContext {
   /** Present when this file's compiler text was renamed. */
   renamed?: Renamed | undefined;
   /** Resolves a module specifier from a file to a captured path, if any. */
-  resolveModule: (
-    specifier: ts.StringLiteralLike,
-  ) =>
-    | { path?: string; reason?: "directory-import-not-allowed-in-esm" }
+  resolveModule: (specifier: ts.StringLiteralLike) =>
+    | {
+        path?: string;
+        withoutExtension?: boolean;
+        reason?: "directory-import-not-allowed-in-esm";
+      }
     | undefined;
   hasDenoImports: boolean;
   selectSpecifier: (

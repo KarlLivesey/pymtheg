@@ -98,6 +98,13 @@ export interface GraphRequest {
    * is cached; a later `index` without this runs the route.
    */
   rustSourceFirst?: boolean;
+  /**
+   * The Rust run with every feature on, which the settings do not ask for
+   * (cli/rust-second-run.ts), by one that has the turn of passes, as an
+   * "over-source" `rustPass`. It does not hold auto-sync, which ends it at an
+   * edit.
+   */
+  rustSecondRun?: boolean;
   /** An `index` for the Rust route's pass, by one that has the turn of passes
    * (mcp/rust-upgrade.ts) and has published the source's links. Files that
    * changed since are published so too, without a pass, unless "at-once". */
@@ -648,7 +655,7 @@ async function executeGraphOnce(
         turn?.close();
       }
       const release =
-        request.command === "sync" || options.syncHeld
+        request.command === "sync" || options.syncHeld || request.rustSecondRun
           ? undefined
           : await (options.holdSync ?? holdRunningDaemon)(root);
       let lock: RunLock | undefined;
@@ -659,9 +666,10 @@ async function executeGraphOnce(
         if (!lock || store?.run !== undefined) return run();
         lock.close();
         lock = undefined;
-        const other = request.rustPass
-          ? undefined
-          : await waitForLock(storagePath(root, "rustUpgrade", true), signal);
+        const other =
+          request.rustPass || request.rustSecondRun
+            ? undefined
+            : await waitForLock(storagePath(root, "rustUpgrade", true), signal);
         try {
           return await run();
         } finally {

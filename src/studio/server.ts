@@ -17,7 +17,13 @@ import { fileURLToPath } from "node:url";
 import { json } from "../shared/identity.js";
 import { withoutRunBuffers, type StudioEvent } from "./protocol.js";
 import { StudioService, StudioError } from "./service.js";
-import { omitRunBuffers, sendError, type StudioRoute } from "./server-http.js";
+import {
+  abortOnClose,
+  cancelRequest,
+  omitRunBuffers,
+  sendError,
+  type StudioRoute,
+} from "./server-http.js";
 import { designRoutes } from "./server-design.js";
 import { authoringRoutes } from "./server-authoring.js";
 import { implementationRoutes } from "./server-implementation.js";
@@ -44,6 +50,8 @@ import { withReaderLeases } from "./service-architecture-access.js";
 import { stopCodeWatch, watchCode } from "./code-watch.js";
 import type { DesignOutcome, DesignWatch } from "./design-watch.js";
 import { beginStudio, endStudioStart, type StudioStart } from "./start.js";
+/** The longest closing waits for the answers to writes it cancelled. */
+const answerLimitMs = 1_000;
 function eventLine(event: StudioEvent) {
   return (
     JSON.stringify(event, (_, v: unknown) =>
@@ -135,8 +143,9 @@ export async function startStudio(options: {
     if (start.closing) return;
     // Closing ends its wait for the design lock, which another process may
     // hold for long: closing waits for a load, and a load for this.
-    const revision = await withReaderLeases(() =>
-      studio.architectureHead(service, start.design.abort.signal),
+    const revision = await withReaderLeases(
+      () => studio.architectureHead(service),
+      start.design.abort.signal,
     ).catch(() => null);
     if (start.closing) return;
     broadcast({ kind: "planning", revision, ...extra });
@@ -147,13 +156,23 @@ export async function startStudio(options: {
     broadcast({ kind: "code", ...state });
   });
   let origin = "";
+  // Writes not answered yet. One that closing ends is answered with why
+  // before its connection is closed.
+  const writes = new Map<ServerResponse, Promise<void>>();
   const server = createServer((req, res) => {
     // A request that may write holds the planning watcher's interval looks
     // while it runs and answers only after any planning change it made has
     // been announced: one announcement per write, before its answer, so a
     // screen that reads after the answer has already been told of it.
     const settle = req.method === "GET" ? null : holdPlanning(planning);
-    if (settle) res.once("close", () => void settle());
+    let answered = () => {};
+    if (settle) {
+      res.once("close", () => void settle());
+      const answer = new Promise<void>((resolve) => (answered = resolve));
+      res.once("finish", answered).once("close", answered);
+      writes.set(res, answer);
+      void answer.then(() => writes.delete(res));
+    }
     const announced = () => settle?.() ?? Promise.resolve();
     void (async () => {
       res.setHeader("X-Content-Type-Options", "nosniff");
@@ -171,7 +190,10 @@ export async function startStudio(options: {
       const send = (value: unknown, status = 200): true => {
         res.statusCode = status;
         res.setHeader("Content-Type", "application/json; charset=utf-8");
-        void announced().then(() => res.end(json(value)));
+        void announced().then(() => {
+          res.end(json(value));
+          answered();
+        });
         return true;
       };
       if (url.pathname.startsWith("/api/")) {
@@ -203,7 +225,7 @@ export async function startStudio(options: {
         const handled = await withReaderLeases(async () => {
           for (const handle of routes) if (await handle(route)) return true;
           return false;
-        });
+        }, abortOnClose(res).signal);
         if (handled) return;
         throw new StudioError(404, "Unknown API route");
       }
@@ -237,10 +259,16 @@ export async function startStudio(options: {
         )[extname(path)] ?? "application/octet-stream",
       );
       res.end(content);
-    })().catch((error) => announced().then(() => sendError(res, error)));
+    })().catch((error) =>
+      announced().then(() => {
+        sendError(res, error);
+        answered();
+      }),
+    );
   });
   /** Ends what startup made: on close, and on a startup that fails. */
   const release = async () => {
+    for (const res of writes.keys()) cancelRequest(res);
     await endStudioStart(start);
     stopCodeWatch(code);
     await studio.close(service);
@@ -248,6 +276,14 @@ export async function startStudio(options: {
     if (sync) await stopGraphSync(sync);
     await closeCodeGraph(codeGraph);
     await closeCodeIndex(index);
+    // Not for ever: one still being sent to Studio, or whose work does not
+    // end when it is cancelled, loses its connection.
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.all(writes.values()),
+      new Promise((resolve) => (limit = setTimeout(resolve, answerLimitMs))),
+    ]);
+    clearTimeout(limit);
     for (const stream of streams.keys()) stream.end();
     server.closeAllConnections();
   };

@@ -242,6 +242,8 @@ try {
           once: true,
         });
     });
+    // Closing gives what runs a moment to end; a second signal does not.
+    commandFinished();
     await app.close();
   } else if (args[0] === "--version") {
     process.stdout.write(packageVersion + "\n");

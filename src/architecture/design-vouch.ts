@@ -15,7 +15,9 @@
  *    watched, so reads check in full until it is watched;
  *  - the store holds exactly the folder digest that check found, under this
  *    release's load rule, with no write or load under way.
- * A read may lag an edit outside until the watch's notice of it arrives;
+ * A read may lag an edit outside until the watch's notice of it arrives,
+ * unless the vouch's host has it wait for that (`noticesSoFar`: the MCP
+ * server; Studio tells its screens of the edit a moment later);
  * when a notice is lost (a full kernel event queue, which Node does not
  * report), by at most twice `vouchLifetimeMs`: a vouch past its lifetime
  * that still holds exactly answers at once while a read-only check off the
@@ -58,6 +60,9 @@ export const vouchLifetimeMs = 5000;
 export type FolderWord = () => {
   notices: number;
   folders: ReadonlyMap<string, string>;
+  /** One watch covers every folder below the folder itself, those made or
+   * replaced later too: it holds no identity but the folder's own. */
+  recursive: boolean;
 } | null;
 
 interface Vouch {
@@ -66,6 +71,9 @@ interface Vouch {
    * could vouch now (a load of its own under way, say); null when it does
    * not watch. */
   seen: FolderWord;
+  /** Settles once the watch has noticed every change made before the call;
+   * false when it cannot tell. None: reads do not wait for it. */
+  caughtUp: () => Promise<boolean>;
   verified: Verification | null;
   /** The vouch a renewal under way replaces: reads it holds for exactly are
    * answered while the renewal runs. */
@@ -126,11 +134,16 @@ export function setVouchClock(now: () => number): () => void {
 export function vouchForReads(
   root: string,
   word: FolderWord,
-  seen: FolderWord = word,
+  seen: FolderWord,
+  /** Settles once the watch has noticed every change made before the call;
+   * false when that cannot be told. Without it a read right after an edit
+   * would be vouched for as it was before. */
+  caughtUp: () => Promise<boolean>,
 ): () => void {
   const vouch: Vouch = {
     word,
     seen,
+    caughtUp,
     verified: null,
     renewing: null,
     renewal: null,
@@ -152,6 +165,15 @@ export function vouchForReads(
   };
 }
 
+/** Before a read asks `readVouch`: waits until the watch has noticed every
+ * change made before the read (`vouchForReads`' `caughtUp`). Where it cannot
+ * tell, nothing is vouched for until the next full check. */
+export async function noticesSoFar(root: string): Promise<void> {
+  const vouch = vouches.get(root);
+  if (!vouch || (await vouch.caughtUp())) return;
+  vouch.verified = vouch.renewing = null;
+}
+
 /** The watch's count of notices when it can vouch, every folder it watches
  * is still the one its watch was set on, and each of `read` is one of them;
  * null otherwise. */
@@ -162,7 +184,8 @@ function watched(
 ): number | null {
   const now = word();
   if (!now || !now.folders.has("")) return null;
-  for (const path of read) if (!now.folders.has(path)) return null;
+  if (!now.recursive)
+    for (const path of read) if (!now.folders.has(path)) return null;
   const top = join(root, designFolder);
   for (const [path, identity] of now.folders)
     if (folderIdentity(path ? join(top, path) : top) !== identity) return null;

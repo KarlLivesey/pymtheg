@@ -264,6 +264,11 @@ test("a live inventory fed change notices captures what a full walk does", async
         await looksAfter(function burst() {
           for (let i = 0; i < 200; i++) writeFileSync(join(tree, `${i}`), "");
         });
+        // With nobody waiting the next look keeps its gap; a reader ends it.
+        for (let i = 0; i < 200; i++) writeFileSync(join(tree, `${i}`), "a");
+        while (!watch.endGap) await new Promise((done) => setImmediate(done));
+        assert.equal(watchHolds(watch), false);
+        await looksAfter(function reader() {});
       } finally {
         closeWatch(watch);
         if (other) closeWatch(other);

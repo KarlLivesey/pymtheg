@@ -30,6 +30,64 @@ export function workspaceOutput(
   return undefined;
 }
 
+/** A file that an import leads to although the project's settings refuse it. */
+export interface WithoutExtension extends ts.ResolvedModuleFull {
+  readonly withoutExtension: true;
+}
+/**
+ * The file that a relative import of an ES module means where only its
+ * extension is not written. Node refuses it, and so does the compiler; a
+ * bundler or a test runner does not. "directory" where a looser lookup leads
+ * to a folder's entry, which such an import never means.
+ */
+export function withItsExtension(
+  specifier: string,
+  from: string,
+  options: ts.CompilerOptions,
+  host: ts.ModuleResolutionHost,
+): WithoutExtension | "directory" | undefined {
+  const resolve = (
+    text: string,
+    mode?: ts.ResolutionMode,
+    lookupHost = host,
+  ): ts.ResolvedModuleFull | undefined =>
+    ts.resolveModuleName(
+      text,
+      from,
+      options,
+      lookupHost,
+      undefined,
+      undefined,
+      mode,
+    ).resolvedModule;
+  const found = resolve(specifier);
+  if (!found) return undefined;
+  const candidate = posix.resolve(posix.dirname(from), specifier);
+  const withoutDirectory = {
+    ...host,
+    directoryExists: (name: string) =>
+      name !== candidate &&
+      name !== candidate + "/" &&
+      (host.directoryExists?.(name) ?? true),
+  };
+  // A looser lookup proves a folder where the import asks for one, or where
+  // leaving that folder out changes the answer. An empty one proves nothing.
+  if (
+    /(?:\/|(?:^|\/)\.\.?)$/.test(specifier) ||
+    (host.directoryExists?.(candidate) &&
+      resolve(specifier, undefined, withoutDirectory)?.resolvedFileName !==
+        found.resolvedFileName)
+  )
+    return "directory";
+  // With rootDirs, a folder's entry and a file in another overlay, asked for
+  // with its extension, can be the same path.
+  const written = resolve(specifier + found.extension, ts.ModuleKind.ESNext);
+  return posix.dirname(found.resolvedFileName) === posix.dirname(candidate) &&
+    written?.resolvedFileName === found.resolvedFileName
+    ? { ...found, withoutExtension: true }
+    : undefined;
+}
+
 /** What the compiler keeps of where a name led, by the folder of the file that
  * has it, and for the folders above. */
 interface NameCache {
@@ -283,6 +341,15 @@ export function installResolvers(
           redirected,
           mode,
         );
+        const extended =
+          !resolution.resolvedModule &&
+          mode === ts.ModuleKind.ESNext &&
+          relativeSpecifier(selected) &&
+          fs.files.has(real(containingFile))
+            ? withItsExtension(selected, containingFile, options, created)
+            : undefined;
+        if (extended && extended !== "directory")
+          return { ...resolution, resolvedModule: extended };
         const resolvedModule = checkoutIdentity(resolution.resolvedModule);
         const result =
           resolvedModule === resolution.resolvedModule

@@ -84,10 +84,13 @@ export function createArchitectureAccess(
  * first reader it opened (request-scope.ts) until it writes. Within a
  * running request, runs `run` as part of it; work a request started and
  * left running (an announcement after its answer) holds its readers in a
- * request of its own.
+ * request of its own. `signal` ends its reads' waits for the design lock.
  */
-export function withReaderLeases<T>(run: () => Promise<T>): Promise<T> {
-  return withRequestScope(run);
+export function withReaderLeases<T>(
+  run: () => Promise<T>,
+  signal: AbortSignal | undefined,
+): Promise<T> {
+  return withRequestScope(run, signal);
 }
 /** Holds `reader` for the running request; outside one, or after it has
  * ended (nothing would release it), nothing is held. */
@@ -187,8 +190,6 @@ export async function open(
   access: ArchitectureAccess,
   create = false,
   designWrite = true,
-  /** Stops a read's wait for the design lock. */
-  signal?: AbortSignal,
 ) {
   if (access.host.isClosed()) throw new StudioError(503, "Studio is closing");
   if (create) {
@@ -209,8 +210,7 @@ export async function open(
   // A checkout first opened here (a clone) loads its committed design, by
   // the check a read makes: it shares one running already (Studio's
   // start-up load, the request's own) or takes the watch's word.
-  if (!access.architectureReader)
-    await loadDesignTextForRead(access.root, undefined, signal);
+  if (!access.architectureReader) await loadDesignTextForRead(access.root);
   return openReader(access);
 }
 

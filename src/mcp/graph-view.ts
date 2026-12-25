@@ -13,6 +13,10 @@ import {
   unbuiltEntryAssumptionText,
 } from "../graph/languages/typescript/entry-build.js";
 import { textPage } from "./text-pages.js";
+import {
+  withoutExtensionAssumption,
+  withoutExtensionText,
+} from "../graph/languages/typescript/import-extension.js";
 import { exploreText } from "./graph-explore.js";
 import { knownCallers } from "../graph/known-callers.js";
 
@@ -20,6 +24,7 @@ const assumptionDescriptions = new Map([
   [macroScopeAssumption, macroScopeAssumptionText],
   [unbuiltEntryAssumption, unbuiltEntryAssumptionText],
   [statedEntryAssumption, statedEntryAssumptionText],
+  [withoutExtensionAssumption, withoutExtensionText],
 ]);
 
 const record = (v: unknown): Record<string, unknown> =>

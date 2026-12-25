@@ -101,12 +101,15 @@ export function callLinks(state: ExtractionState) {
       !context.anyFailed &&
       call &&
       ts.isCallExpression(call) &&
-      ts.isCallExpression(expression) &&
+      (ts.isCallExpression(expression) ||
+        ts.isTaggedTemplateExpression(expression)) &&
       found.reason === "no-symbol" &&
       !found.targets.length
     ) {
       const target =
-        returnedFunctionTarget(expression) ?? signatureOwner(call, expression);
+        (ts.isCallExpression(expression)
+          ? returnedFunctionTarget(expression)
+          : undefined) ?? signatureOwner(call, expression);
       if (target) found = target;
     }
     // The callee decides a call; its arguments only pick between distinct
@@ -205,14 +208,15 @@ export function callLinks(state: ExtractionState) {
   }
 
   /**
-   * For a call of what another call gives (`it.each(rows)(…)`), the named type
+   * For a call of what another call gives (`it.each(rows)(…)`, also with a
+   * template in place of the arguments), the named type
    * that declares the signature called: the function has no name of its own.
    * The first call must be written to give it: the compiler can have dropped
    * another from a type that it inferred.
    */
   function signatureOwner(
     call: ts.CallExpression,
-    given: ts.CallExpression,
+    given: ts.CallExpression | ts.TaggedTemplateExpression,
   ): Targets | undefined {
     const written = checker.getResolvedSignature(given)?.declaration?.type;
     const declaration = checker.getResolvedSignature(call)?.declaration;
