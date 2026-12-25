@@ -5,6 +5,7 @@
  * and returns each link's checkout answer, with a report note saying what
  * happened. Source-only links stand wherever there is no answer.
  */
+import type { DerivedFor } from "./toolchain-derives.js";
 import { mkdir, realpath } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { posix, resolve } from "node:path";
@@ -67,6 +68,8 @@ export interface LibraryAnswer {
   symbol: string;
   version?: string;
   versionSource?: string;
+  /** The project's type whose derive writes the method that is called. */
+  derivedFor?: DerivedFor;
 }
 
 export interface RouteAnswers {
@@ -579,6 +582,7 @@ function routeAnswers(
         locked.has(`${key.unit} ${key.scipVersion}`)
           ? { version: key.scipVersion, versionSource: lock }
           : {}),
+        ...(key.derivedFor === undefined ? {} : { derivedFor: key.derivedFor }),
       });
     libraryAnswers.set(path, out);
   }

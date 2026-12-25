@@ -15,6 +15,7 @@ import type { TargetFact } from "./extract.js";
 import { libraryReader } from "./library.js";
 import {
   syntaxFailure,
+  toVirtual,
   type ProjectGroup,
   type ProjectModel,
 } from "./project.js";
@@ -35,7 +36,7 @@ import { inGroupOrder, type GroupEvent } from "./analysis-order.js";
 import { projectRuns } from "./shared-projects.js";
 import { mergeTied } from "./analysis-merge.js";
 import { assume, failed, failedDigest } from "./analysis-results.js";
-import type { Scope } from "./analysis-session.js";
+import { inScope, type Scope } from "./analysis-session.js";
 
 /** What a project analysis reads of the analysis it is part of. */
 export interface RunInputs {
@@ -139,14 +140,31 @@ export function runAnalysis(
   sink?: ResultSink,
 ): AnalyzedFile[] {
   const analysis = openAnalysis(inputs, model, scope, sink);
-  if (scope)
-    for (const group of model.groups) {
-      // One that broke is not used: its other groups need not run.
-      if (scope.broken) break;
-      analyzeGroup(analysis.run, group);
-    }
+  if (scope) analyzeScope(analysis.run, model, scope);
   else analyzeAll(analysis.run, model, !!sink);
   return analysis.close();
+}
+
+/** Analyses the groups of a scope: the edited file's own first, then, unless
+ * `goesOn` says that it is in vain, the others. */
+function analyzeScope(run: GroupRun, model: ProjectModel, scope: Scope): void {
+  const root = toVirtual(scope.path);
+  const paths = [scope.path, ...(scope.also ?? [])];
+  const owns = ({ roots }: ProjectGroup) => roots.includes(root);
+  const groups = model.groups.filter(({ roots }) =>
+    roots.some((each) => inScope(scope, each.slice(1))),
+  );
+  const own = groups.filter(owns);
+  // The results of a file that several projects own are merged in their order.
+  const inOrder = paths.some((path) => model.ties.has(path))
+    ? groups
+    : [...own, ...groups.filter((group) => !owns(group))];
+  for (const [at, group] of inOrder.entries()) {
+    // One that broke is not used: its other groups need not run.
+    if (scope.broken) break;
+    if (at === own.length && inOrder !== groups && !scope.goesOn()) break;
+    analyzeGroup(run, group);
+  }
 }
 
 /** Analyses every project group here, those that can share a program
