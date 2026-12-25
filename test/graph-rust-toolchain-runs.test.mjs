@@ -4,7 +4,8 @@ import "./isolated-config.ts";
 // reuse and re-runs, cancellation, the run limit, warm equals cold, and
 // declared inputs (C-109). No test asserts a time.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import {
   chmodSync,
   closeSync,
@@ -380,6 +381,36 @@ serial(
           assert.equal(toolchain.rust.state, "used");
           assert.equal(toolchain.rust.allFeatures?.state, state);
         }
+        assert.deepEqual(links(), everyFeature);
+        // Killed hard while it writes, that run takes the completion with it:
+        // what is synced next makes the graph whole again.
+        const dist = (path) =>
+          JSON.stringify(new URL(`../dist/${path}`, import.meta.url).href);
+        const writing = spawn(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `import { executeGraph } from ${dist("graph/commands.js")};
+            import { stopPoints } from ${dist("graph/store.js")};
+            import { writeSync } from "node:fs";
+            stopPoints.reached = (point) => {
+              if (point !== "finish") return;
+              writeSync(1, "writing");
+              Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+            };
+            await executeGraph(${JSON.stringify({ ...request, full: true, rustSecondRun: true })});`,
+          ],
+          { stdio: ["ignore", "pipe", "inherit"] },
+        );
+        await once(writing.stdout, "data");
+        writing.kill("SIGKILL");
+        await once(writing, "close");
+        const status = { command: "status", root: project };
+        assert.equal((await executeGraph(status)).sync.complete, false);
+        await executeGraph({ ...request, command: "sync" });
+        await executeGraph(request);
+        assert.equal((await executeGraph(status)).sync.complete, true);
         assert.deepEqual(links(), everyFeature);
         const before = readFileSync(tools.processCalls, "utf8");
         await rm(join(project, "src"), { recursive: true });

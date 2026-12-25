@@ -269,6 +269,7 @@ export async function runCommandIndex(
       ...(request.scriptsSince === undefined
         ? {}
         : { scriptsSince: request.scriptsSince }),
+      ...(request.rustSecondRun ? { inBackground: true } : {}),
       ...(run
         ? {
             kept: (module: LanguageModule) =>

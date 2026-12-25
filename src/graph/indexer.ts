@@ -108,6 +108,8 @@ export interface IndexOptions {
   rustAllFeatures?: boolean | "kept";
   /** See `ToolchainRequest.scriptsSince`. */
   scriptsSince?: number;
+  /** See `ToolchainRequest.inBackground`. */
+  inBackground?: boolean;
   /** Whether modules may download missing dependencies into a shared cache (default true). */
   fetchDependencies?: boolean;
   /** False for a sync: see ProjectAnalysisContext.refreshDependencies. */

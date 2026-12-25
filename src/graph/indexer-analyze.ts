@@ -458,6 +458,7 @@ export async function analyzeModule(
             ...(options.scriptsSince === undefined
               ? {}
               : { scriptsSince: options.scriptsSince }),
+            ...(options.inBackground ? { inBackground: true } : {}),
             ...(module.id === "rust" && options.rustInputs !== undefined
               ? { rustInputs: options.rustInputs }
               : {}),

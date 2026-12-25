@@ -328,6 +328,8 @@ export interface ToolchainRequest {
   /** A kept run with unfinished build scripts counts only if it was made
    * since: what they lacked may be installed now. In epoch milliseconds. */
   scriptsSince?: number;
+  /** Nobody waits for the run: its tools stand back for other work. */
+  inBackground?: boolean;
   /** C-109: this machine's declared Rust compiler inputs (never committed). */
   rustInputs?: import("../shared/config.js").RustInputs;
   /** A rebuildable directory the module may use (built helpers, caches). */

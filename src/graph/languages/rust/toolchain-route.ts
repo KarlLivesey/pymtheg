@@ -37,7 +37,7 @@ import {
   allFeaturesPass,
   degraded,
   joinPass,
-  retried,
+  asRequested,
 } from "./toolchain-all-features.js";
 import {
   ALL_FEATURES_SETTING,
@@ -309,7 +309,7 @@ async function route(
     {
       ...controls,
       ...(request.rustAllFeatures === true ? { joined: true } : {}),
-      ...retried(request),
+      ...asRequested(request),
     },
     (key) => {
       known.key = key;

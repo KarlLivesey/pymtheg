@@ -17,6 +17,7 @@ import {
   holdAutoSync,
   noticedSoFar,
   startAutoSync,
+  syncAgain,
   stopAutoSync,
   watchedSource,
   type AutoSync,
@@ -264,6 +265,7 @@ export async function startProjectSync(
       !!autoSync.syncing ||
       autoSync.holds > 0 ||
       jobs.upgrade.child !== undefined,
+    () => syncAgain(autoSync),
   );
   const autoSync: AutoSync = startAutoSync(root, {
     registry,

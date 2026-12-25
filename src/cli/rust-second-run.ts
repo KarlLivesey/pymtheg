@@ -2,7 +2,6 @@
 // The Rust run with every feature on, in the process its watcher started
 // (mcp/rust-second-run.ts). It starts only when the stored answers are
 // complete and the memory is there, and ends itself when that runs low.
-import { constants, setPriority } from "node:os";
 import type {
   GraphProgress,
   GraphRequest,
@@ -23,13 +22,6 @@ export async function secondRustRun(
   signal: AbortSignal,
   usableBytes: () => number = usableMemory,
 ): Promise<GraphResponse> {
-  try {
-    // Somebody may come back to the machine: its threads and tools, started
-    // after this, have it too.
-    setPriority(constants.priority.PRIORITY_LOW);
-  } catch {
-    // Not allowed here: it runs as any other.
-  }
   const status = await runGraphInWorker(
     { ...request, command: "status" },
     { signal },
@@ -60,12 +52,17 @@ export async function secondRustRun(
     }
   };
   try {
-    const response = await runGraphInWorker(
-      { ...request, command: "index", rustSecondRun: true },
-      { signal: AbortSignal.any([signal, short.signal]), progress },
-    );
+    const run = () =>
+      runGraphInWorker(
+        { ...request, command: "index", rustSecondRun: true },
+        { signal: AbortSignal.any([signal, short.signal]), progress },
+      );
+    let response = await run();
+    // Where the tools have changed, that was the default run once more.
+    if (response.toolchain?.rust?.allFeatures?.state === "pending")
+      response = await run();
     const second = response.toolchain?.rust?.allFeatures;
-    if (second && second.state !== "used" && second.state !== "pending")
+    if (second && second.state !== "used")
       noteSecondRunEnded(root, key, second.reason ?? second.state);
     return response;
   } catch (error) {

@@ -349,6 +349,14 @@ function notice(sync: AutoSync, path: string): void {
   schedule(sync, settleMs(sync));
 }
 
+/** Syncs with nothing edited: the graph was left incomplete. */
+export function syncAgain(sync: AutoSync): void {
+  if (sync.closed || sync.mode !== "watching") return;
+  sync.pending = true;
+  publish(sync);
+  schedule(sync, 0);
+}
+
 const settleMs = (sync: AutoSync) => sync.options.settleMs ?? 150;
 
 /** Starts (or delays) the next sync: after a quiet `settleMs`, at most `maxWaitMs` after the first notice. */

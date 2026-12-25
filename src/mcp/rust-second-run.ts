@@ -37,23 +37,35 @@ export const RUST_SECOND_RUN = "PYMTHEG_RUST_SECOND_RUN";
 const quietMs = () =>
   Number(process.env.PYMTHEG_RUST_SECOND_RUN_QUIET_MS ?? 10 * 60_000);
 
+/** How long an edit waits for the run to go before it is killed: only the
+ * wait hangs on this, not what is stored. */
+const goneInMs = 5_000;
+
 /** Whether to start it; `later` while only memory is short. */
 type Verdict = "start" | "later" | "no";
 
 export interface RustSecondRun {
   readonly run: RustUpgrade;
   readonly quietMs: number;
+  readonly graceMs: number;
   /** A sync, an explicit index or the default run is at work: its answers
    * come first. */
   readonly busy: () => boolean;
   readonly wanted: () => Promise<Verdict>;
-  /** It broke off twice with no edit between: it is not tried again. */
-  readonly gaveUp: () => void;
+  /** It is not tried again for these inputs, and why. */
+  readonly gaveUp: (reason: string) => void;
+  /** Whether the graph is complete: a run killed while it writes takes its
+   * completion with it. */
+  readonly whole: () => boolean;
+  /** Has the project synced, which makes it complete again. */
+  readonly mend: () => void;
   timer: ReturnType<typeof setTimeout> | undefined;
   /** Moves with each edit and at the close: what was asked before is void. */
   turn: number;
-  /** Runs in this turn that broke off or were killed from outside. */
+  /** Runs since the last edit that broke off or were killed from outside. */
   broken: number;
+  /** The next sync is `mend`'s, not an edit's. */
+  mending: boolean;
 }
 
 /** The Rust route as the last complete index left it. */
@@ -68,6 +80,14 @@ function publishedRust(root: string) {
       ?.rust;
   } finally {
     graphStore.close(store);
+  }
+}
+
+function isWhole(root: string): boolean {
+  try {
+    return publishedRust(root) !== undefined;
+  } catch {
+    return false;
   }
 }
 
@@ -93,10 +113,10 @@ async function wantedIn(root: string): Promise<Verdict> {
   }
 }
 
-function noteBroken(root: string): void {
+function noteEnd(root: string, reason: string): void {
   try {
     const key = publishedRust(root)?.key;
-    if (key) noteSecondRunEnded(root, key, "it was broken off twice");
+    if (key) noteSecondRunEnded(root, key, reason);
   } catch {
     // Nothing to note it for.
   }
@@ -105,11 +125,14 @@ function noteBroken(root: string): void {
 export const createRustSecondRun = (
   root: string,
   busy: () => boolean,
+  mend: () => void,
   options: {
     launch?: RustUpgrade["launch"];
     quietMs?: number;
+    graceMs?: number;
     wanted?: () => Promise<Verdict>;
-    gaveUp?: () => void;
+    gaveUp?: (reason: string) => void;
+    whole?: () => boolean;
   } = {},
 ): RustSecondRun => ({
   run: createRustUpgrade(
@@ -117,12 +140,16 @@ export const createRustSecondRun = (
     options.launch ?? ((at) => launchIndex(at, RUST_SECOND_RUN)),
   ),
   quietMs: options.quietMs ?? quietMs(),
+  graceMs: options.graceMs ?? goneInMs,
   busy,
   wanted: options.wanted ?? (() => wantedIn(root)),
-  gaveUp: options.gaveUp ?? (() => noteBroken(root)),
+  gaveUp: options.gaveUp ?? ((reason) => noteEnd(root, reason)),
+  whole: options.whole ?? (() => isWhole(root)),
+  mend,
   timer: undefined,
   turn: 0,
   broken: 0,
+  mending: false,
 });
 
 function wait(second: RustSecondRun): void {
@@ -138,12 +165,20 @@ async function look(second: RustSecondRun): Promise<void> {
   const verdict = await second.wanted();
   if (turn !== second.turn || verdict === "no") return;
   if (verdict === "later" || second.busy()) return wait(second);
+  if (second.broken > 1) return second.gaveUp("it was broken off twice");
   upgradeAfter(second.run, "stale", true);
   await second.run.exited;
   if (turn !== second.turn) return;
-  if (second.run.failed && ++second.broken > 1) return second.gaveUp();
-  // Once it is done nothing waits any more, and that look is the last.
-  wait(second);
+  if (second.run.failed) {
+    second.broken++;
+    if (second.whole()) return wait(second);
+    second.mending = true;
+    return second.mend();
+  }
+  const left = await second.wanted();
+  if (turn !== second.turn || left === "no") return;
+  if (left === "later") return wait(second);
+  second.gaveUp("it ended without looking at them");
 }
 
 /** Something was edited, or is to be indexed: ends a run and waits anew.
@@ -151,9 +186,10 @@ async function look(second: RustSecondRun): Promise<void> {
 export async function yieldSecondRun(second: RustSecondRun): Promise<void> {
   if (second.run.closed) return;
   second.turn++;
-  second.broken = 0;
+  if (!second.mending) second.broken = 0;
+  second.mending = false;
   wait(second);
-  await stopRustUpgrade(second.run);
+  await stopRustUpgrade(second.run, second.graceMs);
 }
 
 export async function closeSecondRun(second: RustSecondRun): Promise<void> {

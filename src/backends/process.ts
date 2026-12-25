@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { spawn } from "node:child_process";
+import { constants, setPriority } from "node:os";
 import { StringDecoder } from "node:string_decoder";
 import {
   CHILD_GROUP_SLOTS,
@@ -47,6 +48,8 @@ export async function runProcess(
     /** For a tool that works for long: its group ends with this process also
      * when that is killed hard (process-guard.ts). */
     guarded?: boolean;
+    /** It and what it starts stand back for other work. */
+    lowPriority?: boolean;
     input?: string;
   },
 ): Promise<ProcessResult> {
@@ -155,6 +158,7 @@ export async function runProcess(
       } else {
         slot = recorded;
         if (options.guarded) unguard = guardGroup(child.pid);
+        if (options.lowPriority) standBack(child.pid);
         options.onStart?.(child.pid);
       }
     }
@@ -202,4 +206,13 @@ export async function runProcess(
     options.signal?.addEventListener("abort", abort, { once: true });
     if (options.signal?.aborted) abort();
   });
+}
+
+/** At once after its start, so that all it starts itself is the same. */
+function standBack(pid: number): void {
+  try {
+    setPriority(pid, constants.priority.PRIORITY_LOW);
+  } catch {
+    // Gone already, or not allowed here: it runs as any other.
+  }
 }
