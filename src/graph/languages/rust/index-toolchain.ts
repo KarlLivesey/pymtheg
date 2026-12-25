@@ -458,6 +458,7 @@ export function decideToolchain(
         called,
         enclosing,
         second,
+        /^\w+(?=\s*::)/.exec(link.targetName)?.[0],
       );
     if (!second)
       return turns(
