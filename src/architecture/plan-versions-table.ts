@@ -80,7 +80,7 @@ function entryOf(
   return entry;
 }
 const entryColumns = "item, grp, state, reason, baseline, links";
-const toEntry = (r: Row): PlanVersionEntry =>
+export const toEntry = (r: Row): PlanVersionEntry =>
   entryOf(r.item, r.grp, r.state, r.reason, r.baseline, r.links);
 
 // Reads: each returns one row or one page; an absent table reads as empty.

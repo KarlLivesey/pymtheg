@@ -263,11 +263,6 @@ try {
   await page.clock.resume();
   await page.unroute("**/api/search?in=records*");
   await page.unroute("**/api/search?in=documents*");
-  // A new record is not of the document that was open.
-  await page.getByRole("button", { name: "New record", exact: true }).click();
-  await expect(page).toHaveURL(/#view=plan&edit=1$/);
-  await page.goBack();
-  await expect(page).toHaveURL(/#view=documents&doc=notes.md/);
   await page.goBack();
   await expect(row("First record")).toBeVisible();
   await page.keyboard.press("Control+k");

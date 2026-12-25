@@ -347,6 +347,17 @@ try {
   await expect(detail.locator("mark")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(detail.locator("mark")).toHaveText("SEARCHNEEDLE");
+  // A new record is not of the document that was open.
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox").fill("New record");
+  await expect(page.locator("[role=option][aria-selected=true]")).toHaveText(
+    /^New record/,
+  );
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Short title")).toBeVisible();
+  await expect(page).toHaveURL(/#view=plan&(?!.*doc=).*edit=1$/);
+  await page.goBack();
+  await expect(detail).toContainText("Searchneedle 124");
   // The plan's list while the plan changes under it: the focus stays with its
   // record, and goes to the one in its place when that is gone.
   const step = (n: number) => ({ item: `N${n}`, title: `Step ${n}` });
@@ -363,7 +374,7 @@ try {
     items: [1, 2, 3, 4, 5, 6, 7, 8].map(step),
   });
   await openList(page);
-  await search.fill("");
+  await clear.click();
   await which("Next").click();
   await expect(rows).toHaveCount(8);
   await line("Step 6").focus();

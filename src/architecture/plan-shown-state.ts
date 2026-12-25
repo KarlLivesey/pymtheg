@@ -31,6 +31,8 @@ export function* shownStates<T extends Judged>(
   plan: PlanReading,
   code: PlanCode,
   records: Iterable<T>,
+  /** Called between two chunks. */
+  pause: () => void = () => {},
 ): Generator<[T, string]> {
   const open = table.openVersion(db)?.id;
   let entries: ReadonlyMap<string, PlanVersionEntry> = new Map();
@@ -58,6 +60,7 @@ export function* shownStates<T extends Judged>(
       : end.state;
   };
   for (const chunk of chunks(records)) {
+    pause();
     const ids = chunk.map((r) => r.id);
     entries = open === undefined ? new Map() : table.entriesOf(db, open, ids);
     const ended = table.lastEnds(

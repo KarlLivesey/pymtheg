@@ -71,13 +71,6 @@
     padding: var(--space-4);
   }
 }
-.tools:has(.plan-which) .search {
-  flex: 0 1 200px;
-  min-width: 96px;
-}
-.tools:has(.plan-which) .count {
-  flex: none;
-}
 .plan-list > ul {
   position: relative;
   margin: 0;
@@ -153,31 +146,31 @@
   font-size: var(--text-caption);
 }
 .plan-row-trouble {
-  width: 200px;
+  width: 12.5rem;
   color: var(--lichen);
 }
 .plan-row-trouble.waits {
   color: var(--ink-2);
 }
 .plan-row-group {
-  width: 120px;
+  width: 7.5rem;
 }
 .plan-row-owner {
-  width: 100px;
+  width: 6.25rem;
 }
 .plan-row-state {
-  width: 88px;
+  width: 5.5rem;
 }
 /* Beside an open record what it is called has the room. */
-@container plan-list (max-width: 760px) {
+@container plan-list (max-width: 47.5rem) {
   .plan-row-group,
   .plan-row-owner {
     display: none;
   }
 }
-@container plan-list (max-width: 600px) {
+@container plan-list (max-width: 37.5rem) {
   .plan-row-trouble {
-    width: 168px;
+    width: 10.5rem;
   }
 }
 /* Its place is kept while it is read. */

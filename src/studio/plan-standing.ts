@@ -18,7 +18,10 @@ import {
 } from "../architecture/plan-status-carry.js";
 import { storeStateKey } from "../architecture/plan-status-memo.js";
 import type { PlanReading } from "../architecture/plan-version-shape.js";
-import { hasPlanVersionTables } from "../architecture/plan-versions-table.js";
+import {
+  hasPlanVersionTables,
+  toEntry,
+} from "../architecture/plan-versions-table.js";
 import { hasCodeLinkTable } from "../architecture/store-records.js";
 import type { ArchitectureStore } from "../architecture/store.js";
 import type { WorkIssue } from "../architecture/work.js";
@@ -65,7 +68,9 @@ export function createPlanStanding(
 ): PlanStanding {
   store.db.exec(
     `CREATE TEMP TABLE standing (id TEXT PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL) WITHOUT ROWID;
-     CREATE TEMP TABLE stood_entries (version TEXT, item TEXT, position INTEGER, grp TEXT, state TEXT, baseline TEXT, links TEXT, PRIMARY KEY (version, item)) WITHOUT ROWID;
+     CREATE TEMP TABLE facts (place INTEGER PRIMARY KEY, id TEXT NOT NULL, kind TEXT NOT NULL, status TEXT);
+     CREATE TEMP TABLE stood_entries (version TEXT, item TEXT, position INTEGER, grp TEXT, state TEXT, reason TEXT, baseline TEXT, links TEXT, PRIMARY KEY (version, item)) WITHOUT ROWID;
+     CREATE INDEX temp.stood_order ON stood_entries (version, position, item);
      CREATE TEMP TABLE stood_links (id TEXT PRIMARY KEY, body TEXT, removed INTEGER) WITHOUT ROWID;
      CREATE TEMP TABLE trouble (id TEXT PRIMARY KEY, brief TEXT NOT NULL, more INTEGER NOT NULL) WITHOUT ROWID;
      CREATE TEMP TABLE ordered (place INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, waits_for TEXT, waits INTEGER NOT NULL);`,
@@ -83,50 +88,78 @@ export function createPlanStanding(
   };
 }
 
-/** Runs `use` with the states brought up to date, in one reading of the plan:
- * nothing is saved between them and what `use` reads. What is kept is kept
- * only when all of it was read. */
+/** The plan was saved while it was read. */
+class PlanMoved extends Error {}
+/** How often a reading begins again because of that. */
+const attempts = 4;
+/** How long the plan is read before a save may have it: a reader keeps a
+ * writer waiting, and the writer the whole server. */
+const pieceMs = 15;
+
+/** Runs `use` with the states brought up to date, all of it from one state of
+ * the plan. No transaction is held for long, and none across an await: a
+ * save in between is found, and the reading begins again. */
 export async function withStanding<T>(
   standing: PlanStanding,
   signal: AbortSignal,
   use: () => Promise<T>,
 ): Promise<T> {
-  const { db } = standing.store;
-  // Taken first: files changed since are found changed the next time.
-  const files = storeStateKey(standing.root, standing.store);
-  const before = { ...standing };
-  db.exec("BEGIN");
-  try {
-    if (!files || files !== standing.files || !standing.judged)
-      await judge(standing, signal);
-    const value = await use();
-    db.exec("COMMIT");
-    standing.files = files;
-    return value;
-  } catch (error) {
-    if (db.isTransaction) db.exec("ROLLBACK");
-    Object.assign(standing, before);
-    throw error;
+  const version = standing.store.db.prepare("PRAGMA data_version");
+  const saved = () => Number(version.get()!.data_version);
+  for (let attempt = 1; ; attempt++) {
+    signal.throwIfAborted();
+    const before = saved();
+    // Taken first: files changed since are found changed the next time.
+    const files = storeStateKey(standing.root, standing.store);
+    const last = attempt === attempts;
+    try {
+      if (!files || files !== standing.files || !standing.judged)
+        await judge(standing, signal, last ? undefined : () => saved() === before);
+      const value = await use();
+      if (!last && saved() !== before) continue;
+      standing.files = files;
+      return value;
+    } catch (error) {
+      if (!(error instanceof PlanMoved)) throw error;
+    }
   }
 }
 
-/** The plan and its code, read in the transaction that is open. */
+/** The plan and its code, read in one transaction, which `pause` ends and
+ * begins again once it has lasted a moment. */
 function read<T>(
-  { root }: PlanStanding,
+  { root, store: { db } }: PlanStanding,
   signal: AbortSignal,
-  use: (plan: PlanReading, code: PlanCode) => T,
+  /** Whether nothing was saved since; without it the transaction is one. */
+  same: (() => boolean) | undefined,
+  use: (plan: PlanReading, code: PlanCode, pause: () => void) => T,
 ) {
+  let since = performance.now();
+  const pause = () => {
+    if (!same || performance.now() - since < pieceMs) return;
+    db.exec("COMMIT");
+    db.exec("BEGIN");
+    if (!same()) throw new PlanMoved();
+    since = performance.now();
+  };
   return withPlan(
     { root, storedGraph: true, designLoaded: true, orEmpty: true, signal },
     false,
-    (_store, plan, code) => use(plan, code),
+    (_store, plan, code) => use(plan, code, pause),
   );
 }
 
-async function judge(standing: PlanStanding, signal: AbortSignal) {
-  const { store } = standing,
+async function judge(
+  standing: PlanStanding,
+  signal: AbortSignal,
+  same: (() => boolean) | undefined,
+) {
+  const { store, judged: earlier } = standing,
     { db } = store;
-  await read(standing, signal, (plan, code) => {
+  // Whatever ends this before its end leaves nothing to go on from.
+  standing.judged = undefined;
+  standing.files = null;
+  await read(standing, signal, same, (plan, code, pause) => {
     const now: Judged = {
       revision: plan.revision,
       whole: JSON.stringify([
@@ -139,37 +172,79 @@ async function judge(standing: PlanStanding, signal: AbortSignal) {
         [...plan.records.nativeDocuments].sort(),
       ]),
     };
-    const first = !standing.judged;
-    const moved = [...changedEntries(db, first), ...changedLinks(db, first)];
+    pause();
+    const first = !earlier;
+    const moved = changedEntries(db, first);
+    pause();
+    for (const id of changedLinks(db, first)) moved.add(id);
     const touched =
-      standing.judged?.whole === now.whole && !prefixedId(db)
-        ? touchedSince(store, standing.judged.revision, now.revision, moved)
+      earlier?.whole === now.whole && !prefixedId(db)
+        ? touchedSince(store, earlier.revision, now.revision, moved)
         : undefined;
-    const keep = db.prepare(
-      "INSERT INTO temp.standing VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, state = excluded.state",
-    );
-    let records: Iterable<Pick<PlanItem, "id" | "kind" | "status">>;
+    pause();
+    let records: Iterable<Facts>;
     if (touched) {
       db.prepare(
         "DELETE FROM temp.standing WHERE id IN (SELECT value FROM json_each(?))",
       ).run(JSON.stringify([...touched]));
       records = [...touched].flatMap((id) => plan.records.record(id) ?? []);
     } else {
-      db.exec("DELETE FROM temp.standing");
-      records = plan.records.facts();
+      // Read from a copy, a page at a time: an open cursor, whatever it reads,
+      // keeps the plan from being saved.
+      db.exec("DELETE FROM temp.standing; DELETE FROM temp.facts");
+      const copy = db.prepare("INSERT INTO temp.facts VALUES (NULL, ?, ?, ?)");
+      for (const { id, kind, status } of plan.records.facts())
+        copy.run(id, kind, status);
+      records = copiedFacts(db);
     }
-    for (const [{ id, kind }, state] of shownStates(db, plan, code, records))
+    const keep = db.prepare(
+      "INSERT INTO temp.standing VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, state = excluded.state",
+    );
+    for (const [{ id, kind }, state] of shownStates(
+      db,
+      plan,
+      code,
+      records,
+      pause,
+    ))
       keep.run(id, kind, state);
+    if (!touched) db.exec("DELETE FROM temp.facts");
     if (
       !touched ||
       touched.size ||
-      moved.length ||
-      standing.judged?.revision !== now.revision
+      moved.size ||
+      earlier?.revision !== now.revision
     )
       standing.mark = randomUUID();
     standing.judged = now;
     standing.again = touched ? [...touched].sort() : null;
   });
+}
+type Facts = Pick<PlanItem, "id" | "kind" | "status">;
+const pageRows = 256;
+function* copiedFacts(db: Database) {
+  const page = db.prepare(
+    `SELECT place, id, kind, status FROM temp.facts WHERE place > ? ORDER BY place LIMIT ${pageRows}`,
+  );
+  for (let after = 0; ; ) {
+    const rows = page.all(after) as unknown as (Facts & { place: number })[];
+    yield* rows;
+    if (rows.length < pageRows) return;
+    after = rows.at(-1)!.place;
+  }
+}
+/** A version's entries in its order, from the copy of them. */
+function* copiedEntries(db: Database, version: string) {
+  const page = db.prepare(
+    `SELECT * FROM temp.stood_entries WHERE version = ? AND (position, item) > (?, ?) ORDER BY position, item LIMIT ${pageRows}`,
+  );
+  for (let after: [number, string] = [-1, ""]; ; ) {
+    const rows = page.all(version, ...after);
+    for (const row of rows) yield toEntry(row);
+    if (rows.length < pageRows) return;
+    const { position, item } = rows.at(-1)!;
+    after = [Number(position), String(item)];
+  }
 }
 
 function touchedSince(
@@ -191,14 +266,14 @@ function touchedSince(
  * the entries are remembered as they are now. */
 function changedEntries(db: Database, first: boolean): Set<string> {
   if (!hasPlanVersionTables(db)) return new Set();
-  const columns = "version, item, position, grp, state, baseline, links";
+  const columns = "version, item, position, grp, state, reason, baseline, links";
   return changedRows(
     db,
     "plan_version_entries",
     "temp.stood_entries",
     columns,
     ["version", "item"],
-    ["position", "grp", "state", "baseline", "links"],
+    ["position", "grp", "state", "reason", "baseline", "links"],
     "item",
     first,
   );
@@ -277,13 +352,26 @@ export async function orderStanding(
   signal: AbortSignal,
 ) {
   if (standing.ordered === standing.mark) return;
+  standing.ordered = undefined;
   const { db } = standing.store;
-  await read(standing, signal, (plan, code) => {
-    db.exec("DELETE FROM temp.ordered");
-    const keep = db.prepare("INSERT INTO temp.ordered VALUES (NULL, ?, ?, ?)");
-    for (const { item, waitsFor, waits } of openWork(db, plan, code))
-      keep.run("plan:" + item, waitsFor, waits);
-  });
+  const version = db.prepare("PRAGMA data_version");
+  const before = version.get()!.data_version;
+  await read(
+    standing,
+    signal,
+    () => version.get()!.data_version === before,
+    (plan, code, pause) => {
+      db.exec("DELETE FROM temp.ordered");
+      const keep = db.prepare("INSERT INTO temp.ordered VALUES (NULL, ?, ?, ?)");
+      const work = openWork(db, plan, code, {
+        // The entries as they were just read, from the copy of them.
+        entries: (open) => copiedEntries(db, open),
+        pause,
+      });
+      for (const { item, waitsFor, waits } of work)
+        keep.run("plan:" + item, waitsFor, waits);
+    },
+  );
   standing.ordered = standing.mark;
 }
 

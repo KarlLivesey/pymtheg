@@ -78,6 +78,9 @@ export function PlanList({
   // The line Tab comes to.
   const [at, setAt] = useState<Spot>({ index: left?.at ?? 0 });
   const active = lineFor(at);
+  // The line follows its record, so that its neighbour is known if it goes.
+  if (at.index !== active && at.id !== undefined && row(active)?.id === at.id)
+    setAt({ index: active, id: at.id });
   const { from, to, reveal, begin } = useRowsInView(
     list,
     total,

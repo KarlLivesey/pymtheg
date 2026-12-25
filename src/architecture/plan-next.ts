@@ -173,12 +173,21 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
   );
 }
 
+/** How a long reading gives way to others. */
+export interface Pieces {
+  /** The entries of a version, in its order. */
+  entries: (version: string) => Iterable<PlanVersionEntry>;
+  /** Called between two chunks of it. */
+  pause: () => void;
+}
+
 function readOrder(
   db: Database,
   plan: PlanReading,
   code: PlanCode,
   version: string,
   input: PlanNextInput,
+  { entries: entriesOf, pause }: Partial<Pieces> = {},
 ) {
   const scope = buildScope();
   // Entries are judged a chunk at a time, their records, satisfiers,
@@ -194,7 +203,10 @@ function readOrder(
     reads.linksOf,
     (id) => entries.get(id) ?? table.versionEntry(db, version, id),
   );
-  for (const chunk of chunks(table.versionEntries(db, version))) {
+  for (const chunk of chunks(
+    entriesOf?.(version) ?? table.versionEntries(db, version),
+  )) {
+    pause?.();
     // An entry its own state settles is judged without its
     // satisfiers or parts: they are not read ahead for it.
     reads.read(
@@ -217,7 +229,7 @@ function readOrder(
     }
   }
 
-  const result = orderedWork(plan, scope);
+  const result = orderedWork(plan, scope, pause);
   const { order, position, excluded, sequence } = result;
   // Code edits can swap records across a page boundary without changing
   // the plan revision or how many records are left to build.
@@ -243,10 +255,18 @@ export function* openWork(
   db: Database,
   plan: PlanReading,
   code: PlanCode,
+  reading: Pieces,
 ): Generator<{ item: string; waitsFor: string | null; waits: number }> {
   const open = table.openVersion(db);
   if (!open) return;
-  const { sequence, waits } = readOrder(db, plan, code, open.id, {});
+  const { sequence, waits } = readOrder(
+    db,
+    plan,
+    code,
+    open.id,
+    {},
+    reading,
+  );
   for (const item of sequence) {
     const on = waits.get(item)!;
     yield {

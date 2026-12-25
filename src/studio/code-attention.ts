@@ -199,13 +199,13 @@ export async function codeChecks(
     unplanned = drift?.unplanned ?? [];
   const without = briefsOf(missing, (rows) =>
     rows.length === 1
-      ? `the code does not show it ${verbs[rows[0]!.kind] ?? "needs"} ${named(rows[0]!.to)}`
-      : `${rows.length} planned links are not in the code`,
+      ? `does not ${(verbs[rows[0]!.kind] ?? "uses").slice(0, -1)} ${named(rows[0]!.to)}`
+      : `${rows.length} planned links not in the code`,
   );
   const unnamed = briefsOf(unplanned, (rows) => {
     const kinds = new Set(rows.flatMap((d) => d.kinds));
     const verb = (kinds.size === 1 && verbs[[...kinds][0]!]) || "uses";
-    return `${verb} ${rows.length === 1 ? named(rows[0]!.to) : `${rows.length} things`}, which the plan does not name`;
+    return `${verb} ${rows.length === 1 ? `${named(rows[0]!.to)}, not` : `${rows.length} things not`} in the plan`;
   });
   for (const d of missing)
     issues.push({
