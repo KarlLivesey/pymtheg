@@ -1,5 +1,35 @@
 # Changes
 
+## 0.9.12
+
+This release fixes a security fault: a login written in the address of a private package registry or Git repository could be shown and stored. It also makes many indexes after an edit much shorter in TypeScript and JavaScript projects, and needs less memory for a large Rust project.
+
+Upgrading from 0.9.11 does not change your planning database. Your code is indexed again at the next sync. That sync is started by an agent's MCP server or Studio on its own, by the first query of the code graph that syncs, or by `pymtheg graph index`. This can take a while on a large project.
+
+In a trusted Rust project, the answers from rust-analyzer that 0.9.11 kept are used again if the tools and the project's inputs are still the same.
+
+### Security
+
+- When a Rust or Go tool failed, or while a package manager downloaded dependencies, Pymtheg passed on what it said. If the message named the address of a private package registry or Git repository with a login written in it, the login was shown too: by `graph index`, `graph status` and `doctor`, and in answers to agents and Studio. Since 0.9.11 this was also so for what a failed build script prints. Some of these messages were also stored in the project's code graph and in Pymtheg's cache folder. This affects every release from 0.2.0 to 0.9.11. We ran the first and the last of them; the same code is in all of them. Logins are now taken out of the messages of the Rust and Go tools, and out of what a download prints while it runs, before they are shown or stored. The usual forms of a login in an address, a header or a setting are recognised, but not every form can be: a password with a space or a quote in it, for example, is not (#2695).
+- The first complete index after the upgrade removes such messages from the project's code graph, and from the cache folder if the project is still trusted and its Rust or Go tools are found. If the graph is in use or the disk is nearly full, a later index does it. Not removed: what Cargo itself keeps in its build folder inside Pymtheg's cache, the cache of projects that you no longer index, and a login that stands in a file of the project that Pymtheg reads, such as `Cargo.toml`, `Cargo.lock` or `.cargo/config.toml` (#2695).
+- **What to do:** if you have written a login in such an address, run `pymtheg graph index` in those projects. To remove what is left in the cache folder, stop Pymtheg and delete the `toolchain` folder in it; the next index makes it again. The cache folder is `~/.cache/pymtheg` on Linux, `~/Library/Caches/pymtheg` on macOS and `%LOCALAPPDATA%\pymtheg` on Windows, unless you have set `XDG_CACHE_HOME` or `PYMTHEG_CACHE_HOME`. If an agent has worked in such a project, or if you have shared output, logs, or a copy of the `.pymtheg` or cache folder, change that login. If you are not sure, change it.
+- Pymtheg's copy of your Cargo configuration in the cache folder can now be read by you only, and is removed after each run (#2695).
+
+### TypeScript and JavaScript
+
+- An edit that writes a new name inside a function, such as a new local variable or the first `console.debug(…)`, no longer has every file analysed again, if the function's result has a written type. In our tests, an index after adding a local variable took 92% less processor work in astro's `content/utils.ts`, 86% less in vite's `utils.ts` and 61% less in react-hook-form's `createFormControl.ts` (#2691).
+- After an edit inside a function of a JavaScript file, Pymtheg now analyses only the files that the edit can affect. In mermaid's `svgDraw.js`, an index after changing a string took 73% less processor work. In a small project, or for a file that nearly all others read, it can take as long as before, or about a third longer (#2685).
+- Without a written result type, an edit that writes a new name in a file that many TypeScript projects load still has every file analysed (#2691).
+
+### Rust
+
+- A full index of a large Rust project needs less memory. On Vector without rust-analyzer, its peak was about 2,500 MiB in three runs, against about 3,120 before (#2682).
+- In a trusted Rust project, a parameter used in the body of an `async fn` now has its answer from rust-analyzer. `self` in code under a `#[cfg]` has its answer too, also without rust-analyzer. In our tests, 715 more links in seven projects have an answer (#2688).
+
+### Fixes
+
+- When the process that keeps a Rust project's analysis ends in the middle of an index, the index now says so. Before, it could stop without a reason (#2694).
+
 ## 0.9.11
 
 This release shows what a call on an untyped value can reach, finds the source of more packages that have not been built, and gives trusted Rust projects many more answers. It also removes false recursions from the graph of Rust and Go code, and on a Mac an answer right after an edit no longer says that it is current when it is not.
