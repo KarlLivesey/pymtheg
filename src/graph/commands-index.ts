@@ -191,7 +191,7 @@ export async function runCommandIndex(
           const second =
             request.command === "index" &&
             !request.rustSourceFirst &&
-            rust?.allFeatures?.state === "pending";
+            (rust?.allFeatures?.state === "pending" || !!request.rustSecondRun);
           if (state === "used" && !second)
             rustRefresh =
               rust?.key && rust.rustProbe && rust.key !== invalidatedRustKey
@@ -260,7 +260,9 @@ export async function runCommandIndex(
       ...indexResultOptions({
         explicitIndex: request.command === "index",
         rustAnswer: request.dependencyAnswers?.rust,
-        settings,
+        settings: request.rustSecondRun
+          ? { ...settings, rustAllFeatures: true }
+          : settings,
         toolchainDirectory: input.toolchainDirectory,
         toolsDirectory: input.toolsDirectory,
       }),

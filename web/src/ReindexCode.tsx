@@ -374,7 +374,9 @@ export function ReindexCode({
             ? indexProgress(autoSync.progress)
             : syncing
               ? "Code index: updating for recent changes."
-              : "Code index: kept current as files change."}
+              : autoSync.secondRun
+                ? "Code index: complete. Links in Rust code behind features are being worked out."
+                : "Code index: kept current as files change."}
           {retry}
         </span>
         {syncing && progressDetails(autoSync.progress)}

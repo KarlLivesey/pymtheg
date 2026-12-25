@@ -93,6 +93,12 @@ export interface GraphRequest {
    * is cached; a later `index` without this runs the route.
    */
   rustSourceFirst?: boolean;
+  /**
+   * The Rust run with every feature on, which the settings do not ask for
+   * (cli/rust-second-run.ts). Its watcher ends it before it syncs, so it
+   * does not hold auto-sync, whose next edit would wait for it.
+   */
+  rustSecondRun?: boolean;
   caseSensitive?: boolean;
   includePossible?: boolean;
   depth?: number | undefined;
@@ -603,7 +609,7 @@ async function executeGraphOnce(
     if (shouldIndex) {
       const seen = store ? graphStore.indexRevision(store) : null;
       const release =
-        request.command === "sync" || options.syncHeld
+        request.command === "sync" || options.syncHeld || request.rustSecondRun
           ? undefined
           : await (options.holdSync ?? holdRunningDaemon)(root);
       let indexed: Awaited<ReturnType<typeof runCommandIndex>>;

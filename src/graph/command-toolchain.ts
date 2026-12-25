@@ -91,6 +91,8 @@ export interface ToolchainModuleState {
   secondRun?: SecondRunFacts;
   /** Rust: that said for a person, on `index` and `status`. */
   secondRunNote?: string;
+  /** Rust: it may start by itself now. */
+  secondRunReady?: boolean;
   /** Rust: why no macro expansion could be read, so answers under attribute macros stay withheld. */
   expansionsUnavailable?: string;
   /**

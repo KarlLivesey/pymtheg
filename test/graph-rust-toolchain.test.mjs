@@ -50,7 +50,7 @@ import {
   sym,
   writeProject,
 } from "./rust-toolchain-harness.ts";
-import { secondRunNote } from "../dist/graph/rust-second-run.js";
+import { secondRunView } from "../dist/graph/rust-second-run.js";
 import * as graphView from "../dist/mcp/graph-view.js";
 
 // Each test has its own project, tools and Cargo cache, passed to the index
@@ -838,28 +838,32 @@ test("a module behind a non-default feature: by itself its links name the featur
       setting: "graph.rustAllFeatures",
     });
     assert.equal(off.state.allFeatures, undefined);
-    // From 200 links on, a person is told what a second run needs.
-    const told = (setting, secondRun, links = 200) =>
-      secondRunNote(
+    // From 200 links on, a second run may start by itself, or says why not.
+    const view = (secondRun, more = {}, links = 200) =>
+      secondRunView(
         {
           ...off.state,
           featureGated: { ...off.state.featureGated, links },
           secondRun,
         },
-        setting,
-        () => 9e9,
+        { usableBytes: () => 9e9, leftFree: 2e9, running: false, ...more },
       );
     const peak = (gigabytes) => ({ peakBytes: gigabytes * 1e9 });
-    assert.match(
-      told(undefined, peak(2)),
-      /about 5\.4 GB .* 9\.0 GB are free\.$/,
-    );
-    assert.match(told(undefined, peak(11)), /about 16 GB .* too little\.$/);
-    assert.match(told(undefined, {}), /not measured yet/);
-    assert.match(told(undefined, { refused: "no `dep`" }), /no `dep`/);
+    const may = (expected, note, ...input) => {
+      const { ready, note: said } = view(...input);
+      assert.equal(ready, expected);
+      assert.match(said, note);
+    };
+    may(true, /about 5\.4 GB .* ten minutes/, peak(2));
+    may(true, /looking at them now/, peak(2), { running: true });
+    may(false, /about 16 GB .* 9\.0 GB are free/, peak(11));
+    may(false, /leave 7\.0 GB free/, peak(2), { leftFree: 7e9 });
+    may(false, /not measured yet/, {});
+    may(false, /no `dep`/, { refused: "no `dep`" });
+    may(false, /1 GB left. It is not tried/, peak(2), { ended: "1 GB left" });
     // `false` is an answer already.
-    assert.equal(told(false, peak(2)), undefined);
-    assert.equal(told(undefined, peak(2), 199), undefined);
+    assert.equal(view(peak(2), { setting: false }), undefined);
+    assert.equal(view(peak(2), {}, 199), undefined);
     assert.equal(runs(tools), 1);
     const [gated] = off.links.filter(
       (l) => l.file === "src/x.rs" && l.targetName === "a::helper",

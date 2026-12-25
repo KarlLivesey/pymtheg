@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: MIT
 /**
- * Rust code behind features that are off: what a second toolchain run, with
- * every feature on, would need, and what is said about it.
+ * Rust code behind features that are off: whether a second toolchain run,
+ * with every feature on, may start by itself, and what is said about it.
+ * The run is made by the process that watches the project
+ * (mcp/rust-second-run.ts), never by a plain `graph index`.
  */
+import { readFileSync, writeFileSync } from "node:fs";
+import { totalmem } from "node:os";
+import { storagePath } from "../storage/local.js";
 import type { ToolchainModuleState } from "./command-toolchain.js";
+import type { SecondRunFacts } from "./languages/rust/toolchain-second-run.js";
 
 /** Fewer links than this do not make a second run worth its cost. */
 const WORTH_A_RUN = 200;
@@ -15,31 +21,103 @@ const WORTH_A_RUN = 200;
  * packages. All its processes together took 0.7 to 0.8 GB more than the
  * first peak, and 2.7 GB more there.
  */
-export const secondRunBytes = (peakBytes: number) => 1.2 * peakBytes + 3e9;
+const growth = 1.2;
+const secondRunBytes = (peakBytes: number) => growth * peakBytes + 3e9;
+
+/** The memory a run by itself leaves free: a tenth of the machine's (or of
+ * the limit this process has), and 2 GB at least. */
+export function memoryLeftFree(
+  machine = totalmem(),
+  limit = process.constrainedMemory(),
+): number {
+  const total = limit > 0 ? Math.min(machine, limit) : machine;
+  return Math.max(total / 10, 2e9);
+}
 
 const gigabytes = (bytes: number) =>
   `${(bytes / 1e9).toFixed(bytes < 1e10 ? 1 : 0)} GB`;
 
-/**
- * One sentence or two for a person, or nothing: too few links wait, or the
- * settings say `false`, which is an answer already.
- */
-export function secondRunNote(
+interface SecondRunInput {
+  setting: boolean | undefined;
+  /** Why one ended without an answer, for these same inputs. */
+  ended: string | undefined;
+  /** One is running now. */
+  running: boolean;
+  usableBytes: () => number;
+  leftFree: number;
+}
+export interface SecondRunView {
+  /** It may start by itself now. */
+  ready: boolean;
+  /** For a person. */
+  note: string;
+}
+
+/** Nothing where too few links wait, or the settings say `false`, which is
+ * an answer already. */
+export function secondRunView(
   rust: ToolchainModuleState | undefined,
-  setting: boolean | undefined,
-  usableBytes: () => number,
-): string | undefined {
+  input: SecondRunInput,
+): SecondRunView | undefined {
   const gated = rust?.featureGated;
-  if (rust?.state !== "used" || !gated || setting === false) return undefined;
+  if (rust?.state !== "used" || !gated || input.setting === false)
+    return undefined;
   if (gated.links < WORTH_A_RUN) return undefined;
-  const { peakBytes, refused } = rust.secondRun ?? {};
   const waiting = `${gated.links} links are in code behind features that are off.`;
+  const held = whyHeld(rust.secondRun ?? {}, input);
+  const anyway = `"rustAllFeatures": true under graph has the next index make it anyway`;
+  return {
+    ready: held === undefined,
+    note: input.running
+      ? `The other answers are complete. ${waiting} A second run is looking at them now.`
+      : held !== undefined
+        ? `${waiting} ${held}; ${anyway}.`
+        : `${waiting} A second run looks at them, in about ${gigabytes(secondRunBytes(rust.secondRun!.peakBytes!))} of memory, once an agent's MCP server or Studio is open and nothing was edited for ten minutes; "rustAllFeatures" under graph is true for the next index, false for never.`,
+  };
+}
+
+/** Why it does not start by itself, if it does not. */
+function whyHeld(
+  { peakBytes, refused }: SecondRunFacts,
+  { ended, usableBytes, leftFree }: SecondRunInput,
+): string | undefined {
   if (refused !== undefined)
-    return `${waiting} A second run cannot look at them: Cargo cannot turn every feature on here (${refused}).`;
-  const how = `"rustAllFeatures": true under graph has the next index make a second run for them`;
+    return `The second run for them does not start, as Cargo cannot turn every feature on here (${refused})`;
+  if (ended !== undefined)
+    return `The second run for them ended without an answer: ${ended}. It is not tried again until the Rust code or its tools change`;
   if (peakBytes === undefined)
-    return `${waiting} ${how}; how much memory it needs is not measured yet.`;
+    return "The second run for them does not start by itself, as how much memory it needs is not measured yet";
   const needs = secondRunBytes(peakBytes);
   const free = usableBytes();
-  return `${waiting} ${how}; it needs about ${gigabytes(needs)} of memory, ${gigabytes(free)} ${free < needs ? "are free, which is too little" : "are free"}.`;
+  return free < needs || free - growth * peakBytes < leftFree
+    ? `The second run for them needs about ${gigabytes(needs)} of memory and is to leave ${gigabytes(leftFree)} free; ${gigabytes(free)} are free, so it does not start`
+    : undefined;
+}
+
+const place = (root: string, create = false) =>
+  storagePath(root, "rustSecondRun", create);
+
+/** Notes that the run for these inputs ended without an answer, and why. */
+export function noteSecondRunEnded(root: string, key: string, reason: string) {
+  writeFileSync(place(root, true), JSON.stringify({ key, reason }), {
+    mode: 0o600,
+  });
+}
+
+/** Why the last one ended without an answer, if its inputs were these. */
+export function secondRunEnded(
+  root: string,
+  key: string | undefined,
+): string | undefined {
+  try {
+    const last = JSON.parse(readFileSync(place(root), "utf8")) as {
+      key?: unknown;
+      reason?: unknown;
+    };
+    return key !== undefined && last.key === key
+      ? String(last.reason)
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }

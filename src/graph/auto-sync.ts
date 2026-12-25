@@ -77,6 +77,9 @@ export interface AutoSyncStatus {
   progress?: GraphProgress;
   /** What that sync said so far (little memory, say). */
   notices?: readonly string[];
+  /** The answers are complete, and a second Rust run is looking at code
+   * behind features. */
+  secondRun?: true;
 }
 
 /** The longest wait after failed syncs in a row (ms). */
@@ -108,6 +111,11 @@ export interface AutoSyncOptions {
    * route): a sync waits for it rather than both writing the store.
    */
   busy?: () => Promise<unknown> | undefined;
+  /** Ends work of the host's that gives way to an edit or an explicit index;
+   * nothing is indexed until it settles. */
+  yields?: () => Promise<void>;
+  /** Whether such work is running. */
+  second?: () => boolean;
 }
 
 export interface AutoSync {
@@ -246,6 +254,7 @@ export function autoSyncStatus(sync: AutoSync | undefined): AutoSyncStatus {
     ...(sync.reason ? { reason: sync.reason } : {}),
     ...(sync.syncing && sync.progress ? { progress: sync.progress } : {}),
     ...(sync.syncing && sync.notices.length ? { notices: sync.notices } : {}),
+    ...(sync.options.second?.() ? { secondRun: true as const } : {}),
   };
 }
 
@@ -382,6 +391,7 @@ export async function holdAutoSync(sync: AutoSync): Promise<() => void> {
   }
   let held = true;
   await sync.writing?.catch(() => undefined);
+  await sync.options.yields?.();
   return () => {
     if (!held) return;
     held = false;
@@ -412,6 +422,7 @@ async function run(sync: AutoSync): Promise<void> {
     // starts a sync for any after it.
     if (sync.holds) return;
     const writing = (async () => {
+      await sync.options.yields?.();
       const snapshot = await sync.source.capture(new AbortController().signal);
       sync.pending = false;
       await sync.options.runSync(snapshot, sync.inventory.counter);
