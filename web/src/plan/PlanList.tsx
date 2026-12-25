@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: MIT
+// The records of the plan, one line each. Only the lines near what is in
+// view are drawn. The arrow keys go from line to line; Enter opens one.
+import {
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
+import type { PlanListRow } from "../../../src/shared/plan-list";
+import { isPlainKey, pageStep } from "../search-keys";
+import { shownItemState } from "../ui/state";
+import { StateMark } from "../ui/StateMark";
+import { ReadStatus } from "../ReadStatus";
+import { proseSummary, TextGist } from "../TextGist";
+import { placed } from "../useScrollMemory";
+import { keepPlace, placeLeft, placeShown } from "./list-place";
+import {
+  lineOf,
+  rowAt,
+  type PlanFilters,
+  type PlanListing,
+} from "./usePlanList";
+import { useRowHeight, useRowsInView } from "./useRowsInView";
+import "./plan-list.css";
+
+/** A line, and the record on it: when the plan changes, the record counts. */
+interface Spot {
+  index: number;
+  id?: string | undefined;
+}
+
+export function PlanList({
+  listing,
+  filters,
+  selected,
+  search,
+  submitted,
+  onSubmitted,
+  wentBack,
+  onOpen,
+  owned,
+  children,
+}: {
+  listing: PlanListing;
+  filters: PlanFilters;
+  /** The record that is open. */
+  selected: string | undefined;
+  /** The field that filters the list: Up from the first line goes there. */
+  search: RefObject<HTMLInputElement | null>;
+  /** Enter or Down was pressed in that field. */
+  submitted: "Enter" | "ArrowDown" | null;
+  onSubmitted: () => void;
+  /** Whether the browser's Back or its button closed the open record;
+   * asked once. */
+  wentBack: () => boolean;
+  onOpen: (id: string, name: string) => void;
+  owned: boolean;
+  /** Below the lines. */
+  children?: React.ReactNode;
+}) {
+  const list = useRef<HTMLUListElement>(null);
+  const height = useRowHeight();
+  const { listing: shown, own, error, retry } = listing;
+  const row = (index: number) => rowAt(shown, index);
+  const total = shown?.head.total ?? 0;
+  const lineFor = ({ index, id }: Spot) => {
+    const line =
+      shown && id !== undefined && row(index)?.id !== id
+        ? (lineOf(shown, id) ?? index)
+        : index;
+    return Math.min(line, Math.max(0, total - 1));
+  };
+  // Where the page was left when it was loaded again.
+  const [left] = useState(() => placeLeft(filters));
+  const settled = useRef(!left);
+  // The line Tab comes to.
+  const [at, setAt] = useState<Spot>({ index: left?.at ?? 0 });
+  const active = lineFor(at);
+  // The line follows its record, so that its neighbour is known if it goes.
+  if (at.index !== active && at.id !== undefined && row(active)?.id === at.id)
+    setAt({ index: active, id: at.id });
+  const { from, to, reveal, begin, note, comeBack } = useRowsInView(
+    list,
+    total,
+    height,
+    (from, to, top) => {
+      if (!own || !settled.current) return;
+      listing.see(from, to);
+      keepPlace(filters, top, active);
+    },
+  );
+  const arrivePlace = useEffectEvent(() => {
+    if (left && !settled.current) begin(left.top);
+    settled.current = true;
+    placeShown();
+  });
+  useLayoutEffect(() => {
+    if (own) arrivePlace();
+  }, [own]);
+  // The line the focus is on its way to: it may have to be read first.
+  const wanted = useRef<number | null>(null);
+  const arrive = () => {
+    const line =
+      wanted.current !== null &&
+      list.current?.querySelector<HTMLButtonElement>(
+        `[aria-posinset="${wanted.current + 1}"] > button`,
+      );
+    if (!line) return;
+    wanted.current = null;
+    line.focus({ preventScroll: true });
+  };
+  const go = (index: number) => {
+    wanted.current = Math.min(total - 1, Math.max(0, index));
+    reveal(wanted.current);
+    arrive();
+  };
+  // The focus stays with its record while the plan changes under it; if that
+  // record is gone, it goes to the one now in its place.
+  const focused = useRef(false);
+  const reading = useRef(shown?.head);
+  useLayoutEffect(() => {
+    const changed = reading.current !== shown?.head;
+    reading.current = shown?.head;
+    if (focused.current && document.activeElement === document.body) {
+      if (changed && total) go(active);
+      // Scrolled away from: it is not fetched back later.
+      else focused.current = false;
+    }
+    arrive();
+  });
+
+  /** The line of the open record. */
+  const opened = useRef<Spot | null>(null);
+  // Enter in the field may come before the lines do.
+  const first = row(0);
+  const answer = useEffectEvent(() => {
+    onSubmitted();
+    if (document.activeElement !== search.current || !first) return;
+    go(0);
+    if (submitted !== "Enter" || !first.exact) return;
+    note();
+    opened.current = { index: 0, id: first.id };
+    onOpen(first.id, first.name);
+  });
+  const answered = !!submitted && own;
+  useLayoutEffect(() => {
+    if (answered) answer();
+  }, [answered]);
+
+  // Closing a record, however, gives the focus back to its line, or to the one
+  // in its place; where the record had taken the place of the list, that line
+  // is at the height it was.
+  const away = useRef(false);
+  const last = useRef<string | undefined>(undefined);
+  const back = useEffectEvent(() => {
+    if (!wentBack()) return;
+    // Opened by an address, not by its line: its line all the same.
+    const at = last.current && shown && lineOf(shown, last.current);
+    const was =
+      opened.current ?? (typeof at === "number" ? { index: at } : null);
+    opened.current = null;
+    const line = was && lineFor(was);
+    if (away.current) {
+      comeBack(was?.index ?? 0, line ?? 0);
+      window.dispatchEvent(new Event(placed));
+    }
+    if (line === null) search.current?.focus();
+    else go(line);
+  });
+  useLayoutEffect(() => {
+    if (selected === undefined) back();
+    last.current = selected;
+    away.current =
+      selected !== undefined && !list.current?.getClientRects().length;
+  }, [selected]);
+
+  function key(event: KeyboardEvent) {
+    if (!isPlainKey(event)) return;
+    const line = (event.target as Element).closest("[aria-posinset]");
+    if (!line) return;
+    // Keys follow each other faster than lines are drawn: each goes on from
+    // where the focus is going.
+    const index =
+      wanted.current ?? Number(line.getAttribute("aria-posinset")) - 1;
+    const to: Record<string, number> = {
+      ArrowDown: index + 1,
+      ArrowUp: index - 1,
+      PageDown: index + pageStep,
+      PageUp: index - pageStep,
+      Home: 0,
+      End: total - 1,
+    };
+    if (event.key === "Escape" || to[event.key] === -1) search.current?.focus();
+    else if (event.key in to) go(to[event.key]!);
+    else return;
+    event.preventDefault();
+  }
+
+  const lines: React.ReactNode[] = [];
+  for (let index = from; index <= to; index++) {
+    const record = row(index);
+    lines.push(
+      <li
+        key={record?.id ?? index}
+        aria-posinset={index + 1}
+        aria-setsize={total}
+        style={{ top: index * height, height }}
+      >
+        {record ? (
+          <button
+            type="button"
+            className="plan-row"
+            tabIndex={index === active ? 0 : -1}
+            aria-current={selected === record.id ? "true" : undefined}
+            onFocus={() => {
+              focused.current = true;
+              wanted.current = null;
+              setAt({ index, id: record.id });
+            }}
+            onBlur={(event) => {
+              if (event.relatedTarget) focused.current = false;
+            }}
+            onClick={() => {
+              note();
+              opened.current = { index, id: record.id };
+              onOpen(record.id, record.name);
+            }}
+          >
+            <Line record={record} owned={owned} />
+          </button>
+        ) : (
+          <span className="plan-row coming" aria-hidden="true" />
+        )}
+      </li>,
+    );
+  }
+  return (
+    <div className="plan-list" data-place="list" aria-busy={!own && !error}>
+      {error && (
+        <ReadStatus
+          label={
+            own
+              ? "Couldn’t load more design records."
+              : "Couldn’t load design records."
+          }
+          failure={{
+            reason: error,
+            retry,
+            retryLabel: "Try again to load records",
+            retryWord: "Try again",
+          }}
+        />
+      )}
+      {own && shown?.head.unread && (
+        <ReadStatus
+          label="What the code says of these records is not known."
+          failure={{
+            reason: shown.head.unread,
+            retry: listing.refresh,
+            retryLabel: "Try again to check the code",
+            retryWord: "Try again",
+          }}
+        />
+      )}
+      <ul
+        ref={list}
+        role="list"
+        aria-label="Design records"
+        style={{ height: total * height }}
+        data-old={!shown || own ? undefined : listing.typing ? "text" : "other"}
+        onKeyDown={key}
+      >
+        {lines}
+      </ul>
+      {children}
+    </div>
+  );
+}
+
+function Line({
+  record,
+  owned,
+}: {
+  record: PlanListRow;
+  /** Some record has an owner: there is a column for them. */
+  owned: boolean;
+}) {
+  const {
+    id,
+    key,
+    name,
+    kind,
+    status,
+    owner,
+    group,
+    trouble,
+    conflictOf,
+    gist,
+  } = record;
+  const state = shownItemState(status, kind);
+  const short = (conflictOf ?? id).replace(/^plan:/, "");
+  const called = id.startsWith("plan:") ? short : key;
+  return (
+    <>
+      <StateMark state={state}>{""}</StateMark>
+      {called && (
+        <code className="plan-row-id" title={called}>
+          {called}
+        </code>
+      )}
+      <span className="plan-row-name" title={name}>
+        {name}
+        {kind !== "requirement" && kind !== "heading" && (
+          <small>{kind.replaceAll("-", " ")}</small>
+        )}
+        {gist && (
+          <small className="plan-row-gist">
+            {proseSummary(record) ? <TextGist text={gist} /> : gist}
+          </small>
+        )}
+      </span>
+      <span className={`plan-row-trouble ${trouble?.waits ? "waits" : ""}`}>
+        {conflictOf ? "this ID is there twice" : trouble?.brief}
+        {!!trouble?.more && ` +${trouble.more}`}
+      </span>
+      <span className="plan-row-group">{group}</span>
+      {owned && (
+        <span className="plan-row-owner">
+          {owner === "unassigned" ? "" : owner}
+        </span>
+      )}
+      <span className="plan-row-state">{state.word}</span>
+    </>
+  );
+}

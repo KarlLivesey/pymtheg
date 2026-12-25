@@ -8,7 +8,6 @@ const views = [
   ["records", "List"],
   ["map", "Map"],
   ["versions", "Versions"],
-  ["work", "Needs attention"],
 ] as const;
 
 export function PlanViews({

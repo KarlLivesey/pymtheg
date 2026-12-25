@@ -196,6 +196,7 @@ function statusView(
       ...(i.document ? { document: i.document } : {}),
       group: i.group,
       state: i.state,
+      ...(i.status ? { status: i.status } : {}),
       ...(i.reason ? { reason: i.reason } : {}),
       ...(i.requires ? { requires: i.requires } : {}),
       ...(i.entry ? { entry: i.entry } : {}),

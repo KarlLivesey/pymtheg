@@ -32,6 +32,7 @@ import { buildScope } from "./plan-waits.js";
 import { addedWaits, dependencyCycle } from "./plan-cycle.js";
 import { decisionText } from "./decision-text.js";
 import { progressContext, settledStatuses } from "./plan-progress.js";
+import { endingKind } from "./plan-status.js";
 import { bare } from "./plan-records-read.js";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { prepareRecordCode } from "./code-links.js";
@@ -630,6 +631,10 @@ export async function applyPlanVersionChange(
                 ...(input.reason ? { reason: input.reason } : {}),
               }
             : undefined,
+          (item) => {
+            const facts = snapshot.records.progressFacts(item);
+            return facts && endingKind(facts.kind) ? facts.status : undefined;
+          },
         );
         break;
       }

@@ -26,6 +26,8 @@ const small = new Set([
   "owner",
   "paths",
   "conflicts",
+  "group",
+  "without",
   "selected",
   "page",
   "layout",

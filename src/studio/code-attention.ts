@@ -30,6 +30,14 @@ const stateWords: Record<string, string> = {
   unverifiable: "its code cannot be checked",
 };
 
+const briefWords: Record<string, string> = {
+  changed: "its code changed",
+  moved: "its code moved",
+  ambiguous: "its code is there twice",
+  missing: "its code is gone",
+  unverifiable: "its code cannot be checked",
+};
+
 /** Test seams: how many times the code checks were made (not kept), how
  * many times their kept answer's key was taken (it opens the code index),
  * a hook run before drift is read (a test makes it fail once), and ones run
@@ -67,34 +75,49 @@ export function keptCodeAttention(
   return keptAnswerAsync(
     root,
     "code attention",
-    async () => {
-      codeAttentionHooks.keyed++;
-      const source = registeredSource(root);
-      if (!source?.settled || !(await source.settled())) return null;
-      // Read from the request's own connection, held from here to the end of
-      // the key: another request may have refreshed the reader and closed
-      // it meanwhile, and then the store this answer was asked of is gone
-      // (a miss, nothing kept).
-      if (store.closed) return null;
-      const state = storeStateKey(root, store);
-      // Without the code links' mark, a link written since would not show.
-      const mark = codeLinkMark(store.db);
-      const graph = publishedGraph(root);
-      return state && graph && mark !== null
-        ? [state, graph, mark, source.notices()].join("\u0000")
-        : null;
-    },
+    () => codeAttentionKey(root, store),
     () => codeChecks(root, designLoaded),
     // An answer a part of which failed is given, never kept.
     (checks) => checks.complete && checks.issues.length <= keptIssueLimit,
     // Copies: a caller that changes an issue must not change the kept one.
   ).then((checks) => checks.issues.map((issue) => ({ ...issue })));
 }
+/** What the code checks are made from but for the files as they are now. */
+export function codeStateKey(root: string, store: ArchitectureStore) {
+  const state = storeStateKey(root, store);
+  const mark = codeLinkMark(store.db);
+  const graph = publishedGraph(root);
+  return state && graph && mark !== null
+    ? [state, graph, mark].join("\u0000")
+    : null;
+}
+/** What the code checks are made from, as a key; null when nothing can say
+ * that it is as it was. */
+export async function codeAttentionKey(
+  root: string,
+  store: ArchitectureStore,
+): Promise<string | null> {
+  codeAttentionHooks.keyed++;
+  const source = registeredSource(root);
+  if (!source?.settled || !(await source.settled())) return null;
+  // Read from the request's own connection, held from here to the end of
+  // the key: another request may have refreshed the reader and closed
+  // it meanwhile, and then the store this answer was asked of is gone
+  // (a miss, nothing kept).
+  if (store.closed) return null;
+  const state = storeStateKey(root, store);
+  // Without the code links' mark, a link written since would not show.
+  const mark = codeLinkMark(store.db);
+  const graph = publishedGraph(root);
+  return state && graph && mark !== null
+    ? [state, graph, mark, source.notices()].join("\u0000")
+    : null;
+}
 /** The code index's published state, read small: the store file's state
  * (`fileStatKey`) before and after the sequence each publication advances
  * (and any graph write removes) is read, so a hit reads no inventory; null
  * when it has none to key by, or the file changed or went meanwhile. */
-function publishedGraph(root: string): string | null {
+export function publishedGraph(root: string): string | null {
   const path = storagePath(root, "graph");
   const before = fileStatKey(path);
   codeAttentionHooks.beforeGraphOpen?.();
@@ -128,7 +151,7 @@ export async function codeAttention(
 
 /** The code checks' issues, and whether every part was read: drift that
  * failed (other than for a project with no plan) leaves it incomplete. */
-async function codeChecks(
+export async function codeChecks(
   root: string,
   designLoaded: boolean,
 ): Promise<{ issues: WorkIssue[]; complete: boolean }> {
@@ -144,6 +167,7 @@ async function codeChecks(
     issues.push({
       id: r.link.record,
       kind: "linked-code",
+      brief: briefWords[r.state] ?? "changed since its review",
       message: `Link to ${r.link.symbol.name} in ${r.link.symbol.path}: ${reasons.join(" and ")} since it was reviewed. Review it, then accept or remove the link.`,
       origin: "authored",
       target: r.link.symbol.path,
@@ -171,18 +195,32 @@ async function codeChecks(
       )
     : {};
   const named = (id: string) => titles[id] ?? id.replace(/^plan:/, "");
-  for (const d of drift?.missing ?? [])
+  const missing = drift?.missing ?? [],
+    unplanned = drift?.unplanned ?? [];
+  const without = briefsOf(missing, (rows) =>
+    rows.length === 1
+      ? unseen(rows[0]!.kind, named(rows[0]!.to))
+      : `${rows.length} planned links not in the code`,
+  );
+  const unnamed = briefsOf(unplanned, (rows) => {
+    const kinds = new Set(rows.flatMap((d) => d.kinds));
+    const verb = (kinds.size === 1 && verbs[[...kinds][0]!]) || "uses";
+    return `${verb} ${rows.length === 1 ? `${named(rows[0]!.to)}, not` : `${rows.length} things not`} in the plan`;
+  });
+  for (const d of missing)
     issues.push({
       id: d.from,
       kind: "plan-drift",
+      brief: without.get(d.from)!,
       message: `The plan says ${named(d.from)} ${d.kind} ${named(d.to)}, but the code does not show it.`,
       origin: "authored",
       target: d.to,
     });
-  for (const d of drift?.unplanned ?? [])
+  for (const d of unplanned)
     issues.push({
       id: d.from,
       kind: "plan-drift",
+      brief: unnamed.get(d.from)!,
       message: `The code connects ${named(d.from)} to ${named(d.to)}${d.kinds.length ? ` (${d.kinds.join(", ")})` : ""}, which the plan does not.`,
       origin: "authored",
       target: d.to,
@@ -195,6 +233,35 @@ async function codeChecks(
     for (const issue of issues)
       if (issue.kind === "plan-drift") issue.kindTotal = total;
   return { issues, complete };
+}
+
+/** How a connection is said of the record it goes from. */
+const verbs: Record<string, string> = {
+  calls: "calls",
+  "uses-type": "uses",
+  imports: "imports",
+  extends: "extends",
+  implements: "implements",
+  tests: "tests",
+};
+/** A planned connection that the code does not show. */
+function unseen(kind: string, to: string) {
+  if (kind === "part-of") return `not seen in ${to}’s code`;
+  const verb = kind === "depends-on" ? "uses" : verbs[kind];
+  return verb ? `does not ${verb.slice(0, -1)} ${to}` : `not seen with ${to}`;
+}
+/** What is wrong with each record's rows, in a few words for all of them. */
+function briefsOf<T extends { from: string }>(
+  rows: readonly T[],
+  say: (rows: T[]) => string,
+) {
+  const by = new Map<string, T[]>();
+  for (const row of rows) {
+    const known = by.get(row.from);
+    if (known) known.push(row);
+    else by.set(row.from, [row]);
+  }
+  return new Map([...by].map(([id, of]) => [id, say(of)]));
 }
 
 /** Whether the planning store holds no active code link, as the file its
