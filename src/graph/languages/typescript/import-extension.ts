@@ -4,4 +4,4 @@
 export const withoutExtensionAssumption = "import-written-without-extension";
 /** The same, for a person. */
 export const withoutExtensionText =
-  "Written without its extension: bundlers and test runners take it, Node does not.";
+  "Written without its extension: bundlers and test runners take it; the Node rules this project is set to do not.";
