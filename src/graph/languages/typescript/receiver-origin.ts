@@ -7,8 +7,8 @@
  * together otherwise later. So the receiver is read backwards, from a member
  * to what it is read from, up to the first place that writes a type: an
  * annotation, a declared result, a cast, a class that `new` names. A function
- * without a declared result is gone through where it has one `return` and
- * nothing can be put in its place. The member that the compiler names stands
+ * without a declared result is gone through where it has one `return` and no
+ * other can be in the name it is called through (`fixedFunction`). The member that the compiler names stands
  * if that written type declares it, itself or through the types that it
  * names. One that only a type argument brings in was inferred, and can stand
  * for another of its shape (C-41).
@@ -47,29 +47,19 @@ const isTypeDeclaration = (node: ts.Node): node is TypeDeclaration =>
   ts.isInterfaceDeclaration(node) ||
   ts.isClassLike(node);
 
-/** Whether another function can be put in the place of this one: it is kept
- * where code can write. A class's method is what its class says it is. */
-function isReplaceable(fn: ts.SignatureDeclaration): boolean {
-  if (ts.isMethodDeclaration(fn))
-    return ts.isObjectLiteralExpression(fn.parent);
-  if (!ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) return false;
-  let value: ts.Node = fn;
-  while (
-    ts.isParenthesizedExpression(value.parent) ||
-    ts.isAsExpression(value.parent) ||
-    ts.isSatisfiesExpression(value.parent)
-  )
-    value = value.parent;
-  const holder = value.parent;
-  if (ts.isVariableDeclaration(holder))
-    return !(ts.getCombinedNodeFlags(holder) & ts.NodeFlags.Const);
-  if (ts.isPropertyDeclaration(holder))
-    return !(ts.getCombinedModifierFlags(holder) & ts.ModifierFlags.Readonly);
-  // Called where it stands, or given back by another function.
-  return !(
-    (ts.isCallExpression(holder) && holder.expression === value) ||
-    ts.isReturnStatement(holder) ||
-    ts.isArrowFunction(holder)
+/** Whether the constructor of a field's class gives it a value too, which it
+ * may do where the field is `readonly`. */
+function isSetInConstructor(field: ts.PropertyDeclaration): boolean {
+  const name = field.name.getText();
+  const visit = (node: ts.Node): boolean =>
+    (ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isPropertyAccessExpression(node.left) &&
+      node.left.expression.kind === ts.SyntaxKind.ThisKeyword &&
+      node.left.name.text === name) ||
+    !!ts.forEachChild(node, visit);
+  return field.parent.members.some(
+    (member) => ts.isConstructorDeclaration(member) && visit(member),
   );
 }
 
@@ -249,30 +239,58 @@ export function receiverOrigins(checker: ts.TypeChecker) {
     if (!callee || ts.isJSDocSignature(callee)) return undefined;
     noteRead(callee);
     if (callee.type) return callee.type;
-    return isReplaceable(callee)
-      ? undefined
-      : ofValue(onlyReturn(callee), steps);
+    return fixedFunction(node.expression, steps) === callee
+      ? ofValue(onlyReturn(callee), steps)
+      : undefined;
   }
 
-  /** The class that `new` names, also as an object's member. */
+  /** The function that an expression is, where no other value can be in the
+   * name it is called through: a function by its declaration, a class's
+   * method, a constant or a `readonly` field that was given such a function,
+   * or what a call of one gives. */
+  function fixedFunction(
+    called: ts.Expression,
+    steps: number,
+  ): ts.SignatureDeclaration | undefined {
+    if (steps >= MAX_STEPS) return undefined;
+    steps++;
+    const node = skipValue(called);
+    if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) return node;
+    if (ts.isCallExpression(node)) {
+      const maker = fixedFunction(node.expression, steps);
+      const given = maker && onlyReturn(maker);
+      return given && fixedFunction(given, steps);
+    }
+    if (!ts.isIdentifier(node) && !ts.isPropertyAccessExpression(node))
+      return undefined;
+    const declaration = valueOf(
+      symbolAt(ts.isIdentifier(node) ? node : node.name),
+    );
+    if (!declaration) return undefined;
+    noteRead(declaration);
+    if (ts.isFunctionDeclaration(declaration)) return declaration;
+    if (ts.isMethodDeclaration(declaration))
+      return ts.isClassLike(declaration.parent) ? declaration : undefined;
+    const isFixed = ts.isVariableDeclaration(declaration)
+      ? !!(ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const)
+      : ts.isPropertyDeclaration(declaration) &&
+        !!(
+          ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Readonly
+        ) &&
+        !isSetInConstructor(declaration);
+    const { initializer } = declaration as ts.VariableDeclaration;
+    return isFixed && initializer
+      ? fixedFunction(initializer, steps)
+      : undefined;
+  }
+
+  /** The class that `new` names itself: one kept in a variable, a field or
+   * an object can be another later. */
   function ofNew(name: ts.Expression): ts.ClassLikeDeclaration | undefined {
-    let declaration = valueOf(
+    const declaration = valueOf(
       symbolAt(ts.isPropertyAccessExpression(name) ? name.name : name),
     );
-    for (let steps = 0; declaration && steps < MAX_STEPS; steps++) {
-      if (ts.isClassLike(declaration)) return declaration;
-      if (ts.isShorthandPropertyAssignment(declaration))
-        declaration = valueOf(
-          behind(checker.getShorthandAssignmentValueSymbol(declaration)),
-        );
-      else if (
-        ts.isPropertyAssignment(declaration) &&
-        ts.isIdentifier(declaration.initializer)
-      )
-        declaration = valueOf(symbolAt(declaration.initializer));
-      else return undefined;
-    }
-    return undefined;
+    return declaration && ts.isClassLike(declaration) ? declaration : undefined;
   }
 
   /** The type declarations that a written type, or one of them, names. */

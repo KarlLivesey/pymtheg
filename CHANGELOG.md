@@ -1,5 +1,68 @@
 # Changes
 
+## 0.9.14
+
+After some edits in large TypeScript projects, links are up to date much sooner, and with less memory. Rust code behind features can get its links by itself, and a query during a project's first index is answered at once. On a Mac, far fewer edits are missed. Studio has a new look and an undo for the plan.
+
+Upgrading from 0.9.13 does not change your planning database. Your code is indexed again at the next sync. That sync is started by an agent's MCP server or Studio on its own, by the first query of the code graph that syncs, or by `pymtheg graph index`. This can take a while on a large project.
+
+In a trusted Rust project, the answers from rust-analyzer that 0.9.13 kept are used again if the tools and the project's inputs are still the same.
+
+### TypeScript and JavaScript
+
+- After some edits, an index is much shorter: when you change a function whose return type is not written down, in a file that many TypeScript projects of the repository load, and when you change the body of a function with overloads. Such an edit is now compared in several processes at once, or found to concern no other file. Most other edits take as long as before. One index after one edit, with 0.9.13 and now:
+
+  | Edit                                                               |     Seconds |  Peak memory |
+  | ------------------------------------------------------------------ | ----------: | -----------: |
+  | react-hook-form `useWatch.ts`, a call in a function with overloads |  28.6 → 5.3 | 1.7 → 0.6 GB |
+  | react-hook-form `deepEqual.ts`, a call                             | 32.3 → 12.5 | 1.5 → 0.8 GB |
+  | trpc `jsonl.ts`, a string                                          | 25.9 → 20.7 | 9.5 → 6.1 GB |
+  | vite `utils.ts`, a string                                          | 15.8 → 11.6 | 4.9 → 3.8 GB |
+  | Redux Toolkit `nanoid.ts`, a new variable                          |   8.6 → 7.5 | 1.2 → 1.2 GB |
+  | Redux Toolkit `createSlice.ts`, a string                           | 23.6 → 23.3 | 4.8 → 4.3 GB |
+  | vite `utils.ts`, the return type changes                           | 15.4 → 16.2 | 4.9 → 5.2 GB |
+  | trpc `jsonl.ts`, the return type changes                           | 27.1 → 28.2 | 9.8 → 8.8 GB |
+
+  The seconds of the first two are of `pymtheg graph index` on a machine with four processors, the others of the index alone on one with 16; other work ran beside them. The memory of `useWatch.ts` is from the machine with four, all others from the one with 16 (#2700, #2714).
+
+- What takes longer or needs more: an edit that really changes a return type that other files use, about a second. Code whose types grow with every call, some seconds: 4.7 instead of 1.7 in a project with 7 MB of source. And on a machine with four processors and 4 GB for Pymtheg, an edit in vite needed 1.6 to 1.7 GB instead of 1.0 to 1.2 (#2714).
+- More links: calls of what a call returns, such as `it.each(…)(…)` (#2707); calls through an import that leaves out the file extension (#2711); and calls of members of a type that is written as a type argument, as `close` in `get<{ client: { close(): void } }>()` (#2709). An import that Node itself would refuse says so (#2712).
+- A first index of astro takes 4% less processor work. Of vite, mermaid and Redux Toolkit it takes the same, within 3%.
+
+### While an index runs
+
+- One index of a project runs at a time. A query during the first index answers at once from what has been read so far, and says in one line how many files are still to come. Before, it started a second index, and each could throw away the work of the other (#2701, #2704).
+- Such an early answer is marked incomplete and ends with exit code 2, and its links are not checked yet. A script that needs checked links should run `pymtheg graph index` first (#2701, #2704).
+- During a later index, a query waits for it and says so after about a second. `--no-sync` answers at once from what is stored.
+- Once a project has its first links, a query, `link add` or a change to the plan no longer waits for rust-analyzer. Only another run of rust-analyzer does (#2701).
+- `link` and `plan` say in one line what they wait for, and Ctrl-C ends the wait (#2701).
+
+### Rust
+
+- In a trusted project, code behind features that are off can get its links by itself. If 200 links or more wait, and an agent's MCP server or Studio is open, a second run with every feature on starts after ten minutes without an edit. It needs enough free memory, and all packages downloaded. It also runs the build scripts and macros of those features' dependencies, and takes about as much processor time as a first index, at low priority. An edit ends it, and that code then waits for its links again until the next pause. On hyper, 18,643 links without an answer became 3,942. `"rustAllFeatures": false` switches it off; `true` makes `graph index` do it at once. On Windows it does not start by itself (#2702).
+- A call such as `h.clone()` leads to the method that the project itself wrote for the type, not to the standard library's, and `callers` of that method lists these calls (#2717).
+- In a trusted project, calls of methods that a type gets by `#[derive(…)]`, such as `clone` or `hash`, are linked to the standard library's method, and `callees` says for which type it was derived. On seven projects this gives 3,897 more links, 3,489 of them in Vector (#2721).
+- When Pymtheg is killed, Cargo, rust-analyzer and Go's tools end too, within about a second, on Linux and macOS. Before, they went on (#2705).
+
+### macOS
+
+- Edits are no longer missed while another session opens or closes, or when many come at once, as with a change of branch. A burst of changes elsewhere on the Mac could still hide a single edit (#2706). An install of many packages while Pymtheg watches the project costs less (#2710).
+- While an index of 1,935 files ran, a query took 1.4 to 1.8 seconds and now takes 0.4 to 0.6. The index itself, with queries beside it, took 39 to 52 seconds and now takes 26 to 28 (#2689).
+- In iCloud Drive and other cloud drives, the graph keeps the slower, safe way of writing. Pymtheg cannot tell when iCloud keeps your Desktop or Documents folder, so projects there get the new way. If you can, keep projects out of folders that iCloud syncs (#2689).
+
+### Studio
+
+- A new look: one set of colours, type and controls on every screen, in light and dark. The marks for a record's state differ in shape as well as in colour (#2713).
+- Dropping a planned record, carrying it to the next version, leaving it out, selecting it or planning it again can be undone for ten seconds, with "Undo" on every screen. Ctrl or Cmd Z works in the list where you did it (#2713).
+- On a phone, planned records are rows that can be read (#2713).
+- The buttons that start a check no longer move while one runs. A press just after an edit could miss them (#2708).
+- One Ctrl-C ends Studio, also while a save or a page waits for another program. A save that waits is told so, and nothing is half written (#2710, #2716).
+
+### Fixes
+
+- When the graph withholds its callers because another process is still publishing them, `link touched --impact` now gives the reason and ends with exit code 2. Before, it ended with 0. During a project's first index it can still say that nothing is touched, with exit code 0 (#2715, #2718).
+- `link add --no-sync` in a project without an index says so, instead of "no symbol matches" (#2718).
+
 ## 0.9.13
 
 This release fixes a security fault: Pymtheg could run a build tool that comes from the repository. This could happen in a project that you trust, or with a folder of the repository on your `PATH`, which `npx` and `npm run` put there by themselves. Please upgrade. It also makes a first index of a repository with many small TypeScript projects take less work.
