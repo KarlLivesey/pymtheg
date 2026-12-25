@@ -14,7 +14,7 @@
  *
  * A question is answered by a settled record that satisfies it (a decision,
  * once accepted), by the same rule: it shows answered, or open until then. */
-import { progressContext, statusSettled } from "./plan-progress.js";
+import { progressContext } from "./plan-progress.js";
 import type { ItemLink, PlanVersionEntry } from "./plan-versions.js";
 import type { PlanRecords } from "./plan-records-read.js";
 import type { PlanItem, PlanKind } from "./schema.js";
@@ -33,10 +33,11 @@ export const codeKinds: ReadonlySet<string> = new Set<PlanKind>([
  * components once their parts are built. */
 export const statusFromCode = (kind: string) =>
   codeKinds.has(kind) || kind === "component" || kind === "question";
-/** Records shown by how their last finished version ended: neither their own
- * status, their code nor an answer says how they stand. */
+/** Records whose own status a finished version keeps (`endedAs`): all but
+ * code and questions, whose baseline a release up to 0.9.14 still reads, and
+ * which their code and their answers judge. */
 export const endingKind = (kind: string) =>
-  !statusSettled.has(kind) && !codeKinds.has(kind) && kind !== "question";
+  !codeKinds.has(kind) && kind !== "question";
 /** The kinds `codeItemStatuses` gives a status for. */
 export const statusKinds: ReadonlySet<string> = new Set([
   ...codeKinds,

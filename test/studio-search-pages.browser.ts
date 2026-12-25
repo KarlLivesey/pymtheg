@@ -439,6 +439,9 @@ try {
   for (const width of [390, 1024]) {
     await page.setViewportSize({ width, height: 844 });
     const chosen = line("Design 60");
+    // A person's own scrolling: until then the page keeps its place.
+    await page.mouse.move(200, 400);
+    await page.mouse.wheel(0, 40);
     await page
       .getByRole("list", { name: "Design records" })
       .evaluate((list) => {
@@ -449,13 +452,15 @@ try {
     await chosen.focus();
     const top = async () => (await chosen.boundingBox())!.y;
     const before = await top();
-    for (const way of ["button", "Back", "Escape"]) {
-      await chosen.click();
+    for (const way of ["button", "Back", "Back again", "Escape"]) {
+      // Forward goes into the record that Back came out of.
+      if (way === "Back again") await page.goForward();
+      else await chosen.click();
       await expect(back).toBeVisible();
       // On a phone it takes the list's place; on a tablet it lies over it.
       await expect(rows.first()).toBeVisible({ visible: width > 700 });
       if (way === "button") await back.click();
-      else if (way === "Back") await page.goBack();
+      else if (way.startsWith("Back")) await page.goBack();
       else {
         await back.focus();
         await page.keyboard.press("Escape");

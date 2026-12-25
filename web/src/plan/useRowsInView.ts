@@ -64,6 +64,8 @@ export function useRowsInView(
   height: number,
   /** The rows drawn, and the one at the top. */
   onSee: (from: number, to: number, top: number) => void,
+  /** The list is about to go: what moves it now is not the person. */
+  leaving: () => boolean,
 ) {
   const [range, setRange] = useState<[number, number]>([0, 40]);
   /** Where the list begins, in the window, as it was last seen. */
@@ -75,11 +77,12 @@ export function useRowsInView(
     if (element?.getClientRects().length)
       begins.current = element.getBoundingClientRect().top;
   };
+  const going = useEffectEvent(leaving);
   const look = useEffectEvent(() => {
     const element = list.current;
     if (!element?.getClientRects().length) return;
     const { top } = element.getBoundingClientRect();
-    begins.current = top;
+    if (!leaving()) begins.current = top;
     const seen = windowOf(element);
     const from = Math.max(0, Math.floor((seen.top - top) / height) - beyond),
       to = Math.max(from, Math.ceil((seen.bottom - top) / height) + beyond);
@@ -95,7 +98,11 @@ export function useRowsInView(
     if (!element) return;
     let frame = 0;
     const later = (event?: unknown) => {
-      if (event instanceof Event && element.getClientRects().length)
+      if (
+        event instanceof Event &&
+        !going() &&
+        element.getClientRects().length
+      )
         begins.current = element.getBoundingClientRect().top;
       frame ||= requestAnimationFrame(() => {
         frame = 0;

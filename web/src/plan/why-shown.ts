@@ -1,19 +1,28 @@
 // SPDX-License-Identifier: MIT
 import { statusFromCode } from "../../../src/architecture/plan-status";
+import type { ShownState } from "../../../src/architecture/plan-shown-state";
+import { shownState } from "../ui/state";
 
-/** Why a record shows another state than the status it has. */
+/** Why a record shows another state than the status it has, in a few words. */
 export function whyShown(
-  kind: string,
+  { kind, status }: { kind: string; status: string },
   state: string,
-  endedIn: string | undefined,
-) {
-  if (endedIn)
-    return `as ${endedIn} finished it. To work on it again, plan it in a new version.`;
+  shown: ShownState | undefined,
+): string {
+  if (state === status) return "as recorded";
+  if (shown?.endedIn) return `as ${shown.endedIn} finished it`;
   if (kind === "question")
     return state === "answered"
-      ? "as something accepted or built answers it."
-      : "until something accepted or built answers it.";
+      ? "something accepted or built answers it"
+      : "until something accepted or built answers it";
   return statusFromCode(kind)
-    ? "from its linked code."
-    : "as the open version has it.";
+    ? "from its linked code"
+    : "as the open version has it";
 }
+
+/** What to tell someone who gave it a status that did not change what it
+ * shows. */
+export const setInVain = (status: string, shown: ShownState | undefined) =>
+  shown?.setSince && shown.endedIn
+    ? `Its own status, “${shownState(status).word}”, is saved: it had the same when ${shown.endedIn} finished it. To work on it again, plan it in a new version.`
+    : "";

@@ -480,6 +480,11 @@ export function ArchitectureView({
       } else setFilters({ ...everyRecord, view: list ?? "all", ...filter });
       setDetail(null);
       setDocument(null);
+    } else if (window.matchMedia("(max-width: 1100px)").matches) {
+      // Where it has the page it is left with it, at once: a stop between,
+      // of the one place with what the other showed, is none to come back to.
+      setDetail(null);
+      setDocument(null);
     }
     setView(list ? "records" : asked);
   }

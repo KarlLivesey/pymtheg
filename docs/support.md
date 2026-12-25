@@ -742,7 +742,7 @@ satisfies it (`plan item` names it), and `open` until then. Studio, `plan item`
 and MCP `read_architecture` show one status for a record: as the open version
 judges it, else its own where that settles it, else from its code, else as its
 last finished version ended until another status is set. A `plan status` row
-keeps `state`, what the version counts, and adds `status` where the word differs. Editing a settled
+keeps `state`, what the version counts, and adds `status`, in the open version, where the word differs. Editing a settled
 decision's title, note or acceptance criteria returns it to `proposed`.
 `plan item` shows the earlier checkpoint. Restore the exact wording or accept
 the revised decision again. Reassigning it leaves its status alone.

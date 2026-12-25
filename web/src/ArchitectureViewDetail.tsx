@@ -16,7 +16,6 @@ import { lookupEntity } from "./useEntityLookup";
 import { RecordTitle } from "./RecordTitle";
 import { proseSummary, TextBody } from "./TextGist";
 import { statusFromCode } from "../../src/architecture/plan-status";
-import { whyShown } from "./plan/why-shown";
 import { useShownState } from "./ArchitectureViewBrowser";
 import {
   object,
@@ -27,7 +26,7 @@ import {
 } from "./ArchitectureViewData";
 import { Button } from "./ui/Button";
 import { StateMark } from "./ui/StateMark";
-import { shownItemState, shownState } from "./ui/state";
+import { shownState } from "./ui/state";
 
 /**
  * The selected design record with its contract, connections and possible
@@ -125,6 +124,7 @@ export function ArchitectureViewDetail({
   return (
     <div
       className="architecture-detail"
+      data-place="detail"
       key={detail?.entity.id ?? openedDocument?.path}
     >
       {onReturnToDesign && (detail || openedDocument) && (
@@ -143,7 +143,7 @@ export function ArchitectureViewDetail({
           detail={detail}
           status={displayStatus}
           drift={drifted}
-          endedIn={state?.endedIn}
+          shown={state}
           revision={index.id}
           byId={byId}
           impactCount={impactCount}
@@ -189,15 +189,6 @@ export function ArchitectureViewDetail({
           <p className="record-state">
             <StateMark state={shownState(displayStatus)} />
           </p>
-          {displayStatus !== detail.entity.status &&
-            detail.entity.id.startsWith("plan:") && (
-              <p className="muted">
-                Its own status, “{shownState(detail.entity.status).word}”, is
-                saved. It shows “
-                {shownItemState(displayStatus, detail.entity.kind).word}”{" "}
-                {whyShown(detail.entity.kind, displayStatus, state?.endedIn)}
-              </p>
-            )}
           <RecordIssues
             id={detail.entity.id}
             revision={index.id}

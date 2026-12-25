@@ -33,9 +33,8 @@ export interface PlanVersionEntry {
   baseline?: Record<string, string>;
   /** Finished versions: the code links that made the item built. */
   links?: string[];
-  /** Finished versions: the record's own status as the version finished, for
-   * the kinds that show how it ended (`endingKind`): another one is set
-   * since. */
+  /** Finished versions: the record's own status as the version finished
+   * (`endingKind`): another one is set since. */
   endedAs?: string;
 }
 export interface PlanVersion {

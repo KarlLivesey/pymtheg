@@ -8,6 +8,7 @@ import {
   type ArchitectureEntity,
 } from "../../../src/architecture/schema";
 import { functionDesignOf } from "../../../src/architecture/function-design";
+import type { ShownState } from "../../../src/architecture/plan-shown-state";
 import type { PlanItemDetail } from "../../../src/architecture/plan-item-reads";
 import { object, type Detail } from "../ArchitectureViewData";
 import { api } from "../api";
@@ -22,8 +23,8 @@ import { RecordCodeLinks } from "../RecordCodeLinks";
 import { RecordTitle } from "../RecordTitle";
 import { RemovePlanRecord } from "../RemovePlanRecord";
 import { Button } from "../ui/Button";
-import { drifted, shownItemState, shownState } from "../ui/state";
-import { whyShown } from "./why-shown";
+import { drifted, shownItemState } from "../ui/state";
+import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
 import { RecordIssues } from "./RecordIssues";
 import "./inspector.css";
@@ -35,7 +36,7 @@ export function Inspector({
   detail,
   status,
   drift,
-  endedIn,
+  shown,
   revision,
   byId,
   impactCount,
@@ -53,8 +54,8 @@ export function Inspector({
   /** Its state as the list shows it. */
   status: string;
   drift: boolean;
-  /** The finished version its state comes from, if one does. */
-  endedIn: string | undefined;
+  /** What its state comes from. */
+  shown: ShownState | undefined;
   /** The revision shown; null when the record was read from another. */
   revision: string;
   byId: Map<string, ArchitectureEntity>;
@@ -138,9 +139,7 @@ export function Inspector({
             <StateMark state={drift ? drifted(state) : state} />
           </span>
           <small className="eyebrow">
-            {status === entity.status
-              ? "as recorded"
-              : `${whyShown(entity.kind, status, endedIn)} Saved as “${shownState(entity.status).word}”.`}
+            {whyShown(entity, status, shown)}
           </small>
         </dd>
         {owned && (
@@ -150,6 +149,9 @@ export function Inspector({
           </>
         )}
       </dl>
+      {setInVain(entity.status, shown) && (
+        <p className="muted">{setInVain(entity.status, shown)}</p>
+      )}
       <PlanStructureSummary
         item={data}
         parts={parts}

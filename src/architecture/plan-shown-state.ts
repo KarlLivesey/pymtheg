@@ -21,7 +21,7 @@ import { withPlan } from "./plan-snapshot.js";
 import { codeKinds, statusJudge, statusKinds } from "./plan-status.js";
 import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
 import * as table from "./plan-versions-table.js";
-import { statusChangedSince } from "./plan-rows.js";
+import { statusChangedSince, statusTouchedSince } from "./plan-rows.js";
 import type { PlanVersionEntry } from "./plan-versions.js";
 import type { PlanReading } from "./plan-version-shape.js";
 import { planItemSchema, type PlanItem } from "./schema.js";
@@ -45,6 +45,8 @@ export interface ShownState {
   state: string;
   /** The finished version that ended so for it, where that is why. */
   endedIn?: string;
+  /** And someone gave it a status since, which changed nothing. */
+  setSince?: true;
 }
 
 /** Each record with its state, a chunk of them read together. */
@@ -150,7 +152,24 @@ export const planShownStates = (
         states.set(id, state);
       return { revision: plan.revision, states };
     };
-    if (ids) return judge(ids.flatMap((id) => plan.records.record(id) ?? []));
+    if (ids) {
+      const { revision, states } = judge(
+        ids.flatMap((id) => plan.records.record(id) ?? []),
+      );
+      const { db } = store;
+      return {
+        revision,
+        states: new Map(
+          [...states].map(([id, shown]) => [
+            id,
+            shown.endedIn !== undefined &&
+            statusTouchedSince(db, table.shapeRevision(db, shown.endedIn), id)
+              ? { ...shown, setSince: true }
+              : shown,
+          ]),
+        ),
+      };
+    }
     return keptAnswer(
       root,
       "shown states",
