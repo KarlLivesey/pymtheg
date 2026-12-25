@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { shownName } from "../shared/symbol-names.js";
 import { knownCallers } from "../graph/known-callers.js";
 import {
   type GraphCommand,
@@ -6,6 +7,10 @@ import {
   type GraphRequest,
   type GraphResponse,
 } from "../graph/commands.js";
+import {
+  withoutExtensionAssumption,
+  withoutExtensionText,
+} from "../graph/languages/typescript/import-extension.js";
 import { graphWaits, sayWaiting } from "./waiting.js";
 import { rustRouteWaits } from "../graph/rust-route-waits.js";
 import {
@@ -43,7 +48,8 @@ function libraryText(library: GraphLibrary) {
 }
 /** Name, identity, kind and place; verbose adds the symbol ref. */
 function symbolText(symbol: DisplaySymbol, verbose: boolean) {
-  return `${quote(symbol.name)}${symbol.identity !== symbol.name ? " [" + symbol.identity + "]" : ""} (${symbol.kind}) ${locationText(symbol.file, symbol, verbose)}${verbose ? " " + symbol.id : ""}`;
+  const shown = shownName(symbol);
+  return `${quote(symbol.name)}${shown !== symbol.name ? " [" + shown + "]" : ""} (${symbol.kind}) ${locationText(symbol.file, symbol, verbose)}${verbose ? " " + symbol.id : ""}`;
 }
 function writeProgress(progress: GraphProgress) {
   if (progress.message) return graphWaits("graph")(progress);
@@ -178,6 +184,9 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
       );
       const known = knownCallers(link.data);
       if (known) lines.push(`    ${known}`);
+      const { assumes } = (link.data ?? {}) as { assumes?: string[] };
+      if (assumes?.includes(withoutExtensionAssumption))
+        lines.push(`    ${withoutExtensionText}`);
       if (verbose && link.data !== undefined)
         lines.push(`    Stored details: ${quote(link.data)}`);
     }

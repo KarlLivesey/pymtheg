@@ -2016,10 +2016,19 @@ test("a planning record shows its requirement links to code and their state afte
         return [name, response.status, (await response.json()).error];
       });
       const refused = Promise.all(writes);
+      // A page's reads of the edited design wait for it too, and end with it.
+      const reads = Promise.allSettled(
+        ["overview", "architecture", "architecture/entities"].map((path) =>
+          fetch(new URL(`/api/${path}`, second.url), {
+            headers: { Authorization: `Bearer ${second.token}` },
+          }),
+        ),
+      );
       refused.catch(() => (answered = true));
       await until(() => {
         const { queued, polling } = designLockWaiters(root);
-        return answered || queued + polling === 2 + writes.length;
+        // The reads share one wait.
+        return answered || queued + polling === 3 + writes.length;
       });
       assert.equal(answered, false);
       const { planning } = second.design;
@@ -2036,6 +2045,9 @@ test("a planning record shows its requirement links to code and their state afte
         assert.equal(status, 409, `${name}: ${error}`);
         assert.match(error, /cancelled/, name);
       }
+      await Promise.all([closing, reads]);
+      // Only the first Studio's load waits still.
+      await designLockWaited(root, (w) => w.queued + w.polling === 1);
     } finally {
       await (closing ?? second.close());
       lockHolder.exec("ROLLBACK");

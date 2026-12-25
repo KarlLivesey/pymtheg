@@ -398,6 +398,28 @@ export function objectMember(node: ts.Node): SymbolDraft | undefined {
   const draft = memberDraft(node);
   return draft && { key: keyOf(node), ...draft };
 }
+/** The types of a member that no call can go to. */
+const DATA = new Set<ts.SyntaxKind>([
+  ts.SyntaxKind.StringKeyword,
+  ts.SyntaxKind.NumberKeyword,
+  ts.SyntaxKind.BooleanKeyword,
+  ts.SyntaxKind.BigIntKeyword,
+  ts.SyntaxKind.UnknownKeyword,
+  ts.SyntaxKind.UndefinedKeyword,
+  ts.SyntaxKind.NeverKeyword,
+  ts.SyntaxKind.LiteralType,
+  ts.SyntaxKind.TypeLiteral,
+  ts.SyntaxKind.ArrayType,
+  ts.SyntaxKind.TupleType,
+]);
+/** Whether a member of an inline type, one that no declaration holds, is worth
+ * a symbol: it can be called. Most are data. One of an inline object is not:
+ * calls go to the type that it is checked against, or to its variable. */
+const isInlineCallable = (node: ts.Node) =>
+  // A type in a JSDoc comment is not walked, so nothing in it has a key.
+  !(node.flags & ts.NodeFlags.JSDoc) &&
+  (ts.isMethodSignature(node) ||
+    (ts.isPropertySignature(node) && !!node.type && !DATA.has(node.type.kind)));
 function memberDraft(node: ts.Node): Draft | undefined {
   const parent = node.parent;
   if (!parent) return undefined;
@@ -472,6 +494,7 @@ function memberDraft(node: ts.Node): Draft | undefined {
   }
   let owner = anchorOf(holder);
   let slot = "";
+  let inline = false;
   if (ts.isVariableDeclaration(holder) && ts.isIdentifier(holder.name)) {
     if (!owner) {
       owner = enclosingAnchor(holder);
@@ -494,7 +517,14 @@ function memberDraft(node: ts.Node): Draft | undefined {
     owner = anchorOf(holder.parent);
     slot = `[param:${holder.name.text}].`;
   }
-  if (!owner || ts.isSourceFile(owner)) return undefined;
+  if (!owner || ts.isSourceFile(owner)) {
+    // `typeSegment` refuses a conditional type whose answer can be another.
+    if (ts.isConditionalTypeNode(holder) || !isInlineCallable(node))
+      return undefined;
+    inline = true;
+    owner = enclosingAnchor(holder);
+    slot = `${scopeOf(holder, owner)}[inline].`;
+  }
   const kind = ts.isShorthandPropertyAssignment(node)
     ? "property"
     : kindOf(node);
@@ -502,10 +532,15 @@ function memberDraft(node: ts.Node): Draft | undefined {
   return {
     kind,
     name: names.at(-1)!,
-    identity: `${identityOf(owner)}.${slot}[${literal ? "object" : "type"}].${names.join(".")}`,
+    identity: `${ts.isSourceFile(owner) ? "" : identityOf(owner) + "."}${slot}[${literal ? "object" : "type"}].${names.join(".")}`,
     range,
     // A type literal's members are listed after a file's other symbols
     // (C-41), by position: they do not displace symbols listed before.
-    data: literal ? { scoped: true } : { scoped: true, typeMember: true },
+    // One that no declaration holds is listed after all others.
+    data: {
+      scoped: true,
+      ...(!literal && { typeMember: true }),
+      ...(inline && { anonymous: true }),
+    },
   };
 }

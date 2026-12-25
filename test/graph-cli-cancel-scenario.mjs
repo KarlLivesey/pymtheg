@@ -49,7 +49,7 @@ if (scenario === "ts-children") {
   process.env.PYMTHEG_TEST_TS_HANG_GROUP = "b/tsconfig.json";
   process.env.PYMTHEG_TEST_TS_HANG_SOCKET = socket;
   process.env.PYM_TEST_BUSY_RUST_PHASE = "analyze";
-  process.env.PYMTHEG_TEST_OVERLAP_GIB = "64";
+  process.env.PYMTHEG_TEST_OVERLAP_HEAPS = "8";
   const controller = new AbortController();
   const run = runGraphInWorker(
     { command: "index", root: ts },
