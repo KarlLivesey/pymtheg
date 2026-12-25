@@ -131,7 +131,8 @@ function hasKept(workDir: string, dir: string): boolean {
 interface Tries {
   key: string;
   reason: string;
-  /** How many were broken off: killed, or out of memory. */
+  /** How many were broken off: killed, or out of memory. None: it came to its
+   * end without answers, and would again. */
   broken: number;
   /** One is at work, or was when its process ended. */
   running?: true;
@@ -171,12 +172,10 @@ export function settleNested(workDir: string, reason?: string): void {
     if (!tries?.running) continue;
     const { running, ...rest } = tries;
     void running;
-    keepTries(
-      cache,
-      reason === undefined
-        ? { ...rest, broken: rest.broken - 1 }
-        : { ...rest, reason },
-    );
+    if (reason !== undefined) keepTries(cache, { ...rest, reason });
+    else if (rest.broken > 1)
+      keepTries(cache, { ...rest, broken: rest.broken - 1 });
+    else keepTries(cache, undefined);
   }
 }
 

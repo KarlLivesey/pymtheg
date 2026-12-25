@@ -257,7 +257,8 @@ test("a crate named from a package below the root is the checkout's own by its p
       ],
       {
         procMacroPackages: [],
-        beside: (asked) => (asked === symbol ? "own" : undefined),
+        beside: (asked) =>
+          asked === symbol ? { id: "own" } : { why: "not-declared" },
       },
     );
     return [
