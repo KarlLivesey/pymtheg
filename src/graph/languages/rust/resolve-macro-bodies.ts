@@ -152,8 +152,9 @@ function initializerCall(
 export function macroBodyCalls(
   st: RustResolver,
   emit: (link: AddedLink) => void,
+  links: Iterable<GraphLink> = st.ctx.links,
 ): void {
-  for (const site of st.ctx.links) {
+  for (const site of links) {
     if (site.kind !== "macros" || data(site).libraryMacroFlavor) continue;
     if (!decided(st, site.file)) continue;
     const d = data(site),

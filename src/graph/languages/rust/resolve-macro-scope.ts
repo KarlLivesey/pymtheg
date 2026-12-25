@@ -503,9 +503,9 @@ export function ensureScopeBound(st: RustResolver, scope: string) {
     cycleCuts: st.cycleCuts,
     modes: modesOf(st),
     activeMacroImports: st.activeMacroImports.splice(0),
-    importExpansions: [...st.importExpansions],
-    helperBusy: [...st.helperBusy],
-    lazyBusy: [...st.lazyBusy],
+    importExpansions: st.importExpansions,
+    helperBusy: st.helperBusy,
+    lazyBusy: st.lazyBusy,
     rootScopeReads: st.rootScopeReads.splice(0),
   };
   st.memo = new Map();
@@ -514,9 +514,9 @@ export function ensureScopeBound(st: RustResolver, scope: string) {
   st.observedIncompleteGuards = new Set();
   st.observedImportProofs = new Set();
   Object.assign(st, start);
-  st.importExpansions.clear();
-  st.helperBusy.clear();
-  st.lazyBusy.clear();
+  st.importExpansions = new Map();
+  st.helperBusy = new Set();
+  st.lazyBusy = new Set();
   st.preparingScopes = true;
   try {
     prepareScopeBound(st, scope, origins);
@@ -531,13 +531,9 @@ export function ensureScopeBound(st: RustResolver, scope: string) {
     st.cycleCuts = saved.cycleCuts;
     Object.assign(st, saved.modes);
     st.activeMacroImports.splice(0, Infinity, ...saved.activeMacroImports);
-    st.importExpansions.clear();
-    for (const [key, value] of saved.importExpansions)
-      st.importExpansions.set(key, value);
-    st.helperBusy.clear();
-    for (const key of saved.helperBusy) st.helperBusy.add(key);
-    st.lazyBusy.clear();
-    for (const key of saved.lazyBusy) st.lazyBusy.add(key);
+    st.importExpansions = saved.importExpansions;
+    st.helperBusy = saved.helperBusy;
+    st.lazyBusy = saved.lazyBusy;
     st.rootScopeReads.splice(0, Infinity, ...saved.rootScopeReads);
     st.preparingScopes = false;
   }
