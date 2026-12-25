@@ -776,7 +776,8 @@ test("invalid requests, missing content and busy stores return actionable errors
     // More files changed than a contained edit takes, each named: the watch
     // sends the reload straight to a child, with no check here first, in
     // one load announced once. Written synchronously from this process
-    // (Studio's), so their notices all arrive before its load begins.
+    // (Studio's), so their notices all arrive before its load begins; some
+    // more than needed, as macOS can tell of two files in one.
     const { loadsUnlessFull } = await import(
       "../dist/architecture/design-sync.js"
     );
@@ -818,7 +819,7 @@ test("invalid requests, missing content and busy stores return actionable errors
       designLoadsForked(),
       app.design.loads,
     ];
-    for (let i = 0; i <= 1000; i++)
+    for (let i = 0; i <= 1100; i++)
       writeFileSync(
         join(root, ".pymtheg/design/documents", `many-${i}.md`),
         `# Many ${i}\n`,
