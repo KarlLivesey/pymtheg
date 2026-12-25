@@ -118,7 +118,7 @@ function readings(): MemoryReadings {
 
 /** The most this process could ever have: the machine's memory, or the least
  * limit on it. */
-export const wholeMemory = (): number =>
+const wholeMemory = (): number =>
   Math.min(
     totalmem(),
     ...readings()
@@ -141,15 +141,6 @@ export function usableMemory(
   return Math.max(0, Math.min(...free, ...left));
 }
 
-/** The most this process could ever have: the machine's memory, or the least
- * limit on it. */
-const wholeMemory = (): number =>
-  Math.min(
-    totalmem(),
-    ...readings()
-      .limits.filter(isLimit)
-      .map(({ limit }) => limit),
-  );
 /** The share of the machine that can be free: the system needs the rest. */
 const FREE_AT_MOST = 0.9;
 /**
@@ -163,6 +154,9 @@ export function enoughAfter(
   const enough = 1.25 * had;
   return enough <= FREE_AT_MOST * whole ? enough : undefined;
 }
+/** Whether as much is free now. */
+export const enoughNow = (had: number, free = usableMemory()): boolean =>
+  free >= (enoughAfter(had) ?? Infinity);
 
 /** What stays free while a program that can take any amount works: a
  * twentieth of what there is, and 1 GB at least, which it takes in less than
