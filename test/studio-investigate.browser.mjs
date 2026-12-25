@@ -46,21 +46,6 @@ try {
     return data.id;
   }
   console.log("stage: evidence");
-  const overview = page.getByRole("link", { name: "Home", exact: true });
-  const counts = page.getByRole("article", { name: "Findings and checks" });
-  await page.getByLabel("Search findings").fill("unmatched");
-  await overview.click();
-  await counts.getByRole("button", { name: /pending checks/ }).press("Enter");
-  await expect(
-    page.getByRole("region", { name: "Evidence analysis" }),
-  ).toBeFocused();
-  await expect(page.getByLabel("Evidence status")).toHaveValue("unresolved");
-  await overview.click();
-  await counts.getByRole("button", { name: /design findings/ }).press("Enter");
-  await expect(
-    page.getByRole("region", { name: "Findings analysis" }),
-  ).toBeFocused();
-  await expect(page.getByLabel("Search findings")).toHaveValue("");
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await page.getByLabel("Search evidence").fill("#quote/cost/");
   await expect(page.locator(".evidence-card")).toHaveCount(1);

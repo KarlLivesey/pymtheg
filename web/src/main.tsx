@@ -866,7 +866,9 @@ function App() {
             onConnect={() => setConnectHelp(true)}
             onRecord={(id) => places.requestRecord({ id })}
             onPlan={places.openRecords}
-            onDesign={places.openDesigns}
+            onFirstRecord={() =>
+              places.requestRecord({ action: "add", title: "" })
+            }
           />
         )}
         {shown === "code" && (

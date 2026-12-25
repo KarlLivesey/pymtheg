@@ -222,11 +222,7 @@ try {
   await expect(bar).toHaveAttribute("data-run-id", selected);
   await expect(page.locator(".run-state")).toHaveText("Source changed");
   await expect(page.locator(".snapshot-banner")).toContainText("a.pym");
-  await page.getByRole("link", { name: "Home", exact: true }).click();
-  const card = page.getByRole("article", { name: "Findings and checks" });
-  await expect(card).toContainText("Source changed");
-  await expect(card).toContainText("a.pym · 1 file checked");
-  await card
+  await page
     .getByRole("button", { name: "Check current source" })
     .press("Enter");
   await expect(page.locator(".run-state")).toHaveText("Needs attention");

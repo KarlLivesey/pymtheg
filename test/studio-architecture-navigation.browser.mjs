@@ -450,7 +450,7 @@ try {
   // Anywhere, in any order: the address, the heading, the rail, the title
   // and what is shown speak of the same place.
   const content = {
-    Home: page.getByText("Findings and checks", { exact: true }),
+    Home: page.getByRole("heading", { name: "Needs attention" }),
     Plan: page.getByRole("group", { name: "Views of the plan" }),
     Documents: page.getByLabel("Paths only"),
     Designs: page.getByRole("navigation", { name: "Design files" }),

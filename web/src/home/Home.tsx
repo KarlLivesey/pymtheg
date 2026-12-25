@@ -22,7 +22,7 @@ export function Home({
   changes,
   onRecord,
   onPlan,
-  onDesign,
+  onFirstRecord,
   onSetup,
   onConnect,
 }: {
@@ -30,7 +30,7 @@ export function Home({
   changes: number;
   onRecord: (id: string) => void;
   onPlan: (view: string, filter?: ViewRequest["filter"]) => void;
-  onDesign: () => void;
+  onFirstRecord: () => void;
   /** Present when the folder is not a Pymtheg project yet. */
   onSetup?: (() => void) | undefined;
   onConnect: () => void;
@@ -67,7 +67,7 @@ export function Home({
         onSetup={onSetup}
         onConnect={onConnect}
         onImport={() => onPlan("documents")}
-        onDesign={onDesign}
+        onRecord={onFirstRecord}
       />
     );
   if (failed && !data?.available)
