@@ -101,7 +101,7 @@ function startResident(): Resident {
   const pid = child.pid;
   const slot = pid === undefined ? -1 : recordChildGroup(pid);
   // Between runs a kept process never holds this one open (runResident
-  // holds the channel while it waits).
+  // holds it and the channel while it waits).
   child.unref();
   child.channel?.unref();
   const exited = new Promise<unknown>((resolve) => {
@@ -269,7 +269,9 @@ function runResident(
 ): Promise<Done> {
   signal.throwIfAborted();
   const { child } = resident;
-  // Held while a run waits on it, so this process waits for the answer.
+  // Held while a run waits on it, so this process waits for the answer, or
+  // for the process's end, which can be seen after its channel's.
+  child.ref();
   child.channel?.ref();
   return new Promise<Done>((resolve, reject) => {
     const settle = () => {
@@ -277,6 +279,7 @@ function runResident(
       child.off("error", fail);
       child.off("exit", exit);
       signal.removeEventListener("abort", abort);
+      child.unref();
       child.channel?.unref();
     };
     const fail = (error: Error) => {
