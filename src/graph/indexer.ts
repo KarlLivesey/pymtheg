@@ -103,6 +103,9 @@ export interface IndexOptions {
    * Absent, every module is analysed.
    */
   settingsUnchanged?: () => boolean;
+  /** Whether what a module's toolchain gave for the stored graph holds: asked
+   * only where none of the module's files changed. */
+  toolchainStands?: (module: string) => Promise<boolean>;
   rustManifest?: string;
   /** The Rust route's all-features pass (`ToolchainRequest`). */
   rustAllFeatures?: boolean | "kept";

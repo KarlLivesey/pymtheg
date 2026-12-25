@@ -21,6 +21,7 @@ import type { CargoFacts } from "./toolchain-cargo.js";
 import { folderListing } from "./toolchain-prepare.js";
 import type { Expansions } from "./toolchain-expansions.js";
 import type { InactiveRanges } from "./toolchain-inactive.js";
+import { namedState } from "./toolchain-named-files.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
 import type { SecondRunFacts } from "./toolchain-second-run.js";
@@ -109,6 +110,9 @@ export interface RunControls {
 export interface ResolvedInputs {
   folders: string[];
   files: string[];
+  /** Paths of the checkout outside every package's folder that a build script
+   * or a macro names (toolchain-named-files.ts). */
+  named?: string[];
   /**
    * Without a Cargo.lock: the registry packages cargo resolved from the
    * crate cache (`name version`) and that cache. Cargo resolves offline to
@@ -166,6 +170,7 @@ const readdirSafe = (dir: string): string[] => {
 
 /** The fingerprint of resolved inputs as they are now. */
 export function inputsFingerprint(
+  root: string,
   inputs: ResolvedInputs,
   /** Where this process was started; empty: as the run was. */
   user: Environment,
@@ -193,6 +198,7 @@ export function inputsFingerprint(
     ...[...inputs.files]
       .sort()
       .map((file) => `${file}\u0000${fileListing(file)}`),
+    ...(inputs.named ? ["named", namedState(root, inputs.named)] : []),
     ...(inputs.registry ? ["registry", registryState(inputs.registry)] : []),
     ...(inputs.variables
       ? ["variables", variablesNow(inputs.variables, user)]
@@ -323,6 +329,7 @@ export async function readAnalyzerCache(
  * exact bytes with bounded streaming memory; indexing retains its one read.
  */
 export async function resolvedKey(
+  root: string,
   workDir: string,
   key: string,
   controls: RunControls,
@@ -347,7 +354,7 @@ export async function resolvedKey(
       return null;
     if (!entry) return key;
     return entry.record.inputs
-      ? hashParts(key, inputsFingerprint(entry.record.inputs, user))
+      ? hashParts(key, inputsFingerprint(root, entry.record.inputs, user))
       : key;
   } catch {
     signal?.throwIfAborted();

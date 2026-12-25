@@ -119,6 +119,7 @@ export const setRunControls = (next: RunControls) => {
 
 /** Check the stored route key, observing payload reads that satisfy an index. */
 export function resolvedRustRouteKey(
+  root: string,
   directory: string,
   key: string,
   signal: AbortSignal | undefined,
@@ -126,6 +127,7 @@ export function resolvedRustRouteKey(
   user: Environment,
 ): Promise<string | null> {
   return resolvedKey(
+    root,
     directory,
     key,
     expectedCacheIdentity === undefined ? {} : controls,

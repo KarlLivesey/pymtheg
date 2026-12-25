@@ -95,6 +95,11 @@ import {
   hasOtherFeatures,
   type SecondRunFacts,
 } from "./toolchain-second-run.js";
+import {
+  namedOutside,
+  namedState,
+  packageFolders,
+} from "./toolchain-named-files.js";
 import { copyState } from "./toolchain-nested-key.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
 import { heldBack, runWatch } from "./toolchain-memory.js";
@@ -266,7 +271,7 @@ async function analyzerRun(
       // checkout, or a build script's declared input, that changed since
       // makes the cached index stale: run again.
       const now = record.inputs
-        ? inputsFingerprint(record.inputs, install.user)
+        ? inputsFingerprint(root, record.inputs, install.user)
         : undefined;
       const current = now === undefined ? key : hashParts(key, now);
       noteKey?.(current);
@@ -406,6 +411,9 @@ async function analyzerRun(
       );
     };
     mark("copy");
+    const packages = packageFolders(contexts);
+    const namedByCode = namedOutside(sources, packages);
+    const namedAtCopy = namedState(root, namedByCode);
     // The previous run's copy, in a warm folder, is never reused, but by the
     // next nested folder of the same pass.
     const copied = !!held && nested.copy.fit === true;
@@ -691,24 +699,33 @@ async function analyzerRun(
         partial.length = 0;
     }
     mark("buildInputs");
-    const resolvedFiles = await buildScriptInputs(
+    const { resolvedFiles, named } = await buildScriptInputs(
       target,
       packageDirs,
       root,
       run,
       runReal,
+      packages,
       nested && {
         copy: await realpath(copy),
         checkout: nested.checkout,
         dir: nested.dir,
       },
     );
+    if (namedState(root, namedByCode) !== namedAtCopy)
+      return {
+        unavailable:
+          "a file that Rust code names changed during the Rust toolchain run",
+      };
     const lockText = contexts.find(
       (file) => file.path === lockPath(manifest),
     )?.text;
     const inputs: ResolvedInputs = {
       folders: [...resolvedFolders].sort(),
       files: [...resolvedFiles].sort(),
+      ...(namedByCode.length + named.size
+        ? { named: [...new Set([...namedByCode, ...named])].sort() }
+        : {}),
       ...(registry ? { registry } : {}),
       ...(Object.keys(built?.variables ?? {}).length
         ? { variables: built!.variables }
@@ -751,7 +768,7 @@ async function analyzerRun(
           "the declared native inputs changed during the Rust toolchain run",
       };
     // As the run was: a variable it did not pass, only named, changes the key.
-    const fingerprint = inputsFingerprint(inputs, {});
+    const fingerprint = inputsFingerprint(root, inputs, {});
     let cacheIdentity: string | undefined;
     // A package's checkout folders, relative to the project; a package
     // whose folder Cargo did not report cannot be scoped, so the whole

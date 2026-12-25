@@ -11,19 +11,22 @@ import { hashParts } from "../../../shared/identity.js";
 import { ANALYZER_CONFIG, type RustInstallation } from "./toolchain-install.js";
 import { readCacheFile } from "./toolchain-cache.js";
 import type { PreparedRun } from "./toolchain-prepare.js";
+import { inPackage, packageFolders } from "./toolchain-named-files.js";
 import { skipped } from "./toolchain-run-folder.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-24";
+export const ROUTE_VERSION = "c43-25";
 
 /**
- * Every project file the index does not capture, by path, size and
- * modification time: build scripts, `include_str!` and `include!` read them.
- * A changed time only costs a re-run.
+ * Every file in a package's folder that the index does not capture, by path,
+ * size and modification time: build scripts, `include_str!` and `include!` read
+ * them. A changed time only costs a re-run. What is read outside those folders
+ * is recorded with the run (toolchain-named-files.ts).
  */
 async function treeListing(
   root: string,
   captured: ReadonlySet<string>,
+  packages: readonly string[],
   signal?: AbortSignal,
 ): Promise<string> {
   const lines: string[] = [];
@@ -40,9 +43,15 @@ async function treeListing(
     for (const entry of entries) {
       const path = join(dir, entry.name);
       const relative = rel ? `${rel}/${entry.name}` : entry.name;
+      const counts = inPackage(relative, packages);
       if (entry.isDirectory()) {
-        if (!skipped(path, entry.name, rel === "")) await walk(path, relative);
-      } else if (!captured.has(relative)) {
+        if (
+          (counts ||
+            packages.some((folder) => folder.startsWith(`${relative}/`))) &&
+          !skipped(path, entry.name, rel === "")
+        )
+          await walk(path, relative);
+      } else if (counts && !captured.has(relative)) {
         try {
           const info = await stat(path);
           lines.push(`${relative}\u0000${info.size}\u0000${info.mtimeMs}`);
@@ -200,7 +209,7 @@ export async function routeKey(
     ...[...sources]
       .sort((a, b) => (a.path < b.path ? -1 : 1))
       .map((file) => `${file.path}\u0000${file.hash}`),
-    await treeListing(root, captured, signal),
+    await treeListing(root, captured, packageFolders(contexts), signal),
     crateCache,
   );
   return { key, crateCache, ...prepared };

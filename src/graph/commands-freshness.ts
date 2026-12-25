@@ -14,7 +14,11 @@ import {
   type InventoryListing,
   type StaleFile,
 } from "./command-snapshot.js";
-import { goToolchainKey, rustToolchainKey } from "./command-toolchain.js";
+import {
+  goToolchainKey,
+  rustToolchainKey,
+  type ToolchainModuleState,
+} from "./command-toolchain.js";
 import type { GraphRequest } from "./commands.js";
 import type { CommandSettings } from "./commands-settings.js";
 import {
@@ -146,6 +150,41 @@ async function derivedInputsCurrent(
   return true;
 }
 
+/** Whether a Rust route came to its end and has nothing to run again: then its
+ * answers stand while its key is the recorded one. */
+export const rustSettled = (rust: ToolchainModuleState | undefined): boolean =>
+  rust?.state === "used" &&
+  !rust.roots?.some(({ again }) => again) &&
+  !!rust.key &&
+  !!rust.rustProbe &&
+  !!rust.cacheIdentity &&
+  (rust.allFeatures?.state ?? "used") === "used";
+
+/** The Rust route's key as it is now, in the place of the recorded one. */
+export const rustKeyNow = (
+  {
+    root,
+    registry,
+    inventory,
+    settings,
+    toolchainDirectory,
+    signal,
+  }: Omit<RouteInputs, "toolsDirectory" | "toolchainCall">,
+  recorded: ToolchainModuleState,
+): Promise<string | null> =>
+  rustToolchainKey(
+    root,
+    settings.toolchains.rust!,
+    inventory,
+    registry.modules.find((module) => module.id === "rust")?.contextFiles ?? [],
+    toolchainDirectory,
+    signal,
+    recorded.state === "used" ? recorded.rustProbe : undefined,
+    settings.rustManifest,
+    settings.rustInputs,
+    recorded.state === "used" ? recorded.cacheIdentity : undefined,
+  );
+
 /** A concurrent writer can advance the revision as soon as verification ends. */
 export interface VerifiedCompletion {
   checkpoint: CommandCheckpoint;
@@ -232,12 +271,7 @@ export async function verifiedCompletion(
     toolchains.rust !== undefined &&
     !rustLater &&
     !(
-      (rust?.state === "used" &&
-        !rust.roots?.some(({ again }) => again) &&
-        rust.key &&
-        rust.rustProbe &&
-        rust.cacheIdentity &&
-        (rust.allFeatures?.state ?? "used") === "used") ||
+      rustSettled(rust) ||
       (rust?.state === "unavailable" && rust.key?.startsWith("unavailable:"))
     )
   )
@@ -259,21 +293,7 @@ export async function verifiedCompletion(
   if (
     toolchains.rust !== undefined &&
     !rustLater &&
-    (await route.toolchainCall(() =>
-      rustToolchainKey(
-        root,
-        toolchains.rust!,
-        inventory,
-        registry.modules.find((module) => module.id === "rust")?.contextFiles ??
-          [],
-        route.toolchainDirectory,
-        signal,
-        rust!.state === "used" ? rust!.rustProbe : undefined,
-        settings.rustManifest,
-        settings.rustInputs,
-        rust!.state === "used" ? rust!.cacheIdentity : undefined,
-      ),
-    )) !== rust!.key
+    (await route.toolchainCall(() => rustKeyNow(route, rust!))) !== rust!.key
   )
     return null;
   // Another command may have replaced the completion while the keys were

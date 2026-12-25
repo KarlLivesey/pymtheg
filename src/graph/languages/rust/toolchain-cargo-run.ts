@@ -6,9 +6,10 @@
  * check, and the inputs build scripts declared.
  */
 import { readFile, realpath } from "node:fs/promises";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runProcess } from "../../../backends/process.js";
 import { cargoArtifacts, type ExpectedUnits } from "./cargo-units.js";
+import { inPackage } from "./toolchain-named-files.js";
 import {
   capturedBinaryInputs,
   cargoFacts,
@@ -407,8 +408,8 @@ function rerunIfChanged(output: string): string[] {
 
 /**
  * Sol review of 3d7fe37e, item 3: every `rerun-if-changed` input a build
- * script declared, outside the checkout and the run (inside them the key
- * sees it).
+ * script declared outside the checkout and the run, and in the checkout those
+ * outside every package's folder (in one the key sees it).
  */
 export async function buildScriptInputs(
   target: string,
@@ -416,11 +417,14 @@ export async function buildScriptInputs(
   root: string,
   run: string,
   runReal: string,
+  /** The folders of the packages, whose files the key has. */
+  packages: readonly string[],
   /** For a folder below the checkout's root: the run's copy, the checkout and
    * the folder in both. What its key does not hold is an input too. */
   nested?: { copy: string; checkout: string; dir: string },
-): Promise<Set<string>> {
+): Promise<{ resolvedFiles: Set<string>; named: Set<string> }> {
   const resolvedFiles = new Set<string>();
+  const named = new Set<string>();
   const rootReal = await realpath(root).catch(() => root);
   for (const { name, output } of (await cargoArtifacts(target)).outputs) {
     let text: string;
@@ -445,10 +449,18 @@ export async function buildScriptInputs(
             resolvedFiles.add(resolve(nested.checkout, at));
           continue;
         }
-        if (inside(run) || inside(runReal) || inside(rootReal)) continue;
-        resolvedFiles.add(path);
+        const checkout = [join(runReal, "project"), rootReal].find(inside);
+        if (checkout) {
+          const at = relative(checkout, path).split(sep).join("/");
+          if (
+            at &&
+            !inPackage(at, packages) &&
+            !/(?:^|\/)(?:\.git|\.pymtheg|node_modules)(?:\/|$)|^target\//.test(at)
+          )
+            named.add(at);
+        } else if (!inside(run) && !inside(runReal)) resolvedFiles.add(path);
       }
     }
   }
-  return resolvedFiles;
+  return { resolvedFiles, named };
 }

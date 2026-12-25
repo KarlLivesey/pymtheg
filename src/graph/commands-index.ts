@@ -11,10 +11,19 @@ import {
   type CommandMetadata,
 } from "./command-checkpoint.js";
 import { type CapturedPath, type StaleFile } from "./command-snapshot.js";
-import { toolchainState, type ToolchainState } from "./command-toolchain.js";
+import {
+  toolchainState,
+  type ToolchainModuleState,
+  type ToolchainState,
+} from "./command-toolchain.js";
 import type { GraphExecutionOptions, GraphRequest } from "./commands.js";
 import { inventoryOf, type TreeSource } from "./live-inventory.js";
-import { contextListing, staleFilesOf } from "./commands-freshness.js";
+import {
+  contextListing,
+  rustKeyNow,
+  rustSettled,
+  staleFilesOf,
+} from "./commands-freshness.js";
 import {
   analysisSettingsKey,
   type CommandSettings,
@@ -130,8 +139,12 @@ export async function runCommandIndex(
   const inModule = <T>(call: () => T | Promise<T>): Promise<T> =>
     input.moduleCall(call);
   let rustRefresh: ToolchainRequest["rustRefresh"];
-  /** The settings of the completion the run's baseline read (`beginIndexRun`). */
+  /** The settings of the completion the run's baseline read (`beginIndexRun`),
+   * and what its Rust route said. */
   let baselineSettings: string | undefined;
+  let baselineRust: ToolchainModuleState | undefined;
+  /** What it said, where it stands and Rust was not analysed again. */
+  let rustStood: ToolchainModuleState | undefined;
   const tracked = trackedRegistry(
     registry,
     signal,
@@ -175,6 +188,7 @@ export async function runCommandIndex(
             baseline === null
               ? undefined
               : analysisSettingsKey(baseline.settings);
+          baselineRust = baseline?.toolchain?.rust;
           if (sessionRun) {
             // A session that holds nothing for this completion may start
             // from what the last session on the store saved for it.
@@ -266,6 +280,21 @@ export async function runCommandIndex(
       settingsUnchanged: () =>
         baselineSettings !== undefined &&
         baselineSettings === analysisSettingsKey(input.checkpointSettings),
+      toolchainStands: async (module) => {
+        const recorded = baselineRust;
+        if (
+          module !== "rust" ||
+          request.rustSecondRun ||
+          !recorded ||
+          !rustSettled(recorded)
+        )
+          return false;
+        const now = await inModule(() =>
+          rustKeyNow({ ...input, signal }, recorded),
+        );
+        if (now === recorded.key) rustStood = recorded;
+        return now === recorded.key;
+      },
       // Never with a toolchain route, which reads every source.
       ...(toolchainOn
         ? {}
@@ -325,6 +354,7 @@ export async function runCommandIndex(
       reportedToolchain = toolchainState(toolchains, indexed.toolchains, () =>
         graphStore.toolchainLinkCounts(currentStore, "rust"),
       );
+      if (rustStood) reportedToolchain.rust = rustStood;
       if (
         reportedToolchain.rust?.state === "stale" &&
         rustRefresh?.mode === "check"

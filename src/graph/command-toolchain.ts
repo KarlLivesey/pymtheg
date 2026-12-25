@@ -541,6 +541,7 @@ export async function rustToolchainKey(
       signal,
     );
     return await resolvedRustRouteKey(
+      real,
       dir,
       key,
       signal,
