@@ -167,6 +167,8 @@ export function exchanges(
     /** Whether a glob brings it, or a trait. */
     glob?: true;
     trait?: true;
+    /** The path of a macro's `use`: with and without a condition it is one. */
+    from?: string;
   }
   /** A glob's name that the module's own hides wherever the glob is. */
   const neverSeen = (from: Version, own: Version) =>
@@ -185,6 +187,7 @@ export function exchanges(
       for (const right of each) {
         const [gone, comes] = [left.when, right.when];
         if (left === right || !(gone.list.length + comes.list.length)) continue;
+        if (left.from !== undefined && left.from === right.from) continue;
         if (neverSeen(left, right) || neverSeen(right, left)) continue;
         // Two under the same conditions come and go together.
         if (!apart && gone.id === comes.id) continue;
@@ -311,8 +314,14 @@ export function exchanges(
       const at = { file, scope };
       const nodes = walked(path.split("::"), at);
       if (name === "*")
-        add(globs, scope, { is: leaf(nodes), conditions, file });
-      else add(groups, keyOf(at, name), { is: whole(nodes), conditions, file });
+        add(globs, scope, { is: leaf(nodes), conditions, file, from: path });
+      else
+        add(groups, keyOf(at, name), {
+          is: whole(nodes),
+          conditions,
+          file,
+          from: path,
+        });
     }
     for (const [scope, versions] of globs) {
       if (versions.some(({ conditions }) => conditions.length))
