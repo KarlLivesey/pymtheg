@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import { parseWithinLimit } from "./nesting-limit.js";
-import { contentHash } from "../../identity.js";
+import { contentHash, parsedLinkIds } from "../../identity.js";
 import type {
   AnalysisPath,
   AnalyzedFile,
@@ -9,9 +9,14 @@ import type {
   LanguageModule,
   LibraryTarget,
   LinkResolution,
+  GraphLink,
+  Json,
 } from "../../types.js";
 import { heldInputs } from "../../dependency-inputs.js";
 import { InstallationError } from "../../own-files.js";
+import { SETTLED_REASONS } from "./handed-facts.js";
+import { asAnalysed } from "./handed-decision.js";
+import { joinHanded } from "./handed-join.js";
 import { linkTargets } from "./link-targets.js";
 import {
   projectModel,
@@ -538,16 +543,53 @@ export function typescriptAnalysis(
         return runAnalysis(inputsOf(), model, scope, sinkOf());
       }
     },
-    resolve({ symbols, links }, linkProgress) {
+    async resolve(
+      { symbols, links, stored, resolutionFiles, projectId },
+      linkProgress,
+    ) {
       const byKey = new Map<string, string>();
       for (const symbol of symbols)
         if (symbol.module === "typescript")
           byKey.set(`${symbol.file}\0${symbol.key}`, symbol.id);
+      // What callers hand over settles calls that no program could.
+      const open = new Map<string, GraphLink>();
+      if (stored)
+        for (const link of links) {
+          const { callers, reason } = (link.data ?? {}) as {
+            callers?: Json;
+            reason?: string;
+          };
+          if (callers || SETTLED_REASONS.has(reason!)) open.set(link.id, link);
+        }
+      const settled = stored
+        ? await joinHanded({
+            stored,
+            reasons: SETTLED_REASONS,
+            ...(resolutionFiles && { files: resolutionFiles }),
+            linkAt: (file, place) =>
+              open.get(parsedLinkIds(projectId, "typescript", file)(place)),
+          })
+        : new Map<string, LinkResolution>();
       const resolutions: LinkResolution[] = [];
       const report = linkCheckProgress(links.length, linkProgress);
       let checked = 0;
       for (const link of links) {
         report?.(checked++);
+        const decided = settled.get(link.id);
+        if (decided) {
+          resolutions.push(decided);
+          continue;
+        }
+        const analysed = asAnalysed(link.data);
+        if (analysed !== link.data) {
+          // Settled before, by callers that are gone.
+          resolutions.push({
+            linkId: link.id,
+            targetId: null,
+            data: analysed ?? null,
+          });
+          continue;
+        }
         const data = link.data as
           | {
               libraryFacts?: LibraryTarget[];

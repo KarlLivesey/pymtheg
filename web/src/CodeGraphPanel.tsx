@@ -430,6 +430,18 @@ export function CodeGraphPanel({
         />
       )}
       {fan && <FanTable fan={fan} />}
+      {detail?.handedOver && (
+        <section aria-label="Possible targets">
+          <h3>Possible targets</h3>
+          <ul>
+            {detail.handedOver.map(({ line, name, known }) => (
+              <li key={`${line} ${name}`}>
+                <code>{name}</code> on line {line}. {known}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {detail && (
         <CodeGraphLinkHint detail={detail} onShowInFile={onShowInFile} />
       )}

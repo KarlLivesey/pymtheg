@@ -88,6 +88,8 @@ export function typescriptModule(
         )
       );
     },
+    reachedFiles: async (...given) =>
+      (await import("./handed-reach.js")).reachedFiles(...given),
     resolve: async (context, linkProgress) =>
       context.links.length
         ? (await analysis()).resolve(context, linkProgress)
