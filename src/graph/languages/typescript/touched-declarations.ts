@@ -206,7 +206,8 @@ export function declaredIn(source: ts.SourceFile): readonly Declared[] {
 export interface Changed {
   /** Of its declarations and imports; whether a type is among each. */
   readonly inside: ReadonlyMap<string, boolean>;
-  /** That it passes on from other modules (`EVERY_NAME`: by `export *`). */
+  /** That it hands on beside those: from other modules (`EVERY_NAME`: by
+   * `export *`), or that it exports no more. */
   readonly passedOn: ReadonlySet<string>;
 }
 export function changedNames(
@@ -228,6 +229,9 @@ export function changedNames(
     ...fresh.passedOn.keys(),
   ]))
     if (old.passedOn.get(name) !== fresh.passedOn.get(name)) passedOn.add(name);
+  // One it no longer exports, or no longer has, was read by others.
+  for (const name of old.exported)
+    if (!fresh.exported.has(name)) passedOn.add(name);
   // A statement that declares nothing can narrow, or assign, any of them.
   if (old.rest !== fresh.rest)
     for (const name of [...old.declared.keys(), ...fresh.declared.keys()])
@@ -240,10 +244,12 @@ function versions(source: ts.SourceFile) {
   const imported = new Map<string, string>();
   const passedOn = new Map<string, string>();
   const types = new Set<string>();
+  const exported = new Set<string>();
   const add = (to: Map<string, string>, name: string, text: string) =>
     to.set(name, `${to.get(name) ?? ""}\n${text}`);
   const declaring = new Set<ts.Node>();
-  for (const { names, node, statement, type } of declaredIn(source)) {
+  for (const each of declaredIn(source)) {
+    const { names, node, statement, type } = each;
     declaring.add(statement);
     // With what stands before the names of a variable (`export`, `const` or
     // `let`, a comment that says its type), and before any other (`@internal`).
@@ -258,6 +264,7 @@ function versions(source: ts.SourceFile) {
     for (const name of names) {
       add(declared, name, text);
       if (type) types.add(name);
+      if (each.exported) exported.add(name);
     }
   }
   const rest: string[] = [];
@@ -289,5 +296,12 @@ function versions(source: ts.SourceFile) {
       else add(passedOn, clause?.name.text ?? EVERY_NAME, from);
     } else if (!declaring.has(statement)) rest.push(statement.getText(source));
   }
-  return { declared, imported, passedOn, types, rest: rest.join("\n") };
+  return {
+    declared,
+    exported,
+    imported,
+    passedOn,
+    types,
+    rest: rest.join("\n"),
+  };
 }

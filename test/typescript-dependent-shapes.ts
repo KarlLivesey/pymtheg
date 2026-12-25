@@ -613,6 +613,18 @@ const SHAPES: DependentShape[] = [
     to: "new B()",
   },
   {
+    name: "an export taken away",
+    files: {
+      "t.ts":
+        'import { A } from "./ab";\nexport const give = () => new A();\nexport const keep = 1;\n',
+      "make.ts": "",
+      "use.ts":
+        'import { give } from "./t";\nexport const r = () => give().go();\n',
+    },
+    from: "export const give",
+    to: "const give",
+  },
+  {
     name: "const becomes let",
     files: {
       "ab.ts":
