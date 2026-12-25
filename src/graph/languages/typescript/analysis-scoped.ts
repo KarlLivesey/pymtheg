@@ -12,10 +12,11 @@ import type {
 import { dropTouching } from "./added-types.js";
 import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
 import { assumedReaches, reachText, sameNames } from "./assumption-reach.js";
-import { namesRecorded } from "./reaching-names.js";
+import { assumes, namesRecorded } from "./reaching-names.js";
 import {
   analysing,
   comparing,
+  describing,
   loadedCharacters,
   worthUpTo,
 } from "./scoped-cost.js";
@@ -480,6 +481,7 @@ export function retriedOnly(
 }
 const CHECKER_SURFACE = "checker surface";
 const DECLARATIONS_MOVED = "declarations moved";
+const ASSUMPTION = "a loading program's assumption";
 const OTHER_NAME = "a loading program knows the file by another name";
 /** Why an attempt was declined that another with `dependents` may not be. */
 export const OTHERS_READ_IT: ReadonlySet<string | undefined> = new Set([
@@ -597,6 +599,8 @@ export function scopedAnalysis(
     for (const path of again) characters += lengths.get(path) ?? 0;
     return compared + analysing(characters) > most;
   };
+  // Known without a program: the dependents would be asked for in vain.
+  if (dependents && assumes(previous)) return declined(ASSUMPTION);
   if (tooMuch(walkers)) return declined(TOO_MUCH);
   /** Whether a program knows the edited file by another name than its own:
    * what sees it by that name is not followed. */
@@ -636,7 +640,7 @@ export function scopedAnalysis(
       // Without an assumption a program may resolve imports otherwise, so
       // other files could see the edited file there.
       if (assumedReaches(program, host, model).length)
-        return declined("a loading program's assumption");
+        return declined(ASSUMPTION);
       if (namedOtherwise(group, program)) return declined(OTHER_NAME);
       const seeing = dependentFiles(program, new Set([virtual]), true);
       if (!seeing) return declined("a dependent declares beyond itself");
@@ -732,6 +736,8 @@ export function scopedAnalysis(
     }
   }
   const virtual = toVirtual(path);
+  /** The characters that describe the file's types, in one program. */
+  let described = 0;
   /**
    * Why `now`, a program over the current text, could read the edited file
    * otherwise than the same program over its previous text: other files,
@@ -787,6 +793,7 @@ export function scopedAnalysis(
       }
     if (!dependents && (old === undefined || old !== next))
       return CHECKER_SURFACE;
+    described = (old?.length ?? 0) + (next?.length ?? 0);
     if (
       moduleKindOf(before.getSourceFile(virtual)) !==
       moduleKindOf(now.getSourceFile(virtual))
@@ -836,6 +843,8 @@ export function scopedAnalysis(
       return declined("a loading program");
     const changed = surfaceChange(now, host, roots, group);
     if (changed) return declined(changed);
+    if (compared + describing(described, inOrder.length) > most)
+      return declined(TOO_MUCH);
   }
   for (const failure of model.parseFailures.keys())
     if (!failuresBefore.has(failure) && !quiet(failure))

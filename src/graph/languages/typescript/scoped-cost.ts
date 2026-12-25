@@ -13,6 +13,9 @@ import type { GraphFile } from "../../types.js";
 const COMPARISON = 0.32;
 /** and for each million characters of the project's own source it loads. */
 const COMPARISON_PER_MILLION = 1.26;
+/** Working out and describing types, for each million characters that come out:
+ * known once the first program is compared, and much alike in the others. */
+const DESCRIBING_PER_MILLION = 1.3;
 /** Analysing everything, for each million characters of the project: the least
  * of what react-hook-form, vite, trpc and astro took (79 to 180). */
 const WHOLE_PER_MILLION = 75;
@@ -46,6 +49,9 @@ export function comparing(loaded: Iterable<number>): number {
     cost += COMPARISON + (COMPARISON_PER_MILLION * characters) / 1e6;
   return cost;
 }
+/** What describing this much in each of so many programs adds. */
+export const describing = (characters: number, programs: number) =>
+  (DESCRIBING_PER_MILLION * characters * programs) / 1e6;
 /** What analysing files of so many characters costs at least. */
 export const analysing = (characters: number) =>
   (WHOLE_PER_MILLION * characters) / 1e6;
