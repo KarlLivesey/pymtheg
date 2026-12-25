@@ -43,6 +43,13 @@ import { usableMemory } from "../graph/usable-memory.js";
 import { findProjectRoot, storagePath } from "../storage/local.js";
 import * as graphJobs from "./graph-jobs.js";
 import {
+  closeSecondRun,
+  createRustSecondRun,
+  yieldSecondRun,
+  type RustSecondRun,
+} from "./rust-second-run.js";
+import { upgradeAfter } from "./rust-upgrade.js";
+import {
   emptySnapshot,
   stopWaiting,
   waitForSource,
@@ -53,6 +60,8 @@ import {
 export interface ProjectSync {
   readonly autoSync: AutoSync;
   readonly jobs: graphJobs.GraphJobs;
+  /** The Rust run with every feature on. */
+  readonly second: RustSecondRun;
 }
 
 /** A process's auto-sync: through the shared daemon, or its own; or, for a
@@ -250,7 +259,15 @@ export async function startProjectSync(
     retireAfter: (memory) =>
       usableMemory() < Math.max(1024 * 1024 * 1024, memory.liveBytes),
   });
-  const autoSync = startAutoSync(root, {
+  const second = createRustSecondRun(
+    root,
+    () =>
+      !!autoSync.syncing ||
+      autoSync.holds > 0 ||
+      jobs.upgrade.child !== undefined,
+    () => upgradeAfter(jobs.upgrade, "stale", true),
+  );
+  const autoSync: AutoSync = startAutoSync(root, {
     registry,
     loadFilter: () => projectSourceFilter(root),
     leasePath: storagePath(root, "graphSync"),
@@ -258,6 +275,8 @@ export async function startProjectSync(
     // The Rust toolchain route indexes the whole tree in its own process
     // after a sync left it pending: the next sync follows it.
     busy: () => (jobs.upgrade.child ? jobs.upgrade.exited : undefined),
+    yields: () => void yieldSecondRun(second),
+    second: () => second.run.child !== undefined,
     runSync: async (snapshot, counter) => {
       if (rootIdentity(root) !== identity) {
         if (replaced) setImmediate(replaced);
@@ -327,12 +346,12 @@ export async function startProjectSync(
     autoSync.inventory.noticesFile,
     Atomics.load(autoSync.inventory.counter, 0),
   );
-  return { autoSync, jobs };
+  return { autoSync, jobs, second };
 }
 
 export async function stopProjectSync(sync: ProjectSync): Promise<void> {
   stopAutoSync(sync.autoSync);
-  await graphJobs.close(sync.jobs);
+  await Promise.all([closeSecondRun(sync.second), graphJobs.close(sync.jobs)]);
   const noticesFile = sync.autoSync.inventory.noticesFile;
   if (noticesFile) rmSync(noticesFile, { force: true });
 }

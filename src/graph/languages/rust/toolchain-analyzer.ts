@@ -140,7 +140,11 @@ export async function analyzerIndex(
   }
   if (result.kind !== "exited" || result.code !== 0)
     return {
-      unavailable: `rust-analyzer ${result.kind === "exited" ? `exited ${result.code}` : result.kind}: ${toolMessage(result.stderr.trim().split("\n").slice(-3).join(" "), request.shorten)}`,
+      // One that a signal ended had no time to say why.
+      unavailable:
+        result.kind === "exited" && result.signal
+          ? `rust-analyzer was ended by ${result.signal}`
+          : `rust-analyzer ${result.kind === "exited" ? `exited ${result.code}` : result.kind}: ${toolMessage(result.stderr.trim().split("\n").slice(-3).join(" "), request.shorten)}`,
     };
   const expansions = await readExpansions();
   if (built && !provesMacros(built, expansions)) scan = startScan();

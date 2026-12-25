@@ -719,6 +719,10 @@ try {
       state: "cancelled",
       autoSync: { mode: "watching", pending: true, progress, notices },
     },
+    {
+      state: "none",
+      autoSync: { mode: "watching", pending: false, secondRun: true },
+    },
     { state: "error", error: "the graph worker ended", notices },
   ];
   let at = 0;
@@ -735,7 +739,10 @@ try {
   await expect(cancel).toHaveCount(0);
   for (const text of ["Parsing · 1 of 2 files", ...notices])
     await expect(told).toContainText(text);
+  // A second Rust run is told of here too, where nothing else is at work.
   at = 2;
+  await expect(told).toContainText("code behind features are being worked out");
+  at = 3;
   for (const text of ["did not finish: the graph worker ended", ...notices])
     await expect(told).toContainText(text);
   await page.unroute("**/api/code-index");
@@ -830,19 +837,19 @@ try {
     return [
       await row.first().innerText(),
       await detail.locator(".eyebrow").innerText(),
-      await detail.locator(".badge.pending").first().innerText(),
+      await detail.locator(".record-state").innerText(),
     ];
   };
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
   const [pastRow, pastEyebrow, pastBadge] = await recordStatus(builtAt);
-  assert.match(pastRow, /function · proposed/);
-  assert.match(pastEyebrow, /STATUS IS A RECORDED CLAIM/);
+  assert.match(pastRow, /function · \s*proposed/);
+  assert.match(pastEyebrow, /Status as it was recorded/);
   assert.equal(pastBadge, "proposed");
   const current = await revisionSelect
     .locator("option", { hasText: "Current" })
     .getAttribute("value");
   // The row already knows the code status. Opening it must not briefly
-  // show the stored claim while the revision-wide lookup is still pending.
+  // show the recorded status while the revision-wide lookup is still pending.
   const lookup = Promise.withResolvers();
   await interceptFirst(
     page,
@@ -854,8 +861,8 @@ try {
   );
   const [nowRow, nowEyebrow, nowBadge] = await recordStatus(current);
   lookup.resolve();
-  assert.match(nowRow, /function · built/);
-  assert.match(nowEyebrow, /STATUS FROM LINKED CODE/);
+  assert.match(nowRow, /function · \s*built/);
+  assert.match(nowEyebrow, /Status from its linked code/);
   assert.equal(nowBadge, "built");
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })

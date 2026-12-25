@@ -263,9 +263,10 @@ resolved.
   blocked by an index, only with a SQLite that has the log-reset fix (3.51.3,
   3.53.0 or later, or 3.50.7 and 3.44.6; Node 24.15.0+, 25.9.0+ or 26 bundle
   one) on a local Linux filesystem (ext2/3/4, XFS, Btrfs, tmpfs, ZFS, F2FS,
-  bcachefs, overlayfs, JFS, ReiserFS). Elsewhere (older Node, macOS, Windows,
-  NFS, SMB, FUSE, 9p, virtiofs, WSL drive and Docker Desktop mounts) it uses
-  the rollback journal. A second writer waits up to 30 seconds. An index cut
+  bcachefs, overlayfs, JFS, ReiserFS) or on APFS on macOS. Elsewhere (older
+  Node, other disks and cloud drives on macOS, Windows, NFS, SMB, FUSE, 9p,
+  virtiofs, WSL drive and Docker Desktop mounts) it uses the rollback journal.
+  A second writer waits up to 30 seconds. An index cut
   short by a kill or power loss leaves the previous index or one that reports
   incomplete; the next sync rebuilds it.
 - **Old layouts** (`.pymtheg.json`, `.pymtheg-architecture/`, `.pymtheg-studio/`
@@ -658,9 +659,13 @@ configuration**: a route answer makes
 no claim about other features, targets or cfgs, and each carries
 `selection: "seen"` or `"none-seen"`. Code only a non-default feature
 compiles gets no route answer, and its links say which feature
-(`featureGate`); from 200 on, `index` and `status` say how many there are and
-how much memory a second run for them needs (`secondRunNote`), unless
-`"rustAllFeatures": false` is set.
+(`featureGate`). From 200 on, `index` and `status` say how many there are, and
+an MCP server or Studio runs again with every feature on once nothing was
+edited for ten minutes. That starts only if the memory it needs is free, Cargo
+has every package, and `rustAllFeatures` is not set; `secondRunNote` says what
+it needs or why it does not start. An edit ends it, and that code waits again;
+the answers stay for as long as nothing they rest on has changed. `false`
+turns it off.
 `"rustAllFeatures": true` under `graph` has `graph index` run
 again with every feature on, once the default answers are stored, for that
 code and for names the default index skipped. That runs the build scripts and

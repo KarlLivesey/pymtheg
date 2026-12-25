@@ -288,7 +288,7 @@ test(
   "an index keeps the store: a query answers from a first one's syntax and waits for a later one, a second index waits",
   { skip: !proc && "needs /proc to see the child stopped" },
   async () => {
-    const { base, root, write } = project("go");
+    const { base, root, write, read } = project("go");
     try {
       const stored = join(root, ".pymtheg/rebuildable");
       rmSync(stored, { recursive: true });
@@ -296,6 +296,20 @@ test(
       const early = await cli(root, "callers", "Hello");
       assert.equal(early.syntaxOnly, true);
       assert.equal(early.data.possibleCallers.length, 1);
+      // It says that all is there only while that is so.
+      const said = async () => {
+        const { warnings, data } = await cli(root, "search", "Later");
+        assert.deepEqual(data.matches, []);
+        return warnings.find(({ code }) => code === "syntax-only").message;
+      };
+      assert.match(await said(), /source are complete; callers/);
+      const [edited, before] = [
+        LANGUAGES.go.exported,
+        read(LANGUAGES.go.exported),
+      ];
+      write(edited, `${before}\nfunc Later() {}\n`);
+      assert.match(await said(), /complete but for 1 file not read yet or/);
+      write(edited, before);
       const waits = cli(root);
       assert.deepEqual(await A.resume(), { complete: true });
       assert.equal((await waits).sync.complete, true);

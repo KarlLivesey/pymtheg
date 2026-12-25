@@ -2,6 +2,8 @@
 // The parameterised machine form: fixed sizes (`machine Pool(workers: Nat
 // = 3)`) and the "repeat for each" index binders of an event or safety rule
 // (`event start(w in workers)`).
+import { Button } from "./ui/Button";
+
 type Binder = { name: string; size: string };
 
 export function MachineForEach({
@@ -65,15 +67,15 @@ export function MachineForEach({
               ))}
             </select>
           </label>
-          <button
+          <Button
             type="button"
             onClick={() => set(binders.filter((_, i) => i !== index))}
           >
             Remove {label} index {index + 1}
-          </button>
+          </Button>
         </div>
       ))}
-      <button
+      <Button
         type="button"
         disabled={binders.length >= 4 || !sizes.length}
         onClick={() =>
@@ -84,7 +86,7 @@ export function MachineForEach({
         }
       >
         Repeat {label} for each copy
-      </button>
+      </Button>
     </div>
   );
 }
@@ -147,7 +149,7 @@ export function MachineSizes({
               }
             />
           </label>
-          <button
+          <Button
             type="button"
             onClick={() => {
               focus("add-size");
@@ -155,10 +157,10 @@ export function MachineSizes({
             }}
           >
             Remove size {index + 1}
-          </button>
+          </Button>
         </div>
       ))}
-      <button
+      <Button
         type="button"
         data-machine-focus="add-size"
         disabled={value.length >= 10}
@@ -177,7 +179,7 @@ export function MachineSizes({
         }}
       >
         Add size
-      </button>
+      </Button>
     </>
   );
 }

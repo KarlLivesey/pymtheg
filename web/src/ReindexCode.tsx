@@ -295,14 +295,14 @@ export function ReindexCode({
     }
     // Read once for each new pending status. Only the job reply decides
     // whether to keep polling, even if the graph still says pending.
-    if (
+    const quiet =
       run &&
       !running &&
       !checking &&
       !syncing &&
-      (!notice || notice === handled.current)
-    )
-      return;
+      (!notice || notice === handled.current);
+    // A second Rust run starts and ends without a change to the project.
+    if (quiet && !automatic) return;
     const controller = new AbortController();
     const { signal } = controller;
     let timer: number | undefined;
@@ -337,14 +337,17 @@ export function ReindexCode({
         indexed(next.completedRevision);
     }
     // Rejoin an active job on entry. Only schedule another read after a reply.
-    if (running || syncing)
-      timer = window.setTimeout(() => void read(), running ? 500 : 1000);
+    if (running || syncing || quiet)
+      timer = window.setTimeout(
+        () => void read(),
+        running ? 500 : syncing ? 1000 : 15_000,
+      );
     else void read();
     return () => {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [run, running, checking, syncing, notice]);
+  }, [run, running, checking, syncing, notice, automatic]);
 
   async function start() {
     if (document.activeElement === startButton.current)
@@ -366,7 +369,7 @@ export function ReindexCode({
     readError && ` Cannot read index progress. Retrying… ${readError}`;
   if (hideIdle && !run && !readError) return null;
   if (!running && automatic) {
-    if (hideIdle && !syncing) return null;
+    if (hideIdle && !syncing && !autoSync.secondRun) return null;
     return (
       <div className="reindex-code">
         <span role="status">
@@ -374,7 +377,9 @@ export function ReindexCode({
             ? indexProgress(autoSync.progress)
             : syncing
               ? "Code index: updating for recent changes."
-              : "Code index: kept current as files change."}
+              : autoSync.secondRun
+                ? "Code index: complete. Links in Rust code behind features are being worked out."
+                : "Code index: kept current as files change."}
           {retry}
         </span>
         {syncing && progressDetails(autoSync.progress)}

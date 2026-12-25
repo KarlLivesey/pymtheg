@@ -14,12 +14,15 @@ export function withToolchainAnswers(
   // C-43: the toolchain's answer, where the source-only one is still open:
   // a checkout target, or (D24) a library target.
   const upgraded = new Map<string, LinkResolution>();
+  /** Those that come before the source's library answer (index-toolchain.ts). */
+  const closer = new Set<string>();
   for (const link of links) {
     const record = (link.data as { toolchain?: Record<string, Json> })
       ?.toolchain;
     if (record?.origin !== "toolchain" || record.from === "definite") continue;
     if (typeof record.target === "string")
       upgraded.set(link.id, { linkId: link.id, targetId: record.target });
+    if (record.from === "library") closer.add(link.id);
   }
   // D24: library answers the analysis offered, applied where the final
   // source-only answer is open: unresolved, or a candidate set that already
@@ -62,7 +65,10 @@ export function withToolchainAnswers(
       const answer = upgraded.get(r.linkId);
       if (answer === undefined) return r;
       seen.add(r.linkId);
-      return r.candidateIds || (!r.targetId && !r.library) ? answer : r;
+      return r.candidateIds ||
+        (!r.targetId && (!r.library || closer.has(r.linkId)))
+        ? answer
+        : r;
     });
     for (const [linkId, answer] of upgraded)
       if (!seen.has(linkId)) resolutions.push(answer);

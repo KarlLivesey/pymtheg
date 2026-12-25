@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { ReviewTargets, type Gate } from "./ReviewTargets";
 import { ReviewGateForm, type GateDefinition } from "./ReviewGateForm";
+import { Button } from "./ui/Button";
 
 interface Reviews {
   revision: string;
@@ -185,7 +186,7 @@ export function ReviewGates({
             <p role="group" aria-label={"Remove review gate " + g.id}>
               Remove gate {g.id}? Its rounds and scores stay in the design
               history.{" "}
-              <button
+              <Button
                 disabled={busy}
                 onClick={() =>
                   void change(
@@ -199,14 +200,14 @@ export function ReviewGates({
                 }
               >
                 Remove
-              </button>{" "}
-              <button disabled={busy} onClick={() => setRemoving(null)}>
+              </Button>{" "}
+              <Button disabled={busy} onClick={() => setRemoving(null)}>
                 Keep
-              </button>
+              </Button>
             </p>
           ) : (
             <p>
-              <button
+              <Button
                 disabled={busy || !!defining}
                 onClick={() =>
                   setDefining({
@@ -216,13 +217,13 @@ export function ReviewGates({
                 }
               >
                 Edit gate
-              </button>{" "}
-              <button
+              </Button>{" "}
+              <Button
                 disabled={busy}
                 onClick={() => setRemoving({ id: g.id, gateHash: g.gateHash })}
               >
                 Remove gate
-              </button>
+              </Button>
             </p>
           )}
           {g.missingInputs.length > 0 ? (
@@ -245,7 +246,8 @@ export function ReviewGates({
                   ? "This older round checks documents only. Freeze a new round to include the target records."
                   : "Changed records no longer count as accepted. Other targets keep their results."}{" "}
               All targets start a new round without scores.{" "}
-              <button
+              <Button
+                bar
                 disabled={busy}
                 onClick={() =>
                   void change({
@@ -256,7 +258,7 @@ export function ReviewGates({
                 }
               >
                 Freeze a new round
-              </button>
+              </Button>
             </p>
           ) : null}
           <ReviewTargets

@@ -52,7 +52,11 @@ export async function bundled(): Promise<{
             if (!shipped.has(file)) shipped.set(file, new Set());
             for (const l of lines) shipped.get(file)!.add(l);
           }
-        }
+        } else
+          // A file copied as it is (a font), under the package it is from.
+          for (const name of chunk.originalFileNames)
+            if (name.includes("node_modules/"))
+              modules.add(resolve(root, "web", name));
     },
   };
   const outDir = await mkdtemp(join(tmpdir(), "pymtheg-licence-bundle-"));
@@ -117,7 +121,9 @@ export async function bundled(): Promise<{
     const component: Component & { preProblems: string[] } = {
       name: pkg.name,
       version: pkg.version,
-      shipped: "bundled in dist-web",
+      shipped: [...files_].every((file) => file.endsWith(".woff2"))
+        ? "font files copied into dist-web"
+        : "bundled in dist-web",
       direct: false,
       declared: declaredLicence(pkg),
       files,
@@ -129,7 +135,7 @@ export async function bundled(): Promise<{
     out.push(component);
     // Notices inside the bundled files that this package's licence files do not cover.
     for (const file of [...files_].sort()) {
-      if (!existsSync(file)) continue;
+      if (!existsSync(file) || file.endsWith(".woff2")) continue;
       const key = file.replaceAll("\\", "/").split("node_modules/").pop();
       for (const notice of uncoveredNotices(
         await readFile(file, "utf8"),
@@ -310,9 +316,9 @@ export async function assets(): Promise<{ fonts: string[]; images: string[] }> {
       ...new Set(
         [
           ...all.matchAll(
-            /url\(([^)]*\.(woff2?|ttf|otf))\)|fonts\.googleapis/g,
+            /url\("?([^)"]*\.(woff2?|ttf|otf))"?\)|fonts\.googleapis/g,
           ),
-        ].map((m) => m[0]),
+        ].map((m) => (m[1] ? `\`${m[1]}\`` : m[0])),
       ),
     ],
     images: [

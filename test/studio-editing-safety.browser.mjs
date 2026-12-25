@@ -42,7 +42,9 @@ try {
   await page.locator(".cm-content").press("ControlOrMeta+End");
   await page.keyboard.insertText("\n// unsaved marker\n");
   await page.getByText("K002", { exact: true }).click();
-  await expect(page.getByText("RUN SNAPSHOT", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Text of the check", { exact: true }),
+  ).toBeVisible();
   if (
     (await page.locator(".cm-content").innerText()).match(/rule name/g)
       ?.length > 1

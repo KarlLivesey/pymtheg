@@ -184,8 +184,26 @@ test("TypeScript re-index equals cold: an edited body a receiver walk reads, and
         'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change(): void {\n  void 0;\n}\n',
       "src/viewer.ts":
         'import { change } from "./editor";\nimport { state } from "./lib";\nchange();\nstate.inner.run();\n',
+      "src/calls.ts": "export type Call = { query(): void };\n",
+      "src/client.ts":
+        'import type { Call } from "./calls";\nexport type Client<R> = { [K in keyof R]: Call };\ndeclare function client<R>(): Client<R>;\nexport const kit = { inner: client<{ a: 1 }>() };\n',
+      "src/asks.ts": 'import { kit } from "./client";\nkit.inner.a.query();\n',
     },
     [
+      {
+        name: "a member of the written type that a receiver starts from",
+        edit: {
+          "src/calls.ts":
+            "type Same<T> = T;\nexport type Call = { first(): void } & Same<{ query(): void }>;\n",
+        },
+      },
+      {
+        name: "that member from a type argument's class",
+        edit: {
+          "src/calls.ts":
+            "class Asked { query() {} }\nexport type Call = InstanceType<typeof Asked>;\n",
+        },
+      },
       {
         name: "an import of the assuming file in a body",
         edit: {

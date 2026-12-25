@@ -7,6 +7,7 @@ import {
   type NumericRange,
 } from "../../src/studio/range-data";
 import { validateNumericRange } from "../../src/studio/numeric-range";
+import { Button } from "./ui/Button";
 export function StateRangeEditor(props: {
   file: string;
   range: NumericRange;
@@ -73,7 +74,8 @@ export function StateRangeEditor(props: {
           This state changed since you started. Your unfinished range is{" "}
           {value.min || "(blank)"} to {value.max || "(blank)"}; the current
           range is {props.range.min} to {props.range.max}.
-          <button
+          <Button
+            bar
             type="button"
             disabled={props.disabled}
             onClick={() => {
@@ -82,7 +84,7 @@ export function StateRangeEditor(props: {
             }}
           >
             Restart with current range
-          </button>
+          </Button>
         </div>
       ) : validation && attempted ? (
         <p role="status">{validation}</p>
@@ -101,7 +103,7 @@ export function StateRangeEditor(props: {
           Apply range
         </button>
         {props.draft && (
-          <button
+          <Button
             type="button"
             disabled={props.disabled}
             onClick={() => {
@@ -110,7 +112,7 @@ export function StateRangeEditor(props: {
             }}
           >
             Discard range edit
-          </button>
+          </Button>
         )}
       </div>
     </form>

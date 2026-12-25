@@ -14,6 +14,9 @@ import {
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
+import { selectSymbols } from "../dist/graph/command-queries-select.js";
+import { queryView } from "../dist/graph/command-queries-view.js";
+import { shownName } from "../dist/shared/symbol-names.js";
 import * as graphStore from "../dist/graph/store.js";
 
 const tsconfig = JSON.stringify({
@@ -340,8 +343,25 @@ test("member symbols of literals leave every contains link resolved", async () =
         "export function render(db: { getConfig(): number }) { db.getConfig(); }",
         "export const one = { run() {}, inner: { go() {} } };",
         "export declare const both: { run(): void } & { stop(): void };",
+        // In types that no declaration names, what a call can go to.
+        "export declare const list: Array<() => { send(): void; size: number }>;",
+        "export declare const made: Array<() => {",
+        "  close(): void;",
+        "  baseUrl(): string;",
+        "  size: number;",
+        "}>;",
+        "made[0]!().close();",
+        "export const close = () => {};",
+        "export const baseUrl = () => 'x';",
+        "export function start(on: (o: object) => void) {",
+        "  on({ open() {}, shut() {} });",
+        "}",
         "",
       ].join("\n"),
+    );
+    await writeFile(
+      join(root, "src/doc.js"),
+      "/** @type {{ invoke(): void }} */\nconst rpc = JSON.parse('');\nrpc.invoke();\n",
     );
     const report = await indexProject(
       root,
@@ -349,6 +369,7 @@ test("member symbols of literals leave every contains link resolved", async () =
       graphStore.graphStorage(store),
     );
     assert.deepEqual(report.analysisErrors, []);
+    assert.deepEqual(report.failed, []);
     const symbols = new Map(
       graphStore.findSymbols(store).map((s) => [s.id, s]),
     );
@@ -356,6 +377,29 @@ test("member symbols of literals leave every contains link resolved", async () =
       s.identity.includes(".[type]."),
     );
     assert.ok(members.length >= 4, "type-literal member symbols");
+    const inline = [...symbols.values()].filter((s) => s.data?.anonymous);
+    assert.deepEqual(inline.map(shownName).sort(), [
+      "list › send (inline type)",
+      "made › baseUrl (inline type)",
+      "made › close (inline type)",
+    ]);
+    // Asked by name it stands behind a declared one, and is no second answer
+    // unless something calls it.
+    const view = queryView(store, 10);
+    const asked = (selector) =>
+      selectSymbols(store, view, selector, 10).map((s) => s.identity);
+    const identity = (name) => inline.find((s) => s.name === name).identity;
+    assert.deepEqual(asked("baseUrl"), ["baseUrl"]);
+    assert.deepEqual(asked("close"), ["close", identity("close")]);
+    assert.deepEqual(asked("send"), [identity("send")]);
+    // A line is its owner's, but for the one that the member is alone on.
+    const { text: source } = graphStore.getFile(store, "src/api.ts");
+    const line = (text) =>
+      `src/api.ts:${source.slice(0, source.indexOf(text)).split("\n").length}`;
+    assert.deepEqual(asked(line("const list")), ["list"]);
+    assert.deepEqual(asked(line("const made")), ["made"]);
+    assert.deepEqual(asked(line("  size: number;")), ["made"]);
+    assert.deepEqual(asked(line("  baseUrl():")), [identity("baseUrl")]);
     const contains = graphStore
       .links(store)
       .filter((l) => l.kind === "contains");
@@ -385,6 +429,9 @@ test("a call that is not on a declared member of a literal stays unlinked", asyn
         "  const { factory } = { factory: () => 2 };",
         "  factory();",
         "}",
+        "export function g({ done }: { done(): void }) {",
+        "  done();",
+        "}",
         "",
       ].join("\n"),
     },
@@ -395,6 +442,8 @@ test("a call that is not on a declared member of a literal stays unlinked", asyn
     "mapped.a();": got["mapped.a();"],
     "cb();": "src/use.ts#f.[param].cb",
     "factory();": "src/use.ts#f.[local].factory",
+    // Nobody else can call what the parameter's own type declares.
+    "done();": "src/use.ts#g.[param].done",
   });
   assert.ok(
     typeof got["mapped.a();"] === "string" &&
@@ -434,6 +483,16 @@ const TWO_PRODUCERS = {
     "const state = { h: one, g: one };\nexport function set(k: keyof typeof state) { state[k] = two; }\nstate.h.run();",
   "Object.assign to an object":
     "const state = { h: one };\nObject.assign(state, { h: two });\nstate.h.run();",
+  "a returned object's class, written later":
+    "class One { run() {} }\nclass Two { run() {} }\nfunction make() { return { h: new One() }; }\nconst made = make();\nObject.assign(made, { h: new Two() });\nmade.h.run();",
+  "a class in an object, written through a key":
+    "class One { run() {} }\nclass Two { run() {} }\nconst state = { h: new One() };\n(state as Record<string, unknown>)[k] = new Two();\nstate.h.run();",
+  "a type argument in a written result":
+    "class One { run() {} }\nclass Two { run() {} }\ntype Same<T> = T;\ndeclare function hold<T>(x: T): { v: Same<T> };\nhold(pick ? new One() : new Two()).v.run();",
+  "a function that gives its argument back":
+    "class One { run() {} }\nclass Two { run() {} }\nfunction same<T>(x: T) { return x; }\nsame(pick ? new One() : new Two()).run();",
+  "a class's field that a method gives, written later":
+    "class One { run() {} }\nclass Two { run() {} }\nclass Held { h = new One(); of() { return this.h; } set() { this.h = new Two(); } }\nnew Held().of().run();",
   "a conditional": "(pick ? a : b).run();",
   "for-of": "const list = [a, b];\nfor (const x of list) x.run();",
   "a reassigned let": "let x = a;\nif (pick) x = b;\nx.run();",
@@ -505,6 +564,21 @@ test("an unverified receiver keeps the interface declaration and withholds the c
         "class Logger { error() {} }",
         "class Adapter { private readonly logger = new Logger(); fail() { this.logger.error(); } }",
         "export function makeAdapter() { return new Adapter(); }",
+        // Anyone may write these properties: a written type stands at the end.
+        "export function put(o: any, k: string, v: unknown) { o[k] = v; }",
+        "type Call = { query(): void };",
+        "type Client<R> = { [K in keyof R]: Call };",
+        "declare function client<R>(of?: R): Client<R>;",
+        "const kit = { client: client<{ a: 1 }>(), store: new Store() };",
+        "kit.client.a.query();",
+        "const made = () => { return { client: client({ b: 1 }) }; };",
+        "made().client.b.query();",
+        "const { client: taken } = made();",
+        "taken.b.query();",
+        "const cast = { it: kit as unknown as Client<{ on: 1 }> };",
+        "cast.it.on.query();",
+        // Put together, so perhaps otherwise later.
+        "kit.store.getState();",
         "",
       ].join("\n"),
     },
@@ -538,5 +612,23 @@ test("an unverified receiver keeps the interface declaration and withholds the c
       "class Adapter { private readonly logger = new Logger(); fail() { this.logger.error(); } } @this.logger.error"
     ],
     "src/use.ts#Logger.error",
+  );
+  for (const receiver of [
+    "kit.client.a",
+    "made().client.b",
+    "taken.b",
+    "cast.it.on",
+  ])
+    assert.equal(
+      Object.entries(got).find(
+        ([at]) =>
+          at.startsWith(`${receiver}.query();`) && at.endsWith(".query"),
+      )?.[1],
+      "src/use.ts#Call.[type].query",
+      receiver,
+    );
+  assert.equal(
+    got["kit.store.getState(); @kit.store.getState"],
+    "unresolved:receiver-unverified",
   );
 });

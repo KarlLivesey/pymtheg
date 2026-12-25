@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** `pymtheg link …`: requirement ↔ code-symbol links. Formatting only; logic is in
  * src/architecture/code-links.ts. */
+import { shownName } from "../shared/symbol-names.js";
 import { designWaits, graphWaits } from "./waiting.js";
 import { identity } from "../shared/identity.js";
 import { planKinds, type PlanKind } from "../architecture/schema.js";
@@ -191,7 +192,7 @@ export async function linkCommand(
       if (result.link) text.push(`Link ID: ${result.link.id}`);
       for (const m of result.matches)
         text.push(
-          `  match: ${m.kind} ${m.identity} at ${where(m)} ${m.graphId}`,
+          `  match: ${m.kind} ${shownName(m)} at ${where(m)} ${m.graphId}`,
         );
       for (const r of result.records)
         text.push(`  record: ${r.id} “${r.title}”`);
@@ -325,7 +326,8 @@ export async function linkCommand(
           );
       }
       text.push(...graphLines(result.graph));
-      out = { exitCode: 0, data: result, text };
+      // As a graph query whose answer is withheld.
+      out = { exitCode: result.impactWithheld ? 2 : 0, data: result, text };
     } else if (sub === "unlinked") {
       arity(0);
       const limit = number("--limit");

@@ -9,6 +9,7 @@
 // them.
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
+import { openDatabase } from "../storage/local.js";
 import { rolledBack } from "../storage/write-lock.js";
 import { rollupCurrent, rollupData, rollupStatements } from "./store-rollup.js";
 import type { SqliteGraphStore } from "./store-connection.js";
@@ -65,7 +66,7 @@ export function openRollup(
 ): FolderRollup {
   let db: DatabaseSync | undefined;
   try {
-    db = new DatabaseSync(rollupPath);
+    db = openDatabase(rollupPath, { timeout: 0 });
     db.exec("PRAGMA journal_mode=WAL");
   } catch {
     db?.close();

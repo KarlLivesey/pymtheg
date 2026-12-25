@@ -57,7 +57,7 @@ export function createAgentServer(
           } catch (error) {
             throw publicError(error, workspace.root);
           }
-        }),
+        }, undefined),
     );
   }) as typeof server.registerTool;
   const resource = server.registerResource.bind(server);

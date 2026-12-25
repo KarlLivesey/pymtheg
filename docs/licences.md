@@ -13,27 +13,28 @@ vendored code is fixed inside the tarball.
 
 **Pymtheg is MIT licensed;** see `LICENSE`.
 
-All shipped third-party components are declared under MIT, Apache-2.0, BSD-3-Clause, ISC or Unicode-3.0. These licences permit redistribution inside an MIT-licensed package provided their notices are kept, which `THIRD-PARTY-NOTICES` does. Licences embedded inside some of those packages are listed below and travel in `THIRD-PARTY-NOTICES` with their packages' notices. Separately, a wording scan of the bundled source files found 19 comments saying that some material was copied, ported, adapted or taken from other sources, without a notice to reproduce; they are listed under "Provenance notes in bundled code". The scan cannot prove that nothing else was copied.
+All shipped third-party components are declared under MIT, Apache-2.0, OFL-1.1, BSD-3-Clause, ISC or Unicode-3.0. These licences permit redistribution inside an MIT-licensed package provided their notices are kept, which `THIRD-PARTY-NOTICES` does. Licences embedded inside some of those packages are listed below and travel in `THIRD-PARTY-NOTICES` with their packages' notices. Separately, a wording scan of the bundled source files found 19 comments saying that some material was copied, ported, adapted or taken from other sources, without a notice to reproduce; they are listed under "Provenance notes in bundled code". The scan cannot prove that nothing else was copied.
 
 ## Summary
 
-104 third-party components are shipped: 10 installed npm dependencies (direct and transitive, production only; 0 optional), 87 packages bundled into `dist-web/`, 3 sources of code the build tools write into `dist-web/` themselves, 2 origins of code embedded inside bundled packages (their notices are in source-file headers that minification removes), 1 vendored grammars, and 1 library compiled into the Go reader (`readers/go/`). Dev-only packages are not shipped and are listed separately at the end.
+106 third-party components are shipped: 10 installed npm dependencies (direct and transitive, production only; 0 optional), 87 packages bundled into `dist-web/`, 2 packages of font files copied there, 3 sources of code the build tools write into `dist-web/` themselves, 2 origins of code embedded inside bundled packages (their notices are in source-file headers that minification removes), 1 vendored grammars, and 1 library compiled into the Go reader (`readers/go/`). Dev-only packages are not shipped and are listed separately at the end.
 
 | Licence (as declared) | Components | What it asks of a redistributor |
 |---|---:|---|
 | MIT | 98 | keep the copyright notice and licence text with copies |
 | Apache-2.0 | 3 | keep the licence text and any NOTICE file; mark files you changed; includes a patent licence that ends for anyone who sues over patents in the work |
+| OFL-1.1 | 2 | keep the copyright notice and licence text with copies; do not sell the font by itself or use its reserved names for a changed one |
 | (MIT OR Apache-2.0) AND Unicode-3.0 | 1 | keep the copyright notice and licence text with copies; keep the licence text and any NOTICE file; mark files you changed; includes a patent licence that ends for anyone who sues over patents in the work; keep the copyright and permission notice with copies |
 | BSD-3-Clause | 1 | keep the copyright notice, conditions and disclaimer; do not use the authors' names to endorse |
 | ISC | 1 | keep the copyright notice and licence text with copies |
 
 - Copyleft (GPL, LGPL, AGPL, MPL) in shipped components: none.
-- Declared licences outside the allow-list (MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, BlueOak-1.0.0, CC0-1.0, Unlicense, Unicode-3.0): none. This covers each component's declared licence only; some shipped packages also carry other licences inside them, listed under "Licences embedded inside shipped packages".
+- Declared licences outside the allow-list (MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, BlueOak-1.0.0, CC0-1.0, Unlicense, Unicode-3.0, OFL-1.1): none. This covers each component's declared licence only; some shipped packages also carry other licences inside them, listed under "Licences embedded inside shipped packages".
 - Components with no licence text: none.
 - Declared licence disagreeing with the licence file, or text not recognised: @modelcontextprotocol/core@2.4.0, @modelcontextprotocol/server@2.4.0.
 - Components with NOTICE or third-party notice files (their text must travel with redistributions; all are in THIRD-PARTY-NOTICES): typescript@5.9.3 (ThirdPartyNoticeText.txt).
 - Go helper `src/graph/languages/go/toolchain/golinks.go` (shipped as source, run only with the user's own `go`): imports `bufio`, `bytes`, `crypto/sha256`, `encoding/json`, `flag`, `fmt`, `go/ast`, `go/parser`, `go/token`, `go/types`, `io`, `io/fs`, `maps`, `os`, `os/exec`, `path/filepath`, `runtime/debug`, `runtime/metrics`, `sort`, `strings`; standard library only.
-- Fonts: none (system fonts only). Images referenced by the web app: none.
+- Fonts: `@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2`, `@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2`, `@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-italic.woff2`, `@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-ext-wght-italic.woff2`, `@fontsource-variable/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-wght-normal.woff2`, `@fontsource-variable/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-ext-wght-normal.woff2`. Images referenced by the web app: none.
 - `dist/` contains only the TypeScript compiler's output of `src/`; no third-party source is copied into it.
 
 ## Licences embedded inside shipped packages
@@ -243,6 +244,13 @@ built bundle's source maps independently, so emitted code from an unlisted origi
 | @modelcontextprotocol/core | 2.4.0 | dependency | Apache-2.0, MIT, CC-BY-4.0 | Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC. | https://github.com/modelcontextprotocol/typescript-sdk |
 | @modelcontextprotocol/server | 2.4.0 | dependency (direct) | Apache-2.0, MIT, CC-BY-4.0 | Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC. | https://github.com/modelcontextprotocol/typescript-sdk |
 | typescript | 5.9.3 | dependency (direct) | Apache-2.0 | none in its licence file | https://github.com/microsoft/TypeScript |
+
+## OFL-1.1
+
+| Component | Version | Shipped as | Licence file reads as | Copyright | Source |
+|---|---|---|---|---|---|
+| @fontsource-variable/atkinson-hyperlegible-mono | 5.3.1 | font files copied into dist-web | OFL-1.1 | Copyright 2020-2024 The Atkinson Hyperlegible Mono Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next-mono) AtkinsonHyperlegibleMono-Italic[wght].ttf: Copyright 2020-2024 The Atkinson Hyperlegible Mono Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next-mono) (+1) | https://github.com/fontsource/font-files |
+| @fontsource-variable/atkinson-hyperlegible-next | 5.3.1 | font files copied into dist-web | OFL-1.1 | Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next) AtkinsonHyperlegibleNext-Italic[wght].ttf: Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next) (+1) | https://github.com/fontsource/font-files |
 
 ## (MIT OR Apache-2.0) AND Unicode-3.0
 

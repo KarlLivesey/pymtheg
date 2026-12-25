@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { Button } from "./ui/Button";
 
 interface Side {
   id: string;
@@ -110,7 +111,7 @@ export function CatalogueCompare({
             ))}
           </select>
         </label>{" "}
-        <button type="submit">Compare</button>
+        <Button type="submit">Compare</Button>
       </form>
       {error && <p role="alert">{error}</p>}
       {c && shown && (

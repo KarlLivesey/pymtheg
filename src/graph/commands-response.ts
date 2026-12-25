@@ -2,7 +2,8 @@
 // The graph command's answer, read in one store snapshot: counts, failed
 // files, the toolchain state, warnings and the query's result.
 import { existsSync } from "node:fs";
-import { storagePath } from "../storage/local.js";
+import { dirname } from "node:path";
+import { storagePath, writeAheadLogRefused } from "../storage/local.js";
 import { tryLock } from "../storage/process-lock.js";
 import { queryBoundWarning } from "./query-bound.js";
 import { readMetadata, type CommandMetadata } from "./command-checkpoint.js";
@@ -18,11 +19,16 @@ import { HOLDS_VALUE } from "./languages/rust/toolchain-script-messages.js";
 import type { GraphRequest, GraphResponse } from "./commands.js";
 import type { CommandSettings } from "./commands-settings.js";
 import type { IndexReport } from "./indexer.js";
+import { AWAITING_ANALYSIS } from "./indexer-common.js";
 import { leavesOut, leftOutLine } from "./left-out.js";
 import type { LanguageRegistry } from "./registry.js";
 import * as graphStore from "./store.js";
 import type { SqliteGraphStore } from "./store.js";
-import { secondRunNote } from "./rust-second-run.js";
+import {
+  memoryLeftFree,
+  secondRunEnded,
+  secondRunView,
+} from "./rust-second-run.js";
 import { usableMemory } from "./usable-memory.js";
 import { textPage } from "../shared/text-pages.js";
 import { trustAnswerHow } from "../project/trust.js";
@@ -55,6 +61,21 @@ export interface ResponseInput {
     inventory: CapturedPath[],
     metadata: CommandMetadata,
   ) => string;
+}
+
+/** What an answer says of itself until the first index has finished. */
+function notCheckedYet(
+  command: GraphRequest["command"],
+  /** Files it has not read as they are now. */
+  toCome: number,
+): string {
+  const unfinished = "Not checked yet: the first index has not finished.";
+  if (["path", "implementations", "uses"].includes(command))
+    return `${unfinished} This answer needs it: ask again when it has.`;
+  const missing = toCome
+    ? ` but for ${toCome} ${toCome === 1 ? "file" : "files"} not read yet or changed since: a name that is not found may be there`
+    : "";
+  return `${unfinished} Names and source are complete${missing}; callers are matched by name.`;
 }
 
 /** The command's response from the store as it is now. */
@@ -197,24 +218,32 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     });
   }
   pushUnfinishedScripts(response);
+  const background =
+    request.command === "status" &&
+    toolchains.rust !== undefined &&
+    backgroundIndexRuns(input.root);
   const rust = response.toolchain?.rust;
   if (rust && (request.command === "index" || request.command === "status")) {
-    const note = secondRunNote(rust, settings.rustAllFeatures, usableMemory);
-    if (note !== undefined) rust.secondRunNote = note;
+    const view = secondRunView(rust, {
+      setting: settings.rustAllFeatures,
+      ended: secondRunEnded(input.root, rust.key),
+      running: background,
+      usableBytes: usableMemory,
+      leftFree: memoryLeftFree(),
+    });
+    if (view) {
+      rust.secondRunNote = view.note;
+      rust.secondRunReady = view.ready;
+    }
   }
-  if (request.command === "status" && toolchains.rust !== undefined) {
-    // The lock a background index holds while it works (rust-upgrade.ts).
-    const lock = storagePath(input.root, "rustUpgrade");
-    const held = existsSync(lock) && tryLock(lock);
-    if (held === "held")
-      response.warnings.push({
-        code: "rust-index-running",
-        message:
-          "A background index is working out Rust's toolchain-backed links; until it is done, answers are those of the last one.",
-        files: [],
-      });
-    else if (held) held.close();
-  }
+  // With code behind features waiting and all else stored, it is at that.
+  if (background && !rust?.secondRunNote)
+    response.warnings.push({
+      code: "rust-index-running",
+      message:
+        "A background index is working out Rust's toolchain-backed links; until it is done, answers are those of the last one.",
+      files: [],
+    });
   // status and --no-sync never run the toolchain: whatever its inputs did
   // since the last sync (Go version, go.sum, a local replace target, Go
   // files the index does not capture) is not seen. Say so.
@@ -235,10 +264,15 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       files: response.failedFiles.map((f) => f.path),
     });
   const partial = files.filter((file) => file.status === "partial");
-  if (partial.length) {
+  // Until the first index has finished, one line says what is there.
+  const early = !!store && files.length > 0 && graphStore.atSyntaxLevel(store);
+  const readInPart = partial.filter(
+    (file) => !early || file.diagnostic?.message !== AWAITING_ANALYSIS,
+  );
+  if (readInPart.length) {
     const file =
       request.command === "index" || request.command === "status"
-        ? partial.find((item) => item.diagnostic?.message)
+        ? readInPart.find((item) => item.diagnostic?.message)
         : undefined;
     const example = file?.diagnostic
       ? {
@@ -254,16 +288,18 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       incomplete: true,
       message,
       ...(example && { example }),
-      files: partial.map((file) => file.path),
+      files: readInPart.map((file) => file.path),
     });
   }
-  if (stale.length)
+  // One that the first index has not come to is not stale.
+  const outdated = stale.filter(({ change }) => !early || change !== "added");
+  if (outdated.length)
     response.warnings.push({
       code: "stale-files",
       incomplete: true,
       message:
         "Captured facts differ from current content or module versions; answers may be affected. Line/column values use the stored snapshot and may not match the current file.",
-      files: stale.map((f) => f.path),
+      files: outdated.map((f) => f.path),
     });
   if (report?.analysisErrors.length || report?.resolutionErrors.length)
     response.warnings.push({
@@ -276,7 +312,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
   if (report?.writesWithoutLog)
     response.warnings.push({
       code: "store-without-write-ahead-log",
-      message: `${report.writesWithoutLog} writes committed one at a time: another program was reading the graph store when they began. Slower; the answers are the same.`,
+      message: `${report.writesWithoutLog} writes committed one at a time: ${writeAheadLogRefused(dirname(storagePath(input.root, "graph"))) ?? "another program was reading the graph store when they began"}. Slower; the answers are the same.`,
       files: [],
     });
   for (const { code, message, files, incomplete } of report?.notices ?? [])
@@ -297,24 +333,27 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       ? inventory.filter((file) => !staleNow.has(file.path)).length
       : 0;
     response.partial = { indexedFiles, totalFiles: inventory.length };
-    response.warnings.push({
-      code: "index-partial",
-      incomplete: true,
-      message: `Partial: ${indexedFiles} of ${inventory.length} files indexed, and no index has completed yet. A symbol, caller or link missing from this answer may be in files not yet indexed or not yet resolved; it is not absent.`,
-      files: [],
-    });
+    if (!early)
+      response.warnings.push({
+        code: "index-partial",
+        incomplete: true,
+        message: `Partial: ${indexedFiles} of ${inventory.length} files indexed, and no index has completed yet. A symbol, caller or link missing from this answer may be in files not yet indexed or not yet resolved; it is not absent.`,
+        files: [],
+      });
   }
-  if (store && files.length && graphStore.atSyntaxLevel(store)) {
+  if (early) {
     response.syntaxOnly = true;
     response.warnings.push({
       code: "syntax-only",
       incomplete: true,
-      message:
-        "The first index has not finished. This is read from each file's syntax alone: no link has a target yet, so callers, callees and references are at most possible ones.",
+      message: notCheckedYet(
+        request.command,
+        new Set(stale.map((file) => file.path)).size,
+      ),
       files: [],
     });
   }
-  if (store && !trusted)
+  if (store && !trusted && !early)
     response.warnings.push({
       code: "index-incomplete",
       incomplete: true,
@@ -339,7 +378,8 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     request.command !== "index" &&
     request.command !== "sync" &&
     (store || emptyTree) &&
-    !withholdRust
+    // What is declared rests on no link: only answers with links wait.
+    (!withholdRust || ["search", "symbol"].includes(request.command))
   ) {
     const command = request.command;
     // An empty tree's query runs on an empty index, so it answers as one.
@@ -380,7 +420,8 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       "references",
       "implementations",
     ].includes(request.command) &&
-    response.counts.unresolved > 0
+    response.counts.unresolved > 0 &&
+    !early
   )
     response.warnings.push({
       code: "unresolved-coverage",
@@ -625,6 +666,15 @@ function resultCounts(
     callers: length(data?.callers),
     observedLinks: length(data?.observedLinks),
   };
+}
+
+/** Whether a background index holds the lock it works under (rust-upgrade.ts). */
+function backgroundIndexRuns(root: string): boolean {
+  const path = storagePath(root, "rustUpgrade");
+  const lock = existsSync(path) && tryLock(path);
+  if (lock === "held") return true;
+  if (lock) lock.close();
+  return false;
 }
 
 /** Names the Rust build scripts that failed, in their own words. */

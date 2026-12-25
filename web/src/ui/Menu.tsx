@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-// A button that opens one menu of actions: the top bar's project actions,
-// an architecture view's less used ones.
+// A button that opens a menu of actions: for what is used less often than a
+// button of its own deserves.
 import type React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import "./menu.css";
 
 export interface MenuAction {
   label: string;
@@ -14,7 +15,7 @@ export interface MenuAction {
 /** Opens below its button, moves with the arrow keys over the actions it
  * offers now, closes with Escape, Tab or a click outside, and returns focus
  * to its button when an action's dialog closes. */
-export function ActionMenu({
+export function Menu({
   label,
   ariaLabel,
   disabled,
@@ -72,7 +73,7 @@ export function ActionMenu({
     } else if (event.key === "Tab") setOpen(false);
   };
   return (
-    <div className="top-menu">
+    <div className="menu">
       <button
         ref={(element) => {
           button.current = element;
@@ -93,7 +94,7 @@ export function ActionMenu({
           ref={menu}
           role="menu"
           aria-label={ariaLabel ?? label}
-          className="top-menu-list"
+          className="menu-list"
           onKeyDown={onKeyDown}
         >
           {items.map((item) => (

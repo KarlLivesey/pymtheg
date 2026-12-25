@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { recordsLinkedAt } from "../../src/architecture/plan-versions-store";
 import { GraphReadError } from "./GraphReadError";
 import { usePanelRead } from "./usePanelRead";
+import { Button } from "./ui/Button";
 
 export type LinkedPage = Awaited<ReturnType<typeof recordsLinkedAt>>;
 
@@ -41,15 +42,15 @@ export function LinkedRecords({
       <summary>Browse linked records ({first.total})</summary>
       {first.total > size && (
         <div className="code-graph-actions">
-          <button disabled={!offset} onClick={() => setOffset(offset - size)}>
+          <Button disabled={!offset} onClick={() => setOffset(offset - size)}>
             Previous
-          </button>
-          <button
+          </Button>
+          <Button
             disabled={busy || !page || offset + size >= page.total}
             onClick={() => setOffset(offset + size)}
           >
             Next
-          </button>
+          </Button>
           <span role="status">{busy ? "Loading…" : page ? range : ""}</span>
         </div>
       )}

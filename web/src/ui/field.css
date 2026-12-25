@@ -1,0 +1,12 @@
+/* SPDX-License-Identifier: MIT */
+.field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.field > span {
+  font-weight: 600;
+}
+.field > small {
+  color: var(--ink-2);
+}

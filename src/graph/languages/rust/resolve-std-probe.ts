@@ -7,7 +7,7 @@
  * `&mut self` inherent method only at the autoref step, after every trait
  * method in scope that takes the receiver by value.
  */
-import type { GraphLink } from "../../types.js";
+import type { GraphLink, GraphSymbol } from "../../types.js";
 import {
   compilerFloor,
   methodSince,
@@ -69,6 +69,8 @@ export type StdSelection = {
   /** The selected item's parameter types (not `self`) and its generics. */
   inputs: readonly string[];
   generics: string;
+  /** The project's own method, where the receiver's type has one. */
+  own?: GraphSymbol | undefined;
 };
 
 export type Site = { file: string; scope: string };

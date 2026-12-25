@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Read-only link reports: list, check, requirements touched and link history. */
+import type { GraphResponse } from "../graph/commands.js";
 import type { GraphSymbol } from "../graph/types.js";
 import { sha } from "./code-links-fingerprint.js";
 import { graphView, openGraph, runGraph } from "./code-links-graph.js";
@@ -218,6 +219,9 @@ export interface RequirementsForResult {
   /** Impact traversal hit a bound, or unresolved calls exist (callers may be missing). */
   impactIncomplete: boolean;
   impactNotes: string[];
+  /** The graph gave no callers at all: another process has files or links to
+   * publish. */
+  impactWithheld: boolean;
   /** Possible (unresolved) callers not followed; first 20. */
   notFollowed: NotFollowedCaller[];
   notFollowedCount: number;
@@ -243,6 +247,18 @@ export async function requirementsFor(
       input,
     );
     const starts: string[] = [];
+    let impactIncomplete = false;
+    let impactWithheld = false;
+    const impactNotes: string[] = [];
+    const note = (message: string) => {
+      impactIncomplete = true;
+      if (!impactNotes.includes(message)) impactNotes.push(message);
+    };
+    const withheld = ({ data, warnings }: GraphResponse) => {
+      if (data || !input.impact) return;
+      impactIncomplete = impactWithheld = true;
+      for (const w of warnings) if (w.incomplete) note(w.message);
+    };
     if (input.symbol !== undefined) {
       const response = await runGraph(
         { command: "symbol", args: [input.symbol], root, noSync: true },
@@ -268,12 +284,11 @@ export async function requirementsFor(
         },
         input.signal,
       );
+      withheld(response);
       for (const s of (response.data?.symbols ?? []) as GraphSymbol[])
         starts.push(s.id);
     }
     const distance = new Map<string, number>(starts.map((id) => [id, 0]));
-    let impactIncomplete = false;
-    const impactNotes: string[] = [];
     // Callers the traversal saw but did not follow as definite.
     const skipped = new Map<string, NotFollowedCaller>();
     const skip = (
@@ -303,11 +318,10 @@ export async function requirementsFor(
           input.signal,
         );
         if (response.truncated) impactIncomplete = true;
+        withheld(response);
         for (const w of response.warnings)
-          if (["unresolved-coverage", "query-bound"].includes(w.code)) {
-            impactIncomplete = true;
-            if (!impactNotes.includes(w.message)) impactNotes.push(w.message);
-          }
+          if (["unresolved-coverage", "query-bound"].includes(w.code))
+            note(w.message);
         for (const caller of (response.data?.callers ?? []) as {
           symbol: GraphSymbol;
           certainty: string;
@@ -366,6 +380,7 @@ export async function requirementsFor(
       records: [...new Set(touched.map((t) => t.record))],
       impactIncomplete,
       impactNotes,
+      impactWithheld,
       notFollowed: [...skipped.values()].slice(0, 20),
       notFollowedCount: skipped.size,
       graph,
