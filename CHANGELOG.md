@@ -2,18 +2,18 @@
 
 ## 0.9.11
 
-This release shows what a call on an untyped value can reach, finds the source of more packages that have not been built, and gives trusted Rust projects many more answers. It also removes false recursions from the graph of Rust and Go code, and on a Mac an answer right after an edit now knows of the edit.
+This release shows what a call on an untyped value can reach, finds the source of more packages that have not been built, and gives trusted Rust projects many more answers. It also removes false recursions from the graph of Rust and Go code, and on a Mac an answer right after an edit no longer says that it is current when it is not.
 
 Upgrading from 0.9.10 does not change your planning database. Your code is indexed again at the next sync. That sync is started by an agent's MCP server or Studio on its own, by the first query of the code graph that syncs, or by `pymtheg graph index`. This can take a while on a large project.
 
-In a trusted Rust project, the answers from rust-analyzer that 0.9.10 kept are used again if the tools and the project's inputs are still the same.
+In a trusted Rust project, the answers from rust-analyzer that 0.9.10 kept are used again if the tools and the project's inputs are still the same. If a build script had failed under 0.9.10, run `pymtheg graph index --full` once: only then does it run again, with the variables it names, and only then can Pymtheg say why it failed.
 
 ### TypeScript and JavaScript
 
-- A call on a parameter without a type, such as `plugin.start()` in `run(plugin: any)`, now shows what it can reach: the targets of the values that the calls in your project pass in, and which files pass them. Other code may call the function too, so these targets are always shown as possible, and the call still counts as one without an answer. In our tests, 1,883 calls in ten projects show such targets, 1,623 of them in mermaid; a first index takes about 2% more processor work (#2658).
+- A call on a parameter without a type, such as `plugin.start()` in `run(plugin: any)`, now shows what it can reach: the targets of the values that the calls in your project pass in, and which files pass them. Other code may call the function too, so these targets are always shown as possible, and the call still counts as one without an answer. In our tests, 1,883 calls in ten projects show such targets, 1,623 of them in mermaid; a first index of mermaid takes about 3% more processor work (#2658).
 - In a checkout that has not been built, an import of a package now also leads to its source where a build config of that package names both the built file and one source file for it. The config is read, never run. In our tests, 3,330 more links in ten projects have their target, most of them in Dexie and vite; four lost theirs (#2674).
 - Following those imports takes work: a first index of vite takes about 21% more processor work than with 0.9.10, and has 1,536 links without an answer instead of 2,645 (#2674).
-- The same code now gets the same target whichever of two files your project imports first. None of the 861,951 links in twelve test projects changed (#2672).
+- A target inferred from named types no longer depends on which of two files your project imports first. None of the 861,951 links in twelve test projects changed (#2672).
 - An edit that adds a line above a callback inside a function no longer has every file analysed again. In vite's `utils.ts`, such an index took 84% less processor work (#2673).
 - With many installed packages that declare the same global types, a first index takes less processor work: 27% less in react-hook-form, 12% less in trpc and 9% less in redux-toolkit (#2665).
 - `expect(…).not.toBeInTheDocument()` and other calls through a member that is typed by a type parameter now have their target. All 4,520 matcher calls in react-hook-form have one (#2664).
@@ -21,11 +21,11 @@ In a trusted Rust project, the answers from rust-analyzer that 0.9.10 kept are u
 ### Rust
 
 - In a trusted Rust project, code in a function marked `#[test]` now has rust-analyzer's answers also where the source alone cannot rule out another macro of that name. On Vector, 34,023 more links have an answer, and 12.1% are without one, against 20.6% before (#2676).
-- In a trusted Rust project, `Self` in an `impl` now leads to its type in more places: 1,050 more links in seven projects (#2677, #2678).
+- In a trusted Rust project, `Self` in an `impl` now leads to its type in more places: 1,050 more links in six projects (#2677, #2678).
 - When a Rust build script fails, `graph index`, `graph status`, agents and Studio now say so, with what the script said. After you have installed what it needs, `pymtheg graph index --full` runs it again (#2668).
-- In a trusted Rust project, build scripts now get the environment variables that they name, such as `PROTOC` or `OPENSSL_DIR`. A value that a failed script prints is replaced by the variable's name, or the message is not shown (#2670).
-- Matching rust-analyzer's answers to a large generated Rust file takes less time. A file with 10,000 `impl` blocks took 1.8 seconds of processor time, against 25.8 before (#2677, #2678).
-- With `"rustAllFeatures": true`, a renamed macro, or one brought in under a condition, no longer gives an answer that is wrong in another build (#2667).
+- In a trusted Rust project, build scripts now get the environment variables that they name, if they are set, such as `PROTOC` or `OPENSSL_DIR`. Variables that would change the toolchain or load other code are never passed. If a failed script prints such a value, Pymtheg shows the variable's name instead, or leaves the message out. It cannot recognise a value that the script has encoded, or one shorter than four characters (#2670).
+- Matching rust-analyzer's answers to a large generated Rust file takes less time. A file with 10,000 `impl` blocks took 1.4 seconds of processor time, against 9.3 before (#2677, #2678).
+- With `"rustAllFeatures": true`, a renamed macro, or one brought in under a condition, gives fewer answers that are wrong in another build (#2667).
 
 ### Calls through a local
 
@@ -33,8 +33,8 @@ In a trusted Rust project, the answers from rust-analyzer that 0.9.10 kept are u
 
 ### Fixes
 
-- A first index could stop without a result or a message, and then only a forced kill ended the command. We saw it twice, on a busy machine. The cause is fixed, and an index that has nothing left to wait for now ends with an error that says so (#2683).
-- On macOS, a search or a link check right after an edit could answer from the old index and say it was current. In our test on a Mac, 35 of 40 searches did. This is fixed; a query takes about 45 ms longer there (#2679).
+- A first index could stop without a result or a message, and then only a forced kill ended the command. We saw it twice, on a busy machine. We fixed the cause we found, and an index that has nothing left to wait for now ends with an error that says so (#2683).
+- On macOS, a search or a link check right after an edit could answer from the old index and say it was current. In our test on a Mac, 35 of 40 searches did. Such an answer now says that it is out of date. When nothing has changed, a query takes about 45 ms longer there (#2679).
 - With `preserveSymlinks` in a `tsconfig.json`, an edit of a type left old links in files that import it through a package link. This is fixed (#2680).
 - In a trusted Rust project, one file that does not parse could keep the next edit from getting rust-analyzer's answers. This is fixed (#2675).
 - An index that an MCP server or Studio runs in the background now ends when that server ends, also when it is killed. `pymtheg graph status` says when one is running (#2675).
