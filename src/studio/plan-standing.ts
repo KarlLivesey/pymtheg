@@ -22,7 +22,7 @@ import { hasPlanVersionTables } from "../architecture/plan-versions-table.js";
 import { hasCodeLinkTable } from "../architecture/store-records.js";
 import type { ArchitectureStore } from "../architecture/store.js";
 import type { WorkIssue } from "../architecture/work.js";
-import { codeAttentionKey, codeChecks } from "./code-attention.js";
+import { codeAttentionKey, codeChecks, codeStateKey } from "./code-attention.js";
 
 /** What the states were judged from. */
 interface Judged {
@@ -47,7 +47,16 @@ export interface PlanStanding {
    * done. */
   wrong: { from: string; key: string; withoutCheck: number } | undefined;
   /** What the code checks were made from, and what they found. */
-  checked: { key: string | null; found: string; failed?: string } | undefined;
+  checked:
+    | {
+        key: string | null;
+        /** Without the files (`codeStateKey`), and when they were read. */
+        state: string | null;
+        at: number;
+        found: string;
+        failed?: string;
+      }
+    | undefined;
 }
 
 export function createPlanStanding(
@@ -130,7 +139,8 @@ async function judge(standing: PlanStanding, signal: AbortSignal) {
         [...plan.records.nativeDocuments].sort(),
       ]),
     };
-    const moved = [...changedEntries(db), ...changedLinks(db)];
+    const first = !standing.judged;
+    const moved = [...changedEntries(db, first), ...changedLinks(db, first)];
     const touched =
       standing.judged?.whole === now.whole && !prefixedId(db)
         ? touchedSince(store, standing.judged.revision, now.revision, moved)
@@ -138,7 +148,7 @@ async function judge(standing: PlanStanding, signal: AbortSignal) {
     const keep = db.prepare(
       "INSERT INTO temp.standing VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, state = excluded.state",
     );
-    let records: Iterable<PlanItem>;
+    let records: Iterable<Pick<PlanItem, "id" | "kind" | "status">>;
     if (touched) {
       db.prepare(
         "DELETE FROM temp.standing WHERE id IN (SELECT value FROM json_each(?))",
@@ -146,7 +156,7 @@ async function judge(standing: PlanStanding, signal: AbortSignal) {
       records = [...touched].flatMap((id) => plan.records.record(id) ?? []);
     } else {
       db.exec("DELETE FROM temp.standing");
-      records = plan.records.all();
+      records = plan.records.facts();
     }
     for (const [{ id, kind }, state] of shownStates(db, plan, code, records))
       keep.run(id, kind, state);
@@ -179,7 +189,7 @@ function touchedSince(
 
 /** The items whose entry in a version is another than when it was last read;
  * the entries are remembered as they are now. */
-function changedEntries(db: Database): Set<string> {
+function changedEntries(db: Database, first: boolean): Set<string> {
   if (!hasPlanVersionTables(db)) return new Set();
   const columns = "version, item, position, grp, state, baseline, links";
   return changedRows(
@@ -190,10 +200,11 @@ function changedEntries(db: Database): Set<string> {
     ["version", "item"],
     ["position", "grp", "state", "baseline", "links"],
     "item",
+    first,
   );
 }
 /** The records with a code link that is another than when it was last read. */
-function changedLinks(db: Database): Set<string> {
+function changedLinks(db: Database, first: boolean): Set<string> {
   if (!hasCodeLinkTable(db)) return new Set();
   return changedRows(
     db,
@@ -203,6 +214,7 @@ function changedLinks(db: Database): Set<string> {
     ["id"],
     ["body", "removed"],
     "substr(json_extract(body, '$.record'), 6)",
+    first,
   );
 }
 function changedRows(
@@ -213,11 +225,14 @@ function changedRows(
   keys: string[],
   values: string[],
   named: string,
+  /** Nothing was read before: all of it is new, and nobody asks which. */
+  first: boolean,
 ): Set<string> {
   const same = keys.map((key) => `a.${key} = b.${key}`).join(" AND ");
   const other = values.map((name) => `a.${name} IS NOT b.${name}`).join(" OR ");
   const changed = new Set<string>();
   // Those that are new or another now, then those there were.
+  if (!first)
   for (const [from, against] of [
     [table, stood],
     [stood, table],
@@ -228,7 +243,7 @@ function changedRows(
       )
       .iterate())
       changed.add(String(row.name));
-  if (changed.size)
+  if (first || changed.size)
     db.exec(
       `DELETE FROM ${stood}; INSERT INTO ${stood} (${columns}) SELECT ${columns} FROM ${table}`,
     );
@@ -272,14 +287,24 @@ export async function orderStanding(
   standing.ordered = standing.mark;
 }
 
+const lookAgainMs = 10_000;
 /** Brings `temp.trouble` up to date: what today's code says is wrong with each
  * record. A check that fails is said (`checked.failed`), not taken for a clean
- * one. Without a watch of the files it is made again when the list is asked
- * for from its beginning. */
+ * one. Without a watch of the files they are looked at again when the list is
+ * asked for from its beginning, but not for every letter typed. */
 export async function checkStanding(standing: PlanStanding, first: boolean) {
   const { root, store } = standing;
   const key = await codeAttentionKey(root, store);
-  if (standing.checked && (key ? key === standing.checked.key : !first)) return;
+  const state = key ?? codeStateKey(root, store),
+    { checked } = standing;
+  if (
+    checked &&
+    (key
+      ? key === checked.key
+      : state === checked.state &&
+        (!first || performance.now() - checked.at < lookAgainMs))
+  )
+    return;
   let issues: WorkIssue[] = [],
     failed: string | undefined;
   try {
@@ -302,6 +327,8 @@ export async function checkStanding(standing: PlanStanding, first: boolean) {
   standing.checked = {
     // One that failed is made again.
     key: failed ? null : key,
+    state: failed ? null : state,
+    at: performance.now(),
     found: digest.digest("hex"),
     ...(failed ? { failed } : {}),
   };

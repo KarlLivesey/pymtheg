@@ -255,7 +255,7 @@ export function searchRows(
   if (ask.states) within(shown, ask.states);
   if (ask.group)
     conditions.push([
-      "r.id IN (SELECT item FROM plan_version_entries WHERE version = ? AND grp = ?)",
+      "EXISTS (SELECT 1 FROM plan_version_entries AS e WHERE e.version = ? AND e.item = r.id AND e.grp = ?)",
       ask.group.version,
       ask.group.name,
     ]);

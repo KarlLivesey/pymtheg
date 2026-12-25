@@ -98,7 +98,7 @@ try {
   const alert = page
     .locator(":is(.architecture-list, .plan-list)")
     .getByRole("alert");
-  const retry = alert.getByRole("button", { name: "Retry loading records" });
+  const retry = alert.getByRole("button", { name: "Try again to load records" });
   await expect(alert).toContainText("Records unavailable.");
   await retry.click();
   // The list is as long as it will be; only lines near what is in view are

@@ -15,12 +15,25 @@ import { shownItemState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { ReadStatus } from "../ReadStatus";
 import { proseSummary, TextGist } from "../TextGist";
-import type { PlanListing } from "./usePlanList";
+import { keepPlace, placeLeft, placeShown } from "./list-place";
+import {
+  lineOf,
+  rowAt,
+  type PlanFilters,
+  type PlanListing,
+} from "./usePlanList";
 import { useRowHeight, useRowsInView } from "./useRowsInView";
 import "./plan-list.css";
 
+/** A line, and the record on it: when the plan changes, the record counts. */
+interface Spot {
+  index: number;
+  id?: string | undefined;
+}
+
 export function PlanList({
   listing,
+  filters,
   selected,
   search,
   submitted,
@@ -31,6 +44,7 @@ export function PlanList({
   children,
 }: {
   listing: PlanListing;
+  filters: PlanFilters;
   /** The record that is open. */
   selected: string | undefined;
   /** The field that filters the list: Up from the first line goes there. */
@@ -48,12 +62,40 @@ export function PlanList({
 }) {
   const list = useRef<HTMLUListElement>(null);
   const height = useRowHeight();
-  const { listing: shown, current, row, error, retry } = listing;
+  const { listing: shown, own, error, retry } = listing;
+  const row = (index: number) => rowAt(shown, index);
   const total = shown?.head.total ?? 0;
-  const { from, to, reveal } = useRowsInView(list, total, height, listing.see);
+  const lineFor = ({ index, id }: Spot) => {
+    const line =
+      shown && id !== undefined && row(index)?.id !== id
+        ? (lineOf(shown, id) ?? index)
+        : index;
+    return Math.min(line, Math.max(0, total - 1));
+  };
+  // Where the page was left when it was loaded again.
+  const [left] = useState(() => placeLeft(filters));
+  const placed = useRef(!left);
   // The line Tab comes to.
-  const [at, setAt] = useState(0);
-  const active = Math.min(at, Math.max(0, total - 1));
+  const [at, setAt] = useState<Spot>({ index: left?.at ?? 0 });
+  const active = lineFor(at);
+  const { from, to, reveal, begin } = useRowsInView(
+    list,
+    total,
+    height,
+    (from, to, top) => {
+      if (!own || !placed.current) return;
+      listing.see(from, to);
+      keepPlace(filters, top, active);
+    },
+  );
+  const arrivePlace = useEffectEvent(() => {
+    if (left && !placed.current) begin(left.top);
+    placed.current = true;
+    placeShown();
+  });
+  useLayoutEffect(() => {
+    if (own) arrivePlace();
+  }, [own]);
   // The line the focus is on its way to: it may have to be read first.
   const wanted = useRef<number | null>(null);
   const arrive = () => {
@@ -71,10 +113,23 @@ export function PlanList({
     reveal(wanted.current);
     arrive();
   };
-  useLayoutEffect(() => arrive());
+  // The focus stays with its record while the plan changes under it; if that
+  // record is gone, it goes to the one now in its place.
+  const focused = useRef(false);
+  const reading = useRef(shown?.head);
+  useLayoutEffect(() => {
+    const changed = reading.current !== shown?.head;
+    reading.current = shown?.head;
+    if (focused.current && document.activeElement === document.body) {
+      if (changed && total) go(active);
+      // Scrolled away from: it is not fetched back later.
+      else focused.current = false;
+    }
+    arrive();
+  });
 
   /** The line of the open record. */
-  const opened = useRef<number | null>(null);
+  const opened = useRef<Spot | null>(null);
   // Enter in the field may come before the lines do.
   const first = row(0);
   const answer = useEffectEvent(() => {
@@ -82,10 +137,10 @@ export function PlanList({
     if (document.activeElement !== search.current || !first) return;
     go(0);
     if (submitted !== "Enter" || !first.exact) return;
-    opened.current = 0;
+    opened.current = { index: 0, id: first.id };
     onOpen(first.id, first.name);
   });
-  const answered = !!submitted && current;
+  const answered = !!submitted && own;
   useLayoutEffect(() => {
     if (answered) answer();
   }, [answered]);
@@ -94,7 +149,7 @@ export function PlanList({
   const back = useEffectEvent(() => {
     if (!wentBack()) return;
     if (opened.current === null) search.current?.focus();
-    else go(opened.current);
+    else go(lineFor(opened.current));
   });
   useLayoutEffect(() => {
     if (selected === undefined) back();
@@ -124,7 +179,7 @@ export function PlanList({
     const record = row(index);
     lines.push(
       <li
-        key={index}
+        key={record?.id ?? index}
         aria-posinset={index + 1}
         aria-setsize={total}
         style={{ top: index * height, height }}
@@ -135,9 +190,15 @@ export function PlanList({
             className="plan-row"
             tabIndex={index === active ? 0 : -1}
             aria-current={selected === record.id ? "true" : undefined}
-            onFocus={() => setAt(index)}
+            onFocus={() => {
+              focused.current = true;
+              setAt({ index, id: record.id });
+            }}
+            onBlur={(event) => {
+              if (event.relatedTarget) focused.current = false;
+            }}
             onClick={() => {
-              opened.current = index;
+              opened.current = { index, id: record.id };
               onOpen(record.id, record.name);
             }}
           >
@@ -150,31 +211,43 @@ export function PlanList({
     );
   }
   return (
-    <div className="plan-list" aria-busy={!current && !error}>
-      <ul
-        ref={list}
-        role="list"
-        aria-label="Design records"
-        style={{ height: total * height }}
-        data-old={shown && !current ? "" : undefined}
-        onKeyDown={key}
-      >
-        {lines}
-      </ul>
+    <div className="plan-list" aria-busy={!own && !error}>
       {error && (
         <ReadStatus
           label={
-            current
+            own
               ? "Couldn’t load more design records."
               : "Couldn’t load design records."
           }
           failure={{
             reason: error,
             retry,
-            retryLabel: "Retry loading records",
+            retryLabel: "Try again to load records",
+            retryWord: "Try again",
           }}
         />
       )}
+      {own && shown?.head.unread && (
+        <ReadStatus
+          label="What the code says of these records is not known."
+          failure={{
+            reason: shown.head.unread,
+            retry: listing.refresh,
+            retryLabel: "Try again to check the code",
+            retryWord: "Try again",
+          }}
+        />
+      )}
+      <ul
+        ref={list}
+        role="list"
+        aria-label="Design records"
+        style={{ height: total * height }}
+        data-old={!shown || own ? undefined : listing.typing ? "text" : "other"}
+        onKeyDown={key}
+      >
+        {lines}
+      </ul>
       {children}
     </div>
   );

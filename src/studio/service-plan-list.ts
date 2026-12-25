@@ -290,7 +290,7 @@ function kept(
     if (ask.state) conditions.push(["s.state = ?", ask.state]);
     if (group)
       conditions.push([
-        "r.id IN (SELECT item FROM plan_version_entries WHERE version = ? AND grp = ?)",
+        "EXISTS (SELECT 1 FROM plan_version_entries AS e WHERE e.version = ? AND e.item = r.id AND e.grp = ?)",
         group.version,
         group.name,
       ]);
@@ -425,9 +425,7 @@ async function findWrong(
     !!ask.withoutCheck,
     current && [standing.mark, standing.checked],
   ]);
-  // Without a watch of the files each beginning of the list asks again.
-  const again = current && !standing.checked?.key && ask.offset === 0;
-  if (standing.wrong?.from === from && !again) return standing.wrong.key;
+  if (standing.wrong?.from === from) return standing.wrong.key;
   const { key, issues } = await architectureWorkIssues(
     architecture,
     sources,

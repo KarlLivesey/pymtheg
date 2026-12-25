@@ -82,6 +82,15 @@ export function keptCodeAttention(
     // Copies: a caller that changes an issue must not change the kept one.
   ).then((checks) => checks.issues.map((issue) => ({ ...issue })));
 }
+/** What the code checks are made from but for the files as they are now. */
+export function codeStateKey(root: string, store: ArchitectureStore) {
+  const state = storeStateKey(root, store);
+  const mark = codeLinkMark(store.db);
+  const graph = publishedGraph(root);
+  return state && graph && mark !== null
+    ? [state, graph, mark].join("\u0000")
+    : null;
+}
 /** What the code checks are made from, as a key; null when nothing can say
  * that it is as it was. */
 export async function codeAttentionKey(

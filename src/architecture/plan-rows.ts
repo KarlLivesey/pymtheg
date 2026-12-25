@@ -826,9 +826,10 @@ export function recordHistory(
   return { total, items };
 }
 
-/** The status a record had at a saved revision, as its kept changes tell it;
- * undefined where they do not (they began later, or came with a clone). */
-export function statusAt(db: Database, revision: string | null) {
+/** Whether a record's status is another than it was at a saved revision, as
+ * its kept changes tell it; undefined where they do not (they began later, or
+ * the plan came with a clone). */
+export function statusChangedSince(db: Database, revision: string | null) {
   const upTo =
     revision !== null &&
     !!db
@@ -840,16 +841,20 @@ export function statusAt(db: Database, revision: string | null) {
       )
       .get(revision)?.seq;
   if (typeof upTo !== "number") return () => undefined;
+  const since = db.prepare(
+    "SELECT 1 FROM plan_record_history WHERE id = ? AND seq > ? LIMIT 1",
+  );
   const last = db.prepare(
     "SELECT body FROM plan_record_history WHERE id = ? AND seq <= ? ORDER BY seq DESC LIMIT 1",
   );
-  return (id: string): string | undefined => {
-    const body = last.get(id, upTo)?.body;
+  return (r: { id: string; status: string }): boolean | undefined => {
+    if (!since.get(r.id, upTo)) return false;
+    const body = last.get(r.id, upTo)?.body;
     if (body === undefined || body === null) return undefined;
     const { status } = JSON.parse(
       unpackText(body, architectureLimits.documentBytes),
     ) as { status?: unknown };
-    return typeof status === "string" ? status : undefined;
+    return status !== r.status;
   };
 }
 

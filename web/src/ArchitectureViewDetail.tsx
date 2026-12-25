@@ -19,7 +19,8 @@ import { lookupEntity } from "./useEntityLookup";
 import { RemovePlanRecord } from "./RemovePlanRecord";
 import { RecordTitle } from "./RecordTitle";
 import { proseSummary, TextBody } from "./TextGist";
-import { useCodeStatus } from "./ArchitectureViewBrowser";
+import { statusFromCode } from "../../src/architecture/plan-status";
+import { useShownState } from "./ArchitectureViewBrowser";
 import { PlanStructureSummary } from "./PlanStructureFields";
 import { FunctionDesignSummary } from "./FunctionDesign";
 import { functionDesignOf } from "../../src/architecture/function-design";
@@ -96,7 +97,7 @@ export function ArchitectureViewDetail({
     createOnly: boolean,
   ) => void;
 }) {
-  const shown = useCodeStatus(index.id);
+  const state = useShownState(index.id, detail?.entity.id, planningChanges);
   const data = detail && object(detail.data) ? detail.data : {};
   const calls = detail?.edges ?? [];
   useEffect(() => {
@@ -117,7 +118,7 @@ export function ArchitectureViewDetail({
   // from the previous revision, even if the refresh failed or was cancelled.
   const readAt = detail?.revision ?? openedDocument?.revision;
   const stale = readAt !== undefined && readAt !== index.id;
-  const displayStatus = detail ? (rowStatus ?? shown(detail.entity)) : "";
+  const displayStatus = detail ? (rowStatus ?? state ?? detail.entity.status) : "";
   return (
     <div
       className="architecture-detail"
@@ -141,7 +142,9 @@ export function ArchitectureViewDetail({
               ? "Status as it was recorded"
               : detail.entity.kind === "question"
                 ? "Status from its answer"
-                : "Status from its linked code"}
+                : statusFromCode(detail.entity.kind)
+                  ? "Status from its linked code"
+                  : "Status from the plan’s versions"}
           </span>
           <h2>
             <RecordTitle record={detail.entity} />

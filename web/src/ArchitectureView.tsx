@@ -573,8 +573,9 @@ export function ArchitectureView({
       ...(view === "records" || view === "documents"
         ? {
             record: detail?.entity.id ?? "",
-            doc: openedDocument?.path ?? "",
-            at: openedDocument?.fragment ?? "",
+            // A new record is not of the document that was open.
+            doc: planning ? "" : (openedDocument?.path ?? ""),
+            at: planning ? "" : (openedDocument?.fragment ?? ""),
           }
         : {}),
       ...(view === "changes" ? { with: baseline } : {}),

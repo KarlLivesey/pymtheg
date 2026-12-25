@@ -17,7 +17,7 @@ import { statusSettled } from "./plan-progress.js";
 import { withPlan } from "./plan-snapshot.js";
 import { codeKinds, keptCodeStatuses, statusJudge, statusKinds } from "./plan-status.js";
 import * as table from "./plan-versions-table.js";
-import { statusAt } from "./plan-rows.js";
+import { statusChangedSince } from "./plan-rows.js";
 import type { PlanVersionEntry } from "./plan-versions.js";
 import type { PlanReading } from "./plan-version-shape.js";
 import type { PlanItem } from "./schema.js";
@@ -40,23 +40,22 @@ export function* shownStates<T extends Judged>(
       : (entries.get(id) ?? table.versionEntry(db, open, id)),
   );
   const byCode = statusJudge(plan.records, code);
-  // What a record's status was when a version finished.
-  const statusesThen = new Map<string, ReturnType<typeof statusAt>>();
+  // Whether a status was set after a version finished.
+  const setSince = new Map<string, ReturnType<typeof statusChangedSince>>();
   const endOf = (
     r: Judged,
     end: { state: string; version: string } | undefined,
   ) => {
     if (!end) return undefined;
-    let then = statusesThen.get(end.version);
-    if (!then)
-      statusesThen.set(
+    let since = setSince.get(end.version);
+    if (!since)
+      setSince.set(
         end.version,
-        (then = statusAt(db, table.shapeRevision(db, end.version))),
+        (since = statusChangedSince(db, table.shapeRevision(db, end.version))),
       );
-    const was = then(r.id);
-    return (was === undefined ? keptCodeStatuses.has(r.status) : was === r.status)
-      ? end.state
-      : undefined;
+    return (since(r) ?? !keptCodeStatuses.has(r.status))
+      ? undefined
+      : end.state;
   };
   for (const chunk of chunks(records)) {
     const ids = chunk.map((r) => r.id);

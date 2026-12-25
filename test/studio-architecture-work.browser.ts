@@ -109,7 +109,7 @@ try {
   first.release();
   await expect(list.getByRole("alert")).toContainText("Not now");
   await expect(nothing).toHaveCount(0);
-  await list.getByRole("button", { name: "Retry loading records" }).click();
+  await list.getByRole("button", { name: "Try again to load records" }).click();
   // One line for a record, with the worst that is wrong; all of it, in full,
   // on the record.
   await expect(rows).toHaveCount(1);

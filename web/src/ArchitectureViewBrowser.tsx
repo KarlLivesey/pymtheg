@@ -9,41 +9,32 @@ import { useDocumentSearch } from "./useDocumentSearch";
 import { useRecordNavigation } from "./useRecordNavigation";
 import { Slot } from "./Slots";
 
-/** A record's status as shown: a code item's comes from its code links
- * (built, planned, unverified, superseded) at the head revision, read once
- * per revision; an earlier revision shows the status it stored. Statuses
- * read for another revision are never shown on this one. */
-export function useCodeStatus(revision: string) {
-  const [read, setRead] = useState<{
-    revision: string;
-    statuses: Record<string, string>;
-  } | null>(null);
+/** A record's state as the plan's list shows it, at the head revision; an
+ * earlier revision shows the status it stored. What was read for another
+ * record or revision is never shown for this one. */
+export function useShownState(
+  revision: string,
+  id: string | undefined,
+  /** Counts changes of the plan or its code: it is read again. */
+  changes: number,
+): string | undefined {
+  const asked = id?.startsWith("plan:")
+    ? new URLSearchParams({ ...(revision ? { revision } : {}), id }).toString()
+    : undefined;
+  const [read, setRead] = useState<{ asked: string; state?: string }>();
   useEffect(() => {
-    let live = true;
-    api(
-      "architecture/code-status" +
-        (revision ? "?revision=" + encodeURIComponent(revision) : ""),
-    )
-      .then(
-        (value) =>
-          live &&
-          setRead({
-            revision,
-            statuses: (value ?? {}) as Record<string, string>,
-          }),
-      )
-      .catch(() => live && setRead(null));
-    return () => {
-      live = false;
-    };
-  }, [revision]);
-  const statuses = read?.revision === revision ? read.statuses : undefined;
-  return useMemo(
-    () => (e: { id: string; status: string }) =>
-      (e.id.startsWith("plan:") ? statuses?.[e.id.slice(5)] : undefined) ??
-      e.status,
-    [statuses],
-  );
+    if (!asked) return;
+    const request = new AbortController();
+    api("architecture/code-status?" + asked, undefined, request.signal)
+      .then((value) => {
+        const [state] = Object.values((value ?? {}) as Record<string, string>);
+        if (!request.signal.aborted)
+          setRead({ asked, ...(state ? { state } : {}) });
+      })
+      .catch(() => {});
+    return () => request.abort();
+  }, [asked, changes]);
+  return read?.asked === asked ? read?.state : undefined;
 }
 
 /** "26 of 40" for the eye, the whole sentence for the ear. */

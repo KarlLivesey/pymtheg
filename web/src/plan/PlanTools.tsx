@@ -3,7 +3,12 @@
 // that filters as one types, and the rest of the filters in one menu.
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 import { planKinds } from "../../../src/architecture/schema";
-import type { PlanList, PlanListView } from "../../../src/shared/plan-list";
+import {
+  pastViews,
+  viewFilters,
+  type PlanList,
+  type PlanListView,
+} from "../../../src/shared/plan-list";
 import { Slot } from "../Slots";
 import { IconButton } from "../ui/IconButton";
 import { Popover } from "../ui/Popover";
@@ -47,8 +52,8 @@ export function PlanTools({
   onClear: () => void;
 }) {
   const { view, query, kind, state, group, owner, conflicts } = filters;
-  const { listing: shown, current, pending, error } = listing;
-  const total = current ? shown?.head.total : undefined;
+  const { listing: shown, own, pending, error } = listing;
+  const total = own ? shown?.head.total : undefined;
   const chosen = [owner, kind, state, group, conflicts].filter(Boolean).length;
   const what = total === 1 ? "record" : "records";
   return (
@@ -63,10 +68,10 @@ export function PlanTools({
             key={id}
             type="button"
             aria-pressed={view === id}
-            disabled={past && id === "next"}
+            disabled={past && !pastViews.includes(id)}
             title={
-              past && id === "next"
-                ? "An earlier version of the plan has nothing to build next."
+              past && !pastViews.includes(id)
+                ? `What was ${id} in an earlier version of the plan is not kept.`
                 : undefined
             }
             onClick={() => onFilter({ view: id, withoutCheck: false })}
@@ -117,6 +122,7 @@ export function PlanTools({
           )}
           <option value="document">Documents</option>
         </select>
+        {viewFilters[view].state && (
         <select
           aria-label="Record status"
           value={state}
@@ -132,6 +138,7 @@ export function PlanTools({
             </option>
           ))}
         </select>
+        )}
         {(offer.groups.length > 0 || group) && (
           <select
             aria-label="Record group"
