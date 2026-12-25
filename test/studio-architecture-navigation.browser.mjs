@@ -526,6 +526,19 @@ try {
     alone.getByRole("heading", { level: 1, name: "Plan" }),
   ).toBeVisible();
   await expect(alone).toHaveURL(/\/#view=plan$/);
+  // The theme chosen in the other tab is this one's from its first picture.
+  await expect(alone.locator("html")).toHaveAttribute("data-theme", "dark");
+  // An address that names no session leaves the tab the one it has. That of
+  // another start of Studio is told of, and does not stay in the address.
+  await alone.goto(new URL(app.url).origin + "/?again#token=");
+  await expect(
+    alone.getByRole("heading", { level: 1, name: "Plan" }),
+  ).toBeVisible();
+  await alone.evaluate(() => (location.hash = "#token=another"));
+  await expect(
+    alone.getByText(/^Studio is open under a new address\./),
+  ).toBeVisible();
+  assert.ok(!alone.url().includes("token"), alone.url());
   console.log(
     "Architecture navigation: unfinished form and pending save survive editor/planner switches using a held request handshake; Back, Forward, addresses, filter and keys.",
   );

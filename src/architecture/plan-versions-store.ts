@@ -49,6 +49,7 @@ export {
   planToChange,
   saveRecords,
   type ImportedRecord,
+  type RecordReadInput,
   type RecordWriteInput,
 } from "./plan-record-checkpoint.js";
 

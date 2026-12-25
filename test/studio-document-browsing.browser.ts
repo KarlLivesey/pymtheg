@@ -49,6 +49,8 @@ try {
     { ...newPlanItem(recordId), title: "Retain decisions" },
     "Plan",
     signal,
+    undefined,
+    "Test",
   );
   const original = await studio.architectureDocument(
     app.service,
@@ -202,6 +204,8 @@ try {
     "Add a long one",
     signal,
     true,
+    undefined,
+    "Test",
   );
   for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 900 });

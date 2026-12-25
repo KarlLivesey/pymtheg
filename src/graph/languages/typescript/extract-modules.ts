@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import { withoutExtensionAssumption } from "./import-extension.js";
-import type { Json } from "../../types.js";
+import { NAMED_BY_COMPILER } from "../../target-lists.js";
+import type { Json, LibraryTarget } from "../../types.js";
 import { assumptionReader } from "./assumption-reach.js";
 import { assume } from "./analysis-results.js";
 import { fromVirtual, matchesPathAlias, relativeSpecifier } from "./project.js";
@@ -147,14 +148,23 @@ export function moduleLinks(state: ExtractionState) {
         found.targets,
         ({ file, key }) => `${file}\0${key}`,
       ).map((target) => ({ ...target }));
+    const inLibraryOrder = (libraries: LibraryTarget[]) =>
+      inOrder(libraries, ({ ecosystem, unit, symbol = "", evidence }) =>
+        [ecosystem, unit, symbol, evidence].join("\0"),
+      );
+    if (found.possibleLibraries && reason && NAMED_BY_COMPILER.has(reason))
+      facts.possibleLibraries = inLibraryOrder(found.possibleLibraries).map(
+        ({ evidence: _evidence, ...target }) => {
+          void _evidence;
+          return { ...target, reason: reason! };
+        },
+      );
     if (found.libraryFacts?.length && !reason) {
       if (insideWith(at)) reason = "dynamic-scope";
       else {
-        facts.libraryFacts = inOrder(
-          found.libraryFacts,
-          ({ ecosystem, unit, symbol = "", evidence }) =>
-            [ecosystem, unit, symbol, evidence].join("\0"),
-        ).map((target) => ({ ...target }));
+        facts.libraryFacts = inLibraryOrder(found.libraryFacts).map(
+          (target) => ({ ...target }),
+        );
         if (found.mergedGlobal) facts.mergedGlobal = true;
       }
     }

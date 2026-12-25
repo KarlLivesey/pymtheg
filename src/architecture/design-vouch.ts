@@ -47,6 +47,8 @@ import {
   heldRule,
   loadRule,
   loading,
+  tracked,
+  trackedForm,
   writing,
   written,
 } from "./design-marks.js";
@@ -195,11 +197,25 @@ function watched(
 
 /** The folder digest the store holds with no write or load under way,
  * under this release's load rule; null otherwise (or with no store). */
-function heldDigest(root: string): string | null {
+const heldDigest = (root: string) => ofStore(root, heldDigestOf);
+
+/** Whether a save can compare its files with those the store holds: not
+ * before the first save after the store was built from the folder. */
+export const comparesItsFiles = (root: string) =>
+  ofStore(root, (db) => {
+    const held = db.prepare("SELECT value FROM meta WHERE key=?").get(tracked);
+    return held?.value === trackedForm;
+  }) ?? false;
+
+/** What `read` finds in the store of `root`; null with none to read. */
+function ofStore<T>(
+  root: string,
+  read: (db: ReturnType<typeof openDatabase>) => T,
+): T | null {
   try {
     const db = openDatabase(storagePath(root, "planning"), { readOnly: true });
     try {
-      return heldDigestOf(db);
+      return read(db);
     } finally {
       db.close();
     }

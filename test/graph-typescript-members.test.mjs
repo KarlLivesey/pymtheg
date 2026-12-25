@@ -474,10 +474,13 @@ test("object-member calls account for every explicit producer and withhold opaqu
         knownCallers(callOn("legacy.old();").data),
         "Possible: legacy.old, which the compiler names. It may be something else too.",
       );
-      // The array's own `push` is not in the project: a part is not shown.
+      // A member of two types: the array's own `push` stands beside it.
       const joined = callOn("joined.push(1);");
       assert.equal(joined.resolution, "unresolved");
-      assert.deepEqual(joined.data, { reason: "receiver-unverified" });
+      assert.equal(
+        knownCallers(joined.data),
+        "Possible: pushed.[type].push, Array.prototype.push (es), which the compiler names. It may be something else too.",
+      );
     },
   );
 });
