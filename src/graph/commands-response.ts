@@ -3,7 +3,7 @@
 // files, the toolchain state, warnings and the query's result.
 import { existsSync } from "node:fs";
 import { storagePath } from "../storage/local.js";
-import { tryLock } from "./languages/rust/toolchain-run-folder.js";
+import { tryLock } from "../storage/process-lock.js";
 import { queryBoundWarning } from "./query-bound.js";
 import { readMetadata, type CommandMetadata } from "./command-checkpoint.js";
 import type { VerifiedCompletion } from "./commands-freshness.js";
