@@ -167,6 +167,7 @@ export interface PackageBuilds {
   dev: string[];
   /** Its name and its features with what each turns on, as in its manifest. */
   name?: string;
+  version?: string;
   features?: Record<string, string[]>;
   /** The project's crates by the names code of this package has for them. */
   crates?: Record<string, string>;
@@ -282,6 +283,7 @@ export function packageBuilds(
         on: roots(true),
         dev: devFolders(pkg.targets),
         name: pkg.name,
+        version: pkg.version ?? "0.0.0",
         features: pkg.features ?? {},
         crates: Object.fromEntries([
           ...pkg.targets.flatMap(({ kind, name }) =>

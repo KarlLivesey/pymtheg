@@ -585,6 +585,9 @@ const rust: LanguageModule = {
                 : {}),
               macroUses: macroUses(files),
               ...(route.whyOff ? { whyOff: route.whyOff } : {}),
+              ...(route.nestedConfigurations
+                ? { nestedConfigurations: route.nestedConfigurations }
+                : {}),
             },
           }
         : {}),

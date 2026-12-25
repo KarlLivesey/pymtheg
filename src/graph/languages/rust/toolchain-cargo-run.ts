@@ -6,7 +6,7 @@
  * check, and the inputs build scripts declared.
  */
 import { readFile, realpath } from "node:fs/promises";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { runProcess } from "../../../backends/process.js";
 import { cargoArtifacts, type ExpectedUnits } from "./cargo-units.js";
 import {
@@ -416,6 +416,9 @@ export async function buildScriptInputs(
   root: string,
   run: string,
   runReal: string,
+  /** For a folder below the checkout's root: the run's copy, the checkout and
+   * the folder in both. What its key does not hold is an input too. */
+  nested?: { copy: string; checkout: string; dir: string },
 ): Promise<Set<string>> {
   const resolvedFiles = new Set<string>();
   const rootReal = await realpath(root).catch(() => root);
@@ -436,6 +439,12 @@ export async function buildScriptInputs(
           const r = relative(b, path);
           return !r.startsWith("..") && !isAbsolute(r);
         };
+        if (nested && inside(nested.copy)) {
+          const at = relative(nested.copy, path).split(sep).join("/");
+          if (at && at !== nested.dir && !at.startsWith(`${nested.dir}/`))
+            resolvedFiles.add(resolve(nested.checkout, at));
+          continue;
+        }
         if (inside(run) || inside(runReal) || inside(rootReal)) continue;
         resolvedFiles.add(path);
       }

@@ -57,6 +57,8 @@ export type RustAnalysisInput = {
     fileConditions?: Record<string, string[]>;
     /** Per file, the `use` declarations written in macros. */
     macroUses?: Record<string, MacroUse[]>;
+    /** The configurations of packages below the root, and their files. */
+    nestedConfigurations?: { configuration: string; files: string[] }[];
     /** Why links that wait for a feature have no answer. */
     whyOff?: string;
   };
