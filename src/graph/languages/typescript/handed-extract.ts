@@ -263,8 +263,13 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
         ? ["member", valueOf(node.expression), node.argumentExpression.text]
         : UNKNOWN;
     if (ts.isCallExpression(node)) return result(node);
-    if (ts.isConditionalExpression(node))
-      return ["any of", [valueOf(node.whenTrue), valueOf(node.whenFalse)]];
+    if (ts.isConditionalExpression(node)) {
+      const arms = [plain(node.whenTrue), plain(node.whenFalse)];
+      // The type of a choice within a choice would be worked out at each.
+      for (const arm of arms)
+        if (ts.isConditionalExpression(arm)) untypedValues.add(arm);
+      return ["any of", arms.map(valueOf)];
+    }
     if (ts.isBinaryExpression(node))
       switch (node.operatorToken.kind) {
         case ts.SyntaxKind.BarBarToken:
@@ -397,14 +402,10 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
         literal === literalOf(node)
       );
     });
-    if (sure.length < parts.length) {
-      const value = followed(node);
-      if (value !== UNKNOWN) return value;
-    }
     const values = types
       .inOrder(sure)
       .map((part): Value => ["type", types.placeOf(part)]);
-    if (sure.length < parts.length) values.push(UNKNOWN);
+    if (sure.length < parts.length) values.push(followed(node));
     return values.length === 1 ? values[0]! : ["any of", values.map(add)];
   }
   // ----- what this file does with the functions -----

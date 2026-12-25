@@ -1016,6 +1016,31 @@ ${after}`;
       ),
   );
   assert.equal(statistics.programs - inOrder, 2);
+  // But for patterns that one name matches: the first one loaded is taken.
+  const styles = (name, first, second) => ({
+    [`${name}/tsconfig.json`]: settings({}),
+    [`${name}/use.ts`]: `import "../styles/${first}";\nimport "../styles/${second}";\nimport { styled } from "./x.module.css";\nstyled();\n`,
+  });
+  await project(
+    {
+      "styles/all.d.ts":
+        'declare module "*.css" { export function styled(): void }\n',
+      "styles/some.d.ts":
+        'declare module "*.module.css" { export function styled(): void }\n',
+      ...styles("a", "all", "some"),
+      ...styles("b", "some", "all"),
+    },
+    (graph) =>
+      assert.deepEqual(
+        ["a", "b"].map(
+          (name) =>
+            graph
+              .target(graph.link(`${name}/use.ts`, "styled", "calls"))
+              .split("#")[0],
+        ),
+        ["styles/all.d.ts", "styles/some.d.ts"],
+      ),
+  );
   // One file by two ways: the project's own output settings lead a name to
   // it, or what is known of an entry not built, which the link says. In
   // either order each project keeps what is said of its own.
