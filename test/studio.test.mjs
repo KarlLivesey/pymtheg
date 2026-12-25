@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
+import { DatabaseSync } from "node:sqlite";
 import { mergeRun } from "../dist/studio/state.js";
 import {
   createDraftWriter,
@@ -316,11 +317,20 @@ test("each design keeps what its last check of each kind found, until it is mend
       );
     const known = async () =>
       (await studio.project(app.service)).known.designs.map(
-        ({ file, findings, changed }) => [file, findings, changed],
+        ({ file, findings, changed, elsewhere }) => [
+          file,
+          findings,
+          changed,
+          ...elsewhere.map(
+            (e) => `${e.check} ${e.entry}: ${e.files} ${e.findings}`,
+          ),
+        ],
       );
     const { symbols } = await run("m.pym");
     const entry = symbols.find((s) => s.kind === "machine").id;
     await run("m.pym", { kind: "verify", entry });
+    // Met by another kind of check, it is the same finding.
+    await run("m.pym", { kind: "simulate", entry, maxSamples: 100 });
     // Another kind of check of it does not take that back, nor do ten runs of
     // others the one before them.
     await run("m.pym");
@@ -333,6 +343,34 @@ test("each design keeps what its last check of each kind found, until it is mend
     assert.deepEqual(await known(), found);
     await app.close();
     app = await startStudio({ path: dir });
+    assert.deepEqual(await known(), found);
+    // What verifying a flow finds in a file it uses is told of the flow, and
+    // the plain checks of both do not take it back.
+    await put("lib.pym", "flow inner(ok: Bool) -> Unit { assert ok; }");
+    await put(
+      "uses.pym",
+      'import "lib.pym"; flow outer() -> Unit { call inner(false); }',
+    );
+    const uses = await run("uses.pym");
+    const outer = uses.symbols.find((s) => s.name === "outer").id;
+    await run("uses.pym", { kind: "verify", entry: outer });
+    await run("lib.pym");
+    await run("uses.pym");
+    found.push(["uses.pym", 0, [], "verify outer: lib.pym 1"]);
+    assert.deepEqual(await known(), found);
+    // A result that cannot be read is as if it had never been, once the run
+    // it was of is kept no longer.
+    for (let i = 0; i < 3; i++) await run("good.pym");
+    await app.close();
+    const cache = new DatabaseSync(
+      join(dir, ".pymtheg/rebuildable/runs.sqlite"),
+    );
+    cache.exec(
+      "UPDATE design_results SET payload = substr(payload, 1, 20) WHERE key LIKE '%uses.pym%'",
+    );
+    cache.close();
+    app = await startStudio({ path: dir });
+    found.pop();
     assert.deepEqual(await known(), found);
     // Text that was not saved says nothing of the file.
     await run("good.pym", { buffers: { "good.pym": "flow broken( {" } });

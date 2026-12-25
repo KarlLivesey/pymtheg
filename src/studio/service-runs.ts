@@ -8,6 +8,7 @@ import { analyseInWorker } from "../cli/coordinator.js";
 import { runBackend, sessionEntry } from "../backends/adapter.js";
 import { requireMachineEntry } from "../behaviour/model.js";
 import { staleSourcesAsync } from "../language/project.js";
+import type { Report } from "../reporting/report.js";
 import type { ProjectIR } from "../semantic/core.js";
 import {
   contractDocument,
@@ -166,6 +167,7 @@ async function execute(
     if (ir && !signal.aborted) {
       runner.contracts.set(run.id, contractDocument(ir));
       runner.models.set(run.id, ir);
+      run.reaches = reachesOf(ir, file, report);
       while (runner.models.size > 3)
         runner.models.delete(runner.models.keys().next().value!);
       while (runner.contracts.size > 3)
@@ -234,6 +236,25 @@ async function execute(
     runner.host.persistRun(run);
     runner.host.emit({ kind: "run", run });
   }
+}
+
+/** What the checked file, and each file something was found in, reaches
+ * through its imports: its result holds while these are as they were. */
+function reachesOf(ir: ProjectIR, checked: string, report: Report) {
+  const imports = new Map(
+    ir.snapshot.sources.map((source) => [source.file, source.imports]),
+  );
+  const reaches: Record<string, string[]> = {};
+  for (const file of new Set([
+    checked,
+    ...report.diagnostics.map(({ span }) => span.file),
+  ])) {
+    const reached = new Set([file]);
+    for (const at of reached)
+      for (const other of imports.get(at) ?? []) reached.add(other);
+    reaches[file] = [...reached];
+  }
+  return reaches;
 }
 
 /** The run's guided symbol views; tests replace this to inject failures. */

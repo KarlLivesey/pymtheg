@@ -35,7 +35,7 @@ export function NeedsAttention({
   onAll: () => void;
   onWithoutCheck: () => void;
   onDesign: (design: DesignKnown) => void;
-  onDesigns: () => void;
+  onDesigns: (first: DesignKnown) => void;
   onReviews: () => void;
   onCodeRead: (completedRevision?: number) => void;
   onRetry: () => void;
@@ -115,7 +115,11 @@ export function NeedsAttention({
         </button>
       ))}
       {moreDesigns > 0 && (
-        <button type="button" className="text-link" onClick={onDesigns}>
+        <button
+          type="button"
+          className="text-link"
+          onClick={() => onDesigns(designs[designsShown]!)}
+        >
           {moreDesigns === 1
             ? "1 more design"
             : `${moreDesigns.toLocaleString("en")} more designs`}
@@ -151,12 +155,18 @@ const checked = {
   simulate: "simulated",
   verify: "verified",
 } as const;
+const running = { simulate: "simulating", verify: "verifying" } as const;
 const counted = (n: number, one: string, more: string) =>
   `${n.toLocaleString("en")} ${n === 1 ? one : more}`;
-/** "1 finding, 3 checks not settled, not verified since it changed" */
-const saidOf = ({ findings, unsettled, changed }: DesignKnown) =>
+/** "1 finding, verifying outer failed: 1 finding in lib.pym, 3 checks not
+ * settled, not verified since it changed" */
+const saidOf = ({ findings, elsewhere, unsettled, changed }: DesignKnown) =>
   [
     findings ? counted(findings, "finding", "findings") : "",
+    ...elsewhere.map(
+      (one) =>
+        `${running[one.check]} ${one.entry} failed: ${counted(one.findings, "finding", "findings")} in ${one.files.length === 1 ? basename(one.files[0]!) : `${one.files.length} files`}`,
+    ),
     unsettled ? counted(unsettled, "check", "checks") + " not settled" : "",
     changed.length
       ? `not ${changed.map((kind) => checked[kind]).join(" or ")} since it changed`

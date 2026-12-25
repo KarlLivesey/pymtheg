@@ -99,8 +99,7 @@ export function createStudioWorkspace(
       emit: send,
       persistRun: (run) => {
         studioRecovery.persistRun(service.recovery, run);
-        if (run.status === "completed")
-          void lookAtDesigns(service.knowledge).catch(() => {});
+        if (run.status === "completed") void lookAtDesigns(service.knowledge);
       },
     }),
     knowledge: createDesignKnowledge(
@@ -499,7 +498,7 @@ export async function implementationCheck(
 // Recovery, project files and events.
 export async function initializeRecovery(service: StudioWorkspace) {
   service.runs.push(...(await studioRecovery.initialize(service.recovery)));
-  void lookAtDesigns(service.knowledge).catch(() => {});
+  void lookAtDesigns(service.knowledge);
 }
 
 export function readRecovery(service: StudioWorkspace) {
@@ -581,7 +580,7 @@ export async function project(service: StudioWorkspace): Promise<ProjectView> {
     },
     files: inventory.files,
     runs: service.runs,
-    known: await lookAtDesigns(service.knowledge),
+    known: await lookAtDesigns(service.knowledge, true),
     config,
     configHash,
     recovery: studioRecovery.recoveryView(service.recovery),

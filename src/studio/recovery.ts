@@ -369,6 +369,7 @@ function readRuns(store: RecoveryStore, db: Database): StudioRun[] {
             .unknown()
             .refine((value) => value === null || store.validateReport(value)),
           symbols: z.array(symbol),
+          reaches: z.record(z.string(), z.array(z.string())).optional(),
           error: z.string().nullable(),
           persistenceError: z.string().optional(),
         })

@@ -117,6 +117,8 @@ function App() {
   const [architectureRefresh, setArchitectureRefresh] = useState(0);
   // Each planning store change, with the head revision it reported and
   // when it was received (a read started later sees it).
+  // The design whose line in the list has the focus next.
+  const [listFocus, setListFocus] = useState<{ file: string; count: number }>();
   const [planningChange, setPlanningChange] = useState({
     count: 0,
     revision: null as string | null,
@@ -772,6 +774,7 @@ function App() {
               key={editorOpen ? "editor" : "background"}
               active={active}
               runs={runs}
+              root={root}
               // The editor says it over its text.
               notStarted={editorOpen ? null : notStarted}
               onSeen={() => setNotStarted(null)}
@@ -796,6 +799,7 @@ function App() {
               project={project}
               file={file}
               draftPaths={source.unsavedPaths}
+              focus={listFocus}
               modalOpen={modalOpen}
               architectureOpen={false}
               onNewDesign={openNewDesign}
@@ -881,7 +885,12 @@ function App() {
                 void openFile(file);
               }
             }}
-            onDesigns={() => places.openDesigns()}
+            onDesigns={({ file }) => {
+              places.openDesigns();
+              void openFile(file).then(() =>
+                setListFocus((old) => ({ file, count: (old?.count ?? 0) + 1 })),
+              );
+            }}
             onCodeRead={observeCode}
             onFirstRecord={() =>
               places.requestRecord({ action: "add", title: "" })

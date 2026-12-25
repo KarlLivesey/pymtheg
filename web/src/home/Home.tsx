@@ -36,7 +36,7 @@ export function Home({
   /** What the last checks found in the designs. */
   designs: readonly DesignKnown[];
   onDesign: (design: DesignKnown) => void;
-  onDesigns: () => void;
+  onDesigns: (first: DesignKnown) => void;
   onCodeRead: (completedRevision?: number) => void;
   onRecord: (id: string) => void;
   onPlan: (view: string, filter?: ViewRequest["filter"], at?: ViewPart) => void;
