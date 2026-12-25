@@ -25,6 +25,7 @@ import {
 import { verifyRustInputs } from "./languages/rust/toolchain-inputs.js";
 import type { UnfinishedScript } from "./languages/rust/toolchain-script-gaps.js";
 import type { SecondRunFacts } from "./languages/rust/toolchain-second-run.js";
+import type { NestedState } from "./languages/rust/toolchain-nested.js";
 import type { RustInputs } from "../shared/config.js";
 import { matchesPattern } from "./registry.js";
 
@@ -87,6 +88,8 @@ export interface ToolchainModuleState {
    * and others, and the setting that answers them.
    */
   featureGated?: { files: number; links: number; setting: string };
+  /** Rust: the packages below the root that its run does not hold. */
+  nested?: NestedState;
   /** Rust: what a second run, with every feature on, would need. */
   secondRun?: SecondRunFacts;
   /** Rust: that said for a person, on `index` and `status`. */
@@ -240,6 +243,7 @@ function rustState(
         }
       : {}),
     ...(available.secondRun ? { secondRun: available.secondRun } : {}),
+    ...(available.nested ? { nested: available.nested as NestedState } : {}),
     ...(available.allFeatures && typeof available.allFeatures === "object"
       ? {
           allFeatures: (({

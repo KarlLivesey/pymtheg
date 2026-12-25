@@ -301,7 +301,10 @@ export async function runAnalyzer(
   const id = randomUUID();
   // rust-analyzer reports diagnostics under the physical working directory.
   // Match those paths even when the cache is reached through a symlink.
-  const runs = await realpath(workDir);
+  // One below the checkout's root shares the root's folder too: what the
+  // root's crates need is built there already.
+  const { nested } = controls;
+  const runs = await realpath(nested?.runs ?? workDir);
   // The runs of one checkout and toolchain share a warm folder, whatever
   // features they have on (most of what they build is the same): its Cargo home (the crate sources Cargo unpacks) and its target
   // folder (build scripts, proc macros, dependencies) are kept, so Cargo's
@@ -311,7 +314,7 @@ export async function runAnalyzer(
   const warm = join(
     runs,
     `warm-${hashParts(
-      root,
+      nested?.checkout ?? root,
       install.analyzer,
       install.rustc,
       install.host,
@@ -325,7 +328,8 @@ export async function runAnalyzer(
   // Held for the whole run; the operating system releases it if this
   // process dies, so the next run's sweep can remove the folder.
   const lock = warmLock ?? lockRun(`${run}.lock`);
-  const project = join(run, "project");
+  const copy = join(run, "project");
+  const project = nested ? join(copy, nested.dir) : copy;
   const cwd = manifest ? join(project, posix.dirname(manifest)) : project;
   const target = join(run, "target");
   const env = {
@@ -364,12 +368,16 @@ export async function runAnalyzer(
       );
     };
     mark("copy");
-    // The previous run's copy, in a warm folder, is never reused.
-    if (warmLock && !(await removeRun(project)))
-      return {
-        unavailable: "the previous run's project copy cannot be removed",
-      };
-    await copyProject(root, project, signal);
+    // The previous run's copy, in a warm folder, is never reused, but by the
+    // next nested folder of the same pass.
+    const copied = nested !== undefined && nested.copy.made === copy;
+    if (!copied) {
+      if (warmLock && !(await removeRun(copy)))
+        return {
+          unavailable: "the previous run's project copy cannot be removed",
+        };
+      await copyProject(nested?.checkout ?? root, copy, signal);
+    }
     if (
       manifest &&
       (!confinedFile(join(project, manifest)) ||
@@ -383,16 +391,20 @@ export async function runAnalyzer(
     // Cargo configuration), as the index captured them: an edit made on disk
     // after the capture never reaches the run (Sol review of 3d7fe37e,
     // item 4), so the index is cached only under the key of what it read.
-    for (const file of [
-      ...sources,
-      ...contexts.filter(
-        (c): c is { path: string; text: string } => typeof c.text === "string",
-      ),
-    ]) {
-      const path = join(project, file.path);
+    for (const file of copied
+      ? []
+      : (nested?.files ?? [
+          ...sources,
+          ...contexts.filter(
+            (c): c is { path: string; text: string } =>
+              typeof c.text === "string",
+          ),
+        ])) {
+      const path = join(copy, file.path);
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, file.text);
     }
+    if (nested && warmLock) nested.copy.made = copy;
     // C-109: the verified Git link contents, in this copy only, verified
     // again after they are written.
     if (declared) {
@@ -498,6 +510,7 @@ export async function runAnalyzer(
       features,
       macroInputsCaptured,
       macroManifests,
+      ...(nested ? { copied: { from: nested.checkout, to: copy } } : {}),
     });
     if ("unavailable" in cargoRun) return cargoRun;
     const {
@@ -647,6 +660,9 @@ export async function runAnalyzer(
     )?.text;
     const inputs: ResolvedInputs = {
       folders: [...resolvedFolders].sort(),
+      ...(nested
+        ? { without: nested.others.map((dir) => join(nested.checkout, dir)) }
+        : {}),
       files: [...resolvedFiles].sort(),
       ...(registry ? { registry } : {}),
       ...(Object.keys(built?.variables ?? {}).length
@@ -768,7 +784,7 @@ export async function runAnalyzer(
     // left for the next sweep. A warm folder keeps its Cargo home and target
     // folder, and is marked used now (the sweep removes long-unused ones).
     if (warmLock) {
-      await removeRun(project);
+      if (!nested) await removeRun(copy);
       await removeCargoConfig(env.CARGO_HOME);
       const now = new Date();
       await utimes(run, now, now).catch(() => {});

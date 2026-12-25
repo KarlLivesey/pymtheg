@@ -6,7 +6,7 @@
  * check, and the inputs build scripts declared.
  */
 import { readFile, realpath } from "node:fs/promises";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runProcess } from "../../../backends/process.js";
 import { cargoArtifacts, type ExpectedUnits } from "./cargo-units.js";
 import {
@@ -135,6 +135,8 @@ export async function cargoRunFacts(
     features: readonly string[];
     macroInputsCaptured: boolean;
     macroManifests: ReadonlyMap<string, string | undefined>;
+    /** The checkout, where the project is a folder of its copy. */
+    copied?: { from: string; to: string };
   },
 ): Promise<CargoRunFacts | Unavailable> {
   const {
@@ -306,8 +308,21 @@ export async function cargoRunFacts(
         () => install.cargoHome,
       );
       const rootReal = await realpath(root).catch(() => root);
+      const projectReal = await realpath(project).catch(() => project);
       for (const pkg of metadata.packages) {
         if (!pkg.manifest_path) continue;
+        // The checkout's own packages beside the project are inputs too.
+        if (run.copied && pkg.source == null) {
+          const own = await realpath(dirname(pkg.manifest_path));
+          const beside = relative(await realpath(run.copied.to), own);
+          if (
+            !beside.startsWith("..") &&
+            !isAbsolute(beside) &&
+            own !== projectReal &&
+            !own.startsWith(projectReal + sep)
+          )
+            resolvedFolders.add(join(run.copied.from, beside));
+        }
         const dir = await realpath(dirname(pkg.manifest_path)).catch(
           () => null,
         );

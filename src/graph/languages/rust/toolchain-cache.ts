@@ -33,6 +33,24 @@ export const SCIP_LIMIT = 1024 * 1024 * 1024;
 /** Cached indexes kept in the rebuildable folder. */
 const KEEP = 2;
 
+/**
+ * A package or workspace in a folder of the checkout that the root's own does
+ * not count as its. It can name what lies beside it (`path = ".."`), so its
+ * run has the whole checkout in its copy.
+ */
+export interface NestedFolder {
+  /** The checkout, where its runs are, and the folder in it. */
+  checkout: string;
+  runs: string;
+  dir: string;
+  /** The checkout's captured sources and Cargo files. */
+  files: readonly { path: string; text: string }[];
+  /** Folders of others like it: what they hold is no input of this one. */
+  others: readonly string[];
+  /** The copy that the runs of one pass share, once one has made it. */
+  copy: { made?: string };
+}
+
 /** Test hooks: a controlled clock and run limit (the timeout path). */
 export interface RunControls {
   clock?: ProcessClock;
@@ -58,6 +76,8 @@ export interface RunControls {
    * have; without it such a record is as good as a new one.
    */
   joined?: boolean;
+  /** Set for a package below the checkout's root (toolchain-nested.ts). */
+  nested?: NestedFolder;
   /** See `ToolchainRequest`. */
   scriptsSince?: number;
   inBackground?: boolean;
@@ -73,6 +93,8 @@ export interface RunControls {
  */
 export interface ResolvedInputs {
   folders: string[];
+  /** Folders that are skipped in those. */
+  without?: string[];
   files: string[];
   /**
    * Without a Cargo.lock: the registry packages cargo resolved from the
@@ -152,7 +174,7 @@ export function inputsFingerprint(
       .sort()
       .map((dir) =>
         existsSync(dir)
-          ? `${dir}\u0000${folderListing(dir)}`
+          ? `${dir}\u0000${folderListing(dir, inputs.without)}`
           : `${dir}\u0000absent`,
       ),
     ...[...inputs.files]

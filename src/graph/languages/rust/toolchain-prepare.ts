@@ -33,7 +33,10 @@ import {
  * checkout’s own files enter the key. `target/` and `.git` are skipped; a
  * symbolic link is recorded by where it points, never followed.
  */
-export function folderListing(root: string): string {
+export function folderListing(
+  root: string,
+  without: readonly string[] = [],
+): string {
   const hash = createHash("sha256");
   const walk = (dir: string, rel: string): void => {
     let names: string[];
@@ -57,7 +60,9 @@ export function folderListing(root: string): string {
         }
         hash.update(`${at}\u0000link\u0000${to}\n`);
       } else if (info.isDirectory()) {
-        if (name === "target" || name === ".git") continue;
+        if (name === "target" || name === ".git" || name === ".pymtheg")
+          continue;
+        if (without.includes(path)) continue;
         walk(path, at);
       } else if (info.isFile()) {
         let content = "";

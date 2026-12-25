@@ -221,7 +221,9 @@ export async function verifiedCompletion(
     rustRouteWaits(rust) &&
     Object.values(answers ?? {}).every((answer) => answer === "no");
   if (toolchains.go !== undefined && !go?.key) return null;
-  if (request.rustSecondRun && !rust?.allFeatures) return null;
+  if (request.rustSecondRun === true && !rust?.allFeatures) return null;
+  if (request.rustSecondRun === "nested" && rust?.nested?.waiting.length)
+    return null;
   if (
     toolchains.rust !== undefined &&
     !rustLater &&
