@@ -47,6 +47,7 @@ import {
   type SyncLease,
 } from "./sync-lease.js";
 import {
+  caughtUp,
   closeWatch,
   watchHolds,
   watchProject,
@@ -168,7 +169,8 @@ export function startAutoSync(
     source: {
       ...liveSource(inventory),
       capture: (signal) => captureWatched(sync, signal),
-      settled: () => {
+      settled: async () => {
+        await noticedSoFar(sync);
         const status = autoSyncStatus(sync);
         return !sync.closed && status.mode === "watching" && !status.pending;
       },
@@ -195,6 +197,14 @@ export function startAutoSync(
   sync.heartbeat.unref?.();
   return sync;
 }
+
+/** Settles once every edit made before the call has been noticed, so that
+ * what is said of pending changes holds for them (`caughtUp`). */
+export const noticedSoFar = async (
+  sync: Pick<AutoSync, "watch">,
+): Promise<void> => {
+  if (sync.watch) await caughtUp(sync.watch);
+};
 
 export function stopAutoSync(sync: AutoSync): void {
   sync.closed = true;
@@ -445,6 +455,7 @@ async function captureWatched(
   sync: AutoSync,
   signal: AbortSignal,
 ): Promise<InventorySnapshot> {
+  await noticedSoFar(sync);
   const snapshot = await captureLive(sync.inventory, signal);
   const { filter } = sync.inventory;
   if (sync.watch && filter !== sync.filterCompared) {

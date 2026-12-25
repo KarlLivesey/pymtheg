@@ -15,6 +15,7 @@ import {
   autoSyncDisabled,
   autoSyncStatus,
   holdAutoSync,
+  noticedSoFar,
   startAutoSync,
   stopAutoSync,
   watchedSource,
@@ -113,7 +114,11 @@ export async function graphSyncStatus(
   if (sync.kind === "waiting") {
     const { started, startEnded, sync: running } = sync.waiting;
     if (running) return graphSyncStatus(running);
-    if (!started) return { mode: "watching", pending: false };
+    if (!started) {
+      await noticedSoFar(sync.waiting);
+      if (sync.waiting.started) return graphSyncStatus(sync);
+      return { mode: "watching", pending: false };
+    }
     // While auto-sync starts, the source found is not yet indexed; a start
     // that failed leaves none, as when auto-sync does not start at all.
     return startEnded
@@ -121,8 +126,8 @@ export async function graphSyncStatus(
       : { mode: "watching", pending: true };
   }
   if (sync.kind === "local") {
-    // As the daemon answers: file events already waiting are noticed first.
-    await new Promise(setImmediate);
+    // As the daemon answers: what was edited before is noticed first.
+    await noticedSoFar(sync.project.autoSync);
     return autoSyncStatus(sync.project.autoSync);
   }
   try {

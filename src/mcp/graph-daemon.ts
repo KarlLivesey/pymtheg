@@ -32,6 +32,7 @@ import { createConnection, createServer, type Socket } from "node:net";
 import {
   autoSyncStatus,
   holdAutoSync,
+  noticedSoFar,
   watchedSource,
 } from "../graph/auto-sync.js";
 import { installedCodeVersion } from "./graph-jobs.js";
@@ -165,10 +166,8 @@ export async function runGraphDaemon(root: string): Promise<void> {
     }
     try {
       if (request.op === "status") {
-        // File events already waiting in this turn of the event loop are
-        // noticed first: an edit made before the request was sent shows as
-        // pending.
-        await new Promise(setImmediate);
+        // An edit made before the request was sent shows as pending.
+        await noticedSoFar(sync!.autoSync);
         return { id: request.id, status: autoSyncStatus(sync!.autoSync) };
       }
       if (request.op === "hold") {
@@ -189,6 +188,7 @@ export async function runGraphDaemon(root: string): Promise<void> {
       if (request.op === "snapshot") {
         if (!watchedSource(sync!.autoSync))
           return { id: request.id, error: "The project is not watched" };
+        await noticedSoFar(sync!.autoSync);
         const notices = sync!.autoSync.source.notices();
         if (request.since === notices && !sync!.autoSync.inventory.rewalk)
           return { id: request.id, notices, unchanged: true };

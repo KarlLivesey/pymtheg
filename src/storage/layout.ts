@@ -19,6 +19,9 @@ export const layout = {
   /** Auto-sync's notice count, read by its sync process: one file per owner,
    * this name followed by `.<pid>.<id>` (graph/live-inventory.ts). */
   graphSyncNotices: ".pymtheg/rebuildable/graph-sync-notices",
+  /** Written and removed by a process that watches the tree, to see its own
+   * event come: this name followed by `.<pid>.<number>` (graph/watch.ts). */
+  watchMark: ".pymtheg/rebuildable/watch-mark",
   /** The process groups a sync process started: one file per process, this
    * name followed by `.<pid>.<id>` (backends/child-groups.ts). */
   graphSyncGroups: ".pymtheg/rebuildable/graph-sync-groups",
