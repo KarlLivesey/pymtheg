@@ -721,7 +721,7 @@ export function decideToolchain(
                 ...(r?.candidateIds ?? []),
               ],
             );
-      let from: "definite" | "candidates" | "unresolved";
+      let from: "definite" | "candidates" | "library" | "unresolved";
       if (r?.targetId) {
         if (r.targetId !== target) {
           if (disagreements.length >= 4 * DISAGREEMENT_LIMIT)
@@ -741,7 +741,7 @@ export function decideToolchain(
         // The trait's method the source found, where this is the type's own.
         if (!implementsMethod(checkout.symbolFact.get(target), r.library))
           return kept("kept:source-only-library");
-        from = "unresolved";
+        from = "library";
       } else if (r?.candidateIds) {
         if (!r.candidateIds.includes(target))
           return kept("kept:outside-candidate-set");
