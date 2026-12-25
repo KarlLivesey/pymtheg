@@ -419,9 +419,12 @@ for (const [module, moduleResolution, extension, type, bindsDirectory] of [
           "missing-module",
         );
         // A file without its extension: Node refuses it, a test runner not.
-        assert.equal(
-          graph.target(graph.link(source, "plain", "calls")),
-          "src/index.ts#parent",
+        const call = graph.link(source, "plain", "calls");
+        assert.equal(graph.target(call), "src/index.ts#parent");
+        assert.equal(call.data.assumes, undefined);
+        assert.deepEqual(
+          graph.link(source, '"../index"', "imports").data.assumes,
+          bindsDirectory ? undefined : ["import-written-without-extension"],
         );
       },
     );

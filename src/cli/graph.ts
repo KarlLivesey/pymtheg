@@ -7,6 +7,10 @@ import {
   type GraphRequest,
   type GraphResponse,
 } from "../graph/commands.js";
+import {
+  withoutExtensionAssumption,
+  withoutExtensionText,
+} from "../graph/languages/typescript/import-extension.js";
 import { graphWaits, sayWaiting } from "./waiting.js";
 import { rustRouteWaits } from "../graph/rust-route-waits.js";
 import {
@@ -180,6 +184,9 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
       );
       const known = knownCallers(link.data);
       if (known) lines.push(`    ${known}`);
+      const { assumes } = (link.data ?? {}) as { assumes?: string[] };
+      if (assumes?.includes(withoutExtensionAssumption))
+        lines.push(`    ${withoutExtensionText}`);
       if (verbose && link.data !== undefined)
         lines.push(`    Stored details: ${quote(link.data)}`);
     }
