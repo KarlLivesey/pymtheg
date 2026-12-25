@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
+import { interceptFirst } from "./browser-intercept.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-import-review-ui-"));
 let app, browser;
@@ -69,13 +70,13 @@ try {
   await choice.selectOption("keep-both");
   // Keep the submitted choice visible until the review returns.
   const held = Promise.withResolvers();
-  await page.route(
+  await interceptFirst(
+    page,
     "**/api/architecture/import-preview",
     async (route) => {
       await held.promise;
       await route.continue();
     },
-    { times: 1 },
   );
   try {
     const request = page.waitForRequest("**/api/architecture/import-preview");

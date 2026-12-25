@@ -15,6 +15,7 @@ import {
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import { interceptFirst } from "./browser-intercept.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-gui-history-"));
 let app, browser, store;
@@ -85,14 +86,14 @@ try {
   // Hold one request so cancellation never races the server.
   const arrived = Promise.withResolvers();
   const held = Promise.withResolvers();
-  await page.route(
+  await interceptFirst(
+    page,
     "**/api/architecture/history-preview",
     async (route) => {
       arrived.resolve();
       await held.promise;
       await route.abort();
     },
-    { times: 1 },
   );
   try {
     await start.click();

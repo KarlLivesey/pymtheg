@@ -21,6 +21,7 @@ import {
   createRequirement,
 } from "../dist/architecture/code-links.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import { interceptFirst } from "./browser-intercept.ts";
 
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-plan-versions-ui-"));
@@ -488,10 +489,8 @@ try {
   await expect(candidate).toContainText("start (function) in app.ts:1");
   // Retry a failed preview in place, without linking or losing focus.
   await page.setViewportSize({ width: 320, height: 640 });
-  await page.route(
-    /\/api\/code-graph\/source\?/,
-    (route) => route.fulfill({ status: 503, json: { error: "Read failed" } }),
-    { times: 1 },
+  await interceptFirst(page, /\/api\/code-graph\/source\?/, (route) =>
+    route.fulfill({ status: 503, json: { error: "Read failed" } }),
   );
   await candidate
     .getByRole("button", { name: "Preview source for start in app.ts" })
@@ -719,13 +718,13 @@ try {
     });
     await expect(hideTotal).toBeFocused();
     const held = Promise.withResolvers();
-    await page.route(
+    await interceptFirst(
+      page,
       /\/api\/architecture\/code-links\?/,
       async (route) => {
         await held.promise;
         await route.continue();
       },
-      { times: 1 },
     );
     await createRequirement({ ...options, id: "R92", title: "One more" });
     await expect(linked).toContainText("Updating linked code…");
