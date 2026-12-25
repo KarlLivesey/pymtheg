@@ -6,8 +6,14 @@
  * run makes (rust-second-run.ts); an index takes what such a run has kept.
  * One folder is run, joined and let go before the next.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join, posix } from "node:path";
 import type { ContextFile, GraphFile, ToolchainRequest } from "../../types.js";
 import type { MacroItems } from "./toolchain-macro-items.js";
@@ -16,7 +22,9 @@ import type { OpenLibrary, RunRoute } from "./toolchain-route.js";
 import { removeRun } from "./toolchain-run-folder.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { JoinOutcome } from "./toolchain-join.js";
+import { openBeside, otherFeatures } from "./toolchain-beside.js";
 import type { NestedFolder } from "./toolchain-cache.js";
+import { fileConditions } from "./toolchain-feature-gates.js";
 import {
   joinRoots,
   rootManifests,
@@ -54,6 +62,7 @@ function nestedPackages(
   contexts: readonly { path: string; text?: string | undefined }[],
   /** The packages of the root's run. */
   builds: readonly Pick<PackageBuilds, "folder">[],
+  /** The Rust files that the root's run does not hold. */
   rust: readonly GraphFile[],
 ): { package: NestedPackage; files: GraphFile[] }[] {
   const own = new Set(builds.map(({ folder }) => folder));
@@ -118,33 +127,57 @@ function hasKept(workDir: string, dir: string): boolean {
   );
 }
 
-/** Why the last run of this folder gave no answers, if its inputs were these. */
-function failedRun(
-  workDir: string,
-  dir: string,
-  key: string | undefined,
-): string | undefined {
+/** What is known of a folder's runs that gave no answers, for some inputs. */
+interface Tries {
+  key: string;
+  reason: string;
+  /** How many were broken off: killed, or out of memory. */
+  broken: number;
+  /** One is at work, or was when its process ended. */
+  running?: true;
+}
+const TRIES = 2;
+const triesFile = (cache: string) => join(cache, "failed.json");
+function triesIn(cache: string): Tries | undefined {
   try {
-    const last = JSON.parse(
-      readFileSync(join(cacheOf(workDir, dir), "failed.json"), "utf8"),
-    ) as { key: string; reason: string };
-    return key !== undefined && last.key === key ? last.reason : undefined;
+    return JSON.parse(readFileSync(triesFile(cache), "utf8")) as Tries;
   } catch {
     return undefined;
   }
 }
-async function noteFailedRun(
-  workDir: string,
-  dir: string,
-  key: string,
-  reason: string,
-): Promise<void> {
-  await mkdir(cacheOf(workDir, dir), { recursive: true, mode: 0o700 });
-  await writeFile(
-    join(cacheOf(workDir, dir), "failed.json"),
-    JSON.stringify({ key, reason }),
-    { mode: 0o600 },
-  );
+function keepTries(cache: string, tries: Tries | undefined): void {
+  if (!tries) return rmSync(triesFile(cache), { force: true });
+  mkdirSync(cache, { recursive: true, mode: 0o700 });
+  writeFileSync(triesFile(cache), JSON.stringify(tries), { mode: 0o600 });
+}
+/** Why a folder is not tried again for these inputs. */
+const gaveUp = (tries: Tries | undefined, key: string | undefined) =>
+  key !== undefined &&
+  tries?.key === key &&
+  (tries.broken === 0 || tries.broken >= TRIES)
+    ? tries.reason
+    : undefined;
+
+/**
+ * After a pass that was ended: an edit, or its server, takes the run that was
+ * at work back; one that ran out of memory counts, and the reason is kept.
+ */
+export function settleNested(workDir: string, reason?: string): void {
+  const all = join(workDir, "rust-roots");
+  if (!existsSync(all)) return;
+  for (const name of readdirSync(all)) {
+    const cache = join(all, name, "rust");
+    const tries = triesIn(cache);
+    if (!tries?.running) continue;
+    const { running, ...rest } = tries;
+    void running;
+    keepTries(
+      cache,
+      reason === undefined
+        ? { ...rest, broken: rest.broken - 1 }
+        : { ...rest, reason },
+    );
+  }
 }
 
 /** Adds what the join of a folder's run gave: no other run has its files. */
@@ -207,6 +240,9 @@ export async function nestedAnswers(
     contextFiles: readonly ContextFile[];
     rust: readonly GraphFile[];
     builds: readonly PackageBuilds[];
+    /** The files that the root's run has read, whose answers are its own. */
+    indexed: ReadonlySet<string>;
+    configuration: string;
     workDir: string;
   },
   joined: JoinOutcome,
@@ -219,7 +255,11 @@ export async function nestedAnswers(
     path: file.path,
     text: file.status === "clean" ? file.text : undefined,
   }));
-  const folders = nestedPackages(contexts, builds, checkout.rust);
+  const folders = nestedPackages(
+    contexts,
+    builds,
+    checkout.rust.filter(({ path }) => !checkout.indexed.has(path)),
+  );
   if (!folders.length) return undefined;
   const state: NestedState = { answered: 0, waiting: [], failed: [], small: 0 };
   const found: PackageBuilds[] = [];
@@ -234,6 +274,12 @@ export async function nestedAnswers(
     copy: {} as NestedFolder["copy"],
   };
   const others = folders.map(({ package: { dir } }) => dir);
+  const conditions = fileConditions(checkout.rust, contexts);
+  const configurations: Record<string, string> = {};
+  // One that was broken off comes last: it does not keep the others waiting.
+  const lastOf = (dir: string) =>
+    triesIn(cacheOf(request.workDir, dir))?.broken ? 1 : 0;
+  folders.sort((a, b) => lastOf(a.package.dir) - lastOf(b.package.dir));
   try {
     for (const { package: folder, files: own } of folders) {
       const { dir } = folder;
@@ -291,16 +337,39 @@ export async function nestedAnswers(
         };
       };
       let result = await once(true);
-      const before = failedRun(request.workDir, dir, result.pending);
+      const cache = cacheOf(request.workDir, dir);
+      const tries = triesIn(cache);
+      const before = gaveUp(tries, result.pending);
       if (result.pending && before === undefined && request.rustNested) {
-        const { pending } = result;
+        const { pending: key } = result;
+        const broken = tries?.key === key ? tries.broken : 0;
+        const begun = { key, broken: broken + 1 };
+        keepTries(cache, {
+          ...begun,
+          reason: "it was broken off twice",
+          running: true,
+        });
         result = await once(false);
         const reason = result.part?.partial[0] ?? result.failure?.reason;
-        if (reason !== undefined)
-          await noteFailedRun(request.workDir, dir, pending, reason);
+        // One of its processes was killed, by the system for its memory say.
+        const killed = reason !== undefined && /\bended by SIG/.test(reason);
+        keepTries(
+          cache,
+          reason === undefined
+            ? undefined
+            : { ...begun, reason, ...(killed ? {} : { broken: 0 }) },
+        );
+        if (killed && begun.broken < TRIES) result = { pending: key };
       }
       const { part, pending, failure } = result;
       if (part && !part.partial.length) {
+        const crates = (part.builds ?? []).map((pkg) => ({
+          ...pkg,
+          folder: posix.join(dir, pkg.folder).replace(/^\.$/, ""),
+        }));
+        const other = otherFeatures(builds, crates);
+        configurations[dir] =
+          `${checkout.configuration}, as ${dir} is built${other ? ` (${other})` : ""}`;
         const joint = joinRoots(
           projectId,
           [dir],
@@ -308,7 +377,16 @@ export async function nestedAnswers(
           [],
           own,
           await openLibrary((part.probe as unknown as RustProbe).sysroot),
-          joined.declared,
+          openBeside(
+            projectId,
+            {
+              builds,
+              files: checkout.rust,
+              conditions,
+              declared: joined.declared,
+            },
+            crates,
+          ),
         );
         addAnswers(joined, joint.answers);
         for (const [path, each] of joint.items) items.set(path, each);
@@ -330,6 +408,7 @@ export async function nestedAnswers(
     state,
     builds: found,
     items,
+    configurations,
     folderOf: (path: string) =>
       answered.find((dir) => path.startsWith(`${dir}/`)),
   };

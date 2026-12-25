@@ -15,6 +15,8 @@ import {
   publishedRust,
   type FurtherRun,
 } from "../graph/rust-second-run.js";
+import { settleNested } from "../graph/languages/rust/toolchain-nested.js";
+import { toolchainWorkDirectory } from "../project/local-trust.js";
 import { usableMemory } from "../graph/usable-memory.js";
 import { runGraphInWorker } from "./graph-runner.js";
 
@@ -119,8 +121,15 @@ async function furtherRun(
     // Ended for an edit or with its server, it counts for nothing, unless
     // that left the graph for someone to mend.
     if (signal.aborted && publishedRust(root)) takeBack?.();
+    // A folder that ran out of memory counts by itself (toolchain-nested.ts).
+    if (run === "nested")
+      settleNested(
+        toolchainWorkDirectory(root),
+        signal.aborted ? undefined : low,
+      );
     if (low === undefined || signal.aborted) throw error;
-    keepSecondRunTries(root, run, { key, begun: 0, reason: low });
+    if (run === "features")
+      keepSecondRunTries(root, run, { key, begun: 0, reason: low });
     return status;
   } finally {
     clearInterval(watch);

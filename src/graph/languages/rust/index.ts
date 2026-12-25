@@ -583,6 +583,9 @@ const rust: LanguageModule = {
                 ? { fileConditions: Object.fromEntries(route.fileConditions) }
                 : {}),
               ...(route.whyOff ? { whyOff: route.whyOff } : {}),
+              ...(route.nestedConfigurations
+                ? { nestedConfigurations: route.nestedConfigurations }
+                : {}),
             },
           }
         : {}),

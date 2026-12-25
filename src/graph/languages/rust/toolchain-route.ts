@@ -97,6 +97,8 @@ export interface RouteAnswers {
   configurations?: ReadonlyMap<string, string>;
   /** The conditions of the files the default pass has off as a whole. */
   fileConditions?: ReadonlyMap<string, string[]>;
+  /** By folder: the configuration of a package below the root. */
+  nestedConfigurations?: Record<string, string>;
   /** Why links that wait for a feature have no answer. */
   whyOff?: string;
 }
@@ -477,7 +479,10 @@ async function route(
       : await nestedAnswers(
           request,
           projectId,
-          { root, files, contextFiles, rust, builds: run.builds, workDir },
+          {
+            ...{ root, files, contextFiles, rust, indexed, workDir },
+            ...{ builds: run.builds, configuration },
+          },
           joined,
           openLibrary,
           route,
@@ -549,6 +554,7 @@ async function route(
       configurations,
     ),
     ...(why ? { whyOff: why } : {}),
+    ...(below ? { nestedConfigurations: below.configurations } : {}),
     fileConditions: conditions,
     ...(run.builds
       ? { builds: [...run.builds, ...(below?.builds ?? [])] }

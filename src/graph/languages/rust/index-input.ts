@@ -54,6 +54,8 @@ export type RustAnalysisInput = {
     configurations?: Record<string, string>;
     /** The conditions of the files the default pass has off as a whole. */
     fileConditions?: Record<string, string[]>;
+    /** By folder: the configuration of a package below the root. */
+    nestedConfigurations?: Record<string, string>;
     /** Why links that wait for a feature have no answer. */
     whyOff?: string;
   };

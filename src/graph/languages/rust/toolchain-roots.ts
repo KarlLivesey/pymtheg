@@ -179,8 +179,8 @@ export function joinRoots(
   failed: readonly { dir: string; reason: string; key?: string }[],
   rust: readonly GraphFile[],
   libraryImpls: LibraryImpls,
-  /** What the root's run declares, for a folder below it. */
-  beside?: ReturnType<typeof joinScip>["declared"],
+  /** For a folder below the checkout's root. */
+  beside?: Parameters<typeof joinScip>[2]["beside"],
 ): RootlessOutcome {
   const withheld: Record<string, string> = {};
   const usable = new Set(

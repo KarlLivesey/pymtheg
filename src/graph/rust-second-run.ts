@@ -205,7 +205,11 @@ export interface SecondRunTries {
   /** Why one ended without an answer. */
   reason?: string;
 }
-const TRIES = 2;
+const TRIES = {
+  features: 2,
+  // Each folder has two of its own; the third pass makes the others whole.
+  nested: 3,
+};
 
 /** The run with every feature on, and those of the packages below the root. */
 export type FurtherRun = "features" | "nested";
@@ -259,6 +263,6 @@ export function secondRunEnded(
   if (key === undefined || tries?.key !== key) return undefined;
   return (
     tries.reason ??
-    (tries.begun >= TRIES ? "it was broken off twice" : undefined)
+    (tries.begun >= TRIES[run] ? "it was broken off twice" : undefined)
   );
 }
