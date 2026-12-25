@@ -186,6 +186,9 @@ interface Running {
   readonly limit: number;
   /** The groups it was handed whose results have not arrived. */
   groups: readonly number[];
+  /** Whether it compared an edit before, and what it is asked is to begin
+   * again. */
+  readonly handedOn: boolean;
   /** Whether it has built its model. */
   ready: boolean;
   /** Its memory, as it last said. */
@@ -490,6 +493,7 @@ export async function runAnalysisInWorkers(
       answered: false,
       limit: own.heap,
       groups: [],
+      handedOn: own.fed,
       ready: false,
       rss: own.rss,
       child: own.child,
@@ -505,9 +509,13 @@ export async function runAnalysisInWorkers(
     if (own.fed) {
       count("analyze.typescript.workersHandedOn");
       own.child.send({ kind: "again" } satisfies CoordinatorMessage);
-      setTimeout(() => {
-        if (!worker.ready) own.child.kill();
-      }, readyAgainWithin(own)).unref();
+      const patience = readyAgainWithin(own);
+      setTimeout(
+        () => {
+          if (!worker.ready) own.child.kill();
+        },
+        test.comparison?.ends === false ? 1000 : patience,
+      ).unref();
     } else {
       unfed.push(worker);
       if (!feeding) feed();
@@ -552,6 +560,8 @@ export async function runAnalysisInWorkers(
       if (message.kind === "done") return merge(message.added);
       worker.rss = message.rss;
       if (message.kind === "ready") {
+        // The first one of a worker that was handed on, read only now.
+        if (worker.handedOn && !message.again) return;
         model0 = Math.max(model0, message.heap);
         worker.ready = true;
         starting--;

@@ -588,6 +588,15 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       declined: ["a loading program's assumption"],
       handedOn: 1,
     },
+    {
+      // Its own project sees a number: the other is still on the first.
+      name: "where the full analysis begins and it never ends",
+      group: "p0/tsconfig.json",
+      hangs: "1",
+      edit: f("void 2;\n  ", "1"),
+      declined: ["a loading program's assumption"],
+      handedOn: 1,
+    },
   ];
   const set = ({ group = "none", hangs = "" } = {}) => {
     process.env.PYMTHEG_TEST_TS_COMPARISON = group;

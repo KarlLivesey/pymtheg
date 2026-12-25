@@ -76,6 +76,8 @@ export type WorkerMessage =
   | {
       /** The model is built: the heap it holds before any program. */
       readonly kind: "ready";
+      /** Whether it is the answer to `again`. */
+      readonly again: boolean;
       readonly heap: number;
       readonly rss: number;
     }
@@ -228,7 +230,7 @@ function serve(input: WorkerInput): void {
     if (message.kind === "again") {
       toCompare.length = 0;
       ({ model, run, added } = openRun(input, events, model));
-      ready();
+      ready(true);
     }
     if (message.kind !== "groups") return;
     const groups = message.indexes.map((index) => model.groups[index]!);
@@ -271,9 +273,14 @@ function serve(input: WorkerInput): void {
       run.namedBy.delete(group);
     });
   });
-  const ready = () =>
-    send({ kind: "ready", heap: heapNow(), rss: process.memoryUsage().rss });
-  ready();
+  const ready = (again: boolean) =>
+    send({
+      kind: "ready",
+      again,
+      heap: heapNow(),
+      rss: process.memoryUsage().rss,
+    });
+  ready(false);
 }
 
 /** Tests only (`outOfMemoryGroup`): holds ever more memory until the heap
