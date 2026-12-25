@@ -10,7 +10,7 @@ import type {
 import type { TargetFact } from "./extract.js";
 import { libraryKey } from "./library.js";
 import { assume, failed } from "./analysis-results.js";
-import { unbuiltEntryAssumption } from "./entry-build.js";
+import { entryAssumptions } from "./entry-build.js";
 import { tiedFacts } from "./handed-facts.js";
 
 /**
@@ -218,7 +218,9 @@ export function mergeTied(
         .map((data) => [JSON.stringify(data.unbuiltEntry), data.unbuiltEntry]),
     );
     const assumptions = merged.assumes as string[] | undefined;
-    if (assumptions?.includes(unbuiltEntryAssumption) && entries.size) {
+    const onEntry = (name: string) =>
+      (entryAssumptions as readonly string[]).includes(name);
+    if (assumptions?.some(onEntry) && entries.size) {
       if (entries.size === 1)
         merged.unbuiltEntry = entries.values().next().value!;
       else {
@@ -227,9 +229,7 @@ export function mergeTied(
         delete merged.libraryFacts;
         delete merged.mergedGlobal;
         merged.reason = "ambiguous-project";
-        merged.assumes = assumptions.filter(
-          (name) => name !== unbuiltEntryAssumption,
-        );
+        merged.assumes = assumptions.filter((name) => !onEntry(name));
       }
     }
     return { ...link, data: merged };

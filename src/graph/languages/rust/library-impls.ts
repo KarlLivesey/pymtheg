@@ -155,6 +155,26 @@ function placesOf(
   return places;
 }
 
+/** Whether every place a path's module can be in holds such an item. */
+function everyPlace(
+  from: LibraryImpls,
+  p: ParsedSymbol,
+  holds: (module: ScannedModule, name: string) => boolean,
+): boolean {
+  const root = crateRoot(from, p);
+  const places = root && placesOf(from, root, p.path.slice(0, -1));
+  return (
+    !!places &&
+    places.length > 0 &&
+    places.every(({ module }) => holds(module, p.path.at(-1)!))
+  );
+}
+
+/** Whether a library's source writes a struct, enum or union of that path. */
+export const libraryStruct = (from: LibraryImpls, p: ParsedSymbol): boolean =>
+  p.kinds.at(-1) === "type" &&
+  everyPlace(from, p, ({ types }, name) => types.has(name));
+
 /** Whether the toolchain's library declares this attribute as a compiler built-in. */
 export function compilerBuiltin(
   from: LibraryImpls,
@@ -163,12 +183,10 @@ export function compilerBuiltin(
 ): boolean {
   let builtin = from.builtins.get(symbol);
   if (builtin === undefined) {
-    const root = standard(p) && p.kinds.at(-1) === "meta" && crateRoot(from, p);
-    const places = root && placesOf(from, root, p.path.slice(0, -1));
     builtin =
-      !!places &&
-      places.length > 0 &&
-      places.every(({ module }) => module.builtins.has(p.path.at(-1)!));
+      standard(p) &&
+      p.kinds.at(-1) === "meta" &&
+      everyPlace(from, p, ({ builtins }, name) => builtins.has(name));
     from.builtins.set(symbol, builtin);
   }
   return builtin;

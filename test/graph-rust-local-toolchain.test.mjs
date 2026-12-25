@@ -68,6 +68,16 @@ fn plain() { plain_helper(); }
 #[test]
 #[identity_macro::reparsed]
 fn both() { plain_helper(); }
+fn outer() {
+    use naming_macro::test;
+    #[test]
+    fn inner() { plain_helper(); }
+}
+fn glob() {
+    use naming_macro::*;
+    #[test]
+    fn inner() { plain_helper(); }
+}
 `,
       "tests/aliased.rs": `use identity_macro::reparsed as test;
 fn aliased_helper() {}
@@ -204,6 +214,7 @@ pub fn widened() { #[cfg(feature = "runtime")] other(); helper(); }
 #[identity_macro::opaque]
 pub fn conditioned() { #[cfg(not(feature = "runtime"))] other(); helper(); }
 mod tested;
+mod selves;
 `;
     write(file, source);
     // A macro that fails where only tests are costs that file its answers.
@@ -211,6 +222,25 @@ mod tested;
       "src/tested.rs",
       "#[cfg(test)]\nmod tests {\n    #[identity_macro::refusing]\n    fn refused() {}\n}\n",
     );
+    // The macros over the types keep the source alone from settling `Self`.
+    const selves = `#[identity_macro::opaque]
+pub struct Plain;
+#[identity_macro::opaque]
+pub struct Of<T>(pub T);
+#[identity_macro::opaque]
+type Other = Plain;
+pub trait Made { fn made() -> Self; }
+impl Plain { fn named() -> Self { Plain } }
+impl<T: Made> Made for Of<T> { fn made() -> Self { Of(T::made()) } }
+impl Made for Vec<Plain> { fn made() -> Self { Vec::new() } }
+trait Whole: Sized { fn all(self) -> Self { self } }
+impl<T> Whole for T { fn all(self) -> Self { self } }
+impl Made for (Plain, Plain) { fn made() -> Self { (Plain, Plain) } }
+impl Other { fn aliased() -> Self { Plain } }
+macro_rules! written { ($name:ident) => { impl Made for $name { fn made() -> Self { $name } } } }
+written!(Plain);
+`;
+    write("src/selves.rs", selves);
     await initializeWorkspace(root, undefined, { trust: "trusted" });
     const settings = (rust) =>
       write(
@@ -230,6 +260,16 @@ mod tested;
         return graphStore
           .moduleLinks(store, "rust")
           .sort((a, b) => a.id.localeCompare(b.id));
+      } finally {
+        graphStore.close(store);
+      }
+    };
+    const symbolNames = () => {
+      const store = openSqliteGraphStore(storagePath(root, "graph"));
+      try {
+        return new Map(
+          graphStore.findSymbols(store).map((s) => [s.id, s.name]),
+        );
       } finally {
         graphStore.close(store);
       }
@@ -301,6 +341,32 @@ mod tested;
         "toolchain",
       ],
     );
+    // `Self` is the type its impl is written for: not a parameter, a tuple,
+    // an alias, a trait's implementor or an impl that a macro writes.
+    const nameOf = (l) =>
+      l.targetId
+        ? symbolNames().get(l.targetId)
+        : l.libraries?.map((library) => library.symbol).join();
+    assert.deepEqual(
+      used
+        .filter((l) => l.file === "src/selves.rs" && l.targetName === "Self")
+        .sort((a, b) => a.range.start - b.range.start)
+        .map((l) => [
+          selves.slice(0, l.range.start).split("\n").at(-1).split(" {")[0],
+          nameOf(l),
+          bare.find((b) => b.id === l.id).resolution,
+        ]),
+      [
+        ["pub trait Made", undefined, "unresolved"],
+        ["impl Plain", "Plain", "unresolved"],
+        ["impl<T: Made> Made for Of<T>", "Of", "unresolved"],
+        ["impl Made for Vec<Plain>", "vec::Vec", "unresolved"],
+        ["trait Whole: Sized", undefined, "unresolved"],
+        ["impl<T> Whole for T", undefined, "unresolved"],
+        ["impl Made for (Plain, Plain)", undefined, "unresolved"],
+        ["impl Other", undefined, "unresolved"],
+      ],
+    );
     // An attribute leaves its item as written where rust-analyzer names the
     // language's own macro at it, not another one of the same name.
     assert.deepEqual(
@@ -311,7 +377,7 @@ mod tested;
           .map((l) => l.data.toolchainOutcome ?? l.data.toolchain?.origin),
       ),
       [
-        ["toolchain", "withheld:opaque-expansion"],
+        ["toolchain", ...Array(3).fill("withheld:opaque-expansion")],
         ["withheld:opaque-expansion"],
         ["withheld:opaque-expansion"],
       ],
