@@ -11,7 +11,12 @@ import type {
 } from "../../types.js";
 import { dropTouching } from "./added-types.js";
 import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
-import { assumedReaches, reachText, sameNames } from "./assumption-reach.js";
+import {
+  assumedReaches,
+  reachText,
+  sameNames,
+  type ReachingNames,
+} from "./assumption-reach.js";
 import { compilerLimited } from "./stored-summary.js";
 import { freshNames } from "./rename.js";
 import {
@@ -206,10 +211,8 @@ export function scopedCandidate(attempt: ScopedAttempt):
       /** `dependents` for a second attempt, where the first finds that the
        * edit changed what they read after all (`OTHERS_READ_IT`). */
       otherwise?: { scanned: boolean };
-      /** Whether no program that loads the file can read it otherwise;
-       * `unassumed`: whether none of them rests on an assumption, which
-       * reaches a file by a name it writes, in a body too. */
-      contained?: (unassumed: () => boolean) => boolean;
+      /** Whether no program that loads the file can read it otherwise. */
+      contained?: () => boolean;
     }
   | undefined {
   const { context, files, hooks, firstIndex, declined, quiet } = attempt;
@@ -404,12 +407,18 @@ export function scopedCandidate(attempt: ScopedAttempt):
     // Where the checker tells other files something else after all.
     ...(!dependents && { otherwise: { scanned: false } }),
     // Only positions moved, or no other file can read what changed.
-    contained: (unassumed) =>
+    // An assumption can reach a file by a name it writes, in a body too.
+    contained: () =>
       !dependents &&
       outside.length === 0 &&
       (sameSyntax() ||
         (containedEdit(previousSource, currentSource) &&
-          (sameNames(previousSource, currentSource) || unassumed()))),
+          sameNames(
+            previousSource,
+            currentSource,
+            (previous.result.data as { reachingNames?: ReachingNames })
+              .reachingNames,
+          ))),
   };
 }
 /**
@@ -489,6 +498,18 @@ const PROCESSES = 4;
 const MANY_FILES = 200;
 /** Why an attempt is not made: it could cost more than analysing all files. */
 const TOO_MUCH = "more work than a full analysis";
+/** What a file's record says of the programs that load it, which an edit that
+ * is not analysed in full leaves as it is. */
+function ofItsPrograms({ data }: ParseResult): { [key: string]: Json } {
+  const { loadedBy, reachingNames, failedFilesDigest } = data as {
+    [key: string]: Json | undefined;
+  };
+  return {
+    loadedBy: loadedBy!,
+    ...(reachingNames && { reachingNames }),
+    ...(failedFilesDigest && { failedFilesDigest }),
+  };
+}
 /** The source text, in characters, of the files the program `name` loads. */
 function loadedCharacters(files: readonly GraphFile[], name: string): number {
   let characters = 0;
@@ -514,7 +535,7 @@ export function scopedAnalysis(
   outside: readonly string[] = [],
   walkers: ReadonlySet<string> = new Set(),
   dependents?: { scanned: boolean },
-  contained: (unassumed: () => boolean) => boolean = () => false,
+  contained: () => boolean = () => false,
 ): ScopedAnalysis | undefined {
   const { files, hooks, declined, quiet, buildModel, run } = attempt;
   const model = buildModel();
@@ -580,8 +601,7 @@ export function scopedAnalysis(
     !hooks.trustSurface &&
     loaders.length > FEW_PROGRAMS &&
     PROCESSES * loaders.length * FILES_PER_PROGRAM > files.length &&
-    // `unassumed` below asks the programs of the file's own projects alone.
-    !contained(() => loaders.length === owners.length)
+    !contained()
   )
     return declined(TOO_MUCH);
   /** Whether a program knows the edited file by another name than its own:
@@ -678,20 +698,13 @@ export function scopedAnalysis(
     const before = storedAt.get(walker);
     if (!again || !before || !complete(again.result))
       return declined("a walker's analysis");
-    const data = before.data as {
-      loadedBy: string[];
-      failedFilesDigest?: string;
-    };
     walked.push({
       path: walker,
       result: {
         ...again.result,
         data: {
           ...(again.result.data as { [key: string]: Json }),
-          loadedBy: data.loadedBy,
-          ...(data.failedFilesDigest === undefined
-            ? {}
-            : { failedFilesDigest: data.failedFilesDigest }),
+          ...ofItsPrograms(before),
         },
       },
     });
@@ -798,16 +811,8 @@ export function scopedAnalysis(
   // An edit no loading program can read otherwise (scoped-contained.ts), in
   // programs that stay within their source budget: with the same imports they
   // load the same files, and nothing is left to compare.
-  const unassumed = () =>
-    (loaders as ProjectGroup[]).every((group) => {
-      const session = scope.sessions.get(group);
-      return (
-        !!session &&
-        !assumedReaches(session.program, session.host, model).length
-      );
-    });
   const unread =
-    contained(unassumed) &&
+    contained() &&
     loadedBy.every(
       (name) => loadedCharacters(files, name) <= model.programCharacters,
     );
@@ -892,14 +897,11 @@ export function scopedAnalysis(
     if (!next) return declined(DECLARATIONS_MOVED);
     if (next !== file.result) moved.push({ path: file.path, result: next });
   }
-  const digest = (previous.result.data as { failedFilesDigest?: string })
-    .failedFilesDigest;
   const result: ParseResult = {
     ...item.result,
     data: {
       ...(item.result.data as { [key: string]: Json }),
-      loadedBy,
-      ...(digest === undefined ? {} : { failedFilesDigest: digest }),
+      ...ofItsPrograms(previous.result),
     },
   };
   statistics.scoped++;

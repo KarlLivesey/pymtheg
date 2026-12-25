@@ -2,6 +2,7 @@
 // One full (or scoped) analysis over a project model: every project group's
 // extraction, tied configs merged, and the facts every result records.
 import { isNestingFailure } from "./nesting-limit.js";
+import { reachingNames, type ReachingNames } from "./assumption-reach.js";
 import type {
   AnalyzedFile,
   GraphFile,
@@ -110,6 +111,18 @@ function programsByFile(
   return byFile;
 }
 
+/** The names by which programs' assumptions reach files, by program name. */
+function namesByProgram(
+  programs: ReadonlyMap<ProjectGroup, ReachingNames>,
+): Map<string, ReachingNames> {
+  const byName = new Map<string, ReachingNames>();
+  for (const [group, names] of programs) {
+    const name = groupName(group);
+    byName.set(name, reachingNames([byName.get(name), names])!);
+  }
+  return byName;
+}
+
 /**
  * Analyses every project group. With a sink (a full analysis), each valid
  * result is emitted when its project is done, so the results of the whole
@@ -143,6 +156,7 @@ function analyzeAll(run: GroupRun, model: ProjectModel, emitting: boolean) {
     const groups = indexes.map((index) => model.groups[index]!);
     const loadedBy: GroupRun["loadedBy"] = new Map();
     const askedBy: GroupRun["askedBy"] = new Map();
+    const namedBy: GroupRun["namedBy"] = new Map();
     let events: GroupEvent[] = [];
     analyzeProjects(
       {
@@ -151,6 +165,7 @@ function analyzeAll(run: GroupRun, model: ProjectModel, emitting: boolean) {
         retract: (path, message) => events.push({ retract: [path, message] }),
         loadedBy,
         askedBy,
+        namedBy,
       },
       groups,
       (group) => {
@@ -158,10 +173,12 @@ function analyzeAll(run: GroupRun, model: ProjectModel, emitting: boolean) {
           events,
           loaded: loadedBy.get(group),
           asked: askedBy.get(group),
+          names: namedBy.get(group),
         });
         events = [];
         loadedBy.delete(group);
         askedBy.delete(group);
+        namedBy.delete(group);
       },
     );
   }
@@ -217,6 +234,7 @@ export function openAnalysis(
   const loadedBy = new Map<ProjectGroup, Set<string>>();
   /** The failed files each project's program asked for (C-38). */
   const askedBy = new Map<ProjectGroup, ReadonlySet<string>>();
+  const namedBy: GroupRun["namedBy"] = new Map();
   const delivered = new Set<string>();
   const deliver = (path: string, result: ParseResult, order = nextOrder++) => {
     if (inputs.progress && !delivered.has(path)) {
@@ -269,6 +287,7 @@ export function openAnalysis(
     retract,
     loadedBy,
     askedBy,
+    namedBy,
   };
   const close = (): AnalyzedFile[] => {
     for (const [path, variants] of tiedResults)
@@ -295,6 +314,7 @@ export function openAnalysis(
     // checkout of thousands of inferred projects.
     let loading: Map<string, Set<string>> | undefined;
     let asking: Map<string, Set<string>> | undefined;
+    let named: Map<string, ReachingNames> | undefined;
     const finish = (item: AnalyzedFile): AnalyzedFile => {
       let result = item.result;
       // Every result names the programs that loaded its file (C-38): an
@@ -309,9 +329,18 @@ export function openAnalysis(
               ? (asking ??= programsByFile(askedBy))
               : (loading ??= programsByFile(loadedBy));
           const names = programs.get(item.path) ?? new Set<string>();
+          const reaching = reachingNames(
+            [...names].map((name) =>
+              (named ??= namesByProgram(namedBy)).get(name),
+            ),
+          );
           result = {
             ...result,
-            data: { ...data, loadedBy: [...names].sort() },
+            data: {
+              ...data,
+              loadedBy: [...names].sort(),
+              ...(reaching && { reachingNames: reaching as Json }),
+            },
           };
         }
       }

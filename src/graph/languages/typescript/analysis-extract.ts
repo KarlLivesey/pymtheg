@@ -21,7 +21,7 @@ import { collectReads } from "./receiver-arms-walk.js";
 import type { Renamed } from "./rename.js";
 import type { FailedMerge } from "./failed-bindings.js";
 import { entryProvenance } from "./workspace-entries.js";
-import { assumedReaches } from "./assumption-reach.js";
+import { assumedReaches, namesOfReaches } from "./assumption-reach.js";
 import {
   COMPILER_FAILURE,
   compilerFailure,
@@ -439,5 +439,11 @@ export function groupExtractor(env: GroupExtraction) {
     unseen.add(path);
     noteGlobals(path);
   };
-  return { extractWith, unseen };
+  /** The names by which the program's assumptions reach files. */
+  const reachingNames = (session: Session) =>
+    namesOfReaches(
+      provenance.get(session.program)?.assumed ??
+        assumedReaches(session.program, session.host, model),
+    );
+  return { extractWith, unseen, reachingNames };
 }
