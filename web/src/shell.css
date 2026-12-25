@@ -332,6 +332,10 @@
   .where-end {
     --run-mark: 116px;
   }
+  /* Room for the outcome alone; the button's name says the file. */
+  .run-mark-file {
+    display: none;
+  }
   .tools-end {
     margin-left: auto;
   }
