@@ -163,13 +163,17 @@ async function overlapping(source) {
         groupLimits((path) => files[path] ?? assert.fail(path)),
         [{ limit, used: 600 }],
       );
-    // A run is ended while there is room for all else, and one that a server
-    // makes by itself waits for clearly more, or for no amount.
+    // A run is ended while there is room for all else, the last of two that
+    // began. One that a server makes by itself waits for clearly more, or
+    // for no amount.
     let left = 3;
+    const first = memoryWatch(() => left, 1);
     const watch = memoryWatch(() => left, 1);
     const stopped = once(watch.signal, "abort");
     left = 0.5;
     await stopped;
+    left = 3;
+    assert.equal(first.end(), undefined);
     assert.deepEqual([watch.had, watch.end()], [3, 0.5]);
     assert.deepEqual(
       [4, 7].map((had) => enoughAfter(had, 8)),

@@ -158,9 +158,22 @@ export function enoughAfter(
  * twentieth of what there is, and 1 GB at least, which it takes in less than
  * a second. With less, a machine is busy with its swap file, or ends
  * programs of its own choice. */
-const leastFree = (): number => Math.max(1e9, wholeMemory() / 20);
+const leastFree = (): number =>
+  // Tests are not to depend on what else the machine does.
+  Number(
+    process.env.PYMTHEG_TEST_LEAST_FREE ?? Math.max(1e9, wholeMemory() / 20),
+  );
 
-/** Follows what is free, and aborts its signal once that is too little. */
+/** The watches at work in this process, the last one begun at the end. */
+const watches: object[] = [];
+/** Until when what one of them stopped is giving its memory back. */
+let givingBack = 0;
+
+/**
+ * Follows what is free, and aborts its signal once that is too little. Of
+ * several at once the last one begun does so first, and the others go on
+ * if that was enough.
+ */
 export function memoryWatch(
   usable: () => number = usableMemory,
   least = leastFree(),
@@ -170,22 +183,31 @@ export function memoryWatch(
   let left: number | undefined;
   const timer = setInterval(
     () => {
+      if (watches.at(-1) !== short || performance.now() < givingBack) return;
       const free = usable();
-      if (free >= least || left !== undefined) return;
+      if (free >= least) return;
       left = free;
+      givingBack = performance.now() + 500;
+      leave();
       short.abort();
     },
     // macOS is asked by commands of its own, less often.
     process.platform === "darwin" ? 500 : 100,
   );
   timer.unref();
+  const leave = () => {
+    clearInterval(timer);
+    const at = watches.indexOf(short);
+    if (at >= 0) watches.splice(at, 1);
+  };
+  watches.push(short);
   return {
     /** What was free when it began. */
     had,
     signal: short.signal,
     /** Ends it; what was left where that was too little. */
     end: (): number | undefined => {
-      clearInterval(timer);
+      leave();
       return left;
     },
   };

@@ -10,6 +10,8 @@ import { Client } from "@modelcontextprotocol/client";
 import { DEFAULT_INHERITED_ENV_VARS } from "@modelcontextprotocol/client/stdio";
 
 process.env.PYMTHEG_TEST = "1";
+// A run of rust-analyzer must not end for what else the machine holds.
+process.env.PYMTHEG_TEST_LEAST_FREE = "0";
 if (!process.env.PYMTHEG_CACHE_HOME) {
   process.env.PYMTHEG_CACHE_HOME = mkdtempSync(join(tmpdir(), "pym-cache-"));
   // The toolchain's standard macro facts are the same for every test file:
