@@ -2,6 +2,7 @@
 import { posix } from "node:path";
 import ts from "typescript";
 import { compare } from "../../identity.js";
+import { count } from "../../work.js";
 import {
   type DependencyInputs,
   dependencyDirectories,
@@ -133,6 +134,7 @@ const NOTHING = { files: [], directories: [] };
 export function virtualEntries(fs: VirtualFileSystem, path: string) {
   const directory = path === "/" ? "/" : path.replace(/\/$/, "");
   if (!fs.listings.size) {
+    count("typescript.foldersListed");
     for (const each of fs.directories)
       fs.listings.set(each, { files: [], directories: [] });
     for (const file of fs.files.keys())

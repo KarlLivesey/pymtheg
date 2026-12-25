@@ -151,7 +151,7 @@ export function projectRuns(
         (folders.get(own.same) ?? new Set()).add(own.folders),
       );
   // Asked once for all that have the same settings and look in the same
-  // folders: a checkout can have thousands of projects, one in each folder.
+  // folders: a checkout can have thousands of projects without a config.
   const packages = new Map<string, string | undefined>();
   const packagesOf = (group: ProjectGroup, own: string) => {
     if (!packages.has(own))
