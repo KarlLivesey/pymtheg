@@ -828,6 +828,7 @@ test("MCP impact names candidate callers it did not follow, and does not promote
         impact: true,
       });
       assert.equal(impact.summary.impactIncomplete, true);
+      assert.equal(impact.summary.impactWithheld, false);
       assert.ok(impact.summary.notFollowedCount >= 1);
       assert.ok(!impact.items.some((r) => r.record === "plan:CALLER"));
       const skipped = await call("link_result", {
