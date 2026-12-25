@@ -77,6 +77,7 @@ export function applyDecision(
     resolution: "unresolved",
   };
   delete next.libraries;
+  if (decision?.data !== undefined) next.data = decision.data;
   if (!decision)
     return explainOpenLink(
       settleLibraryOffer(withdrawToolchain(next)),

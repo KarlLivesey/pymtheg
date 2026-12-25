@@ -21,6 +21,7 @@ import {
   sourceLines,
   type SourceCache,
 } from "./code-graph.js";
+import { knownCallers } from "../graph/known-callers.js";
 import { linkHints, type LinkHints } from "./code-graph-hints.js";
 
 export type { FanCount };
@@ -45,6 +46,9 @@ export interface NodeDetail extends LinkHints {
   /** The declaration's own documentation, when its language module records one. */
   note: string | null;
   fan: FanCount[];
+  /** Calls in a declaration whose targets the callers the project shows hand
+   * over, with what is known: the first of them. */
+  handedOver?: { line: number; name: string; known: string }[];
   /** No links in or out (structure aside). */
   isolated: boolean;
   /** Included only when the caller asks for a declaration with its source. */
@@ -101,6 +105,24 @@ const noteOf = (data: unknown): string | null =>
     ? (data as { doc: string }).doc
     : null;
 
+const HANDED_OVER = 5;
+function handedOver(
+  store: SqliteGraphStore,
+  id: string,
+  lineAt: (offset: number) => number,
+): Pick<NodeDetail, "handedOver"> {
+  const found = graphStore
+    .outgoing(store, id, "calls")
+    .flatMap(({ data, range, targetName }) => {
+      const known = knownCallers(data);
+      return known ? [{ start: range.start, name: targetName, known }] : [];
+    })
+    .sort((a, b) => a.start - b.start)
+    .slice(0, HANDED_OVER)
+    .map(({ start, ...call }) => ({ line: lineAt(start), ...call }));
+  return found.length ? { handedOver: found } : {};
+}
+
 export function nodeDetail(
   store: SqliteGraphStore,
   node: NodeRef,
@@ -139,6 +161,9 @@ export function nodeDetail(
       note: noteOf(symbol.data),
       fan,
       ...linkHints(store, node, symbol.module, fan, (offset) =>
+        declarationLine(file, offset),
+      ),
+      ...handedOver(store, symbol.id, (offset) =>
         declarationLine(file, offset),
       ),
       isolated: fan.length === 0,

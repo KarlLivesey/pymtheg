@@ -192,7 +192,19 @@ export type LinkDecision =
       targetId?: never;
       library?: never;
     };
-export type LinkResolution = { linkId: string } & LinkDecision;
+export type LinkResolution = {
+  linkId: string;
+  /** The link's data as decided, where the decision changes it. */
+  data?: Json;
+} & LinkDecision;
+/** What is stored of a module's files, read as its resolver asks for it:
+ * the facts of one file can settle what another leaves open. */
+export interface StoredFacts {
+  /** The files whose `data.keyed` says something under one of these keys. */
+  filesWith(keys: readonly string[]): Promise<readonly string[]>;
+  /** Files' data (`ParseResult.data`), by path. */
+  dataOf(paths: readonly string[]): Promise<ReadonlyMap<string, Json>>;
+}
 /**
  * What an analysis decided of its own files, by reference to the results it
  * returns: `decided` is in the order of a result's links, undefined where one
@@ -277,6 +289,8 @@ export interface ResolutionContext {
   contextFiles: readonly ContextFile[];
   /** This module's symbols. */
   symbols: readonly GraphSymbol[];
+  /** Present where the store can be asked for files by their facts' keys. */
+  stored?: StoredFacts;
   /** Parsed links to decide, presented unresolved. Other files' parse facts remain available in files. */
   links: readonly GraphLink[];
   /** If present, return decisions and derived links only for these files. */
@@ -565,6 +579,16 @@ export interface LanguageModule {
   ) => readonly string[];
   /** Requests a read-only, resolver-driven snapshot of installed declarations. */
   dependencyInputs?: true;
+  /**
+   * The files whose links a scoped analysis can decide otherwise though it
+   * did not analyse them: those that rest on facts of the ones it did, whose
+   * data was `before` and is `after` (`StoredFacts`).
+   */
+  reachedFiles?: (
+    before: ReadonlyMap<string, Json>,
+    after: ReadonlyMap<string, Json>,
+    stored: StoredFacts,
+  ) => Promise<readonly string[]>;
   /** Accepts previousFiles and can prove that some files' decisions still hold. */
   incrementalAnalysis?: true;
   /** Proves it also when files came or went (`removedFiles`). */
@@ -821,6 +845,12 @@ export interface GraphStorage {
   symbolsOfFiles?(
     paths: readonly string[],
   ): StorageResult<Map<string, GraphSymbol[]>>;
+  /** The module's files whose facts say something under one of these keys
+   * (the names in `ParseResult.data.keyed`), in path order. */
+  filesWithFacts?(
+    module: string,
+    keys: readonly string[],
+  ): StorageResult<string[]>;
   /**
    * Optional light listing (path, module, status) that decodes no records.
    * The indexer otherwise derives it from files().
