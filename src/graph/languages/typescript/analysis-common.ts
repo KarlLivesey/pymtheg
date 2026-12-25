@@ -44,6 +44,12 @@ export interface TypeScriptModuleOptions {
    * can show that each comparison is needed.
    */
   trustSurface?: boolean;
+  /**
+   * Test only, until edits are analysed by it: given the files that an edit
+   * others see touches by its declarations (touched-files.ts), undefined
+   * where that does not tell. The edit is analysed as without it.
+   */
+  touched?: (files: ReadonlySet<string> | undefined) => void;
 }
 
 /** A program's name in `loadedBy`: its config, or its inferred project's name. */

@@ -231,3 +231,98 @@ export function shapeTest(shape: Shape): void {
     );
   });
 }
+
+/** One edit of `files`, in a folder that no other edit of them reaches. */
+export interface FolderEdit {
+  name: string;
+  folder: string;
+  path: string;
+  text: string;
+}
+
+/**
+ * Makes the edits one after another, each with an index of its own, and then
+ * a cold index of what they come to, which must equal. No folder's files see
+ * another's, so that one gives every edit's true answers: a file whose answers
+ * are other than at first must be among those the edit was said to touch
+ * (touched-files.ts). Returns the edits for which nothing was said, as they
+ * are analysed in full before that, and those said to touch every file.
+ */
+export async function touchedCoversEdits(
+  files: Record<string, string>,
+  edits: readonly FolderEdit[],
+): Promise<{ nothing: string[]; every: string[] }> {
+  const base = mkdtempSync(join(tmpdir(), "touched-"));
+  const root = join(base, "tree");
+  const write = (path: string, text: string) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  for (const [path, text] of Object.entries(files)) write(path, text);
+  const answers = (store: SqliteGraphStore) =>
+    new Map(
+      [...graphStore.files(store)].map(({ path, result }) => [
+        path,
+        JSON.stringify([result.status, result.symbols, result.links]),
+      ]),
+    );
+  let said: ReadonlySet<string> | "every" | undefined;
+  const registry = languageRegistry([
+    typescriptModule({
+      touched: (files) => {
+        said = files ?? "every";
+      },
+    }),
+  ]);
+  const incrementalPath = join(base, "incremental.sqlite");
+  const incremental = openSqliteGraphStore(incrementalPath);
+  try {
+    const index = () =>
+      indexProject(root, registry, graphStore.graphStorage(incremental));
+    await index();
+    const first = answers(incremental);
+    const touched = new Map<string, typeof said>();
+    for (const { name, path, text } of edits) {
+      assert.notEqual(text, files[path], name);
+      said = undefined;
+      write(path, text);
+      await index();
+      touched.set(name, said);
+    }
+    const coldPath = join(base, "cold.sqlite");
+    const store = openSqliteGraphStore(coldPath, incremental.projectId);
+    let last: Map<string, string>;
+    try {
+      await indexProject(root, cold, graphStore.graphStorage(store));
+      last = answers(store);
+    } finally {
+      graphStore.close(store);
+    }
+    assert.deepEqual(
+      compareRows(storeRows(incrementalPath), storeRows(coldPath)),
+      [],
+    );
+    const missed: string[] = [];
+    const idle: string[] = [];
+    for (const { name, folder } of edits) {
+      const among = touched.get(name);
+      const changed = [...last].filter(
+        ([path, answer]) =>
+          path.startsWith(folder) && first.get(path) !== answer,
+      );
+      if (changed.length < 2) idle.push(name);
+      if (among && among !== "every")
+        for (const [path] of changed)
+          if (!among.has(path)) missed.push(`${name}: ${path}`);
+    }
+    assert.deepEqual({ missed, idle }, { missed: [], idle: [] });
+    const saying = (what: typeof said) =>
+      edits
+        .map(({ name }) => name)
+        .filter((name) => touched.get(name) === what);
+    return { nothing: saying(undefined), every: saying("every") };
+  } finally {
+    graphStore.close(incremental);
+    rmSync(base, { recursive: true, force: true });
+  }
+}

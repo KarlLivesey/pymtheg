@@ -8,8 +8,14 @@ import { moduleKindOf, statistics } from "./analysis-common.js";
 import type { Session } from "./analysis-session.js";
 import { assumedReaches, reachText } from "./assumption-reach.js";
 import { parsedWithinLimit } from "./nesting-limit.js";
-import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
+import {
+  fromVirtual,
+  toVirtual,
+  type ProjectGroup,
+  type ProjectModel,
+} from "./project.js";
 import { checkerSurface } from "./scoped.js";
+import { touchedFiles } from "./touched-files.js";
 
 export const CHECKER_SURFACE = "checker surface";
 export const OTHER_NAME = "a loading program knows the file by another name";
@@ -51,6 +57,80 @@ export const namedOtherwise = (
         fileName !== toVirtual(path) &&
         model.realName(group, fileName) === toVirtual(path),
     );
+
+/** The program `now`, made with `made`, with the previous text of a file. */
+const programBefore = (
+  now: ts.Program,
+  made: ts.CreateProgramOptions & { host: ts.CompilerHost },
+  file: string,
+  text: string,
+) =>
+  ts.createProgram({
+    ...made,
+    oldProgram: now,
+    host: {
+      ...made.host,
+      getSourceFile: (name, version, onError, create) =>
+        // The host caches what it parsed, so the other files are the
+        // same objects (never a program's project-reference redirect).
+        name === file
+          ? parsedWithinLimit(name, text, version, true)
+          : made.host.getSourceFile(name, version, onError, create),
+    },
+  });
+
+/** The checkout files that the edit touches in one group's program, by its
+ * declarations; undefined where they do not tell (touched-files.ts). */
+export function touchedIn(
+  model: ProjectModel,
+  { path, before: earlierText, instantiations }: ComparedEdit,
+  group: ProjectGroup,
+): Set<string> | undefined {
+  const file = toVirtual(path);
+  const made = {
+    rootNames: group.roots,
+    options: group.options,
+    host: model.host(group),
+    ...(group.references?.length
+      ? { projectReferences: group.references }
+      : {}),
+  };
+  const now = ts.createProgram(made);
+  const { text } = model.renamesOf(path, earlierText);
+  const before = programBefore(now, made, file, text);
+  const inferred = (program: ts.Program, name: string) => {
+    try {
+      return checkerSurface(
+        program,
+        program.getTypeChecker(),
+        name,
+        instantiations,
+      );
+    } catch {
+      // A file it was binding is not used again.
+      model.forgetParses();
+      return undefined;
+    }
+  };
+  const touched = touchedFiles({
+    before,
+    now,
+    file,
+    inferredSame(name) {
+      const old = inferred(before, name);
+      return old !== undefined && old === inferred(now, name);
+    },
+  });
+  return (
+    touched &&
+    new Set(
+      [...touched].flatMap((name) => {
+        const own = fromVirtual(name);
+        return own === undefined ? [] : [own];
+      }),
+    )
+  );
+}
 
 /** Compares programs of `model`, one group at a time; `sessionOf` gives the
  * program that extracted a group's files, which it starts from. */
@@ -100,20 +180,12 @@ export function programComparison(
         return "a loading program loads a result it cannot stand on";
       asked = [...model.requested(host)];
       if (!now.getSourceFile(virtual)) return "a loading program";
-      // The same program with the file's previous text.
-      const before = ts.createProgram({
-        ...options,
-        oldProgram: now,
-        host: {
-          ...host,
-          getSourceFile: (name, version, onError, create) =>
-            // The host caches what it parsed, so the other files are the
-            // same objects (never a program's project-reference redirect).
-            name === virtual
-              ? parsedWithinLimit(name, renamed.text, version, true)
-              : host.getSourceFile(name, version, onError, create),
-        },
-      });
+      const before = programBefore(
+        now,
+        { ...options, host },
+        virtual,
+        renamed.text,
+      );
       statistics.surfacePrograms += 2;
       return changeBetween(before, now, host);
     }

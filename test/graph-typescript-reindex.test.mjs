@@ -22,7 +22,9 @@ import {
   tsconfig,
   TOUCH,
   TOUCH_JS,
+  touchedCoversEdits,
 } from "./typescript-reindex-harness.ts";
+import { shapesTree } from "./typescript-dependent-shapes.ts";
 
 /**
  * Each shape: the files, the edited file, and its visible edit. The edited
@@ -1384,4 +1386,12 @@ test("TypeScript re-index equals cold: types that print alike and are not", asyn
     typescriptModule(),
   );
   assert.ok(spent[0] < 20_000 && spent[1] < 20_000, spent.join());
+});
+
+test("the declarations an edit touches name every file whose answers it changes", async () => {
+  const { files, edits } = shapesTree();
+  assert.deepEqual(await touchedCoversEdits(files, edits), {
+    nothing: ["exports of a JavaScript file", "an import that leads elsewhere"],
+    every: ["a type the compiler looks up", "the type of a JSX element"],
+  });
 });

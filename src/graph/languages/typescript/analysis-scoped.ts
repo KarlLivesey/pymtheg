@@ -17,6 +17,7 @@ import {
   namedOtherwise,
   OTHER_NAME,
   programComparison,
+  touchedIn,
   type ComparedEdit,
   type Comparison,
 } from "./scoped-compare.js";
@@ -609,7 +610,7 @@ export async function scopedAnalysis(
   const { context, files, hooks, declined, quiet, buildModel, run } = attempt;
   const loadedBy = (previous.result.data as { loadedBy: string[] }).loadedBy;
   const refused = dependents && refusedByRecords(files, path, loadedBy);
-  if (refused) return declined(refused);
+  if (refused && !hooks.touched) return declined(refused);
   const model = buildModel();
   if (model.omitted.size || model.failures.has(path))
     return declined("a failed config or project");
@@ -685,6 +686,22 @@ export async function scopedAnalysis(
     files.reduce((characters, { text }) => characters + text.length, 0),
   );
   const most = worthUpTo(everything);
+  if (hooks.touched && dependents) {
+    const edit = {
+      path,
+      before: previous.text,
+      followed: true,
+      outside,
+      instantiations: describable(everything, inOrder.length),
+    };
+    const inEach = inOrder.map((group) => touchedIn(model, edit, group));
+    hooks.touched(
+      inEach.every((files) => files !== undefined)
+        ? new Set(inEach.flatMap((files) => [...files]))
+        : undefined,
+    );
+    if (refused) return declined(refused);
+  }
   // An edit that no program can read otherwise is compared in none.
   const compared =
     hooks.trustSurface || contained() ? 0 : comparing(loaded.values());
