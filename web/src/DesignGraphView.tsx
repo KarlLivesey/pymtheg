@@ -405,7 +405,12 @@ export function DesignGraphView({
   const views = (
     <PlanViews
       current="map"
-      onChoose={(view) => view !== "map" && onOpenView(view)}
+      onChoose={(view) => {
+        if (view !== "map") return onOpenView(view);
+        // Pressed again, it is the way back to the whole map.
+        setTrail([]);
+        allGroups();
+      }}
     />
   );
   if (addModule && !data)

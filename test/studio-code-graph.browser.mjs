@@ -861,6 +861,7 @@ try {
   assert.match(pastRow, /function · \s*proposed/);
   assert.match(pastEyebrow, /Status as it was recorded/);
   assert.equal(pastBadge, "proposed");
+  await openHistory(page);
   const current = await revisionSelect
     .locator("option", { hasText: "Current" })
     .getAttribute("value");
