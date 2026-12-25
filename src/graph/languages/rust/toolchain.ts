@@ -71,9 +71,9 @@ import {
   crateCacheOverlay,
   removeCargoConfig,
   linkPathDependencies,
-  lockRun,
   removeRun,
 } from "./toolchain-run-folder.js";
+import { lockRun } from "../../../storage/process-lock.js";
 import type { CargoFacts } from "./toolchain-cargo.js";
 import {
   buildScriptInputs,
@@ -342,6 +342,7 @@ export async function runAnalyzer(
     cwd,
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
     maxBytes: controls.outputLimit ?? OUTPUT_LIMIT,
+    guarded: true,
     env,
     ...(signal ? { signal } : {}),
     ...(controls.clock ? { clock: controls.clock } : {}),

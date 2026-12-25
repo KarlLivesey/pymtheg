@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Graph requests and the read-only graph view the code-link commands resolve against. */
+import { holdsDesignLock } from "./design-lock.js";
 import { existsSync } from "node:fs";
 import type { GraphRequest, GraphResponse } from "../graph/commands.js";
 import { graphLocations, locate } from "../graph/command-locations.js";
@@ -64,6 +65,10 @@ export async function runGraph(
   request: GraphRequest,
   signal: AbortSignal | undefined,
 ): Promise<GraphResponse> {
+  // Under the design lock the stored graph is read, whoever asks: see
+  // `syncedFirst`.
+  if (!request.noSync && holdsDesignLock(request.root!))
+    request = { ...request, noSync: true };
   if (!request.noSync) return graphRunner(request, signal);
   const response = await executeGraph(request, signal ? { signal } : {});
   if (signal) {
@@ -89,6 +94,7 @@ export async function syncGraph(
   root: string,
   options: CodeLinkOptions,
 ): Promise<{ summary: GraphSummary }> {
+  if (options.synced) return { summary: options.synced };
   if (options.storedGraph) return storedGraph(root);
   // A path query with a fixed name: the answer is unused; only the sync and
   // failure/stale reports are read.
@@ -114,6 +120,19 @@ export async function syncGraph(
     ),
   };
   return { summary };
+}
+
+/** `options` for a write, its graph brought up to date before the write takes
+ * the design lock: a sync can wait for another process's index, and whoever
+ * waits for one holds no other lock. What changes after it is not synced: the
+ * write reads what is stored. */
+export async function syncedFirst<T extends CodeLinkOptions>(
+  root: string,
+  options: T,
+): Promise<T> {
+  return options.noSync || options.storedGraph || options.synced
+    ? options
+    : { ...options, synced: (await syncGraph(root, options)).summary };
 }
 
 /** The graph as last indexed, read from the store without walking the

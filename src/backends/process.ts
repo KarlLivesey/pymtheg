@@ -7,6 +7,7 @@ import {
   recordChildGroup,
   isProcessId,
 } from "./child-groups.js";
+import { guardGroup } from "./process-guard.js";
 export interface ProcessClock {
   schedule(callback: () => void, milliseconds: number): unknown;
   cancel(handle: unknown): void;
@@ -43,6 +44,9 @@ export async function runProcess(
     onStdout?: (text: string) => void;
     /** Told the process's id once it runs. */
     onStart?: (pid: number) => void;
+    /** For a tool that works for long: its group ends with this process also
+     * when that is killed hard (process-guard.ts). */
+    guarded?: boolean;
     input?: string;
   },
 ): Promise<ProcessResult> {
@@ -61,7 +65,8 @@ export async function runProcess(
       // later abort or timeout does not change it.
       settled = false,
       // The group's slot in the server's registry (child-groups.ts).
-      slot = -1;
+      slot = -1,
+      unguard: (() => Promise<void>) | undefined;
     const outDecoder = new StringDecoder("utf8"),
       errDecoder = new StringDecoder("utf8");
     const max = options.maxBytes ?? 1024 * 1024;
@@ -97,7 +102,7 @@ export async function runProcess(
       child.stderr?.destroy();
       stdout += outDecoder.end();
       stderr += errDecoder.end();
-      resolve({
+      const ended: ProcessResult = {
         kind,
         code,
         signal,
@@ -106,7 +111,9 @@ export async function runProcess(
         elapsedMs: performance.now() - start,
         cleanup:
           "Owned process group sent SIGKILL; leader reaped; orphan descendant reaping belongs to OS",
-      });
+      };
+      if (unguard) void unguard().then(() => resolve(ended));
+      else resolve(ended);
     };
     const timer =
       options.timeoutMs === undefined
@@ -148,6 +155,7 @@ export async function runProcess(
         kill("SIGKILL");
       } else {
         slot = recorded;
+        if (options.guarded) unguard = guardGroup(child.pid);
         options.onStart?.(child.pid);
       }
     }

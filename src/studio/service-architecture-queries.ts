@@ -184,8 +184,16 @@ function* sourceLinkedPlans(
   }
 }
 
-export async function architectureHead(architecture: ArchitectureAccess) {
-  const store = await architectureAccess.open(architecture);
+export async function architectureHead(
+  architecture: ArchitectureAccess,
+  signal?: AbortSignal,
+) {
+  const store = await architectureAccess.open(
+    architecture,
+    false,
+    false,
+    signal,
+  );
   return store ? storeActiveRevisionId(store) : null;
 }
 /** The planning records of the revision `index` shows: the rows when it is

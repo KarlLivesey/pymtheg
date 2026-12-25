@@ -3,9 +3,15 @@ import { processState } from "./process-safety.ts";
 import { controlledClock as manualClock } from "./controlled-clock.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync } from "node:fs";
+import { createServer } from "node:net";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { until } from "./until.ts";
+import { guardGroup } from "../dist/backends/process-guard.js";
 import { runProcess as productionRunProcess } from "../dist/backends/process.js";
 import { atomicWrite } from "../dist/reporting/publish.js";
 const opts = { cwd: process.cwd(), timeoutMs: 2000 };
@@ -123,6 +129,59 @@ test("exiting leader cannot leave a child holding output pipes", async () => {
     );
     assert.deepEqual([ended.kind, ended.code], ["exited", 0], late);
   }
+  // A guarded tool and what it started end with a starter that is killed
+  // hard: each holds a connection here for as long as it lives. The guard is
+  // no shell's own: Debian's reads it as any other.
+  const module = (name) =>
+    JSON.stringify(
+      new URL(`../dist/backends/${name}.js`, import.meta.url).href,
+    );
+  const run = `import { runProcess } from ${module("process")};
+    await runProcess(process.execPath, ["-e", tool], { cwd: "/", guarded: true });`;
+  const inDash = `import { spawn } from "node:child_process";
+    import { guardGroup } from ${module("process-guard")};
+    const child = spawn(process.execPath, ["-e", tool], { detached: true, stdio: "ignore" });
+    guardGroup(child.pid, "/bin/dash");
+    setInterval(() => {}, 1000);`;
+  for (const start of existsSync("/bin/dash") ? [run, inDash] : [run]) {
+    const sockets = [];
+    const both = Promise.withResolvers();
+    const server = createServer((socket) => {
+      sockets.push(socket.on("error", () => {}).resume());
+      if (sockets.length === 2) both.resolve();
+    });
+    await once(server.listen(0, "127.0.0.1"), "listening");
+    const connect = `require('net').connect(${server.address().port},'127.0.0.1');`;
+    const tool = `${connect}require('child_process').spawn(process.execPath,['-e',${JSON.stringify(connect)}],{stdio:'ignore'});`;
+    const starter = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const tool = ${JSON.stringify(tool)};\n${start}`,
+      ],
+      { stdio: "ignore" },
+    );
+    await both.promise;
+    starter.kill("SIGKILL");
+    // A hang backstop, counted in polls: only a guard that does nothing comes
+    // to it. The tools end with their connections then.
+    let polls = 6_000;
+    await until(() => sockets.every(({ closed }) => closed) || !polls--);
+    for (const socket of sockets) socket.destroy();
+    server.close();
+    assert.ok(polls > 0, "the guard did not end the tool of a killed starter");
+  }
+  // One that is stopped does not hold the run whose tool has ended.
+  const dir = await mkdtemp(join(tmpdir(), "pym-guard-"));
+  const stopped = join(dir, "stopped");
+  await writeFile(stopped, "#!/bin/sh\nkill -STOP $$\n", { mode: 0o755 });
+  let gone = false;
+  void guardGroup(process.pid, stopped)().then(() => (gone = true));
+  let polls = 6_000;
+  await until(() => gone || !polls--);
+  assert.ok(gone, "a stopped guard held the run");
+  await rm(dir, { recursive: true, force: true });
 });
 
 test("output limits are explicit failures", async () => {

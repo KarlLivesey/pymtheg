@@ -18,7 +18,9 @@
 //                   when it first has to wait
 //   none            no stop
 // <how> is "index" (indexProject, the indexer's walk only), "command"
-// (executeGraph's `graph index`, which publishes the completion record) or
+// (executeGraph's `graph index`, which publishes the completion record; it
+// takes no notice of other indexes, as an older release), "locked" (the same,
+// with the lock of who indexes) or
 // "session" (C-55: two `graph index` runs in one IndexSession; the first,
 // ungated, keeps the modules' inputs; the child says so and waits for the
 // parent's "go" before the second, gated run).
@@ -109,7 +111,7 @@ try {
     const session = indexSession({ registry: languages });
     const warm = await executeGraph(
       { command: "index", root },
-      { session, retryTakeOver: false },
+      { session, retryTakeOver: false, indexLock: false },
     );
     // What the session keeps after the first run, by module.
     const kept = [...(session["kept"]?.keys() ?? [])];
@@ -119,13 +121,13 @@ try {
     armed = true;
     const answer = await executeGraph(
       { command: "index", root },
-      { session, retryTakeOver: false },
+      { session, retryTakeOver: false, indexLock: false },
     );
     reply = { complete: answer.sync.complete };
-  } else if (how === "command") {
+  } else if (how === "command" || how === "locked") {
     const answer = await executeGraph(
       { command: "index", root },
-      { retryTakeOver: false },
+      { retryTakeOver: false, indexLock: how === "locked" },
     );
     reply = { complete: answer.sync.complete };
   } else {
