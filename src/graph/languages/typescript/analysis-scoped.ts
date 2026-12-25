@@ -25,7 +25,7 @@ import { assumes, namesRecorded } from "./reaching-names.js";
 import {
   analysing,
   comparing,
-  describing,
+  describable,
   loadedCharacters,
   worthUpTo,
 } from "./scoped-cost.js";
@@ -681,18 +681,17 @@ export async function scopedAnalysis(
     before: previous.text,
     followed: !!dependents,
     outside,
+    instantiations: describable(everything, inOrder.length),
   };
   const compare = programComparison(model, edit, (group) =>
     scope.sessions.get(group),
   );
   /** Why the edit is not scoped after one comparison, if it is not. */
-  const judge = ({ changed, described, asked }: Comparison) => {
-    if (changed) return changed;
-    if (asked.some((failure) => !quiet(failure))) return "a loading program";
-    // What is spent is spent: only where the rest costs more than everything.
-    const left = compared + describing(described, inOrder.length);
-    return left > Math.max(most, everything) ? TOO_MUCH : undefined;
-  };
+  const judge = ({ changed, asked }: Comparison) =>
+    changed ??
+    (asked.some((failure) => !quiet(failure))
+      ? "a loading program"
+      : undefined);
   const toCompare = hooks.trustSurface || unread ? [] : inOrder;
   // Those of the projects analysed below start from their programs, here.
   const analysedRoots = [path, ...also].map(toVirtual);

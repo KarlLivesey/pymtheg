@@ -7,9 +7,6 @@ import { typeIdentities, Undescribed } from "./type-identity.js";
 
 /** Nodes the checker surface reads per program before it gives up (counted). */
 export const SURFACE_STEPS = 200_000;
-/** The signs a checker surface comes to at most. The longest of a file of
- * react-hook-form, trpc, vite and astro: 4.5 million. */
-export const SURFACE_SIGNS = 6_000_000;
 
 /**
  * The checker surface of `fileName` in `program`: what the inferred type is
@@ -17,25 +14,30 @@ export const SURFACE_SIGNS = 6_000_000;
  * return type of each signature, the type of each variable, property,
  * parameter, binding and object member), in source order. Undefined when the
  * file is a script (its declarations are global), when the checker exhausts
- * its stack, past SURFACE_STEPS or SURFACE_SIGNS, or where a type is not wholly described: the
+ * its stack, past SURFACE_STEPS or `instantiations` (which the compiler
+ * counts itself), or where a type is not wholly described: the
  * surface is then taken for another one.
  */
 export function checkerSurface(
   program: ts.Program,
   checker: ts.TypeChecker,
   fileName: string,
-  steps = SURFACE_STEPS,
+  instantiations = Infinity,
 ): string | undefined {
   const source = program.getSourceFile(fileName);
   // The checker names the symbol of an ES module alone, the binder that of a
   // CommonJS one too.
   if (!source || !(source as { symbol?: ts.Symbol }).symbol) return undefined;
   const out: string[] = [];
-  let left = steps;
-  let signsLeft = SURFACE_SIGNS;
-  const step = (signs = 0) => {
-    signsLeft -= signs;
-    if (--left < 0 || signsLeft < 0) throw new SurfaceLimit();
+  // The compiler's own count of the types it made by putting arguments in.
+  const { getInstantiationCount: made } = checker as unknown as {
+    getInstantiationCount(): number;
+  };
+  const madeBefore = made();
+  let left = SURFACE_STEPS;
+  const step = () => {
+    if (--left < 0 || made() - madeBefore > instantiations)
+      throw new SurfaceLimit();
   };
   /** Where a declaration is, or a refusal when a body of this file holds it. */
   const where = (declaration: ts.Node): string => {
@@ -144,8 +146,8 @@ export function checkerSurface(
       return undefined;
     throw error;
   } finally {
-    statistics.surfaceSteps += steps - left;
-    statistics.surfaceSigns += SURFACE_SIGNS - signsLeft;
+    statistics.surfaceSteps += SURFACE_STEPS - left;
+    statistics.surfaceInstantiations += made() - madeBefore;
   }
   return out.join("\n");
 }

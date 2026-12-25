@@ -1288,12 +1288,12 @@ test("TypeScript re-index equals cold: types that print alike and are not", asyn
     stream: (body) =>
       `export interface Stream<T> { on(value: T): void; pairwise(): Stream<[T, T]> }\ntype Remote<T> = { [K in keyof T]: T[K] extends (...given: infer A) => infer R ? (...given: A) => Promise<Remote<R>> : Remote<T[K]> };\ndeclare function stream<T>(one: T): Stream<T>;\ndeclare function wrap<T>(value: T): Remote<T>;\nexport function open() {\n  ${body}return wrap({ all: stream("a") });\n}\n`,
   };
-  const { surfaceSteps, surfaceSigns } = statistics;
+  const { surfaceSteps, surfaceInstantiations } = statistics;
   let spent;
   const counted = () => {
     spent = [
       statistics.surfaceSteps - surfaceSteps,
-      statistics.surfaceSigns - surfaceSigns,
+      statistics.surfaceInstantiations - surfaceInstantiations,
     ];
   };
   await equalAfterEdits(
@@ -1365,5 +1365,5 @@ test("TypeScript re-index equals cold: types that print alike and are not", asyn
     ],
     typescriptModule(),
   );
-  assert.ok(spent[0] < 20_000 && spent[1] < 1_000_000, spent.join());
+  assert.ok(spent[0] < 20_000 && spent[1] < 20_000, spent.join());
 });

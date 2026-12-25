@@ -24,13 +24,13 @@ export interface ComparedEdit {
   readonly followed: boolean;
   /** Files whose stored result no program compared may load. */
   readonly outside: readonly string[];
+  /** How much the compiler may make for one description of the file. */
+  readonly instantiations: number;
 }
 /** What a comparison found. */
 export interface Comparison {
   /** Why the program could read the edited file otherwise, if it could. */
   readonly changed: string | undefined;
-  /** The characters that describe the file's types, before and after. */
-  readonly described: number;
   /** The failed files the program asked for. */
   readonly asked: readonly string[];
 }
@@ -56,7 +56,13 @@ export const namedOtherwise = (
  * program that extracted a group's files, which it starts from. */
 export function programComparison(
   model: ProjectModel,
-  { path, before: earlierText, followed, outside }: ComparedEdit,
+  {
+    path,
+    before: earlierText,
+    followed,
+    outside,
+    instantiations,
+  }: ComparedEdit,
   sessionOf: (group: ProjectGroup) => Session | undefined = () => undefined,
 ): (group: ProjectGroup) => Comparison {
   const virtual = toVirtual(path);
@@ -67,9 +73,8 @@ export function programComparison(
     renames: new Map(model.renames).set(path, renamed),
   };
   return (group) => {
-    let described = 0;
     let asked: readonly string[] = [];
-    return { changed: changeIn(), described, asked };
+    return { changed: changeIn(), asked };
 
     function changeIn(): string | undefined {
       const session = sessionOf(group);
@@ -129,16 +134,19 @@ export function programComparison(
       )
         return "a loading program changed files";
       if (!followed) {
-        let old: string | undefined;
-        let next: string | undefined;
+        const surface = (program: ts.Program) =>
+          checkerSurface(
+            program,
+            program.getTypeChecker(),
+            virtual,
+            instantiations,
+          );
         try {
-          old = checkerSurface(before, before.getTypeChecker(), virtual);
-          next = checkerSurface(now, now.getTypeChecker(), virtual);
+          const old = surface(before);
+          if (old === undefined || old !== surface(now)) return CHECKER_SURFACE;
         } catch {
           return "checker threw";
         }
-        if (old === undefined || old !== next) return CHECKER_SURFACE;
-        described = old.length + next.length;
       }
       if (
         moduleKindOf(before.getSourceFile(virtual)) !==
