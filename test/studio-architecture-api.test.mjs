@@ -94,6 +94,16 @@ async function withStudio(run, prepare = async () => {}) {
     await rm(root, { recursive: true, force: true });
   }
 }
+/** A write to one Studio, its answer as it came. */
+const post = (app, path, data) =>
+  fetch(new URL("/api/" + path, app.url), {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + app.token,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(data),
+  });
 const visible = (bundle) =>
   bundle.documents.filter((d) => !d.path.startsWith(".pymtheg"));
 
@@ -1977,6 +1987,8 @@ test("a planning record shows its requirement links to code and their state afte
     // store changes meanwhile, and the second Studio closes.
     const second = await startStudio({ path: root });
     await second.designLoaded;
+    const headBefore = await studio.architectureHead(app.service);
+    let closing;
     try {
       lockHolder.exec("BEGIN IMMEDIATE");
       await retitle("Held");
@@ -1985,8 +1997,47 @@ test("a planning record shows its requirement links to code and their state afte
       touch.exec("INSERT INTO meta VALUES ('test-touch', '1')");
       touch.exec("DELETE FROM meta WHERE key = 'test-touch'");
       touch.close();
+      // Writes waiting for that lock are told why they were not made, also
+      // when closing has come to its end before their answers are ready.
+      const link = "link:closing";
+      let answered = false;
+      const writes = Object.entries({
+        plan: {
+          revision: headBefore,
+          label: "Closing",
+          item: { ...newPlanItem("closing"), title: "Closing", owner: "a" },
+        },
+        "code-links/add": { record: "plan:R1", selector: "closing" },
+        "code-links/remove": { link },
+        "code-links/refresh": { link },
+      }).map(async ([name, data]) => {
+        const response = await post(second, `architecture/${name}`, data);
+        answered = true;
+        return [name, response.status, (await response.json()).error];
+      });
+      const refused = Promise.all(writes);
+      refused.catch(() => (answered = true));
+      await until(() => {
+        const { queued, polling } = designLockWaiters(root);
+        return answered || queued + polling === 2 + writes.length;
+      });
+      assert.equal(answered, false);
+      const { planning } = second.design;
+      const open = second.service;
+      planning.looking = planning.looking.then(async () => {
+        await until(
+          () => open.closed && !open.architecture.architectureJobs.size,
+        );
+        for (let turn = 0; turn < 100; turn++)
+          await new Promise((resolve) => setImmediate(resolve));
+      });
+      closing = second.close();
+      for (const [name, status, error] of await refused) {
+        assert.equal(status, 409, `${name}: ${error}`);
+        assert.match(error, /cancelled/, name);
+      }
     } finally {
-      await second.close();
+      await (closing ?? second.close());
       lockHolder.exec("ROLLBACK");
       lockHolder.close();
     }
@@ -2013,8 +2064,15 @@ test("a planning record shows its requirement links to code and their state afte
     const firstAtStart = await startStudio({ path: root });
     await designLockWaited(root, (w) => w.queued + w.polling === 2);
     const secondAtStart = await startStudio({ path: root });
+    // A write whose answer never comes does not hold the closing.
+    secondAtStart.design.planning.looking = new Promise(() => {});
+    const unanswered = assert.rejects(
+      post(secondAtStart, "architecture/plan", {}),
+    );
+    await until(() => secondAtStart.design.planning.writes === 1);
     await secondAtStart.close();
     await secondAtStart.designLoaded;
+    await unanswered;
     await firstAtStart.close();
     await firstAtStart.designLoaded;
     const waiters = designLockWaiters(root);

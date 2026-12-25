@@ -423,7 +423,10 @@ async function run(sync: AutoSync): Promise<void> {
     if (sync.holds) return;
     const writing = (async () => {
       sync.options.yields?.();
+      const whole = sync.inventory.rewalk;
+      const started = performance.now();
       const snapshot = await sync.source.capture(new AbortController().signal);
+      if (whole && sync.watch) sync.watch.walkMs = performance.now() - started;
       sync.pending = false;
       await sync.options.runSync(snapshot, sync.inventory.counter);
       sync.failures = 0;

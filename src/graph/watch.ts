@@ -65,6 +65,13 @@ export interface ProjectWatch {
    * time; another asked meanwhile runs once it ends. */
   relooking: Promise<void> | undefined;
   relookAgain: boolean;
+  /** When it last did, and how long its owner's last walk of the tree took,
+   * as the owner says: the next look keeps a gap (`lookGap`). */
+  lookedAt: number;
+  walkMs: number;
+  /** Ends that gap, and how many wait for an answer: for them there is none. */
+  endGap: (() => void) | undefined;
+  awaited: number;
   /** Where one watch covers the whole tree: the events it was handed since it
    * last looked again (`burstEvents`). */
   events: number;
@@ -131,6 +138,10 @@ export async function watchProject(
     walksEnded: 0,
     relooking: undefined,
     relookAgain: false,
+    lookedAt: -Infinity,
+    walkMs: 0,
+    endGap: undefined,
+    awaited: 0,
     events: 0,
     marks: new Map(),
     setting: false,
@@ -232,12 +243,33 @@ function relook(state: ProjectWatch): void {
   }
   state.relooking = (async () => {
     do {
+      if (state.recursive) await lookGap(state);
       state.relookAgain = false;
       await relookAfterLoss(state);
+      state.lookedAt = performance.now();
     } while (state.relookAgain && !state.closed);
   })().finally(() => {
     state.relooking = undefined;
   });
+}
+/**
+ * The time between two looks, so that walks after them are a small share of a
+ * long burst (an install): from one second to ten, by what a walk takes.
+ * Whoever waits for an answer ends it (`looked`), and until the look the watch
+ * does not hold.
+ */
+async function lookGap(state: ProjectWatch): Promise<void> {
+  const gap = Math.min(10_000, Math.max(1_000, 20 * state.walkMs));
+  const left = state.lookedAt + gap - performance.now();
+  if (left <= 0 || state.awaited || state.closed) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await new Promise<void>((resolve) => {
+    state.endGap = resolve;
+    timer = setTimeout(resolve, left);
+    timer.unref();
+  });
+  clearTimeout(timer);
+  state.endGap = undefined;
 }
 /** After events were lost: every folder watched again (one made or replaced
  * meanwhile among them), then the root noticed, so what the watch's owner
@@ -278,7 +310,13 @@ export const watchHolds = (state: ProjectWatch): boolean =>
 
 /** Settles once the tree is not being looked at again. */
 async function looked(state: ProjectWatch): Promise<void> {
-  while (state.relooking) await state.relooking;
+  state.awaited++;
+  state.endGap?.();
+  try {
+    while (state.relooking) await state.relooking;
+  } finally {
+    state.awaited--;
+  }
 }
 
 /** The longest a mark's event is waited for: a hang backstop. */
@@ -364,6 +402,7 @@ async function clearMarks(mark: string): Promise<void> {
 
 export function closeWatch(state: ProjectWatch): void {
   state.closed = true;
+  state.endGap?.();
   for (const seen of [...state.marks.values()]) seen(false);
   live.delete(state);
   for (const watcher of state.watchers.values()) watcher.close();

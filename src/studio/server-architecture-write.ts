@@ -69,6 +69,7 @@ export async function architectureWriteRoutes({
         record: data.record,
         selector: data.selector,
         noSync: true,
+        signal: abortOnClose(res).signal,
       });
       return send(
         await withConflicts(service, {
@@ -89,6 +90,7 @@ export async function architectureWriteRoutes({
       await removeCodeLink({
         root: service.root,
         link: data.link,
+        signal: abortOnClose(res).signal,
         ...(data.expectedTarget !== undefined
           ? { expectedTarget: data.expectedTarget }
           : {}),
@@ -124,6 +126,7 @@ export async function architectureWriteRoutes({
           : {}),
         ...(data.to !== undefined ? { to: data.to } : {}),
         noSync: true,
+        signal: abortOnClose(res).signal,
         ...(data.expectedTarget !== undefined
           ? { expectedTarget: data.expectedTarget }
           : {}),
