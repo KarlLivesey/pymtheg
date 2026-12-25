@@ -90,6 +90,8 @@ export function compareInWorkers(comparing: Comparing): {
   const { model, edit, dependencies, signal, judge } = comparing;
   const indexes = new Map(model.groups.map((group, index) => [group, index]));
   const queue = comparing.groups.map((group) => indexes.get(group)!);
+  /** Those without an answer yet, whoever has them. */
+  const open = new Set(queue);
   const running = new Set<Worker>();
   let reason: string | undefined;
   let failure: Error | undefined;
@@ -109,7 +111,7 @@ export function compareInWorkers(comparing: Comparing): {
     });
   };
   const assign = (worker: Worker) => {
-    while (worker.groups.size < AHEAD && queue.length) {
+    while (running.has(worker) && worker.groups.size < AHEAD && queue.length) {
       const index = queue.shift()!;
       worker.groups.add(index);
       send(worker, { kind: "compare", index });
@@ -118,6 +120,7 @@ export function compareInWorkers(comparing: Comparing): {
   const received = (worker: Worker, message: WorkerMessage) => {
     if (message.kind !== "compared" || !running.has(worker)) return;
     worker.groups.delete(message.index);
+    open.delete(message.index);
     const now = performance.now();
     slowest = Math.max(slowest, now - answered);
     answered = now;
@@ -182,8 +185,7 @@ export function compareInWorkers(comparing: Comparing): {
       while (worker.unsent && running.has(worker)) await changed();
     }
   };
-  const started = performance.now();
-  let answered = started;
+  let answered = performance.now();
   let slowest = 0;
   /** Waits until something changed; true when nothing did for too long. */
   const silent = async (): Promise<boolean> => {
@@ -214,13 +216,14 @@ export function compareInWorkers(comparing: Comparing): {
         signal?.throwIfAborted();
         if (failure) throw failure;
         if (reason !== undefined) return reason;
-        const index = queue.pop();
+        if (!open.size) return undefined;
+        const busy = [...running].some(({ groups }) => groups.size);
+        // With no worker left to answer, what is open is done here.
+        const index = queue.pop() ?? (busy ? undefined : [...open][0]);
         if (index !== undefined) {
           reason = judge(compare(model.groups[index]!));
-          continue;
-        }
-        if (![...running].some(({ groups }) => groups.size)) return undefined;
-        if (await silent()) return NO_ANSWER;
+          open.delete(index);
+        } else if (await silent()) return NO_ANSWER;
       }
     },
   };

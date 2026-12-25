@@ -694,11 +694,11 @@ export async function scopedAnalysis(
       : undefined);
   const toCompare = hooks.trustSurface || unread ? [] : inOrder;
   // Those of the projects analysed below start from their programs, here.
-  const analysedRoots = [path, ...also].map(toVirtual);
+  const analysedRoots = new Set([path, ...also].map(toVirtual));
   const here: ProjectGroup[] = [];
   const elsewhere: ProjectGroup[] = [];
   for (const group of toCompare)
-    (analysedRoots.some((root) => group.roots.includes(root))
+    (group.roots.some((root) => analysedRoots.has(root))
       ? here
       : elsewhere
     ).push(group);
