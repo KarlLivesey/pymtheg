@@ -222,6 +222,8 @@ export function commandResponse(input: ResponseInput): GraphResponse {
   pushUnfinishedScripts(response);
   const background =
     request.command === "status" &&
+    // Not the run that asks this itself.
+    !request.rustSecondRun &&
     toolchains.rust !== undefined &&
     backgroundIndexRuns(input.root);
   const rust = response.toolchain?.rust;
