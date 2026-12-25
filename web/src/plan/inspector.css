@@ -63,6 +63,7 @@
 }
 .inspector-facts dd {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
 }
 .inspector-facts dd.inspector-waits {
