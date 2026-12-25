@@ -417,6 +417,9 @@ export function decideToolchain(
   const differsAlone = (...asked: Asked): boolean => {
     const [file, link, rest, trace, target, library] = asked;
     const second = isSecond(asked);
+    // A derive's type is asked for another in its place only: a condition it
+    // has holds wherever the code that names it is.
+    const item = library?.derivedFor ? undefined : target;
     const module = modules.get(file) ?? [];
     // The builds Cargo makes for this run are asked first, by themselves.
     if (
@@ -428,7 +431,7 @@ export function decideToolchain(
         rest,
         module,
         trace,
-        target,
+        item,
       )
     )
       return true;
@@ -462,7 +465,7 @@ export function decideToolchain(
       !ways ||
       ways.some(
         (at) =>
-          turns(at) || differsAt(checkout, at, file, link, rest, trace, target),
+          turns(at) || differsAt(checkout, at, file, link, rest, trace, item),
       )
     );
   };
@@ -550,13 +553,6 @@ export function decideToolchain(
     (checkout.symbolsByName.get(name) ?? [])
       .map((id) => checkout.symbolFact.get(id)!)
       .filter(({ kind }) => kind === "macro");
-  const askLibrary = (
-    ask: (target: string | undefined, library: Asked[5]) => Asked,
-    answer: Json,
-  ) => {
-    const library = answer as unknown as NonNullable<Asked[5]>;
-    return ask(library.derivedFor?.id, library);
-  };
   /** Asks all links of a file before any of them is decided. */
   const settle = (file: string, links: Asked[1][], ids: readonly string[]) => {
     const all = links.map((link, i): { known?: string; asked: Asked[] } => {
@@ -578,7 +574,12 @@ export function decideToolchain(
         typeof tc === "string"
           ? [ask(tc)]
           : tcl
-            ? [askLibrary(ask, tcl)]
+            ? [
+                ask(
+                  (tcl as { derivedFor?: DerivedFor }).derivedFor?.id,
+                  tcl as unknown as Asked[5],
+                ),
+              ]
             : // One without an answer can still name what some builds lack.
               (known
                 ? [known]
