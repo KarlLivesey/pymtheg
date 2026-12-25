@@ -10,13 +10,14 @@ import type {
   StoredFacts,
 } from "../../types.js";
 import { asAnalysed, decision, type Targets } from "./handed-decision.js";
-import { factKey, OPEN_KEY, reaches, type Place, type Value } from "./handed-facts.js";
 import {
-  loadSides,
-  nodeKey,
-  settle,
-  type Solved,
-} from "./handed-solve.js";
+  factKey,
+  OPEN_KEY,
+  reaches,
+  type Place,
+  type Value,
+} from "./handed-facts.js";
+import { loadSides, nodeKey, settle, type Solved } from "./handed-solve.js";
 
 /** Files whose open calls are settled together. */
 const PAGE = 64;

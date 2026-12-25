@@ -553,7 +553,8 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   for (const { link, value, member } of openCalls) {
     if (!canFollow(value)) continue;
     const at = valueOf(value);
-    if (reaches(facts.values, at, saysSomething)) facts.open.push([link, at, member]);
+    if (reaches(facts.values, at, saysSomething))
+      facts.open.push([link, at, member]);
   }
   for (const [, , ...rest] of resultsOf(facts.values))
     about(rest as unknown as Place).result = true;

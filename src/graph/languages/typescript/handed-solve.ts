@@ -301,8 +301,7 @@ export async function settle(
           if (known) known.calls.add(from);
           else values.set(nodeKey(node), { node, calls: new Set([from]) });
         }
-    for (const { node, calls } of values.values())
-      rest(state, node, { calls });
+    for (const { node, calls } of values.values()) rest(state, node, { calls });
     return true;
   }
   function saidOf(place: Place, wanted: Wanted): Said | undefined {
