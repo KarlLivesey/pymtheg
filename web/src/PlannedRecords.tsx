@@ -307,7 +307,9 @@ export function PlannedRecords({
                 {i.group ? ` [${i.group}]` : ""}
               </td>
               <td>
-                <StateMark state={shownItemState(i.status ?? i.state, i.kind)} />
+                <StateMark
+                  state={shownItemState(i.status ?? i.state, i.kind)}
+                />
                 {i.reason ? ` (${i.reason})` : ""}
                 {i.unchangedSincePlanned && (
                   <div className="muted">

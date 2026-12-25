@@ -439,13 +439,13 @@ try {
   for (const width of [390, 1024]) {
     await page.setViewportSize({ width, height: 844 });
     const chosen = line("Design 60");
-    await page.getByRole("list", { name: "Design records" }).evaluate(
-      (list) => {
+    await page
+      .getByRole("list", { name: "Design records" })
+      .evaluate((list) => {
         const top = 60 * list.firstElementChild!.getBoundingClientRect().height;
         for (const by of [document.querySelector("main")!, window])
           by.scrollTo({ top });
-      },
-    );
+      });
     await chosen.focus();
     const top = async () => (await chosen.boundingBox())!.y;
     const before = await top();

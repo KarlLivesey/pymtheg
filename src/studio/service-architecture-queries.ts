@@ -506,7 +506,9 @@ export async function architectureWorkIssues(
     architecture,
     evidenceTargets(
       index,
-      one ? { ...records, naming: () => (asked?.planning ? [asked] : []) } : records,
+      one
+        ? { ...records, naming: () => (asked?.planning ? [asked] : []) }
+        : records,
       provenance,
     ),
     signal,
@@ -522,13 +524,13 @@ export async function architectureWorkIssues(
   // Only the page's revision's: none when a save landed since it was read.
   const answers =
     current && (!one || asked?.kind === "question")
-    ? await planQuestionAnswers({
-        root: architecture.root,
-        storedGraph: true,
-        designLoaded: true,
-        revision: index.id,
-      }).catch(() => undefined)
-    : undefined;
+      ? await planQuestionAnswers({
+          root: architecture.root,
+          storedGraph: true,
+          designLoaded: true,
+          revision: index.id,
+        }).catch(() => undefined)
+      : undefined;
   // The issues the source and code checks find (a few, after the walk's).
   const later: WorkIssue[] = [];
   const native = authoredDocuments(index, provenance, records);

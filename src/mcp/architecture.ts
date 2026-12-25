@@ -20,7 +20,6 @@ import {
 import type { SearchListing } from "../architecture/plan-entity.js";
 import { jsonReadable, readFresh } from "../architecture/plan-rows.js";
 import {
-  planCodeStatuses,
   PlanVersionError,
 } from "../architecture/plan-versions-store.js";
 import { documentPage } from "./document-page.js";
@@ -30,7 +29,6 @@ import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import * as agentWorkspace from "./workspace.js";
 import type { AgentWorkspace } from "./workspace.js";
-import type { StudioService } from "../studio/service.js";
 import * as architectureAccess from "../studio/service-architecture-access.js";
 import { refusal } from "./operation-errors.js";
 import * as studio from "../studio/service.js";
@@ -510,8 +508,7 @@ export function registerArchitectureTools(
                     (!a.owner || e.owner === a.owner) &&
                     (!a.kind || e.kind === a.kind)
                   ) {
-                    if (total >= a.offset && total < end)
-                      items.push(show(e));
+                    if (total >= a.offset && total < end) items.push(show(e));
                     total++;
                   }
                 }

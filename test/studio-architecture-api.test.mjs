@@ -2744,11 +2744,13 @@ test("a planning record shows its requirement links to code and their state afte
     const ofR1 = await ok("architecture/record-issues?id=plan:R1");
     assert.deepEqual(
       ofR1,
-      attention.filter((i) => i.id === "plan:R1").toSorted(
-        (x, y) =>
-          ofR1.findIndex((i) => i.message === x.message) -
-          ofR1.findIndex((i) => i.message === y.message),
-      ),
+      attention
+        .filter((i) => i.id === "plan:R1")
+        .toSorted(
+          (x, y) =>
+            ofR1.findIndex((i) => i.message === x.message) -
+            ofR1.findIndex((i) => i.message === y.message),
+        ),
     );
     const change = await ok(
       "architecture/code-link-difference?link=" + after.links[0].id,
@@ -3342,7 +3344,10 @@ test("a planning record shows its requirement links to code and their state afte
           name: "read_architecture",
           arguments: args,
         });
-        assert.ok(read.structuredContent && !read.isError, JSON.stringify(read));
+        assert.ok(
+          read.structuredContent && !read.isError,
+          JSON.stringify(read),
+        );
         return read.structuredContent;
       };
       const { items: listed } = await ok(

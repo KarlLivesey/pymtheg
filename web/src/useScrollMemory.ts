@@ -110,7 +110,13 @@ export function useScrollMemory(
     };
     const growing = new MutationObserver(look);
     growing.observe(element, { childList: true, subtree: true });
-    for (const type of ["pointerdown", "keydown", "wheel", "touchstart", placed])
+    for (const type of [
+      "pointerdown",
+      "keydown",
+      "wheel",
+      "touchstart",
+      placed,
+    ])
       window.addEventListener(type, () => stop.abort(), {
         signal,
         passive: true,

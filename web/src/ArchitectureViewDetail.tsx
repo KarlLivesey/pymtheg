@@ -39,6 +39,19 @@ import { shownItemState, shownState } from "./ui/state";
  * The selected design record with its contract, connections and possible
  * impact, or the selected document.
  */
+/** Why a record shows another state than the status it has. */
+function whyShown(kind: string, state: string, endedIn: string | undefined) {
+  if (endedIn)
+    return `as ${endedIn} finished it. To work on it again, plan it in a new version.`;
+  if (kind === "question")
+    return state === "answered"
+      ? "as something accepted or built answers it."
+      : "until something accepted or built answers it.";
+  return statusFromCode(kind)
+    ? "from its linked code."
+    : "as the open version has it.";
+}
+
 export function ArchitectureViewDetail({
   rowStatus,
   onReturnToDesign,
@@ -169,16 +182,10 @@ export function ArchitectureViewDetail({
           {displayStatus !== detail.entity.status &&
             detail.entity.id.startsWith("plan:") && (
               <p className="muted">
-                Its own status is saved as “
-                {shownState(detail.entity.status).word}”. It shows “
-                {shownItemState(displayStatus, detail.entity.kind).word}”
-                {state?.endedIn
-                  ? ` since ${state.endedIn}. To work on it again, plan it in a new version.`
-                  : detail.entity.kind === "question"
-                    ? " by its answer."
-                    : statusFromCode(detail.entity.kind)
-                      ? " by its linked code."
-                      : " in the open version."}
+                Its own status, “{shownState(detail.entity.status).word}”, is
+                saved. It shows “
+                {shownItemState(displayStatus, detail.entity.kind).word}”{" "}
+                {whyShown(detail.entity.kind, displayStatus, state?.endedIn)}
               </p>
             )}
           <RecordIssues
