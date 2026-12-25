@@ -13,6 +13,12 @@ import { dropTouching } from "./added-types.js";
 import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
 import { assumedReaches, reachText, sameNames } from "./assumption-reach.js";
 import { namesRecorded } from "./reaching-names.js";
+import {
+  analysing,
+  comparing,
+  loadedCharacters,
+  worthUpTo,
+} from "./scoped-cost.js";
 import { compilerLimited } from "./stored-summary.js";
 import { freshNames } from "./rename.js";
 import {
@@ -480,17 +486,6 @@ export const OTHERS_READ_IT: ReadonlySet<string | undefined> = new Set([
   CHECKER_SURFACE,
   DECLARATIONS_MOVED,
 ]);
-/** Up to so many loading programs an attempt is always worth it. */
-const FEW_PROGRAMS = 16;
-/** Building a loading program and comparing a file's surface in it costs
- * about as much as analysing so many files: 2.7 to 3.8 thousand million
- * instructions, measured where 10 and where 132 programs load the file. */
-const FILES_PER_PROGRAM = 12;
-/** A full analysis shares its work among about so many processes; an attempt
- * is made in one. */
-const PROCESSES = 4;
-/** Up to so many files, one after the other costs less than all at once. */
-const MANY_FILES = 200;
 /** Why an attempt is not made: it could cost more than analysing all files. */
 const TOO_MUCH = "more work than a full analysis";
 /** What a file's record says of the programs that load it, which an edit that
@@ -506,15 +501,6 @@ function ofItsPrograms({ data }: ParseResult): { [key: string]: Json } {
     ...(reachingLists && { reachingLists }),
     ...(failedFilesDigest && { failedFilesDigest }),
   };
-}
-/** The source text, in characters, of the files the program `name` loads. */
-function loadedCharacters(files: readonly GraphFile[], name: string): number {
-  let characters = 0;
-  for (const file of files) {
-    const data = file.result.data as { loadedBy?: string[] } | undefined;
-    if (data?.loadedBy?.includes(name)) characters += file.text.length;
-  }
-  return characters;
 }
 /**
  * Extracts only the edited file, in its own project, and keeps every
@@ -593,14 +579,25 @@ export function scopedAnalysis(
     loaders.some((group) => !group)
   )
     return declined("loading programs unknown");
+  // The file's own projects first: their programs are there, a surface that
+  // changed nearly always has there, and most files that see it are there.
+  const inOrder = [
+    ...(loaders as ProjectGroup[]).filter((group) => owners.includes(group)),
+    ...(loaders as ProjectGroup[]).filter((group) => !owners.includes(group)),
+  ];
+  const loaded = loadedCharacters(files, loadedBy);
+  const lengths = new Map(files.map((file) => [file.path, file.text.length]));
+  const most = worthUpTo(files);
   // An edit that no program can read otherwise is compared in none.
-  if (
-    !hooks.trustSurface &&
-    loaders.length > FEW_PROGRAMS &&
-    PROCESSES * loaders.length * FILES_PER_PROGRAM > files.length &&
-    !contained()
-  )
-    return declined(TOO_MUCH);
+  const compared =
+    hooks.trustSurface || contained() ? 0 : comparing(loaded.values());
+  /** Whether it costs too much with these files analysed again. */
+  const tooMuch = (again: Iterable<string>) => {
+    let characters = 0;
+    for (const path of again) characters += lengths.get(path) ?? 0;
+    return compared + analysing(characters) > most;
+  };
+  if (tooMuch(walkers)) return declined(TOO_MUCH);
   /** Whether a program knows the edited file by another name than its own:
    * what sees it by that name is not followed. */
   const namedOtherwise = (group: ProjectGroup, program: ts.Program) =>
@@ -622,7 +619,7 @@ export function scopedAnalysis(
     // the edited file by a link) hold nothing to analyse again. Who sees the
     // edited file through them is among the dependents.
     const others = new Set<string>();
-    for (const group of loaders as ProjectGroup[]) {
+    for (const group of inOrder) {
       const host = model.host(group);
       const program = ts.createProgram({
         rootNames: group.roots,
@@ -645,6 +642,7 @@ export function scopedAnalysis(
       if (!seeing) return declined("a dependent declares beyond itself");
       for (const other of seeing)
         if (other !== path) (known.has(other) ? also : others).add(other);
+      if (tooMuch(also)) return declined(TOO_MUCH);
     }
     const names = new Set(loadedBy);
     // A receiver walk in a file that cannot see the edited one still reads
@@ -662,8 +660,7 @@ export function scopedAnalysis(
       )
         also.add(file.path);
   }
-  if (also.size > MANY_FILES && PROCESSES * also.size > files.length)
-    return declined(TOO_MUCH);
+  if (tooMuch(also)) return declined(TOO_MUCH);
   const scope: Scope = {
     path,
     also,
@@ -810,16 +807,8 @@ export function scopedAnalysis(
   // load the same files, and nothing is left to compare.
   const unread =
     contained() &&
-    loadedBy.every(
-      (name) => loadedCharacters(files, name) <= model.programCharacters,
-    );
+    [...loaded.values()].every((own) => own <= model.programCharacters);
   if (unread) count("analyze.typescript.containedEdits");
-  // The file's own projects first: their programs are there, and a surface
-  // that changed nearly always has there.
-  const inOrder = [
-    ...(loaders as ProjectGroup[]).filter((group) => owners.includes(group)),
-    ...(loaders as ProjectGroup[]).filter((group) => !owners.includes(group)),
-  ];
   for (const group of hooks.trustSurface || unread ? [] : inOrder) {
     const roots = group.roots;
     // An owning project's extraction program: its files are reused.

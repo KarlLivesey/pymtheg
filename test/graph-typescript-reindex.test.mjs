@@ -11,6 +11,11 @@ import { typescriptModule } from "../dist/graph/languages/typescript/index.js";
 import { NODE_NAMES } from "../dist/graph/languages/typescript/extract-context.js";
 import { statistics } from "../dist/graph/languages/typescript/module-claims.js";
 import {
+  comparing,
+  loadedCharacters,
+  worthUpTo,
+} from "../dist/graph/languages/typescript/scoped-cost.js";
+import {
   equalAfterEdits,
   shapeTest,
   tsconfig,
@@ -480,6 +485,31 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
         scoped: false,
       },
     ]),
+  );
+  // In many programs it is compared as long as that is half the work of
+  // analysing everything, by the source they load: so in react-hook-form's
+  // 138 and in a small project's few, and not in astro's 619.
+  const worth = (programs, each, project) =>
+    comparing(Array.from({ length: programs }, () => each)) <=
+    worthUpTo([{ text: { length: project } }]);
+  assert.equal(worth(138, 270_000, 2_590_000), true);
+  assert.equal(worth(619, 2_650_000, 9_110_000), false);
+  assert.equal(worth(15, 500, 2_000), true);
+  const loads = (text, ...loadedBy) => ({
+    text,
+    result: { data: { loadedBy } },
+  });
+  assert.deepEqual(
+    [
+      ...loadedCharacters(
+        [loads("four", "a", "b"), loads("no", "b")],
+        ["b", "a"],
+      ),
+    ],
+    [
+      ["b", 6],
+      ["a", 4],
+    ],
   );
   await equalAfterEdits(
     {
