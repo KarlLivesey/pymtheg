@@ -21,7 +21,7 @@ import {
   type ArchitectureStore,
 } from "../architecture/store.js";
 import { hasCodeLinkTable } from "../architecture/store-records.js";
-import type { PlanList, RecordWaits } from "../shared/plan-list.js";
+import type { PlanList, RecordInVersion } from "../shared/plan-list.js";
 import { storagePath } from "../storage/local.js";
 import type { WorkIssue } from "../architecture/work.js";
 import { StudioError } from "./errors.js";
@@ -38,7 +38,7 @@ import {
 import {
   planList,
   recordIssues,
-  recordWaits,
+  recordInVersion,
   type PlanListAsk,
 } from "./service-plan-list.js";
 import type { StudioService } from "./service.js";
@@ -46,14 +46,14 @@ import type { StudioService } from "./service.js";
 export interface PlanAnswers {
   list: PlanList | null;
   issues: WorkIssue[];
-  waits: RecordWaits;
+  version: RecordInVersion;
 }
 export type PlanAsk =
   | { what: "list"; ask: PlanListAsk }
   /** Everything the checks say about one record. */
   | { what: "issues"; id: string; revision?: string | undefined }
-  /** What one record of the open version waits for. */
-  | { what: "waits"; id: string; revision?: string | undefined };
+  /** How one record stands in the open version. */
+  | { what: "version"; id: string; revision?: string | undefined };
 
 /** A plan opened to be read. */
 export interface OpenPlan {
@@ -92,8 +92,8 @@ export function answerPlan(
     return withStanding(standing, signal, async () => {
       const source = { architecture, sources: service.sources, standing };
       if (asked.what === "list") return planList(source, asked.ask, signal);
-      return asked.what === "waits"
-        ? recordWaits(source, asked, signal)
+      return asked.what === "version"
+        ? recordInVersion(source, asked, signal)
         : recordIssues(source, asked, signal);
     });
   }, signal);

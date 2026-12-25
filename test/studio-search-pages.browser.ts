@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import { planItemDetail } from "../dist/architecture/plan-item-reads.js";
 import * as studio from "../dist/studio/service.js";
 import { interceptFirst } from "./browser-intercept.ts";
 import { openList } from "./studio-places.ts";
@@ -362,6 +363,8 @@ try {
   await expect(detail).toContainText("Searchneedle 124");
   // The plan's list while the plan changes under it: the focus stays with its
   // record, and goes to the one in its place when that is gone.
+  const hashOf = async (item: string) =>
+    (await planItemDetail({ root, item })).contentHash;
   const step = (n: number) => ({ item: `N${n}`, title: `Step ${n}` });
   const line = (text: string) =>
     rows.filter({ hasText: text }).getByRole("button");
@@ -465,6 +468,32 @@ try {
     detail.getByRole("heading", { name: "Step 1", exact: true }),
   ).toBeVisible();
   await expect(detail).not.toContainText("Waits for");
+  // A record is changed where it stands: shown at once, taken back by one
+  // key, and never over what someone else wrote meanwhile.
+  const heading = detail.getByRole("heading", { level: 2 });
+  await heading.click();
+  await page.keyboard.type(" at last");
+  await page.keyboard.press("Enter");
+  await expect(heading).toContainText("Step 1 at last");
+  await expect(line("Step 1 at last")).toBeVisible();
+  await page.locator("main").focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(line("Step 1 at last")).toHaveCount(0);
+  await expect(heading).toHaveText(/^Step 1\b/);
+  await heading.click();
+  await page.keyboard.type(" mine");
+  await changePlanVersion({
+    root,
+    source: "Test",
+    action: "plan",
+    items: [{ item: "N1", title: "Theirs", expectedHash: await hashOf("N1") }],
+  });
+  await expect(line("Theirs")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(heading).toContainText("Theirs");
+  await expect(
+    detail.getByRole("alert").filter({ hasText: "“Step 1 mine” was not kept" }),
+  ).toBeVisible();
   await back.click();
   await which("All").click();
   await showSections();

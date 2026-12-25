@@ -1083,8 +1083,10 @@ export function ArchitectureView({
                 openDocument,
               }}
             >
-              {(row) => (
+              {(row, offers) => (
                 <ArchitectureViewDetail
+                  offers={offers}
+                  past={!atHead}
                   rowStatus={row?.status}
                   drifted={!!row?.trouble?.drift}
                   onReturnToDesign={onReturnToDesign}
@@ -1148,7 +1150,7 @@ function Browser({
     </PlanRecords>
   ) : (
     <ArchitectureViewBrowser {...shared} {...documents}>
-      {children(undefined)}
+      {children(undefined, { owners: [], groups: [] })}
     </ArchitectureViewBrowser>
   );
 }

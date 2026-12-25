@@ -1,0 +1,84 @@
+/* SPDX-License-Identifier: MIT */
+.in-place {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  border-radius: var(--corner);
+  cursor: text;
+}
+.in-place[data-blocked] {
+  cursor: auto;
+}
+.in-place > div {
+  min-width: 0;
+  white-space: pre-line;
+}
+.in-place .icon-button {
+  flex: none;
+  width: 28px;
+  min-width: 28px;
+  height: 24px;
+  min-height: 24px;
+  color: var(--ink-2);
+}
+.in-place svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+/* A pointer finds it on the way there; a finger and a key need to see it. */
+@media (hover: hover) {
+  .in-place:not(:hover) .icon-button:not(:focus-visible) {
+    opacity: 0;
+  }
+  .in-place:hover:not([data-blocked]) > div {
+    text-decoration: underline dotted var(--line-control);
+    text-underline-offset: 4px;
+  }
+}
+.in-place-open {
+  display: block;
+  width: 100%;
+  margin-block: var(--space-1);
+}
+.in-place-open small {
+  margin-top: var(--space-1);
+}
+.in-place-menu {
+  min-height: 24px;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--action);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.in-place-menu:hover:not(:disabled) {
+  background: var(--selection);
+}
+.in-place-open .text-input {
+  width: 100%;
+  font: inherit;
+}
+.in-place-open small,
+.in-place-refused {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+  font-weight: 400;
+}
+.in-place-refused {
+  color: var(--danger);
+}
+@media (pointer: coarse) {
+  .in-place .icon-button,
+  .in-place-menu {
+    min-width: 44px;
+    height: 44px;
+  }
+}

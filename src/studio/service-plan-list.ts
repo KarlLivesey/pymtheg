@@ -10,13 +10,15 @@ import type {
   PlanListRow,
   PlanListView,
   RowTrouble,
-  RecordWaits,
+  RecordInVersion,
 } from "../shared/plan-list.js";
 import { hash } from "../shared/identity.js";
 import {
   hasPlanVersionTables,
   openVersion,
+  versionEntry,
 } from "../architecture/plan-versions-table.js";
+import { entryDigest } from "../architecture/plan-versions.js";
 import { planningRecordsFor } from "../architecture/plan-entities.js";
 import { inGroup } from "../architecture/plan-search-rows.js";
 import { planRowsFresh } from "../architecture/plan-rows.js";
@@ -426,7 +428,7 @@ function nextList(reading: Reading): Listed {
             }
           : awaited
             ? {
-                brief: `${Number(awaited)} ${awaited === 1 ? "waits" : "wait"} for it`,
+                brief: `${Number(awaited)} ${awaited === 1 ? "version" : "wait"} for it`,
                 more: 0,
                 waits: true,
               }
@@ -619,27 +621,37 @@ export async function recordIssues(
     .sort((a, b) => rankOf.get(a.kind)! - rankOf.get(b.kind)!);
 }
 
-/** What a record waits for in the open version; nothing for one that is not
- * outstanding there, or in an earlier plan. */
-export async function recordWaits(
+/** How a record stands in the open version: its entry, and what it waits for
+ * while it is outstanding. An earlier plan has none. */
+export async function recordInVersion(
   { architecture, standing }: PlanListSource,
   { id, revision }: { id: string; revision?: string | undefined },
   signal: AbortSignal,
-): Promise<RecordWaits> {
+): Promise<RecordInVersion> {
   const read = await revisionView(architecture, revision);
-  const none = { records: [], total: 0 };
+  const none: RecordInVersion = { waitsFor: [], waits: 0 };
   if (!read || storeActiveRevisionId(read.store) !== read.view.id) return none;
   await orderStanding(standing, signal);
-  const row = read.store.db
+  const { db } = read.store;
+  const open = openVersion(db);
+  const entry = open && versionEntry(db, open.id, id.replace(/^plan:/, ""));
+  if (entry && entry.state !== "dropped" && entry.state !== "carried")
+    none.place = {
+      version: open.id,
+      group: entry.group,
+      entry: entryDigest(entry),
+    };
+  const row = db
     .prepare("SELECT waits_for, waits FROM temp.ordered WHERE id = ?")
     .get(id);
   if (!row) return none;
   const names = JSON.parse(String(row.waits_for)) as string[];
   return {
-    records: names.map((item) => {
+    ...none,
+    waitsFor: names.map((item) => {
       const other = "plan:" + item;
       return { id: other, name: read.view.entity(other)?.name ?? "" };
     }),
-    total: Number(row.waits),
+    waits: Number(row.waits),
   };
 }

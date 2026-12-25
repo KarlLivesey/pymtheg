@@ -2,9 +2,14 @@
 // The open record of the plan, beside the list: what it is and how it stands,
 // when it is done, its code, why it is so, what it needs and what needs it.
 // A part with nothing in it is offered in one line at the end, not shown.
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  codeKinds,
+  keptCodeStatuses,
+} from "../../../src/architecture/plan-status";
 import {
   planItemSchema,
+  planTextLimit,
   type ArchitectureEntity,
 } from "../../../src/architecture/schema";
 import { functionDesignOf } from "../../../src/architecture/function-design";
@@ -16,7 +21,7 @@ import type { OpenCode } from "../CodeLinkActions";
 import { CopyId } from "../CopyId";
 import { shownRecordId } from "../display";
 import { FunctionDesignSummary } from "../FunctionDesign";
-import type { RecordWaits } from "../../../src/shared/plan-list";
+import type { RecordInVersion } from "../../../src/shared/plan-list";
 import { useRead } from "../home/useRead";
 import { ago } from "../ago";
 import { PlanningEvidence } from "../PlanningEvidence";
@@ -24,7 +29,10 @@ import { RecordCodeLinks } from "../RecordCodeLinks";
 import { RecordTitle } from "../RecordTitle";
 import { RemovePlanRecord } from "../RemovePlanRecord";
 import { Button } from "../ui/Button";
-import { drifted, shownItemState } from "../ui/state";
+import { Menu } from "../ui/Menu";
+import { drifted, shownItemState, shownState } from "../ui/state";
+import { InPlace } from "./InPlace";
+import { useRecordEdit, type EditedField } from "./useRecordEdit";
 import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
 import { RecordIssues } from "./RecordIssues";
@@ -48,6 +56,8 @@ export function Inspector({
   onOpenCopy,
   changes,
   blocked,
+  past,
+  offers,
   onEdit,
   onRemoved,
 }: {
@@ -69,13 +79,15 @@ export function Inspector({
   changes: number;
   /** Another edit or a draft to recover comes first. */
   blocked: boolean;
+  /** An earlier version of the plan: changed by the form alone. */
+  past: boolean;
+  offers: { owners: string[]; groups: string[] };
   onEdit: () => void;
   onRemoved: (id: string) => void;
 }) {
   const { entity, edges, impact, parts, incoming } = detail;
   const data = object(detail.data) ? detail.data : {};
   const id = typeof data.id === "string" ? data.id : shownRecordId(entity.id);
-  const acceptance = typeof data.acceptance === "string" && data.acceptance;
   const evidence = typeof data.evidence === "string" && data.evidence;
   const parent = typeof data.parent === "string" ? data.parent : "";
   /** Where its code will be, as the plan has it. */
@@ -86,26 +98,67 @@ export function Inspector({
         )
         .join(" · ")
     : "";
-  const owned = entity.owner && entity.owner !== "unassigned";
   const needs = edges.filter((edge) => edge.kind !== "part-of");
   // What names this record, and what only depends on it through others.
   const near = [...new Set([...impact.direct, ...impact.planning])];
   const far = impact.transitive.filter((other) => !near.includes(other));
   const question = entity.kind === "question";
-  const state = shownItemState(status, entity.kind);
-  const native = entity.document === "architecture/plan.json";
-  // Asked only where the list may have it among what is next.
-  const waits = useRead<RecordWaits>(
+  const text = (field: string) =>
+    typeof data[field] === "string" ? data[field] : "";
+  const inVersion = useRead<RecordInVersion>(
     entity.id.startsWith("plan:") && !entity.conflictOf
-      ? "architecture/record-waits?" +
+      ? "architecture/record-in-version?" +
           new URLSearchParams({ revision, id: entity.id }).toString()
       : null,
     changes,
   ).value;
-  const missing: string[] = [
+  const place = inVersion?.place;
+  const top = useRef<HTMLParagraphElement>(null);
+  const { valueOf, keep, refused, forget } = useRecordEdit(detail, place, top);
+  const own: Record<EditedField, string> = {
+    title: text("title"),
+    status: text("status"),
+    owner: text("owner"),
+    acceptance: text("acceptance"),
+    group: place?.group ?? "",
+  };
+  /** What a field shows, and keeps. */
+  const field = (name: EditedField) => ({
+    value: valueOf(name, own[name]),
+    blocked: blocked || past || !editable,
+    refused: refused?.field === name ? refused : undefined,
+    onForget: forget,
+    onKeep: (value: string, was: string) => keep(name, value, was),
+  });
+  const native = entity.document === "architecture/plan.json";
+  // One of two definitions of an ID is changed by the form alone.
+  const editable = !entity.conflictOf;
+  const acceptance = valueOf("acceptance", own.acceptance);
+  const owner = valueOf("owner", entity.owner);
+  const owned = owner && owner !== "unassigned";
+  const ownStatus = valueOf("status", entity.status);
+  // What was kept a moment ago shows in the state too, where that was it.
+  const state = shownItemState(
+    status === entity.status ? ownStatus : status,
+    entity.kind,
+  );
+  const [adding, setAdding] = useState<"owner" | "acceptance">();
+  const add = (name: "owner" | "acceptance", words: string) =>
+    blocked || past || !editable ? (
+      words
+    ) : (
+      <button
+        type="button"
+        className="text-link"
+        onClick={() => setAdding(name)}
+      >
+        {words}
+      </button>
+    );
+  const missing: ReactNode[] = [
     ...(entity.summary ? [] : ["what it is"]),
-    ...(acceptance ? [] : ["when it is done"]),
-    ...(owned ? [] : ["an owner"]),
+    ...(acceptance ? [] : [add("acceptance", "when it is done")]),
+    ...(owned ? [] : [add("owner", "an owner")]),
     ...(evidence || incoming.length || question ? [] : ["evidence"]),
     ...(needs.length ? [] : ["what it needs"]),
   ];
@@ -121,7 +174,7 @@ export function Inspector({
   );
   return (
     <>
-      <p className="inspector-top">
+      <p className="inspector-top" ref={top}>
         <code title={id}>{id}</code>
         <span>{entity.kind.replaceAll("-", " ")}</span>
         <CopyId
@@ -140,9 +193,19 @@ export function Inspector({
           Edit
         </Button>
       </p>
-      <h2 tabIndex={-1}>
-        <RecordTitle record={entity} />
-      </h2>
+      <div data-field="title">
+        <InPlace label="title" needed most={240} {...field("title")}>
+          <h2 tabIndex={-1}>
+            <RecordTitle
+              record={
+                own.title === valueOf("title", own.title)
+                  ? entity
+                  : { ...entity, name: valueOf("title", own.title) }
+              }
+            />
+          </h2>
+        </InPlace>
+      </div>
       {entity.conflictOf && (
         <p role="alert" className="message error-message">
           Conflicting identity: {entity.conflictOf}. This definition comes from{" "}
@@ -157,14 +220,46 @@ export function Inspector({
             <StateMark state={drift ? drifted(state) : state} />
           </span>
           <small className="eyebrow">
-            {whyShown(entity, status, shown, parts.length > 0)}
+            {whyShown(
+              { kind: entity.kind, status: ownStatus },
+              status === entity.status ? ownStatus : status,
+              shown,
+              parts.length > 0,
+            )}
           </small>
+          {editable && !past && (
+            <span data-field="status">
+              <Menu
+                className="in-place-menu"
+                label="Change"
+                ariaLabel="Change status"
+                title={`Its own status: ${shownState(ownStatus).word}`}
+                disabled={blocked}
+                items={planItemSchema.shape.status.options
+                  .filter(
+                    (word) =>
+                      !codeKinds.has(entity.kind) || keptCodeStatuses.has(word),
+                  )
+                  .map((word) => ({
+                    label: `${word === ownStatus ? "✓ " : ""}${shownState(word).word}`,
+                    onSelect: () => {
+                      if (word !== ownStatus) keep("status", word, ownStatus);
+                    },
+                  }))}
+              />
+            </span>
+          )}
+          {refused?.field === "status" && (
+            <span role="alert" className="in-place-refused">
+              “{shownState(refused.value).word}” was not kept. {refused.reason}
+            </span>
+          )}
         </dd>
-        {!!waits?.total && (
+        {!!inVersion?.waits && (
           <>
             <dt>Waits for</dt>
             <dd className="inspector-waits">
-              {waits.records.map((other) => (
+              {inVersion.waitsFor.map((other) => (
                 <button
                   key={other.id}
                   type="button"
@@ -174,8 +269,10 @@ export function Inspector({
                   <Named id={other.id} record={other} />
                 </button>
               ))}
-              {waits.total > waits.records.length && (
-                <span>and {waits.total - waits.records.length} more</span>
+              {inVersion.waits > inVersion.waitsFor.length && (
+                <span>
+                  and {inVersion.waits - inVersion.waitsFor.length} more
+                </span>
               )}
             </dd>
           </>
@@ -194,10 +291,41 @@ export function Inspector({
             </dd>
           </>
         )}
-        {owned && (
+        {place && (
+          <>
+            <dt>Group</dt>
+            <dd data-field="group">
+              <InPlace
+                label="group"
+                most={120}
+                offers={offers.groups}
+                {...field("group")}
+              >
+                {valueOf("group", own.group) || (
+                  <span className="muted">none in {place.version}</span>
+                )}
+              </InPlace>
+            </dd>
+          </>
+        )}
+        {(owned || adding === "owner" || refused?.field === "owner") && (
           <>
             <dt>Owner</dt>
-            <dd>{entity.owner}</dd>
+            <dd data-field="owner">
+              <InPlace
+                key={adding}
+                label="owner"
+                most={120}
+                offers={offers.owners.filter((name) => name !== "unassigned")}
+                {...field("owner")}
+                value={owned ? owner : ""}
+                onKeep={(name, was) =>
+                  keep("owner", name || "unassigned", was || "unassigned")
+                }
+                open={adding === "owner"}
+                onDone={() => setAdding(undefined)}
+              />
+            </dd>
           </>
         )}
       </dl>
@@ -230,11 +358,21 @@ export function Inspector({
         </p>
       )}
       <FunctionDesignSummary design={functionDesignOf(data)} />
-      {acceptance && (
-        <>
+      {(acceptance ||
+        adding === "acceptance" ||
+        refused?.field === "acceptance") && (
+        <section data-field="acceptance">
           <h3>Done when</h3>
-          <p>{acceptance}</p>
-        </>
+          <InPlace
+            key={adding}
+            label="when it is done"
+            long
+            most={planTextLimit}
+            {...field("acceptance")}
+            open={adding === "acceptance"}
+            onDone={() => setAdding(undefined)}
+          />
+        </section>
       )}
       {(evidence || incoming.length > 0 || question) && (
         <PlanningEvidence
@@ -279,14 +417,21 @@ export function Inspector({
       )}
       {missing.length > 0 && (
         <p className="inspector-missing">
-          Not said yet: {missing.join(", ")}.{" "}
+          Not said yet:{" "}
+          {missing.map((what, i) => (
+            <Fragment key={i}>
+              {i > 0 && ", "}
+              {what}
+            </Fragment>
+          ))}
+          .{" "}
           <button
             type="button"
             className="text-link"
             disabled={blocked}
             onClick={onEdit}
           >
-            Add it
+            Open the form
           </button>
         </p>
       )}

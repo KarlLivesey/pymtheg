@@ -22,10 +22,17 @@
 .inspector-top > .button {
   margin-left: auto;
 }
-.architecture-detail > .inspector-top ~ h2 {
+.inspector-top ~ [data-field="title"] {
   margin: var(--space-2) 0 var(--space-1);
 }
-.architecture-detail > .inspector-top ~ h2:focus-visible {
+.architecture-detail > [data-field="title"] h2 {
+  margin: 0;
+}
+.architecture-detail > [data-field="title"] .text-input {
+  font-size: var(--text-title, 1.25rem);
+  font-weight: 700;
+}
+.architecture-detail > [data-field="title"] h2:focus-visible {
   outline-offset: 4px;
 }
 .architecture-detail > .inspector-top ~ :is(h3, section, details) {

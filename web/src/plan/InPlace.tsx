@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: MIT
+// A text changed where it stands: a click on it or its pencil opens it, Enter
+// or leaving keeps it, Escape puts back what was there.
+import { useId, useRef, useState, type ReactNode } from "react";
+import { isComposing } from "../search-keys";
+import { IconButton } from "../ui/IconButton";
+import "./in-place.css";
+
+const pencil = (
+  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+    <path d="m3 13 .7-3L10.8 2.9l2.3 2.3L6 12.3z" />
+  </svg>
+);
+
+export function InPlace({
+  label,
+  value,
+  onKeep,
+  children,
+  long = false,
+  needed = false,
+  most,
+  offers,
+  blocked,
+  refused,
+  onForget,
+  open: begun = false,
+  onDone,
+}: {
+  /** What it is, as one would say it: "title". */
+  label: string;
+  value: string;
+  /** With what stood there when it was opened. */
+  onKeep: (value: string, was: string) => void;
+  /** How it reads; without it, the value. */
+  children?: ReactNode;
+  /** More than a line: Shift Enter begins another. */
+  long?: boolean;
+  /** It cannot be empty. */
+  needed?: boolean;
+  most: number;
+  /** What others have here. */
+  offers?: readonly string[] | undefined;
+  blocked: boolean;
+  /** What was not kept, and why. */
+  refused: { value: string; reason: string } | undefined;
+  onForget: () => void;
+  /** Opened by what stands elsewhere. */
+  open?: boolean;
+  onDone?: () => void;
+}) {
+  const [text, setText] = useState<string | null>(begun ? value : null);
+  const button = useRef<HTMLDivElement>(null);
+  const was = useRef(value);
+  /** Closed by a key: what follows is not one's leaving. */
+  const closed = useRef(false);
+  const list = useId();
+  function open(text: string) {
+    closed.current = false;
+    was.current = value;
+    onForget();
+    setText(text);
+  }
+  function close(keep: boolean, back: boolean) {
+    if (closed.current) return;
+    closed.current = true;
+    const next = (text ?? "").trim();
+    setText(null);
+    onDone?.();
+    if (keep && next !== was.current && (next || !needed))
+      onKeep(next, was.current);
+    if (back)
+      requestAnimationFrame(() =>
+        button.current?.querySelector("button")?.focus(),
+      );
+  }
+  if (text !== null) {
+    const field = {
+      className: "text-input",
+      "aria-label": label,
+      autoFocus: true,
+      value: text,
+      maxLength: most,
+      onChange: (event: { target: { value: string } }) =>
+        setText(event.target.value),
+      onBlur: () => close(true, false),
+      onKeyDown: (event: React.KeyboardEvent) => {
+        if (isComposing(event)) return;
+        if (event.key === "Escape") close(false, true);
+        else if (event.key === "Enter" && !(long && event.shiftKey))
+          close(true, true);
+        else return;
+        event.preventDefault();
+        event.stopPropagation();
+      },
+    };
+    return (
+      <div className="in-place-open">
+        {/* What is being changed keeps its place among the headings. */}
+        {children && <div className="sr-only">{children}</div>}
+        {long ? (
+          <textarea
+            rows={Math.min(12, text.split("\n").length + 2)}
+            {...field}
+          />
+        ) : (
+          <input list={offers ? list : undefined} {...field} />
+        )}
+        {offers && (
+          <datalist id={list}>
+            {offers.map((offer) => (
+              <option key={offer} value={offer} />
+            ))}
+          </datalist>
+        )}
+        <small>
+          Enter keeps it{long && ", Shift Enter begins a line"}, Escape puts it
+          back
+        </small>
+      </div>
+    );
+  }
+  return (
+    <>
+      <div
+        ref={button}
+        className="in-place"
+        data-blocked={blocked || undefined}
+        onClick={(event) => {
+          // Text can be selected without opening it; a link in it is a link.
+          if (
+            blocked ||
+            (event.target as Element).closest("a, button") ||
+            !getSelection()?.isCollapsed
+          )
+            return;
+          open(value);
+        }}
+      >
+        <div>{children ?? value}</div>
+        <IconButton
+          label={`Change ${label}`}
+          disabled={blocked}
+          onClick={() => open(value)}
+        >
+          {pencil}
+        </IconButton>
+      </div>
+      {refused && (
+        <span role="alert" className="in-place-refused">
+          “{refused.value || "nothing"}” was not kept. {refused.reason}{" "}
+          <button
+            type="button"
+            className="text-link"
+            disabled={blocked}
+            onClick={() => open(refused.value)}
+          >
+            Try again
+          </button>
+        </span>
+      )}
+    </>
+  );
+}

@@ -127,7 +127,10 @@ export function PlanRecords({
   onFollow: (id: string, name: string) => void;
   onClose: () => void;
   /** The open record, given its line. */
-  children: (row: PlanListRow | undefined) => ReactNode;
+  children: (
+    row: PlanListRow | undefined,
+    offers: { owners: string[]; groups: string[] },
+  ) => ReactNode;
 }) {
   const filters = forView(asked);
   // What was next or built in an earlier version is not kept.
@@ -294,7 +297,10 @@ export function PlanRecords({
         </button>
       )}
       {selected !== undefined && <Divider width={width} setWidth={setWidth} />}
-      {children(line)}
+      {children(line, {
+        owners: offer.owners.map(([name]) => name),
+        groups: offer.groups.map(([name]) => name).filter(Boolean),
+      })}
     </div>
   );
 }
