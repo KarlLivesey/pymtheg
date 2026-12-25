@@ -37,6 +37,7 @@ import {
 import * as graphStore from "../dist/graph/store.js";
 import { captureInventory } from "../dist/graph/command-snapshot.js";
 import {
+  caughtUp,
   closeWatch,
   watchProject,
   watchHolds,
@@ -227,6 +228,49 @@ test("a live inventory fed change notices captures what a full walk does", async
     // (spawnSync) while a child fills a watched folder past the limit and
     // then makes a new folder, whose creation is so lost: the new folder is
     // watched afterwards, and a write in it is noticed.
+    // macOS: the watches of a thread share one stream, made anew when one is
+    // opened or closed, and events of a burst can be dropped; nothing says
+    // so. The whole tree is noticed after either, once a reader has caught up.
+    if (process.platform === "darwin") {
+      const [tree, beside] = ["tree", "beside"].map((name) => {
+        const path = mkdtempSync(join(tmpdir(), `pym-stream-${name}-`));
+        mkdirSync(join(path, ".pymtheg"));
+        return path;
+      });
+      const ignore = () => {};
+      let looks = 0;
+      const watch = await watchProject(
+        tree,
+        undefined,
+        (path) => {
+          if (path === "") looks++;
+        },
+        ignore,
+      );
+      const looksAfter = async (what) => {
+        looks = 0;
+        await what();
+        await caughtUp(watch);
+        assert.ok(looks > 0, what.name);
+      };
+      let other;
+      try {
+        await looksAfter(async function opened() {
+          other = await watchProject(beside, undefined, ignore, ignore);
+        });
+        await looksAfter(function closed() {
+          closeWatch(other);
+        });
+        await looksAfter(function burst() {
+          for (let i = 0; i < 200; i++) writeFileSync(join(tree, `${i}`), "");
+        });
+      } finally {
+        closeWatch(watch);
+        if (other) closeWatch(other);
+        for (const path of [tree, beside])
+          rmSync(path, { recursive: true, force: true });
+      }
+    }
     if (process.platform === "linux") {
       const limit = Number(
         readFileSync("/proc/sys/fs/inotify/max_queued_events", "utf8"),

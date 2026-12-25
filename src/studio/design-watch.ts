@@ -28,8 +28,14 @@ import {
   forkDesignLoad,
   runDesignLoad,
 } from "./design-load-process.js";
-import { closeWatch, watchProject, type ProjectWatch } from "../graph/watch.js";
-import { designFolder } from "../storage/layout.js";
+import {
+  caughtUp,
+  closeWatch,
+  streamRebuilt,
+  watchProject,
+  type ProjectWatch,
+} from "../graph/watch.js";
+import { designFolder, layout } from "../storage/layout.js";
 import { ownNotice } from "../architecture/design-vouch.js";
 import { holdPlanningForLoad, type PlanningWatch } from "./planning-watch.js";
 
@@ -116,10 +122,15 @@ export function designWatch(
 }
 
 /** Starts `design`'s watch of the folder and of its parent; resolves once
- * they hold, or at once when it was stopped meanwhile. */
+ * they hold, or at once when it was stopped meanwhile. The parent's first: a
+ * folder replaced from then on is noticed, and the folder's own watch does
+ * not look twice because another was opened after it (`streamRebuilt`). */
 export async function armDesignWatch(design: DesignWatch): Promise<void> {
+  watchParent(design);
   await startDesignWatch(design, false);
-  if (design.closed) return;
+}
+
+function watchParent(design: DesignWatch): void {
   const top = join(design.root, designFolder);
   try {
     // Only a real folder is watched: a link could point anywhere.
@@ -134,10 +145,9 @@ export async function armDesignWatch(design: DesignWatch): Promise<void> {
     design.parent.on("error", () => {
       design.parent?.close();
       design.parent = null;
+      streamRebuilt();
     });
-    // A folder replaced after its watch was set and before the parent's
-    // was is caught here.
-    void rearm(design);
+    streamRebuilt();
   } catch {
     // No parent yet: the first design write makes it, and starts the watch
     // from the planning change it makes.
@@ -212,7 +222,13 @@ export function startDesignWatch(
         design.watch = null;
         design.unavailable = reason;
       },
-      { everything: true },
+      // One watch of the whole tree is set above it: its marks are not
+      // written among the design files.
+      {
+        everything: true,
+        top: dirname(top),
+        markAt: join(design.root, layout.watchMark),
+      },
     );
     if ("unavailable" in watch) {
       design.unavailable = watch.unavailable;
@@ -255,9 +271,9 @@ function noticed(design: DesignWatch, path?: string): void {
   design.loading = (async () => {
     let upTo: number;
     do {
-      // The notices already queued (an edit of many files arrives as many)
-      // are counted first: one turn of the event loop, not a delay.
-      await new Promise((resolve) => setImmediate(resolve));
+      // The notices of what is written already (an edit of many files
+      // arrives as many) are counted first.
+      await designCaughtUp(design);
       upTo = design.noticed;
       if (design.closed) break;
       // More files changed than a contained edit takes, each named: only a
@@ -315,6 +331,13 @@ async function load(design: DesignWatch, whole: boolean): Promise<boolean> {
   return true;
 }
 
+/** Settles once every change made to the folder before the call has been
+ * noticed; false when that cannot be told. */
+export const designCaughtUp = (design: DesignWatch): Promise<boolean> =>
+  design.watch
+    ? caughtUp(design.watch)
+    : new Promise((resolve) => setImmediate(() => resolve(false)));
+
 /** Stops watching; resolves once a load under way has ended (one waiting
  * for the design lock stops waiting). */
 export async function stopDesignWatch(design: DesignWatch): Promise<void> {
@@ -322,8 +345,11 @@ export async function stopDesignWatch(design: DesignWatch): Promise<void> {
   design.abort.abort();
   if (design.watch) closeWatch(design.watch);
   design.watch = null;
-  design.parent?.close();
-  design.parent = null;
+  if (design.parent) {
+    design.parent.close();
+    design.parent = null;
+    streamRebuilt();
+  }
   design.unavailable = "Studio closed";
   await design.starting;
   await design.loading;
@@ -350,6 +376,7 @@ export const designSeen = (design: DesignWatch) =>
   design.watch &&
   !design.watch.closed &&
   !design.starting &&
+  !design.watch.relooking &&
   design.watch.walking === 0
     ? {
         notices: design.noticed + design.watch.walksEnded,
