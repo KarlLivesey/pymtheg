@@ -18,8 +18,8 @@ export interface ChildWorker {
   /** Sends a message, unless the child has gone (its exit answers); `sent`
    * is called once it is written, and may not be if the child ends first. */
   send(message: unknown, sent?: () => void): void;
-  /** Kills the child's process group. */
-  kill(): void;
+  /** Kills the child's process group (tests: or only stops it). */
+  kill(signal?: "SIGSTOP"): void;
 }
 
 /**
@@ -45,8 +45,8 @@ export function startChildWorker(
   });
   const pid = child.pid;
   const slot = pid === undefined ? -1 : recordChildGroup(pid);
-  const kill = () => {
-    if (pid !== undefined) killGroup(pid);
+  const kill = (signal?: "SIGSTOP") => {
+    if (pid !== undefined) killGroup(pid, signal);
   };
   if (slot === "full") {
     kill();

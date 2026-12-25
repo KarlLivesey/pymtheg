@@ -76,8 +76,10 @@ import {
   forgetParses,
   keptParses,
   libraryResolutions,
+  parsesAfter,
   sharedParses,
   type KeptParses,
+  type SharedParses,
 } from "./project-parses.js";
 import { workspaceOutput } from "./project-resolution.js";
 import { sharedBaseRule } from "./project-shared-base.js";
@@ -214,6 +216,8 @@ export interface ProjectModel {
   memo: ModelMemo | undefined;
   /** The parses a scoped run keeps for the next, if any (`KeptParses`). */
   keptParses: () => KeptParses | undefined;
+  /** What its programs share, for a model after it (`scopedParses`). */
+  readonly parses: SharedParses;
   dependencyLimit(group: ProjectGroup): boolean;
   /** The folders with a `node_modules`, from a checkout folder up. */
   packageFolders(directory: string): readonly string[];
@@ -373,9 +377,10 @@ export function projectModel(
   memo?: { previous: ModelMemo | undefined },
   /**
    * A scoped run in a session: the parses the last one kept, and that this
-   * model records its own for the next (`KeptParses`).
+   * model records its own for the next (`KeptParses`). Or the parses of
+   * another model of these files, which is not used again (`parsesAfter`).
    */
-  scopedParses?: { kept: KeptParses | undefined },
+  scopedParses?: { kept: KeptParses | undefined } | { after: SharedParses },
   /** JS files' module names already read from these same texts, by path. */
   names?: ReadonlyMap<string, ModuleNames>,
 ): ProjectModel {
@@ -751,7 +756,10 @@ export function projectModel(
     loadOf,
     parseFailures,
     syntaxFailures,
-    parses: sharedParses(scopedParses?.kept, scopedParses !== undefined),
+    parses:
+      scopedParses && "after" in scopedParses
+        ? parsesAfter(scopedParses.after)
+        : sharedParses(scopedParses?.kept, scopedParses !== undefined),
     names: knownNames(),
     libraries: libraryResolutions(),
     asked,
@@ -789,6 +797,7 @@ export function projectModel(
     memoBytes += heapBound([key, answers.map((answer) => [...answer])]);
   return {
     keptParses: () => keptParses(state.parses),
+    parses: state.parses,
     memo: memo && {
       fresh: detached(freshKey),
       renames: renamesMemo,

@@ -36,8 +36,8 @@ import {
 import type { LanguageRegistry } from "../graph/registry.js";
 import { agentLimits } from "./limits.js";
 import { graphWork, resetGraphWork } from "../graph/work.js";
-import { getHeapStatistics, setFlagsFromString } from "node:v8";
-import { runInNewContext } from "node:vm";
+import { getHeapStatistics } from "node:v8";
+import { collectGarbage } from "../graph/collect-garbage.js";
 import { CONTROL, SECTION } from "./graph-control.js";
 import { useChildGroups } from "../backends/child-groups.js";
 import { waitForWriteLocks } from "../storage/write-lock.js";
@@ -110,7 +110,7 @@ function resting(): {
   heapBytes: number;
   stackSizeMb?: number;
 } {
-  collect();
+  collectGarbage();
   const heap = getHeapStatistics();
   return {
     liveBytes: heap.used_heap_size + heap.external_memory,
@@ -121,17 +121,6 @@ function resting(): {
       : {}),
   };
 }
-let collector: (() => void) | undefined;
-function collect(): void {
-  if (!collector) {
-    // The worker runs without --expose-gc; this makes the collector
-    // available to a context created after the flag is set.
-    setFlagsFromString("--expose-gc");
-    collector = runInNewContext("gc") as () => void;
-  }
-  collector();
-}
-
 export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
   const data =
     options.shared ??
@@ -154,7 +143,7 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
   // analysis, as this worker does after each job (`resting`).
   const session = indexSession({
     ...(options.registry ? { registry: options.registry } : {}),
-    collect,
+    collect: collectGarbage,
     ...(options.programBytes !== undefined
       ? { programBytes: options.programBytes }
       : {}),

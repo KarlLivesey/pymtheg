@@ -83,6 +83,9 @@ export interface Scope {
   /** The session of each project that owns the file (several when tied). */
   sessions: Map<ProjectGroup, Session>;
   broken: boolean;
+  /** Asked once the edited file's own projects are analysed, before those of
+   * other files: whether they are of any use. */
+  readonly goesOn: () => boolean;
 }
 
 /** Whether a scoped analysis extracts `path`. */

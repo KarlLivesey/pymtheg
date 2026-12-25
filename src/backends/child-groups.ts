@@ -151,11 +151,14 @@ export function isProcessId(pid: unknown): pid is number {
   return Number.isInteger(pid) && (pid as number) > 1;
 }
 
-export function killGroup(pid: number): boolean {
+export function killGroup(
+  pid: number,
+  signal: NodeJS.Signals = "SIGKILL",
+): boolean {
   // C-50 review: never the caller's own group (see isProcessId).
   if (!isProcessId(pid)) return false;
   try {
-    process.kill(process.platform === "win32" ? pid : -pid, "SIGKILL");
+    process.kill(process.platform === "win32" ? pid : -pid, signal);
     return true;
   } catch {
     return false; // already gone

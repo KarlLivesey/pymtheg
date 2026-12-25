@@ -47,10 +47,11 @@ const isTypeDeclaration = (node: ts.Node): node is TypeDeclaration =>
   ts.isInterfaceDeclaration(node) ||
   ts.isClassLike(node);
 
-/** Whether a function can be put in the place of this one: it is kept where
- * code can write, or a class below can have its own. */
+/** Whether another function can be put in the place of this one: it is kept
+ * where code can write. A class's method is what its class says it is. */
 function isReplaceable(fn: ts.SignatureDeclaration): boolean {
-  if (ts.isMethodDeclaration(fn)) return true;
+  if (ts.isMethodDeclaration(fn))
+    return ts.isObjectLiteralExpression(fn.parent);
   if (!ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) return false;
   let value: ts.Node = fn;
   while (
