@@ -36,7 +36,6 @@ import {
   type ProjectWatch,
 } from "../graph/watch.js";
 import { designFolder, layout } from "../storage/layout.js";
-import { untilAborted } from "../architecture/design-lock.js";
 import { ownNotice } from "../architecture/design-vouch.js";
 import { holdPlanningForLoad, type PlanningWatch } from "./planning-watch.js";
 
@@ -316,11 +315,9 @@ async function load(design: DesignWatch, whole: boolean): Promise<boolean> {
     else outcome = "refused";
   } finally {
     // Announces the store change the load made, if any; once Studio is
-    // closing, nothing is announced and close does not wait for it, also
-    // when it closes meanwhile: what announces may wait for the design lock.
-    const settled = settle();
-    if (!design.closed)
-      await untilAborted(settled, design.abort.signal).catch(() => {});
+    // closing, nothing is announced and close does not wait for it.
+    if (design.closed) void settle();
+    else await settle();
   }
   if (design.closed || !ended) return ended;
   const before = design.outcome;
