@@ -342,6 +342,7 @@ export async function runAnalyzer(
     cwd,
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
     maxBytes: controls.outputLimit ?? OUTPUT_LIMIT,
+    guarded: true,
     env,
     ...(signal ? { signal } : {}),
     ...(controls.clock ? { clock: controls.clock } : {}),
