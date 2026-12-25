@@ -3,10 +3,8 @@
 // wide screen, the page on a phone. Rows have one height, so the whole list
 // has its true length and any row its place without being drawn.
 import {
-  useCallback,
   useEffect,
   useEffectEvent,
-  useLayoutEffect,
   useState,
   useSyncExternalStore,
   type RefObject,
@@ -15,8 +13,7 @@ import {
 const phone = window.matchMedia("(max-width: 700px)");
 const coarse = window.matchMedia("(pointer: coarse)");
 const onMedia = (notify: () => void) => {
-  for (const media of [phone, coarse])
-    media.addEventListener("change", notify);
+  for (const media of [phone, coarse]) media.addEventListener("change", notify);
   return () => {
     for (const media of [phone, coarse])
       media.removeEventListener("change", notify);
@@ -65,7 +62,6 @@ export function useRowsInView(
     setRange((old) => (old[0] === from && old[1] === to ? old : [from, to]));
     onSee(from, Math.min(to, Math.max(0, total - 1)));
   });
-  useLayoutEffect(() => look(), [total, height]);
   useEffect(() => {
     const element = list.current;
     if (!element) return;
@@ -77,6 +73,8 @@ export function useRowsInView(
       });
     };
     const size = new ResizeObserver(later);
+    // At once as well, and as the list grows with what is found.
+    size.observe(element);
     size.observe(scrollerOf(element) ?? document.documentElement);
     document.addEventListener("scroll", later, {
       capture: true,
@@ -89,21 +87,18 @@ export function useRowsInView(
     };
   }, [list]);
   /** Brings a row into view, drawn or not. */
-  const reveal = useCallback(
-    (index: number) => {
-      const element = list.current;
-      if (!element) return;
-      const at = element.getBoundingClientRect().top + index * height;
-      const seen = windowOf(element);
-      const by =
-        at < seen.top
-          ? at - seen.top - 4
-          : at + height > seen.bottom
-            ? at + height - seen.bottom + 4
-            : 0;
-      if (by) (scrollerOf(element) ?? window).scrollBy({ top: by });
-    },
-    [list, height],
-  );
+  const reveal = (index: number) => {
+    const element = list.current;
+    if (!element) return;
+    const at = element.getBoundingClientRect().top + index * height;
+    const seen = windowOf(element);
+    const by =
+      at < seen.top
+        ? at - seen.top - 4
+        : at + height > seen.bottom
+          ? at + height - seen.bottom + 4
+          : 0;
+    if (by) (scrollerOf(element) ?? window).scrollBy({ top: by });
+  };
   return { from: range[0], to: Math.min(range[1], total - 1), reveal };
 }

@@ -131,9 +131,7 @@ export function usePlanList(
         Math.floor(from / pageSize),
         Math.floor(to / pageSize),
       ];
-      setSeen((old) =>
-        old[0] === next[0] && old[1] === next[1] ? old : next,
-      );
+      setSeen((old) => (old[0] === next[0] && old[1] === next[1] ? old : next));
     },
     retry: () => {
       setFailed(undefined);

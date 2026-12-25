@@ -167,8 +167,7 @@ export function ArchitectureView({
   });
   const { importing, setImporting } = imports;
   const [visibleCount, setVisibleCount] = useState(100);
-  if (useChanged([query, pathsOnly, view, index?.id]))
-    setVisibleCount(100);
+  if (useChanged([query, pathsOnly, view, index?.id])) setVisibleCount(100);
   const [planTarget, setPlanTarget] = useState<PlanTarget | undefined>();
   const [graphRequest, setGraphRequest] = useState<RecordRequest>();
   const [planning, setPlanning] = useState(false),
@@ -1020,10 +1019,7 @@ function Browser({
 }: {
   shared: Omit<Common, "children">;
   records: Omit<ComponentProps<typeof PlanRecords>, keyof Common> | false;
-  documents: Omit<
-    ComponentProps<typeof ArchitectureViewBrowser>,
-    keyof Common
-  >;
+  documents: Omit<ComponentProps<typeof ArchitectureViewBrowser>, keyof Common>;
   children: Common["children"];
 }) {
   return records ? (

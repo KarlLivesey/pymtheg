@@ -52,7 +52,11 @@ export function PlanTools({
   const what = total === 1 ? "record" : "records";
   return (
     <Slot name="filter">
-      <div className="segmented" role="group" aria-label="Which records">
+      <div
+        className="segmented plan-which"
+        role="group"
+        aria-label="Which records"
+      >
         {views.map(([id, title]) => (
           <button
             key={id}

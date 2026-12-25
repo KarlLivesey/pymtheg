@@ -156,7 +156,9 @@ export function ArchitectureViewBrowser({
             onBlur={() => setSubmittedKey(null)}
             aria-label="Search architecture"
             placeholder={
-              pathsOnly ? "Filter document paths…" : "Search paths and contents…"
+              pathsOnly
+                ? "Filter document paths…"
+                : "Search paths and contents…"
             }
             value={query}
             onChange={(e) => {
@@ -183,20 +185,20 @@ export function ArchitectureViewBrowser({
               Clear filters
             </button>
           )}
-            <p className="muted count" role="status">
-              {documentCount !== undefined &&
-                (query && documentCount === 0 ? (
-                  "No matching documents."
-                ) : (
-                  <Count
-                    shown={visibleDocuments.length}
-                    total={documentCount}
-                    what={documentCount === 1 ? "document" : "documents"}
-                  />
-                ))}
-              {pending &&
-                (documentPage ? " · Loading more…" : "Searching documents…")}
-            </p>
+          <p className="muted count" role="status">
+            {documentCount !== undefined &&
+              (query && documentCount === 0 ? (
+                "No matching documents."
+              ) : (
+                <Count
+                  shown={visibleDocuments.length}
+                  total={documentCount}
+                  what={documentCount === 1 ? "document" : "documents"}
+                />
+              ))}
+            {pending &&
+              (documentPage ? " · Loading more…" : "Searching documents…")}
+          </p>
         </Slot>
         {!query && paths.length === 0 && (
           <p>
@@ -212,38 +214,42 @@ export function ArchitectureViewBrowser({
           aria-label="Documents"
         >
           {visibleDocuments.map((d) => (
-                <li key={d.path}>
-                  <button
-                    className="architecture-row"
-                    aria-current={selected === d.path ? "true" : undefined}
-                    onClick={(event) => {
-                      remember(event.currentTarget);
-                      void openDocument(d.path);
-                    }}
-                  >
-                    <strong>
-                      {d.path}
-                      {localDocuments.has(d.path) && (
-                        <span
-                          className="badge local-marker"
-                          title="From a private source: kept on this machine, never committed or exported"
-                        >
-                          local
-                        </span>
-                      )}
-                    </strong>
-                    {d.snippet && <span>{d.snippet}</span>}
-                    <small>
-                      {(sizes.get(d.path) ?? 0).toLocaleString()} bytes ·
-                      retained in full
-                    </small>
-                  </button>
-                </li>
-              ))}
+            <li key={d.path}>
+              <button
+                className="architecture-row"
+                aria-current={selected === d.path ? "true" : undefined}
+                onClick={(event) => {
+                  remember(event.currentTarget);
+                  void openDocument(d.path);
+                }}
+              >
+                <strong>
+                  {d.path}
+                  {localDocuments.has(d.path) && (
+                    <span
+                      className="badge local-marker"
+                      title="From a private source: kept on this machine, never committed or exported"
+                    >
+                      local
+                    </span>
+                  )}
+                </strong>
+                {d.snippet && <span>{d.snippet}</span>}
+                <small>
+                  {(sizes.get(d.path) ?? 0).toLocaleString()} bytes · retained
+                  in full
+                </small>
+              </button>
+            </li>
+          ))}
         </ul>
         {error && (
           <ReadStatus
-            label={documentPage ? "Couldn’t load more document matches." : "Couldn’t search documents."}
+            label={
+              documentPage
+                ? "Couldn’t load more document matches."
+                : "Couldn’t search documents."
+            }
             failure={{
               reason: error,
               retry,

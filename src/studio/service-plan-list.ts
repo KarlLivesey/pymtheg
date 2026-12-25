@@ -10,14 +10,17 @@ import type {
   PlanListView,
   RowTrouble,
 } from "../shared/plan-list.js";
-import { planBuildOrder } from "../architecture/plan-next.js";
+import { planBuildOrder, versionStates } from "../architecture/plan-next.js";
 import type { CodeLinkOptions } from "../architecture/code-links-types.js";
 import {
   hasPlanVersionTables,
   openVersion,
 } from "../architecture/plan-versions-table.js";
 import { shownStatus } from "../architecture/plan-search-rows.js";
-import type { ArchitectureStore } from "../architecture/store.js";
+import {
+  storeActiveRevisionId,
+  type ArchitectureStore,
+} from "../architecture/store.js";
 import type { ArchitectureView } from "../architecture/view.js";
 import type { WorkIssue, WorkItem } from "../architecture/work.js";
 import { keptCodeAttention } from "./code-attention.js";
@@ -84,14 +87,21 @@ export async function planList(
   const read = await revisionView(service.architecture, ask.revision);
   if (!read) return null;
   if (ask.view === "next") return nextList(service, ask, options);
+  // One state for a record wherever it is listed: what its code says today,
+  // but in the open version as that judges it.
+  let shown = await statuses();
+  if (storeActiveRevisionId(read.store) === read.view.id) {
+    const { open, finished } = await versionStates(options);
+    shown = { ...finished, ...shown, ...open };
+  }
   if (ask.view === "attention")
-    return attentionList(service, ask, await statuses(), options.signal);
+    return attentionList(service, ask, shown, options.signal);
   const { store } = read;
   const members = ask.group ? groupMembers(store.db, ask.group) : undefined;
   const page = await architectureRecordsPage(
     service.architecture,
     ask.revision,
-    await statuses(),
+    shown,
     {
       ...ask,
       sections: false,

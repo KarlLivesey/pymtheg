@@ -9,6 +9,59 @@
   background: var(--surface);
   scroll-padding: 4px;
 }
+/* The list fills its place; the open record stands beside it. */
+.architecture-workspace:has(> .plan-records) {
+  padding: 0;
+}
+.architecture-browser.plan-records {
+  margin: 0;
+  gap: 0;
+}
+.architecture-workspace:has(> .plan-records) > .notice {
+  margin-inline: var(--space-4);
+}
+@media (min-width: 1101px) {
+  .architecture-browser.plan-records {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .architecture-browser.plan-records.record-reader {
+    grid-template-columns: minmax(0, 1.2fr) minmax(340px, 1fr);
+  }
+  .plan-records > .plan-list {
+    grid-row: 1;
+  }
+  .plan-records > .architecture-back {
+    display: none;
+  }
+  .plan-records.record-reader > .architecture-detail {
+    grid-area: 1 / 2;
+    border: 0;
+    border-left: 1px solid var(--line);
+    border-radius: 0;
+    padding: var(--space-4) var(--space-6);
+  }
+}
+@media (max-width: 1100px) {
+  .plan-records:has(.architecture-back) > .plan-list {
+    display: none;
+  }
+  .plan-records > .architecture-back {
+    margin: var(--space-3) var(--space-4) 0;
+  }
+  .plan-records > .architecture-detail {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    padding: var(--space-4);
+  }
+}
+.tools:has(.plan-which) .search {
+  flex: 0 1 200px;
+  min-width: 96px;
+}
+.tools:has(.plan-which) .count {
+  flex: none;
+}
 .plan-list > ul {
   position: relative;
   margin: 0;
@@ -73,7 +126,7 @@
   font-size: var(--text-caption);
 }
 .plan-row-trouble {
-  max-width: 30ch;
+  width: 200px;
   color: var(--lichen);
 }
 .plan-row-trouble.waits {
@@ -99,7 +152,7 @@
     display: none;
   }
   .plan-row-trouble {
-    max-width: 22ch;
+    width: 168px;
   }
 }
 /* Its place is kept while it is read. */
@@ -138,8 +191,30 @@
 }
 @media (max-width: 700px) {
   .plan-list {
-    margin-inline: calc(-1 * var(--space-3));
     overflow: visible;
+  }
+  /* Three rows: the views with what can be done, which records, the filter. */
+  .tools:has(.plan-which) .tools-actions {
+    order: 1;
+  }
+  .tools:has(.plan-which) .tools-filter {
+    order: 2;
+    flex-basis: 100%;
+  }
+  .tools .plan-which {
+    flex-basis: 100%;
+  }
+  .plan-which button {
+    flex: 1;
+  }
+  .tools:has(.plan-which) .search {
+    flex: 1;
+  }
+  .tools .segmented button {
+    padding-inline: var(--space-2);
+  }
+  .plan-row-group {
+    display: none;
   }
   /* Two lines: what it is called, then how it stands. */
   .plan-row {
@@ -164,6 +239,7 @@
   }
   .plan-row-trouble {
     grid-area: 2 / 4;
+    width: auto;
     max-width: 26ch;
   }
   .plan-row-owner {

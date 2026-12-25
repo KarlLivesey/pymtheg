@@ -26,6 +26,7 @@ export function PlanList({
   onSubmitted,
   wentBack,
   onOpen,
+  owned,
   children,
 }: {
   listing: PlanListing;
@@ -40,6 +41,7 @@ export function PlanList({
    * asked once. */
   wentBack: () => boolean;
   onOpen: (id: string, name: string) => void;
+  owned: boolean;
   /** Below the lines. */
   children?: React.ReactNode;
 }) {
@@ -48,41 +50,40 @@ export function PlanList({
   const { listing: shown, current, row, error, retry } = listing;
   const total = shown?.head.total ?? 0;
   const { from, to, reveal } = useRowsInView(list, total, height, listing.see);
-  // The line Tab comes to, and the one the focus is on its way to.
+  // The line Tab comes to.
   const [at, setAt] = useState(0);
-  const [wanted, setWanted] = useState<number | null>(null);
   const active = Math.min(at, Math.max(0, total - 1));
-  const go = (index: number) => {
-    const next = Math.min(total - 1, Math.max(0, index));
-    setAt(next);
-    setWanted(next);
-    reveal(next);
-  };
-  const lineAt = (index: number) =>
-    list.current?.querySelector<HTMLButtonElement>(
-      `[aria-posinset="${index + 1}"] > button`,
-    );
-  // Runs as lines are drawn: the one wanted may have to be read first.
-  useLayoutEffect(() => {
-    if (wanted === null) return;
-    const line = lineAt(wanted);
+  // The line the focus is on its way to: it may have to be read first.
+  const wanted = useRef<number | null>(null);
+  const arrive = () => {
+    const line =
+      wanted.current !== null &&
+      list.current?.querySelector<HTMLButtonElement>(
+        `[aria-posinset="${wanted.current + 1}"] > button`,
+      );
     if (!line) return;
+    wanted.current = null;
     line.focus({ preventScroll: true });
-    setWanted(null);
-  });
+  };
+  const go = (index: number) => {
+    wanted.current = Math.min(total - 1, Math.max(0, index));
+    reveal(wanted.current);
+    arrive();
+  };
+  useLayoutEffect(() => arrive());
 
   // Enter in the field may come before the lines do.
-  const open = useEffectEvent(onOpen);
-  const done = useEffectEvent(onSubmitted);
   const first = row(0);
-  useLayoutEffect(() => {
-    if (!submitted || !current) return;
-    done();
+  const answer = useEffectEvent(() => {
+    onSubmitted();
     if (document.activeElement !== search.current || !first) return;
     go(0);
-    if (submitted === "Enter" && first.exact) open(first.id, first.name);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once an answer
-  }, [submitted, current, first]);
+    if (submitted === "Enter" && first.exact) onOpen(first.id, first.name);
+  });
+  const answered = !!submitted && current;
+  useLayoutEffect(() => {
+    if (answered) answer();
+  }, [answered]);
 
   // Closing a record gives the focus back to its line.
   const opened = useRef<number | null>(null);
@@ -108,8 +109,7 @@ export function PlanList({
       Home: 0,
       End: total - 1,
     };
-    if (event.key === "Escape" || to[event.key] === -1)
-      search.current?.focus();
+    if (event.key === "Escape" || to[event.key] === -1) search.current?.focus();
     else if (event.key in to) go(to[event.key]!);
     else return;
     event.preventDefault();
@@ -137,7 +137,7 @@ export function PlanList({
               onOpen(record.id, record.name);
             }}
           >
-            <Line record={record} />
+            <Line record={record} owned={owned} />
           </button>
         ) : (
           <span className="plan-row coming" aria-hidden="true" />
@@ -176,7 +176,14 @@ export function PlanList({
   );
 }
 
-function Line({ record }: { record: PlanListRow }) {
+function Line({
+  record,
+  owned,
+}: {
+  record: PlanListRow;
+  /** Some record has an owner: there is a column for them. */
+  owned: boolean;
+}) {
   const { id, name, kind, status, owner, group, trouble, conflictOf } = record;
   const state = shownItemState(status, kind);
   const short = (conflictOf ?? id).replace(/^plan:/, "");
@@ -193,15 +200,15 @@ function Line({ record }: { record: PlanListRow }) {
         {name}
         {kind !== "requirement" && <small>{kind.replaceAll("-", " ")}</small>}
       </span>
-      {(trouble || conflictOf) && (
-        <span className={`plan-row-trouble ${trouble?.waits ? "waits" : ""}`}>
-          {conflictOf ? "this ID is there twice" : trouble!.brief}
-          {!!trouble?.more && ` +${trouble.more}`}
+      <span className={`plan-row-trouble ${trouble?.waits ? "waits" : ""}`}>
+        {conflictOf ? "this ID is there twice" : trouble?.brief}
+        {!!trouble?.more && ` +${trouble.more}`}
+      </span>
+      <span className="plan-row-group">{group}</span>
+      {owned && (
+        <span className="plan-row-owner">
+          {owner === "unassigned" ? "" : owner}
         </span>
-      )}
-      {group && <span className="plan-row-group">{group}</span>}
-      {owner && owner !== "unassigned" && (
-        <span className="plan-row-owner">{owner}</span>
       )}
       <span className="plan-row-state">{state.word}</span>
     </>

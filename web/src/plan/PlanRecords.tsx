@@ -113,6 +113,7 @@ export function PlanRecords({
         submitted={submitted}
         onSubmitted={() => setSubmitted(null)}
         wentBack={wentBack}
+        owned={offer.owners.some(([name]) => name !== "unassigned")}
         onOpen={onOpen}
       >
         {current && head?.total === 0 && (

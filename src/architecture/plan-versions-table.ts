@@ -129,6 +129,24 @@ export function shapeRevision(db: Database, version: string): string | null {
     .get(version);
   return typeof row?.revision === "string" ? row.revision : null;
 }
+/** The state each item ended the last finished version it was in with. */
+export function finishedStates(
+  db: Database,
+): Record<string, PlanVersionEntry["state"]> {
+  // A record's ID can be any text (`__proto__`).
+  const states = Object.create(null) as Record<
+    string,
+    PlanVersionEntry["state"]
+  >;
+  if (!hasPlanVersionTables(db)) return states;
+  for (const row of db
+    .prepare(
+      "SELECT e.item, e.state FROM plan_versions v JOIN plan_version_entries e ON e.version = v.id WHERE v.status = 'finished' AND e.state <> 'carried' ORDER BY v.ordinal",
+    )
+    .iterate())
+    states[String(row.item)] = String(row.state) as PlanVersionEntry["state"];
+  return states;
+}
 const entryStatements = new WeakMap<Database, StatementSync>();
 /** One item's entry in a version, if it is in it. */
 export function versionEntry(

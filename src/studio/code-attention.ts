@@ -152,7 +152,7 @@ async function codeChecks(
     issues.push({
       id: r.link.record,
       kind: "linked-code",
-      brief: briefWords[r.state] ?? "it changed after its code",
+      brief: briefWords[r.state] ?? "changed since its review",
       message: `Link to ${r.link.symbol.name} in ${r.link.symbol.path}: ${reasons.join(" and ")} since it was reviewed. Review it, then accept or remove the link.`,
       origin: "authored",
       target: r.link.symbol.path,

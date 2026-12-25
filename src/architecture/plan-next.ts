@@ -141,31 +141,12 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
       const db = store.db;
       const open = table.openVersion(db);
       if (!open) return emptyPage(plan, null, offset);
-      // withPlan holds one read transaction. Entries can change without a
-      // revision (disable, carry, replan), so check them in that snapshot
-      // once. Check the store files on both sides of the calculation.
-      let entriesKey: string | null | undefined;
-      const key = () => {
-        if (code.graphKey === null) return null;
-        const state = storeStateKey(root, store);
-        const mark = codeLinkMark(db);
-        if (!state || !mark) return null;
-        entriesKey ??= table.versionOrderKey(db, open.id);
-        return (
-          entriesKey &&
-          JSON.stringify([
-            state,
-            plan.revision,
-            open.id,
-            entriesKey,
-            mark,
-            code.graphKey,
-            input.work,
-            input.owner,
-            !!input.includeOrderDigest,
-          ])
-        );
-      };
+      const key = () =>
+        versionKey(db, root, store, plan, code, open.id, [
+          input.work,
+          input.owner,
+          !!input.includeOrderDigest,
+        ]);
       // Keep only the last order per project, never record bodies or pages.
       const work = keptAnswer(
         root,
@@ -182,6 +163,86 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
         },
       );
       return workPage(plan, open.id, work, offset, limit, input);
+    },
+  );
+}
+
+/** What an answer about a version is kept under: withPlan holds one read
+ * transaction, but entries can change without a revision (disable, carry,
+ * replan), and the store files are checked on both sides. */
+function versionKey(
+  db: Database,
+  root: string,
+  store: Parameters<typeof storeStateKey>[1],
+  plan: PlanReading,
+  code: PlanCode,
+  version: string,
+  asked: unknown[] = [],
+): string | null {
+  if (code.graphKey === null) return null;
+  const state = storeStateKey(root, store);
+  const mark = codeLinkMark(db);
+  if (!state || !mark) return null;
+  const entries = table.versionOrderKey(db, version);
+  return (
+    entries &&
+    JSON.stringify([
+      state,
+      plan.revision,
+      version,
+      entries,
+      mark,
+      code.graphKey,
+      ...asked,
+    ])
+  );
+}
+
+type States = Readonly<Record<string, EntryProgressState>>;
+/** How the records stand by the versions of the plan: those of the open one
+ * as its progress judges them now, and each as the last finished version it
+ * was in ended. */
+export async function versionStates(
+  input: CodeLinkOptions,
+): Promise<{ open: States; finished: States }> {
+  return withPlan(
+    { ...input, orEmpty: true },
+    false,
+    (store, plan, code, root) => {
+      const db = store.db;
+      const version = table.chooseVersion(db);
+      if (!version) return { open: {}, finished: {} };
+      return keptAnswer(
+        root,
+        "version states",
+        () => versionKey(db, root, store, plan, code, version.id),
+        () => {
+          const finished = table.finishedStates(db);
+          const open = Object.create(null) as Record<
+            string,
+            EntryProgressState
+          >;
+          if (version.status !== "open") return { open, finished };
+          const reads = batchedReads(plan.records, code);
+          let entries = new Map<string, PlanVersionEntry>();
+          const judge = progressContext(
+            reads.records,
+            reads.linksOf,
+            (id) => entries.get(id) ?? table.versionEntry(db, version.id, id),
+          );
+          for (const chunk of chunks(table.versionEntries(db, version.id))) {
+            reads.read(
+              chunk.map((entry) => entry.item),
+              chunk
+                .filter((entry) => !settledEntry.has(entry.state))
+                .map((entry) => entry.item),
+            );
+            entries = new Map(chunk.map((entry) => [entry.item, entry]));
+            for (const { item } of chunk) open[item] = judge.state(item);
+          }
+          return { open, finished };
+        },
+      );
     },
   );
 }
