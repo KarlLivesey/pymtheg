@@ -14,6 +14,7 @@ import type {
   ToolchainState,
 } from "./command-toolchain.js";
 import type { SecondRunFacts } from "./languages/rust/toolchain-second-run.js";
+import { enoughAfter } from "./languages/rust/toolchain-nested.js";
 import * as graphStore from "./store.js";
 
 /** Fewer links than this do not make a second run worth its cost. */
@@ -105,13 +106,26 @@ export function nestedRunView(
   const parts = [
     `${folders(count)} below the root ${count === 1 ? "has a package" : "have packages"} that the root's do not hold: ${answered} answered`,
   ];
-  if (failed.length)
+  const free = input.usableBytes?.() ?? 0;
+  const again = failed.some(
+    ({ had }) => had !== undefined && free >= enoughAfter(had),
+  );
+  if (failed.length) {
+    const { dir, reason, had } = failed[0]!;
     parts.push(
-      `${failed.length} gave no answer (${failed[0]!.dir}: ${failed[0]!.reason})`,
+      `${failed.length} gave no answer (${dir}: ${reason}${had === undefined ? "" : `; it is tried again once ${gigabytes(enoughAfter(had))} are free`})`,
     );
+  }
   if (small) parts.push(`${small} too small for a run`);
+  if (!waiting.length && again && input.setting !== false)
+    return { ready: true, short: false, note: `${parts.join(", ")}.` };
   if (!waiting.length)
-    return { ready: false, short: false, note: `${parts.join(", ")}.` };
+    return {
+      ready: false,
+      // Memory is looked at now and then.
+      short: failed.some(({ had }) => had !== undefined),
+      note: `${parts.join(", ")}.`,
+    };
   const links = waiting.reduce((sum, each) => sum + each.links, 0);
   parts.push(`${waiting.length} not looked at yet, with ${links} links`);
   const off = input.setting === false;

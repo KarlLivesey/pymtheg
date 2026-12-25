@@ -68,7 +68,8 @@ export function openBeside(
     if (asked.length !== 1 || !build || !own) return { why: "another-crate" };
     const place = root.declared(symbol);
     const file = place && byPath.get(place.path);
-    if (!file || !inside(file.path, build.folder)) return { why: "not-declared" };
+    if (!file || !inside(file.path, build.folder))
+      return { why: "not-declared" };
     const units = build.built?.length ? build.built : [build.flags];
     const same = units.every((unit) => alike(unit, own.flags));
     const outer = root.conditions.get(file.path) ?? [];

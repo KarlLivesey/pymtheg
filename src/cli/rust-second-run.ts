@@ -54,6 +54,7 @@ async function furtherRun(
   request: GraphRequest,
   signal: AbortSignal,
   usableBytes: () => number,
+  others = false,
 ): Promise<GraphResponse> {
   const rust = status.toolchain?.rust;
   if (!readyFor(run, status) || !rust?.key || signal.aborted) return status;
@@ -80,6 +81,7 @@ async function furtherRun(
     }
   };
   let takeBack: (() => void) | undefined;
+  const had = usableBytes();
   try {
     for (let first = true; ; first = false) {
       takeBack = beginSecondRun(root, run, key);
@@ -87,7 +89,8 @@ async function furtherRun(
         {
           ...request,
           command: "index",
-          rustSecondRun: run === "nested" ? run : true,
+          rustSecondRun:
+            run === "features" ? true : others ? "nested-others" : run,
         },
         { signal: AbortSignal.any([signal, short.signal]), progress },
       );
@@ -114,22 +117,25 @@ async function furtherRun(
           key = now.key;
           continue;
         }
-      }
+      } else if (others) takeBack();
       return response;
     }
   } catch (error) {
     // Ended for an edit or with its server, it counts for nothing, unless
     // that left the graph for someone to mend.
     if (signal.aborted && publishedRust(root)) takeBack?.();
-    // A folder that ran out of memory counts by itself (toolchain-nested.ts).
-    if (run === "nested")
-      settleNested(
-        toolchainWorkDirectory(root),
-        signal.aborted ? undefined : low,
-      );
-    if (low === undefined || signal.aborted) throw error;
-    if (run === "features")
-      keepSecondRunTries(root, run, { key, begun: 0, reason: low });
+    const short =
+      signal.aborted || low === undefined ? undefined : { reason: low, had };
+    // A folder that ran out of memory counts by itself (toolchain-nested.ts),
+    // and the others go on without it.
+    if (run === "nested") settleNested(toolchainWorkDirectory(root), short);
+    if (!short) throw error;
+    if (run === "nested") {
+      takeBack?.();
+      clearInterval(watch);
+      return await furtherRun(run, status, request, signal, usableBytes, true);
+    }
+    keepSecondRunTries(root, run, { key, begun: 0, reason: short.reason });
     return status;
   } finally {
     clearInterval(watch);

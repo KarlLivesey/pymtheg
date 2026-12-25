@@ -279,6 +279,9 @@ export async function runCommandIndex(
         : { scriptsSince: request.scriptsSince }),
       ...(request.rustSecondRun ? { inBackground: true } : {}),
       ...(request.rustSecondRun === "nested" ? { rustNested: true } : {}),
+      ...(request.rustSecondRun === "nested-others"
+        ? { rustNested: "others" }
+        : {}),
       ...(run
         ? {
             kept: (module: LanguageModule) =>

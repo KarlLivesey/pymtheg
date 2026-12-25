@@ -74,7 +74,7 @@ test(
           'mod inner {\n    include!(concat!(env!("SHARED"), "/given.rs"));\n}\npub fn uses() {\n    inner::given().side();\n}\n#[cfg(not(has_generated))]\npub fn off() {\n    crate::util::helper();\n}\n',
         "app/src/lib.rs":
           readFileSync(join(project, "app/src/lib.rs"), "utf8") +
-          '#[cfg(feature = "other")]\nmacro_rules! tell { ($($a:tt)*) => { eprintln!($($a)*) }; }\n#[cfg(not(feature = "other"))]\nmacro_rules! tell { ($($a:tt)*) => {}; }\npub fn left(_: &Left) {}\npub fn right(_: &Right) {}\n#[cfg(feature = "other")]\nmacro_rules! fix { ($e:expr) => { $crate::left(&$e) }; }\n#[cfg(not(feature = "other"))]\nmacro_rules! fix { ($e:expr) => { $crate::right(&$e) }; }\npub trait Wide {\n    fn wide(&self);\n}\nimpl Wide for u8 {\n    fn wide(&self) {}\n}\nimpl Wide for i32 {\n    fn wide(&self) {}\n}\npub fn narrow(_: &u8) {}\nmacro_rules! hush { ($e:expr) => {}; }\nmacro_rules! narrowed { ($e:expr) => { $crate::narrow(&$e) }; }\npub mod named {\n    #[cfg(feature = "other")]\n    pub(crate) use hush as say;\n    #[cfg(not(feature = "other"))]\n    pub(crate) use narrowed as say;\n}\nmod configured;\nmod made;\npub mod steps;\n#[cfg(feature = "fast")]\nmod fast;\nmacro_rules! twice { ($n:ident) => { pub fn $n() {} }; }\n#[cfg(not(feature = "fast"))]\ntwice!(picked);\n#[cfg(feature = "fast")]\ntwice!(picked);\ntwice!(single);\n' +
+          '#[cfg(feature = "other")]\nmacro_rules! tell { ($($a:tt)*) => { eprintln!($($a)*) }; }\n#[cfg(not(feature = "other"))]\nmacro_rules! tell { ($($a:tt)*) => {}; }\npub fn left(_: &Left) {}\npub fn right(_: &Right) {}\n#[cfg(feature = "other")]\nmacro_rules! fix { ($e:expr) => { $crate::left(&$e) }; }\n#[cfg(not(feature = "other"))]\nmacro_rules! fix { ($e:expr) => { $crate::right(&$e) }; }\npub trait Wide {\n    fn wide(&self);\n}\nimpl Wide for u8 {\n    fn wide(&self) {}\n}\nimpl Wide for i32 {\n    fn wide(&self) {}\n}\npub fn narrow(_: &u8) {}\nmacro_rules! hush { ($e:expr) => {}; }\nmacro_rules! narrowed { ($e:expr) => { $crate::narrow(&$e) }; }\npub mod named {\n    #[cfg(feature = "other")]\n    pub(crate) use hush as say;\n    #[cfg(not(feature = "other"))]\n    pub(crate) use narrowed as say;\n}\nmod configured;\nmod made;\npub mod steps;\nmod reads;\n#[cfg(feature = "fast")]\nmod fast;\nmacro_rules! twice { ($n:ident) => { pub fn $n() {} }; }\n#[cfg(not(feature = "fast"))]\ntwice!(picked);\n#[cfg(feature = "fast")]\ntwice!(picked);\ntwice!(single);\n' +
           // One that changes what a name means to code that does not ask for it.
           '#[cfg(feature = "other")]\npub fn by_other() {}\n#[cfg(not(feature = "other"))]\npub fn by_other() {}\n' +
           // Asked for by one of two features, by a flag the build script
@@ -246,7 +246,7 @@ test(
       // one names others of the same name and version, outside and inside.
       const nestedPackage = (folder, dependencies, code) => ({
         [`${folder}/Cargo.toml`]: `[package]\nname = "samples"\nversion = "0.1.0"\nedition = "2021"\n\n[workspace]\n\n[dependencies]\n${dependencies}\n`,
-        [`${folder}/src/main.rs`]: `fn inner() {}\nfn main() {\n${code}${"    inner();\n".repeat(200)}}\n`,
+        [`${folder}/src/main.rs`]: `mod shared;\nfn inner() {}\nfn main() {\n${code}${"    inner();\n".repeat(200)}}\n`,
       });
       const stranger = (folder, name, code) => ({
         [`${folder}/Cargo.toml`]: `[package]\nname = "${name}"\nversion = "0.1.0"\nedition = "2021"\n\n[workspace]\n`,
@@ -256,15 +256,24 @@ test(
         ...nestedPackage(
           "app/samples",
           'own = { package = "app", path = "..", features = ["other"] }',
-          "    let made = own::word();\n    Some(made).unwrap();\n    own::util::helper();\n    own::by_other();\n    own::flagged();\n    let choice = own::steps::Choice;\n    choice.mode();\n    own::steps::imp::serve();\n",
+          "    let made = own::word();\n    Some(made).unwrap();\n    own::util::helper();\n    own::by_other();\n    own::flagged();\n    let choice = own::steps::Choice;\n    choice.mode();\n    own::steps::imp::serve();\n    shared::both();\n",
         ),
         ...nestedPackage(
           "app/strangers",
           'core = { package = "platform-core", path = "../../../beside" }\nown = { package = "app", path = "../../third" }',
           "    core::held();\n    own::util::helper();\n",
         ),
+        // Read by the workspace's own run too, whose answers it has.
+        "app/samples/src/shared.rs":
+          "fn one() {}\npub fn both() {\n    one();\n}\n",
+        "app/src/reads.rs":
+          '#[path = "../samples/src/shared.rs"]\npub mod shared;\n',
         ...stranger("../beside", "platform-core", "pub fn held() {}\n"),
-        ...stranger("third", "app", "pub mod util {\n    pub fn helper() {}\n}\n"),
+        ...stranger(
+          "third",
+          "app",
+          "pub mod util {\n    pub fn helper() {}\n}\n",
+        ),
       });
       const before = treeContents(project);
       const dump = await index(project, root, {
@@ -292,7 +301,12 @@ test(
       );
       const nested = { environment, store: "nested.sqlite" };
       const link = (of, name, file) =>
-        of.links.find((l) => l.targetName === name && l.file.startsWith(file));
+        of.links.find(
+          (l) =>
+            l.targetName === name &&
+            l.kind === "calls" &&
+            l.file.startsWith(file),
+        );
       const sample = (of) =>
         [
           "own::util::helper",
@@ -327,6 +341,8 @@ test(
         link(ran, "own::by_other", "app/samples").data.toolchain.configuration,
         /as app\/samples is built \(app with .*\+feature="other"/,
       );
+      const { configuration } = link(ran, "one", "app/samples").data.toolchain;
+      assert.doesNotMatch(configuration, /is built/);
       // Crates of the same name and version that are not the root's.
       assert.deepEqual(
         ["core::held", "own::util::helper"].map(

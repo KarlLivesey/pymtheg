@@ -111,7 +111,7 @@ export interface IndexOptions {
   /** See `ToolchainRequest.inBackground`. */
   inBackground?: boolean;
   /** See `ToolchainRequest.rustNested`. */
-  rustNested?: boolean;
+  rustNested?: true | "others";
   /** Whether modules may download missing dependencies into a shared cache (default true). */
   fetchDependencies?: boolean;
   /** False for a sync: see ProjectAnalysisContext.refreshDependencies. */

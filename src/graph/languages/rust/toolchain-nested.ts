@@ -22,6 +22,7 @@ import type { OpenLibrary, RunRoute } from "./toolchain-route.js";
 import { removeRun } from "./toolchain-run-folder.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { JoinOutcome } from "./toolchain-join.js";
+import { usableMemory } from "../../usable-memory.js";
 import { openBeside, otherFeatures } from "./toolchain-beside.js";
 import type { NestedFolder } from "./toolchain-cache.js";
 import { fileConditions } from "./toolchain-feature-gates.js";
@@ -48,8 +49,9 @@ export interface NestedState {
   answered: number;
   /** The next background run makes these, the first one first. */
   waiting: NestedPackage[];
-  /** Not tried again until what it reads changes. */
-  failed: { dir: string; reason: string }[];
+  /** Not tried again until what it reads changes; one that ran out of memory
+   * also once more is free than `had`, in bytes, when it began. */
+  failed: { dir: string; reason: string; had?: number }[];
   /** Folders with too little in them for a run. */
   small: number;
 }
@@ -134,9 +136,13 @@ interface Tries {
   /** How many were broken off: killed, or out of memory. None: it came to its
    * end without answers, and would again. */
   broken: number;
+  /** The last ran out of memory: what was free when it began, in bytes. */
+  had?: number;
   /** One is at work, or was when its process ended. */
   running?: true;
 }
+/** What has to be free before a run that ran out of memory is tried again. */
+export const enoughAfter = (had: number) => 1.25 * had;
 const TRIES = 2;
 const triesFile = (cache: string) => join(cache, "failed.json");
 function triesIn(cache: string): Tries | undefined {
@@ -155,7 +161,8 @@ function keepTries(cache: string, tries: Tries | undefined): void {
 const gaveUp = (tries: Tries | undefined, key: string | undefined) =>
   key !== undefined &&
   tries?.key === key &&
-  (tries.broken === 0 || tries.broken >= TRIES)
+  (tries.broken === 0 || tries.broken >= TRIES) &&
+  !(tries.had !== undefined && usableMemory() >= enoughAfter(tries.had))
     ? tries.reason
     : undefined;
 
@@ -163,7 +170,10 @@ const gaveUp = (tries: Tries | undefined, key: string | undefined) =>
  * After a pass that was ended: an edit, or its server, takes the run that was
  * at work back; one that ran out of memory counts, and the reason is kept.
  */
-export function settleNested(workDir: string, reason?: string): void {
+export function settleNested(
+  workDir: string,
+  short?: { reason: string; had: number },
+): void {
   const all = join(workDir, "rust-roots");
   if (!existsSync(all)) return;
   for (const name of readdirSync(all)) {
@@ -172,7 +182,7 @@ export function settleNested(workDir: string, reason?: string): void {
     if (!tries?.running) continue;
     const { running, ...rest } = tries;
     void running;
-    if (reason !== undefined) keepTries(cache, { ...rest, reason });
+    if (short) keepTries(cache, { ...rest, ...short });
     else if (rest.broken > 1)
       keepTries(cache, { ...rest, broken: rest.broken - 1 });
     else keepTries(cache, undefined);
@@ -342,6 +352,10 @@ export async function nestedAnswers(
       if (result.pending && before === undefined && request.rustNested) {
         const { pending: key } = result;
         const broken = tries?.key === key ? tries.broken : 0;
+        if (broken && request.rustNested === "others") {
+          state.waiting.push(folder);
+          continue;
+        }
         const begun = { key, broken: broken + 1 };
         keepTries(cache, {
           ...begun,
@@ -397,6 +411,9 @@ export async function nestedAnswers(
         state.failed.push({
           dir,
           reason: before ?? part?.partial[0] ?? failure?.reason ?? "no answer",
+          ...(before !== undefined && tries?.had !== undefined
+            ? { had: tries.had }
+            : {}),
         });
     }
   } finally {
