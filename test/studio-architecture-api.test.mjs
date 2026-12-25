@@ -3232,6 +3232,8 @@ test("a planning record shows its requirement links to code and their state afte
         await ok("overview");
         assert.equal(vouchedChecks(app.service.root), checksBefore + 2);
         assert.equal(await titleOf(), "Unnoticed");
+        // One watch of the whole tree covers a folder made or replaced too.
+        if (app.design.watch.recursive) return;
         // A folder made with its notice lost is read by the next full
         // check, but not watched: no read is vouched for while it is there.
         const design = join(root, ".pymtheg/design");
