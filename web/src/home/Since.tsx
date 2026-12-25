@@ -4,6 +4,7 @@
 import { Fragment } from "react";
 import type { StudioOverview } from "../../../src/studio/overview-protocol";
 import { shownRecordId } from "../display";
+import { RecordLink } from "./RecordLink";
 import {
   changesSince,
   moment,
@@ -70,7 +71,7 @@ function Said({
 }) {
   // Which document or link it was is not kept beside a save: only what the
   // save called itself.
-  if (!what.length || !who) {
+  if (!what.length) {
     const more = labels.length - named;
     return (
       <span className="since-label" title={labels.join(", ")}>
@@ -85,13 +86,24 @@ function Said({
       {who}
       {what.map((clause, i) => (
         <Fragment key={clause.verb}>
-          {i ? (i === what.length - 1 ? " and " : ", ") : " "}
-          <Named clause={clause} onOpen={onOpen} />
+          {i ? (i === what.length - 1 ? " and " : ", ") : who && " "}
+          <Named
+            // Where it is not known who, the sentence begins with what.
+            clause={
+              i || who ? clause : { ...clause, verb: capital(clause.verb) }
+            }
+            onOpen={onOpen}
+          />
         </Fragment>
       ))}
     </span>
   );
 }
+
+/** A name in a sentence; the whole of it is in the record. */
+const short = (name: string) =>
+  name.length > 80 ? name.slice(0, 79).trimEnd() + "…" : name;
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 function Named({
   clause: { verb, records, more },
@@ -109,13 +121,9 @@ function Named({
           {title === null ? (
             <strong>{shownRecordId("plan:" + id)}</strong>
           ) : (
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => onOpen("plan:" + id)}
-            >
-              {title || id}
-            </button>
+            <RecordLink id={"plan:" + id} className="text-link" onOpen={onOpen}>
+              {short(title || id)}
+            </RecordLink>
           )}
         </Fragment>
       ))}

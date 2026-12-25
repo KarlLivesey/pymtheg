@@ -179,6 +179,8 @@ export interface Pieces {
   entries: (version: string) => Iterable<PlanVersionEntry>;
   /** Called between two chunks of it. */
   pause: () => void;
+  /** Told how each entry stands. */
+  judged: (state: EntryProgressState) => void;
 }
 
 function readOrder(
@@ -187,7 +189,7 @@ function readOrder(
   code: PlanCode,
   version: string,
   input: PlanNextInput,
-  { entries: entriesOf, pause }: Partial<Pieces> = {},
+  { entries: entriesOf, pause, judged }: Partial<Pieces> = {},
 ) {
   const scope = buildScope();
   // Entries are judged a chunk at a time, their records, satisfiers,
@@ -219,6 +221,7 @@ function readOrder(
     for (const entry of chunk) {
       const state = judge.state(entry.item);
       scope.collect(entry, state);
+      judged?.(state);
       if (!matches || (state !== "planned" && state !== "unverified")) continue;
       const facts = reads.records.record(entry.item);
       if (

@@ -76,12 +76,15 @@ export function PlanVersionsPanel({
   onOpenCode,
   changes = 0,
   changedAt = 0,
+  toForm = 0,
 }: {
   onChanged: () => void;
   onOpenRecord: (item: string) => void;
   onOpenCode: OpenCode;
   changes?: number;
   changedAt?: number;
+  /** Another number each time someone comes to finish or start a version. */
+  toForm?: number;
 }) {
   const [selected, setSelected] = useState("");
   const [toBuildOnly, setToBuildOnly] = useState(false);
@@ -94,6 +97,14 @@ export function PlanVersionsPanel({
   const [busy, setBusy] = useState(false);
   const [nextId, setNextId] = useState("");
   const [nextTitle, setNextTitle] = useState("");
+  // The form stands once the versions are read.
+  const nextName = useRef<HTMLInputElement>(null);
+  const cameTo = useRef(0);
+  useEffect(() => {
+    if (!nextName.current || cameTo.current === toForm) return;
+    cameTo.current = toForm;
+    nextName.current.focus();
+  }, [toForm, status]);
   const [marking, setMarking] = useState<ScopeDraft | null>(null);
   const [adding, setAdding] = useState<PickedRecord | null>(null);
   const [addGroup, setAddGroup] = useState("");
@@ -437,6 +448,7 @@ export function PlanVersionsPanel({
           <label>
             {open ? "Next version name" : "New version name"}{" "}
             <input
+              ref={nextName}
               value={nextId}
               required
               maxLength={60}

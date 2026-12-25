@@ -109,16 +109,17 @@ try {
     "already exists",
   );
   await page.keyboard.press("Escape");
-  // With a design file and no plan yet, the Overview's plan card leads to
-  // where a plan starts: adding a planning record.
+  // With a design file and no plan yet, Home leads to where a plan starts:
+  // the first record.
   await page.getByRole("link", { name: /^Pymtheg, .*: Home$/ }).click();
   await page
-    .getByRole("region", { name: "Overview" })
-    .getByRole("button", { name: "No plan yet: add a planning record" })
+    .getByRole("region", { name: "First steps" })
+    .getByRole("button", { name: "Write the first record" })
     .click();
   await expect(
-    page.getByRole("button", { name: "New record", exact: true }),
-  ).toBeEnabled();
+    page.getByRole("region", { name: "Planning record" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   // A reload opens the screen that was showing, whatever the address said
   // when the page was loaded.
   await page.goto(new URL("/#view=editor", app.url).href);

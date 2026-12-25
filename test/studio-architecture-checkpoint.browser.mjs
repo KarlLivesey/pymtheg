@@ -135,13 +135,12 @@ try {
   await expect(
     page.getByText(/show an earlier version of the plan/),
   ).toBeVisible();
-  // The Overview counts the current architecture: its links open that, not
-  // the historical revision on show.
+  // Home is of the current plan: its links open that, not the historical
+  // revision on show.
   await page.getByRole("link", { name: /^Pymtheg, .*: Home$/ }).click();
   await page
-    .getByRole("region", { name: "Overview" })
-    .getByRole("article", { name: "Design" })
-    .getByRole("button", { name: /records$/ })
+    .getByRole("region", { name: "Next to build" })
+    .getByRole("button", { name: "Plan records from a document" })
     .click();
   await expect(
     page.getByText(/This is an earlier version of the plan/),
