@@ -386,6 +386,9 @@ links and Studio's Code graph screen read one store,
 `graph.sqlite` beside it: that file is not read, and is removed once the new
 index has completed. Until a project's first index finishes, answers come from
 each file's syntax alone and say so (`syntaxOnly`): no link has a target yet.
+One index of a project runs at a time. During the first, a query answers from
+that syntax; later, it waits for the index (`--no-sync` answers at once from
+what is stored). A second `graph index` waits too.
 An unreadable graph is refused with a rebuild message. Nothing
 runs project code. Nothing runs a language toolchain unless the checkout is
 trusted (see [Toolchain routes](#toolchain-routes)). The `.codegraph/` folder is

@@ -32,7 +32,7 @@ import {
   selectRecord,
   withStore,
   withReadStore,
-  withWriteStore,
+  withCodeStore,
 } from "./code-links-store.js";
 import {
   CodeLinkError,
@@ -344,10 +344,10 @@ function linked(
 }
 
 export async function createCodeLink(
-  input: CreateCodeLinkInput,
+  given: CreateCodeLinkInput,
 ): Promise<CreateCodeLinkResult> {
-  const root = await projectRoot(input.root);
-  return withWriteStore(root, input, async (store) => {
+  const root = await projectRoot(given.root);
+  return withCodeStore(root, given, async (store, input) => {
     const prepared = await prepareLink(
       root,
       store,
@@ -419,15 +419,15 @@ export interface CreateCodeLinksResult {
 /** Links several records to code at once: each pair is checked as a single
  * add is, and all are written in one transaction, or none. */
 export async function createCodeLinks(
-  input: CreateCodeLinksInput,
+  given: CreateCodeLinksInput,
 ): Promise<CreateCodeLinksResult> {
-  if (!input.links.length || input.links.length > linkBatchLimit)
+  if (!given.links.length || given.links.length > linkBatchLimit)
     throw new CodeLinkError(
       "invalid-input",
       `A batch add takes 1 to ${linkBatchLimit} links.`,
     );
-  const root = await projectRoot(input.root);
-  return withWriteStore(root, input, async (store) => {
+  const root = await projectRoot(given.root);
+  return withCodeStore(root, given, async (store, input) => {
     const records = planningRecords(store);
     // Each pair's record first, then the selectors of those with one read
     // together (`prepareSymbolLinks`): each answer what it is alone.

@@ -194,6 +194,7 @@ is created by initialization or a document preview.
 | `.pymtheg/local/writer.json`                  | This installation's writer identity and author label                                                                   | Local only; ignores itself; never copy to another machine                                      |
 | `.pymtheg/rebuildable/code-graph.sqlite` | Code graph cache                                                                                                       | Rebuildable; ignores itself                                                                    |
 | `.pymtheg/rebuildable/code-graph.sqlite-turnstile` | Empty lock file: writers of the graph take turns through it (C-37)                                                     | Rebuildable; never written, only locked; present only where the store uses the write-ahead log |
+| `.pymtheg/rebuildable/code-graph.sqlite-indexing` | Empty lock file: held by whoever indexes the project | Rebuildable; never written, only locked |
 | `.pymtheg/rebuildable/runs.sqlite`            | The three most recent Studio runs                                                                                      | Rebuildable; ignores itself                                                                    |
 
 Keep `.pymtheg/rebuildable/import-locations.json` when

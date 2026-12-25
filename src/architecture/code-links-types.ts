@@ -142,6 +142,9 @@ export interface CodeLinkOptions {
    * sync and no stale-file list), for link states shown "as of the last
    * index". Implies `noSync`. */
   storedGraph?: boolean;
+  /** The graph as it was brought up to date before the design lock was taken
+   * (`syncedFirst`): nothing syncs it again. */
+  synced?: GraphSummary;
   /** A read whose caller has already loaded the committed design folder
    * into the store (`loadDesignText`) for this one answer: it reads the
    * store as loaded then, without checking the folder again. Ignored by
