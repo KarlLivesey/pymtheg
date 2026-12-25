@@ -59,7 +59,7 @@ export async function rustRouteCheck(
     setting,
     process.env,
     join(toolchainWorkDirectory(root), "rust"),
-    root,
+    { root, checkout: root },
     signal,
   );
   if ("unavailable" in install)

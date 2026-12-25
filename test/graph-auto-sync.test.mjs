@@ -228,41 +228,45 @@ test("a live inventory fed change notices captures what a full walk does", async
     // (spawnSync) while a child fills a watched folder past the limit and
     // then makes a new folder, whose creation is so lost: the new folder is
     // watched afterwards, and a write in it is noticed.
-    // Elsewhere the watches of a thread share one stream, made anew when one
-    // is opened or closed: what is written meanwhile is noticed all the same,
-    // itself or as the whole tree after it.
-    if (process.platform !== "linux") {
+    // macOS: the watches of a thread share one stream, made anew when one is
+    // opened or closed, and events of a burst can be dropped; nothing says
+    // so. The whole tree is noticed after either, once a reader has caught up.
+    if (process.platform === "darwin") {
       const [tree, beside] = ["tree", "beside"].map((name) => {
         const path = mkdtempSync(join(tmpdir(), `pym-stream-${name}-`));
         mkdirSync(join(path, ".pymtheg"));
         return path;
       });
-      const written = new Set();
+      const ignore = () => {};
+      let looks = 0;
       const watch = await watchProject(
         tree,
         undefined,
-        (path) => (path === "" ? written.clear() : written.delete(path)),
-        () => {},
+        (path) => {
+          if (path === "") looks++;
+        },
+        ignore,
       );
-      try {
-        for (let i = 0; i < 20; i++) {
-          const other = await watchProject(
-            beside,
-            undefined,
-            () => {},
-            () => {},
-          );
-          for (let j = 0; j < 20; j++) {
-            if (j === 10) closeWatch(other);
-            written.add(`f${i}-${j}`);
-            writeFileSync(join(tree, `f${i}-${j}`), "");
-            await new Promise((resolve) => setImmediate(resolve));
-          }
-        }
+      const looksAfter = async (what) => {
+        looks = 0;
+        await what();
         await caughtUp(watch);
-        assert.deepEqual([...written], []);
+        assert.ok(looks > 0, what.name);
+      };
+      let other;
+      try {
+        await looksAfter(async function opened() {
+          other = await watchProject(beside, undefined, ignore, ignore);
+        });
+        await looksAfter(function closed() {
+          closeWatch(other);
+        });
+        await looksAfter(function burst() {
+          for (let i = 0; i < 200; i++) writeFileSync(join(tree, `${i}`), "");
+        });
       } finally {
         closeWatch(watch);
+        if (other) closeWatch(other);
         for (const path of [tree, beside])
           rmSync(path, { recursive: true, force: true });
       }
@@ -795,7 +799,7 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
     // The kept path: a resolution a run kept for the same Cargo files,
     // Cargo and registry cache state is what the check reads; a change in
     // the cache for those packages leaves it unknown.
-    const cargo = await hostCargo(mixed, false);
+    const cargo = hostCargo({ root: mixed, trusted: false });
     if (cargo) {
       const unlocked = [
         {

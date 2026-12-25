@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { z } from "zod";
 import { runProcess } from "../../../backends/process.js";
+import { toolMessage } from "../../tool-message.js";
 import type { Metadata, MetadataTarget } from "./toolchain-cargo.js";
 import type { InactiveRanges } from "./toolchain-inactive.js";
 import { cancelled } from "./toolchain-install.js";
@@ -301,7 +302,7 @@ export function procMacroFailures(
       ? path!.slice(project.length + 1)
       : path!;
     if (!files.has(rel))
-      files.set(rel, `${message!.trim()} (line ${Number(row) + 1})`);
+      files.set(rel, `${toolMessage(message!)} (line ${Number(row) + 1})`);
   }
   return { files, complete: lines.at(-1) === "diagnostic scan complete" };
 }

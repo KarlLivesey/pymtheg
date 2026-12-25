@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import { compare } from "../../identity.js";
 import type { UnbuiltEntry } from "./workspace-entries.js";
 
 const declaration = /\.d\.(?:ts|mts|cts)$/;
@@ -84,6 +85,10 @@ export function entryProvenance(
       if (entry) reachable.add(to);
     },
   );
+  // Of two entries that lead to a file equally far, the one named does not
+  // follow the order in which the program loaded its files.
+  for (const edges of incoming.values())
+    edges.sort((a, b) => compare(a.from, b.from));
   for (const file of reachable)
     for (const child of outgoing.get(file) ?? []) reachable.add(child);
   const byTarget = new Map<string, Map<string, UnbuiltEntry>>();

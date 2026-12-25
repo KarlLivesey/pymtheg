@@ -50,6 +50,9 @@ export const statistics = {
   scoped: 0,
   /** Programs built to compare an edited file's checker surface (C-38). */
   surfacePrograms: 0,
+  /** What describing its types in them came to: parts, and signs. */
+  surfaceSteps: 0,
+  surfaceSigns: 0,
   /** Why a scoped analysis was not used, by reason (C-38). */
   declined: {} as Record<string, number>,
   /** Model memo entries reused (`ModelMemo`): JS renames, loose import scans. */

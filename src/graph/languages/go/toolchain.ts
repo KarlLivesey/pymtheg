@@ -25,8 +25,16 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
+import {
+  outsideTool,
+  pathFolders,
+  refusedTool,
+  toolInsideCheckout,
+} from "../../../project/repository-programs.js";
 import { hashParts } from "../../../shared/identity.js";
+import { cleanGoErrors, cleanKeptMessages } from "../../kept-messages.js";
 import { readOwnFile } from "../../own-files.js";
+import { errorLine, toolMessage } from "../../tool-message.js";
 import {
   runProcess,
   type ProcessClock,
@@ -69,26 +77,29 @@ const closedEnv = (
   ...extra,
 });
 
-/** The trusted `go`: the setting's absolute path, or `go` on the user's PATH. */
+/** The trusted `go`: the setting's absolute path, or `go` on the user's PATH;
+ * never one inside the checkout, which is the repository's code. */
 async function locate(
   setting: unknown,
+  root: string,
   env: Readonly<Record<string, string | undefined>>,
 ): Promise<string | Unavailable> {
-  let candidate: string | undefined;
+  let candidate: string;
   if (typeof setting === "string") {
     if (!isAbsolute(setting))
       return { unavailable: `graph.toolchain.go is not absolute: ${setting}` };
+    if (toolInsideCheckout(setting, root))
+      return { unavailable: refusedTool("go", setting) };
     candidate = setting;
-  } else
-    for (const directory of (env.PATH ?? "").split(delimiter)) {
-      if (!directory || !isAbsolute(directory)) continue;
-      const path = join(directory, "go");
-      if (existsSync(path)) {
-        candidate = path;
-        break;
-      }
-    }
-  if (!candidate) return { unavailable: "go was not found on PATH" };
+  } else {
+    const found = outsideTool("go", pathFolders(env), {
+      root,
+      trusted: true, // The route is a trusted project's alone.
+    });
+    if (!("path" in found))
+      return { unavailable: found.refused ?? "go was not found on PATH" };
+    candidate = found.path;
+  }
   try {
     const real = await realpath(candidate);
     if (!(await stat(real)).isFile())
@@ -109,9 +120,10 @@ export async function installation(
   setting: unknown,
   env: Readonly<Record<string, string | undefined>>,
   workDir: string,
+  root: string,
   signal?: AbortSignal,
 ): Promise<GoInstallation | Unavailable> {
-  const go = await locate(setting, env);
+  const go = await locate(setting, root, env);
   if (typeof go !== "string") return go;
   const scratch = join(workDir, "env");
   await mkdir(scratch, { recursive: true });
@@ -131,7 +143,7 @@ export async function installation(
     throw signal?.reason ?? Error("Indexing was cancelled");
   if (result.kind !== "exited" || result.code !== 0)
     return {
-      unavailable: `${go} did not answer go env (${result.kind}${result.code === null ? "" : ` ${result.code}`}): ${result.stderr.trim().split("\n")[0] ?? ""}`,
+      unavailable: `${go} did not answer go env (${result.kind}${result.code === null ? "" : ` ${result.code}`}): ${errorLine(result.stderr)}`,
     };
   let info: Record<string, string>;
   try {
@@ -221,7 +233,7 @@ async function helper(
       throw signal?.reason ?? Error("Indexing was cancelled");
     if (result.kind !== "exited" || result.code !== 0)
       return {
-        unavailable: `the helper did not build with ${install.version}: ${result.stderr.trim().split("\n").slice(0, 3).join(" ")}`,
+        unavailable: `the helper did not build with ${install.version}: ${firstLines(result)}`,
       };
     await rename(partial, binary);
     return binary;
@@ -265,6 +277,9 @@ const readOptional = async (path: string) => {
   }
 };
 
+const firstLines = ({ stderr }: ProcessResult) =>
+  toolMessage(stderr.trim().split("\n").slice(0, 3).join(" "));
+
 export interface HelperRun {
   /** The helper's records (TSV). */
   output: string;
@@ -305,6 +320,7 @@ export async function runHelper(
   toolsDir = workDir,
 ): Promise<HelperRun | Unavailable> {
   await mkdir(workDir, { recursive: true });
+  await cleanKeptMessages(workDir);
   await mkdir(toolsDir, { recursive: true });
   const binary = await helper(install, toolsDir, signal);
   if (typeof binary !== "string") return binary;
@@ -359,7 +375,7 @@ export async function runHelper(
     );
   };
   const failure = (result: ProcessResult): Unavailable => ({
-    unavailable: `the helper ${result.kind === "exited" ? `exited ${result.code}` : result.kind}: ${result.stderr.trim().split("\n").slice(0, 3).join(" ")}`,
+    unavailable: `the helper ${result.kind === "exited" ? `exited ${result.code}` : result.kind}: ${firstLines(result)}`,
   });
   try {
     await mkdir(overlay, { recursive: true });
@@ -409,11 +425,13 @@ export async function runHelper(
     if (result.kind === "cancelled")
       throw signal?.reason ?? Error("Indexing was cancelled");
     if (result.kind !== "exited" || result.code !== 0) return failure(result);
+    // What go list said of an error, before it is kept.
+    const output = cleanGoErrors(result.stdout);
     // Kept only when complete: a later run with the same inputs reads it.
     const partial = `${facts}.${randomUUID()}.partial`;
-    await writeFile(partial, result.stdout);
+    await writeFile(partial, output);
     await rename(partial, facts);
-    return { output: result.stdout, cached: false, key, elapsedMs };
+    return { output, cached: false, key, elapsedMs };
   } finally {
     await rm(run, { recursive: true, force: true });
   }

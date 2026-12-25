@@ -9,7 +9,8 @@ import { reachingNames, type ReachingNames } from "./assumption-reach.js";
 
 /** In a file's `ParseResult.data`. */
 interface Recorded {
-  /** The digest of its list; true for any name; absent: none. */
+  /** The digest of its list; true for any name; absent: its programs rest on
+   * no assumption. */
   reachingNames?: true | string;
   /** The list, by its digest. */
   reachingLists?: Record<string, readonly string[]>;
@@ -70,6 +71,10 @@ export function recordedNames(
     };
   };
 }
+
+/** Whether a program that loaded a stored file rested on an assumption. */
+export const assumes = ({ result }: GraphFile): boolean =>
+  ((result.data ?? {}) as Recorded).reachingNames !== undefined;
 
 /** The names a stored file's record stands for. A list that no file holds, as
  * where the one that did has failed, stands for any name. */

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as graphStore from "../dist/graph/store.js";
+import { reachingNames } from "../dist/graph/languages/typescript/assumption-reach.js";
 import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { project, clean } from "./graph-typescript-fixture.ts";
 
@@ -271,6 +272,9 @@ test("a plain tsc build proves a declaration entry; without one a declared entry
       assert.deepEqual(names, ["From_unconfigured"]);
       const held = records.filter((data) => data.reachingNames === digest);
       assert.ok(held.length > 5, `${held.length} files`);
+      // One that reaches files by imports alone is recorded too, without names.
+      assert.deepEqual(reachingNames([undefined, []]), []);
+      assert.equal(reachingNames([undefined]), undefined);
       // An output the manifest does not declare is not mapped.
       assert.equal(
         graph.link("use.ts", "other", "calls").resolution,

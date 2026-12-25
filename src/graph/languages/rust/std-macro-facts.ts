@@ -12,10 +12,13 @@ import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runProcess } from "../../../backends/process.js";
 import { contentHash } from "../../identity.js";
+import { userCacheDirectory } from "../../../project/local-trust.js";
 import {
+  type Checkout,
   toolOnPath,
-  userCacheDirectory,
-} from "../../../project/local-trust.js";
+  userEnvironment,
+} from "../../../project/repository-programs.js";
+import { refusedToolchain } from "./rustup-choice.js";
 import { parseRust } from "./parse.js";
 
 /** The standard macros that cannot bind a name where they are invoked. */
@@ -45,24 +48,39 @@ const memo = new Map<string, Promise<StandardMacroFacts | undefined>>();
  * all it started, or took more than a minute. */
 class Ended extends Error {}
 
+/** A rustc to ask and the environment it is started with. */
+export interface Rustc {
+  path: string;
+  env: NodeJS.ProcessEnv;
+}
+/** The rustc that `root`'s index would use: on PATH, outside the checkout, as
+ * is the toolchain it stands for. It is asked in the user's cache folder. */
+export function projectRustc(checkout: Checkout): Rustc | undefined {
+  const { root } = checkout;
+  const path = toolOnPath("rustc", checkout);
+  if (!path || refusedToolchain(root, userCacheDirectory(), process.env))
+    return undefined;
+  return { path, env: userEnvironment(checkout, [path]) };
+}
+
 /**
  * The facts of the rustc that `root`'s index would use: on PATH and outside
  * the checkout. Undefined without such a rustc or without its rust-src. Ends
  * with `signal`, which aborts with its own reason.
  */
 export async function standardMacroFacts(
-  root: string,
+  checkout: Checkout,
   signal?: AbortSignal,
 ): Promise<StandardMacroFacts | undefined> {
-  const rustc = await toolOnPath("rustc", root);
+  const rustc = projectRustc(checkout);
   if (!rustc) return undefined;
   for (;;) {
     signal?.throwIfAborted();
-    const known = memo.get(rustc);
+    const known = memo.get(rustc.path);
     const facts = known ?? askFacts(rustc, signal);
     if (!known) {
-      memo.set(rustc, facts);
-      facts.catch(() => memo.delete(rustc));
+      memo.set(rustc.path, facts);
+      facts.catch(() => memo.delete(rustc.path));
     }
     try {
       // The job that asked waits until its rustc is gone.
@@ -76,7 +94,7 @@ export async function standardMacroFacts(
     }
   }
 }
-async function askFacts(rustc: string, signal: AbortSignal | undefined) {
+async function askFacts(rustc: Rustc, signal: AbortSignal | undefined) {
   const version = await run(rustc, ["-vV"], signal);
   return version === undefined
     ? undefined
@@ -94,7 +112,7 @@ function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
 }
 
 async function cachedFacts(
-  rustc: string,
+  rustc: Rustc,
   version: string,
   signal: AbortSignal | undefined,
 ): Promise<StandardMacroFacts | undefined> {
@@ -125,7 +143,7 @@ async function cachedFacts(
 
 /** The exported and builtin macro definitions of the toolchain's rust-src. */
 export async function readDefinitions(
-  rustc: string,
+  rustc: Rustc,
   signal?: AbortSignal,
 ): Promise<Map<string, Definition[]> | undefined> {
   const sysroot = await run(rustc, ["--print", "sysroot"], signal);
@@ -145,7 +163,7 @@ export async function readDefinitions(
 }
 
 async function readFacts(
-  rustc: string,
+  rustc: Rustc,
   signal: AbortSignal | undefined,
 ): Promise<StandardMacroFacts | undefined> {
   const definitions = await readDefinitions(rustc, signal);
@@ -387,7 +405,7 @@ function sampleInput(matcher: string): string {
  * literal sample, so a builtin that reads either can expand.
  */
 async function probeBuiltins(
-  rustc: string,
+  rustc: Rustc,
   definitions: readonly Definition[],
   signal: AbortSignal | undefined,
 ): Promise<Map<string, boolean>> {
@@ -443,7 +461,7 @@ async function probeBuiltins(
  * (`rust-toolchain.toml`) must not choose or install a toolchain (D22).
  */
 async function run(
-  file: string,
+  rustc: Rustc,
   args: string[],
   signal: AbortSignal | undefined,
 ): Promise<string | undefined> {
@@ -453,8 +471,8 @@ async function run(
   } catch {
     return undefined;
   }
-  const { ok, stdout } = await runWithError(file, args, cwd, {
-    env: process.env,
+  const { ok, stdout } = await runWithError(rustc, args, cwd, {
+    probing: false,
     signal,
   });
   return ok ? stdout.trim() : undefined;
@@ -465,20 +483,20 @@ async function run(
  * does a rustc that takes more than a minute: no answer is one.
  */
 export async function runWithError(
-  file: string,
+  { path, env }: Rustc,
   args: string[],
   cwd: string,
   {
-    env = { ...process.env, RUSTC_BOOTSTRAP: "1", probe: "1" },
+    probing = true,
     signal,
-  }: { env?: NodeJS.ProcessEnv; signal?: AbortSignal | undefined } = {},
+  }: { probing?: boolean; signal?: AbortSignal | undefined } = {},
 ): Promise<{ ok: boolean; stdout: string; stderr: string }> {
   signal?.throwIfAborted();
-  const result = await runProcess(file, args, {
+  const result = await runProcess(path, args, {
     cwd,
     timeoutMs: 60_000,
     maxBytes: 2 * 1024 * 1024,
-    env,
+    env: probing ? { ...env, RUSTC_BOOTSTRAP: "1", probe: "1" } : env,
     ...(signal ? { signal } : {}),
   });
   signal?.throwIfAborted();

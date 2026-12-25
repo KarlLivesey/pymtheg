@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Why build scripts did not finish, in their own words as Cargo shows them. */
-import { sep } from "node:path";
+import { toolMessage } from "../../tool-message.js";
 import type { Metadata } from "./toolchain-cargo.js";
 
 export interface ScriptFailure {
@@ -13,13 +13,6 @@ export interface ScriptFailure {
 /** In place of a message that is not shown. */
 export const HOLDS_VALUE =
   "Its message holds a value that was passed to it; `cargo build` shows it.";
-
-const LINE = 240;
-const oneLine = (text: string) => {
-  // Control and direction characters could change how the line is shown.
-  const clean = text.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim();
-  return clean.length > LINE ? `${clean.slice(0, LINE)}…` : clean;
-};
 
 /**
  * What a script said: the first and the last line it wrote as errors. A
@@ -52,7 +45,7 @@ function reasonIn(
   );
   const shown = [...new Set([lines[0], lines.at(-1)])]
     .filter((line) => line !== undefined)
-    .map(oneLine);
+    .map((line) => toolMessage(line));
   return shown.join(" … ") || undefined;
 }
 
@@ -117,21 +110,3 @@ export function whyUnfinished(
     ? { waits: true }
     : {};
 }
-
-/** Paths in the run's copy as the project writes them, and home as `~`. */
-export const shortened = (run: string, home = "") => {
-  const folder = home.replace(/[/\\]+$/, "");
-  // The folder itself: not one whose name goes on, nor the end of a longer path.
-  const own =
-    folder &&
-    new RegExp(
-      `(?<![\\p{L}\\p{N}_.\\-/\\\\])${folder.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")}(?![\\p{L}\\p{N}_\\-]|\\.[\\p{L}\\p{N}_])`,
-      "gu",
-    );
-  return (text: string) => {
-    const short = text
-      .replaceAll(`${run}${sep}project${sep}`, "")
-      .replaceAll(`${run}${sep}`, "");
-    return own ? short.replace(own, "~") : short;
-  };
-};

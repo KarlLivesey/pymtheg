@@ -1,5 +1,66 @@
 # Changes
 
+## 0.9.13
+
+This release fixes a security fault: Pymtheg could run a build tool that comes from the repository. This could happen in a project that you trust, or with a folder of the repository on your `PATH`, which `npx` and `npm run` put there by themselves. Please upgrade. It also makes a first index of a repository with many small TypeScript projects take less work.
+
+Upgrading from 0.9.12 does not change your planning database. Your code is indexed again at the next sync. That sync is started by an agent's MCP server or Studio on its own, by the first query of the code graph that syncs, or by `pymtheg graph index`. This can take a while on a large project.
+
+In a trusted Rust project, the answers from rust-analyzer that 0.9.12 kept are used again if the tools and the project's inputs are still the same.
+
+### Security
+
+- Pymtheg could run a build tool that lies in the repository itself, or that the repository brings in: `cargo`, `rustc`, `rust-analyzer`, `go`, `git`, or a package manager such as `npm`. A tool of yours could also start such a program by its name. This affects every release from 0.2.0 to 0.9.12. It needed one of these:
+  - a folder of the repository on your `PATH`, such as its `bin`. `npx` and `npm run` put `node_modules/.bin` there by themselves. For `cargo` and `rustc` this also reached projects that you do not trust: when the project is in a folder below the repository's top, or when the repository holds a link to a program that its own dependency brings in;
+  - in a project that you trust: a `rust-toolchain.toml` or another setting of rustup that leads to a toolchain in the repository.
+
+  Every start of such a tool now goes through one check. A program of the repository is passed over, and the next one on your `PATH` is taken. If there is none, Pymtheg says which program it did not run, and what to do (#2696).
+
+- In a project that you do not trust, a link in the repository never counts as your tool. An environment manager that links its tools into the project, such as devbox, works there once you trust the project with `pymtheg init --trust`; one that puts folders outside the project on your `PATH` is not affected (#2696).
+- **Tools kept in the repository no longer run, also in a project that you trust.** If yours are there, for example in its `bin`, or in CI with the Rust toolchain in the workspace, put them in a folder outside it. Otherwise Pymtheg uses the next one on your `PATH`, or links stay as the source alone gives them (#2696).
+- Not changed: in a project that you trust, build scripts and the project's own Cargo configuration still run code of the project. And if you have linked a tool of your own by hand to a link in the repository, that still counts as yours.
+- **What to do:** upgrade. If you used Pymtheg in a repository that you do not trust, with one of its folders on your `PATH` or through `npx` or `npm run`, look for a program named `cargo` or `rustc` in those folders, `node_modules/.bin` included. If there is one that you did not put there, its code may have run with your rights: treat the machine, and the logins on it, as you would after running any unknown program.
+- More forms of a login or a token are now taken out of what tools say, such as a token in a list or in quotes after `authorization`, or on the line after it. A very long line from a tool is now cut instead of slowing the index down. Some rare forms are still not recognised, such as a password that begins with digits and a slash (#2699).
+
+### TypeScript and JavaScript
+
+- A first index takes less processor work where many projects of a repository share files: 17% less on astro and 2% less on vite than with 0.9.12. Projects now share more work, and where an import leads is worked out once for all of them. The links are the same (#2692, #2697).
+- Where the code chooses between two objects of the same shape, as in `run(flag ? a : b)`, both are now shown as possible targets of a call in `run`. Before, only one was, by the order in which files were read (#2692).
+
+### Rust
+
+- In a trusted Rust project where 200 links or more are in code behind features that are off, `graph index`, `graph status`, agents and Studio now also say how much memory a run with all features would take, and how much is free. After an upgrade the figure is there once rust-analyzer has run again; on Windows it is not measured. If Cargo cannot turn all features on, for example because a package is not downloaded, they say so (#2693).
+
+## 0.9.12
+
+This release fixes a security fault: a login written in the address of a private package registry or Git repository could be shown and stored. It also makes many indexes after an edit much shorter in TypeScript and JavaScript projects, and needs less memory for a large Rust project.
+
+Upgrading from 0.9.11 does not change your planning database. Your code is indexed again at the next sync. That sync is started by an agent's MCP server or Studio on its own, by the first query of the code graph that syncs, or by `pymtheg graph index`. This can take a while on a large project.
+
+In a trusted Rust project, the answers from rust-analyzer that 0.9.11 kept are used again if the tools and the project's inputs are still the same.
+
+### Security
+
+- When a Rust or Go tool failed, or while a package manager downloaded dependencies, Pymtheg passed on what it said. If the message named the address of a private package registry or Git repository with a login written in it, the login was shown too: by `graph index`, `graph status` and `doctor`, and in answers to agents and Studio. Since 0.9.11 this was also so for what a failed build script prints. Some of these messages were also stored in the project's code graph and in Pymtheg's cache folder. This affects every release from 0.2.0 to 0.9.11. We ran the first and the last of them; the same code is in all of them. Logins are now taken out of the messages of the Rust and Go tools, and out of what a download prints while it runs, before they are shown or stored. The usual forms of a login in an address, a header or a setting are recognised, but not every form can be: a password with a space or a quote in it, for example, is not (#2695).
+- The first complete index after the upgrade removes such messages from the project's code graph, and from the cache folder if the project is still trusted and its Rust or Go tools are found. If the graph is in use or the disk is nearly full, a later index does it. Not removed: what Cargo itself keeps in its build folder inside Pymtheg's cache, the cache of projects that you no longer index, and a login that stands in a file of the project that Pymtheg reads, such as `Cargo.toml`, `Cargo.lock` or `.cargo/config.toml` (#2695).
+- **What to do:** if you have written a login in such an address, run `pymtheg graph index` in those projects. To remove what is left in the cache folder, stop Pymtheg and delete the `toolchain` folder in it; the next index makes it again. The cache folder is `~/.cache/pymtheg` on Linux, `~/Library/Caches/pymtheg` on macOS and `%LOCALAPPDATA%\pymtheg` on Windows, unless you have set `XDG_CACHE_HOME` or `PYMTHEG_CACHE_HOME`. If an agent has worked in such a project, or if you have shared output, logs, or a copy of the `.pymtheg` or cache folder, change that login. If you are not sure, change it.
+- Pymtheg's copy of your Cargo configuration in the cache folder can now be read by you only, and is removed after each run (#2695).
+
+### TypeScript and JavaScript
+
+- An edit that writes a new name inside a function, such as a new local variable or the first `console.debug(…)`, no longer has every file analysed again, if the function's result has a written type. In our tests, an index after adding a local variable took 92% less processor work in astro's `content/utils.ts`, 86% less in vite's `utils.ts` and 61% less in react-hook-form's `createFormControl.ts` (#2691).
+- After an edit inside a function of a JavaScript file, Pymtheg now analyses only the files that the edit can affect. In mermaid's `svgDraw.js`, an index after changing a string took 73% less processor work. In a small project, or for a file that nearly all others read, it can take as long as before, or about a third longer (#2685).
+- Without a written result type, an edit that writes a new name in a file that many TypeScript projects load still has every file analysed (#2691).
+
+### Rust
+
+- A full index of a large Rust project needs less memory. On Vector without rust-analyzer, its peak was about 2,500 MiB in three runs, against about 3,120 before (#2682).
+- In a trusted Rust project, a parameter used in the body of an `async fn` now has its answer from rust-analyzer. `self` in code under a `#[cfg]` has its answer too, also without rust-analyzer. In our tests, 715 more links in seven projects have an answer (#2688).
+
+### Fixes
+
+- When the process that keeps a Rust project's analysis ends in the middle of an index, the index now says so. Before, it could stop without a reason (#2694).
+
 ## 0.9.11
 
 This release shows what a call on an untyped value can reach, finds the source of more packages that have not been built, and gives trusted Rust projects many more answers. It also removes false recursions from the graph of Rust and Go code, and on a Mac an answer right after an edit no longer says that it is current when it is not.
