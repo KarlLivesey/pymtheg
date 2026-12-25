@@ -4,7 +4,14 @@
 // counted by kind, then one group's records a page at a time; beside them
 // the design files' declarations (machines, interfaces, flows, …) with the
 // dependencies the latest check found. Both layouts use the same level.
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { DesignGraphAnswer } from "../../src/studio/design-graph";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
@@ -214,7 +221,7 @@ export function DesignGraphView({
     const position = { level, network, trail, selectedId };
     onShown(mapAddress(position), position);
   });
-  useEffect(() => say(), [level, network, trail, selectedId]);
+  useLayoutEffect(() => say(), [level, network, trail, selectedId]);
   const inspect = (action: RecordAction) =>
     onOpenRecord(action, { level, network, trail, selectedId });
   const key = readKey(page, planningChanges);
