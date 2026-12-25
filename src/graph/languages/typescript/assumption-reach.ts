@@ -492,17 +492,18 @@ export function assumptionReader(state: ExtractionState) {
 }
 
 /** The names by which the assumptions of a file's programs reach the files
- * that write one (`AssumedReach.written`), in order; true for any name. */
+ * that write one (`AssumedReach.written`), in order; true for any name. None
+ * where they reach files by imports alone, undefined where there are none. */
 export type ReachingNames = true | readonly string[];
 export function reachingNames(
   all: Iterable<ReachingNames | undefined>,
 ): ReachingNames | undefined {
-  const names = new Set<string>();
+  let names: Set<string> | undefined;
   for (const one of all) {
     if (one === true) return true;
-    for (const name of one ?? []) names.add(name);
+    if (one) names = new Set([...(names ?? []), ...one]);
   }
-  return names.size ? [...names].sort() : undefined;
+  return names && [...names].sort();
 }
 export const namesOfReaches = (reaches: readonly AssumedReach[]) =>
   reachingNames(
