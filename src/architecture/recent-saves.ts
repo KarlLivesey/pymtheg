@@ -50,6 +50,14 @@ export function recentSaves(
   }));
 }
 
+/** What a save changed never changes: only the titles are read again. Counting
+ * a save of a hundred thousand records takes a while, once. */
+type Run = Omit<RecentSave["records"], "first"> & {
+  first: { id: string; change: string }[];
+};
+const runs = new Map<string, Run>();
+const runsKept = 200;
+
 /** What each of the newest `saves` changed. A save writes its changes in one
  * transaction, so they are numbered in one run: where a run begins is found by
  * halving, a few lookups by number however many records the save changed. */
@@ -68,6 +76,9 @@ function recordChanges(
   const upTo = db.prepare(
     "SELECT seq, checkpoint FROM plan_record_history WHERE seq <= ? ORDER BY seq DESC LIMIT 1",
   );
+  const title = db.prepare(
+    "SELECT title FROM plan_records WHERE id = ? LIMIT 1",
+  );
   const readRun = runReader(db, named);
   let last = upTo.get(Number.MAX_SAFE_INTEGER);
   while (last && saves.has(String(last.checkpoint))) {
@@ -79,7 +90,20 @@ function recordChanges(
       if (row && row.checkpoint === last.checkpoint) begin = Number(row.seq);
       else before = middle;
     }
-    found.set(String(last.checkpoint), readRun(begin, Number(last.seq)));
+    const save = String(last.checkpoint);
+    const key = `${named} ${save}`;
+    let run = runs.get(key);
+    if (!run) {
+      runs.set(key, (run = readRun(begin, Number(last.seq))));
+      if (runs.size > runsKept) runs.delete(runs.keys().next().value!);
+    }
+    found.set(save, {
+      ...run,
+      first: run.first.map((record) => {
+        const now = title.get(record.id)?.title;
+        return { ...record, title: typeof now === "string" ? now : null };
+      }),
+    });
     last = upTo.get(begin - 1);
   }
   return found;
@@ -99,17 +123,12 @@ function runReader(db: Database, named: number) {
   const bodies = db.prepare(
     `SELECT (SELECT body FROM plan_record_history AS h WHERE h.id = ?3 AND ${run} AND change = 'added') AS now, (SELECT body FROM plan_record_history WHERE id = ?3 AND seq < ?1 AND body IS NOT NULL ORDER BY seq DESC LIMIT 1) AS was`,
   );
-  const titled =
-    "(SELECT r.title FROM plan_records AS r WHERE r.id = h.id LIMIT 1) AS title";
   const first = db.prepare(
-    `SELECT h.id, ${titled} FROM plan_record_history AS h WHERE ${run} AND h.change = ?3 AND h.id NOT IN (SELECT value FROM json_each(?4)) ORDER BY h.seq LIMIT ?5`,
-  );
-  const title = db.prepare(
-    "SELECT title FROM plan_records WHERE id = ? LIMIT 1",
+    `SELECT h.id FROM plan_record_history AS h WHERE ${run} AND h.change = ?3 AND h.id NOT IN (SELECT value FROM json_each(?4)) ORDER BY h.seq LIMIT ?5`,
   );
   const text = (body: unknown) =>
     unpackText(body, architectureLimits.documentBytes);
-  return (begin: number, end: number): RecentSave["records"] => {
+  return (begin: number, end: number): Run => {
     const counts = new Map(
       counted.all(begin, end).map((r) => [String(r.change), Number(r.n)]),
     );
@@ -128,14 +147,9 @@ function runReader(db: Database, named: number) {
     add("removed", -moved.length);
     add("added", -moved.length);
     add("changed", edited.length);
-    const records = edited.slice(0, named).map((id) => {
-      const now = title.get(id)?.title;
-      return {
-        id,
-        title: typeof now === "string" ? now : null,
-        change: "changed",
-      };
-    });
+    const records = edited
+      .slice(0, named)
+      .map((id) => ({ id, change: "changed" }));
     const told = records.length;
     const without = JSON.stringify(moved);
     for (const [change, n] of counts)
@@ -147,11 +161,7 @@ function runReader(db: Database, named: number) {
           without,
           change === "changed" ? named - told : named,
         ))
-          records.push({
-            id: String(r.id),
-            title: r.title === null ? null : String(r.title),
-            change,
-          });
+          records.push({ id: String(r.id), change });
     const kept = [...counts].filter(([, n]) => n > 0);
     return {
       total: kept.reduce((sum, [, n]) => sum + n, 0),

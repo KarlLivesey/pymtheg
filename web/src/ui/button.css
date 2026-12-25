@@ -109,7 +109,7 @@
 }
 /* A finger needs more height than a line of text has. */
 @media (pointer: coarse) {
-  button:is(.text-link, .overview-link) {
+  .text-link {
     min-height: 32px;
   }
   a.text-link {

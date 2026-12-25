@@ -135,7 +135,7 @@ function dayName(date: Date, now: Date) {
   const days = Math.round((day(now) - day(date)) / 86_400_000);
   if (days === 0) return "today";
   if (days === 1) return "yesterday";
-  return date.toLocaleDateString("en", {
+  return date.toLocaleDateString("en-GB", {
     day: "numeric",
     month: "long",
     ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),

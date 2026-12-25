@@ -41,7 +41,11 @@ const shownAt = ({ view, show }: Address): Shown =>
 export interface ViewRequest {
   view: string;
   /** Its filters; without them the view is shown as it was left. */
-  filter?: { kind?: string; state?: string } | undefined;
+  filter?:
+    | { kind?: string; state?: string; withoutCheck?: boolean }
+    | undefined;
+  /** Go on in its form (that of the next version). */
+  toForm?: boolean | undefined;
   count: number;
 }
 
@@ -93,7 +97,11 @@ export function usePlaces() {
     setShown(next);
     moved.current++;
   }
-  function openRecords(view: string, filter?: ViewRequest["filter"]) {
+  function openRecords(
+    view: string,
+    filter?: ViewRequest["filter"],
+    toForm?: boolean,
+  ) {
     show(
       "records",
       view === "documents"
@@ -103,7 +111,12 @@ export function usePlaces() {
             show: showOf(view) ?? (view === "records" ? "" : view),
           },
     );
-    setOpenView((old) => ({ view, filter, count: (old?.count ?? 0) + 1 }));
+    setOpenView((old) => ({
+      view,
+      filter,
+      toForm,
+      count: (old?.count ?? 0) + 1,
+    }));
   }
   function requestRecord(action: RecordAction) {
     if ("id" in action && !action.action)

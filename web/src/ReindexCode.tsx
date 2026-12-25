@@ -261,6 +261,7 @@ export function ReindexCode({
   hideIdle = false,
   graphSync,
   statusError,
+  first = false,
 }: {
   onIndexed: (completedRevision?: number) => void;
   /** In the graph header, leave room for search when auto-sync is idle. */
@@ -270,6 +271,8 @@ export function ReindexCode({
   /** The graph may already show the same recovery steps beside Retry status. */
   statusError?: string;
   focusTarget?: RefObject<HTMLElement | null>;
+  /** The code was never read. */
+  first?: boolean;
 }) {
   const [run, setRun] = useState<IndexView | null>(null);
   const [starting, setStarting] = useState(false);
@@ -376,10 +379,14 @@ export function ReindexCode({
           {syncing && autoSync.progress
             ? indexProgress(autoSync.progress)
             : syncing
-              ? "Code index: updating for recent changes."
+              ? first
+                ? "Reading the code…"
+                : "Code index: updating for recent changes."
               : autoSync.secondRun
                 ? "Code index: complete. Links in Rust code behind features are being worked out."
-                : "Code index: kept current as files change."}
+                : first
+                  ? "Studio reads it as soon as there is some here."
+                  : "Code index: kept current as files change."}
           {retry}
         </span>
         {syncing && progressDetails(autoSync.progress)}
@@ -399,7 +406,13 @@ export function ReindexCode({
         disabled={!run || starting || running || checking}
         onClick={() => void start()}
       >
-        {starting || running ? "Re-indexing code…" : "Re-index code"}
+        {first
+          ? starting || running
+            ? "Reading the code…"
+            : "Read the code"
+          : starting || running
+            ? "Re-indexing code…"
+            : "Re-index code"}
       </button>
       {running && run.id && (
         <CancelIndex key={run.id} id={run.id} ref={cancelButton} />

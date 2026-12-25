@@ -9,13 +9,13 @@ export function FirstSteps({
   onSetup,
   onConnect,
   onImport,
-  onDesign,
+  onRecord,
 }: {
   /** Absent once the folder is a Pymtheg project. */
   onSetup: (() => void) | undefined;
   onConnect: () => void;
   onImport: () => void;
-  onDesign: () => void;
+  onRecord: () => void;
 }) {
   const look = (now: boolean) => (now ? "primary" : "secondary");
   return (
@@ -48,13 +48,13 @@ export function FirstSteps({
         <Step
           number={3}
           title="Say what you want to build"
-          say="Bring documents you have, or write a first design."
+          say="Bring documents you have, or write the first record."
         >
           <Button look="secondary" onClick={onImport}>
             Import documents
           </Button>
-          <Button look="secondary" onClick={onDesign}>
-            Write a design
+          <Button look="secondary" onClick={onRecord}>
+            Write the first record
           </Button>
         </Step>
       </ol>

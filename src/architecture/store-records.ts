@@ -277,6 +277,18 @@ export const hasActiveCodeLink = (db: Database) =>
   hasCodeLinkTable(db) &&
   !!db.prepare("SELECT 1 FROM code_links WHERE removed = 0 LIMIT 1").get();
 
+/** How many records have a code link. */
+export const linkedRecordCount = (db: Database): number =>
+  hasCodeLinkTable(db)
+    ? Number(
+        db
+          .prepare(
+            "SELECT COUNT(DISTINCT json_extract(key, '$[0]')) AS n FROM code_links WHERE removed = 0",
+          )
+          .get()!.n,
+      )
+    : 0;
+
 /** Stored code links (R1-D). Older or read-only stores without the table have none. */
 export function codeLinkRows(db: Database): {
   id: string;
