@@ -30,6 +30,7 @@ import {
   type RootRun,
 } from "./toolchain-roots.js";
 import type { RustProbe } from "./toolchain-install.js";
+import type { Environment } from "./toolchain-script-variables.js";
 import { gapOf, unfinishedScripts } from "./toolchain-script-gaps.js";
 import {
   allFeaturesPass,
@@ -109,8 +110,9 @@ export const setRunControls = (next: RunControls) => {
 export function resolvedRustRouteKey(
   directory: string,
   key: string,
-  signal?: AbortSignal,
-  expectedCacheIdentity?: string,
+  signal: AbortSignal | undefined,
+  expectedCacheIdentity: string | undefined,
+  user: Environment,
 ): Promise<string | null> {
   return resolvedKey(
     directory,
@@ -118,6 +120,7 @@ export function resolvedRustRouteKey(
     expectedCacheIdentity === undefined ? {} : controls,
     signal,
     expectedCacheIdentity,
+    user,
   );
 }
 
