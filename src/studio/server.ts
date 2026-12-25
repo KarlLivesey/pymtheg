@@ -133,9 +133,12 @@ export async function startStudio(options: {
   start.announce = async (extra: { designFiles?: DesignOutcome } = {}) => {
     // Once closing, nothing more is read.
     if (start.closing) return;
+    // Closing ends its wait for the design lock, which another process may
+    // hold for long: closing waits for a load, and a load for this.
     const revision = await withReaderLeases(() =>
-      studio.architectureHead(service),
+      studio.architectureHead(service, start.design.abort.signal),
     ).catch(() => null);
+    if (start.closing) return;
     broadcast({ kind: "planning", revision, ...extra });
   };
   // A new code index revision (auto-sync, or any index) tells open screens

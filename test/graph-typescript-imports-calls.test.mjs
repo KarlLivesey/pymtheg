@@ -80,7 +80,18 @@ let changed = apply;
 export const unstable = (x?: number) => x ? () => 0 : changed;
 changed = () => 0;
 export const generator = function*() { return () => 1; };
-export const branches = (flag: boolean) => { if (flag) return () => 1; return () => 2; };`,
+export const branches = (flag: boolean) => { if (flag) return () => 1; return () => 2; };
+export interface Row { (name: string): void; (name: number): void }
+export interface Other { (name: string): void }
+export type Handler = (event: string) => void;
+export type Outer = (n: number) => (event: string) => void;
+export declare function each(rows: number[]): Row;
+export declare function handler(): (Handler & { off: true }) | undefined;
+export declare const outer: Outer;
+export declare function either(): Row | Handler;
+export declare const flag: boolean, row: Row, other: Other;
+export const picked = () => { return flag ? row : other; };
+export declare function wrap<T extends (name: string) => void>(run: T): T & { more: 1 };`,
       "use.ts": `import * as api from "./api";
 import { make, wrapped } from "./api";
 api.make(1)(2);
@@ -99,7 +110,13 @@ api.defaulted()();
 api.rest()();
 api.unstable()();
 api.generator()();
-api.branches(true)();`,
+api.branches(true)();
+api.each([1])("a");
+api.handler()?.("e");
+api.outer(1)("e");
+api.either()("e");
+api.picked()("e");
+api.wrap(api.flag ? api.row : api.other)("e");`,
     },
     async (graph, report) => {
       clean(report);
@@ -129,7 +146,21 @@ api.branches(true)();`,
           graph.target(graph.link("use.ts", call, "calls")),
           `api.ts#${factory}.[function literal].(anonymous function)`,
         );
+      // The named type that the first call is written to give.
+      for (const [call, type] of [
+        ["api.each([1])", "Row"],
+        ["api.handler()", "Handler"],
+      ])
+        assert.equal(
+          graph.target(graph.link("use.ts", call, "calls")),
+          `api.ts#${type}`,
+        );
       for (const call of [
+        // A signature that a type gives, one of two, one that was inferred.
+        "api.outer(1)",
+        "api.either()",
+        "api.picked()",
+        "api.wrap(api.flag ? api.row : api.other)",
         "api.mutable()",
         "api.choice(true)",
         "api.promised()",

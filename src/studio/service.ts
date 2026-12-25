@@ -156,8 +156,11 @@ export async function sourceContractDetail(
 }
 
 // Architecture records and versions.
-export async function architectureHead(service: StudioService) {
-  return queries.architectureHead(service.architecture);
+export async function architectureHead(
+  service: StudioService,
+  signal?: AbortSignal,
+) {
+  return queries.architectureHead(service.architecture, signal);
 }
 
 /** Paths the shared design and a private source both hold, as a write's
