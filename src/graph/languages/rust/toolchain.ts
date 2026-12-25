@@ -95,6 +95,7 @@ import {
   hasOtherFeatures,
   type SecondRunFacts,
 } from "./toolchain-second-run.js";
+import { copyState } from "./toolchain-nested-key.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
 import { cleanKeptMessages } from "../../kept-messages.js";
 import { shortened, toolMessage } from "../../tool-message.js";
@@ -172,6 +173,8 @@ export interface AnalyzerRun {
   key: string;
   /** An observation only. */
   elapsedMs: number;
+  /** The same of the run whose index was read. */
+  analyzerMs?: number;
   /** Observations only: each step of a fresh run, in milliseconds. */
   stages?: Record<string, number>;
 }
@@ -285,6 +288,9 @@ export async function runAnalyzer(
           cacheIdentity: entry.identity,
           key: current,
           elapsedMs: 0,
+          ...(record.analyzerMs === undefined
+            ? {}
+            : { analyzerMs: record.analyzerMs }),
         };
       }
     } catch {
@@ -323,7 +329,8 @@ export async function runAnalyzer(
       controls.noDefaultFeatures ? "no-default-features" : "default",
     ).slice(0, 32)}`,
   );
-  const warmLock = lockRun(`${warm}.lock`);
+  const held = nested?.copy.lock;
+  const warmLock = held ?? lockRun(`${warm}.lock`);
   const run = warmLock ? warm : join(runs, `run-${id}`);
   // Held for the whole run; the operating system releases it if this
   // process dies, so the next run's sweep can remove the folder.
@@ -342,9 +349,11 @@ export async function runAnalyzer(
   };
   // No deadline unless a test sets one (setRunControls): the route's answer
   // must not depend on machine speed; the index's signal cancels a run.
+  const bounded = (timeoutMs?: number) =>
+    timeoutMs === undefined ? {} : { timeoutMs };
   const options = (timeoutMs?: number) => ({
     cwd,
-    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    ...bounded(timeoutMs ?? nested?.limitMs),
     maxBytes: controls.outputLimit ?? OUTPUT_LIMIT,
     guarded: true,
     ...(controls.inBackground ? { lowPriority: true } : {}),
@@ -370,7 +379,9 @@ export async function runAnalyzer(
     mark("copy");
     // The previous run's copy, in a warm folder, is never reused, but by the
     // next nested folder of the same pass.
-    const copied = nested?.copy.made === copy && existsSync(project);
+    const copied = !!held && nested.copy.fit === true;
+    if (nested && warmLock && !held)
+      Object.assign(nested.copy, { lock: warmLock, path: copy });
     if (!copied) {
       if (warmLock && !(await removeRun(copy)))
         return {
@@ -404,7 +415,10 @@ export async function runAnalyzer(
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, file.text);
     }
-    if (nested && warmLock) nested.copy.made = copy;
+    // Only a lock that Cargo makes there is no change.
+    const before =
+      nested && warmLock ? copyState(copy, join(project, "Cargo.lock")) : "";
+    if (nested && warmLock) nested.copy.fit = false;
     // C-109: the verified Git link contents, in this copy only, verified
     // again after they are written.
     if (declared) {
@@ -653,6 +667,11 @@ export async function runAnalyzer(
       root,
       run,
       runReal,
+      nested && {
+        copy: await realpath(copy),
+        checkout: nested.checkout,
+        dir: nested.dir,
+      },
     );
     const lockText = contexts.find(
       (file) => file.path === lockPath(manifest),
@@ -714,6 +733,9 @@ export async function runAnalyzer(
         .find((r) => !r.startsWith("..") && !isAbsolute(r))
         ?.split(sep)
         .join("/");
+    if (nested && warmLock)
+      nested.copy.fit =
+        copyState(copy, join(project, "Cargo.lock")) === before;
     mark("gaps");
     const scriptGaps: ScriptGap[] = [];
     for (const name of missing?.scripts ?? []) {
@@ -748,6 +770,7 @@ export async function runAnalyzer(
           expansions,
           ...builds,
           secondRun,
+          analyzerMs: Math.round(elapsedMs),
           target: buildFor,
           cfgFlags,
           inputs,
@@ -784,7 +807,8 @@ export async function runAnalyzer(
       await removeCargoConfig(env.CARGO_HOME);
       const now = new Date();
       await utimes(run, now, now).catch(() => {});
-      warmLock.close();
+      // A pass over nested folders keeps it, with the copy.
+      if (!nested) warmLock.close();
     } else {
       await removeRun(run);
       lock?.close();

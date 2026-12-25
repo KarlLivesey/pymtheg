@@ -10,7 +10,7 @@ import { configsAbove, nestedAnswers } from "./toolchain-nested.js";
 import type { NestedFolder } from "./toolchain-cache.js";
 import { mkdir, realpath } from "node:fs/promises";
 import { availableParallelism } from "node:os";
-import { join, posix, resolve } from "node:path";
+import { isAbsolute, posix, relative, resolve, sep } from "node:path";
 import type {
   ContextFile,
   GraphFile,
@@ -97,8 +97,8 @@ export interface RouteAnswers {
   configurations?: ReadonlyMap<string, string>;
   /** The conditions of the files the default pass has off as a whole. */
   fileConditions?: ReadonlyMap<string, string[]>;
-  /** By folder: the configuration of a package below the root. */
-  nestedConfigurations?: Record<string, string>;
+  /** The configurations of packages below the root, and their files. */
+  nestedConfigurations?: { configuration: string; files: string[] }[];
   /** Why links that wait for a feature have no answer. */
   whyOff?: string;
 }
@@ -294,7 +294,19 @@ async function route(
       contexts,
       workDir,
       undefined,
-      nested?.others.map((dir) => join(nested.checkout, dir)),
+      nested &&
+        ((folder) => {
+          const at = relative(nested.checkout, folder).split(sep).join("/");
+          return at.startsWith("..") || isAbsolute(at)
+            ? undefined
+            : nested.listing(
+                at,
+                [nested.dir, ...nested.others].filter(
+                  // One of them that it names by path is an input.
+                  (dir) => at !== dir && !at.startsWith(`${dir}/`),
+                ),
+              );
+        }),
     );
   if ("unavailable" in cheap) return unavailable(cheap.unavailable);
   // C-109: this machine's declared compiler inputs, verified before the key.
@@ -482,6 +494,7 @@ async function route(
           {
             ...{ root, files, contextFiles, rust, indexed, workDir },
             ...{ builds: run.builds, configuration },
+            analyzerMs: run.analyzerMs ?? run.elapsedMs,
           },
           joined,
           openLibrary,

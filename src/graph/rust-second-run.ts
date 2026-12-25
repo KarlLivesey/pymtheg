@@ -113,7 +113,7 @@ export function nestedRunView(
   if (failed.length) {
     const { dir, reason, had } = failed[0]!;
     parts.push(
-      `${failed.length} gave no answer (${dir}: ${reason}${had === undefined ? "" : `; it is tried again once ${gigabytes(enoughAfter(had))} are free`})`,
+      `${failed.length} gave no answer (${dir}: ${reason}${had === undefined ? "" : had === 0 ? "; it is tried again" : `; it is tried again once ${gigabytes(enoughAfter(had))} are free`})`,
     );
   }
   if (small) parts.push(`${small} too small for a run`);

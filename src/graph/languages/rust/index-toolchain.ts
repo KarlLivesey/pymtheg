@@ -164,9 +164,11 @@ export function decideToolchain(
   // the sample is the first by position (pruned as it grows).
   let disagreements: Disagreement[] = [];
   const bump = (key: string) => (counts[key] = (counts[key] ?? 0) + 1);
-  const nestedFolders = Object.entries(toolchain.nestedConfigurations ?? {});
-  const nestedConfiguration = (file: string) =>
-    nestedFolders.find(([dir]) => file.startsWith(`${dir}/`))?.[1];
+  const nestedConfigurations = new Map(
+    (toolchain.nestedConfigurations ?? []).flatMap(({ configuration, files }) =>
+      files.map((file) => [file, configuration] as const),
+    ),
+  );
   const configuration = (
     file: string,
     trace: Json | undefined,
@@ -174,7 +176,7 @@ export function decideToolchain(
   ) =>
     ((trace as { configuration?: string } | undefined)?.configuration ??
       toolchain.configurations?.[file] ??
-      nestedConfiguration(file) ??
+      nestedConfigurations.get(file) ??
       toolchain.configuration) +
     (isSwitchedOff(off, file, link, trace)
       ? ", which switches this code off"

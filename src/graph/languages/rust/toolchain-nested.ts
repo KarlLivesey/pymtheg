@@ -26,6 +26,7 @@ import { usableMemory } from "../../usable-memory.js";
 import { openBeside, otherFeatures } from "./toolchain-beside.js";
 import type { NestedFolder } from "./toolchain-cache.js";
 import { fileConditions } from "./toolchain-feature-gates.js";
+import { openListing } from "./toolchain-nested-key.js";
 import {
   joinRoots,
   rootManifests,
@@ -50,7 +51,8 @@ export interface NestedState {
   /** The next background run makes these, the first one first. */
   waiting: NestedPackage[];
   /** Not tried again until what it reads changes; one that ran out of memory
-   * also once more is free than `had`, in bytes, when it began. */
+   * also once more is free than `had`, in bytes, when it began. With 0 there
+   * it is tried again in any case: the fault lay outside the project. */
   failed: { dir: string; reason: string; had?: number }[];
   /** Folders with too little in them for a run. */
   small: number;
@@ -144,6 +146,8 @@ interface Tries {
 /** What has to be free before a run that ran out of memory is tried again. */
 export const enoughAfter = (had: number) => 1.25 * had;
 const TRIES = 2;
+/** The least time that one process of a run may take: a hang backstop. */
+const LEAST_LIMIT_MS = 30 * 60_000;
 const triesFile = (cache: string) => join(cache, "failed.json");
 function triesIn(cache: string): Tries | undefined {
   try {
@@ -251,6 +255,8 @@ export async function nestedAnswers(
     builds: readonly PackageBuilds[];
     /** The files that the root's run has read, whose answers are its own. */
     indexed: ReadonlySet<string>;
+    /** How long rust-analyzer took for the root. */
+    analyzerMs: number;
     configuration: string;
     workDir: string;
   },
@@ -273,33 +279,39 @@ export async function nestedAnswers(
   const state: NestedState = { answered: 0, waiting: [], failed: [], small: 0 };
   const found: PackageBuilds[] = [];
   const items = new Map<string, MacroItems>();
-  const answered: string[] = [];
+  const captured = [...checkout.rust, ...contexts].filter(
+    (file): file is GraphFile => typeof file.text === "string",
+  );
   const nested = {
     checkout: root,
     runs: checkout.workDir,
-    files: [...checkout.rust, ...contexts].filter(
-      (file): file is GraphFile => typeof file.text === "string",
+    files: captured,
+    listing: openListing(
+      root,
+      captured,
+      builds.flatMap(({ dev }) => dev),
     ),
     copy: {} as NestedFolder["copy"],
+    limitMs: Math.max(LEAST_LIMIT_MS, 10 * checkout.analyzerMs),
   };
   const others = folders.map(({ package: { dir } }) => dir);
   const conditions = fileConditions(checkout.rust, contexts);
-  const configurations: Record<string, string> = {};
+  const configurations: { configuration: string; files: string[] }[] = [];
+  const homes = new Map<string, string>();
   // One that was broken off comes last: it does not keep the others waiting.
   const lastOf = (dir: string) =>
     triesIn(cacheOf(request.workDir, dir))?.broken ? 1 : 0;
   folders.sort((a, b) => lastOf(a.package.dir) - lastOf(b.package.dir));
-  try {
-    for (const { package: folder, files: own } of folders) {
+  const look = async (folder: NestedPackage, own: readonly GraphFile[]) => {
       const { dir } = folder;
       request.signal?.throwIfAborted();
       if (!worthARun(folder)) {
         state.small++;
-        continue;
+        return;
       }
       if (!request.rustNested && !hasKept(request.workDir, dir)) {
         state.waiting.push(folder);
-        continue;
+        return;
       }
       const once = async (cacheOnly: boolean) => {
         let part: RootPart | undefined;
@@ -354,7 +366,7 @@ export async function nestedAnswers(
         const broken = tries?.key === key ? tries.broken : 0;
         if (broken && request.rustNested === "others") {
           state.waiting.push(folder);
-          continue;
+          return;
         }
         const begun = { key, broken: broken + 1 };
         keepTries(cache, {
@@ -364,8 +376,9 @@ export async function nestedAnswers(
         });
         result = await once(false);
         const reason = result.part?.partial[0] ?? result.failure?.reason;
-        // One of its processes was killed, by the system for its memory say.
-        const killed = reason !== undefined && /\bended by SIG/.test(reason);
+        // One of its processes was killed, by the system for its memory say,
+        // or for its time.
+        const killed = reason !== undefined && /\bended by SIG|\btimed_out\b/.test(reason);
         keepTries(
           cache,
           reason === undefined
@@ -381,8 +394,9 @@ export async function nestedAnswers(
           folder: posix.join(dir, pkg.folder).replace(/^\.$/, ""),
         }));
         const other = otherFeatures(builds, crates);
-        configurations[dir] =
-          `${checkout.configuration}, as ${dir} is built${other ? ` (${other})` : ""}`;
+        const configuration = `${checkout.configuration}, as ${dir} is built${other ? ` (${other})` : ""}`;
+        configurations.push({ configuration, files: own.map(({ path }) => path) });
+        for (const { path } of own) homes.set(path, dir);
         const joint = joinRoots(
           projectId,
           [dir],
@@ -404,7 +418,6 @@ export async function nestedAnswers(
         addAnswers(joined, joint.answers);
         for (const [path, each] of joint.items) items.set(path, each);
         found.push(...nestedBuilds(dir, part.builds ?? []));
-        answered.push(dir);
         state.answered++;
       } else if (pending && before === undefined) state.waiting.push(folder);
       else
@@ -415,17 +428,29 @@ export async function nestedAnswers(
             ? { had: tries.had }
             : {}),
         });
-    }
+  };
+  try {
+    for (const { package: folder, files: own } of folders)
+      try {
+        await look(folder, own);
+      } catch (error) {
+        // What goes wrong in a folder (a full disk, a right that is missing)
+        // counts for it: the root's answers stand.
+        if (request.signal?.aborted) throw error;
+        const reason = error instanceof Error ? error.message : String(error);
+        state.failed.push({ dir: folder.dir, reason, had: 0 });
+      }
   } finally {
-    // Also when an edit ends it. After a hard kill the next run removes it.
-    if (nested.copy.made) await removeRun(nested.copy.made);
+    // Also when an edit ends it. After a hard kill the next index removes it
+    // (sweepStaleRuns).
+    if (nested.copy.path) await removeRun(nested.copy.path);
+    nested.copy.lock?.close();
   }
   return {
     state,
     builds: found,
     items,
     configurations,
-    folderOf: (path: string) =>
-      answered.find((dir) => path.startsWith(`${dir}/`)),
+    folderOf: (path: string) => homes.get(path),
   };
 }

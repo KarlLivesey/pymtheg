@@ -33,10 +33,7 @@ import {
  * checkout’s own files enter the key. `target/` and `.git` are skipped; a
  * symbolic link is recorded by where it points, never followed.
  */
-export function folderListing(
-  root: string,
-  without: readonly string[] = [],
-): string {
+export function folderListing(root: string): string {
   const hash = createHash("sha256");
   const walk = (dir: string, rel: string): void => {
     let names: string[];
@@ -60,9 +57,7 @@ export function folderListing(
         }
         hash.update(`${at}\u0000link\u0000${to}\n`);
       } else if (info.isDirectory()) {
-        if (name === "target" || name === ".git" || name === ".pymtheg")
-          continue;
-        if (without.includes(path)) continue;
+        if (name === "target" || name === ".git") continue;
         walk(path, at);
       } else if (info.isFile()) {
         let content = "";
@@ -278,9 +273,9 @@ export function prepareRun(
   contexts: readonly { path: string; text?: string | undefined }[],
   workDir: string,
   manifest?: string,
-  /** Folders in a path dependency that are no input: others of the checkout
-   * with packages of their own (toolchain-nested.ts). */
-  without: readonly string[] = [],
+  /** Says what a path dependency's folder holds, where that is not every
+   * file in it: one of the checkout, for a package below its root. */
+  holds?: (folder: string) => string | undefined,
 ): PreparedRun | Unavailable {
   if (manifest) {
     if (!install.cargoHome)
@@ -341,7 +336,7 @@ export function prepareRun(
     const folder = statSync(at, { throwIfNoEntry: false })?.isDirectory();
     const cargo = folder ? read(join(at, "Cargo.toml")) : read(at);
     outsideDependencies.push(
-      `${at}\u0000${existsSync(at)}\u0000${cargo === undefined ? "\u0000absent" : hashParts(cargo)}\u0000${folder ? folderListing(at, without) : ""}`,
+      `${at}\u0000${existsSync(at)}\u0000${cargo === undefined ? "\u0000absent" : hashParts(cargo)}\u0000${folder ? (holds?.(at) ?? folderListing(at)) : ""}`,
     );
     if (folder && cargo !== undefined)
       for (const { value } of pathDependencies([

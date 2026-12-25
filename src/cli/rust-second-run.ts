@@ -96,7 +96,10 @@ async function furtherRun(
       );
       const now = response.toolchain?.rust;
       // A folder that gave no answer is kept as such: none waits then.
-      const waiting = !now?.nested || now.nested.waiting.length > 0;
+      const waiting =
+        !now?.nested ||
+        now.nested.waiting.length > 0 ||
+        now.nested.failed.some(({ had }) => had === 0);
       const second =
         run === "features"
           ? now?.allFeatures
