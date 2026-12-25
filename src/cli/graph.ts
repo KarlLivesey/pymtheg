@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { shownName } from "../shared/symbol-names.js";
 import { knownCallers } from "../graph/known-callers.js";
 import {
   type GraphCommand,
@@ -47,7 +48,8 @@ function libraryText(library: GraphLibrary) {
 }
 /** Name, identity, kind and place; verbose adds the symbol ref. */
 function symbolText(symbol: DisplaySymbol, verbose: boolean) {
-  return `${quote(symbol.name)}${symbol.identity !== symbol.name ? " [" + symbol.identity + "]" : ""} (${symbol.kind}) ${locationText(symbol.file, symbol, verbose)}${verbose ? " " + symbol.id : ""}`;
+  const shown = shownName(symbol);
+  return `${quote(symbol.name)}${shown !== symbol.name ? " [" + shown + "]" : ""} (${symbol.kind}) ${locationText(symbol.file, symbol, verbose)}${verbose ? " " + symbol.id : ""}`;
 }
 function writeProgress(progress: GraphProgress) {
   if (progress.message) return graphWaits("graph")(progress);
