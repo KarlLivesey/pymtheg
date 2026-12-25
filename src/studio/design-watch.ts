@@ -366,5 +366,6 @@ export const designSeen = (design: DesignWatch) =>
     ? {
         notices: design.noticed + design.watch.walksEnded,
         folders: design.watch.identities,
+        recursive: design.watch.recursive,
       }
     : null;

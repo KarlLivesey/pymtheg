@@ -38,6 +38,8 @@ export interface ProjectWatch {
   readonly root: string;
   /** The rules a notice's path is judged by (they change with the settings). */
   filter: SourceFilter | undefined;
+  /** One watch covers the whole tree: everywhere but on Linux. */
+  readonly recursive: boolean;
   /** Per watched folder ("" is the root), on Linux; one entry elsewhere. */
   readonly watchers: Map<string, FSWatcher>;
   readonly changed: (path: string) => void;
@@ -106,6 +108,7 @@ export async function watchProject(
   const state: ProjectWatch = {
     root,
     filter,
+    recursive: process.platform !== "linux",
     watchers: new Map(),
     changed,
     failed,

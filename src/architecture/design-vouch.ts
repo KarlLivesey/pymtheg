@@ -60,6 +60,9 @@ export const vouchLifetimeMs = 5000;
 export type FolderWord = () => {
   notices: number;
   folders: ReadonlyMap<string, string>;
+  /** One watch covers every folder below the folder itself, those made or
+   * replaced later too: it holds no identity but the folder's own. */
+  recursive: boolean;
 } | null;
 
 interface Vouch {
@@ -178,7 +181,8 @@ function watched(
 ): number | null {
   const now = word();
   if (!now || !now.folders.has("")) return null;
-  for (const path of read) if (!now.folders.has(path)) return null;
+  if (!now.recursive)
+    for (const path of read) if (!now.folders.has(path)) return null;
   const top = join(root, designFolder);
   for (const [path, identity] of now.folders)
     if (folderIdentity(path ? join(top, path) : top) !== identity) return null;

@@ -269,7 +269,9 @@ function runResident(
 ): Promise<Done> {
   signal.throwIfAborted();
   const { child } = resident;
-  // Held while a run waits on it, so this process waits for the answer.
+  // Held while a run waits on it, so this process waits for the answer, or
+  // for the child's end should its channel close first.
+  child.ref();
   child.channel?.ref();
   return new Promise<Done>((resolve, reject) => {
     const settle = () => {
@@ -278,6 +280,7 @@ function runResident(
       child.off("exit", exit);
       signal.removeEventListener("abort", abort);
       child.channel?.unref();
+      child.unref();
     };
     const fail = (error: Error) => {
       settle();

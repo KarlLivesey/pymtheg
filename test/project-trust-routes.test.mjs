@@ -131,12 +131,15 @@ test("only this machine's trusted answer turns routes on; committed settings can
   assert.throws(() => graphConfig({ trust: "yes" }), /graph.trust must be/);
 });
 
-/** A program that records the name of the program that started it, then fails. */
+/**
+ * A program that records the name of the program that started it, then fails.
+ * A script is run by a shell: its own name is that shell's first argument.
+ */
 async function parentSpy(path, log) {
   mkdirSync(dirname(path), { recursive: true });
   await writeFile(
     path,
-    `#!/bin/sh\nparent=$(ps -o comm= -p $PPID)\necho "\${parent##*/}" >> '${log}'\nexit 1\n`,
+    `#!/bin/sh\nset -- $(ps -o args= -p $PPID)\n[ "\${1##*/}" != sh ] || shift\necho "\${1##*/}" >> '${log}'\nexit 1\n`,
   );
   chmodSync(path, 0o755);
 }
