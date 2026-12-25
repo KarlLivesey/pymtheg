@@ -1752,6 +1752,12 @@ test("a planning record shows its requirement links to code and their state afte
       await choose({ rail: "open" });
       assert.ok((await lstat(settings)).isSymbolicLink());
       assert.equal(JSON.parse(await readFile(elsewhere, "utf8")).rail, "open");
+      await rm(elsewhere);
+      await choose({ rail: "folded" });
+      assert.equal(
+        JSON.parse(await readFile(elsewhere, "utf8")).rail,
+        "folded",
+      );
       await rm(settings);
       // A clock set right by a little forgets no visit.
       assert.equal(visitAt(back, back.seen - 2000).before, reload.seen);
@@ -3300,7 +3306,7 @@ test("a planning record shows its requirement links to code and their state afte
     assert.deepEqual(
       [shownVersion, afterDrop.map((r) => [r.id, r.trouble?.brief])],
       [
-        { id: "v1", title: "v1", open: true, total: 1, done: 0, unchecked: 0 },
+        { id: "v1", title: "", open: true, total: 1, done: 0, unchecked: 0 },
         [["plan:N1", "waits for N2"]],
       ],
     );

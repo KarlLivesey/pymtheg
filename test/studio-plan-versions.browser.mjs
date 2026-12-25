@@ -95,7 +95,7 @@ try {
   const home = page.getByRole("region", { name: "Home", exact: true });
   const next = home.getByRole("region", { name: "Next to build" });
   const wrong = home.getByRole("region", { name: "Needs attention" });
-  const version = next.getByRole("button", { name: /done$/ });
+  const version = next.getByRole("button", { name: /\d done$/ });
   try {
     app = await startStudio({ path: root, autoSync: true });
     await designLockWaited(root, (waiting) => waiting.polling > 0);
@@ -306,7 +306,7 @@ try {
   const later = await context.newPage();
   await later.clock.install();
   await later.goto(app.url);
-  await later.getByRole("button", { name: "Open plan versions" }).click();
+  await later.getByRole("button", { name: /\d done$/ }).click();
   const start1 = later.getByRole("row", { name: /R1 Start/ });
   await start1.getByRole("button", { name: /^Actions for/ }).click();
   await start1.getByRole("menuitem", { name: /^Disable/ }).click();

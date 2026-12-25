@@ -3,8 +3,8 @@
  * own configuration, not in the browser, which keeps what it stores by the
  * port and Studio takes another at each start. The page comes with them
  * (`withPreferences`), so its first picture is already the chosen one. */
-import { mkdirSync, readFileSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { userConfigDirectory } from "../project/local-trust.js";
 import { atomicWrite } from "../reporting/publish.js";
@@ -33,7 +33,12 @@ function target(): string {
   try {
     return realpathSync(file());
   } catch {
-    return file();
+    // Not there yet; a link may say where it is to be.
+    try {
+      return resolve(dirname(file()), readlinkSync(file()));
+    } catch {
+      return file();
+    }
   }
 }
 
@@ -60,7 +65,9 @@ let writing: Promise<void> = Promise.resolve();
 function change(chosen: Preferences): Promise<void> {
   const next = writing.then(async () => {
     mkdirSync(userConfigDirectory(), { recursive: true, mode: 0o700 });
-    await atomicWrite(target(), json({ ...read(), ...chosen }));
+    const to = target();
+    mkdirSync(dirname(to), { recursive: true });
+    await atomicWrite(to, json({ ...read(), ...chosen }));
   });
   writing = next.catch(() => {});
   return next;

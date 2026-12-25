@@ -71,7 +71,7 @@ function Said({
 }) {
   // Which document or link it was is not kept beside a save: only what the
   // save called itself.
-  if (!what.length || !who) {
+  if (!what.length) {
     const more = labels.length - named;
     return (
       <span className="since-label" title={labels.join(", ")}>
@@ -86,13 +86,21 @@ function Said({
       {who}
       {what.map((clause, i) => (
         <Fragment key={clause.verb}>
-          {i ? (i === what.length - 1 ? " and " : ", ") : " "}
-          <Named clause={clause} onOpen={onOpen} />
+          {i ? (i === what.length - 1 ? " and " : ", ") : who && " "}
+          <Named
+            // Where it is not known who, the sentence begins with what.
+            clause={
+              i || who ? clause : { ...clause, verb: capital(clause.verb) }
+            }
+            onOpen={onOpen}
+          />
         </Fragment>
       ))}
     </span>
   );
 }
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 function Named({
   clause: { verb, records, more },
