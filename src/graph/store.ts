@@ -14,6 +14,10 @@ export {
   readCommandSnapshot,
   verifyIndexCapture,
 } from "./numbered/index-run.js";
+export {
+  forgetOldMessages,
+  holdsOldMessages,
+} from "./numbered/old-messages.js";
 export { numberedStorage as graphStorage } from "./numbered/storage.js";
 export { stopPoints, type StopPoint } from "./numbered/stop-points.js";
 export {

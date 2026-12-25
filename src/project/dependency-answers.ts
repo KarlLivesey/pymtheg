@@ -19,6 +19,7 @@ import { createInterface } from "node:readline/promises";
 import type { Readable, Writable } from "node:stream";
 import type { DependencyAnswer } from "../shared/config.js";
 import { trustState } from "../shared/config.js";
+import { cleanOutput } from "../graph/tool-message.js";
 import { atomicWrite } from "../reporting/publish.js";
 import { storagePath } from "../storage/local.js";
 import { loadConfig } from "./config.js";
@@ -28,7 +29,13 @@ import {
   type DependencyGap,
   type DependencyLanguage,
 } from "./dependencies.js";
-import { readLocalTrust, toolOnPath } from "./local-trust.js";
+import { readLocalTrust } from "./local-trust.js";
+import {
+  type Checkout,
+  outsideTool,
+  pathFolders,
+  userEnvironment,
+} from "./repository-programs.js";
 
 export type DependencyAnswers = {
   [language in DependencyLanguage]?: DependencyAnswer | undefined;
@@ -177,43 +184,61 @@ function run(
   tool: string,
   args: string[],
   cwd: string,
+  env: NodeJS.ProcessEnv,
   write: (text: string) => void,
   signal?: AbortSignal,
 ): Promise<string | undefined> {
   return new Promise((resolve) => {
     const child = spawn(tool, args, {
       cwd,
+      env,
       stdio: ["ignore", "pipe", "pipe"],
       ...(signal ? { signal } : {}),
     });
-    child.stdout.on("data", (chunk: Buffer) => write(chunk.toString()));
-    child.stderr.on("data", (chunk: Buffer) => write(chunk.toString()));
+    const outputs = [child.stdout, child.stderr].map((stream) => {
+      const output = cleanOutput(write);
+      stream.on("data", output.push);
+      return output;
+    });
     child.on("error", (error) => resolve(error.message));
-    child.on("close", (code) =>
-      resolve(code === 0 ? undefined : `exited with code ${code}`),
-    );
+    child.on("close", (code) => {
+      for (const output of outputs) output.end();
+      resolve(code === 0 ? undefined : `exited with code ${code}`);
+    });
   });
 }
 
 /** Carries out an answer for one install root; the failure, if any. */
 async function carryOut(
-  root: string,
+  checkout: Checkout,
   gap: DependencyGap,
   answer: DependencyAnswer,
   write: (text: string) => void,
   signal?: AbortSignal,
 ): Promise<string | undefined> {
+  const { root } = checkout;
   if (answer === "no" || (answer === "temp" && gap.language === "rust"))
     return undefined; // Rust's temp copy is the index's own fetch.
   if (answer === "temp" && gap.language !== "go")
     return "no temp copy for this language";
   const [name, ...args] = gap.command.split(" ");
-  const tool = await toolOnPath(name!, root);
+  const found = outsideTool(name!, pathFolders(), checkout);
   // The project's own tool only: no other package manager stands in.
-  if (!tool)
-    return `${name} is not installed (a ${name} inside the project is never run), so \`${gap.command}\` did not run; no other package manager is used instead`;
-  if (answer === "yes")
-    return run(tool, args, join(root, gap.directory), write, signal);
+  if (!("path" in found))
+    return `${found.refused ?? `${name} is not installed`}, so \`${gap.command}\` did not run; no other package manager is used instead`;
+  const tool = found.path;
+  const env = userEnvironment(checkout, [tool]);
+  if (answer === "yes") {
+    const folder = join(root, gap.directory);
+    if (gap.language === "rust") {
+      const { refusedToolchain } = await import(
+        "../graph/languages/rust/rustup-choice.js"
+      );
+      const refused = refusedToolchain(root, folder, env);
+      if (refused) return `${refused}, so \`${gap.command}\` did not run`;
+    }
+    return run(tool, args, folder, env, write, signal);
+  }
   // Go's temp copy: the missing modules by version, from an empty folder,
   // so nothing of the project (go.mod, go.work, toolchain lines) applies.
   const { missingModules } = await import(
@@ -232,6 +257,7 @@ async function carryOut(
       tool,
       ["mod", "download", ...targets],
       folder,
+      env,
       write,
       signal,
     );
@@ -269,8 +295,6 @@ export async function settleDependencies(
 }> {
   const failures: DownloadFailure[] = [];
   let waited = false;
-  const gaps = options.gaps ?? (await dependencyGaps(root));
-  if (!gaps.length) return { answers: {}, failures, waited };
   const { write, signal } = options;
   let remembered: DependencyAnswers = {};
   let trusted = false;
@@ -281,6 +305,8 @@ export async function settleDependencies(
   } catch {
     // Unreadable settings: nothing remembered, nothing trusted.
   }
+  const gaps = options.gaps ?? (await dependencyGaps({ root, trusted }));
+  if (!gaps.length) return { answers: {}, failures, waited };
   const said = await declined(root);
   const answers: DependencyAnswers = {};
   for (const language of ["rust", "go", "typescript"] as const) {
@@ -343,7 +369,13 @@ export async function settleDependencies(
             : `Downloading ${packageList(gap.missing)} into ${gap.tempCopy}\n`,
         );
       }
-      const failed = await carryOut(root, gap, answer, write, signal);
+      const failed = await carryOut(
+        { root, trusted },
+        gap,
+        answer,
+        write,
+        signal,
+      );
       if (failed) {
         failures.push({ language, directory: gap.directory, error: failed });
         failedMissing.push(...gap.missing);

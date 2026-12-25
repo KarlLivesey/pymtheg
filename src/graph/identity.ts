@@ -26,17 +26,19 @@ export function fileFacts(
   return { symbols, links: undecidedLinks(projectId, from, links, ids) };
 }
 /** A file's parsed links before anything is decided for them, in its order.
- * `ids` gives the public id of its symbols by key. */
+ * `ids` gives the public id of its symbols by key, `first` the place of the
+ * first one among the file's links. */
 export function undecidedLinks(
   projectId: string,
   file: { path: string; module: string; status: ParseResult["status"] },
   links: readonly LinkDraft[],
   ids: ReadonlyMap<string, string>,
+  first = 0,
 ): GraphLink[] {
   const linkId = parsedLinkIds(projectId, file.module, file.path);
   return links.map((link, index) => ({
     ...link,
-    id: linkId(index),
+    id: linkId(first + index),
     file: file.path,
     module: file.module,
     origin: "parse" as const,

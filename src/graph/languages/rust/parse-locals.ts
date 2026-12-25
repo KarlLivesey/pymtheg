@@ -3,6 +3,7 @@
 // function, or a generic parameter of an enclosing item.
 import type { SyntaxNode as Node } from "../../syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
+import { LOCAL_CALLS } from "../../link-kinds.js";
 import type { Json } from "../../types.js";
 import type { AttributeAnalysis } from "./parse-attributes.js";
 import type { Bindings } from "./parse-bindings.js";
@@ -30,30 +31,30 @@ export function createLocalReferences(
   bindings: Bindings,
   macroAround: (at: Node, fn: Node) => boolean,
 ) {
-  const { attributesOn, conditionsOn } = attributes;
+  const { attributesOn } = attributes;
   /**
    * C-10: a reference whose head is a plain local binding or parameter of
    * the enclosing function. The reference targets that function, with the
    * binding's name and declaration span. A binding that a macro, an
    * unknown block item or a cfg alternative could introduce is unproved.
    */
-  function localData(
+  function bindingOf(
     fn: Node | null,
     owner: string,
     at: Node,
     raw: string,
-  ): Record<string, Json> {
-    if (!fn || owner !== `item:${fn.startIndex}`) return {};
+  ): { node: Node; data: Record<string, Json> } | undefined {
+    if (!fn || owner !== `item:${fn.startIndex}`) return undefined;
     // Only references in the body; a signature cannot use its parameters.
     const body = field(fn, "body");
-    if (!body || at.startIndex < body.startIndex) return {};
+    if (!body || at.startIndex < body.startIndex) return undefined;
     // Nor a closure's own parameter list (its types are not in scope).
     for (
       let a: Node | null = parentOf(at);
       a && a.id !== fn.id;
       a = parentOf(a)
     )
-      if (a.type === "closure_parameters") return {};
+      if (a.type === "closure_parameters") return undefined;
     const name = compact(raw);
     if (name === "self") {
       const p = field(fn, "parameters")?.namedChildren.find(
@@ -64,14 +65,15 @@ export function createLocalReferences(
         p?.type === "self_parameter"
           ? p.namedChildren.find((c) => c.type === "self")
           : p && field(p, "pattern");
-      return token && !conditionsOn(p!).length
-        ? { localBinding: { name, ...span(token) } }
-        : {};
+      // What the function stands under holds for its uses too.
+      return token && !attributesOn(p!).length
+        ? { node: token, data: { localBinding: { name, ...span(token) } } }
+        : undefined;
     }
     const b = bindings(fn, at, name, false, true),
       x = b.binding;
     if (!x?.node || x.macro || b.invalidated || b.conditional.has(name))
-      return {};
+      return undefined;
     // A block item of the same name could make the pattern a path. A block
     // import could too: the resolver then looks the name up where it is
     // used, which sees every import the pattern sees.
@@ -90,7 +92,7 @@ export function createLocalReferences(
             ) &&
             compact(field(c, "name")?.text ?? "") === name
           )
-            return {};
+            return undefined;
     // The conservative binding facts differ only under a macro statement.
     const old = macroAround(at, fn) ? bindings(fn, at, name, true, true) : b;
     const fresh = freshBinding(fn, x.node, name);
@@ -101,7 +103,7 @@ export function createLocalReferences(
       old.binding?.node?.id === x.node.id &&
       !old.conditional.has(name) &&
       (fresh ? !old.invalidatedInside : !old.invalidated);
-    return {
+    const data = {
       localBinding: {
         name,
         ...span(x.node),
@@ -115,6 +117,26 @@ export function createLocalReferences(
       },
       ...(stable ? {} : { stdFallbackLocalUnknown: true }),
     };
+    return { node: x.node, data };
+  }
+  const localData = (
+    ...at: Parameters<typeof bindingOf>
+  ): Record<string, Json> => bindingOf(...at)?.data ?? {};
+  /**
+   * What a call of a bare name is: of an item, or through a local or a
+   * parameter of the function. The latter calls no function that is known.
+   */
+  function called(...at: Parameters<typeof bindingOf>): {
+    kind: string;
+    data: Record<string, Json>;
+  } {
+    const binding = bindingOf(...at);
+    if (!binding) return { kind: "calls", data: {} };
+    let list: Node | null = binding.node;
+    while (list && !/^(block|let_declaration|.*parameters)$/.test(list.type))
+      list = parentOf(list);
+    const through = list?.type.endsWith("parameters") ? "parameter" : "local";
+    return { kind: LOCAL_CALLS, data: { ...binding.data, through } };
   }
   /**
    * A `mut`, `ref` or `x @ …` binding is always a new binding: rustc rejects
@@ -312,5 +334,5 @@ export function createLocalReferences(
     }
     return {};
   }
-  return { localData, typeParameterData };
+  return { localData, called, typeParameterData };
 }

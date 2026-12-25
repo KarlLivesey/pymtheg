@@ -6,15 +6,34 @@ import "./isolated-config.ts";
 import assert from "node:assert/strict";
 import {
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, test as nodeTest } from "node:test";
 import { formatGraph } from "../dist/cli/graph.js";
 import { executeGraph } from "../dist/graph/commands.js";
+import {
+  exchanged,
+  exchanges,
+} from "../dist/graph/languages/rust/index-exchange.js";
+import {
+  HOLDS_VALUE,
+  scriptFailures,
+} from "../dist/graph/languages/rust/toolchain-script-messages.js";
+import {
+  withoutValues,
+  withScriptVariables,
+} from "../dist/graph/languages/rust/toolchain-script-variables.js";
+import {
+  cleanOutput,
+  keptMessage,
+  toolMessage,
+} from "../dist/graph/tool-message.js";
+import { graphWork } from "../dist/graph/work.js";
 import { trustFile } from "../dist/project/local-trust.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { graphConfig, graphToolchains } from "../dist/shared/config.js";
@@ -37,6 +56,7 @@ import {
   sym,
   writeProject,
 } from "./rust-toolchain-harness.ts";
+import { secondRunNote } from "../dist/graph/rust-second-run.js";
 import * as graphView from "../dist/mcp/graph-view.js";
 
 // Each test has its own project, tools and Cargo cache, passed to the index
@@ -570,11 +590,20 @@ test("unavailable: no rust-analyzer, no rust-src, no Cargo.toml, a missing confi
   });
 });
 
+const LOGIN = "Zq7planted";
 test("partial: offline cargo metadata fails, or a proc macro fails to expand; no answer is applied", async () => {
   for (const [behaviour, reason] of [
     [
       { metadata: null },
       /^cargo metadata failed offline \(dependencies not in the crate cache\?\): error: failed to get `dep`/,
+    ],
+    // A login in an address: in no answer and in no file written (below).
+    [
+      {
+        metadata: null,
+        metadataSays: `warning: virtual workspace\nerror: failed to download \`dep v1.0.0 (registry \`sparse+http://me:${LOGIN}@localhost/i/?token=${LOGIN}\`)\` "authorization": "Bearer ${LOGIN}"`,
+      },
+      /: error: failed to download `dep v1\.0\.0 \(registry `sparse\+http:\/\/localhost\/i\/\?token=…`\)` "authorization": "…"$/,
     ],
     [
       {
@@ -599,10 +628,29 @@ test("partial: offline cargo metadata fails, or a proc macro fails to expand; no
       const scip = join(root, "answer.scip");
       writeFileSync(scip, gateScip());
       const tools = fakeToolchain(join(root, "tools"), { scip, ...behaviour });
+      // The user's own configuration, which a run copies.
+      mkdirSync(join(root, "tools", "cargo-home"));
+      writeFileSync(
+        join(root, "tools", "cargo-home", "config.toml"),
+        `[registries.own]\nindex = "sparse+http://${LOGIN}@localhost/i/"\n`,
+      );
       const dump = await index(project, root, {
         environment: environment(tools),
       });
       assert.equal(dump.state.state, "partial", dump.state.reason);
+      assert.ok(!JSON.stringify(dump).includes(LOGIN));
+      const written = readdirSync(root, {
+        recursive: true,
+        withFileTypes: true,
+      }).filter((file) => file.isFile());
+      assert.ok(written.some(({ name }) => name.endsWith(".sqlite")));
+      assert.deepEqual(
+        written
+          .map(({ parentPath, name }) => join(parentPath, name))
+          .filter((path) => !path.startsWith(join(root, "tools")))
+          .filter((path) => readFileSync(path).includes(LOGIN)),
+        [],
+      );
       assert.match(dump.state.reason, reason);
       assert.equal(dump.state.upgradedLinks, 0);
       assert.equal(
@@ -623,6 +671,143 @@ test("partial: offline cargo metadata fails, or a proc macro fails to expand; no
 });
 
 test("build scripts: an unfinished one withholds only the answers in or through its package", async () => {
+  // What a script said is shown without the values it was given, in whatever
+  // form it writes them; where one may be left, nothing of it is shown.
+  const KEY = "FIRSTLINEsecret\nMIDsecret\nLASTLINEsecret";
+  const FLAGS = '-DNAME="tedSecret99"';
+  for (const [value, said, shown] of [
+    [KEY, `bad key ${KEY}`, "bad key $V"],
+    [KEY, `bad key ${KEY.replaceAll("\n", ", ")}`, "bad key $V, $V, $V"],
+    [FLAGS, `bad ${JSON.stringify(FLAGS)}`, 'bad "$V"'],
+    [FLAGS, `bad ${JSON.stringify(JSON.stringify(FLAGS))}`, HOLDS_VALUE],
+    [FLAGS, "only tedSecret99 of it", HOLDS_VALUE],
+    [KEY, `${"x".repeat(230)} FIRSTLINEsec`, HOLDS_VALUE],
+    [KEY, `${"x".repeat(230)} ${KEY}`, `${"x".repeat(230)} $V`],
+    [KEY, "FIRST\u0007LINE\u200dsec", HOLDS_VALUE],
+    [KEY, "bad MIDSECRET", HOLDS_VALUE],
+    // A path that is there, beside another in the same folder.
+    [
+      resolve("package.json"),
+      `no /opt/libfoo.so for ${resolve("package.json")}`,
+      "no /opt/libfoo.so for $V",
+    ],
+    ["build", "cannot build it", "cannot $V it"],
+    ["a b c d", "abcd", HOLDS_VALUE],
+    ["yes", "yes, no", "yes, no"],
+  ]) {
+    const stderr = `error: failed to run custom build command for \`needs v0.1.0 (/p)\`\n\nCaused by:\n  process didn't exit successfully: \`/t/build/needs-1/build-script-build\` (exit status: 101)\n  --- stderr\n\n  thread 'main' (7) panicked at build.rs:2:3:\n${said
+      .split("\n")
+      .map((line) => `  ${line}`)
+      .join(
+        "\n",
+      )}\n  note: run with \`RUST_BACKTRACE=1\` environment variable to display a backtrace\n`;
+    const { reason } = scriptFailures(
+      stderr,
+      ["needs"],
+      { packages: [] },
+      (text) => withoutValues(text, { V: value }),
+    ).get("needs");
+    assert.equal(reason, shown, said);
+  }
+  // Nor with the login an address holds, in whatever form it is written.
+  for (const [said, shown] of [
+    [`https://me:${LOGIN}@host/r.git`, "https://host/r.git"],
+    [
+      `registry+http://${LOGIN}@host:80/i#dep@1.0.0`,
+      "registry+http://host:80/i#dep@1.0.0",
+    ],
+    [`git+ssh://git:${LOGIN}@host/r`, "git+ssh://host/r"],
+    [`sparse+http//me:a/${LOGIN}@host/`, "sparse+http//host/"],
+    [`git@${LOGIN}@host:org/r.git`, "host:org/r.git"],
+    [`me:${LOGIN}@host/r`, "host/r"],
+    [
+      `https://host/r?x=1&api_key=${LOGIN}&y=2`,
+      "https://host/r?x=1&api_key=…&y=2",
+    ],
+    [`Some("u") password: Some("${LOGIN}")`, 'Some("u") password: Some("…")'],
+    [`{"authorization": "Bearer ${LOGIN}"}`, '{"authorization": "…"}'],
+    [`sent Bearer ${LOGIN}`, "sent Bearer …"],
+    [`PRIVATE-TOKEN: ${LOGIN}`, "PRIVATE-TOKEN: …"],
+    [`//host/:_authToken=${LOGIN}`, "//host/:_authToken=…"],
+    [`https://host/r?pat=${LOGIN}`, "https://host/r?pat=…"],
+    [`("authorization", "${LOGIN}")`, '("authorization", "…")'],
+    [
+      `authorization: Some(HeaderValue { inner: "${LOGIN}" })`,
+      'authorization: Some(HeaderValue { inner: "…" })',
+    ],
+    ["it needs basic authentication", undefined],
+    [
+      `Header { name: "authorization", value: "${LOGIN}" }`,
+      'Header { name: "authorization", value: "…" }',
+    ],
+    [`Bearer: "${LOGIN}"`, 'Bearer: "…"'],
+    ["the bearer token was rejected", undefined],
+    ["Basic Usage of x", undefined],
+    ["go: x.io/m@v1.2.3: https://host:80/@scope/a", undefined],
+  ])
+    assert.equal(toolMessage(said), shown ?? said);
+  // Every form, with a short login and with one as long as a cloud's session
+  // token, which holds slashes: none may let through what an earlier one took.
+  const url = encodeURIComponent;
+  for (const token of [LOGIN, `${LOGIN}/9aZ+`.repeat(100)])
+    for (const text of [
+      `https://me:${token}@host.io/r`,
+      `https://${token}@host.io/r`,
+      `registry+https://me:${token}@host.io/i#d@1.0.0`,
+      `http://me:${token}@127.0.0.1:80/i`,
+      `sparse+http//me:${token}@host/`,
+      `me:${token}@host.io:org/r.git`,
+      `me:${token}@host.io/r`,
+      `x=https%3A%2F%2Fme%3A${url(token)}%40host.io`,
+      `https://host.io/r?private_token=${url(token)}&a=1`,
+      `https://host.io/r#access_token=${url(token)}`,
+      `https://host.io/r?sig=${url(token)}`,
+      `Authorization: Bearer ${token}`,
+      `\\"authorization\\": \\"Basic ${token}\\"`,
+      `sent Basic ${token}`,
+      `sent Bearer ${url(token)}`,
+      `"x-api-key": "${token}"`,
+      `//host.io/:_authToken=${token}`,
+      `Cookie: a=${token}`,
+      `password: Some("${token}")`,
+    ])
+      assert.ok(!keptMessage(`see ${text} and`).includes(LOGIN), text);
+  // A text made of any piece of these forms is read to its end.
+  for (const piece of [
+    " (",
+    "a (",
+    "a: ",
+    '" ',
+    "//a:",
+    "(a:",
+    "a@",
+    "%2F%2F",
+    "%40",
+    "?token",
+    "a-",
+    "_auth",
+    "authorization, ",
+    "bearer ",
+  ])
+    for (const before of ["", "authorization:", "authorization:\n"]) {
+      const text = before + piece.repeat(4800 / piece.length);
+      assert.ok(toolMessage(text).length <= 241);
+      const output = cleanOutput(() => {});
+      output.push(Buffer.from(text));
+      output.end();
+    }
+  // Nor is a word of a value kept as the name of a variable.
+  await scratch(async (folder) => {
+    const { variables } = await withScriptVariables(
+      { folder, target: folder },
+      {},
+      { MOON_KEY: "idLIMA77" },
+      async ({ MOON_KEY = "" }) => ({
+        stderr: `error: failed to run custom build command for \`needs v0.1.0\`\n  bad MOON_KEY ${MOON_KEY.toUpperCase()}, see MOON_HOME\n`,
+      }),
+    );
+    assert.deepEqual(Object.keys(variables), ["MOON_HOME", "MOON_KEY"]);
+  });
   const sys = (manifest) => ({
     packages: [
       {
@@ -690,10 +875,16 @@ test("build scripts: an unfinished one withholds only the answers in or through 
         metadata: metadata(behaviour.metadata),
       });
       // The second index reuses the kept index, gaps included: queries
-      // need it to treat the answers as current.
-      for (const cached of [false, true]) {
+      // need it to treat the answers as current. A full index takes only one
+      // made since it began: what the script lacked may be there now.
+      for (const [cached, scriptsSince] of [
+        [false],
+        [true, 0],
+        [false, Number.MAX_SAFE_INTEGER],
+      ]) {
         const dump = await index(project, root, {
           environment: environment(tools),
+          ...(scriptsSince === undefined ? {} : { scriptsSince }),
         });
         assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
         assert.equal(dump.state.cached, cached);
@@ -742,10 +933,18 @@ test("a module behind a non-default feature: by itself its links name the featur
         },
       }),
     );
+    const features = metadata();
     const tools = fakeToolchain(join(root, "tools"), {
       scip,
       scipAll,
-      metadata: metadata(),
+      metadata: {
+        ...features,
+        packages: features.packages.map((pkg) => ({
+          ...pkg,
+          features: { x: [] },
+        })),
+      },
+      refusesAll: `warning: virtual workspace\nerror: failed to download \`dep v1.0.0 (registry \`sparse+http://me:${LOGIN}@localhost/i/\`)\``,
       diagnostics:
         [3, 5]
           .map(
@@ -767,7 +966,37 @@ test("a module behind a non-default feature: by itself its links name the featur
       links: 0,
       setting: "graph.rustAllFeatures",
     });
+    assert.equal(
+      off.state.secondRun.refused,
+      "failed to download `dep v1.0.0 (registry `sparse+http://localhost/i/`)`",
+    );
+    writeFileSync(
+      join(root, "tools", "behaviour.json"),
+      JSON.stringify({ ...tools, refusesAll: undefined }),
+    );
     assert.equal(off.state.allFeatures, undefined);
+    // From 200 links on, a person is told what a second run needs.
+    const told = (setting, secondRun, links = 200) =>
+      secondRunNote(
+        {
+          ...off.state,
+          featureGated: { ...off.state.featureGated, links },
+          secondRun,
+        },
+        setting,
+        () => 9e9,
+      );
+    const peak = (gigabytes) => ({ peakBytes: gigabytes * 1e9 });
+    assert.match(
+      told(undefined, peak(2)),
+      /about 5\.4 GB .* 9\.0 GB are free\.$/,
+    );
+    assert.match(told(undefined, peak(11)), /about 16 GB .* too little\.$/);
+    assert.match(told(undefined, {}), /not measured yet/);
+    assert.match(told(undefined, { refused: "no `dep`" }), /no `dep`/);
+    // `false` is an answer already.
+    assert.equal(told(false, peak(2)), undefined);
+    assert.equal(told(undefined, peak(2), 199), undefined);
     assert.equal(runs(tools), 1);
     const [gated] = off.links.filter(
       (l) => l.file === "src/x.rs" && l.targetName === "a::helper",
@@ -875,6 +1104,94 @@ test("graph answers report the Rust route's state beside Go's", async () => {
       /none\/rust-analyzer does not exist$/,
     );
   });
+});
+
+test("builds: the work of what can take another's place grows with what is asked, not with every place times every two conditions", () => {
+  const feature = (i) => `feature="f${i}"`;
+  const project = () => {
+    const symbolFact = new Map();
+    const importsByFile = new Map();
+    const symbol = (id, kind, name, more) =>
+      symbolFact.set(id, {
+        ...{ id, kind, name, identity: name, file: "src/lib.rs", scope: "" },
+        ...{ start: 0, end: 0, conditions: [], alternatives: [] },
+        ...{ twiceTyped: [], fieldVersions: [], files: [] },
+        ...more,
+      });
+    const rest = { moduleChain: new Map(), written: new Map() };
+    const facts = { symbolFact, importsByFile, ...rest };
+    return { symbol, facts: { ...facts, gatedStatements: new Map() } };
+  };
+  /** Whether an item is another in builds where a cause of `swaps` holds. */
+  const asks = (made, swaps) => {
+    const place = { swaps, decides: () => false };
+    return (id) =>
+      exchanged(made, place, "src/lib.rs", id, undefined, "x", undefined, true);
+  };
+  const work = (run) => {
+    const names = ["pairsFollowed", "pairsWalked", "causesJudged"];
+    const now = () =>
+      names.map((name) => graphWork.counts[`analyze.rust.${name}`] ?? 0);
+    const before = now();
+    run();
+    return now().map((count, i) => count - before[i]);
+  };
+
+  // `size` functions with two versions, each leading to the same types: a
+  // pair is followed once, however many conditions and places lead there.
+  const types = (size) => {
+    const { symbol, facts } = project();
+    for (const which of ["A", "B"]) {
+      const fields = Array.from({ length: size }, (_, i) => [
+        `f${i}`,
+        `${which}Part${i}`,
+      ]);
+      symbol(which, "struct", which, { fieldTypes: new Map(fields) });
+      for (const [, name] of fields) symbol(name, "struct", name);
+      for (let i = 0; i < size; i++)
+        symbol(`${which}${i}`, "function", `make${i}`, {
+          type: which,
+          conditions: [which === "A" ? feature(i) : `not(${feature(i)})`],
+        });
+    }
+    const made = exchanges(facts, new Map(), true);
+    const always = asks(made, () => true);
+    assert.deepEqual(["A", "APart1", "A1", "none"].map(always), [
+      ...[true, true, true, false],
+    ]);
+    assert.equal(asks(made, () => false)("APart1"), false);
+    const only = asks(made, ({ gone }) => gone.includes(feature(1)));
+    assert.deepEqual(["A2", "APart1", "A1"].map(only), [false, true, true]);
+  };
+  for (const size of [20, 40])
+    assert.equal(work(() => types(size))[0], 4 * size + 2);
+
+  // `size` globs, each behind a feature of its own: every two are a cause, so
+  // there are size² of them, and as many pairs. Each of `size` places asks
+  // about one module, which `size` of the causes concern: size² in all, four
+  // times as much at double the size. Every cause at every place is size³.
+  const globs = (size) => {
+    const { symbol, facts } = project();
+    const uses = Array.from({ length: size }, (_, i) => {
+      const conditions = [feature(i)];
+      symbol(`m${i}`, "module", `gen_${i}`, { conditions });
+      return {
+        ...{ scope: "", name: "*", glob: true, conditions, targets: [] },
+        ...{ path: `self::gen_${i}::*`, notTrait: false },
+      };
+    });
+    facts.importsByFile.set("src/lib.rs", uses);
+    const made = exchanges(facts, new Map(), true);
+    for (let i = 0; i < size; i++) {
+      const ask = asks(made, ({ gone }) => gone.includes(feature(i)));
+      assert.equal(ask(`m${i}`), true);
+      assert.equal(ask(`m${(i + 1) % size}`), false);
+    }
+  };
+  const [small, large] = [20, 40].map((size) =>
+    work(() => globs(size)).reduce((sum, count) => sum + count),
+  );
+  assert.ok(small > 20 * 20 && large < 4.5 * small, `${small}, then ${large}`);
 });
 
 describe("Rust toolchain route", { concurrency: true }, () => {

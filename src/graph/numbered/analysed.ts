@@ -7,6 +7,7 @@ import type { GraphFile } from "../types.js";
 import { count } from "../work.js";
 import { insertLinks } from "./decisions.js";
 import { holdLinks } from "./held-links.js";
+import { writeFactKeys } from "./fact-keys.js";
 import { insertSymbols, resultRow, writeFile } from "./rows.js";
 import { indexSymbolIds } from "./schema.js";
 import { statement, write, type NumberedStore } from "./store.js";
@@ -43,6 +44,7 @@ export function writeAnalysedFile(
         symbols.length,
       ),
     );
+    writeFactKeys(store, id, file);
     return symbols.length + linked + 1;
   });
 }

@@ -4,6 +4,7 @@
 // finish in: several run at once in workers, or together in one program.
 import type { ParseResult } from "../../types.js";
 import type { GroupRun } from "./analysis-group.js";
+import type { ReachingNames } from "./assumption-reach.js";
 
 /** One event of a group, in the order its analysis reports it. */
 export type GroupEvent =
@@ -16,6 +17,8 @@ export interface GroupResult {
   /** The checkout files its program loaded, and the failed ones it asked for. */
   readonly loaded: Iterable<string> | undefined;
   readonly asked: Iterable<string> | undefined;
+  /** The names by which its assumptions reach files (GroupRun.namedBy). */
+  readonly names: ReachingNames | undefined;
 }
 
 /** Room for every event of one group within its order key. */
@@ -28,7 +31,7 @@ const EVENTS_PER_GROUP = 2 ** 21;
  * results in memory; everything else waits for the groups before it.
  */
 export function inGroupOrder(
-  { model, deliver, retract, loadedBy, askedBy }: GroupRun,
+  { model, deliver, retract, loadedBy, askedBy, namedBy }: GroupRun,
   emitting: boolean,
 ): (index: number, result: GroupResult) => void {
   const pending = new Map<
@@ -48,19 +51,20 @@ export function inGroupOrder(
     if ("retract" in event) retract(...event.retract, order);
     else deliver(...event.deliver, order);
   };
-  return (index, { events, loaded, asked }) => {
+  return (index, { events, loaded, asked, names }) => {
     const rest: [number, GroupEvent][] = [];
     events.forEach((event, at) => {
       if (emitsAtOnce(event)) apply(index, at, event);
       else rest.push([at, event]);
     });
-    pending.set(index, { events: rest, loaded, asked });
+    pending.set(index, { events: rest, loaded, asked, names });
     for (let ready; (ready = pending.get(next)); next++) {
       pending.delete(next);
       for (const [at, event] of ready.events) apply(next, at, event);
       const group = model.groups[next]!;
       if (ready.loaded) loadedBy.set(group, new Set(ready.loaded));
       if (ready.asked) askedBy.set(group, new Set(ready.asked));
+      if (ready.names) namedBy.set(group, ready.names);
     }
   };
 }

@@ -157,7 +157,9 @@ export function runGraphInWorker(
         reject(
           terminated
             ? abortError(signal)
-            : new Error(`The graph worker exited (${code}) before answering`),
+            : new Error(
+                `The graph command stopped with work still open and has no answer (its worker ended with code ${code}). Run it again: an index takes over what this one left.`,
+              ),
         ),
       );
     });

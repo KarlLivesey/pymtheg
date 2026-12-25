@@ -32,7 +32,15 @@
  * type from a type parameter). Fields and crate roots are not keyed.
  */
 import type { ParseResult } from "../../types.js";
-import { implOwner, type LibraryImpls } from "./library-impls.js";
+import {
+  builtinAttributes,
+  moduleAttributeNames,
+} from "./toolchain-builtin-attributes.js";
+import {
+  implOwner,
+  type LibraryImpls,
+  libraryStruct,
+} from "./library-impls.js";
 import { parseSymbol, type ScipDocument } from "./scip.js";
 import { cargoVersion } from "./toolchain-cargo.js";
 import {
@@ -54,6 +62,7 @@ import {
   textUnit,
 } from "./toolchain-join-text.js";
 import type { KeptNames } from "./toolchain-expansions.js";
+import { namesImpl, selfTypes } from "./toolchain-self-type.js";
 import {
   createTraceRecorder,
   indexOccurrences,
@@ -124,9 +133,14 @@ export interface LinkTrace {
   dispatch?: true;
   /** Receiver-typed: the graph id of the enclosing function, when known. */
   enclosing?: string;
+  /** For `Self`: the index of the link of the type in its impl's header. */
+  header?: number;
   /** A second pass can fill one missing site in an otherwise indexed file. */
   configuration?: string;
-  /** The attribute macros, as written, whose expansion kept this name. */
+  /**
+   * The attributes, as written, that leave this name as it is: macros whose
+   * expansion kept it, and the language's own (toolchain-builtin-attributes).
+   */
   keptBy?: string[];
   functionKey?: string;
   /** A path's trace. */
@@ -203,6 +217,44 @@ function keptNames(
   return kept;
 }
 
+/** The link of the type an impl is written for, and where its name stands. */
+type Header = {
+  link: JoinFile["result"]["links"][number];
+  index: number;
+  s: number;
+  e: number;
+};
+
+/**
+ * Whether what is declared there is a parameter of this `async fn`. Its body
+ * is a block of its own to rust-analyzer: a parameter used in it is a second
+ * local, which it never defines, beside the one it defines at the parameter.
+ */
+const isAsyncParameter = (
+  file: JoinFile,
+  owner: JoinFile["result"]["symbols"][number] | undefined,
+  at: number,
+) =>
+  !!owner &&
+  (owner.data as { async?: boolean } | undefined)?.async === true &&
+  owner.range.start < at &&
+  !file.text.slice(owner.range.start, at).includes("{");
+
+/** What a file's sorted occurrences say of exactly these bytes. */
+function occurrencesAt(list: readonly Occurrence[], s: number, e: number) {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid]!.s < s) lo = mid + 1;
+    else hi = mid;
+  }
+  const at: Occurrence[] = [];
+  for (let i = lo; i < list.length && list[i]!.s === s; i++)
+    if (list[i]!.e === e) at.push(list[i]!);
+  return at;
+}
+
 export function joinScip(
   documents: readonly ScipDocument[],
   files: readonly JoinFile[],
@@ -239,22 +291,43 @@ export function joinScip(
     if (!group) answers.set(file, (group = new Map<number, string>()));
     group.set(index, id);
   };
+  const onModules = moduleAttributeNames(files);
   for (const f of files) {
     const t = texts.get(f.path)!;
     const list = occurrences.get(f.path);
+    // Where two runs index a file, one's answer at an attribute is not enough.
+    const builtin =
+      list && facts.libraryImpls && !duplicateDocuments.has(f.path)
+        ? builtinAttributes(f, t, list, facts.libraryImpls, onModules)
+        : () => [];
     let ownerIndices: Map<string, number> | undefined;
     const kept = keptNames(f, t, facts.expansions?.[f.path]);
+    const selfType = selfTypes(f);
     const trace = (
       index: number,
       siteStart: number,
       end: number,
       dispatch = false,
+      /** For `Self`: the type's name in the impl's header. */
+      header?: Header,
     ) => {
-      recordTrace(tracer, f, f.result.links[index]!, index, siteStart, end);
+      const from = header ?? {
+        link: f.result.links[index]!,
+        s: siteStart,
+        e: end,
+      };
+      recordTrace(tracer, f, from.link, index, from.s, from.e);
       const recorded = tracer.traces.get(f.path)!.get(index)!;
-      const keptBy = kept.get(textByte(t, siteStart));
-      if (keptBy) recorded.keptBy = keptBy;
+      const inHeader = header && kept.get(textByte(t, header.s));
+      const keptBy = [
+        ...(kept.get(textByte(t, siteStart)) ?? []).filter(
+          (name) => !header || inHeader?.includes(name),
+        ),
+        ...builtin(siteStart),
+      ];
+      if (keptBy.length) recorded.keptBy = keptBy;
       if (dispatch) recorded.dispatch = true;
+      if (header) recorded.header = header.index;
     };
     f.result.links.forEach((link, index) => {
       const why = ((): string => {
@@ -265,16 +338,7 @@ export function joinScip(
         if (!site) return "none:no-name-site";
         const s = textByte(t, site.s);
         const e = textByte(t, site.e);
-        let lo = 0;
-        let hi = list.length;
-        while (lo < hi) {
-          const mid = (lo + hi) >> 1;
-          if (list[mid]!.s < s) lo = mid + 1;
-          else hi = mid;
-        }
-        const at: Occurrence[] = [];
-        for (let i = lo; i < list.length && list[i]!.s === s; i++)
-          if (list[i]!.e === e) at.push(list[i]!);
+        const at = occurrencesAt(list, s, e);
         // A pass that has the code on knows better than one that has not.
         if (
           missingSites &&
@@ -288,8 +352,28 @@ export function joinScip(
         if (!at.length) return "none:no-occurrence-at-site";
         if (new Set(at.map((o) => o.symbol)).size > 1)
           return "none:several-symbols-at-site";
-        const best = at.find((o) => !o.def) ?? at[0]!;
-        const p = parseSymbol(best.symbol);
+        let best = at.find((o) => !o.def) ?? at[0]!;
+        let p = parseSymbol(best.symbol);
+        // `Self` in an impl: the answer at the type's name in its header.
+        let header: Header | undefined;
+        if (
+          link.kind === "types" &&
+          link.targetName === "Self" &&
+          namesImpl(p)
+        ) {
+          const named = selfType(link, p);
+          const written =
+            named && nameSite(f.text, named.link.range, named.link.targetName);
+          const type =
+            written &&
+            occurrencesAt(list, textByte(t, written.s), textByte(t, written.e));
+          if (!type?.length || new Set(type.map((o) => o.symbol)).size > 1)
+            return "none:self-type";
+          header = { ...named!, s: written!.s, e: textByte(t, written!.e) };
+          best = type[0]!;
+          p = parseSymbol(best.symbol);
+          if (p.local) return "none:self-type";
+        }
         const cat = category(p);
         if (p.local) {
           if (link.kind !== "values" && link.kind !== "types")
@@ -303,12 +387,10 @@ export function joinScip(
             site.e !== link.range.end
           )
             return "none:local-reference-site";
-          const def = defs.get(best.key);
-          if (!def || def.path !== f.path || defCount.get(best.key) !== 1)
-            return "none:local-definition";
           const data = link.data as
             | {
                 localBinding?: { name: string; start: number; end: number };
+                stdFallbackLocalUnknown?: boolean;
                 typeParameter?: { name: string; start: number; end: number };
                 typeParameterNamespace?: string;
                 typeParameterOwner?: string;
@@ -323,6 +405,26 @@ export function joinScip(
               ? data.typeParameter
               : undefined;
           const anchor = binding ?? parameter;
+          ownerIndices ??= new Map(
+            f.result.symbols.map((symbol, i) => [symbol.key, i]),
+          );
+          const owned =
+            f.result.symbols[ownerIndices.get(link.sourceKey ?? "") ?? -1];
+          const moved =
+            binding &&
+            !defCount.has(best.key) &&
+            !data?.stdFallbackLocalUnknown &&
+            isAsyncParameter(f, owned, binding.start)
+              ? occurrencesAt(
+                  list,
+                  textByte(t, binding.start),
+                  textByte(t, binding.end),
+                )
+              : [];
+          const key = moved.length === 1 ? moved[0]!.key : best.key;
+          const def = defs.get(key);
+          if (!def || def.path !== f.path || defCount.get(key) !== 1)
+            return "none:local-definition";
           if (!anchor || data?.namespaceUnknown || (binding && parameter))
             return "none:local-anchor";
           const written = f.text.slice(site.s, site.e).replace(/^r#/, "");
@@ -341,9 +443,6 @@ export function joinScip(
           )
             return "none:local-anchor-mismatch";
           const ownerKey = binding ? link.sourceKey : data?.typeParameterOwner;
-          ownerIndices ??= new Map(
-            f.result.symbols.map((symbol, i) => [symbol.key, i]),
-          );
           const ownerIndex = ownerKey ? ownerIndices.get(ownerKey) : undefined;
           if (ownerIndex === undefined) return "none:local-owner";
           const owner = f.result.symbols[ownerIndex]!;
@@ -419,6 +518,11 @@ export function joinScip(
             (facts.libraryImpls &&
               implOwner(facts.libraryImpls, best.symbol, p));
           if (!symbol) return "unapplied:library-owner-unproven";
+          if (
+            header &&
+            !(facts.libraryImpls && libraryStruct(facts.libraryImpls, p))
+          )
+            return "none:self-type";
           let group = libraryAnswers.get(f.path);
           if (!group)
             libraryAnswers.set(f.path, (group = new Map<number, LibraryKey>()));
@@ -429,7 +533,7 @@ export function joinScip(
             scipVersion: cargoVersion(p.version),
           });
           // Design B governs library answers too.
-          trace(index, site.s, e, dispatch);
+          trace(index, site.s, e, dispatch, header);
           return "library";
         }
         const name = textSlice(texts.get(def.path)!, def.s, def.e).replace(
@@ -444,8 +548,10 @@ export function joinScip(
           GRAPH_KINDS[cat],
         );
         if (!found) return "none:no-graph-symbol";
+        if (header && !["struct", "enum", "union"].includes(found.kind))
+          return "none:self-type";
         offer(f.path, index, found.id);
-        trace(index, site.s, e, dispatch);
+        trace(index, site.s, e, dispatch, header);
         if (dispatch) return "answer:trait-method";
         // C-43 review: an associated type or const named through a trait
         // (`S::Error`, `Self::SIDES` in generic code) is answered with the

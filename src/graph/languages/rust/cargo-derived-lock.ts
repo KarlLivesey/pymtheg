@@ -28,6 +28,7 @@ import {
 import {
   fetchDependencies,
   type HostCargo,
+  type RefusedCargo,
   manifestCopy,
   type ManifestCopy,
   offlineLock,
@@ -94,7 +95,7 @@ export async function withDerivedLocks(
   home: string,
   options: {
     /** A cargo outside the checkout, when one was found. */
-    cargo?: HostCargo | undefined;
+    cargo?: HostCargo | RefusedCargo | undefined;
     /** Fetch missing packages (analysis), or only read the cache. */
     fetch?: boolean;
     /**
@@ -106,8 +107,10 @@ export async function withDerivedLocks(
     signal?: AbortSignal | undefined;
   } = {},
 ): Promise<{ contexts: Context[]; notices: CargoNotice[] }> {
-  const { cargo, fetch = false, reuse = false, signal } = options;
-  const derive = () => deriveLocks(contexts, home, { cargo, fetch, signal });
+  const { fetch = false, reuse = false, signal } = options;
+  const cargo = usable(options.cargo);
+  const derive = () =>
+    deriveLocks(contexts, home, { ...options, fetch, signal });
   if (!cargo || !fetch) return strip(await derive());
   const kept = keptDerived(contexts, home, cargo);
   const reused = reuse ? kept.read() : undefined;
@@ -127,9 +130,10 @@ export async function withDerivedLocks(
 export async function knownDerivedLocks(
   contexts: readonly Context[],
   home: string,
-  cargo: HostCargo | undefined,
+  given: HostCargo | RefusedCargo | undefined,
   fetch: boolean,
 ): Promise<Context[] | undefined> {
+  const cargo = usable(given);
   const overrides = configOverrides(contexts);
   if (overrides.open || overrides.names.size || !registryDependencies(contexts))
     return [...contexts];
@@ -156,10 +160,13 @@ export async function knownDerivedLocks(
       ))
   )
     return keptDerived(contexts, home, cargo).read();
-  const derived = await deriveLocks(contexts, home, { cargo, fetch });
+  const derived = await deriveLocks(contexts, home, { cargo: given, fetch });
   return derived.notices.length || derived.asked ? undefined : derived.contexts;
 }
 
+/** The cargo that can be asked. */
+const usable = (cargo: HostCargo | RefusedCargo | undefined) =>
+  cargo && "path" in cargo ? cargo : undefined;
 /** The derived contexts and notices, without the record of Cargo's part. */
 const strip = ({ contexts, notices }: Derived) => ({ contexts, notices });
 
@@ -171,12 +178,17 @@ async function deriveLocks(
   contexts: readonly Context[],
   home: string,
   options: {
-    cargo?: HostCargo | undefined;
+    cargo?: HostCargo | RefusedCargo | undefined;
     fetch: boolean;
     signal?: AbortSignal | undefined;
   },
 ): Promise<Derived> {
-  const { cargo, fetch, signal } = options;
+  const { fetch, signal } = options;
+  const cargo = usable(options.cargo);
+  const none =
+    options.cargo && "refused" in options.cargo
+      ? options.cargo.refused
+      : "no cargo outside the checkout";
   const notices: CargoNotice[] = [];
   let asked = false;
   const overrides = configOverrides(contexts);
@@ -207,7 +219,7 @@ async function deriveLocks(
     if (!cargo)
       return failed(
         root,
-        `no cargo outside the checkout to fetch ${missing} missing packages`,
+        `${none}; ${missing} missing packages are not fetched`,
       );
     asked = true;
     const result = await fetchDependencies(
@@ -290,10 +302,7 @@ async function deriveLocks(
     // Versions come only from Cargo's own resolution: without it the
     // dependencies' sources are not read, and their links stay unresolved.
     if (!text && !cargo)
-      failed(
-        root,
-        "no cargo outside the checkout to resolve versions without Cargo.lock",
-      );
+      failed(root, `${none}; versions without Cargo.lock are not resolved`);
     return text ? derivedContext(lockPath(root), text) : undefined;
   };
   const locks = fetch

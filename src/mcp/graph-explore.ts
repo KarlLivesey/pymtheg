@@ -3,6 +3,8 @@
 // symbols, then each symbol's callers, callees and numbered source. It only
 // prints the command's facts; every link keeps the certainty it is stored with.
 
+import { knownCallers } from "../graph/known-callers.js";
+
 type Row = Record<string, unknown>;
 const record = (v: unknown): Row =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Row) : {};
@@ -44,8 +46,10 @@ function target(link: Row): string {
           return `library ${text(library.unit)}${library.symbol === undefined ? "" : " " + text(library.symbol)} (outside the project)`;
         })
         .join(" | ");
-    default:
-      return `unknown${link.targetName ? ` (written ${text(link.targetName)})` : ""}`;
+    default: {
+      const known = knownCallers(link.data);
+      return `unknown${link.targetName ? ` (written ${text(link.targetName)})` : ""}${known ? `. ${known}` : ""}`;
+    }
   }
 }
 
@@ -53,7 +57,9 @@ function linkLine(link: Row, direction: "caller" | "callee"): string {
   const at = `${text(link.file)}:${text(link.line)}`;
   return direction === "caller"
     ? `  - ${at} in ${place(link.source)} [${text(link.certainty)}]`
-    : `  - ${at} → ${target(link)} [${text(link.certainty)}]`;
+    : link.local
+      ? `  - ${at} → ${text(record(link.local).name)} (a ${text(record(link.local).through)})`
+      : `  - ${at} → ${target(link)} [${text(link.certainty)}]`;
 }
 
 /** Project links before library ones, each in source order. */

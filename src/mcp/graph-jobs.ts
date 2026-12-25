@@ -509,7 +509,7 @@ function startWorker(jobs: GraphJobs, code: string): JobWorker {
         job.state = "error";
         job.error ??=
           failure ??
-          `Graph worker exited (${code}); restart indexing. Completion may be missing.`;
+          `The graph worker ended (code ${code}) with work still open and has no answer. Run the request again: an index takes over what this one left.`;
       }
       finish(jobs, job);
     }

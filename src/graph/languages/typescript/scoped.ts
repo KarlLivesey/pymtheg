@@ -25,7 +25,10 @@ import ts from "typescript";
 import { parseWithinLimit, parsedWithinLimit } from "./nesting-limit.js";
 import { NODE_NAMES } from "./extract-context.js";
 import { isDynamicImportCallee } from "./import-syntax.js";
+import { isLeftOut } from "./minified.js";
+import { walkedFile } from "./symbols-walk.js";
 import type { Json, ParseResult, SymbolDraft } from "../../types.js";
+import { declaredFromBody } from "./scoped-checker.js";
 import { surfaceTesting, type SurfacePart } from "./scoped-readers.js";
 
 export { checkerSurface, SURFACE_STEPS } from "./scoped-checker.js";
@@ -87,14 +90,10 @@ function bodiesWithin(node: ts.Node): ts.Block[] {
 
 /**
  * A node's tokens, comments left out (JSDoc kept), with the bodies of the
- * functions inside it (itself included) shown as `{}` unless `everything`.
+ * functions inside it (itself included) shown as `{}`.
  */
-function tokens(
-  node: ts.Node,
-  source: ts.SourceFile,
-  everything = false,
-): string {
-  const bodies = new Set<ts.Node>(everything ? [] : bodiesWithin(node));
+function tokens(node: ts.Node, source: ts.SourceFile): string {
+  const bodies = new Set<ts.Node>(bodiesWithin(node));
   const out: string[] = [];
   const visit = (child: ts.Node): void => {
     if (bodies.has(child)) {
@@ -116,6 +115,10 @@ function tokens(
   visit(node);
   return out.join(" ");
 }
+
+/** What an assignment declares: its left side, or a call's object and key. */
+const assignedTarget = (node: ts.Node): ts.Node =>
+  ts.isBinaryExpression(node) ? node.left : node;
 
 const declarationFile = (path: string) => /\.d\.[cm]?ts$/.test(path);
 
@@ -173,7 +176,10 @@ export function syntacticSurface(
  */
 const READ_BY_DEPENDENTS = new Set<SurfacePart>([
   "shallow",
-  "all",
+  "member",
+  "jsdoc",
+  "arguments",
+  "left-out",
   "write",
   "assign",
   "reflect",
@@ -213,6 +219,32 @@ export function outsideDependentsSurface(
     parts.filter(([part]) => !READ_BY_DEPENDENTS.has(part)),
     [...specifiers].sort(),
   ]);
+}
+
+/**
+ * The parts inside function bodies that other files read only through the
+ * checker (scoped-checker.ts compares what it tells them) and in object-
+ * producer lookups, whose files are analysed with the edited one.
+ */
+const INSIDE_BODIES = new Set<SurfacePart>([
+  "return",
+  "arrow",
+  "initializer",
+  "scope",
+  "implicit-return",
+]);
+/** Whether two texts' syntactic surfaces differ in those parts alone. */
+export function sameOutsideBodies(
+  path: string,
+  before: { text: string; parsed: ts.SourceFile },
+  after: { text: string; parsed: ts.SourceFile },
+): boolean {
+  const outside = ({ text, parsed }: typeof before) =>
+    surfaceParts(path, text, parsed)?.filter(
+      ([part]) => !INSIDE_BODIES.has(part),
+    );
+  const [left, right] = [outside(before), outside(after)];
+  return !!left && JSON.stringify(left) === JSON.stringify(right);
 }
 
 /** The parts of a file's writes that receiver walks scan every file for. */
@@ -387,15 +419,47 @@ function surfaceParts(
   };
   visit(source);
   if (!open) return undefined;
-  // Outside function bodies: every token. In a JavaScript file every token
-  // and every JSDoc, bodies included: the binder declares members from
-  // statements inside bodies there (`this.x =`, expando and CommonJS
-  // assignments, `Object.defineProperty`, JSDoc tags), so any token change
-  // in a body is a change of what other files can read.
-  const javascript =
+  // What others ask of the file besides what its text says. Whether it is a
+  // module is above and in the programs' comparison (`moduleKindOf`), and one
+  // that failed, before or now, is never analysed alone.
+  // In order, whether each outermost function's body is left out: its line
+  // breaks decide that, so the same tokens can say otherwise.
+  if (walkedFile(source).leavesOut) {
+    let bodies = "";
+    const each = (node: ts.Node): void => {
+      const inBody =
+        ts.isFunctionLike(node.parent) &&
+        (node.parent as { body?: ts.Node }).body === node;
+      if (inBody && isLeftOut(node)) bodies += "1";
+      else {
+        if (inBody) bodies += "0";
+        ts.forEachChild(node, each);
+      }
+    };
+    ts.forEachChild(source, each);
+    add("left-out", bodies);
+  }
+  // Outside function bodies: every token. In a JavaScript file also what the
+  // binder declares outside a body from statements in it, every JSDoc there,
+  // and `arguments`, which gives a signature a rest parameter.
+  // For safety: the programs' comparison was found to see each of these too.
+  if (
     scriptKind(path) === ts.ScriptKind.JS ||
-    scriptKind(path) === ts.ScriptKind.JSX;
-  add(javascript ? "all" : "shallow", tokens(source, source, javascript));
+    scriptKind(path) === ts.ScriptKind.JSX
+  )
+    for (const body of bodiesWithin(source)) {
+      for (const node of declaredFromBody(body))
+        add("member", tokens(assignedTarget(node), source));
+      const visit = (node: ts.Node): void => {
+        for (const doc of ts.getJSDocCommentsAndTags(node))
+          if (ts.isJSDoc(doc)) add("jsdoc", doc.getText(source));
+        if (ts.isIdentifier(node) && node.text === "arguments")
+          add("arguments", "");
+        ts.forEachChild(node, visit);
+      };
+      visit(body);
+    }
+  add("shallow", tokens(source, source));
   return parts;
 }
 
@@ -434,25 +498,34 @@ export function wholeFileSurface(
 }
 
 /**
- * Old symbol key to new for one file whose declarations moved: the same
- * identities in the same order (the store's symbol IDs are identity and
- * ordinal). Undefined when the two symbol lists do not pair up.
+ * Old symbol key to new for the declarations that have a counterpart: all of
+ * one kind and identity, where as many are declared after as before. The
+ * others have come or gone, and which of them is which is not said.
  */
-export function rekey(
+export function rekeyKept(
   before: readonly SymbolDraft[],
   after: readonly SymbolDraft[],
-): Map<string, string> | undefined {
-  if (before.length !== after.length) return undefined;
-  const map = new Map<string, string>();
-  const queue = new Map<string, SymbolDraft[]>();
-  for (const symbol of after)
-    queue.set(symbol.identity, [...(queue.get(symbol.identity) ?? []), symbol]);
-  for (const symbol of before) {
-    const next = queue.get(symbol.identity)?.shift();
-    if (!next || next.kind !== symbol.kind) return undefined;
-    map.set(symbol.key, next.key);
+): { keys: Map<string, string>; lost: boolean } {
+  const groups = (symbols: readonly SymbolDraft[]) => {
+    const found = new Map<string, SymbolDraft[]>();
+    for (const symbol of symbols) {
+      const name = `${symbol.kind}\0${symbol.identity}`;
+      const group = found.get(name);
+      if (group) group.push(symbol);
+      else found.set(name, [symbol]);
+    }
+    return found;
+  };
+  const now = groups(after);
+  const keys = new Map<string, string>();
+  let lost = false;
+  for (const [name, group] of groups(before)) {
+    const next = now.get(name);
+    if (next?.length === group.length)
+      group.forEach(({ key }, at) => keys.set(key, next[at]!.key));
+    else lost = true;
   }
-  return map;
+  return { keys, lost };
 }
 
 /**

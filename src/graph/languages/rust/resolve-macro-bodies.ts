@@ -18,7 +18,7 @@ import {
   standardSafe,
 } from "./resolve-macro-safety.js";
 import { methods } from "./resolve-methods.js";
-import { merge } from "./resolve-scope-reads.js";
+import { merge, openReason } from "./resolve-scope-reads.js";
 import { opaqueAttribute } from "./resolve-standard-macros.js";
 import type { RustResolver } from "./resolve-state.js";
 import type { Found, Place } from "./resolve-types.js";
@@ -152,8 +152,9 @@ function initializerCall(
 export function macroBodyCalls(
   st: RustResolver,
   emit: (link: AddedLink) => void,
+  links: Iterable<GraphLink> = st.ctx.links,
 ): void {
-  for (const site of st.ctx.links) {
+  for (const site of links) {
     if (site.kind !== "macros" || data(site).libraryMacroFlavor) continue;
     if (!decided(st, site.file)) continue;
     const d = data(site),
@@ -296,7 +297,7 @@ export function macroBodyCalls(
               ...(targets.length > 16
                 ? { targetCount: targets.length }
                 : { targets: targets.map((t) => t.id).sort() }),
-              uncertainty: [...new Set(reasons)].join("; "),
+              uncertainty: openReason(found, [...new Set(reasons)].join("; ")),
             },
           });
       }

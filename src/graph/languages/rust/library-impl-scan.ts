@@ -32,6 +32,10 @@ export type ScannedModule = {
   derives: { trait: string; type: string }[];
   /** The names of its attributes and derives, as written. */
   attributes: Set<string>;
+  /** Its structs, enums and unions. */
+  types: Set<string>;
+  /** Its `macro` items that only say the compiler has them built in. */
+  builtins: Set<string>;
   modules: {
     name: string;
     /** The `#[path]` written on it, or null when one may apply by cfg. */
@@ -326,10 +330,13 @@ function scanItems(source: Source, from: number, to: number): ScannedModule {
     calls: [],
     derives: [],
     attributes: new Set(),
+    types: new Set(),
+    builtins: new Set(),
     modules: [],
   };
   let path: string | null | undefined;
   let derived: string[] = [];
+  let builtin = false;
   for (let i = from; i < to; ) {
     if (list[i] === "#") {
       const open = list[i + 1] === "!" ? i + 2 : i + 1;
@@ -341,6 +348,7 @@ function scanItems(source: Source, from: number, to: number): ScannedModule {
               ? (/^"([^"\\]*)"$/.exec(list[written.at + 2] ?? "")?.[1] ?? null)
               : null;
         if (written.derive) derived.push(written.name.replace(/^.*::/, ""));
+        if (written.name === "rustc_builtin_macro") builtin = true;
         module.attributes.add(written.name);
       }
       i = close + 1;
@@ -393,10 +401,14 @@ function scanItems(source: Source, from: number, to: number): ScannedModule {
       for (const name of within.attributes) module.attributes.add(name);
     }
     const next = close + 1;
-    if (["struct", "enum", "union"].includes(list[head]!))
+    if (["struct", "enum", "union"].includes(list[head]!)) {
+      module.types.add(list[head + 1]!);
       for (const trait of derived)
         module.derives.push({ trait, type: list[head + 1]! });
+    }
+    if (builtin && list[head] === "macro") module.builtins.add(list[head + 1]!);
     derived = [];
+    builtin = false;
     path = undefined;
     i = next;
   }

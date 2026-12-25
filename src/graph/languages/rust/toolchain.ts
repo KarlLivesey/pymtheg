@@ -29,6 +29,7 @@ import {
   readFile,
   realpath,
   rm,
+  stat,
   utimes,
   writeFile,
 } from "node:fs/promises";
@@ -68,6 +69,7 @@ import {
 import {
   copyProject,
   crateCacheOverlay,
+  removeCargoConfig,
   linkPathDependencies,
   lockRun,
   removeRun,
@@ -88,7 +90,16 @@ import {
   type Expansions,
 } from "./toolchain-expansions.js";
 import { metadataOnlyMacros } from "./toolchain-macros.js";
+import {
+  everyFeatureRefused,
+  hasOtherFeatures,
+  type SecondRunFacts,
+} from "./toolchain-second-run.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
+import { cleanKeptMessages } from "../../kept-messages.js";
+import { shortened, toolMessage } from "../../tool-message.js";
+import { whyUnfinished } from "./toolchain-script-messages.js";
+import { lacksVariables } from "./toolchain-script-variables.js";
 
 export {
   ANALYZER_CONFIG,
@@ -144,6 +155,8 @@ export interface AnalyzerRun {
   expansions: Expansions;
   /** How Cargo builds each package, when the run built them itself. */
   builds?: PackageBuilds[];
+  /** What a second run would need (toolchain-second-run.ts). */
+  secondRun?: SecondRunFacts;
   /** The build target the run used: the host, or `[build] target`. */
   target: string;
   /**
@@ -181,7 +194,8 @@ export async function runAnalyzer(
   /** Source first, or a query's sync: a miss starts no run and answers `pending`. */
   cacheOnly = false,
 ): Promise<AnalyzerRun | Unavailable | { pending: true }> {
-  await mkdir(workDir, { recursive: true });
+  await mkdir(workDir, { recursive: true, mode: 0o700 });
+  await cleanKeptMessages(workDir);
   const {
     key,
     crateCache,
@@ -224,7 +238,9 @@ export async function runAnalyzer(
       // Sol review of 3d7fe37e, item 3: a source Cargo resolved outside the
       // checkout, or a build script's declared input, that changed since
       // makes the cached index stale: run again.
-      const now = record.inputs ? inputsFingerprint(record.inputs) : undefined;
+      const now = record.inputs
+        ? inputsFingerprint(record.inputs, install.user)
+        : undefined;
       const current = now === undefined ? key : hashParts(key, now);
       noteKey?.(current);
       signal?.throwIfAborted();
@@ -233,6 +249,13 @@ export async function runAnalyzer(
         (expectedKey === undefined || current === expectedKey) &&
         (now === undefined || now === record.inputsFingerprint)
       ) {
+        if (
+          controls.scriptsSince !== undefined &&
+          (record.scriptGaps?.length ||
+            lacksVariables(record.inputs?.variables ?? {}, install.user)) &&
+          (await stat(`${stem}.json`)).mtimeMs < controls.scriptsSince
+        )
+          throw Error("its build scripts are to run again");
         // An entry from before inactive ranges were kept is a miss.
         if (!record.inactive) throw Error("no inactive ranges");
         if (controls.joined && record.builds?.some(({ asks }) => !asks))
@@ -254,6 +277,7 @@ export async function runAnalyzer(
           scriptGaps: record.scriptGaps ?? [],
           expansions: record.expansions ?? { files: {} },
           ...(record.builds ? { builds: record.builds } : {}),
+          ...(record.secondRun ? { secondRun: record.secondRun } : {}),
           target: record.target,
           cfgFlags: record.cfgFlags ?? [],
           facts: record.facts,
@@ -459,7 +483,9 @@ export async function runAnalyzer(
       ...(controls.noDefaultFeatures ? ["--no-default-features"] : []),
       ...(controls.allFeatures ? ["--all-features"] : []),
     ];
+    const shorten = shortened(runReal, install.base.HOME);
     const cargoRun = await cargoRunFacts(install, env, options, {
+      shorten,
       root,
       project,
       runReal,
@@ -510,11 +536,14 @@ export async function runAnalyzer(
       "sysroot" in recording
         ? await builtProject(install, env, options, limitMs, {
             cargoRun,
+            folder: run,
+            outputs: target,
             project,
             sysroot: recording.sysroot,
             target: manifest ? buildFor : undefined,
             buildFor,
             features,
+            shorten,
           })
         : undefined;
     const readsCargo = !hasAnalyzerProject(project, manifest ?? "Cargo.toml");
@@ -525,6 +554,7 @@ export async function runAnalyzer(
       };
     mark("analyzer");
     const indexed = await analyzerIndex(install.analyzer, options, limitMs, {
+      shorten,
       run,
       config:
         "sysroot" in recording
@@ -551,6 +581,7 @@ export async function runAnalyzer(
     const { scip, scipHash, missing, failures, inactive, elapsedMs } = indexed;
     const { withheld, expansions } = indexed;
     const builds = indexed.builds ? { builds: indexed.builds } : {};
+    const { peakBytes } = indexed;
     // Only an index made from our project file has its marked versions.
     const indexedFacts: CargoFacts =
       built && indexed.builds
@@ -564,7 +595,7 @@ export async function runAnalyzer(
       documents = analyzerDocuments(scip, facts, manifest, inactive);
     } catch (error) {
       return {
-        unavailable: `rust-analyzer's index cannot be read: ${error instanceof Error ? error.message : String(error)}`,
+        unavailable: `rust-analyzer's index cannot be read: ${toolMessage(error instanceof Error ? error.message : String(error))}`,
       };
     }
     // Seventh review: validated completely before anything is cached. A
@@ -616,12 +647,25 @@ export async function runAnalyzer(
       folders: [...resolvedFolders].sort(),
       files: [...resolvedFiles].sort(),
       ...(registry ? { registry } : {}),
+      ...(Object.keys(built?.variables ?? {}).length
+        ? { variables: built!.variables }
+        : {}),
     };
     if (registry && registryState(registry) !== registryAtResolve)
       return {
         unavailable:
           "the Cargo cache changed for a resolved package during the Rust toolchain run",
       };
+    mark("secondRun");
+    // Only code behind a feature that is not on by itself waits for one.
+    const refused =
+      !controls.allFeatures && !manifest && hasOtherFeatures(cargoRun.metadata)
+        ? await everyFeatureRefused(install.cargo, buildFor, options, shorten)
+        : undefined;
+    const secondRun: SecondRunFacts = {
+      ...(peakBytes === undefined ? {} : { peakBytes }),
+      ...(refused === undefined ? {} : { refused }),
+    };
     mark("cacheState");
     if (
       (await crateCacheState(install.cargoHome, lockText, signal)) !==
@@ -643,7 +687,8 @@ export async function runAnalyzer(
         unavailable:
           "the declared native inputs changed during the Rust toolchain run",
       };
-    const fingerprint = inputsFingerprint(inputs);
+    // As the run was: a variable it did not pass, only named, changes the key.
+    const fingerprint = inputsFingerprint(inputs, {});
     let cacheIdentity: string | undefined;
     // A package's checkout folders, relative to the project; a package
     // whose folder Cargo did not report cannot be scoped, so the whole
@@ -663,6 +708,7 @@ export async function runAnalyzer(
       else
         scriptGaps.push({
           package: name,
+          ...whyUnfinished(name, built?.failures),
           folders: dirs
             .map(inProject)
             .filter((dir): dir is string => dir !== undefined),
@@ -687,6 +733,7 @@ export async function runAnalyzer(
           inactive,
           expansions,
           ...builds,
+          secondRun,
           target: buildFor,
           cfgFlags,
           inputs,
@@ -704,6 +751,7 @@ export async function runAnalyzer(
       scriptGaps,
       expansions,
       ...builds,
+      secondRun,
       target: buildFor,
       cfgFlags,
       facts: indexedFacts,
@@ -719,6 +767,7 @@ export async function runAnalyzer(
     // folder, and is marked used now (the sweep removes long-unused ones).
     if (warmLock) {
       await removeRun(project);
+      await removeCargoConfig(env.CARGO_HOME);
       const now = new Date();
       await utimes(run, now, now).catch(() => {});
       warmLock.close();

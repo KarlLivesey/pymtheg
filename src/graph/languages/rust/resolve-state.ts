@@ -175,7 +175,7 @@ export class RustResolver {
    * that depends on an import its lookup did not start is not kept. */
   exclusionFloor = Infinity;
 
-  readonly importExpansions = new Map<string, number[]>();
+  importExpansions = new Map<string, number[]>();
 
   /** Scope-read traces of stored lazy answers, per cache, by the same key. */
   readonly lazyTraces = new WeakMap<object, Map<string, ScopeTrace>>();
@@ -189,7 +189,7 @@ export class RustResolver {
   readonly lazyHeights = new WeakMap<object, Map<string, number>>();
 
   /** Lazy computations under way, by cache and key. */
-  readonly lazyBusy = new Set<string>();
+  lazyBusy = new Set<string>();
 
   readonly attributeShadowCache = new Map<string, boolean>();
 
@@ -199,7 +199,7 @@ export class RustResolver {
 
   helperReady = false;
 
-  readonly helperBusy = new Set<string>();
+  helperBusy = new Set<string>();
 
   readonly helperCache = new Map<string, boolean>();
 
@@ -220,7 +220,7 @@ export class RustResolver {
   byLocalKey!: Map<string, GraphSymbol>;
 
   /** File then full variant identity. A duplicate has no unique declaration. */
-  variantsByFile: Map<string, Map<string, GraphSymbol | null>> | undefined;
+  readonly variantsByFile = new Map<string, Map<string, GraphSymbol | null>>();
 
   readonly moduleDeclarations = new Map<string, GraphSymbol[]>();
 
@@ -308,7 +308,7 @@ export class RustResolver {
 
   memo = new Map<string, Found>();
 
-  readonly retryMemo = new Map<string, Found>();
+  retryMemo = new Map<string, Found>();
 
   // Lookup keys repeat paths and names across memo entries and cycle traces.
   // Keep IDs stable for this resolution. After the table fills, new strings
@@ -454,7 +454,18 @@ export class RustResolver {
   readonly riskCache = new Map<string, TraitRisk>();
 
   /** Checkout traits by `file|scope` of their declaration. */
-  traitsByScope: Map<string, GraphSymbol[]> | undefined;
+  readonly traitsByScope = new Map<string, GraphSymbol[]>();
+
+  /** Impls of `Deref` by the id of the checkout type they are for. */
+  readonly derefImpls = new Map<string, GraphSymbol[]>();
+
+  /** Associated types and aliases named `Target`, by file. */
+  readonly targetTypes = new Map<string, GraphSymbol[]>();
+
+  /** Names that can mean a type other than by its own name: import aliases
+   * and type aliases anywhere in the checkout. */
+  readonly aliasNames = new Set<string>();
+
   /** An impl's one checkout trait, "std", or null (trait-risk). */
   readonly implTraits = new Map<string, GraphSymbol | "std" | null>();
   /** Whether an impl is written for a checkout nominal type (trait-risk). */
@@ -469,7 +480,7 @@ export class RustResolver {
     { names: Set<string>; unknown: boolean }
   >();
 
-  readonly typingCache = new Map<string, Typing>();
+  typingCache = new Map<string, Typing>();
 
   /** Shapes the method lookup can name; others report their gap. */
   /**
@@ -503,10 +514,10 @@ export class RustResolver {
     "path-value",
   ]);
 
-  readonly pathCallCache = new Map<string, Found>();
+  pathCallCache = new Map<string, Found>();
 
   /** C-36: the height of each stored path-call answer, as for lazy answers. */
-  readonly pathCallHeights = new Map<string, number>();
+  pathCallHeights = new Map<string, number>();
 
   libraryRefusals: Refusal[] = [];
 
@@ -525,6 +536,12 @@ export class RustResolver {
   readonly resolutions: LinkResolution[] = [];
 
   readonly librarySites: ScopeRetry[] = [];
+
+  /**
+   * `implements` links whose trait only a macro-scope retry found: no method
+   * links are derived from them (`traitImplMethods`).
+   */
+  readonly retriedImpls = new Set<string>();
 
   missing:
     | Map<

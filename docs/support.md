@@ -459,7 +459,9 @@ Source-only unless the Go toolchain route is on.
   and results of checkout functions; field, type, receiver and embedding
   references; interface calls to the interface method; `implements` when the
   method set matches by Go type identity; calls through a local that provably
-  holds one func literal, including immutable local copies. An explicit
+  holds one func literal, including immutable local copies (kind
+  `local-calls`: `callees` shows the local or parameter that is called, and no
+  function has it as a caller; Rust does the same). An explicit
   func type on an unchanged local also preserves named callees and copies
   of func literals (`var copy func() = f`). Calls through unchanged local
   copies of instantiated functions (`pick := Identity[int]`) can also resolve
@@ -531,8 +533,9 @@ definite only where they hold in every build that can contain the site.
 
 Uses the TypeScript compiler over the captured snapshot and its own library
 declarations. Each file is analysed under its owning `tsconfig`/`jsconfig`;
-files no config includes are grouped by nearest `package.json`. Source files
-may be UTF-8 or UTF-16 with a byte-order mark.
+files no config includes are grouped by nearest `package.json`. Such a file
+sees the installed `@types` packages and those its nearest config names in
+`types`, where they only add to what it has. Source files may be UTF-8 or UTF-16 with a byte-order mark.
 
 - **Definite:** imports and exports to the original declaration (barrels,
   `export *`, renames, defaults); CommonJS `require` with a literal path; calls,
@@ -549,14 +552,24 @@ may be UTF-8 or UTF-16 with a byte-order mark.
   An unbuilt workspace package can be mapped through its compiler
   output settings. Every answer that can come through it, library targets
   included, has `ts-unbuilt-entry-is-compiler-emit` in `data.assumes`.
+  So can one whose build config names, in plain values, the entry's file and
+  one source file for it (`ts-unbuilt-entry-is-stated-by-build`).
+  A path into an output folder that is not there leads to the source that
+  the same settings name for it, when they name one only.
 - **Library targets:** web and JavaScript declarations, installed package
   declarations (pnpm, npm and Yarn `node_modules` layouts) with the package
   version, Deno import maps and npm aliases. A global declared by several
   type packages (`console.log` in the DOM and `@types/node`) is a candidate set
   marked `mergedGlobal`.
-- **Unresolved:** members of `any`, `unknown` or index-signature receivers;
-  computed `require` and `import()`; calls through parameters and reassigned
-  functions; receivers the walk cannot follow (`receiver-unverified`);
+- **Untyped parameters:** in `function run(plugin) { plugin.start(); }` the
+  calls of `run` that the project shows say what `start` can be. These targets
+  are possible, never `resolved`, as other code may call `run` too;
+  `data.callers` names the callers. This holds for functions declared by
+  name, not for methods.
+- **Unresolved:** other members of `any`, `unknown` or index-signature
+  receivers; computed `require` and `import()`; calls through other parameters
+  and reassigned functions; receivers the walk cannot follow
+  (`receiver-unverified`);
   unavailable or unmapped Deno imports (`deno-import-unverified`); workspace
   packages with no usable entry.
 - **Partial and failed files:** a missing or broken `extends` base gives
@@ -590,7 +603,7 @@ at most 10,000). The MCP tools run the same commands
 - `graph index --full` reads and analyses every file again, also when nothing
   changed: for an index that looks wrong, or after a change outside the project
   (`GOMODCACHE`, say). Rust's cached toolchain answers stay while their key
-  holds.
+  holds, unless a build script failed: then the scripts run again.
 - A selector is a `symbol:` ref, an exact or qualified name, or
   `path:line[:column]`. A selector that matches nothing returns up to five
   near matches. `uses UNIT [SYMBOL]` lists links to a library unit or symbol;
@@ -642,7 +655,9 @@ configuration**: a route answer makes
 no claim about other features, targets or cfgs, and each carries
 `selection: "seen"` or `"none-seen"`. Code only a non-default feature
 compiles gets no route answer, and its links say which feature
-(`featureGate`); the report says how many there are, from 200 on.
+(`featureGate`); from 200 on, `index` and `status` say how many there are and
+how much memory a second run for them needs (`secondRunNote`), unless
+`"rustAllFeatures": false` is set.
 `"rustAllFeatures": true` under `graph` has `graph index` run
 again with every feature on, once the default answers are stored, for that
 code and for names the default index skipped. That runs the build scripts and
@@ -674,7 +689,11 @@ ten minutes, `rust-analyzer` one hour each, 256 MiB of output, a 1 GiB index.
 not finish; no answer is used), `unavailable` with the reason (no root
 `Cargo.toml`, several build targets, missing tools or `rust-src`, a failed
 run) or `stale` (inputs changed; the next explicit index
-refreshes it). The result is cached in your cache folder and keyed by the
+refreshes it). A build script that fails is named with what it said; only
+links through its package and those that need it stay withheld, and
+`graph index --full` runs it again. Environment variables that build scripts
+name are passed on to them if they are set, except those that would change
+the toolchain or load other code. The result is cached in your cache folder and keyed by the
 tools, configuration and project inputs. Without a root `Cargo.toml`,
 `graph.rustManifest` can select one simple binary. `pymtheg trust
 --rust-inputs FILE` can declare prepared contents for unpopulated Git

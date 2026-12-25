@@ -73,6 +73,7 @@ export interface IndexCase {
   environment?: Readonly<Record<string, string | undefined>>;
   rustInputs?: IndexOptions["rustInputs"];
   rustAllFeatures?: boolean;
+  scriptsSince?: number;
   toolchains?: Record<string, boolean> | null;
   signal?: AbortSignal;
   query?: string[] | undefined;
@@ -189,6 +190,8 @@ if (a[0] === "rustc" && a.includes("--print")) { console.log(["debug_assertions"
 if (a[0] === "tree" && b.tree && !(b.devTreeOnly && !a.some((x) => x.includes("dev")))) { console.log(b.tree); process.exit(0); }
 if (a[0] === "metadata") {
   fs.writeFileSync(path.join(__dirname, "cargo-args.json"), JSON.stringify(a));
+  if (b.refusesAll && a.includes("--all-features")) { console.error(b.refusesAll); process.exit(101); }
+  if (b.metadataSays) { console.error(b.metadataSays); process.exit(101); }
   if (!b.metadata) { console.error("error: failed to get \`dep\` as a dependency (offline)"); process.exit(101); }
   console.log(JSON.stringify(b.metadata).replaceAll("@ROOT@", process.cwd()));
   process.exit(0);
@@ -206,6 +209,7 @@ if (a[0] === "scip") {
     files: fs.readdirSync(process.cwd(), { recursive: true }).map(String).sort(), lib: fs.existsSync("src/lib.rs") ? fs.readFileSync("src/lib.rs", "utf8") : null,
     manifest: fs.existsSync("Cargo.toml") ? fs.readFileSync("Cargo.toml", "utf8") : null }));
   if (b.hang) { mark(b.started); if (b.alive) fs.openSync(b.alive, "w"); mark(b.ready); setInterval(() => {}, 1000); return; }
+  if (b.until) { mark(b.ready); const wait = new Int32Array(new SharedArrayBuffer(4)); while (!fs.existsSync(b.until)) Atomics.wait(wait, 0, 0, 20); }
   if (b.scipExit) { console.error("error: the fake scip failed"); process.exit(b.scipExit); }
   for (const o of b.buildOutputs ?? []) {
     const d = path.join(process.env.CARGO_TARGET_DIR, b.triple ?? "", "debug", "build", o.dir);
@@ -460,6 +464,9 @@ export async function index(
         environment: options.environment!,
         ...(options.rustInputs ? { rustInputs: options.rustInputs } : {}),
         ...(options.rustAllFeatures ? { rustAllFeatures: true } : {}),
+        ...(options.scriptsSince === undefined
+          ? {}
+          : { scriptsSince: options.scriptsSince }),
         ...(options.toolchains === null
           ? {}
           : { toolchains: options.toolchains ?? { rust: true } }),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One module's project analysis: its input, the call, the validation of what
 // it returned and the write of its results.
+import { storedFacts } from "./indexer-resolve-input.js";
 import { setImmediate } from "node:timers/promises";
 import { toolchainWorkDirectory } from "../project/local-trust.js";
 import { decidedByLink } from "./analysis.js";
@@ -454,6 +455,9 @@ export async function analyzeModule(
             ...(module.id === "rust" && options.rustAllFeatures
               ? { rustAllFeatures: true }
               : {}),
+            ...(options.scriptsSince === undefined
+              ? {}
+              : { scriptsSince: options.scriptsSince }),
             ...(module.id === "rust" && options.rustInputs !== undefined
               ? { rustInputs: options.rustInputs }
               : {}),
@@ -678,6 +682,10 @@ export async function analyzeModule(
       ? resultText(file.result) !== next
       : previousResultHashes.get(file.path) !== contentHash(next);
   };
+  const reaches =
+    scope && store.filesWithFacts ? module.reachedFiles : undefined;
+  const stored = reaches && storedFacts(store, module.id);
+  const before = await stored?.dataOf([...scope!]);
   await stage(`analyze.${module.id}.write`, () =>
     run.batched(async () => {
       // Each held file is written once: with its analysed result when the
@@ -731,6 +739,12 @@ export async function analyzeModule(
       }
     }),
   );
+  if (stored) {
+    const after = await stored.dataOf([...scope!]);
+    const reached = await reaches(before!, after, stored);
+    count(`analyze.${module.id}.filesReached`, reached.length);
+    run.resolutionScopes.set(module.id, new Set([...scope!, ...reached]));
+  }
   if (run.handedResolutions.get(module.id) === "written")
     store.decidedWritten!();
   releaseHeld(staging, { only: module.id });

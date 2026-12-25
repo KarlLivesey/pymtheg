@@ -45,7 +45,7 @@ import {
 import { join } from "node:path";
 import { hashParts } from "../../../shared/identity.js";
 import type { RustInputs } from "../../../shared/config.js";
-import { insideCheckout } from "../../../project/local-trust.js";
+import { insideFolder } from "../../../project/repository-programs.js";
 import {
   digestOf,
   gitObject,
@@ -139,10 +139,7 @@ export async function verifyRustInputs(
     } catch {
       return { unavailable: `${path} contents cannot be read` };
     }
-    if (
-      (await overlaps(files, root)) ||
-      (await insideCheckout(commitObject, root))
-    )
+    if (overlaps(files, root) || insideFolder(commitObject, root))
       return { unavailable: `${path} contents overlap the checkout` };
     const commit = await recordedCommit(root, path, signal);
     if (typeof commit !== "string") return commit;

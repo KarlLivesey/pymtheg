@@ -590,6 +590,7 @@ export async function runAnalysisInWorkers(
       })),
       loaded: undefined,
       asked: undefined,
+      names: undefined,
     });
   };
   /**

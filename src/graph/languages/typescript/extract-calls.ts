@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import type { Json } from "../../types.js";
+import { SETTLED_REASONS } from "./handed-facts.js";
 import { mayAccept } from "./overloads.js";
 import { isInLeftOut } from "./symbols-walk.js";
 import { NAMES } from "./rename.js";
@@ -143,6 +144,20 @@ export function callLinks(state: ExtractionState) {
       }
     }
     ex.link(owner, "calls", name, detached ? callee : at, found, extra);
+    if (
+      found.reason &&
+      !found.targets.length &&
+      call &&
+      ts.isCallExpression(call) &&
+      SETTLED_REASONS.has(found.reason)
+    )
+      ex.openCalls.push({
+        link: ex.links.length - 1,
+        ...(ts.isPropertyAccessExpression(expression)
+          ? { value: expression.expression, member: expression.name.text }
+          : { value: expression, member: null }),
+        untyped: found.reason === "any-receiver",
+      });
   }
 
   function returnedFunctionTarget(
