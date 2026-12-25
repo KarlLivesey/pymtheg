@@ -60,6 +60,7 @@ import {
   sym,
   writeProject,
 } from "./rust-toolchain-harness.ts";
+import { gapsByFile } from "../dist/graph/languages/rust/toolchain-script-gaps.js";
 import { nestedRunView, secondRunView } from "../dist/graph/rust-second-run.js";
 import * as graphView from "../dist/mcp/graph-view.js";
 
@@ -812,6 +813,30 @@ test("build scripts: an unfinished one withholds only the answers in or through 
     );
     assert.deepEqual(Object.keys(variables), ["MOON_HOME", "MOON_KEY"]);
   });
+  // A root package's script takes its own files' answers, not its members';
+  // those it compiles from a member's folder too. Without a list of the
+  // packages it is not told whose a file is.
+  const unfinished = {
+    scriptGaps: [{ package: "top-one", folders: [""] }],
+    builds: ["", "member"].map((folder) => ({ folder })),
+    documents: ["top-one", "member"].map((name) => ({
+      path: `member/${name}.rs`,
+      occurrences: [
+        { roles: 1, symbol: `rust-analyzer cargo ${name} 0.1.0 a/` },
+      ],
+    })),
+  };
+  const files = ["src/lib.rs", "member/member.rs", "member/top-one.rs"];
+  const unlisted = { ...unfinished, builds: undefined };
+  assert.deepEqual(
+    [unfinished, unlisted].map((run) =>
+      files.map((path) => !!gapsByFile(run)(path)),
+    ),
+    [
+      [true, false, true],
+      [true, true, true],
+    ],
+  );
   const sys = (manifest) => ({
     packages: [
       {

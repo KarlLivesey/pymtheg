@@ -10,6 +10,8 @@
  * only when its file is in such a package, or its target or trace (every
  * binding its site passes through) is in one.
  */
+import { parseSymbol } from "./scip.js";
+import type { AnalyzerRun } from "./toolchain.js";
 import type { JoinOutcome, TraceEntry } from "./toolchain-join.js";
 
 /** A package whose build script did not finish, and its checkout folders. */
@@ -45,16 +47,47 @@ export const unfinishedScripts = (
 
 const crateKey = (name: string) => name.replace(/-/g, "_");
 
-/** The gap whose checkout folder holds `path`, if any. */
-export const gapOf = (
-  gaps: readonly ScriptGap[],
+const holds = (folder: string, path: string) =>
+  folder === "" || path.startsWith(`${folder}/`);
+
+/**
+ * The gap a file is in, if any: that of its nearest package, as a package at
+ * the root holds its members' folders too, or of the one that rust-analyzer
+ * has it in, which can take a file from another's folder. A run that did not
+ * list its packages has every file below a gap's folder in the gap.
+ */
+export function gapsByFile({
+  scriptGaps,
+  builds,
+  documents,
+}: Pick<AnalyzerRun, "scriptGaps" | "builds" | "documents">): (
   path: string,
-): ScriptGap | undefined =>
-  gaps.find((gap) =>
-    gap.folders.some(
-      (folder) => folder === "" || path.startsWith(`${folder}/`),
-    ),
+) => ScriptGap | undefined {
+  if (!scriptGaps.length) return () => undefined;
+  const packages = (builds ?? []).map(({ folder }) => folder);
+  const byCrate = new Map(
+    scriptGaps.map((gap) => [crateKey(gap.package), gap]),
   );
+  const compiled = new Map<string, ScriptGap>();
+  for (const { path, occurrences } of documents)
+    for (const { roles, symbol } of occurrences) {
+      if (!(roles & 1) || symbol.startsWith("local ")) continue;
+      const gap = byCrate.get(crateKey(parseSymbol(symbol).crate));
+      if (gap?.folders.length) compiled.set(path, gap);
+      break;
+    }
+  return (path) =>
+    compiled.get(path) ??
+    scriptGaps.find(({ folders }) =>
+      folders.some(
+        (folder) =>
+          holds(folder, path) &&
+          !packages.some(
+            (other) => other.length > folder.length && holds(other, path),
+          ),
+      ),
+    );
+}
 
 /**
  * Removes every answer that depends on a missing build script output;
