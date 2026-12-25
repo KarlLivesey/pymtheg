@@ -2,7 +2,12 @@
 import { isPlainKey, pageStep } from "./search-keys";
 import type { useDocumentSearch } from "./useDocumentSearch";
 import type { useRecordsPage } from "./useRecordsPage";
-import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
+import {
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent,
+} from "react";
 
 /** Walk only the rows we need, stopping at either end of the loaded list. */
 function movePage(row: Element, forward: boolean) {
@@ -25,6 +30,8 @@ export function useRecordNavigation(
   listing?:
     | ReturnType<typeof useRecordsPage>
     | ReturnType<typeof useDocumentSearch>,
+  /** Whether the browser's Back closed the reader; asked once. */
+  wentBack?: () => boolean,
 ) {
   const back = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -36,6 +43,7 @@ export function useRecordNavigation(
     listTop: number;
   } | null>(null);
   const returning = useRef(false);
+  const cameBack = useEffectEvent(() => wentBack?.() ?? false);
   const reveal = useRef<HTMLElement | null>(null);
 
   // A browser scroll (for example Ctrl+End) can finish after the next
@@ -137,6 +145,10 @@ export function useRecordNavigation(
 
   useLayoutEffect(() => {
     if (selected !== undefined) {
+      // Opened by an address, not by its row: that is still where to return.
+      const current =
+        results.current?.querySelector<HTMLButtonElement>("[aria-current]");
+      if (!origin.current && current) remember(current);
       if (!back.current?.getClientRects().length) return;
       const besideList = search.current?.getClientRects().length;
       if (besideList) {
@@ -151,7 +163,7 @@ export function useRecordNavigation(
       });
       return;
     }
-    if (returning.current) {
+    if (cameBack() || returning.current) {
       const saved = origin.current;
       let target: HTMLElement | null = search.current;
       if (saved?.row.getClientRects().length) {

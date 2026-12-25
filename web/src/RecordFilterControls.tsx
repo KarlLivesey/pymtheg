@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
-import { useState } from "react";
 import { planKinds } from "../../src/architecture/schema";
 import { status } from "./ArchitectureViewData";
 import type { RecordFilters } from "./useRecordsPage";
 import { shownState } from "./ui/state";
+import { Popover } from "./ui/Popover";
 
 export function RecordFilterControls({
   filters: { owner, kind, state, conflicts },
+  compact,
   ownerPicker,
   statuses,
   kindCounts,
@@ -14,20 +15,22 @@ export function RecordFilterControls({
   setStateFilter,
 }: {
   filters: RecordFilters;
-  /** On larger screens the sidebar already offers every owner. */
+  /** No room for the choices in the row: they are behind a button. */
+  compact: boolean;
   ownerPicker: React.ReactNode;
   statuses: string[];
   kindCounts: Record<string, number>;
   setKind: (kind: string) => void;
   setStateFilter: (state: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const active = [
     owner,
     status(kind),
     status(state),
     conflicts && "Conflicts",
   ].filter(Boolean);
+  const counted = (name: string, kind: string) =>
+    kindCounts[kind] ? `${name} (${kindCounts[kind]})` : name;
   const choices = (
     <>
       <select
@@ -35,11 +38,13 @@ export function RecordFilterControls({
         value={kind}
         onChange={(e) => setKind(e.target.value)}
       >
-        <option value="">All design records</option>
-        <option value="function">Functions</option>
-        <option value="type">Types</option>
+        <option value="">All kinds</option>
+        <option value="function">{counted("Functions", "function")}</option>
+        <option value="type">{counted("Types", "type")}</option>
         <option value="document">Documents</option>
-        <option value="heading">Document sections</option>
+        <option value="heading">
+          {counted("Document sections", "heading")}
+        </option>
         {/* Imported catalogue kinds, offered only when the design has some. */}
         {["route", "command", "review", "profile", "release"]
           .filter((kind) => kindCounts[kind])
@@ -52,7 +57,7 @@ export function RecordFilterControls({
           .filter((k) => k !== "function" && k !== "type")
           .map((k) => (
             <option key={k} value={k}>
-              {k}
+              {counted(k, k)}
             </option>
           ))}
       </select>
@@ -73,26 +78,22 @@ export function RecordFilterControls({
       </select>
     </>
   );
-  if (!ownerPicker) return choices;
-  return (
-    <>
-      <button
-        className="button secondary record-filter-toggle"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        Filters{active.length > 0 && ` (${active.length})`}
-      </button>
-      {open ? (
-        <div className="record-filter-options">
+  if (!compact)
+    return (
+      <>
+        {choices}
+        <Popover name="Owner" label={owner ? `Owner: ${owner}` : "All owners"}>
           {ownerPicker}
-          {choices}
-        </div>
-      ) : (
-        active.length > 0 && (
-          <span className="record-filter-summary">{active.join(" · ")}</span>
-        )
-      )}
-    </>
+        </Popover>
+      </>
+    );
+  return (
+    <Popover
+      name="Filters"
+      label={active.length ? `Filters (${active.length})` : "Filters"}
+    >
+      {choices}
+      {ownerPicker}
+    </Popover>
   );
 }

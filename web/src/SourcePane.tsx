@@ -14,6 +14,7 @@ import { useFindingNavigation } from "./finding-navigation";
 import type { SourceRange } from "./run-navigation";
 import { findingTraces, TraceLink } from "./TraceLink";
 import { InterfaceHint } from "./InterfaceHint";
+import { Slot } from "./Slots";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 type Range = SourceRange | null;
@@ -34,7 +35,6 @@ export function SourcePane({
   value,
   offsets,
   frozen,
-  dirty,
   checkedText,
   checkedCurrent,
   editorMode,
@@ -78,7 +78,6 @@ export function SourcePane({
   value: string;
   offsets: EditorOffsets;
   frozen: boolean;
-  dirty: boolean;
   checkedText: string | undefined;
   // The checked snapshot holds the open buffer as it is now.
   checkedCurrent: boolean;
@@ -149,7 +148,7 @@ export function SourcePane({
   } | null>(null);
   return (
     <section className="source-pane">
-      <div className="source-mode-bar">
+      <Slot name="filter">
         <div
           role="group"
           aria-label="Editor mode"
@@ -174,13 +173,6 @@ export function SourcePane({
               <span className="mode-switch-thumb" />
             </span>
             Blocks
-          </button>
-          <button
-            className="text-link"
-            disabled={!dirty || frozen}
-            onClick={onReload}
-          >
-            Revert to saved…
           </button>
         </div>
         {editorMode === "text" && (
@@ -240,7 +232,7 @@ export function SourcePane({
             </dialog>
           </>
         )}
-      </div>
+      </Slot>
       {!frozen && deleted && (
         <div className="message" role="status">
           This file was deleted on disk. Your editor copy is preserved.

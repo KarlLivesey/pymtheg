@@ -123,7 +123,7 @@ export function ArchitectureViewDetail({
     >
       {onReturnToDesign && (detail || openedDocument) && (
         <button className="text-link" onClick={onReturnToDesign}>
-          ← Back to design graph
+          ← Back to the map
         </button>
       )}
       {stale && (

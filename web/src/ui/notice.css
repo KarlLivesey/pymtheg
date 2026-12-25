@@ -1,0 +1,94 @@
+/* SPDX-License-Identifier: MIT */
+.notice-line {
+  grid-area: notices;
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.notice-line:not(:has(.notice)) {
+  display: none;
+}
+.notice-line > .button {
+  flex: none;
+  margin: 5px var(--space-2);
+}
+.notices {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 var(--space-4);
+}
+.notice-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notice-text p {
+  display: inline;
+}
+.notice-actions {
+  display: flex;
+  flex: none;
+  max-width: 100%;
+  gap: var(--space-2);
+}
+.notice.danger {
+  order: -2;
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.notice.look {
+  order: -1;
+  background: var(--lichen-bg);
+  color: var(--lichen);
+}
+.notice.info {
+  background: var(--surface-2);
+}
+/* One line: the first of the most important ones. */
+.notice-line:not([data-open]) {
+  .notices:has(> .danger) > :not(.danger),
+  .notices:not(:has(> .danger)):has(> .look) > :not(.look),
+  .danger ~ .danger,
+  .look ~ .look,
+  .info ~ .info {
+    display: none;
+  }
+}
+.notice-line[data-open] {
+  .notice {
+    flex-wrap: wrap;
+    padding-block: var(--space-1);
+  }
+  .notice + .notice {
+    border-top: 1px solid var(--line);
+  }
+  .notice-text {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .notice-actions {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 700px) {
+  .notice {
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-3);
+  }
+  .notice-actions {
+    flex-wrap: wrap;
+  }
+}

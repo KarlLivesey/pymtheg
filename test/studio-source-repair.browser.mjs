@@ -44,10 +44,8 @@ try {
     page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
-  await page
-    .getByRole("button", { name: /1 Requirement/, exact: true })
-    .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByLabel("Record type").selectOption("requirement");
   await page
     .locator(".architecture-row")
     .filter({ hasText: "Charge once" })

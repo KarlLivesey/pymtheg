@@ -107,6 +107,15 @@
 .view-intro > .text-link {
   min-height: 24px;
 }
+/* A finger needs more height than a line of text has. */
+@media (pointer: coarse) {
+  button:is(.text-link, .overview-link) {
+    min-height: 32px;
+  }
+  a.text-link {
+    padding-block: 6px;
+  }
+}
 .text-link:hover:not(:disabled, [aria-disabled="true"]) {
   text-decoration-color: currentColor;
 }

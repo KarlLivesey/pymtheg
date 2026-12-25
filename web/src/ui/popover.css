@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: MIT */
+.popover {
+  position: relative;
+  display: inline-grid;
+}
+.popover-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  gap: var(--space-2);
+  width: max-content;
+  max-width: min(360px, calc(100vw - 16px));
+  max-height: min(70vh, 560px);
+  overflow: auto;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--corner-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  outline: 1px solid var(--line);
+  animation: menu-in var(--quick);
+  transform-origin: top left;
+}
+.popover-panel label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+}

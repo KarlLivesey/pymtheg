@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { setupProject } from "../dist/project/setup.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
+import { openImport } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-source-profile-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser, context;
@@ -45,11 +46,9 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
   async function previewFolder(id) {
-    await page
-      .getByRole("button", { name: "Import documents", exact: true })
-      .click();
+    await openImport(page);
     await page.getByLabel("Import action").selectOption(id);
     const folder = page.getByLabel("Choose a folder");
     if (id === "scoped") await expect(folder).toBeChecked();

@@ -60,6 +60,8 @@ export function useBranchAudit(
  * branches that keeps the current design.
  */
 export function ArchitectureViewRevisions({
+  picker,
+  showHistory,
   index,
   revisions,
   activeRevision,
@@ -80,6 +82,9 @@ export function ArchitectureViewRevisions({
   setDetail,
   setDocument,
 }: {
+  /** The history itself is shown; elsewhere only what it asks for. */
+  picker: boolean;
+  showHistory: () => void;
   index: ArchitectureIndex;
   revisions: Revision[];
   activeRevision: string;
@@ -100,113 +105,111 @@ export function ArchitectureViewRevisions({
   setDetail: (detail: Detail | null) => void;
   setDocument: (document: OpenedDocument | null) => void;
 }) {
+  const failed = (e: unknown) => {
+    if (!(e instanceof Error && e.name === "AbortError")) setError(String(e));
+  };
   return (
     <>
-      <div className="architecture-revisions">
-        <label>
-          Stored revision
-          <select
-            aria-label="Stored revision"
-            value={index.id}
-            onChange={(e) => {
-              setDetail(null);
-              setDocument(null);
-              void load(e.target.value).catch((e: unknown) => {
-                if (!(e instanceof Error && e.name === "AbortError"))
-                  setError(String(e));
-              });
-            }}
-          >
-            {revisions.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.id === activeRevision
-                  ? "Current · "
-                  : r.branch?.lineage === "unknown"
-                    ? "Unknown lineage · "
-                    : r.branch?.reviewed
-                      ? "Reviewed branch · "
-                      : r.branch
-                        ? "Separate branch · "
-                        : ""}
-                {r.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {revisionSummary.revisionNextOffset !== null && (
-          <button
-            type="button"
-            className="button secondary"
-            onClick={() =>
-              void loadOlderRevisions().catch((e: unknown) =>
-                setError(String(e)),
-              )
-            }
-          >
-            Show older revisions ({revisions.length} of{" "}
-            {revisionSummary.revisionTotal} listed)
-          </button>
-        )}
-        <div className="architecture-revision-context">
-          <strong>{revisions.find((r) => r.id === index.id)?.label}</strong>
-          <div>
-            {index.id === activeRevision
-              ? "Current saved version"
-              : revisionSummary.displayedBranch?.lineage === "unknown"
-                ? "Earlier version — lineage was not recorded"
-                : displayedBranch?.reviewed
-                  ? "Separate branch — reviewed; current design retained"
-                  : displayedBranch
-                    ? "Separate saved branch — review before using"
-                    : "Historical version"}{" "}
-            ·{" "}
-            {new Date(
-              revisions.find((r) => r.id === index.id)?.created ?? "",
-            ).toLocaleString()}
-          </div>
-          <div>
-            Stored claims are unverified{" "}
-            <CopyId
-              key={index.id}
-              id={index.id}
-              label="Copy revision ID"
-              accessibleName={`Copy revision ID ${index.id}`}
-            />
-          </div>
-          <div>
-            {selectedRevision?.parentId === undefined ? (
-              "Earlier history: parent was not recorded"
-            ) : selectedRevision.parentId === null ? (
-              "First saved version in this history"
-            ) : (
-              <>
-                Saved after:{" "}
-                {revisions.find((r) => r.id === selectedRevision.parentId)
-                  ?.label ?? selectedRevision.parentId.slice(0, 12)}
-              </>
-            )}
-          </div>
-          {index.id !== activeRevision && (
+      {picker && (
+        <div className="architecture-revisions">
+          <label>
+            Stored revision
+            <select
+              aria-label="Stored revision"
+              value={index.id}
+              onChange={(e) => {
+                setDetail(null);
+                setDocument(null);
+                void load(e.target.value).catch(failed);
+              }}
+            >
+              {revisions.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.id === activeRevision
+                    ? "Current · "
+                    : r.branch?.lineage === "unknown"
+                      ? "Unknown lineage · "
+                      : r.branch?.reviewed
+                        ? "Reviewed branch · "
+                        : r.branch
+                          ? "Separate branch · "
+                          : ""}
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {revisionSummary.revisionNextOffset !== null && (
             <button
               type="button"
               className="button secondary"
-              onClick={() =>
-                void api("architecture/restore", { revision: index.id })
-                  .then(() => load())
-                  .catch((e) => setError(String(e)))
-              }
+              onClick={() => void loadOlderRevisions().catch(failed)}
             >
-              Restore this version (saved as a new version; history is kept)
+              Show older revisions ({revisions.length} of{" "}
+              {revisionSummary.revisionTotal} listed)
             </button>
           )}
-          {revisionSummary.childCount > 1 && (
+          <div className="architecture-revision-context">
+            <strong>{revisions.find((r) => r.id === index.id)?.label}</strong>
             <div>
-              Separate branches continue from this version. Import order does
-              not imply a single edit sequence.
+              {index.id === activeRevision
+                ? "Current saved version"
+                : revisionSummary.displayedBranch?.lineage === "unknown"
+                  ? "Earlier version — lineage was not recorded"
+                  : displayedBranch?.reviewed
+                    ? "Separate branch — reviewed; current design retained"
+                    : displayedBranch
+                      ? "Separate saved branch — review before using"
+                      : "Historical version"}{" "}
+              ·{" "}
+              {new Date(
+                revisions.find((r) => r.id === index.id)?.created ?? "",
+              ).toLocaleString()}
             </div>
-          )}
+            <div>
+              Stored claims are unverified{" "}
+              <CopyId
+                key={index.id}
+                id={index.id}
+                label="Copy revision ID"
+                accessibleName={`Copy revision ID ${index.id}`}
+              />
+            </div>
+            <div>
+              {selectedRevision?.parentId === undefined ? (
+                "Earlier history: parent was not recorded"
+              ) : selectedRevision.parentId === null ? (
+                "First saved version in this history"
+              ) : (
+                <>
+                  Saved after:{" "}
+                  {revisions.find((r) => r.id === selectedRevision.parentId)
+                    ?.label ?? selectedRevision.parentId.slice(0, 12)}
+                </>
+              )}
+            </div>
+            {index.id !== activeRevision && (
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() =>
+                  void api("architecture/restore", { revision: index.id })
+                    .then(() => load())
+                    .catch(failed)
+                }
+              >
+                Restore this version (saved as a new version; history is kept)
+              </button>
+            )}
+            {revisionSummary.childCount > 1 && (
+              <div>
+                Separate branches continue from this version. Import order does
+                not imply a single edit sequence.
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
       {!!revisionSummary.branches.counts.unreviewed && (
         <section
           className="message notice-message"
@@ -229,7 +232,7 @@ export function ArchitectureViewRevisions({
               bar
               key={branch.id}
               onClick={() =>
-                void load(branch.id).catch((e) => setError(String(e)))
+                void load(branch.id).then(showHistory).catch(failed)
               }
             >
               Review {branch.label}
@@ -278,7 +281,7 @@ export function ArchitectureViewRevisions({
                     : {}),
                 })
                   .then(() => load(displayedBranch.id))
-                  .catch((e) => setError(String(e)));
+                  .catch(failed);
               }}
             >
               I reviewed this branch; keep the current design
@@ -328,7 +331,7 @@ export function ArchitectureViewRevisions({
                           : {}),
                       })
                         .then(() => load(displayedBranch.id))
-                        .catch((e) => setError(String(e)))
+                        .catch(failed)
                     }
                   >
                     Withdraw this review
@@ -349,7 +352,7 @@ export function ArchitectureViewRevisions({
                     .then((raw) =>
                       setBranchAudit(acknowledgementPageSchema.parse(raw)),
                     )
-                    .catch((e) => setError(String(e)))
+                    .catch(failed)
                 }
               >
                 Next review page
@@ -381,7 +384,7 @@ export function ArchitectureViewRevisions({
             <Button
               key={version.id}
               onClick={() =>
-                void load(version.id).catch((e) => setError(String(e)))
+                void load(version.id).then(showHistory).catch(failed)
               }
             >
               {version.label}

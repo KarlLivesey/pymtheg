@@ -263,7 +263,7 @@ export function DesignFocusView({
           Retry
         </button>{" "}
         <button className="text-link" onClick={() => open({ id: stop.id })}>
-          Open in Architecture
+          Open in the list
         </button>
       </div>
     );
@@ -288,7 +288,7 @@ export function DesignFocusView({
           </span>
           <ShowInGroup record={read.data} show={showGroup} />
           <button className="text-link" onClick={() => open({ id: record.id })}>
-            Open in Architecture
+            Open in the list
           </button>
         </div>
         <h2 ref={heading} tabIndex={-1}>

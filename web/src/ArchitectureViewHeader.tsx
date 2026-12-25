@@ -3,17 +3,20 @@ import type {
   ArchitectureIndex,
   PlanItem,
 } from "../../src/architecture/schema";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { HistorySpaceDialog } from "./HistorySpaceDialog";
 import { ArchitectureExportDialog } from "./ArchitectureExportDialog";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
 import type { PlanTarget } from "./ArchitectureViewData";
 import { Menu, type MenuAction } from "./ui/Menu";
-import { useCompactArchitecture } from "./useCompactArchitecture";
+import { Slot } from "./Slots";
+import { Button } from "./ui/Button";
+import { usePhone } from "./useCompactArchitecture";
 
 /** The workspace title and the actions that start an edit or an export. */
 export function ArchitectureViewHeader({
   index,
+  empty,
   activeRevision,
   draft,
   planning,
@@ -27,9 +30,12 @@ export function ArchitectureViewHeader({
   setNaming,
   setVersionName,
   moreButton,
-  detailShown = false,
+  view,
+  setView,
 }: {
   index: ArchitectureIndex | null;
+  /** Nothing is stored yet: both ways to begin are offered. */
+  empty: boolean;
   activeRevision: string;
   draft: ReturnType<typeof useArchitectureDraft>;
   planning: boolean;
@@ -52,32 +58,11 @@ export function ArchitectureViewHeader({
   setVersionName: (name: string) => void;
   /** The More menu's button: where focus returns when naming ends. */
   moreButton?: React.MutableRefObject<HTMLButtonElement | null>;
-  /** A record's detail is shown: its action is the view's main one. */
-  detailShown?: boolean;
+  view: string;
+  setView: (view: string) => void;
 }) {
-  // Wide layouts keep this header at the top as the records scroll (see
-  // .architecture-heading): what scrolls beneath it, the selected record's
-  // detail and a focused row, stops below it, at its height.
-  const header = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const element = header.current;
-    const scroller = element?.closest<HTMLElement>(".main-workspace");
-    if (!element || !scroller) return;
-    const observer = new ResizeObserver(() =>
-      scroller.style.setProperty(
-        "--architecture-heading-height",
-        `${element.offsetHeight}px`,
-      ),
-    );
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      scroller.style.removeProperty("--architecture-heading-height");
-    };
-  }, []);
   const [review, setReview] = useState<"space" | { revision?: string }>();
-  // Keep both ways to start a design within reach in an empty workspace.
-  const groupDocuments = useCompactArchitecture() && !!index;
+  const phone = usePhone();
   const locked = planning || editing || naming || !!draft.restored;
   const documentActions: MenuAction[] = [
     {
@@ -104,69 +89,74 @@ export function ArchitectureViewHeader({
   ];
 
   return (
-    <header className="architecture-heading" ref={header}>
-      <div>
-        <h1>Architecture workspace</h1>
-      </div>
-      <div className="architecture-actions">
-        <button
-          className={`button ${detailShown ? "secondary" : "primary"}`}
-          disabled={locked || !draft.ready}
-          aria-describedby={
-            planningActionHelp ? "planning-action-help" : undefined
-          }
-          title={planningActionHelp || undefined}
-          onClick={() => startPlanning(undefined, undefined)}
-        >
-          Add planning record
-        </button>
-        {!groupDocuments &&
+    <>
+      <Slot name="actions">
+        {!phone &&
+          (view === "documents" || empty) &&
           documentActions.map(({ label, disabled, onSelect }) => (
-            <button
-              key={label}
-              className="button secondary"
-              disabled={disabled}
-              onClick={onSelect}
-            >
+            <Button key={label} bar disabled={disabled} onClick={onSelect}>
               {label}
-            </button>
+            </Button>
           ))}
-        {index && (
-          <Menu
-            label="More"
-            className="button secondary"
-            buttonRef={moreButton}
-            items={[
-              ...(groupDocuments ? documentActions : []),
-              {
-                label: "Name current version",
-                disabled:
-                  busy ||
-                  planning ||
-                  editing ||
-                  !!draft.restored ||
-                  index.id !== activeRevision,
-                onSelect: () => {
-                  setNaming(true);
-                  setVersionName("");
-                },
-              },
-              {
-                label: "History space",
-                onSelect: () => setReview("space"),
-              },
-              {
-                label: "Export documents and records",
-                onSelect: () => setReview({ revision: index.id }),
-              },
-              {
-                label: "Export all history",
-                onSelect: () => setReview({}),
-              },
-            ]}
-          />
+        {view !== "documents" && (
+          <Button
+            bar
+            look="primary"
+            disabled={!!planningActionHelp}
+            aria-describedby={
+              planningActionHelp ? "planning-action-help" : undefined
+            }
+            title={planningActionHelp || undefined}
+            onClick={() => startPlanning(undefined, undefined)}
+          >
+            New record
+          </Button>
         )}
-      </div>
+        {/* There and open to a press from the start: nothing moves, and no
+            press is lost, when the plan comes. Its entries wait for it. */}
+        <Menu
+          label="More"
+          className="button secondary in-bar"
+          buttonRef={moreButton}
+          items={[
+            ...(phone && view === "documents" ? documentActions : []),
+            {
+              label: "History",
+              disabled: !index,
+              onSelect: () => setView("changes"),
+            },
+            {
+              label: "Name current version",
+              disabled:
+                busy ||
+                planning ||
+                editing ||
+                !!draft.restored ||
+                index?.id !== activeRevision,
+              onSelect: () => {
+                setNaming(true);
+                setVersionName("");
+              },
+            },
+            {
+              label: "History space",
+              disabled: !index,
+              onSelect: () => setReview("space"),
+            },
+            {
+              label: "Export documents and records",
+              disabled: !index,
+              onSelect: () =>
+                setReview({ ...(index ? { revision: index.id } : {}) }),
+            },
+            {
+              label: "Export all history",
+              disabled: !index,
+              onSelect: () => setReview({}),
+            },
+          ]}
+        />
+      </Slot>
       {review === "space" ? (
         <HistorySpaceDialog
           activeRevision={activeRevision}
@@ -178,6 +168,6 @@ export function ArchitectureViewHeader({
           close={() => setReview(undefined)}
         />
       ) : null}
-    </header>
+    </>
   );
 }

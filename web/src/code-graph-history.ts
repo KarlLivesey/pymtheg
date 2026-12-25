@@ -1,44 +1,148 @@
 // SPDX-License-Identifier: MIT
-import { useState } from "react";
+// Where one is in the code graph: a level and what is selected on it. The
+// browser's history keeps the way there; a level come back to is read again
+// as any other, so history never owns a second copy of a result.
+import { useEffect, useEffectEvent, useState } from "react";
+import { writeAddress, type Address } from "./address";
 import type { Level } from "./code-graph-draw";
+import type { Ask } from "./useAddress";
 
-// Keep only locations in this view. Revisiting a level uses the normal graph
-// and plan reads, so history never owns a second copy of their results.
-interface Visit {
+export interface GraphPlace {
   level: Level;
   selected: string | null;
 }
-const MAX_VISITS = 50;
+export type GraphStart = "project" | { file: string; id: string } | GraphPlace;
 
-export type GraphStart = "project" | { file: string; id: string };
+const depth = (said: string | undefined, most: number) =>
+  Math.min(most, Math.max(1, Number(said) || 1));
 
-export function useGraphHistory(start: GraphStart = "project") {
-  const [{ visits, index }, setHistory] = useState<{
-    visits: Visit[];
-    index: number;
-  }>({
-    visits: [
-      start === "project"
-        ? { level: { type: "folder", dir: "" }, selected: null }
-        : {
-            level: { type: "file", path: start.file, anchor: start.id },
-            selected: start.id,
-          },
-    ],
-    index: 0,
-  });
-  const current = visits[index]!;
+/** The level an address names; the project's own for one it cannot read. */
+export function codeLevel(address: Address): GraphPlace {
+  const { graph, id, name = "", file = "" } = address;
+  const selected = address.selected ?? null;
+  const page = Number(address.page) > 0 ? { page: Number(address.page) } : {};
+  const anchor = address.at ? { anchor: address.at } : {};
+  if (graph === "file" && file)
+    return {
+      level: { type: "file", path: file, ...page, ...anchor },
+      selected,
+    };
+  if (graph === "focus" && id)
+    return {
+      level: {
+        type: "focus",
+        id,
+        name,
+        file,
+        direction: address.direction === "in" ? "in" : "out",
+        depth: depth(address.depth, 4),
+      },
+      selected,
+    };
+  if (graph === "path" && id && address.to)
+    return {
+      level: {
+        type: "path",
+        from: id,
+        to: address.to,
+        name,
+        file,
+        depth: depth(address.depth, 10),
+      },
+      selected,
+    };
+  if (graph === "plan" && id)
+    return { level: { type: "plan", item: id, title: name || id }, selected };
+  return {
+    level: { type: "folder", dir: address.folder ?? "", ...page, ...anchor },
+    selected,
+  };
+}
+
+export function codeAddress({ level, selected }: GraphPlace): Address {
+  const small = {
+    ...(selected ? { selected } : {}),
+    ...("page" in level && level.page ? { page: String(level.page) } : {}),
+  };
+  switch (level.type) {
+    case "folder":
+      return {
+        view: "code",
+        folder: level.dir,
+        ...(level.anchor ? { at: level.anchor } : {}),
+        ...small,
+      };
+    case "file":
+      return {
+        view: "code",
+        graph: "file",
+        file: level.path,
+        ...(level.anchor ? { at: level.anchor } : {}),
+        ...small,
+      };
+    case "focus":
+      return {
+        view: "code",
+        graph: "focus",
+        id: level.id,
+        name: level.name,
+        file: level.file,
+        direction: level.direction,
+        depth: String(level.depth),
+        ...small,
+      };
+    case "path":
+      return {
+        view: "code",
+        graph: "path",
+        id: level.from,
+        to: level.to,
+        name: level.name,
+        file: level.file,
+        depth: String(level.depth),
+        ...small,
+      };
+    case "plan":
+      return {
+        view: "code",
+        graph: "plan",
+        id: level.item,
+        name: level.title,
+        ...small,
+      };
+  }
+}
+
+export function startPlace(start: GraphStart): GraphPlace {
+  if (start === "project")
+    return { level: { type: "folder", dir: "" }, selected: null };
+  if ("level" in start) return start;
+  return {
+    level: { type: "file", path: start.file, anchor: start.id },
+    selected: start.id,
+  };
+}
+
+export function useGraphPlace(
+  start: GraphStart,
+  ask: Ask,
+  onShown: (address: Address) => void,
+) {
+  const [current, setCurrent] = useState(() => startPlace(start));
+  // Back, Forward or a typed address while the graph is shown.
+  const [asked, setAsked] = useState(ask.count);
+  if (asked !== ask.count) {
+    setAsked(ask.count);
+    if (ask.address.view === "code") setCurrent(codeLevel(ask.address));
+  }
+  const said = writeAddress(codeAddress(current));
+  const say = useEffectEvent(() => onShown(codeAddress(current)));
+  useEffect(() => say(), [said]);
 
   function setSelected(selected: string | null) {
     // A plan edit can finish after the user has left its level.
-    setHistory((old) => {
-      if (old.visits[old.index] !== current) return old;
-      const next = old.visits.slice();
-      next[old.index] = { level: current.level, selected };
-      return { visits: next, index: old.index };
-    });
+    setCurrent((old) => (old === current ? { ...old, selected } : old));
   }
-
   function setLevel(level: Level, selected: string | null = null) {
     // Only a jump requests the page containing a declaration. Selecting
     // another node on that page must not trigger another file read.
@@ -46,30 +150,19 @@ export function useGraphHistory(start: GraphStart = "project") {
       level = { type: "file", path: level.path, anchor: selected };
     if (level.type === "focus") selected = level.id;
     if (level.type === "path") selected = level.from;
-    // Enter selects a node and opens it in one event. Keep that selection
-    // on the visit Back will return to.
-    setHistory((old) => {
-      const previous = old.visits[old.index]!;
-      const same = JSON.stringify(level) === JSON.stringify(previous.level);
-      if (same && selected === previous.selected) return old;
-      const next = old.visits.slice(
-        Math.max(0, old.index + 2 - MAX_VISITS),
-        old.index + 1,
-      );
-      // A jump within the same file can reuse the loaded level.
-      next.push({ level: same ? previous.level : level, selected });
-      return { visits: next, index: next.length - 1 };
-    });
+    // A jump within the same file can reuse the loaded level.
+    setCurrent((old) => ({
+      level:
+        JSON.stringify(level) === JSON.stringify(old.level) ? old.level : level,
+      selected,
+    }));
   }
-
   return {
     ...current,
     setSelected,
     setLevel,
-    back: index > 0 ? () => setHistory({ visits, index: index - 1 }) : null,
-    forward:
-      index + 1 < visits.length
-        ? () => setHistory({ visits, index: index + 1 })
-        : null,
+    /** Before going in from a node: Back comes back to it. */
+    goingInto: (id: string) =>
+      onShown(codeAddress({ level: current.level, selected: id })),
   };
 }

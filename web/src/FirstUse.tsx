@@ -30,13 +30,13 @@ export function FirstUse({
       )}
       <div className="first-use-doors">
         <article>
-          <h3>Plan your architecture</h3>
+          <h3>Plan your software</h3>
           <p>
             Bring existing documents, requirements and decisions together. Link
             plans to contracts and keep track of changes and open questions.
           </p>
           <button className="button primary" onClick={onArchitecture}>
-            Open architecture workspace
+            Open the plan
           </button>
         </article>
         <article>

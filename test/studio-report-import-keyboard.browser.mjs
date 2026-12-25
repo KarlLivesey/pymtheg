@@ -54,14 +54,9 @@ try {
   await page.getByLabel("Search findings").fill("previous design");
   const info = page.getByRole("button", { name: "Info", exact: true });
   await info.click();
-  // The project menu opens from the keyboard on its first action; the
-  // arrow key moves to report import.
-  await page.getByRole("button", { name: "Project", exact: true }).focus();
+  // The menu opens from the keyboard on its first action that can be used.
+  await page.getByRole("button", { name: "More", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await expect(
-    page.getByRole("menuitem", { name: "Project setup", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("ArrowDown");
   assert.equal(
     (await page.locator(":focus").innerText()).trim(),
     "Import check report",
@@ -95,12 +90,12 @@ try {
   await page.waitForFunction(
     () =>
       !!document.querySelector(".snapshot-banner") ||
-      !!document.querySelector(".error-message"),
+      !!document.querySelector(".notice.danger"),
   );
   assert.equal(
-    await page.locator(".error-message").count(),
+    await page.locator(".notice.danger").count(),
     0,
-    await page.locator(".error-message").allTextContents(),
+    await page.locator(".notice.danger").allTextContents(),
   );
   await expect(page.locator(".snapshot-banner")).toContainText(
     "Imported report. Its recorded evidence has not been rerun in this session.",

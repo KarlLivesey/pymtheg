@@ -12,6 +12,7 @@ import type { FormDrafts } from "./useFormDrafts";
 import type { useInterfaceForm } from "./useInterfaceForm";
 import type { useTypeForm } from "./useTypeForm";
 import { Button } from "./ui/Button";
+import { Notice } from "./ui/Notice";
 
 export function WorkspaceNotices({
   recoveryError,
@@ -78,64 +79,101 @@ export function WorkspaceNotices({
   return (
     <>
       {recoveryError !== null && (
-        <div className="message error-message" role="alert">
+        <Notice
+          level="danger"
+          role="alert"
+          actions={
+            <>
+              <Button
+                bar
+                onClick={() =>
+                  void api("recovery")
+                    .then((data) => {
+                      const checked = readProject({
+                        ...project,
+                        recovery: data,
+                      });
+                      onRecoveryReview(checked.recovery);
+                    })
+                    .catch((e) => onError(String(e)))
+                }
+              >
+                Review recovery and retry
+              </Button>
+            </>
+          }
+        >
           {recoveryError}
-          <Button
-            bar
-            onClick={() =>
-              void api("recovery")
-                .then((data) => {
-                  const checked = readProject({
-                    ...project,
-                    recovery: data,
-                  });
-                  onRecoveryReview(checked.recovery);
-                })
-                .catch((e) => onError(String(e)))
-            }
-          >
-            Review recovery and retry
-          </Button>
-        </div>
+        </Notice>
       )}
       {persistenceError && (
-        <div className="message error-message" role="alert">
+        <Notice level="danger" role="alert">
           {persistenceError}
-        </div>
+        </Notice>
       )}
       {newDesign && !newFile && (
-        <div className="message notice-message" role="status">
+        <Notice
+          role="status"
+          actions={
+            <>
+              <Button bar onClick={onResumeNewDesign}>
+                Resume new design
+              </Button>
+              <Button bar onClick={() => setNewDesign(null)}>
+                Discard new design
+              </Button>
+            </>
+          }
+        >
           Unfinished new design: {newDesign.path}.
-          <Button bar onClick={onResumeNewDesign}>
-            Resume new design
-          </Button>
-          <Button bar onClick={() => setNewDesign(null)}>
-            Discard new design
-          </Button>
-        </div>
+        </Notice>
       )}
       {interfaceDraft && !interfaceSession && (
-        <div className="message notice-message" role="status">
+        <Notice
+          role="status"
+          actions={
+            <>
+              <Button bar onClick={() => void resumeInterface()}>
+                Resume interface form
+              </Button>
+              <Button
+                bar
+                onClick={() =>
+                  downloadJson(interfaceDraft, "interface-draft.json")
+                }
+              >
+                Download form
+              </Button>
+              <Button bar onClick={() => setInterfaceDraft(null)}>
+                Discard form
+              </Button>
+            </>
+          }
+        >
           Unfinished interface: {interfaceDraft.edit.name} (
           {interfaceDraft.file}). Your form fields are saved locally.
-          <Button bar onClick={() => void resumeInterface()}>
-            Resume interface form
-          </Button>
-          <Button
-            bar
-            onClick={() => downloadJson(interfaceDraft, "interface-draft.json")}
-          >
-            Download form
-          </Button>
-          <Button bar onClick={() => setInterfaceDraft(null)}>
-            Discard form
-          </Button>
-        </div>
+        </Notice>
       )}
       {declarationDraft && !declarationOpen && (
-        <section
-          className="message recovery-warning"
-          aria-label="Unfinished new declaration"
+        <Notice
+          level="look"
+          label="Unfinished new declaration"
+          actions={
+            <>
+              <button
+                className="button secondary"
+                onClick={() => void openDeclaration()}
+              >
+                Resume declaration form
+              </button>
+              <button
+                className="text-link"
+                onClick={() => setDeclarationDraft(null)}
+              >
+                Discard declaration form
+              </button>
+            </>
+          }
         >
           <p>
             Unfinished{" "}
@@ -145,70 +183,69 @@ export function WorkspaceNotices({
             in {declarationDraft.file}. Your form is saved separately from
             source.
           </p>
-          <button
-            className="button secondary"
-            onClick={() => void openDeclaration()}
-          >
-            Resume declaration form
-          </button>
-          <button
-            className="text-link"
-            onClick={() => setDeclarationDraft(null)}
-          >
-            Discard declaration form
-          </button>
-        </section>
+        </Notice>
       )}
       {operationDraft && !operationSession && (
-        <section
-          className="message recovery-warning"
-          aria-label="Unfinished operation contract"
+        <Notice
+          level="look"
+          label="Unfinished operation contract"
+          actions={
+            <>
+              <button
+                className="button secondary"
+                onClick={() => void openOperation()}
+              >
+                Resume operation form
+              </button>
+              <Button
+                bar
+                onClick={() =>
+                  downloadJson(operationDraft, "operation-draft.json")
+                }
+              >
+                Download operation form
+              </Button>
+              <button
+                className="text-link"
+                onClick={() => setOperationDraft(null)}
+              >
+                Discard operation form
+              </button>
+            </>
+          }
         >
           <p>
             Unfinished operation contract: {operationDraft.name} (
             {operationDraft.file}). Your form is saved separately from source.
           </p>
-          <button
-            className="button secondary"
-            onClick={() => void openOperation()}
-          >
-            Resume operation form
-          </button>
-          <Button
-            bar
-            onClick={() => downloadJson(operationDraft, "operation-draft.json")}
-          >
-            Download operation form
-          </Button>
-          <button className="text-link" onClick={() => setOperationDraft(null)}>
-            Discard operation form
-          </button>
-        </section>
+        </Notice>
       )}
       {typeDraft && !typeSession && (
-        <div className="message notice-message" role="status">
+        <Notice
+          role="status"
+          actions={
+            <>
+              <Button bar onClick={() => void openType()}>
+                Resume data-shape form
+              </Button>
+              <Button
+                bar
+                onClick={() => downloadJson(typeDraft, "data-shape-draft.json")}
+              >
+                Download data-shape draft
+              </Button>
+              <Button bar onClick={() => setTypeDraft(null)}>
+                Discard data-shape form
+              </Button>
+            </>
+          }
+        >
           Unfinished data shape: {typeDraft.name} ({typeDraft.file}). Your form
           fields are saved locally.
-          <Button bar onClick={() => void openType()}>
-            Resume data-shape form
-          </Button>
-          <Button
-            bar
-            onClick={() => downloadJson(typeDraft, "data-shape-draft.json")}
-          >
-            Download data-shape draft
-          </Button>
-          <Button bar onClick={() => setTypeDraft(null)}>
-            Discard data-shape form
-          </Button>
-        </div>
+        </Notice>
       )}
       {rangeDrafts.length > 0 && (
-        <div
-          className="message notice-message"
-          role="region"
-          aria-label="Unfinished range edits"
-        >
+        <Notice role="region" label="Unfinished range edits">
           <strong>
             {rangeDrafts.length} unfinished range edit
             {rangeDrafts.length === 1 ? "" : "s"}
@@ -232,34 +269,41 @@ export function WorkspaceNotices({
               </Button>
             </div>
           ))}
-        </div>
+        </Notice>
       )}
       {recoveryNotice && (
-        <div className="message notice-message" role="status">
+        <Notice
+          role="status"
+          actions={
+            <>
+              <Button
+                bar
+                aria-label="Dismiss recovery notice"
+                onClick={onDismissRecoveryNotice}
+              >
+                ×
+              </Button>
+            </>
+          }
+        >
           {recoveryNotice}
-          <Button
-            bar
-            aria-label="Dismiss recovery notice"
-            onClick={onDismissRecoveryNotice}
-          >
-            ×
-          </Button>
-        </div>
+        </Notice>
       )}
       {staleFile !== null && (
-        <section
-          className="message notice-message"
+        <Notice
           role="status"
-          aria-label="Source changed in another window"
+          label="Source changed in another window"
+          actions={
+            <>
+              <button className="text-link" onClick={onCompareSaved}>
+                Compare saved version
+              </button>
+            </>
+          }
         >
-          <span>
-            {staleFile} changed in another window. Your buffer was kept; reload
-            or compare before saving.
-          </span>
-          <button className="text-link" onClick={onCompareSaved}>
-            Compare saved version
-          </button>
-        </section>
+          {staleFile} changed in another window. Your buffer was kept; reload or
+          compare before saving.
+        </Notice>
       )}
       {(error || notice) && (
         <div

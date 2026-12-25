@@ -9,6 +9,7 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
+import { allNotices } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-interface-edit-ui-"));
 const source =
@@ -82,6 +83,7 @@ try {
   await dialog
     .getByRole("button", { name: "Close and keep form", exact: true })
     .click();
+  await allNotices(page);
   await page.getByRole("button", { name: "Discard form", exact: true }).click();
   const editor = page.locator(".cm-content");
   await editor.click();

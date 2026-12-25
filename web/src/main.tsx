@@ -9,7 +9,6 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -26,8 +25,8 @@ import type {
 import { editorOffsets } from "../../src/studio/editor-offsets";
 import type { RecoveryView } from "../../src/studio/recovery";
 import { mergeRun } from "../../src/studio/state";
-import { AnalysisPane, AnalysisTabs } from "./AnalysisPane";
-import { api, openingView, rememberView, run as readRun } from "./api";
+import { AnalysisPane } from "./AnalysisPane";
+import { api, run as readRun } from "./api";
 import {
   absolutePath,
   basename,
@@ -38,16 +37,8 @@ import {
   scenarioLimits,
 } from "./app-helpers";
 import { ArchitectureWorkspace, SourcePane } from "./WorkspaceViews";
-import type { RecordAction, RecordRequest } from "./useGraphEditor";
 import { CodeGraphView } from "./CodeGraphView";
-import type { GraphStart } from "./code-graph-history";
 import { DesignGraphView } from "./DesignGraphView";
-import {
-  afterDesignEdit,
-  restoredDesignPosition,
-  followRecord,
-  type DesignPosition,
-} from "./design-position";
 import { DiskConflictDialog } from "./DiskConflictDialog";
 import { FileExplorer } from "./FileExplorer";
 import { FirstUse } from "./FirstUse";
@@ -63,8 +54,17 @@ import {
   useRunSelection,
 } from "./run-navigation";
 import { ScenarioDialog } from "./ScenarioDialog";
-import { BackgroundRun, StatusBar } from "./StatusBar";
-import { TopBar } from "./TopBar";
+import { StatusBar } from "./StatusBar";
+import { RunMark, type NotStarted } from "./RunMark";
+import { Shell } from "./Shell";
+import { ShownSlots, Slot } from "./Slots";
+import { Menu } from "./ui/Menu";
+import { footSigns, placeNames } from "./Rail";
+import { KeysDialog, SettingsDialog } from "./StudioDialogs";
+import { HistorySpaceDialog } from "./HistorySpaceDialog";
+import { usePlaces } from "./usePlaces";
+import { useDesignsAddress } from "./useDesignsAddress";
+import { useScrollMemory } from "./useScrollMemory";
 import { useDeclarationForms } from "./useDeclarationForms";
 import { useDialogFocus } from "./useDialogFocus";
 import { useAppliedFocusReturn, useBlockSaveShortcut } from "./useEditorFocus";
@@ -93,114 +93,26 @@ import {
 } from "./WorkspaceToolbar";
 import "./style.css";
 import { Button } from "./ui/Button";
+import { Notice } from "./ui/Notice";
+import { session } from "./session";
+import { NoSession } from "./NoSession";
 import { UndoLine } from "./ui/UndoLine";
 
 function App() {
   const [editorMode, setEditorMode] = useState<"text" | "blocks">("text");
   const [tryOpen, setTryOpen] = useState(false);
-  // The first screen is the Overview unless the address names another
-  // (`#view=`); the editor, the architecture workspace and the code graph
-  // are opened from it or from the top bar.
-  const [overviewOpen, setOverviewOpen] = useState(openingView === "overview");
-  const [architectureOpen, setArchitectureOpen] = useState(
-    openingView === "architecture",
-  );
-  const workspaceViewChosen = useRef(openingView !== "editor");
-  const [architectureVisited, setArchitectureVisited] = useState(
-    openingView === "architecture",
-  );
-  const [codeGraph, setCodeGraph] = useState<GraphStart | null>(
-    openingView === "code-graph" ? "project" : null,
-  );
+  const places = usePlaces();
+  const { ask, shown } = places;
+  const editorOpen = shown === "designs";
+  const main = useRef<HTMLElement>(null);
+  useScrollMemory(main, ask, shown);
   const [codeChanges, setCodeChanges] = useState(0);
   const lastCompletedIndex = useRef<number | undefined>(undefined);
-  const codeGraphOpen = codeGraph !== null;
-  const [designGraphOpen, setDesignGraphOpen] = useState(
-    openingView === "design-graph",
-  );
-  const [designPosition, setDesignPosition] = useState<DesignPosition | null>(
-    () => (openingView === "design-graph" ? restoredDesignPosition() : null),
-  );
-  function openDesignGraph() {
-    workspaceViewChosen.current = true;
-    setOverviewOpen(false);
-    setCodeGraph(null);
-    setDesignGraphOpen(true);
-  }
-  function leaveDesignGraph(position: DesignPosition | null = null) {
-    setDesignPosition(position);
-    setDesignGraphOpen(false);
-  }
-  const graphOpen = codeGraphOpen || designGraphOpen;
-  const editorOpen = !overviewOpen && !architectureOpen && !graphOpen;
-  function openDesignEditor() {
-    workspaceViewChosen.current = true;
-    setOverviewOpen(false);
-    setCodeGraph(null);
-    leaveDesignGraph();
-    setArchitectureOpen(false);
-  }
-  // The record stays mounted behind the graph. A refresh may have
-  // replaced its button, in which case focus stays on the view switch.
-  const graphOpener = useRef<HTMLButtonElement | null>(null);
-  useLayoutEffect(() => {
-    if (codeGraphOpen) return;
-    const opener = graphOpener.current;
-    graphOpener.current = null;
-    if (architectureOpen && !designGraphOpen && opener?.isConnected)
-      opener.focus();
-  }, [architectureOpen, codeGraphOpen, designGraphOpen]);
-  // Opening the architecture workspace or the code graph leaves the Overview.
-  const openArchitectureScreen = () => {
-    setOverviewOpen(false);
-    setArchitectureOpen(true);
-  };
-  const openCodeGraphScreen = () => {
-    setOverviewOpen(false);
-    setCodeGraph("project");
-  };
-  // The screen this tab shows, kept for a reload, in the address and the
-  // tab's storage alike: a reload opens the screen that was showing.
-  useEffect(() => {
-    // The design graph writes its own screen and position together.
-    if (designGraphOpen) return;
-    rememberView(
-      codeGraphOpen
-        ? "code-graph"
-        : architectureOpen
-          ? "architecture"
-          : overviewOpen
-            ? "overview"
-            : "editor",
-      true,
-    );
-  }, [overviewOpen, architectureOpen, codeGraphOpen, designGraphOpen]);
-  // An Architecture tab the Overview asked for.
-  const [openView, setOpenView] = useState<{
-    view: string;
-    kind?: string;
-    state?: string;
-    count: number;
-  }>();
+  const [keysOpen, setKeysOpen] = useState(false);
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [historySpace, setHistorySpace] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [architectureRefresh, setArchitectureRefresh] = useState(0);
-  // Each request to open a record in Architecture, even the same one again.
-  const [openRecord, setOpenRecord] = useState<RecordRequest>();
-  function requestRecord(action: RecordAction) {
-    setOpenRecord((ask) => ({
-      ...action,
-      count: (ask?.count ?? 0) + 1,
-    }));
-  }
-  // Leaving while a save is in flight must not pull the user back.
-  const activeRequest =
-    openRecord?.action && (!architectureOpen || graphOpen || !designPosition)
-      ? undefined
-      : openRecord;
-  const graphEditor = useRef<RecordRequest | undefined>(undefined);
-  useLayoutEffect(() => {
-    graphEditor.current = activeRequest;
-  }, [activeRequest]);
   // Each planning store change, with the head revision it reported and
   // when it was received (a read started later sees it).
   const [planningChange, setPlanningChange] = useState({
@@ -253,6 +165,8 @@ function App() {
   const lastRunRequest = useRef("");
   // Runs asked for: the first event can come before the reply that selects it.
   const [starting, setStarting] = useState(0);
+  /** The check that could not be started last, until another one is. */
+  const [notStarted, setNotStarted] = useState<NotStarted | null>(null);
   const setEntry = useCallback((name: string, file = "") => {
     setPreferred({ file, name });
   }, []);
@@ -291,6 +205,9 @@ function App() {
   } = source;
   const scaffold = useScaffold(current, setError, setNotice);
   const root = project?.root;
+  const projectName = project
+    ? (project.workspace?.name ?? basename(project.root))
+    : "Opening the project";
   const absolute = (name: string) => absolutePath(root, name);
   const relative = (name: string) => relativePath(root, name);
   const { onSnapshotJump, ...navigation } = runNavigation(
@@ -394,6 +311,23 @@ function App() {
     () => runContext(current, root, buffers, clientId, historical),
     [current, root, buffers, clientId, historical],
   );
+  // Home tells of a check that has an outcome: a newer one that was
+  // replaced or cancelled says nothing of the design.
+  const finished =
+    current?.status === "completed"
+      ? current
+      : (runs.find((r) => r.status === "completed") ?? null);
+  const finishedEvidence =
+    finished === current
+      ? evidence
+      : runContext(
+          finished,
+          root,
+          buffers,
+          clientId,
+          finished?.request.clientId !== clientId ||
+            finished.request.revision !== revision,
+        );
   const active = runs.find((r) => r.status === "running");
   // A different tab can start a run while this one keeps its selected report.
   const otherRun =
@@ -440,6 +374,7 @@ function App() {
     setStarting((n) => n + 1);
     setError("");
     setNotice("");
+    setNotStarted(null);
     setFrozen(false);
     setRange(null);
     try {
@@ -468,7 +403,10 @@ function App() {
       setRuns((old) => mergeRun(old, created));
       return created;
     } catch (e) {
-      if (isLatest()) setError(String(e));
+      if (isLatest()) {
+        setError(String(e));
+        setNotStarted({ kind, file: target, reason: String(e) });
+      }
     } finally {
       setStarting((n) => n - 1);
     }
@@ -537,15 +475,12 @@ function App() {
     recordChanges,
   } = useWorkspaceSession({
     source,
-    workspaceViewChosen,
+    workspaceViewChosen: places.chosen,
     setRuns,
     setRecoveryNotice,
     setSelectedRun,
     setFrozen,
-    showArchitecture: () => {
-      setArchitectureVisited(true);
-      openArchitectureScreen();
-    },
+    showArchitecture: () => places.openRecords("records"),
     restoreContext: (context) => {
       setEntry(context.entry, context.file);
       setTab(context.tab);
@@ -580,7 +515,14 @@ function App() {
     }, 300);
     return () => clearTimeout(timer);
   }, [revision, auto]);
-  const reportImport = useReportImport(
+  const {
+    projectButton,
+    reportInput,
+    onImport,
+    previousInput,
+    message: importMessage,
+    importPreviousButton,
+  } = useReportImport(
     root,
     current?.id,
     selection.baseline,
@@ -641,6 +583,8 @@ function App() {
     operationOpen: !!declarationForms.operationSession,
     interfaceConflict: interfaceForm.interfaceConflict,
     recoveryReview,
+    keysOpen,
+    preferencesOpen,
   };
   const modalOpen = Object.values(openDialogs).some(Boolean);
   const editDifference = useCallback(
@@ -651,7 +595,7 @@ function App() {
     },
     [setDiskConflict],
   );
-  useDialogFocus(openDialogs, () => {
+  const closeDialogs = () => {
     setHelp(false);
     setSetupOpen(false);
     setConnectHelp(false);
@@ -666,7 +610,30 @@ function App() {
     setReferenceSymbol(null);
     setDiskConflict(null);
     setRecoveryReview(null);
+    setKeysOpen(false);
+    setPreferencesOpen(false);
+  };
+  const goOnFromDialog = useDialogFocus(openDialogs, closeDialogs);
+  // Back and Forward leave a dialog as Escape does: its form is kept.
+  const leaveDialogs = useEffectEvent(() => {
+    if (modalOpen) closeDialogs();
   });
+  useEffect(() => {
+    const went = () => leaveDialogs();
+    window.addEventListener("popstate", went);
+    return () => window.removeEventListener("popstate", went);
+  }, []);
+  useDesignsAddress({
+    places,
+    file: source.recoveryFile,
+    files: project?.files,
+    tab,
+    setTab,
+    openFile,
+  });
+  useEffect(() => {
+    document.title = `${placeNames[places.place]} · ${projectName}`;
+  }, [places.place, projectName]);
   async function formatBuffer() {
     try {
       const formatted = await api("format", { file, text: value });
@@ -679,7 +646,7 @@ function App() {
   useBlockSaveShortcut({
     editorMode,
     modalOpen,
-    architectureOpen,
+    architectureOpen: shown === "records",
     file,
     frozen,
     project,
@@ -696,100 +663,138 @@ function App() {
     current,
   });
   return (
-    <div className={`app-shell ${editorOpen ? "" : "architecture-mode"}`}>
-      <TopBar
-        project={project}
+    <>
+      <Shell
+        project={projectName}
+        projectTitle={project?.root}
+        place={places.place}
         connected={connected}
-        overviewOpen={overviewOpen}
-        architectureOpen={architectureOpen}
-        codeGraphOpen={codeGraphOpen}
-        designGraphOpen={designGraphOpen}
-        modalOpen={modalOpen}
-        onSetup={() => setSetupOpen(true)}
-        projectButton={reportImport.projectButton}
-        reportInput={reportImport.reportInput}
-        onImport={reportImport.onImport}
-        onConnect={() => setConnectHelp(true)}
-        onOverview={() => {
-          workspaceViewChosen.current = true;
-          setCodeGraph(null);
-          leaveDesignGraph();
-          setArchitectureOpen(false);
-          setOverviewOpen(true);
-        }}
-        onDesignEditor={openDesignEditor}
-        onArchitecture={() => {
-          workspaceViewChosen.current = true;
-          setCodeGraph(null);
-          if (designGraphOpen) leaveDesignGraph();
-          setArchitectureVisited(true);
-          openArchitectureScreen();
-        }}
-        onCodeGraph={() => {
-          workspaceViewChosen.current = true;
-          leaveDesignGraph();
-          openCodeGraphScreen();
-        }}
-        onDesignGraph={openDesignGraph}
-        onGuide={() => setHelp(true)}
-      />
-      <FileExplorer
-        project={project}
-        file={file}
-        draftPaths={source.unsavedPaths}
-        modalOpen={modalOpen}
-        architectureOpen={architectureOpen}
-        onNewDesign={openNewDesign}
-        onOpen={(path) => void openFile(path)}
-      />
-      <main className="main-workspace" inert={modalOpen} tabIndex={-1}>
-        <BackgroundRun
-          key={editorOpen ? "editor" : "background"}
-          active={active}
-          runs={runs}
-          editor={
-            editorOpen
-              ? { selectedId: current?.id, content: selection.contentRef }
-              : undefined
-          }
-          cancellation={cancellation}
-          onOpen={(run, view) => {
-            if (!editorOpen) openDesignEditor();
-            navigation.onHistoryInspect(run);
-            if (view === "compare") {
-              selection.setBaseline(
-                editorOpen && current?.report ? current.id : "",
-              );
-            } else {
-              resetFindingFilters();
-            }
-            selection.selectTab(view, true);
-          }}
-        />
-        {cancellation?.error && (
-          <div className="message error-message" role="alert">
-            Could not cancel the design run. {cancellation.error} Try again.
-          </div>
-        )}
-        {source.readProgress && (
-          <div className="message" role="status">
-            <span>{source.readProgress.message}</span>
-            <Button bar onClick={source.readProgress.cancel}>
-              Cancel file load
-            </Button>
-          </div>
-        )}
-        {reportImport.previousInput}
-        {reportImport.message}
-        {connectionMessage && (
-          <div className="message notice-message" role="status">
-            <span>{connectionMessage}</span>
-            {retryConnection && (
-              <Button bar onClick={retryConnection}>
-                Retry now
+        blocked={modalOpen}
+        main={main}
+        onGo={places.go}
+        onKeys={() => setKeysOpen(true)}
+        foot={[
+          {
+            label: "Connect agent",
+            icon: footSigns.agent,
+            onSelect: () => setConnectHelp(true),
+          },
+          {
+            label: "Settings",
+            icon: footSigns.settings,
+            onSelect: () => setPreferencesOpen(true),
+          },
+          {
+            label: "Guide",
+            icon: footSigns.guide,
+            onSelect: () => setHelp(true),
+          },
+        ]}
+        end={
+          <>
+            {project?.trust === "unanswered" && (
+              // D22: a checkout with no trust answer on this machine (a clone)
+              // runs nothing until the question is answered.
+              <Button
+                bar
+                className="trust-unanswered"
+                title="No build tool runs on this repository until you answer."
+                onClick={() => setSetupOpen(true)}
+              >
+                Trust this repository?
               </Button>
             )}
-          </div>
+            {project && !connected && (
+              <span className="connection">Offline</span>
+            )}
+            <RunMark
+              key={editorOpen ? "editor" : "background"}
+              active={active}
+              runs={runs}
+              // The editor says it over its text.
+              notStarted={editorOpen ? null : notStarted}
+              onSeen={() => setNotStarted(null)}
+              onDesigns={places.openDesigns}
+              editor={
+                editorOpen
+                  ? {
+                      selectedId: current?.id,
+                      content: selection.contentRef,
+                      other: !!otherRun,
+                    }
+                  : undefined
+              }
+              cancellation={cancellation}
+              onOpen={(run, view) => {
+                if (!editorOpen) places.openDesigns();
+                navigation.onHistoryInspect(run);
+                if (view === "compare") {
+                  selection.setBaseline(
+                    editorOpen && current?.report ? current.id : "",
+                  );
+                } else {
+                  resetFindingFilters();
+                }
+                selection.selectTab(view, true);
+              }}
+            />
+          </>
+        }
+        side={
+          editorOpen && (
+            <FileExplorer
+              project={project}
+              file={file}
+              draftPaths={source.unsavedPaths}
+              modalOpen={modalOpen}
+              architectureOpen={false}
+              onNewDesign={openNewDesign}
+              onOpen={(path) => void openFile(path)}
+            />
+          )
+        }
+      >
+        {cancellation?.error && (
+          <Notice level="danger" role="alert">
+            Could not cancel the design run. {cancellation.error} Try again.
+          </Notice>
+        )}
+        {source.readProgress && (
+          <Notice
+            role="status"
+            actions={
+              <Button bar onClick={source.readProgress.cancel}>
+                Cancel file load
+              </Button>
+            }
+          >
+            {source.readProgress.message}
+          </Notice>
+        )}
+        <input
+          ref={reportInput}
+          hidden
+          type="file"
+          accept=".json"
+          onChange={onImport}
+        />
+        {previousInput}
+        {importMessage}
+        {connectionMessage && (
+          <Notice
+            role="status"
+            actions={
+              <>
+                {retryConnection && (
+                  <Button bar onClick={retryConnection}>
+                    Retry now
+                  </Button>
+                )}
+              </>
+            }
+          >
+            {connectionMessage}
+          </Notice>
         )}
         {!!project?.inventoryWarnings?.length && (
           <details className="message notice-message">
@@ -801,16 +806,16 @@ function App() {
             ))}
           </details>
         )}
-        {overviewOpen && !architectureOpen && !graphOpen && (
+        {shown === "home" && (
           <Overview
             designFiles={project?.files.length ?? 0}
             symbols={symbols}
-            report={report}
-            evidence={evidence}
+            report={finished?.report ?? null}
+            evidence={finishedEvidence}
             onCheck={
               file && connected && !active
                 ? () => {
-                    setOverviewOpen(false);
+                    places.openDesigns();
                     void runCheck();
                   }
                 : undefined
@@ -823,121 +828,111 @@ function App() {
             }
             onConnect={() => setConnectHelp(true)}
             onOpen={(target: OverviewTarget) => {
-              workspaceViewChosen.current = true;
               if (target.to === "editor") {
+                if (finished) setSelectedRun(finished.id);
                 if (target.view) selection.openOverviewResults(target.view);
-                setOverviewOpen(false);
-                return;
-              }
-              if (target.to === "code-graph") {
-                openCodeGraphScreen();
-                return;
-              }
-              if (target.to === "design-graph") {
-                openDesignGraph();
-                return;
-              }
-              if (target.to === "record") requestRecord({ id: target.id });
+                places.openDesigns();
+              } else if (target.to === "code-graph") places.openCode();
+              else if (target.to === "design-graph") places.openMap();
+              else if (target.to === "record")
+                places.requestRecord({ id: target.id });
               else
-                setOpenView((ask) => ({
-                  view: target.view,
+                places.openRecords(target.view, {
                   ...(target.kind ? { kind: target.kind } : {}),
                   ...(target.state ? { state: target.state } : {}),
-                  count: (ask?.count ?? 0) + 1,
-                }));
-              setArchitectureVisited(true);
-              openArchitectureScreen();
+                });
             }}
           />
         )}
-        {codeGraphOpen && (
+        {shown === "code" && (
           <CodeGraphView
-            start={codeGraph}
+            start={places.code}
+            ask={ask}
+            onShown={places.onShown}
             codeChanges={codeChanges}
             onIndexed={observeCode}
             planningChanges={planningChange.count}
-            onOpenRecord={(item) => {
-              // Opening a specific record is a new destination.
-              graphOpener.current = null;
-              workspaceViewChosen.current = true;
-              requestRecord({ id: "plan:" + item });
-              setCodeGraph(null);
-              setArchitectureVisited(true);
-              openArchitectureScreen();
-            }}
+            onOpenRecord={(item) =>
+              places.requestRecord({ id: "plan:" + item })
+            }
           />
         )}
-        {designGraphOpen && (
+        {shown === "map" && (
           <DesignGraphView
-            start={designPosition}
+            start={places.design}
+            ask={ask}
+            onShown={places.onShown}
+            onOpenView={places.openRecords}
             recordChanges={recordChanges}
             planningChanges={planningChange.count}
             symbols={symbols}
             dependencies={report?.dependencies ?? []}
             onOpenDeclaration={(span) => {
-              workspaceViewChosen.current = true;
-              leaveDesignGraph();
-              setArchitectureOpen(false);
+              places.openDesigns();
               jump(span);
             }}
-            onOpenRecord={(action, position) => {
-              workspaceViewChosen.current = true;
-              requestRecord(action);
-              leaveDesignGraph(position);
-              setArchitectureVisited(true);
-              setArchitectureOpen(true);
-            }}
-            onOpenCode={() => {
-              leaveDesignGraph();
-              setCodeGraph("project");
-            }}
+            onOpenRecord={places.openRecordFromMap}
+            onOpenCode={() => places.openCode("project")}
           />
         )}
-        {(architectureVisited || architectureOpen) && (
-          <div hidden={!architectureOpen || graphOpen}>
-            <ArchitectureWorkspace
-              onGraphEditorClosed={(request, id) => {
-                if (graphEditor.current !== request) return;
-                if (id)
-                  setDesignPosition((position) =>
-                    position
-                      ? { ...position, trail: followRecord(position.trail, id) }
-                      : null,
-                  );
-                openDesignGraph();
-              }}
-              onReturnToDesign={designPosition ? openDesignGraph : undefined}
-              onRecordEdited={(original, id, title) =>
-                setDesignPosition((position) =>
-                  afterDesignEdit(position, original, id, title),
-                )
-              }
-              onOpenCode={(file, id, opener) => {
-                graphOpener.current = opener;
-                setCodeGraph({ file, id });
-              }}
-              refresh={architectureRefresh}
-              planningChange={planningChange}
-              openRecord={activeRequest}
-              onOpenPlanRecord={(item) => requestRecord({ id: "plan:" + item })}
-              openView={openView}
-              onOpenSource={(file) => {
-                void openFile(file);
-                setDesignPosition(null);
-                setArchitectureOpen(false);
-              }}
-            />
+        {places.visited && (
+          <div hidden={shown !== "records"}>
+            <ShownSlots
+              shown={shown === "records"}
+              inPlan={places.place === "plan"}
+            >
+              <ArchitectureWorkspace
+                ask={places.due}
+                visible={shown === "records"}
+                onShown={places.onShown}
+                onOpenMap={places.openMap}
+                moves={places.moves}
+                onReturn={() => places.openRecords("records")}
+                onGraphEditorClosed={places.graphEditorClosed}
+                onReturnToDesign={
+                  places.design ? places.returnToMap : undefined
+                }
+                onRecordEdited={places.recordEdited}
+                onOpenCode={(file, id, opener) =>
+                  places.openCodeFrom({ file, id }, opener)
+                }
+                refresh={architectureRefresh}
+                planningChange={planningChange}
+                openRecord={places.openRecord}
+                onOpenPlanRecord={(item) =>
+                  places.requestRecord({ id: "plan:" + item })
+                }
+                openView={places.openView}
+                onOpenSource={(file) => {
+                  void openFile(file);
+                  places.openDesigns();
+                }}
+              />
+            </ShownSlots>
           </div>
         )}
         {editorOpen && (
           <>
-            {(!!file || !project || project.files.length > 0) && (
-              <AnalysisTabs
-                selection={selection}
-                backToComparison={navigation.backToComparison}
+            <Slot name="end">
+              <Menu
+                label="More"
+                className="button secondary in-bar"
+                buttonRef={projectButton}
+                items={[
+                  {
+                    label: "Revert to saved…",
+                    disabled: !dirty || frozen,
+                    title: dirty ? undefined : "Nothing is unsaved.",
+                    onSelect: () => void reloadFile(),
+                  },
+                  {
+                    label: "Import check report",
+                    onSelect: () => reportInput.current?.click(),
+                  },
+                ]}
               />
-            )}
-            {file && (
+            </Slot>
+            {(file || !project) && (
               <WorkspaceToolbar
                 file={file}
                 modalOpen={modalOpen}
@@ -1015,10 +1010,7 @@ function App() {
             />
             {!file && project && project.files.length === 0 ? (
               <FirstUse
-                onArchitecture={() => {
-                  openArchitectureScreen();
-                  setArchitectureVisited(true);
-                }}
+                onArchitecture={() => places.openRecords("records")}
                 onNewDesign={openNewDesign}
                 onSetup={
                   project.workspace ? undefined : () => setSetupOpen(true)
@@ -1035,7 +1027,6 @@ function App() {
                   value={value}
                   offsets={offsets}
                   frozen={frozen}
-                  dirty={dirty}
                   checkedText={checkedText}
                   checkedCurrent={checkedCurrent}
                   editorMode={editorMode}
@@ -1100,7 +1091,7 @@ function App() {
                   onRecipeDraft={setRecipeDraft}
                   selection={selection}
                   scaffold={scaffold}
-                  importPreviousButton={reportImport.importPreviousButton}
+                  importPreviousButton={importPreviousButton}
                   runCheck={runCheck}
                   onVerifyEvent={
                     connected && !active && !scopes.needsScope
@@ -1122,14 +1113,42 @@ function App() {
               current={current}
               active={active}
               previous={!!evidence?.warning}
-              revision={revision}
               recovery={recovery}
               hasUnsavedWork={hasUnsavedWork}
             />
           </>
         )}
-      </main>
+      </Shell>
       <UndoLine blocked={modalOpen} />
+      {keysOpen && <KeysDialog onClose={() => setKeysOpen(false)} />}
+      {preferencesOpen && (
+        <SettingsDialog
+          trust={project?.trust}
+          onSetup={
+            project
+              ? () => {
+                  setPreferencesOpen(false);
+                  setSetupOpen(true);
+                }
+              : undefined
+          }
+          onHistorySpace={() => {
+            setPreferencesOpen(false);
+            setHistorySpace(true);
+          }}
+          onKeys={() => {
+            setPreferencesOpen(false);
+            setKeysOpen(true);
+          }}
+          onClose={() => setPreferencesOpen(false)}
+        />
+      )}
+      {historySpace && (
+        <HistorySpaceDialog
+          activeRevision={planningChange.revision ?? ""}
+          close={() => setHistorySpace(false)}
+        />
+      )}
       {connectHelp && (
         <AgentConnectionDialog
           agentConnection={project?.agentConnection}
@@ -1165,7 +1184,10 @@ function App() {
           onError={setError}
           onNotice={setNotice}
           onSaved={source.acknowledgeSave}
-          onUseDisk={source.takeDiskVersion}
+          onUseDisk={(...taken) => {
+            goOnFromDialog();
+            return source.takeDiskVersion(...taken);
+          }}
           onEdit={
             !frozen && file === diskConflict.path ? editDifference : undefined
           }
@@ -1228,8 +1250,7 @@ function App() {
                 : old,
             );
             if (value.documentation.status === "imported") {
-              setArchitectureVisited(true);
-              openArchitectureScreen();
+              places.openRecords("records");
               setArchitectureRefresh((old) => old + 1);
             }
           }}
@@ -1257,7 +1278,8 @@ function App() {
         }}
         onCreateDesign={createRecipe}
       />
-    </div>
+    </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const page = createRoot(document.getElementById("root")!);
+page.render(session ? <App /> : <NoSession />);

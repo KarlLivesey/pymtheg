@@ -10,6 +10,7 @@ import type { ProjectView } from "../dist/studio/protocol.js";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { interceptFirst } from "./browser-intercept.ts";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
@@ -76,7 +77,10 @@ try {
 
   page.on("pageerror", (error) => console.error("Page error:", String(error)));
   await page.goto(app.url + "&view=editor");
-  await expect(page.locator(".connection.online")).toHaveText("Connected");
+  await expect(page.locator(".app-shell")).toHaveAttribute(
+    "data-connected",
+    "true",
+  );
   for (let width = 320; width <= 1440; width += 20) {
     await page.setViewportSize({ width, height: 844 });
     assert.equal(
@@ -196,57 +200,87 @@ try {
       assert.ok(hit, `Analysis occluded at ${width}x${height}`);
     }
   }
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Add planning record", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "New record", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Planning record" }),
   ).toBeVisible();
-  for (const width of Array.from({ length: 57 }, (_, i) => 320 + i * 20)) {
+  // The form lists the project's code, a long file name included.
+  await expect(page.locator(".source-link-choice code").first()).toBeVisible();
+  // No control of the two rows lies under another: a press on its middle or
+  // either quarter reaches it.
+  const covered = () =>
+    page
+      .locator(".where button, .tools :is(button, select, input)")
+      .evaluateAll((controls) =>
+        controls.flatMap((control) => {
+          const r = control.getBoundingClientRect();
+          return [0.25, 0.5, 0.75].flatMap((part) => {
+            const hit = document.elementFromPoint(
+              r.left + r.width * part,
+              r.top + r.height / 2,
+            );
+            const own =
+              r.width < 2 ||
+              control.contains(hit) ||
+              hit?.closest("label")?.contains(control);
+            return own
+              ? []
+              : [`${control.textContent || control.ariaLabel} at ${part}`];
+          });
+        }),
+      );
+  const widths = Array.from({ length: 57 }, (_, i) => 320 + i * 20);
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 844 });
     const layout = await page.evaluate(() => {
-      const header = document.querySelector(".topbar")!.getBoundingClientRect(),
-        main = document.querySelector("main")!.getBoundingClientRect();
-      const brand = document
-        .querySelector(".topbar .brand")!
-        .getBoundingClientRect();
-      const views = document
-        .querySelector(".view-switch")!
-        .getBoundingClientRect();
+      const box = (name: string) =>
+        document.querySelector(name)!.getBoundingClientRect();
+      const where = box(".where"),
+        tools = box(".tools"),
+        within = (row: DOMRect, name: string) =>
+          [
+            ...document.querySelectorAll(
+              `${name} :is(button, select, input, h1)`,
+            ),
+          ]
+            .map((el) => el.getBoundingClientRect())
+            .filter((r) => r.width > 1)
+            .every(
+              (r) =>
+                r.bottom <= row.bottom + 1 &&
+                r.top >= row.top - 1 &&
+                r.right <= innerWidth + 1,
+            );
       return {
-        brandBesideViews:
-          brand.right <= views.left &&
-          brand.bottom > views.top &&
-          brand.top < views.bottom,
-        headerBottom: header.bottom,
-        mainTop: main.top,
+        whereHolds: within(where, ".where"),
+        toolsHold: within(tools, ".tools"),
+        inOrder: tools.top >= where.bottom - 1,
+        rows: where.height + tools.height,
+        railBottom: box(".rail").bottom,
+        places: [...document.querySelectorAll(".rail-places a")].every((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width >= 24 && r.height >= 24 && r.right <= innerWidth;
+        }),
         overflow: document.documentElement.scrollWidth > innerWidth,
-        actionRows: new Set(
-          [...document.querySelectorAll(".top-actions button")].map((el) =>
-            Math.round(el.getBoundingClientRect().top),
-          ),
-        ).size,
-        controls: [
-          ...document.querySelectorAll(
-            ".topbar button,.topbar .brand,.topbar .connection",
-          ),
-        ].map((el) => el.getBoundingClientRect().bottom),
       };
     });
-    if (width <= 700)
-      assert.ok(layout.brandBesideViews, JSON.stringify({ width, ...layout }));
-    if (width >= 980)
-      assert.equal(layout.actionRows, 1, JSON.stringify({ width, ...layout }));
-    assert.equal(layout.overflow, false, JSON.stringify({ width, ...layout }));
-    assert.ok(
-      layout.controls.every((bottom) => bottom <= layout.headerBottom + 1),
-      JSON.stringify({ width, ...layout }),
-    );
-    assert.ok(
-      layout.mainTop >= layout.headerBottom - 1,
-      JSON.stringify({ width, ...layout }),
-    );
+    const said = JSON.stringify({ width, ...layout });
+    assert.equal(layout.overflow, false, said);
+    assert.ok(layout.whereHolds && layout.toolsHold && layout.inOrder, said);
+    // All five places can be pressed at every width.
+    assert.ok(layout.places, said);
+    if (width > 900) assert.ok(layout.rows <= 96, said);
+    if (width <= 700) assert.ok(layout.railBottom <= 844 + 1, said);
+    assert.deepEqual(await covered(), [], said);
+  }
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  for (const view of ["Map", "List"]) {
+    await page.getByRole("button", { name: view, exact: true }).click();
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.deepEqual(await covered(), [], `${view} at ${width}`);
+    }
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({
@@ -258,14 +292,12 @@ try {
   // pane keeps room to edit. The run is held: the next run request is
   // answered with a copy of a real run that no event ever finishes.
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page
-    .getByRole("button", { name: "Design editor", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Designs", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Design files" })
     .getByRole("button", { name: longFile, exact: true })
     .click();
-  await expect(page.locator(".current-file")).toContainText(longFile);
+  await expect(page.locator(".where")).toContainText(longFile);
   await page.getByRole("button", { name: /Check design/ }).click();
   await expect(page.locator(".statusbar")).toContainText("completed");
   // The long file's finished check, as the workspace lists it (with the
@@ -282,6 +314,27 @@ try {
     );
   }, longFile);
   assert.ok(real, "the long file's check is listed");
+  // A check that cannot start is told of where one is by then.
+  let started = () => {},
+    answer = () => {};
+  const asked = new Promise<void>((done) => (started = done)),
+    answered = new Promise<void>((done) => (answer = done));
+  await interceptFirst(page, "**/api/run", async (route) => {
+    started();
+    await answered;
+    await route.fulfill({ status: 500, json: { error: "No worker left." } });
+  });
+  await page.getByRole("button", { name: /Check design/ }).click();
+  await asked;
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  answer();
+  await page
+    .getByRole("button", { name: /could not start\. No worker left\.$/ })
+    .click();
+  await page.getByRole("menuitem", { name: "Go to the design" }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "No worker left." }),
+  ).toBeVisible();
   await page.route("**/api/run", (route) =>
     route.fulfill({
       json: { ...real, id: "held-layout-run", status: "running" },
@@ -298,7 +351,7 @@ try {
   );
   for (const width of [720, 970, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    const toolbar = await page.locator(".workspace-toolbar button").evaluateAll(
+    const toolbar = await page.locator(".tools button").evaluateAll(
       (buttons, width) =>
         buttons
           .map((b) => {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Keyboard handling while a workspace dialog is open: focus its first
 // control, keep Tab inside it, close dialogs on Escape and restore focus.
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 
 // Each value identifies an open dialog; a change refocuses the dialog shown.
 export type OpenDialogs = {
@@ -19,8 +19,12 @@ export type OpenDialogs = {
   operationOpen: boolean;
   interfaceConflict: unknown;
   recoveryReview: unknown;
+  keysOpen: boolean;
+  preferencesOpen: boolean;
 };
 
+/** Gives back what a dialog calls when its result, not what opened it, is
+ * to have the focus next. */
 export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
   const {
     setupOpen,
@@ -37,8 +41,13 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
     operationOpen,
     interfaceConflict,
     recoveryReview,
+    keysOpen,
+    preferencesOpen,
   } = dialogs;
   const escape = useEffectEvent(onEscape);
+  // What had the focus before the first of dialogs that follow each other.
+  const opener = useRef<HTMLElement | null>(null);
+  const leaving = useRef(false);
   useEffect(() => {
     if (
       !setupOpen &&
@@ -54,10 +63,14 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
       !declarationOpen &&
       !operationOpen &&
       !interfaceConflict &&
-      !recoveryReview
+      !recoveryReview &&
+      !keysOpen &&
+      !preferencesOpen
     )
       return;
-    const previous = document.activeElement as HTMLElement | null;
+    const previous =
+      opener.current ?? (document.activeElement as HTMLElement | null);
+    opener.current = previous;
     // Applying a dialog can remove the result that opened it.
     const fallback = previous?.closest<HTMLElement>("[data-dialog-fallback]");
     const dialog = document.querySelector<HTMLElement>("[role=dialog]");
@@ -91,8 +104,22 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
     document.addEventListener("keydown", key);
     return () => {
       document.removeEventListener("keydown", key);
+      // What the dialog did may have given the focus to its result already,
+      // or be about to.
+      const active = document.activeElement;
+      const taken =
+        active && active !== document.body && !dialog?.contains(active);
+      if (taken || leaving.current) {
+        opener.current = null;
+        leaving.current = false;
+        return;
+      }
       if (previous?.isConnected) previous.focus();
-      else if (document.activeElement === document.body) fallback?.focus();
+      // With another dialog open by now it cannot have it yet.
+      if (document.activeElement === previous || !previous?.isConnected)
+        opener.current = null;
+      if (previous?.isConnected) return;
+      if (document.activeElement === document.body) fallback?.focus();
     };
   }, [
     setupOpen,
@@ -109,5 +136,10 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
     operationOpen,
     interfaceConflict,
     recoveryReview,
+    keysOpen,
+    preferencesOpen,
   ]);
+  return () => {
+    leaving.current = true;
+  };
 }

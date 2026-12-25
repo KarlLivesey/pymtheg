@@ -101,3 +101,34 @@
     border: 1px solid CanvasText;
   }
 }
+
+/* A list of settings or keys: what it is, and its control. */
+:is(.settings-list, .key-list) {
+  margin: 0;
+}
+:is(.settings-list, .key-list) > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--space-1) var(--space-4);
+  align-items: baseline;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+:is(.settings-list, .key-list) > div:first-child {
+  border-top: 0;
+}
+:is(.settings-list, .key-list) dd {
+  margin: 0;
+}
+.settings-list small {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--ink-2);
+}
+.key-list > div {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--space-1) 0;
+}
+.key-list dt {
+  font-weight: 400;
+}

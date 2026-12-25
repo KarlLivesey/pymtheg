@@ -98,7 +98,7 @@ try {
     await designLockWaited(root, (waiting) => waiting.polling > 0);
     await page.goto(app.url);
     await expect(
-      overview.getByRole("heading", { level: 1, name: "Overview" }),
+      page.getByRole("heading", { level: 1, name: "Home" }),
     ).toBeVisible();
     await expect(
       designCard.locator(".overview-skeleton").first(),
@@ -179,20 +179,18 @@ try {
   // Where components sit leads to the design graph.
   await overview
     .getByRole("article", { name: "Components" })
-    .getByRole("button", { name: "Open the design graph" })
+    .getByRole("button", { name: "Open the map" })
     .click();
   await expect(
     page.getByRole("region", { name: "Design graph", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
   await versionTile.getByRole("button", { name: /^planned/ }).click();
   await expect(
     page.getByRole("region", { name: "Plan versions" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Plan versions", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
   const panel = page.getByRole("region", { name: "Plan versions" });
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 2 to build",
@@ -218,9 +216,7 @@ try {
   await expect(
     page.getByRole("heading", { level: 2, name: "Start", exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Plan versions", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
   await expect(panel.getByLabel("Version progress")).toBeVisible();
   await expect(nextName).toHaveValue("v2");
   // A record file broken outside Studio is reported here; writing its
@@ -294,9 +290,7 @@ try {
   await expect(
     page.getByRole("heading", { level: 2, name: "Total", exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Plan versions", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
   await expect(driftFilter).toHaveValue("unplanned");
   // Carry and drop ask for a reason, stored as the CLI and MCP store it.
   const actions = items.getByRole("button", { name: "Actions for R1" });
@@ -335,13 +329,13 @@ try {
   // keyboard does not: nothing changes that is not on the screen.
   await mark(/R2 Total/, "Carry", "needs the totals API");
   await expect(progress).toHaveText("0 of 2 built, 1 carried, 1 to build");
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
   const carried = page.getByText("Carried to next: R2", { exact: true });
   await page.keyboard.press("ControlOrMeta+z");
   await expect(carried).toBeVisible();
   await page.getByRole("button", { name: /^Undo/ }).click();
   await expect(carried).toHaveCount(0);
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(progress).toHaveText("0 of 2 built, 2 to build");
   // A reason comes back with the state it belongs to.
   await mark(/R2 Total/, "Carry", "needs the totals API");
@@ -392,9 +386,7 @@ try {
   await expect(
     page.getByRole("heading", { level: 2, name: "Start", exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Plan versions", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
   await expect(start).toBeFocused();
   await expect(remaining).toBeChecked();
   await remaining.uncheck();
@@ -486,9 +478,7 @@ try {
   await expect(queue.getByRole("listitem")).toHaveText([
     /Refund .*waits for Start/,
   ]);
-  await page
-    .getByRole("button", { name: "Design records", exact: true })
-    .click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
   await page
     .getByRole("button", { name: /^Total/ })
     .first()
@@ -505,7 +495,7 @@ try {
   await expect(graph.getByRole("region", { name: "Source" })).toContainText(
     "return start(1);",
   );
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(linked).toBeVisible();
   await createCodeLink({ ...options, record: "R2", selector: "start" });
   await expect(linked).toContainText("start (function)");
@@ -596,7 +586,7 @@ try {
   await expect(graph.getByRole("region", { name: "Source" })).toContainText(
     "return n + 1;",
   );
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(linked).toContainText("No code is linked to this record yet.");
   await suggested.getByRole("button", { name: "Link start" }).click();
   await expect(linked).toContainText("start (function) in app.ts:1 unchanged");
@@ -619,12 +609,8 @@ try {
   await expect(linked).toContainText(
     "Moved? Planned as total in lib.ts; the only total that can carry it is in app.ts.",
   );
-  await page
-    .getByRole("button", { name: "Plan versions", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Plan versions", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
   // The picker follows the latest choice at once, and a read for an earlier
   // choice never lands over a later one: v1's read is held while v2 is
   // chosen again.
@@ -691,7 +677,7 @@ try {
   await page.unroute(v1Read);
   // A planning change reads the Overview again: the new counts never show
   // beside the old progress; it waits as a placeholder for its own answer.
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
   await expect(versionTile.locator(".overview-headline")).toHaveText(
     / of \d+ done/,
   );
@@ -720,7 +706,7 @@ try {
   await expect(versionTile.locator(".overview-headline")).toHaveText(
     / of \d+ done/,
   );
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
   // Auto-sync: an edit on disk reaches the open record's links with no click,
   // and no re-index button is offered while the index keeps itself current.
   // A machine whose watches are used up cannot show it (it syncs on demand).
@@ -738,9 +724,7 @@ try {
   if (/watch limit|limit on open watches/.test(auto.reason ?? ""))
     console.log(`auto-sync skipped: ${auto.reason}`);
   else {
-    await page
-      .getByRole("button", { name: "Design records", exact: true })
-      .click();
+    await page.getByRole("button", { name: "List", exact: true }).click();
     await page
       .getByRole("button", { name: /^Total/ })
       .first()
