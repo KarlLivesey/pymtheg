@@ -11,6 +11,7 @@
 import { compilerBuiltin, type LibraryImpls } from "./library-impls.js";
 import { attributeRules } from "./parse-attribute-rules.js";
 import { parseSymbol } from "./scip.js";
+import { enclosing } from "./toolchain-enclosing.js";
 import type { JoinFile } from "./toolchain-join.js";
 import {
   type FileText,
@@ -46,6 +47,35 @@ function leavesItem(symbol: string, library: LibraryImpls): boolean {
 }
 
 /**
+ * Whether a `use` in a function around an attribute may bring in a macro of
+ * its name. rust-analyzer does not look there when it names the attribute.
+ */
+function broughtInByBlock(file: JoinFile): (attribute: Written) => boolean {
+  const bodiesOver = enclosing(
+    file.result.symbols.filter(
+      ({ kind }) => kind === "function" || kind === "method",
+    ),
+    ({ range }) => range,
+  );
+  const names = new Map<string, Set<string>>();
+  for (const { kind, targetName, range, data } of file.result.links) {
+    const body = kind === "imports" && bodiesOver(range.start)[0];
+    if (!body) continue;
+    const { alias, glob } = (data ?? {}) as { alias?: string; glob?: boolean };
+    const name = glob ? "*" : alias || targetName.split("::").at(-1)!;
+    const known = names.get(body.key);
+    if (known) known.add(name);
+    else names.set(body.key, new Set([name]));
+  }
+  return ({ name, start }) =>
+    names.size > 0 &&
+    bodiesOver(start).some(({ key }) => {
+      const brought = names.get(key);
+      return !!brought && (brought.has("*") || brought.has(name));
+    });
+}
+
+/**
  * By place, the written attribute names over it that are the language's own.
  * A name counts only where every attribute of that name over the place has
  * such an answer.
@@ -65,6 +95,7 @@ export function builtinAttributes(
     if (at) at.push(each);
     else named.set(each.s, [each]);
   }
+  let broughtIn: ReturnType<typeof broughtInByBlock> | undefined;
   const answered = ({ name, start }: Written) => {
     const last = name.split("::").at(-1)!;
     const at = start + name.length - last.length;
@@ -94,7 +125,7 @@ export function builtinAttributes(
     const reach = {
       from: each.start,
       to: items[next]?.end ?? file.text.length,
-      builtin: answered(each),
+      builtin: answered(each) && !(broughtIn ??= broughtInByBlock(file))(each),
     };
     const list = reaches.get(each.name);
     if (list) list.push(reach);
@@ -102,26 +133,15 @@ export function builtinAttributes(
   }
   const own = [...reaches]
     .filter(([, list]) => list.some(({ builtin }) => builtin))
-    .map(([name, list]) => {
-      let furthest = 0;
-      const until = list.map(({ to }) => (furthest = Math.max(furthest, to)));
-      return { name, list, until };
-    });
+    .map(([name, list]) => ({
+      name,
+      over: enclosing(list, ({ from, to }) => ({ start: from, end: to })),
+    }));
   return (at) =>
-    own.flatMap(({ name, list, until }) => {
-      let lo = 0;
-      let hi = list.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (list[mid]!.from <= at) lo = mid + 1;
-        else hi = mid;
-      }
-      let found = false;
-      for (let i = lo - 1; i >= 0 && until[i]! > at; i--) {
-        if (list[i]!.to <= at) continue;
-        if (!list[i]!.builtin) return [];
-        found = true;
-      }
-      return found ? [name] : [];
+    own.flatMap(({ name, over }) => {
+      const around = over(at);
+      return around.length && around.every(({ builtin }) => builtin)
+        ? [name]
+        : [];
     });
 }

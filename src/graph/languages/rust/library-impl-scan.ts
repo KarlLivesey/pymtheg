@@ -32,6 +32,8 @@ export type ScannedModule = {
   derives: { trait: string; type: string }[];
   /** The names of its attributes and derives, as written. */
   attributes: Set<string>;
+  /** Its structs, enums and unions. */
+  types: Set<string>;
   /** Its `macro` items that only say the compiler has them built in. */
   builtins: Set<string>;
   modules: {
@@ -328,6 +330,7 @@ function scanItems(source: Source, from: number, to: number): ScannedModule {
     calls: [],
     derives: [],
     attributes: new Set(),
+    types: new Set(),
     builtins: new Set(),
     modules: [],
   };
@@ -398,9 +401,11 @@ function scanItems(source: Source, from: number, to: number): ScannedModule {
       for (const name of within.attributes) module.attributes.add(name);
     }
     const next = close + 1;
-    if (["struct", "enum", "union"].includes(list[head]!))
+    if (["struct", "enum", "union"].includes(list[head]!)) {
+      module.types.add(list[head + 1]!);
       for (const trait of derived)
         module.derives.push({ trait, type: list[head + 1]! });
+    }
     if (builtin && list[head] === "macro") module.builtins.add(list[head + 1]!);
     derived = [];
     builtin = false;
