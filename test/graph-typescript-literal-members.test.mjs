@@ -499,6 +499,18 @@ const TWO_PRODUCERS = {
     "class One { run() {} }\nclass Two { run() {} }\nclass App { make = () => new One(); }\nconst app = new App();\napp.make = () => new Two();\napp.make().run();",
   "a function in an object, replaced":
     "class One { run() {} }\nclass Two { run() {} }\nconst api = { make: () => new One() };\napi.make = () => new Two();\napi.make().run();",
+  "a function by its name in a variable, replaced":
+    "class One { run() {} }\nclass Two { run() {} }\nfunction real() { return new One(); }\nlet make = real;\nmake = () => new Two();\nmake().run();",
+  "a function handed to a constructor that has a default":
+    "class One { run() {} }\nclass Two { run() {} }\nfunction real() { return new One(); }\nclass App { constructor(private make = real) {} go() { this.make().run(); } }\nnew App(() => new Two()).go();",
+  "a function by its name in a field, replaced":
+    "class One { run() {} }\nclass Two { run() {} }\nfunction real() { return new One(); }\nclass App { make = real; }\nconst app = new App();\napp.make = () => new Two();\napp.make().run();",
+  "a readonly field that its constructor sets":
+    "class One { run() {} }\nclass Two { run() {} }\nfunction real() { return new One(); }\nclass App { readonly make = real; constructor(other: typeof real) { this.make = other; } }\nnew App(() => new Two()).make().run();",
+  "a function by its name in an object, replaced":
+    "class One { run() {} }\nclass Two { run() {} }\nfunction real() { return new One(); }\nconst api = { real };\napi.real = () => new Two();\napi.real().run();",
+  "what a function gives, in a variable, replaced":
+    "class One { run() {} }\nclass Two { run() {} }\nfunction real() { return new One(); }\nconst maker = () => () => new One();\nlet make = maker();\nmake = () => new Two();\nmake().run();",
   "an inferred field of a class that names its type elsewhere":
     "class One { run() {} }\nclass Two { run() {} }\nclass Held { a = { h: new One() }; put(x: One) { void x; } swap() { this.a.h = new Two(); } }\ndeclare const held: Held;\nheld.a.h.run();",
   "an inferred getter of a class that names its type elsewhere":
