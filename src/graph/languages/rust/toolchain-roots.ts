@@ -314,6 +314,7 @@ export function rootRequest(
   return {
     ...rest,
     root: join(request.root, dir),
+    checkout: request.checkout ?? request.root,
     workDir: rootWorkDir(request.workDir, dir),
     note,
   };

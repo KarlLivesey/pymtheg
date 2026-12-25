@@ -109,7 +109,10 @@ async function rustContexts(
     cargoHome(process.env),
     analysis
       ? {
-          cargo: await hostCargo(analysis.root, analysis.trusted),
+          cargo: hostCargo({
+            root: analysis.root,
+            trusted: analysis.trusted === true,
+          }),
           fetch: analysis.fetch !== false,
           reuse: analysis.reuse === true,
           signal: analysis.signal,
@@ -164,7 +167,12 @@ async function rustContexts(
   // the pinned toolchain's shipped facts instead.
   const standardMacros = analysis
     ? analysis.trusted
-      ? (await standardMacroFacts(analysis.root, analysis.signal))?.neutral
+      ? (
+          await standardMacroFacts(
+            { root: analysis.root, trusted: true },
+            analysis.signal,
+          )
+        )?.neutral
       : [...shippedNeutralMacros]
     : current?.key === key
       ? current.standardMacros
@@ -269,7 +277,7 @@ async function cargoResolutionHolds({
   const contexts = await knownDerivedLocks(
     cargoInputs(contextFiles),
     home,
-    await hostCargo(root, trusted),
+    hostCargo({ root, trusted }),
     fetchDependencies,
   );
   if (!contexts) return false;

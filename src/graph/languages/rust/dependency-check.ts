@@ -8,6 +8,7 @@
 import { readFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 import type { DependencyGap } from "../../../project/dependencies.js";
+import type { Checkout } from "../../../project/repository-programs.js";
 import { needsContext } from "../../indexer-common.js";
 import { cacheListing, request } from "./cargo-cache-resolve.js";
 import { unlockedRoots, withDerivedLocks } from "./cargo-derived-lock.js";
@@ -220,15 +221,16 @@ function lockOutOfDate(
 
 /** `files` are the files an index reads (Git's ignore rules and graph.exclude apply). */
 export async function checkDependencySources(
-  root: string,
+  checkout: Checkout,
   files: readonly string[],
 ): Promise<{ status: "ready" | "missing"; detail: string } | undefined> {
+  const { root } = checkout;
   const paths = files.filter((path) => needsContext(rust, path));
   if (!paths.includes("Cargo.toml")) return undefined;
   const contexts = await cargoContexts(root, paths);
   const home = cargoHome(process.env);
   const prepared = await withDerivedLocks(contexts, home, {
-    cargo: await hostCargo(root),
+    cargo: hostCargo(checkout),
     fetch: true,
   });
   const locked = paths.some((path) => posix.basename(path) === "Cargo.lock");

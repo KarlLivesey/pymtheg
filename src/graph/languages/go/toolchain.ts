@@ -25,6 +25,12 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
+import {
+  outsideTool,
+  pathFolders,
+  refusedTool,
+  toolInsideCheckout,
+} from "../../../project/repository-programs.js";
 import { hashParts } from "../../../shared/identity.js";
 import { cleanGoErrors, cleanKeptMessages } from "../../kept-messages.js";
 import { readOwnFile } from "../../own-files.js";
@@ -71,26 +77,29 @@ const closedEnv = (
   ...extra,
 });
 
-/** The trusted `go`: the setting's absolute path, or `go` on the user's PATH. */
+/** The trusted `go`: the setting's absolute path, or `go` on the user's PATH;
+ * never one inside the checkout, which is the repository's code. */
 async function locate(
   setting: unknown,
+  root: string,
   env: Readonly<Record<string, string | undefined>>,
 ): Promise<string | Unavailable> {
-  let candidate: string | undefined;
+  let candidate: string;
   if (typeof setting === "string") {
     if (!isAbsolute(setting))
       return { unavailable: `graph.toolchain.go is not absolute: ${setting}` };
+    if (toolInsideCheckout(setting, root))
+      return { unavailable: refusedTool("go", setting) };
     candidate = setting;
-  } else
-    for (const directory of (env.PATH ?? "").split(delimiter)) {
-      if (!directory || !isAbsolute(directory)) continue;
-      const path = join(directory, "go");
-      if (existsSync(path)) {
-        candidate = path;
-        break;
-      }
-    }
-  if (!candidate) return { unavailable: "go was not found on PATH" };
+  } else {
+    const found = outsideTool("go", pathFolders(env), {
+      root,
+      trusted: true, // The route is a trusted project's alone.
+    });
+    if (!("path" in found))
+      return { unavailable: found.refused ?? "go was not found on PATH" };
+    candidate = found.path;
+  }
   try {
     const real = await realpath(candidate);
     if (!(await stat(real)).isFile())
@@ -111,9 +120,10 @@ export async function installation(
   setting: unknown,
   env: Readonly<Record<string, string | undefined>>,
   workDir: string,
+  root: string,
   signal?: AbortSignal,
 ): Promise<GoInstallation | Unavailable> {
-  const go = await locate(setting, env);
+  const go = await locate(setting, root, env);
   if (typeof go !== "string") return go;
   const scratch = join(workDir, "env");
   await mkdir(scratch, { recursive: true });
