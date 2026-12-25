@@ -6,7 +6,12 @@
  * may be there with a condition of the call's blocks or without.
  */
 import type { GraphFile, Json } from "../../types.js";
-import { conditionsIn, groupEnd, macroBuilds } from "./macro-builds.js";
+import {
+  conditionsIn,
+  groupEnd,
+  macroBuilds,
+  withoutTexts,
+} from "./macro-builds.js";
 
 export interface MacroUse {
   scope: string;
@@ -51,21 +56,16 @@ const USES =
   /((?:#\s*\[(?:[^[\]]|\[[^\]]*\])*\]\s*)*)(?:pub\s*(?:\([^)]*\)\s*)?)?\buse\s+([^;()]+);/g;
 /** Each `use` in a text, with the conditions of its own attributes. */
 const usesIn = (text: string) =>
-  [...text.replace(/\/\/[^\n]*/g, "").matchAll(USES)].flatMap(
-    ([, attributes, tree]) => {
-      const own = conditionsIn(attributes!).map(({ condition }) => condition);
-      return bound(tree!.replace(/\s*(::|[{},])\s*/g, "$1")).map((each) => ({
-        ...each,
-        own,
-      }));
-    },
-  );
-/** A call without what has a scope of its own there, and without its texts. */
+  [...text.matchAll(USES)].flatMap(([, attributes, tree]) => {
+    const own = conditionsIn(attributes!).map(({ condition }) => condition);
+    return bound(tree!.replace(/\s*(::|[{},])\s*/g, "$1")).map((each) => ({
+      ...each,
+      own,
+    }));
+  });
+/** A call without what has a scope of its own there. */
 function outermost(call: string): string {
-  let text = call.replace(
-    /\/\/[^\n]*|\/\*[\s\S]*?\*\/|(?<!=\s*)"(?:\\[\s\S]|[^"\\])*"/g,
-    " ",
-  );
+  let text = call;
   const body = /\b(?:fn|mod|impl|trait)\b[^{};]*(?=\{)/g;
   for (let m = body.exec(text); m; m = body.exec(text)) {
     const from = m.index + m[0].length;
@@ -101,7 +101,7 @@ export function macroUses(
       )
         continue;
       after = groupEnd(text, range.end);
-      const call = text.slice(range.start, after);
+      const call = withoutTexts(text.slice(range.start, after));
       const macro = builds(
         targetName.replace(/!$/, "").split("::").at(-1)!.trim(),
       );
@@ -125,7 +125,7 @@ export function macroUses(
       }
       for (const body of macro.bodies) {
         let known = written.get(body);
-        if (!known) written.set(body, (known = usesIn(body)));
+        if (!known) written.set(body, (known = usesIn(withoutTexts(body))));
         for (const use of known) take(use, []);
       }
     }

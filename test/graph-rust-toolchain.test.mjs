@@ -1006,11 +1006,10 @@ test("a module behind a non-default feature: by itself its links name the featur
     // Only memory is worth another look.
     assert.equal(view(peak(11)).short, true);
     assert.equal(view({}).short, false);
-    // More than was free, never more than can be; where all of it was free,
-    // no amount is waited for.
+    // Clearly more than was free, or no amount where that is never free.
     assert.deepEqual(
       [4, 7, 7.2].map((had) => enoughAfter(had, 8)),
-      [5, 7.2, undefined],
+      [5, undefined, undefined],
     );
     // What stands in the way of a folder below the root from outside is tried
     // again, but not for ever.
@@ -1030,7 +1029,7 @@ test("a module behind a non-default feature: by itself its links name the featur
         [true, false, "it is tried again"],
         [false, false, ended],
         [false, true, "it is tried again once 1.0 GB are free"],
-        [false, false, "it needs more memory than can be free here"],
+        [false, false, "it needs more memory than this machine has free"],
       ],
     );
     const crashed = { files: 1, state: "unavailable", reason: "it crashed" };
@@ -1328,8 +1327,16 @@ test("builds: the work of what can take another's place grows with what is asked
       call(`m! { ${inside} }`),
       call(`m! { fn f() { ${inside} } mod n { ${inside} } }`),
       call(`m! { /* ${inside} */ g("; use a::S;"); }`),
+      // Two conditions, and texts that hold a quote, a bracket or a comment.
+      call(`m! { ${inside} #[cfg(not(${one}))] use b::S; }`),
+      call(
+        `m! { ${inside} #[doc = "t"] fn f<'a>() { ('"', '{'); } ${inside} }`,
+      ),
+      call(
+        `m! { r#"a " { b"# /* a /* " */ } */ g("a \\" // {") // "\n ${inside} }`,
+      ),
     ],
-    [["S"], undefined, undefined],
+    [["S"], undefined, undefined, ["S", "S"], ["S", "S"], ["S"]],
   );
   // A type of the language is itself where the path says it.
   const { symbol, facts } = project();
