@@ -9,7 +9,9 @@
  * end, hygiene context), so a kept name is exact: the same span and text
  * comes out once. A name the macro drops, copies, rebuilds from text or
  * gives another context is not kept, nor is one it puts where the name may
- * still be dropped or rewritten: under a condition or in a macro call.
+ * still be dropped or rewritten: under a condition or in a macro call. Only
+ * `#[cfg(test)]` changes nothing: rust-analyzer reads the project with `test`
+ * on, and a name that comes out once has nothing in its place without it.
  */
 import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
@@ -56,8 +58,10 @@ export type ExpansionRecord =
       /**
        * Kept names now under an attribute the macro added, which may be a
        * macro itself: kept only if that one's own expansion keeps them too.
+       * One of a single name that the language does not have can also be a
+       * derive's helper (`#[serde(...)]`), which changes nothing: with a name.
        */
-      awaits?: [attribute: Span, names: WrittenName[]][];
+      awaits?: [attribute: Span, names: WrittenName[], helper?: string][];
     };
 
 interface TokenTree {
@@ -102,6 +106,8 @@ interface Enclosure {
    * attributes: moved onto something else, it is another condition.
    */
   on?: string;
+  /** It is `#[cfg(test)]`. */
+  forTests?: boolean;
 }
 
 /**
@@ -141,7 +147,24 @@ function enclosures(tree: TokenTree, spans: readonly number[]) {
       return true;
     };
     read(group);
-    return { path, span: span ?? spanAt(tree.subtree[group * GROUP_SIZE]!) };
+    return {
+      path,
+      forTests: forTests(group),
+      span: span ?? spanAt(tree.subtree[group * GROUP_SIZE]!),
+    };
+  };
+  /** Whether an attribute reads `cfg(test)` and nothing else. */
+  const forTests = (group: number): boolean => {
+    const [first, last] = inside(group);
+    if (last - first !== 2 || token(first)[0] !== NAME) return false;
+    const [kind, i] = token(first + 1);
+    if (kind !== GROUP) return false;
+    const [from, to] = inside(i);
+    const said = [first, from].map((at) => {
+      const [what, name] = token(at);
+      return what === NAME ? tree.text[tree.ident[name * 3 + 1]!] : "";
+    });
+    return to - from === 1 && said.join() === "cfg,test";
   };
   type State = {
     over: readonly Enclosure[];
@@ -288,7 +311,7 @@ function expansionRecord(
   }
   const kept: WrittenName[] = [];
   const lost: WrittenName[] = [];
-  const awaits = new Map<string, [Span, WrittenName[]]>();
+  const awaits = new Map<string, [Span, WrittenName[], helper?: string]>();
   for (const { span, text, raw, shared, over } of names(
     request.macro_body,
     request.span_data_table,
@@ -308,33 +331,38 @@ function expansionRecord(
       end - start !== Buffer.byteLength(text)
     )
       continue;
-    const found = out.get(place(span)) ?? [];
-    const once =
-      !raw &&
-      found.length === 1 &&
-      found[0]!.text === text &&
-      found[0]!.context === context;
+    // A token a macro makes can borrow the place of a written one.
+    const found = (out.get(place(span)) ?? []).filter(
+      (each) => each.text === text,
+    );
+    const once = !raw && found.length === 1 && found[0]!.context === context;
     const written = new Set(over.map(keyOf));
     const added = (once ? found[0]!.over : []).filter(
-      (enclosure) => !written.has(keyOf(enclosure)),
+      (enclosure) => !written.has(keyOf(enclosure)) && !enclosure.forTests,
     );
     const unknown = added.filter(
       ({ kind, path }) => kind === "attribute" && !leavesItem(path),
     );
     const name: WrittenName = [file, anchor, start, text];
+    const helper = ({ path }: Enclosure) =>
+      path.length === 1 && !attributeRules.has(path[0]!) ? path[0] : undefined;
+    const macros = unknown.filter((each) => !helper(each));
     // Two added attributes with one span could not be told apart.
     const keeps =
       once &&
       (attribute || !unknown.length) &&
       !added.some(({ kind, path }) => kind === "call" || isCondition(path)) &&
-      new Set(unknown.map((each) => each.span.join())).size === unknown.length;
+      new Set(macros.map((each) => each.span.join())).size === macros.length;
     (keeps ? kept : lost).push(name);
     if (keeps)
       for (const each of unknown) {
-        const key = each.span.join();
+        const may = helper(each);
+        const key = [...each.span, may].join();
         const known = awaits.get(key);
-        if (known) known[1].push(name);
-        else awaits.set(key, [each.span, [name]]);
+        if (known) {
+          if (known[1].at(-1) !== name) known[1].push(name);
+        } else
+          awaits.set(key, may ? [each.span, [name], may] : [each.span, [name]]);
       }
   }
   // The outermost group's delimiter carries the written attribute's span.

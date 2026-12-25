@@ -153,6 +153,48 @@ pub fn widened(_: TokenStream, item: TokenStream) -> TokenStream {
     trees.into_iter().chain([block(inner)]).collect()
 }
 #[proc_macro_attribute]
+pub fn tested(_: TokenStream, item: TokenStream) -> TokenStream {
+    "#[cfg(test)]".parse::<TokenStream>().unwrap().into_iter().chain(item).collect()
+}
+#[proc_macro_derive(Helped, attributes(helped))]
+pub fn helped(_: TokenStream) -> TokenStream { TokenStream::new() }
+// Gives a type's fields a derive's attribute, and a token the place of a name.
+#[proc_macro_attribute]
+pub fn helps(_: TokenStream, item: TokenStream) -> TokenStream {
+    item.into_iter().map(|tree| match tree {
+        proc_macro::TokenTree::Group(fields) if fields.delimiter() == proc_macro::Delimiter::Brace => {
+            let mut inner = "#[helped]".parse::<TokenStream>().unwrap();
+            inner.extend(fields.stream());
+            proc_macro::TokenTree::Group(proc_macro::Group::new(fields.delimiter(), inner))
+        }
+        other => other,
+    }).collect()
+}
+#[proc_macro_attribute]
+pub fn borrows(_: TokenStream, item: TokenStream) -> TokenStream {
+    let mut trees: Vec<_> = item.into_iter().collect();
+    let Some(proc_macro::TokenTree::Group(body)) = trees.pop() else { panic!() };
+    let first = body.stream().into_iter().next().unwrap().span();
+    let mut inner: TokenStream = "let made = ();".parse::<TokenStream>().unwrap().into_iter()
+        .map(|mut tree| { tree.set_span(first); tree }).collect();
+    inner.extend(body.stream());
+    trees.push(proc_macro::TokenTree::Group(proc_macro::Group::new(proc_macro::Delimiter::Brace, inner)));
+    trees.into_iter().collect()
+}
+#[proc_macro_attribute]
+pub fn either(_: TokenStream, item: TokenStream) -> TokenStream {
+    let within = |all: &str| {
+        let body = "use super::other as helper;".parse::<TokenStream>().unwrap().into_iter().chain(item.clone());
+        all.parse::<TokenStream>().unwrap().into_iter()
+            .chain([proc_macro::TokenTree::Group(proc_macro::Group::new(proc_macro::Delimiter::Brace, body.collect()))])
+            .collect::<TokenStream>()
+    };
+    let mut out = "#[cfg(test)]".parse::<TokenStream>().unwrap();
+    out.extend(item.clone());
+    out.extend(within("#[cfg(not(test))] mod without"));
+    out
+}
+#[proc_macro_attribute]
 pub fn refusing(_: TokenStream, _: TokenStream) -> TokenStream { panic!("refused") }
 #[proc_macro_attribute]
 pub fn calling(_: TokenStream, item: TokenStream) -> TokenStream {
@@ -213,6 +255,16 @@ pub fn adds_opaque() { helper(); }
 pub fn widened() { #[cfg(feature = "runtime")] other(); helper(); }
 #[identity_macro::opaque]
 pub fn conditioned() { #[cfg(not(feature = "runtime"))] other(); helper(); }
+#[identity_macro::tested]
+pub fn under_a_condition() { helper(); }
+#[identity_macro::either]
+pub fn one_of_two() { helper(); }
+#[identity_macro::borrows]
+pub fn beside_a_made_token() { helper(); }
+pub struct Held;
+#[identity_macro::helps]
+#[derive(identity_macro::Helped)]
+pub struct Holds { held: Held }
 mod tested;
 mod selves;
 struct Kept(u32);
@@ -365,9 +417,9 @@ written!(Plain);
       ],
     );
     // An attribute macro that gives a written name back once keeps its
-    // answer; one that drops, copies or rebuilds the name does not, nor one
-    // that puts it under a condition, in a macro call or under an attribute
-    // that does not keep it, nor one that widens a condition over it.
+    // answer, also under `#[cfg(test)]`; one that drops, copies or rebuilds the
+    // name does not, nor one that puts it under another condition, in a macro call
+    // or under an attribute that does not keep it, or twice.
     assert.equal(opaque.data.toolchain?.origin, "toolchain");
     const calls = used.filter(
       (l) => l.file === file && l.targetName === "helper" && l.kind === "calls",
@@ -382,8 +434,15 @@ written!(Plain);
         "toolchain",
         "withheld:opaque-expansion",
         "toolchain",
+        "toolchain",
+        "withheld:opaque-expansion",
+        "toolchain",
       ],
     );
+    const held = used.find(
+      (l) => l.kind === "types" && l.targetName === "Held",
+    );
+    assert.equal(held.data.toolchain?.origin, "toolchain");
     // `Self` is the type its impl is written for: not a parameter, a tuple,
     // an alias, a trait's implementor or an impl that a macro writes.
     const nameOf = (l) =>

@@ -198,6 +198,8 @@ function placeNames(
 function placeExpansions(
   runs: readonly Run[],
   { pathOf, offset }: ReturnType<typeof placeNames>,
+  /** What the macros say that gave no expansion, each after its name. */
+  failed: readonly string[],
 ): Record<string, KeptNames[]> {
   // A file is expanded once per crate that holds it, and a name can pass
   // through several macros: every one of them must have kept it.
@@ -216,8 +218,16 @@ function placeExpansions(
       for (const name of kept) names.add(name.join());
     }
   for (const run of runs) {
-    const unproven = (run.awaits ?? []).flatMap(([attribute, names]) =>
-      names.filter((name) => !keptBy.get(attribute.join())?.has(name.join())),
+    const unproven = (run.awaits ?? []).flatMap(
+      ([attribute, names, helper]) => {
+        const kept = keptBy.get(attribute.join());
+        // Every macro that runs is recorded, so what never ran is a helper.
+        return !kept &&
+          helper &&
+          !failed.some((what) => what.startsWith(`${helper} `))
+          ? []
+          : names.filter((name) => !kept?.has(name.join()));
+      },
     );
     for (const name of [...run.lost, ...unproven]) {
       const at = offset(name);
@@ -327,6 +337,10 @@ export async function recordedExpansions(
           }),
         }
       : {}),
-    files: placeExpansions(runs, places),
+    files: placeExpansions(
+      runs,
+      places,
+      failed.map((each) => each.failed),
+    ),
   };
 }
