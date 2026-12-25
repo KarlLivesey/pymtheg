@@ -424,6 +424,31 @@ try {
   await expect(line("Design 94")).toBeInViewport();
   await page.reload();
   await expect(line("Design 94")).toBeInViewport();
+  // A line pressed after Back opens while the plan is read again.
+  await line("Design 94").click();
+  await expect(back).toBeVisible();
+  let answer = () => {};
+  const waiting = new Promise<void>((resolve) => (answer = resolve));
+  const overview = /\/api\/architecture\?summary/;
+  await page.route(overview, async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  const reading = page.waitForRequest(overview);
+  await changePlanVersion({ root, action: "plan", items: [step(9)] });
+  await reading;
+  await page.goBack();
+  await expect(back).toHaveCount(0);
+  await line("Design 93").click();
+  await expect(detail).toContainText("Design 93");
+  // It is read again too, as the plan now has it.
+  const read = page.waitForResponse("**/api/architecture/record?*");
+  answer();
+  await (await read).finished();
+  await page.unroute(overview);
+  await expect(detail).toContainText("Design 93");
+  await page.goBack();
+  await expect(line("Design 93")).toBeFocused();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => scrollTo(0, 0));
   // The line itself, not whichever is drawn first while the width changes.

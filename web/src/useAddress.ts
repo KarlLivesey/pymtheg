@@ -38,6 +38,9 @@ export interface Ask {
   count: number;
 }
 
+/** Said as one goes on from an entry, while it is still the shown one. */
+export const stepping = "pymtheg-stepping";
+
 /** One entry of the browser's history. */
 interface Entry {
   /** Its name, for where it was scrolled to. */
@@ -48,6 +51,15 @@ interface Entry {
 }
 const entry = () => (history.state ?? {}) as Entry;
 export const entryKey = () => entry().key ?? "";
+/** Goes on to an entry of its own. */
+function step(url: string, more?: unknown) {
+  window.dispatchEvent(new Event(stepping));
+  history.pushState(
+    { key: crypto.randomUUID(), from: location.hash, more },
+    "",
+    url,
+  );
+}
 /** Where the shown entry was reached from, by a step of its own. */
 export const cameFrom = () => readAddress(entry().from ?? "");
 
@@ -94,7 +106,7 @@ export function useAddress() {
         keepLast(hash);
         setHere(address);
         const before = readAddress(location.hash);
-        const step = !settling.current && isStep(before, address);
+        const isNew = !settling.current && isStep(before, address);
         settling.current = false;
         const { key, from } = entry();
         // The editor was closed, not left open behind another place.
@@ -104,7 +116,7 @@ export function useAddress() {
             !address.edit &&
             before.view === address.view &&
             (from === hash || (before.show || "") === (address.show || "")));
-        if (step && closed && from === hash) {
+        if (isNew && closed && from === hash) {
           closing.current = true;
           history.back();
           return;
@@ -113,12 +125,7 @@ export function useAddress() {
         try {
           // A closed editor is no place to come back to: what follows it takes
           // its entry.
-          if (step && !closed)
-            history.pushState(
-              { key: crypto.randomUUID(), from: location.hash, more },
-              "",
-              url,
-            );
+          if (isNew && !closed) step(url, more);
           else
             history.replaceState(
               { key: key ?? crypto.randomUUID(), from, more },
@@ -151,11 +158,7 @@ export function useAddress() {
     setHere(address);
     try {
       if (hash !== location.hash)
-        history.pushState(
-          { key: crypto.randomUUID(), from: location.hash },
-          "",
-          location.pathname + location.search + hash,
-        );
+        step(location.pathname + location.search + hash);
     } catch {
       // Refused as too fast: it is opened, without a step of its own.
     }

@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: MIT
-// Back and Forward come back to where one was: how far the page was scrolled
-// and which control had the focus, for each entry of the browser's history.
-// What scrolls by itself inside the page is kept the same way once it has a
-// name, `data-place`, of its own among what is shown at one time.
+// Back and Forward come back to where one was: how far the page and whatever
+// scrolls by itself inside it were scrolled, and which control had the focus,
+// for each entry of the browser's history.
 import { useEffect, useLayoutEffect, type RefObject } from "react";
-import { entryKey, type Ask } from "./useAddress";
+import { entryKey, stepping, type Ask } from "./useAddress";
 
-const storeKey = "pymtheg-scroll";
+const storeKey = "pymtheg-places";
 /** Said by a view that has put itself back in its place. */
 export const placed = "pymtheg-placed";
-type Spot = {
-  top: number;
-  /** By the name of what scrolls by itself. */
-  inner?: Record<string, number>;
+interface Spot {
+  /** How far down each part was, by its name. */
+  at: Record<string, number>;
   control: string;
-};
+}
 
 function readSpots(): Record<string, Spot> {
   try {
@@ -38,6 +36,47 @@ const words = (element: Element | null) =>
     ? (element.getAttribute("aria-label") ?? element.textContent ?? "").trim()
     : "";
 
+const visible = (part: Element) => part.getClientRects().length > 0;
+const page = "page";
+/** What scrolls the whole view: the page on a phone, else the main part. */
+const pageOf = (main: HTMLElement) =>
+  window.matchMedia("(max-width: 700px)").matches
+    ? document.documentElement
+    : main;
+/** The parts of one kind that are shown. */
+const alike = (main: HTMLElement, kind: string) =>
+  [...main.querySelectorAll(kind)].filter(visible);
+/** The name of a part: the same when its view is drawn anew. */
+function nameOf(main: HTMLElement, part: Element) {
+  if (part === pageOf(main)) return page;
+  const [first] = part.classList;
+  const kind = part.localName + (first ? `.${CSS.escape(first)}` : "");
+  return `${alike(main, kind).indexOf(part)} ${kind}`;
+}
+function partOf(main: HTMLElement, name: string) {
+  if (name === page) return pageOf(main);
+  const [index, kind] = name.split(" ") as [string, string];
+  return alike(main, kind)[Number(index)];
+}
+
+export function toTop(main: Element | null | undefined) {
+  main?.scrollTo({ top: 0 });
+  window.scrollTo({ top: 0 });
+}
+
+/** All that has ever been scrolled: nothing else is away from its top. */
+const moved = new Set<Element>();
+function movedNow() {
+  for (const part of moved) if (!part.isConnected) moved.delete(part);
+  return [...moved].filter(visible);
+}
+/** An entry is being put back in its place: until then that place counts, not
+ * where its parts happen to be. */
+let holding: { scrolled: (part: Element) => boolean } | undefined;
+/** Where one was at the last press. What it leads to may take the view away
+ * before the address follows, and what moves then is not the person. */
+let pressed: { key: string; spot: Spot } | undefined;
+
 export function useScrollMemory(
   main: RefObject<HTMLElement | null>,
   ask: Ask,
@@ -47,55 +86,70 @@ export function useScrollMemory(
   useEffect(() => {
     const element = main.current;
     if (!element) return;
-    const keep = (change: Partial<Spot>) => {
+    const keep = (control = spots[entryKey()]?.control ?? "") => {
       const key = entryKey();
       if (!key) return;
-      spots[key] = { top: 0, control: "", ...spots[key], ...change };
+      const at =
+        holding && spots[key]
+          ? spots[key].at
+          : Object.fromEntries(
+              movedNow().map((part) => [nameOf(element, part), part.scrollTop]),
+            );
+      spots[key] = { at, control };
       const keys = Object.keys(spots);
       if (keys.length > maxSpots) delete spots[keys[0]!];
     };
-    const scrolled = (event: Event) => {
-      const { target } = event;
-      const name = target instanceof HTMLElement && target.dataset.place;
-      if (name)
-        keep({
-          inner: { ...spots[entryKey()]?.inner, [name]: target.scrollTop },
-        });
-      else if (target === element || target === document)
-        keep({ top: Math.max(element.scrollTop, window.scrollY) });
+    const scrolled = ({ target }: Event) => {
+      const part = target === document ? document.documentElement : target;
+      if (
+        !(part instanceof Element) ||
+        !(part === document.documentElement || element.contains(part))
+      )
+        return;
+      moved.add(part);
+      if (!holding || holding.scrolled(part)) keep();
+    };
+    const press = ({ target }: Event) => {
+      // The browser may not have told of the last scrolling yet.
+      moved.add(pageOf(element));
+      let at = target instanceof Element ? target : null;
+      for (; at; at = at.parentElement) if (at.scrollTop) moved.add(at);
+      keep();
+      const key = entryKey();
+      pressed = spots[key] && { key, spot: spots[key] };
+    };
+    const step = () => {
+      if (pressed?.key === entryKey()) spots[pressed.key] = pressed.spot;
+      pressed = undefined;
     };
     const focused = () => {
       const control = words(document.activeElement);
-      if (control) keep({ control });
+      if (control) keep(control);
     };
     const save = () => {
+      keep();
       try {
         sessionStorage.setItem(storeKey, JSON.stringify(spots));
       } catch {
         // Storage refused: it still works until a reload.
       }
     };
-    // Scrolling does not bubble: what is inside is heard on the way down.
-    element.addEventListener("scroll", scrolled, {
-      capture: true,
-      passive: true,
-    });
-    window.addEventListener("scroll", scrolled, { passive: true });
-    element.addEventListener("focusin", focused);
-    window.addEventListener("pagehide", save);
-    return () => {
-      element.removeEventListener("scroll", scrolled, { capture: true });
-      window.removeEventListener("scroll", scrolled);
-      element.removeEventListener("focusin", focused);
-      window.removeEventListener("pagehide", save);
-    };
+    const stop = new AbortController();
+    const { signal } = stop;
+    // Scrolling does not bubble: what is inside is heard on the way down, and
+    // a press before anything answers it.
+    const early = { signal, capture: true, passive: true };
+    window.addEventListener("scroll", scrolled, early);
+    window.addEventListener("click", press, early);
+    window.addEventListener("keydown", press, early);
+    window.addEventListener(stepping, step, { signal });
+    element.addEventListener("focusin", focused, { signal });
+    window.addEventListener("pagehide", save, { signal });
+    return () => stop.abort();
   }, [main]);
 
   // Another view starts at its top.
-  useLayoutEffect(() => {
-    main.current?.scrollTo({ top: 0 });
-    window.scrollTo({ top: 0 });
-  }, [main, shown]);
+  useLayoutEffect(() => toTop(main.current), [main, shown]);
 
   // What was asked for may still be read, and more may come above it when it
   // is there: set again with every change, until the person does something.
@@ -104,22 +158,37 @@ export function useScrollMemory(
     const key = entryKey(),
       spot = spots[key];
     if (!element || !spot) return;
-    const { top, control } = spot;
-    const inner = Object.entries(spot.inner ?? {}).filter(([, to]) => to);
-    if (!top && !control && !inner.length) return;
+    const { at, control } = spot;
     const stop = new AbortController();
     const { signal } = stop;
+    /** Where each part was put, and how far it could go then. */
+    const put = new Map<Element, { top: number; most: number }>();
+    const most = (part: Element) => part.scrollHeight - part.clientHeight;
+    const set = (part: Element, top: number) => {
+      if (Math.abs(part.scrollTop - top) >= 1) part.scrollTop = top;
+      put.set(part, { top: part.scrollTop, most: most(part) });
+    };
+    // What a view does with a change, it does before the second frame after.
+    let changing = 0;
+    const settle = () => {
+      cancelAnimationFrame(changing);
+      changing = requestAnimationFrame(() => {
+        changing = requestAnimationFrame(() => (changing = 0));
+      });
+    };
     let focus = ask.count > 0;
     const look = () => {
       if (signal.aborted) return;
       // One has gone on from there.
       if (entryKey() !== key) return stop.abort();
-      const page = window.matchMedia("(max-width: 700px)").matches;
-      (page ? window : element).scrollTo({ top });
-      for (const [name, to] of inner) {
-        const part = element.querySelector(`[data-place="${name}"]`);
-        if (part) part.scrollTop = to;
+      const named = new Set<Element>();
+      for (const [name, top] of Object.entries(at)) {
+        const part = partOf(element, name);
+        if (!part) continue;
+        named.add(part);
+        set(part, top);
       }
+      for (const part of movedNow()) if (!named.has(part)) set(part, 0);
       const active = document.activeElement;
       if (
         focus &&
@@ -134,7 +203,23 @@ export function useScrollMemory(
         focus = !back && !!control;
       } else focus = false;
     };
-    const growing = new MutationObserver(look);
+    const hold = {
+      /** Whether it was the person, by whatever means, who scrolled a part. */
+      scrolled(part: Element) {
+        const was = put.get(part);
+        if (was && Math.abs(part.scrollTop - was.top) < 1) return false;
+        if (changing || (was && was.most !== most(part))) {
+          look();
+          return false;
+        }
+        stop.abort();
+        return true;
+      },
+    };
+    const growing = new MutationObserver(() => {
+      settle();
+      look();
+    });
     growing.observe(element, { childList: true, subtree: true });
     for (const type of [
       "pointerdown",
@@ -149,7 +234,13 @@ export function useScrollMemory(
         signal,
         passive: true,
       });
-    signal.addEventListener("abort", () => growing.disconnect());
+    signal.addEventListener("abort", () => {
+      growing.disconnect();
+      cancelAnimationFrame(changing);
+      if (holding === hold) holding = undefined;
+    });
+    holding = hold;
+    settle();
     look();
     return () => stop.abort();
   }, [main, ask.count]);
