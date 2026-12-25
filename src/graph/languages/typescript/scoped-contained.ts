@@ -49,7 +49,7 @@ export function implementsOverloads(node: ts.Node): boolean {
   if (!(isMethod || ts.isFunctionDeclaration(node)) || !node.body) return false;
   if (node.flags & ts.NodeFlags.JavaScriptFile) return false;
   const beside: readonly ts.Node[] | undefined = isMethod
-    ? (parent as ts.ClassLikeDeclaration).members
+    ? (parent).members
     : (parent as ts.BlockLike).statements;
   const before = beside?.[beside.indexOf(node) - 1];
   // Two names or modifiers that differ can be two symbols.

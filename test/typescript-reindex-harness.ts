@@ -145,12 +145,9 @@ export async function equalAfterEdits(
         else write(path, text);
       if (step.cancelled)
         await assert.rejects(
-          indexProject(
-            root,
-            registry,
-            graphStore.graphStorage(incremental),
-            { signal: step.cancelled() },
-          ),
+          indexProject(root, registry, graphStore.graphStorage(incremental), {
+            signal: step.cancelled(),
+          }),
           { name: "AbortError" },
         );
       const report = await compare(
