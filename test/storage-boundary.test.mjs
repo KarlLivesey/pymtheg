@@ -76,9 +76,10 @@ test("initialization and all project stores use only .pymtheg", () =>
       // The sync lease exists only while a process keeps the graph current,
       // the upgrade's lock once a server has started one,
       // the files it read only once it has, its notice count and its sync
-      // process's groups once it has synced, the import locations once a
-      // folder outside the project is imported, and the kept runs once a
-      // check has run. Only an earlier release made the graph before.
+      // process's groups once it has synced, a watch's mark while its event
+      // is awaited, the import locations once a folder outside the project is
+      // imported, and the kept runs once a check has run. Only an earlier
+      // release made the graph before.
       if (
         ![
           "graphSync",
@@ -86,6 +87,7 @@ test("initialization and all project stores use only .pymtheg", () =>
           "knownFiles",
           "graphSyncNotices",
           "graphSyncGroups",
+          "watchMark",
           "importLocations",
           "verification",
           "graphBefore",
