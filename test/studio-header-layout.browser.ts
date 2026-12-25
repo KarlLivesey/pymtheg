@@ -204,6 +204,8 @@ try {
   await expect(
     page.getByRole("region", { name: "Planning record" }),
   ).toBeVisible();
+  // The form lists the project's code, a long file name included.
+  await expect(page.locator(".source-link-choice code").first()).toBeVisible();
   for (const width of Array.from({ length: 57 }, (_, i) => 320 + i * 20)) {
     await page.setViewportSize({ width, height: 844 });
     const layout = await page.evaluate(() => {

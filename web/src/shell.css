@@ -124,8 +124,11 @@
   width: auto;
 }
 .tools select {
-  flex: none;
   width: 150px;
+}
+/* The count beside them gives way, not they. */
+.tools-filter > select {
+  flex: none;
 }
 .where .code-graph-crumbs {
   margin: 0;
@@ -185,6 +188,21 @@
 @media (max-width: 1100px) {
   .run-mark .button {
     width: 180px;
+  }
+  /* The editor's tools stay in one row on a small laptop. */
+  .tools .run-controls,
+  .tools .behaviour-controls {
+    gap: var(--space-1);
+  }
+  .tools .behaviour-controls {
+    padding-left: var(--space-1);
+    border-left: 0;
+  }
+  .tools .behaviour-controls select {
+    width: 104px;
+  }
+  .tools .mode-switch {
+    padding-inline: 0;
   }
 }
 /* Between a phone and a laptop the tools may take a second line. */
@@ -279,10 +297,36 @@
   .run-mark .button {
     width: 116px;
   }
-  /* The editor's tools come in parts: their place is kept. */
+  /* The editor has the most tools: how one works and the menu, then what
+     one runs. They come in parts, so their place is kept. */
   .app-shell:not(.architecture-mode) .tools {
-    min-height: 140px;
+    min-height: 108px;
     align-content: flex-start;
+  }
+  .app-shell:not(.architecture-mode) .tools-filter {
+    padding-left: 0;
+  }
+  .tools-actions:has(.run-controls) {
+    order: 1;
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+  .tools .run-controls {
+    justify-content: flex-start;
+    gap: var(--space-1);
+  }
+  .tools .behaviour-controls {
+    display: contents;
+  }
+  .app-shell:not(.architecture-mode) .tools-views {
+    flex: none;
+  }
+  .where .button.stop {
+    min-width: 88px;
+    padding-inline: var(--space-1);
+  }
+  .where .file-save-state {
+    flex: 0 1 auto;
   }
 }
 
