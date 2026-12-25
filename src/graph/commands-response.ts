@@ -18,6 +18,7 @@ import { HOLDS_VALUE } from "./languages/rust/toolchain-script-messages.js";
 import type { GraphRequest, GraphResponse } from "./commands.js";
 import type { CommandSettings } from "./commands-settings.js";
 import type { IndexReport } from "./indexer.js";
+import { AWAITING_ANALYSIS } from "./indexer-common.js";
 import { leavesOut, leftOutLine } from "./left-out.js";
 import type { LanguageRegistry } from "./registry.js";
 import * as graphStore from "./store.js";
@@ -55,6 +56,22 @@ export interface ResponseInput {
     inventory: CapturedPath[],
     metadata: CommandMetadata,
   ) => string;
+}
+
+/** What an answer says of itself until the first index has finished. */
+function notCheckedYet(
+  command: GraphRequest["command"],
+  read: number,
+  files: number,
+): string {
+  const unfinished = "Not checked yet: the first index has not finished.";
+  if (["path", "implementations", "uses"].includes(command))
+    return `${unfinished} This answer needs it: ask again when it has.`;
+  const there =
+    read < files
+      ? `Names and source are those of ${read} of ${files} files`
+      : "Names and source are complete";
+  return `${unfinished} ${there}; callers are matched by name.`;
 }
 
 /** The command's response from the store as it is now. */
@@ -235,10 +252,16 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       files: response.failedFiles.map((f) => f.path),
     });
   const partial = files.filter((file) => file.status === "partial");
-  if (partial.length) {
+  // Until the first index has finished, one line says what is there.
+  const early =
+    !!store && files.length > 0 && graphStore.atSyntaxLevel(store);
+  const readInPart = partial.filter(
+    (file) => !early || file.diagnostic?.message !== AWAITING_ANALYSIS,
+  );
+  if (readInPart.length) {
     const file =
       request.command === "index" || request.command === "status"
-        ? partial.find((item) => item.diagnostic?.message)
+        ? readInPart.find((item) => item.diagnostic?.message)
         : undefined;
     const example = file?.diagnostic
       ? {
@@ -254,7 +277,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       incomplete: true,
       message,
       ...(example && { example }),
-      files: partial.map((file) => file.path),
+      files: readInPart.map((file) => file.path),
     });
   }
   if (stale.length)
@@ -297,24 +320,28 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       ? inventory.filter((file) => !staleNow.has(file.path)).length
       : 0;
     response.partial = { indexedFiles, totalFiles: inventory.length };
-    response.warnings.push({
+    if (!early)
+      response.warnings.push({
       code: "index-partial",
       incomplete: true,
       message: `Partial: ${indexedFiles} of ${inventory.length} files indexed, and no index has completed yet. A symbol, caller or link missing from this answer may be in files not yet indexed or not yet resolved; it is not absent.`,
       files: [],
     });
   }
-  if (store && files.length && graphStore.atSyntaxLevel(store)) {
+  if (early) {
     response.syntaxOnly = true;
     response.warnings.push({
       code: "syntax-only",
       incomplete: true,
-      message:
-        "The first index has not finished. This is read from each file's syntax alone: no link has a target yet, so callers, callees and references are at most possible ones.",
+      message: notCheckedYet(
+        request.command,
+        files.length,
+        inventory.filter((file) => file.module).length,
+      ),
       files: [],
     });
   }
-  if (store && !trusted)
+  if (store && !trusted && !early)
     response.warnings.push({
       code: "index-incomplete",
       incomplete: true,
@@ -380,7 +407,8 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       "references",
       "implementations",
     ].includes(request.command) &&
-    response.counts.unresolved > 0
+    response.counts.unresolved > 0 &&
+    !early
   )
     response.warnings.push({
       code: "unresolved-coverage",

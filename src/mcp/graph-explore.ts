@@ -53,8 +53,13 @@ function target(link: Row): string {
   }
 }
 
-function linkLine(link: Row, direction: "caller" | "callee"): string {
+function linkLine(
+  link: Row,
+  direction: "caller" | "callee",
+  early: boolean,
+): string {
   const at = `${text(link.file)}:${text(link.line)}`;
+  if (early) return `  - ${at} → ${text(link.targetName)} [not checked yet]`;
   return direction === "caller"
     ? `  - ${at} in ${place(link.source)} [${text(link.certainty)}]`
     : link.local
@@ -88,7 +93,7 @@ export function exploreText(
   const data = record(explore);
   const out: string[] = [];
   if (syntaxOnly) out.push(syntaxOnly);
-  if (partial)
+  else if (partial)
     out.push(
       `Partial: ${partial.indexedFiles} of ${partial.totalFiles} files indexed, and no index has completed yet. Symbols, callers and callees in files not yet indexed or resolved are missing from this answer, not absent; counts below cover the indexed files only.`,
     );
@@ -98,7 +103,8 @@ export function exploreText(
       `Selector ${JSON.stringify(text(input.input))} selected nothing${partial ? " in the files indexed so far" : ""}.${list(input.nearMatches).length ? ` Similar names: ${list(input.nearMatches).map(place).join(", ")}.` : ""}`,
     );
   const symbols = list(data.symbols).map(record);
-  out.push(
+  if (!syntaxOnly)
+    out.push(
     `Explored ${symbols.length} symbol(s). Link certainty: definite → its target, or all of its targets when it has several; library → outside the project; unresolved → unknown. Unresolved and possible calls are never definite.`,
   );
   const routes = list(data.routes).map(record);
@@ -106,7 +112,8 @@ export function exploreText(
     "",
     `## Call routes among the first ${text(record(data.bounds).routeSymbols)} symbols`,
   );
-  if (!routes.length) out.push("None within the depth.");
+  if (!routes.length)
+    out.push(syntaxOnly ? "Not checked yet." : "None within the depth.");
   for (const route of routes)
     out.push(
       `- [${text(route.certainty)}] ${list(route.symbols).map(place).join(" → ")}`,
@@ -117,13 +124,15 @@ export function exploreText(
     out.push(
       "",
       `## ${text(symbol.identity || symbol.name)} — ${text(symbol.kind)} ${text(symbol.file)}:${text(symbol.line)}-${text(symbol.endLine)} (ref ${text(symbol.id)})`,
-      `Callers: ${text(counts.definite)} definite, ${text(counts.possible)}${item.possibleCallersTruncated ? "+" : ""} possible (unresolved calls with this name; not shown, use action callers)`,
+      syntaxOnly
+        ? `Callers: ${text(counts.possible)}${item.possibleCallersTruncated ? "+" : ""} calls of this name, not checked yet (use action callers)`
+        : `Callers: ${text(counts.definite)} definite, ${text(counts.possible)}${item.possibleCallersTruncated ? "+" : ""} possible (unresolved calls with this name; not shown, use action callers)`,
     );
     for (const link of bySite(list(item.callers)))
-      out.push(linkLine(link, "caller"));
+      out.push(linkLine(link, "caller", !!syntaxOnly));
     out.push(`Callees${item.calleesTruncated ? " (first ones only)" : ""}:`);
     for (const link of bySite(list(item.callees)))
-      out.push(linkLine(link, "callee"));
+      out.push(linkLine(link, "callee", !!syntaxOnly));
     const source = record(item.source);
     if (!item.source) {
       out.push("Source: not in the stored snapshot.");

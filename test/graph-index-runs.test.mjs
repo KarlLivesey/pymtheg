@@ -9,7 +9,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { formatGraph } from "../dist/cli/graph.js";
 import { executeGraph } from "../dist/graph/commands.js";
+import { createGraphView } from "../dist/mcp/graph-view.js";
 import {
   discoverLanguages,
   indexProject,
@@ -312,6 +314,19 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
       noSync: true,
     });
     assert.ok(outlinedCallers.partial);
+    // One line says so, in place of a warning for each thing that is missing.
+    const said =
+      "Not checked yet: the first index has not finished. Names and source are complete; callers are matched by name.";
+    assert.deepEqual(
+      outlinedCallers.warnings.map(({ code, message }) => [code, message]),
+      [["syntax-only", said]],
+    );
+    const text = formatGraph(outlinedCallers);
+    assert.match(text, /\n1 calls of this name, not checked yet:\n/);
+    assert.doesNotMatch(text, /unresolved|definite/);
+    assert.deepEqual(createGraphView(outlinedCallers).summary.next, [
+      `${said} code_graph status says when it has (summary.sync.autoSync gives the reason when none can run).`,
+    ]);
     assert.deepEqual(outlinedCallers.data.links, []);
     assert.deepEqual(
       outlinedCallers.data.possibleCallers.map((call) => [
