@@ -703,4 +703,21 @@ test("Node expected but left out of the program: its installed declarations say 
       "missing-global-types",
     );
   });
+  // Installed as a stub, for a package with types of its own, it has nothing
+  // to declare: the compiler leaves it out, and nothing is missing.
+  const stub = "node_modules/@types/extra/package.json";
+  const extra = { name: "@types/extra", version: "2.0.0", main: "" };
+  for (const [typings, reason] of [
+    [null, undefined],
+    [undefined, "missing-global-types"],
+    [null, undefined],
+  ]) {
+    await other.write(stub, JSON.stringify({ ...extra, typings }));
+    await other.request("index");
+    other.read((store) => {
+      const link = linkAt(store, "Math.max");
+      assert.equal(link.data.reason, reason, `${typings}`);
+      if (typings === null) assert.equal(target(link).symbol, "Math.max");
+    });
+  }
 });
