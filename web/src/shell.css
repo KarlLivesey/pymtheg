@@ -192,6 +192,7 @@
 /* It takes what room is left, and none of its own. */
 .tools .count {
   flex: 1 1 0;
+  contain: inline-size;
   min-width: 0;
   margin: 0;
   overflow: hidden;
