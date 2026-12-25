@@ -159,6 +159,16 @@ test("type literals with the same member names stay distinct; a written union is
         "yes.run();",
         "no.run();",
         "mixed.run();",
+        // A chain: each other end is visibly an object, or one can be `any`.
+        "type Chain<T> = T extends 1 ? { ask(): void } : T extends 2 ? { tell(): void } : T extends 3 ? { hear(): void } : never;",
+        "declare const ask: Chain<1>, tell: Chain<2>;",
+        "ask.ask();",
+        "tell.tell();",
+        "type Loose<T> = T extends 1 ? { ask(): void } : T extends 2 ? any : never;",
+        "declare const loose: Loose<1>;",
+        "loose.ask();",
+        "function use(fn: (opts: { next: { (): void; (n: number): void }; at: { n: 1 } }) => void) {}",
+        "use((opts) => opts.next());",
         "type Open<T> = T extends true ? any : { run(): void };",
         "function call<T>(service: Open<T>) {",
         "  service.run();",
@@ -182,6 +192,10 @@ test("type literals with the same member names stay distinct; a written union is
       "src/use.ts#Service.[type].[false].run",
       "src/use.ts#Service.[type].[true].run",
     ],
+    "ask.ask();": "src/use.ts#Chain.[type].[true].ask",
+    "tell.tell();": "src/use.ts#Chain.[type].[false].[true].tell",
+    "loose.ask();": "unresolved:local",
+    "use((opts) => opts.next());": "src/use.ts#use.[inline].[type].next",
     "service.run();": "unresolved:local",
   });
 });
