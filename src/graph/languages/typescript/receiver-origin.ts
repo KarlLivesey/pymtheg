@@ -38,6 +38,10 @@ const { getCheckFlags, CheckFlags } = ts as typeof ts & {
   getCheckFlags: (symbol: ts.Symbol) => number;
   CheckFlags: { Mapped: number };
 };
+/** A member of a union or an intersection, made of its types' members. */
+type Combined = ts.Symbol & {
+  links?: { containingType?: ts.UnionOrIntersectionType };
+};
 const isTypeDeclaration = (node: ts.Node): node is TypeDeclaration =>
   ts.isTypeAliasDeclaration(node) ||
   ts.isInterfaceDeclaration(node) ||
@@ -98,10 +102,19 @@ export function receiverOrigins(checker: ts.TypeChecker) {
     );
     return values.length === 1 ? values[0] : undefined;
   };
+  /** The members that one of a union or an intersection is made of. */
+  function partsOf(symbol: ts.Symbol): readonly ts.Symbol[] {
+    const { containingType } = (symbol as Combined).links ?? {};
+    if (!containingType) return [symbol];
+    return containingType.types.flatMap((type) => {
+      const part = checker.getPropertyOfType(type, symbol.name);
+      return part ? partsOf(part) : [];
+    });
+  }
   /** Whether a type makes this property out of another type's: its
    * declaration is the other's, and says nothing of its own type. */
-  const isMapped = (symbol: ts.Symbol | undefined) =>
-    !!symbol && !!(getCheckFlags(symbol) & CheckFlags.Mapped);
+  const isMapped = (symbol: ts.Symbol) =>
+    !!(getCheckFlags(symbol) & CheckFlags.Mapped);
 
   /** Where the type of a member is written: by its own declaration, or by
    * the type of what it is read from. That one says nothing of a member whose
@@ -111,10 +124,15 @@ export function receiverOrigins(checker: ts.TypeChecker) {
     holder: () => Origin | undefined,
     steps: number,
   ): Origin | undefined {
-    if (isMapped(member)) return holder();
-    const own = ofDeclaration(valueOf(member), steps);
+    const own = (member ? partsOf(member) : []).filter(
+      (part) => !isMapped(part),
+    );
+    if (!own.length) return holder();
     return (
-      own ?? (declarationsOf(member).some(isInferred) ? undefined : holder())
+      ofDeclaration(valueOf(member), steps) ??
+      (own.some((part) => declarationsOf(part).some(isInferred))
+        ? undefined
+        : holder())
     );
   }
 
