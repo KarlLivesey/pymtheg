@@ -268,7 +268,7 @@ export function adoptDraft(
 
 /** Whether the store has the code-link table: older or read-only stores
  * (a read-only open skips migrations) may not, and then hold no link. */
-const hasCodeLinkTable = (db: Database) =>
+export const hasCodeLinkTable = (db: Database) =>
   !!db.prepare("SELECT name FROM sqlite_master WHERE name='code_links'").get();
 
 /** Whether the store holds any active code link: one row looked up. */

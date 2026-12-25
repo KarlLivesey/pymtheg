@@ -11,7 +11,9 @@
  * store made before rows existed), and `planRowsFresh` lets a reader fall
  * back to the documents when they are behind (a read-only store opened
  * before any refresh). */
+import { unpackText } from "../storage/packed-text.js";
 import { beginImmediate, rolledBack } from "../storage/write-lock.js";
+import { architectureLimits } from "./limits.js";
 import type {
   DatabaseSync as Database,
   SQLInputValue,
@@ -822,6 +824,33 @@ export function recordHistory(
       change: String(r.change),
     }));
   return { total, items };
+}
+
+/** The status a record had at a saved revision, as its kept changes tell it;
+ * undefined where they do not (they began later, or came with a clone). */
+export function statusAt(db: Database, revision: string | null) {
+  const upTo =
+    revision !== null &&
+    !!db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_record_history'")
+      .get() &&
+    db
+      .prepare(
+        "SELECT MAX(h.seq) AS seq FROM plan_record_history AS h JOIN checkpoints AS c ON c.id = h.checkpoint WHERE c.rowid <= (SELECT rowid FROM checkpoints WHERE id = ?)",
+      )
+      .get(revision)?.seq;
+  if (typeof upTo !== "number") return () => undefined;
+  const last = db.prepare(
+    "SELECT body FROM plan_record_history WHERE id = ? AND seq <= ? ORDER BY seq DESC LIMIT 1",
+  );
+  return (id: string): string | undefined => {
+    const body = last.get(id, upTo)?.body;
+    if (body === undefined || body === null) return undefined;
+    const { status } = JSON.parse(
+      unpackText(body, architectureLimits.documentBytes),
+    ) as { status?: unknown };
+    return typeof status === "string" ? status : undefined;
+  };
 }
 
 /** The plan documents of the rows' revision whose facts (`factsRule`) are

@@ -25,7 +25,7 @@ import { chunks } from "./view.js";
 import * as table from "./plan-versions-table.js";
 import { withPlan } from "./plan-versions-store.js";
 import type { PlanReading } from "./plan-version-shape.js";
-import type { PlanItem, PlanLocation } from "./schema.js";
+import type { PlanLocation } from "./schema.js";
 import { bare } from "./plan-records-read.js";
 import { buildScope, type ExcludedState } from "./plan-waits.js";
 import { orderedWork } from "./plan-order.js";
@@ -34,15 +34,6 @@ import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
 export { readyOrder } from "./plan-order.js";
 export { buildScope };
 
-/** Entry states that settle an entry without its satisfiers or parts
- * (plan-progress.ts `basis`). */
-const settledEntry: ReadonlySet<string> = new Set([
-  "dropped",
-  "carried",
-  "disabled",
-  "accepted",
-  "built",
-]);
 const shownCycles = 20;
 const shownCycleMembers = 10;
 
@@ -125,10 +116,6 @@ export interface PlanNextInput extends CodeLinkOptions {
   readiness?: "ready" | "waiting";
   work?: WorkKind;
   owner?: string;
-  /** Only the records it keeps, chosen from the finished order. */
-  keep?: (
-    record: Pick<PlanItem, "id" | "title" | "kind" | "owner" | "detail">,
-  ) => boolean;
 }
 
 export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
@@ -141,12 +128,31 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
       const db = store.db;
       const open = table.openVersion(db);
       if (!open) return emptyPage(plan, null, offset);
-      const key = () =>
-        versionKey(db, root, store, plan, code, open.id, [
-          input.work,
-          input.owner,
-          !!input.includeOrderDigest,
-        ]);
+      // withPlan holds one read transaction. Entries can change without a
+      // revision (disable, carry, replan), so check them in that snapshot
+      // once. Check the store files on both sides of the calculation.
+      let entriesKey: string | null | undefined;
+      const key = () => {
+        if (code.graphKey === null) return null;
+        const state = storeStateKey(root, store);
+        const mark = codeLinkMark(db);
+        if (!state || !mark) return null;
+        entriesKey ??= table.versionOrderKey(db, open.id);
+        return (
+          entriesKey &&
+          JSON.stringify([
+            state,
+            plan.revision,
+            open.id,
+            entriesKey,
+            mark,
+            code.graphKey,
+            input.work,
+            input.owner,
+            !!input.includeOrderDigest,
+          ])
+        );
+      };
       // Keep only the last order per project, never record bodies or pages.
       const work = keptAnswer(
         root,
@@ -163,86 +169,6 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
         },
       );
       return workPage(plan, open.id, work, offset, limit, input);
-    },
-  );
-}
-
-/** What an answer about a version is kept under: withPlan holds one read
- * transaction, but entries can change without a revision (disable, carry,
- * replan), and the store files are checked on both sides. */
-function versionKey(
-  db: Database,
-  root: string,
-  store: Parameters<typeof storeStateKey>[1],
-  plan: PlanReading,
-  code: PlanCode,
-  version: string,
-  asked: unknown[] = [],
-): string | null {
-  if (code.graphKey === null) return null;
-  const state = storeStateKey(root, store);
-  const mark = codeLinkMark(db);
-  if (!state || !mark) return null;
-  const entries = table.versionOrderKey(db, version);
-  return (
-    entries &&
-    JSON.stringify([
-      state,
-      plan.revision,
-      version,
-      entries,
-      mark,
-      code.graphKey,
-      ...asked,
-    ])
-  );
-}
-
-type States = Readonly<Record<string, EntryProgressState>>;
-/** How the records stand by the versions of the plan: those of the open one
- * as its progress judges them now, and each as the last finished version it
- * was in ended. */
-export async function versionStates(
-  input: CodeLinkOptions,
-): Promise<{ open: States; finished: States }> {
-  return withPlan(
-    { ...input, orEmpty: true },
-    false,
-    (store, plan, code, root) => {
-      const db = store.db;
-      const version = table.chooseVersion(db);
-      if (!version) return { open: {}, finished: {} };
-      return keptAnswer(
-        root,
-        "version states",
-        () => versionKey(db, root, store, plan, code, version.id),
-        () => {
-          const finished = table.finishedStates(db);
-          const open = Object.create(null) as Record<
-            string,
-            EntryProgressState
-          >;
-          if (version.status !== "open") return { open, finished };
-          const reads = batchedReads(plan.records, code);
-          let entries = new Map<string, PlanVersionEntry>();
-          const judge = progressContext(
-            reads.records,
-            reads.linksOf,
-            (id) => entries.get(id) ?? table.versionEntry(db, version.id, id),
-          );
-          for (const chunk of chunks(table.versionEntries(db, version.id))) {
-            reads.read(
-              chunk.map((entry) => entry.item),
-              chunk
-                .filter((entry) => !settledEntry.has(entry.state))
-                .map((entry) => entry.item),
-            );
-            entries = new Map(chunk.map((entry) => [entry.item, entry]));
-            for (const { item } of chunk) open[item] = judge.state(item);
-          }
-          return { open, finished };
-        },
-      );
     },
   );
 }
@@ -274,7 +200,7 @@ function readOrder(
     reads.read(
       chunk.map((entry) => entry.item),
       chunk
-        .filter((entry) => !settledEntry.has(entry.state))
+        .filter((entry) => !table.settledEntry.has(entry.state))
         .map((entry) => entry.item),
     );
     entries = new Map(chunk.map((entry) => [entry.item, entry]));
@@ -309,6 +235,26 @@ function readOrder(
     }
   }
   return { ...result, matches, orderDigest: digest?.digest("hex") };
+}
+
+/** The open version's outstanding work in the order `planBuildOrder` gives
+ * it, each with what it waits for: none of it is kept here. */
+export function* openWork(
+  db: Database,
+  plan: PlanReading,
+  code: PlanCode,
+): Generator<{ item: string; waitsFor: string | null; waits: number }> {
+  const open = table.openVersion(db);
+  if (!open) return;
+  const { sequence, waits } = readOrder(db, plan, code, open.id, {});
+  for (const item of sequence) {
+    const on = waits.get(item)!;
+    yield {
+      item,
+      waitsFor: on.keys().next().value ?? null,
+      waits: on.size,
+    };
+  }
 }
 
 /** Overview already judged progress in the same pass as its status. */
@@ -352,7 +298,7 @@ function workPage(
   },
   offset: number,
   limit: number,
-  { readiness, keep }: Pick<PlanNextInput, "readiness" | "keep">,
+  { readiness }: Pick<PlanNextInput, "readiness">,
 ): PlanNext {
   const {
     order,
@@ -375,18 +321,13 @@ function workPage(
     titles.set(item, name);
     return name;
   }
-  const kept = (item: string) => {
-    const record = plan.records.record(item);
-    return !!record && keep!(record);
-  };
   // A ready record can follow a long chain of earlier work. Keep the
   // order, but select across the whole queue before taking a page.
   const visible =
-    matches || readiness || keep
+    matches || readiness
       ? sequence.filter(
           (item) =>
             (!matches || matches.has(item)) &&
-            (!keep || kept(item)) &&
             (!readiness ||
               (waits.get(item)!.size === 0) === (readiness === "ready")),
         )
@@ -435,7 +376,7 @@ function workPage(
     ...(orderDigest ? { orderDigest } : {}),
     total: visible.length,
     ready: ready(visible),
-    ...(matches || readiness || keep
+    ...(matches || readiness
       ? { all: { total: sequence.length, ready: ready(sequence) } }
       : {}),
     items,

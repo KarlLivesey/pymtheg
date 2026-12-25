@@ -73,6 +73,8 @@ import {
 import { editPlanned } from "../dist/studio/code-graph-planning.js";
 import { driftTitles } from "../dist/studio/drift-titles.js";
 import * as studio from "../dist/studio/service.js";
+import { planShownStates } from "../dist/architecture/plan-shown-state.js";
+import { answerPlan, closePlan } from "../dist/studio/plan-reader.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
 import { startVersion as startVersionRows } from "../dist/architecture/plan-versions-table.js";
@@ -3436,7 +3438,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     );
     // Planned again with their code (a baseline), F1 and Q1 are new work in
     // v3: read in v3, the function is planned and the question open, with
-    // no answer from outside v3; outside any version they stay as built.
+    // no answer from outside v3; and so wherever they are shown, as v3 is
+    // the open version.
     await createCodeLink({ ...options, record: "Q1", selector: "start" });
     await changePlanVersion({
       ...options,
@@ -3452,7 +3455,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       [await shown("v3"), await shown(undefined)],
       [
         ["planned", "open", []],
-        ["built", "answered", ["plan:D1"]],
+        ["planned", "open", []],
       ],
     );
     // Every status, judged a chunk of records at a time in one pass (as
@@ -3463,7 +3466,10 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     for (const id of Object.keys(statuses))
       alone[id] = (await planItemDetail({ ...options, item: id })).status;
     assert.ok(Object.keys(statuses).length >= 5, JSON.stringify(statuses));
-    assert.deepEqual(statuses, alone);
+    assert.deepEqual(
+      Object.fromEntries(await planShownStates(options, Object.keys(alone))),
+      alone,
+    );
     // The pass is kept between calls (the same answer object) only while
     // nothing it reads changed: a version change, a link change and an
     // edit of the linked code, re-indexed, are each read afresh.
@@ -3504,7 +3510,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       // The store's file replaced under a read that has opened it (a
       // restore: the same revision with F1's link removed, F2's kept): what
       // that read saw is not kept as the answer for the file now there.
-      await createCodeLink({ ...at, record: "F2", selector: "lookup" });
+      const f2Link = await createCodeLink({
+        ...at,
+        record: "F2",
+        selector: "lookup",
+      });
       const db = storagePath(fresh, "planning");
       copyFileSync(db, db + ".swap");
       const { DatabaseSync: Sqlite } = await import("node:sqlite");
@@ -3552,8 +3562,32 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       const ways = [];
       statusCarryHooks.read = (how) => ways.push(how);
       const judged = [];
+      // The plan's list as a reader that stays open gives it, and as one
+      // that judges every record anew does: the same after every save.
+      const app = studio.createStudioService(fresh);
+      const staying = {};
+      const lists = async (held) => {
+        const views = [];
+        for (const view of ["all", "next", "built"]) {
+          const { items, total } = await answerPlan(
+            app,
+            held,
+            { what: "list", ask: { view, offset: 0, limit: 500 } },
+            new AbortController().signal,
+          );
+          views.push({ view, total, items });
+        }
+        return views;
+      };
+      await lists(staying);
+      const again = {};
       const after = async (shape, save) => {
         await save();
+        const once = {};
+        const [now, anew] = [await lists(staying), await lists(once)];
+        assert.deepEqual(now, anew, shape);
+        again[shape] = staying.plan.standing.again;
+        await closePlan(once);
         ways.length = 0;
         const carried = await read();
         const [how] = ways;
@@ -3574,6 +3608,9 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         );
         await after("made of parts", () =>
           plan([{ item: "C2", requires: "parts" }]),
+        );
+        await after("link lost", () =>
+          removeCodeLink({ ...at, link: f2Link.link.id }),
         );
         await after("question answered", () =>
           plan([{ item: "D1", status: "accepted" }]),
@@ -3673,13 +3710,22 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         );
       } finally {
         statusCarryHooks.read = undefined;
+        await closePlan(staying);
+        await studio.close(app);
       }
+      // Only what a save reaches is judged again, where that is known.
+      assert.deepEqual(
+        [again["made of parts"], again["link lost"], again.removed],
+        [["C2"], ["C2", "F2"], ["C1", "X9"]],
+      );
+      assert.equal(again["earlier text unreadable"], null);
       assert.deepEqual(judged, [
         ["edit", ["C1", "F1"]],
         ["parent moved", ["C1", "C2", "F2"]],
         ["satisfies added", ["C2", "F2", "Q2"]],
         ["satisfies removed", ["C2", "F2", "Q2"]],
         ["made of parts", ["C2"]],
+        ["link lost", "code links changed"],
         ["question answered", ["D1", "Q1"]],
         ["answer edited", ["D1", "Q1"]],
         ["removed and added", ["C1", "C2", "X1", "X9"]],
@@ -3699,6 +3745,99 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       assert.notEqual((await read()).F1, "built");
     } finally {
       await rm(fresh, { recursive: true, force: true });
+    }
+    // One state for a record, in the list and on its page: the open version's
+    // judgement, else what a person set since the version it was built in
+    // ended, else how that ended.
+    const stood = await project();
+    const standing = studio.createStudioService(stood);
+    const reader = {};
+    try {
+      const at = { root: stood, writer };
+      const cases = [
+        // Kind, status as v1 ended, status set since, planned again, shown.
+        ["requirement", "proposed", undefined, false, "built"],
+        ["requirement", "in-progress", undefined, false, "built"],
+        ["requirement", "proposed", "superseded", false, "superseded"],
+        ["requirement", "proposed", "in-progress", false, "in-progress"],
+        ["requirement", "accepted", "proposed", false, "proposed"],
+        ["requirement", "proposed", undefined, true, "planned"],
+        ["requirement", "proposed", "in-progress", true, "in-progress"],
+        ["requirement", "proposed", "superseded", true, "superseded"],
+        ["function", "proposed", undefined, false, "built"],
+        ["function", "proposed", undefined, true, "planned"],
+        ["function", "proposed", "superseded", false, "superseded"],
+        ["decision", "accepted", undefined, false, "accepted"],
+        ["decision", "accepted", "proposed", false, "proposed"],
+        ["decision", "accepted", "superseded", false, "superseded"],
+        ["risk", "reviewed", "in-progress", false, "in-progress"],
+      ].map(([kind, was, since, planned, shown], n) => ({
+        item: "S" + n,
+        title: `${kind} ${n}`,
+        kind,
+        was,
+        since,
+        planned,
+        shown,
+      }));
+      await changePlanVersion({
+        ...at,
+        action: "start",
+        id: "v1",
+        items: cases.map(({ item, title, kind, was }) => ({
+          item,
+          title,
+          kind,
+          status: was,
+        })),
+      });
+      for (const { item, kind } of cases)
+        if (kind === "requirement" || kind === "function")
+          await createCodeLink({ ...at, record: item, selector: "start" });
+      await changePlanVersion({ ...at, action: "finish", next: { id: "v2" } });
+      await changePlanVersion({
+        ...at,
+        action: "plan",
+        items: cases.filter((c) => c.planned).map(({ item }) => ({ item })),
+      });
+      const signal = new AbortController().signal;
+      for (const { item, since } of cases) {
+        if (!since) continue;
+        const revision = await studio.architectureHead(standing);
+        const s = await openArchitectureStore(stood, { readOnly: true });
+        const record = planRecord(s.db, item);
+        closeArchitectureStore(s);
+        await studio.savePlanItem(
+          standing,
+          revision,
+          { ...record, status: since },
+          "Edit",
+          signal,
+          { document: "architecture/plan.json", originalId: item },
+        );
+      }
+      const listed = await answerPlan(
+        standing,
+        reader,
+        { what: "list", ask: { view: "all", offset: 0, limit: 100 } },
+        signal,
+      );
+      const inList = new Map(listed.items.map((r) => [r.id, r.status]));
+      const seen = [];
+      for (const { item } of cases)
+        seen.push([
+          item,
+          inList.get("plan:" + item),
+          (await planItemDetail({ ...at, item })).status,
+        ]);
+      assert.deepEqual(
+        seen,
+        cases.map(({ item, shown }) => [item, shown, shown]),
+      );
+    } finally {
+      await closePlan(reader);
+      await studio.close(standing);
+      await rm(stood, { recursive: true, force: true });
     }
     // An ID SQLite's json_each reads otherwise (a lone surrogate) is judged
     // as any other: the question an accepted decision satisfies is

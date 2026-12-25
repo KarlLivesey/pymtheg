@@ -174,56 +174,75 @@ export function batchedReads(
   };
 }
 
-/** Each code item's shown status among `items`, from its links and the
- * plan's satisfies and parent connections (read through `records`, a batch
- * at a time: `batchedReads`), and each built component's. Other records
- * are skipped. */
-export function* codeItemStatuses(
+/** What status is judged from, wherever the records are read. */
+export interface StatusCode {
+  linksOf: (item: string) => readonly ItemLink[];
+  /** `linksOf` of several items read together. */
+  linksNear?: (items: readonly string[]) => ReadonlyMap<string, ItemLink[]>;
+}
+
+/** Judges records one by one, those of a chunk read together (`read`). */
+export function statusJudge(
   records: PlanRecords,
-  code: {
-    linksOf: (item: string) => readonly ItemLink[];
-    /** `linksOf` of several items read together. */
-    linksNear?: (items: readonly string[]) => ReadonlyMap<string, ItemLink[]>;
-  },
-  items: Iterable<PlanItem>,
+  code: StatusCode,
   /** A version's entries, to read the statuses in that version (its
    * baselines); by default, outside any version. */
   entryOf: (item: string) => PlanVersionEntry | undefined = () => undefined,
-): Generator<[string, CodeItemStatus]> {
+) {
   const reads = batchedReads(records, code);
   const progress = progressContext(reads.records, reads.linksOf, entryOf);
   const answers = {
     ...reads.records,
     record: (id: string) => records.record(id),
   };
-  for (const chunk of chunks(items)) {
-    reads.read(chunk.map((r) => r.id));
-    for (const r of chunk)
+  return {
+    read: reads.read,
+    progress: progress.state,
+    /** A code item's status, a question's, a built component's; undefined
+     * for any other record. */
+    status: (
+      r: Pick<PlanItem, "id" | "kind" | "status">,
+    ): CodeItemStatus | undefined => {
       if (codeKinds.has(r.kind)) {
         const state = progress.state(r.id);
-        yield [
-          r.id,
-          r.status === "superseded"
-            ? "superseded"
-            : state === "built" || state === "unverified"
-              ? state
-              : "planned",
-        ];
-      } else if (r.kind === "question")
-        yield [
-          r.id,
-          r.status === "superseded"
-            ? "superseded"
-            : questionAnswers(answers, progress, r.id, entryOf).length
-              ? "answered"
-              : "open",
-        ];
-      else if (
-        r.kind === "component" &&
+        return r.status === "superseded"
+          ? "superseded"
+          : state === "built" || state === "unverified"
+            ? state
+            : "planned";
+      }
+      if (r.kind === "question")
+        return r.status === "superseded"
+          ? "superseded"
+          : questionAnswers(answers, progress, r.id, entryOf).length
+            ? "answered"
+            : "open";
+      return r.kind === "component" &&
         r.status !== "superseded" &&
         progress.state(r.id) === "built"
-      )
-        yield [r.id, "built"];
+        ? "built"
+        : undefined;
+    },
+  };
+}
+
+/** Each code item's shown status among `items`, from its links and the
+ * plan's satisfies and parent connections (read through `records`, a batch
+ * at a time: `batchedReads`), and each built component's. Other records
+ * are skipped. */
+export function* codeItemStatuses(
+  records: PlanRecords,
+  code: StatusCode,
+  items: Iterable<PlanItem>,
+  entryOf?: (item: string) => PlanVersionEntry | undefined,
+): Generator<[string, CodeItemStatus]> {
+  const judge = statusJudge(records, code, entryOf);
+  for (const chunk of chunks(items)) {
+    judge.read(chunk.map((r) => r.id));
+    for (const r of chunk) {
+      const status = judge.status(r);
+      if (status) yield [r.id, status];
+    }
   }
 }
 

@@ -40,6 +40,7 @@ import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceContractDetail as sourceDetail } from "./service-source-detail.js";
 import type { StudioWorkspace } from "./service-workspace.js";
 import * as sourceCatalogues from "./service-source-catalogue.js";
+import { closePlanReader } from "./plan-reader.js";
 import * as architectureImports from "./service-architecture-imports.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import * as studioWorkspace from "./service-workspace.js";
@@ -872,6 +873,7 @@ async function closeResources(service: StudioService): Promise<void> {
   await Promise.allSettled([...service.trials].map((job) => job.done));
   await studioRunner.stop(service.runner);
   await projectFiles.drained(service.projectFiles);
+  await closePlanReader(service);
   studioRecovery.close(service.recovery);
   service.listeners.clear();
   architectureImports.clear(service.imports);

@@ -7,9 +7,24 @@
 export const planListViews = ["all", "next", "attention", "built"] as const;
 export type PlanListView = (typeof planListViews)[number];
 
+/** The filters that do something in each view, beside the text, the kind, the
+ * owner and the group. */
+export const viewFilters: Record<
+  PlanListView,
+  { state?: true; conflicts?: true; withoutCheck?: true }
+> = {
+  all: { state: true, conflicts: true },
+  next: {},
+  attention: { state: true, withoutCheck: true },
+  built: { state: true, conflicts: true },
+};
+/** What an earlier version of the plan can be asked for: what was built or
+ * next then is not kept. */
+export const pastViews: readonly PlanListView[] = ["all", "attention"];
+
 /** What is wrong with a record, or what it waits for. */
 export interface RowTrouble {
-  /** In a few words, for the row. */
+  /** The worst of it in a few words, for the row. */
   brief: string;
   /** How many other things there are. */
   more: number;
@@ -36,6 +51,8 @@ export interface PlanListRow {
 }
 export interface PlanList {
   revision: string;
+  /** What the rows were read from: pages with another do not go together. */
+  mark: string;
   view: PlanListView;
   total: number;
   offset: number;
@@ -47,6 +64,8 @@ export interface PlanList {
   statuses: string[];
   /** The open version's groups with their number of records. */
   groups: [string, number][];
+  /** Why what the code says of the records is not known. */
+  unread?: string;
   /** Next: how many of them wait for nothing. */
   ready?: number;
   /** Attention: records that do not say when they are done, which are not

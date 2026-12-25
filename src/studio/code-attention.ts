@@ -75,7 +75,19 @@ export function keptCodeAttention(
   return keptAnswerAsync(
     root,
     "code attention",
-    async () => {
+    () => codeAttentionKey(root, store),
+    () => codeChecks(root, designLoaded),
+    // An answer a part of which failed is given, never kept.
+    (checks) => checks.complete && checks.issues.length <= keptIssueLimit,
+    // Copies: a caller that changes an issue must not change the kept one.
+  ).then((checks) => checks.issues.map((issue) => ({ ...issue })));
+}
+/** What the code checks are made from, as a key; null when nothing can say
+ * that it is as it was. */
+export async function codeAttentionKey(
+  root: string,
+  store: ArchitectureStore,
+): Promise<string | null> {
       codeAttentionHooks.keyed++;
       const source = registeredSource(root);
       if (!source?.settled || !(await source.settled())) return null;
@@ -91,12 +103,6 @@ export function keptCodeAttention(
       return state && graph && mark !== null
         ? [state, graph, mark, source.notices()].join("\u0000")
         : null;
-    },
-    () => codeChecks(root, designLoaded),
-    // An answer a part of which failed is given, never kept.
-    (checks) => checks.complete && checks.issues.length <= keptIssueLimit,
-    // Copies: a caller that changes an issue must not change the kept one.
-  ).then((checks) => checks.issues.map((issue) => ({ ...issue })));
 }
 /** The code index's published state, read small: the store file's state
  * (`fileStatKey`) before and after the sequence each publication advances
@@ -136,7 +142,7 @@ export async function codeAttention(
 
 /** The code checks' issues, and whether every part was read: drift that
  * failed (other than for a project with no plan) leaves it incomplete. */
-async function codeChecks(
+export async function codeChecks(
   root: string,
   designLoaded: boolean,
 ): Promise<{ issues: WorkIssue[]; complete: boolean }> {
@@ -180,18 +186,32 @@ async function codeChecks(
       )
     : {};
   const named = (id: string) => titles[id] ?? id.replace(/^plan:/, "");
-  for (const d of drift?.missing ?? [])
+  const missing = drift?.missing ?? [],
+    unplanned = drift?.unplanned ?? [];
+  const without = briefsOf(missing, (rows) =>
+    rows.length === 1
+      ? `the code does not show it ${verbs[rows[0]!.kind] ?? "needs"} ${named(rows[0]!.to)}`
+      : `${rows.length} planned links are not in the code`,
+  );
+  const unnamed = briefsOf(unplanned, (rows) => {
+    const kinds = new Set(rows.flatMap((d) => d.kinds));
+    const verb = (kinds.size === 1 && verbs[[...kinds][0]!]) || "uses";
+    return `${verb} ${rows.length === 1 ? named(rows[0]!.to) : `${rows.length} things`}, which the plan does not name`;
+  });
+  for (const d of missing)
     issues.push({
       id: d.from,
       kind: "plan-drift",
+      brief: without.get(d.from)!,
       message: `The plan says ${named(d.from)} ${d.kind} ${named(d.to)}, but the code does not show it.`,
       origin: "authored",
       target: d.to,
     });
-  for (const d of drift?.unplanned ?? [])
+  for (const d of unplanned)
     issues.push({
       id: d.from,
       kind: "plan-drift",
+      brief: unnamed.get(d.from)!,
       message: `The code connects ${named(d.from)} to ${named(d.to)}${d.kinds.length ? ` (${d.kinds.join(", ")})` : ""}, which the plan does not.`,
       origin: "authored",
       target: d.to,
@@ -204,6 +224,29 @@ async function codeChecks(
     for (const issue of issues)
       if (issue.kind === "plan-drift") issue.kindTotal = total;
   return { issues, complete };
+}
+
+/** How a connection is said of the record it goes from. */
+const verbs: Record<string, string> = {
+  calls: "calls",
+  "uses-type": "uses",
+  imports: "imports",
+  extends: "extends",
+  implements: "implements",
+  tests: "tests",
+};
+/** What is wrong with each record's rows, in a few words for all of them. */
+function briefsOf<T extends { from: string }>(
+  rows: readonly T[],
+  say: (rows: T[]) => string,
+) {
+  const by = new Map<string, T[]>();
+  for (const row of rows) {
+    const known = by.get(row.from);
+    if (known) known.push(row);
+    else by.set(row.from, [row]);
+  }
+  return new Map([...by].map(([id, of]) => [id, say(of)]));
 }
 
 /** Whether the planning store holds no active code link, as the file its

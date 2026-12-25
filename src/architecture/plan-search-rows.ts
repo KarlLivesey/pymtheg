@@ -28,8 +28,8 @@ export interface RecordsAsk {
   state?: string | undefined;
   /** Only these shown statuses. */
   states?: readonly string[] | undefined;
-  /** Only the records with these IDs. */
-  members?: readonly string[] | undefined;
+  /** Only the records in this group of a version. */
+  group?: { version: string; name: string; has: (id: string) => boolean };
   /** Sections of documents are left out unless they are the kind asked. */
   sections?: boolean | undefined;
   /** Only records with a conflicting identity. */
@@ -40,6 +40,9 @@ export interface RecordsAsk {
   first?: Frozen<SearchListing>;
   /** Code items' shown status, by plan item ID. */
   codeStatuses: Readonly<Record<string, string>>;
+  /** Every record's shown state instead, by plan item ID, where a table of
+   * the connection keeps them (`id`, `state`). */
+  kept?: { table: string; of: (id: string) => string | undefined } | undefined;
 }
 
 /** A record as the browser filters it. */
@@ -70,6 +73,16 @@ export const shownStatus = (
   );
 };
 
+/** A record's status as `ask` has it shown. */
+export const askedStatus = (
+  e: Pick<Filtered, "id" | "status">,
+  ask: Pick<RecordsAsk, "codeStatuses" | "kept">,
+): string =>
+  ask.kept
+    ? ((e.id.startsWith("plan:") ? ask.kept.of(e.id.slice(5)) : undefined) ??
+      e.status)
+    : shownStatus(e, ask.codeStatuses);
+
 /** Whether a record (shown as `status`) is one the browser lists. */
 export function recordMatches(
   e: Filtered,
@@ -85,7 +98,7 @@ export function recordMatches(
         (ask.sections !== false || e.kind !== "heading")) &&
     (!ask.state || status === ask.state) &&
     (!ask.states || ask.states.includes(status)) &&
-    (!ask.members || ask.members.includes(e.id)) &&
+    (!ask.group || ask.group.has(e.id)) &&
     (!ask.conflicts || !!e.conflictOf) &&
     (!ask.query || matchesText(e, status, ask.query))
   );
@@ -192,7 +205,7 @@ export function searchRows(
   const own = "IFNULL(CAST(r.status AS TEXT), 'null')";
   // The request's code statuses and the repeated IDs, joined only when
   // there are any; this connection's own tables, replaced for each request.
-  const codesJoined = codes.length > 0,
+  const codesJoined = !!ask.kept || codes.length > 0,
     repeatedJoined = duplicates.size > 0;
   if (codesJoined || repeatedJoined)
     db.exec(
@@ -200,7 +213,7 @@ export function searchRows(
         "CREATE TEMP TABLE IF NOT EXISTS search_repeated (id TEXT PRIMARY KEY) WITHOUT ROWID;" +
         "DELETE FROM temp.search_codes; DELETE FROM temp.search_repeated;",
     );
-  if (codesJoined) {
+  if (codesJoined && !ask.kept) {
     const code = db.prepare("INSERT INTO temp.search_codes VALUES (?, ?)");
     for (const [id, status] of codes) code.run(id, status);
   }
@@ -210,17 +223,20 @@ export function searchRows(
   }
   // A repeated ID's record is listed under another ID, which no code status
   // names (`shownStatus`): its own status is shown.
+  const code = ask.kept ? "c.state" : "c.status";
   const shown = !codesJoined
     ? own
     : repeatedJoined
-      ? `CASE WHEN d.id IS NOT NULL THEN ${own} ELSE COALESCE(c.status, ${own}) END`
-      : `COALESCE(c.status, ${own})`;
+      ? `CASE WHEN d.id IS NOT NULL THEN ${own} ELSE COALESCE(${code}, ${own}) END`
+      : `COALESCE(${code}, ${own})`;
   const from =
     "FROM plan_records AS r" +
     (repeatedJoined
       ? " LEFT JOIN temp.search_repeated AS d ON d.id = r.id"
       : "") +
-    (codesJoined ? " LEFT JOIN temp.search_codes AS c ON c.id = r.id" : "") +
+    (codesJoined
+      ? ` LEFT JOIN ${ask.kept?.table ?? "temp.search_codes"} AS c ON c.id = r.id`
+      : "") +
     " WHERE r.document = ? AND r.kind <> 'owner'";
   const owner = "IFNULL(CAST(r.owner AS TEXT), 'null')";
   // Each condition with its arguments, in the order they are bound.
@@ -237,7 +253,12 @@ export function searchRows(
       JSON.stringify(among),
     ]);
   if (ask.states) within(shown, ask.states);
-  if (ask.members) within("'plan:' || r.id", ask.members);
+  if (ask.group)
+    conditions.push([
+      "r.id IN (SELECT item FROM plan_version_entries WHERE version = ? AND grp = ?)",
+      ask.group.version,
+      ask.group.name,
+    ]);
   if (ask.conflicts)
     conditions.push([repeatedJoined ? "d.id IS NOT NULL" : "0"]);
   if (ask.query)
@@ -360,7 +381,7 @@ export function readBlock(
   const each = function* () {
     for (const e of records()) {
       if (e.kind === "owner") continue;
-      const status = shownStatus(e, ask.codeStatuses);
+      const status = askedStatus(e, ask);
       yield { e, status, matches: recordMatches(e, status, ask) };
     }
   };
