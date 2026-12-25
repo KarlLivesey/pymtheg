@@ -15,7 +15,7 @@ const sign = (path: ReactNode) => (
     {path}
   </svg>
 );
-const signs: Record<Place, ReactNode> = {
+export const signs: Record<Place, ReactNode> = {
   home: sign(<path d="M2 7.5 8 2.5l6 5V14H9.8v-4H6.2v4H2z" />),
   plan: sign(
     <>

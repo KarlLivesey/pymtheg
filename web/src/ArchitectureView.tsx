@@ -177,7 +177,10 @@ export function ArchitectureView({
   if (useChanged([query, pathsOnly, owner, kind, stateFilter, view, index?.id]))
     setVisibleCount(100);
   const [planTarget, setPlanTarget] = useState<PlanTarget | undefined>();
-  const [graphRequest, setGraphRequest] = useState<RecordRequest>();
+  const [formRequest, setFormRequest] = useState<RecordRequest>();
+  // A form the map asked for goes back there; one asked for from anywhere
+  // else is the list's own.
+  const graphRequest = formRequest?.action === "add" ? undefined : formRequest;
   /** The last request of the map that was answered: opened, or dropped. */
   const [graphAsk, setGraphAsk] = useState(0);
   const [planning, setPlanning] = useState(false),
@@ -271,7 +274,7 @@ export function ArchitectureView({
     recovered = false,
     request?: RecordRequest,
   ) {
-    setGraphRequest(request);
+    setFormRequest(request);
     if (request) setGraphAsk(request.count);
     setDraftBase(base);
     setPlanInitial(initial);
@@ -428,7 +431,7 @@ export function ArchitectureView({
   const blockedByEdit = editOpen || !!draft.restored;
   const shownNotice =
     openRecord?.action && busy && !blockedByEdit
-      ? `Opening the ${openRecord.action === "edit" ? openRecord.kind : openRecord.action === "add-module" ? "module" : "function"} editor after the design refreshes…`
+      ? `Opening the ${openRecord.action === "edit" ? openRecord.kind : openRecord.action === "add-module" ? "module" : openRecord.action === "add" ? "record" : "function"} editor after the design refreshes…`
       : notice;
   useGraphEditor(
     openRecord,
@@ -443,6 +446,8 @@ export function ArchitectureView({
     blockedByEdit,
     (request, revision, item, target) => {
       setNotice("");
+      // A record belongs to the plan, wherever it was asked for.
+      if (request.action === "add") setView("records");
       openPlanEditor(revision, item, target, false, request);
     },
     setError,
@@ -547,7 +552,11 @@ export function ArchitectureView({
       if (detail?.entity.id !== to.record || at !== index)
         await inspect(to.record, at);
     } else if (to.doc) {
-      if (openedDocument?.path !== to.doc || at !== index)
+      if (
+        openedDocument?.path !== to.doc ||
+        (openedDocument.fragment ?? "") !== (to.at ?? "") ||
+        at !== index
+      )
         await openDocument(to.doc, to.at, at);
     } else if (detail || openedDocument) {
       returning.current = true;

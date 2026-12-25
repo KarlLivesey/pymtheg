@@ -63,6 +63,8 @@ import { footSigns, placeNames } from "./Rail";
 import { KeysDialog, SettingsDialog } from "./StudioDialogs";
 import { HistorySpaceDialog } from "./HistorySpaceDialog";
 import { usePlaces } from "./usePlaces";
+import { designFileRow } from "./search/found-rows";
+import { SearchEverywhere } from "./search/SearchEverywhere";
 import { useDesignsAddress } from "./useDesignsAddress";
 import { useScrollMemory } from "./useScrollMemory";
 import { useDeclarationForms } from "./useDeclarationForms";
@@ -634,6 +636,23 @@ function App() {
   useEffect(() => {
     document.title = `${placeNames[places.place]} · ${projectName}`;
   }, [places.place, projectName]);
+  const designRows = useMemo(
+    () =>
+      (project?.files ?? [])
+        .filter((f) => f.exists !== false)
+        .map((f) => designFileRow(f.path)),
+    [project?.files],
+  );
+  /** A declaration as the saved file has it; in a file with unsaved changes
+   * the same place, which may have moved a little. */
+  async function openDeclaration(path: string, start: number) {
+    places.openDesigns();
+    if (path !== file || frozen) {
+      if (!(await openFile(path))) return;
+    }
+    setEditorMode("text");
+    setRange({ start, end: start, focus: true });
+  }
   async function formatBuffer() {
     try {
       const formatted = await api("format", { file, text: value });
@@ -690,6 +709,47 @@ function App() {
             onSelect: () => setHelp(true),
           },
         ]}
+        search={
+          <SearchEverywhere
+            blocked={modalOpen}
+            main={main}
+            designs={designRows}
+            place={places.place}
+            act={{
+              go: places.go,
+              showInPlan: places.openRecords,
+              showMap: places.openMap,
+              newRecord: () =>
+                places.requestRecord({ action: "add", title: "" }),
+              newDesign: openNewDesign,
+              check:
+                file && connected && !active
+                  ? () => {
+                      places.openDesigns();
+                      void runCheck();
+                    }
+                  : undefined,
+              save: dirty && !frozen ? () => void save() : undefined,
+              // The code's own screen shows how the index goes on.
+              reindex: () =>
+                void api("code-index", {}).then(
+                  () => places.openCode("project"),
+                  (e) => setError(String(e)),
+                ),
+              settings: () => setPreferencesOpen(true),
+              setup: project ? () => setSetupOpen(true) : undefined,
+              connect: () => setConnectHelp(true),
+              keys: () => setKeysOpen(true),
+              guide: () => setHelp(true),
+            }}
+            codeChanges={codeChanges}
+            onAddress={places.open}
+            onDeclaration={(path, start) => void openDeclaration(path, start)}
+            onNewRecord={(title) =>
+              places.requestRecord({ action: "add", title })
+            }
+          />
+        }
         end={
           <>
             {project?.trust === "unanswered" && (

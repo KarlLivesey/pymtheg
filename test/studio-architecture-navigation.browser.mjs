@@ -96,7 +96,7 @@ try {
       await studio.savePlanItem(
         app.service,
         revision,
-        { ...newPlanItem(id), title },
+        { ...newPlanItem(id), title, detail: "Second thoughts on a record" },
         "Plan",
         new AbortController().signal,
       )
@@ -136,6 +136,173 @@ try {
   await page.reload();
   await expect(filter).toHaveValue("first");
   await expect(row("First record")).toBeVisible();
+  // The search over everything, by the keyboard alone.
+  const everything = page.getByRole("combobox", { name: "Search everything" }),
+    found = page.getByRole("search", { name: "Search everything" }),
+    line = (name) => found.getByRole("option", { name }),
+    chosen = found.locator("[role=option][aria-selected=true]");
+  await filter.focus();
+  await page.keyboard.press("Control+k");
+  await expect(everything).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(filter).toBeFocused();
+  // The best line first; a line chosen stays when another kind answers late,
+  // and the answer to an earlier letter changes nothing.
+  let answerLate;
+  const late = new Promise((r) => (answerLate = r));
+  await page.route("**/api/search?in=documents*", async (route) => {
+    const { searchParams } = new URL(route.request().url());
+    if (!searchParams.get("q")) return route.continue();
+    await late;
+    const name = searchParams.get("q") === "record" ? "Record" : "Stale record";
+    await route
+      .fulfill({
+        json: { items: [{ path: "notes.md", name, text: "" }], more: false },
+      })
+      .catch(() => {});
+  });
+  await page.keyboard.press("Control+k");
+  await everything.fill("recor");
+  await everything.fill("record");
+  await expect(line("First record")).toBeVisible();
+  await expect(line("Second record")).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  // Its place counts once the panel has opened.
+  await found.evaluate((panel) =>
+    Promise.all(panel.getAnimations().map((a) => a.finished)),
+  );
+  const kept = await chosen.textContent(),
+    place = await chosen.boundingBox();
+  answerLate();
+  await expect(line("Record notes.md")).toBeVisible();
+  assert.equal(await chosen.textContent(), kept);
+  assert.deepEqual(await chosen.boundingBox(), place);
+  await expect(line("Stale record")).toHaveCount(0);
+  await page.unroute("**/api/search?in=documents*");
+  // A title comes before a record that only says so, though that is earlier.
+  await everything.fill("second record");
+  await expect(line("First record")).toBeVisible();
+  await expect(chosen).toContainText("Second record");
+  // Enter opens the line shown as chosen, at once; before there is one it
+  // waits for a match, and none never begins a new record.
+  let letGo;
+  const held = new Promise((r) => (letGo = r));
+  await page.route("**/api/search?*q=Nothing*", async (route) => {
+    await held;
+    await route.continue().catch(() => {});
+  });
+  await everything.fill("Nothing here");
+  await page.keyboard.press("Enter");
+  await expect(found).toContainText("Still searching in records");
+  await expect(found).not.toContainText("Nothing matches");
+  letGo();
+  await expect(chosen).toHaveText(/New record “Nothing here”/);
+  await expect(page.getByLabel("Short title")).toHaveCount(0);
+  await page.unroute("**/api/search?*q=Nothing*");
+  // A kind that does not answer is named, and asked again by the keyboard.
+  await page.route("**/api/search?in=records*", (route) =>
+    route.fulfill({ status: 503, json: { error: "Busy." } }),
+  );
+  await everything.fill("Nothing at all");
+  await expect(chosen).toHaveText(/Try again: no answer for records/);
+  await expect(found).not.toContainText("Nothing matches");
+  await page.unroute("**/api/search?in=records*");
+  await page.keyboard.press("Enter");
+  await expect(found).toContainText("Nothing matches “Nothing at all”");
+  // The kind that answers first is not opened for being first.
+  let records;
+  const recordsHeld = new Promise((r) => (records = r));
+  await page.route("**/api/search?in=records*", async (route) => {
+    if (!new URL(route.request().url()).searchParams.get("q"))
+      return route.continue();
+    await recordsHeld;
+    await route.fulfill({
+      json: {
+        items: [
+          { id: "plan:R2", name: "Q9", kind: "risk", status: "open", text: "" },
+        ],
+        more: false,
+      },
+    });
+  });
+  await page.route("**/api/search?in=documents*", (route) =>
+    route.fulfill({
+      json: {
+        items: [{ path: "notes.md", name: "Q9 in a note", text: "" }],
+        more: false,
+      },
+    }),
+  );
+  // The page's clock stands still: how long an answer takes counts below.
+  await page.clock.install();
+  await page.clock.pauseAt(new Date("2100-01-01"));
+  await everything.fill("Q9");
+  await page.keyboard.press("Enter");
+  await expect(line("Q9 in a note notes.md")).toBeVisible();
+  records();
+  await expect(opened("Second record")).toBeVisible();
+  await page.unroute("**/api/search?in=records*");
+  await page.goBack();
+  await expect(opened("Second record")).toHaveCount(0);
+  // One that takes longer than a second is not waited for.
+  let never;
+  const silent = new Promise((r) => (never = r));
+  await page.route("**/api/search?in=records*", async (route) => {
+    await silent;
+    await route.abort().catch(() => {});
+  });
+  await page.keyboard.press("Control+k");
+  await everything.fill("in a note");
+  await page.keyboard.press("Enter");
+  await expect(line("Q9 in a note notes.md")).toBeVisible();
+  await expect(found).toBeVisible();
+  await page.clock.runFor(1500);
+  await expect(page).toHaveURL(/#view=documents&doc=notes.md/);
+  never();
+  await page.clock.resume();
+  await page.unroute("**/api/search?in=records*");
+  await page.unroute("**/api/search?in=documents*");
+  await page.goBack();
+  await expect(row("First record")).toBeVisible();
+  await page.keyboard.press("Control+k");
+  // An ID, whole, is first; Enter opens it as a step that Back takes back.
+  await everything.fill("R2");
+  await expect(chosen).toContainText("Second record");
+  await page.keyboard.press("Enter");
+  await expect(opened("Second record")).toBeVisible();
+  await page.goBack();
+  await expect(opened("Second record")).toHaveCount(0);
+  // Tab looks in one kind, and nothing found offers a record of that name.
+  await page.keyboard.press("Control+k");
+  await expect(chosen).toContainText("Second record");
+  await page.keyboard.type("com");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("dark");
+  await expect(found.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  // Asked for from Documents it is still a record of the plan.
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await expect(page).toHaveURL(/#view=documents/);
+  await page.keyboard.press("Control+k");
+  await everything.fill("Nowhere yet");
+  await expect(chosen).toHaveText(/New record “Nowhere yet”/);
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Short title")).toHaveValue("Nowhere yet");
+  await expect(page).toHaveURL(/#view=plan&.*edit=1/);
+  await page.getByLabel("Short title").fill("Nowhere yet, but soon");
+  // Opening something else leaves the form as a click does: kept as a draft.
+  await expect(
+    page.getByText("Draft saved for recovery", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await everything.fill("R1");
+  await page.keyboard.press("Enter");
+  await expect(opened("First record")).toBeVisible();
+  await expect(page.getByLabel("Short title")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Discard recovered draft", exact: true })
+    .click();
   // Addresses from before there were places lead to the right one.
   const shown = async (hash, seen) => {
     await page.evaluate((to) => {
@@ -189,9 +356,9 @@ try {
   // Pressing the place one is in leaves an open form alone.
   await link("Plan").click();
   await expect(form).toHaveValue("Saved once");
-  let held = await holdSave();
+  let saving = await holdSave();
   await save.click();
-  await held.asked;
+  await saving.asked;
   await page.goBack();
   await link("Plan").click();
   await expect(page).toHaveURL(/#view=plan$/);
@@ -204,17 +371,17 @@ try {
   );
   assert.equal(await form.count(), 1);
   assert.equal(await draftLeft.count(), 0);
-  held.answer();
+  saving.answer();
   await expect(form).toHaveCount(0);
   await expect(row("Saved once")).toHaveCount(1);
   await expect(draftLeft).toHaveCount(0);
   // A refusal is heard where the person is by then; the text is still there.
   await newRecord("Refused once");
-  held = await holdSave("The disk is full.");
+  saving = await holdSave("The disk is full.");
   await save.click();
-  await held.asked;
+  await saving.asked;
   await link("Home").click();
-  held.answer();
+  saving.answer();
   await expect(
     page.getByRole("alert").filter({ hasText: "The disk is full." }),
   ).toContainText("Refused once");
@@ -227,9 +394,9 @@ try {
   await openMap(page);
   await page.getByRole("button", { name: "Add module", exact: true }).click();
   await form.fill("Added from the map");
-  held = await holdSave();
+  saving = await holdSave();
   await save.click();
-  await held.asked;
+  await saving.asked;
   await page.goBack();
   await expect(page.getByRole("button", { name: "Map" })).toHaveAttribute(
     "aria-pressed",
@@ -237,7 +404,7 @@ try {
   );
   await link("Plan").click();
   await expect(page).toHaveURL(/#view=plan$/);
-  held.answer();
+  saving.answer();
   await expect(row("Added from the map")).toHaveCount(1);
   await expect(page).toHaveURL(/#view=plan$/);
   await expect(

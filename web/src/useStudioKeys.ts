@@ -15,6 +15,7 @@ export const placeKeys: Record<Place, string> = {
 
 /** Every key, as the list of keys and the guide show them. */
 export const keyList: readonly (readonly [what: string, keys: string])[] = [
+  ["Search everything", "Ctrl / ⌘ K"],
   ["Go to Home", "G H"],
   ["Go to Plan", "G P"],
   ["Go to Documents", "G D"],
