@@ -55,11 +55,13 @@ const shownFrontiers = 10;
 
 /** Text for a person. Verbose adds offsets, symbol refs and stored link details (all in --json). */
 export function formatGraph(response: GraphResponse, verbose = false): string {
+  /** Its first index has not finished. */
+  const early = !!response.syntaxOnly;
   const symbolLine = (symbol: DisplaySymbol) => symbolText(symbol, verbose);
   const lines = [
     `Graph ${response.command}: ${response.status}${response.indexExists ? "" : " (no index)"}`,
-    `${response.counts.files} files, ${response.counts.symbols} symbols, ${response.counts.links} links; ${response.counts.unresolved} unresolved, ${response.counts.library} to libraries outside the project`,
-    `Sync: ${response.sync.mode}${response.sync.durationMs === null ? "" : `; ${response.sync.durationMs.toFixed(1)} ms (observation)`}`,
+    `${response.counts.files} files, ${response.counts.symbols} symbols, ${response.counts.links} links${early ? " not checked yet" : `; ${response.counts.unresolved} unresolved, ${response.counts.library} to libraries outside the project`}`,
+    `Sync: ${early ? "the first index has not finished" : response.sync.mode}${response.sync.durationMs === null ? "" : `; ${response.sync.durationMs.toFixed(1)} ms (observation)`}`,
   ];
   if (response.sync.report)
     lines.push(
@@ -127,11 +129,14 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
       );
   // File lists in text are bounded; --json has every path.
   const shown = 20;
-  for (const file of response.staleFiles.slice(0, shown))
+  const stale = response.staleFiles.filter(
+    ({ change }) => !early || change !== "added",
+  );
+  for (const file of stale.slice(0, shown))
     lines.push(`  Stale ${file.change}: ${quote(file.path)}`);
-  if (response.staleFiles.length > shown)
+  if (stale.length > shown)
     lines.push(
-      `  ${response.staleFiles.length - shown} more stale files; use --json for every path.`,
+      `  ${stale.length - shown} more stale files; use --json for every path.`,
     );
   for (const warning of response.warnings) {
     const files = warning.files.slice(0, shown).map(quote);
@@ -167,7 +172,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
       })[];
     })[]) {
       lines.push(
-        `  ${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.local ? "calls" : link.kind}: ${link.source ? symbolLine(link.source) : quote(link.file)} -> ${link.local ? `${quote(link.local.name)} (a ${link.local.through})` : link.target ? symbolLine(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "resolved" ? "all of [" + [...link.targets.map((item) => (item.symbol ? symbolLine(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link, verbose)}`,
+        `  ${early ? `${link.kind}, not checked yet` : `${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.local ? "calls" : link.kind}`}: ${link.source ? symbolLine(link.source) : quote(link.file)} -> ${link.local ? `${quote(link.local.name)} (a ${link.local.through})` : link.target ? symbolLine(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "resolved" ? "all of [" + [...link.targets.map((item) => (item.symbol ? symbolLine(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link, verbose)}`,
       );
       const known = knownCallers(link.data);
       if (known) lines.push(`    ${known}`);
@@ -235,10 +240,16 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
     // callers and path find calls; references and implementations any link.
     const calls = !["references", "implementations"].includes(response.command);
     if (data.hasPossibleCallers !== undefined && !routeFound) {
-      lines.push(
-        `Possible ${calls ? "callers" : "links"} (unresolved): ${data.hasPossibleCallers ? `present; suggestions only, not definite ${calls ? "calls" : "links"}` : "none matched within reported bounds"}`,
-      );
-      if (data.classCounts)
+      const named = data.classCounts as { unresolved?: number } | undefined;
+      if (early && named)
+        lines.push(
+          `${named.unresolved}${data.countsTruncated ? " or more" : ""} ${calls ? "calls" : "links"} of this name, not checked yet:`,
+        );
+      else
+        lines.push(
+          `Possible ${calls ? "callers" : "links"} (unresolved): ${data.hasPossibleCallers ? `present; suggestions only, not definite ${calls ? "calls" : "links"}` : "none matched within reported bounds"}`,
+        );
+      if (data.classCounts && !early)
         lines.push(
           query.countBound === undefined
             ? `Call classes (returned): ${quote(data.classCounts)}`
@@ -257,7 +268,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
             `  Possible frontier: ${symbolLine(item.symbol)} ${(item as { classCounts?: unknown }).classCounts ? quote((item as { classCounts?: unknown }).classCounts) : ""}`,
           );
         for (const link of (item.links ?? [item]) as { matchKind: string }[]) {
-          lines.push(`  Possible match: ${link.matchKind}`);
+          if (!early) lines.push(`  Possible match: ${link.matchKind}`);
           showLinks([link]);
         }
       }
