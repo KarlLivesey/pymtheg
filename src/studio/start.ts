@@ -22,6 +22,7 @@ import {
   type PlanningWatch,
 } from "./planning-watch.js";
 import {
+  designCaughtUp,
   designSeen,
   designWord,
   startDesignWatch,
@@ -102,6 +103,7 @@ export async function beginStudio(
       root,
       () => designWord(watch),
       () => designSeen(watch),
+      () => designCaughtUp(watch),
     );
     // The design is loaded now, by the check the first read would make, so
     // the first screen does not wait for all of it: a read arriving while
