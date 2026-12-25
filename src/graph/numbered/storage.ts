@@ -25,6 +25,7 @@ import {
   finishIndexRun,
   verifyIndexCapture,
 } from "./index-run.js";
+import { filesWithFacts } from "./fact-keys.js";
 import { heldLinksOf } from "./held-links.js";
 import { firstKey } from "./keys.js";
 import {
@@ -89,6 +90,8 @@ export function numberedStorage(store: NumberedStore): GraphStorage {
     lightFilesAt: (paths) => stored([], () => reads.lightFilesAt(store, paths)),
     resolutionFiles: (kinds, paths) =>
       stored([], () => reads.resolutionFiles(store, kinds, paths)),
+    filesWithFacts: (module, keys) =>
+      stored([], () => filesWithFacts(store, module, keys)),
     symbolsOfFiles: (paths) =>
       stored(new Map(), () => reads.symbolsOfFiles(store, paths)),
     fileSummaries: () => stored([], () => reads.fileSummaries(store)),
