@@ -10,6 +10,14 @@ export const MAY_BE_ABSENT = "conditional-name-may-be-absent";
 /** What one build gives was added; another gives something else. */
 export const DIFFERS_BY_BUILD = "differs-by-build";
 
+/** Why a call is open although the compiler names what it calls: more than
+ * its answer may be there. Such a link lists what the compiler names. */
+export const NAMED_BY_COMPILER: ReadonlySet<unknown> = new Set([
+  "receiver-unverified",
+  "object-producer-unverified",
+  "multiple-object-producers",
+]);
+
 interface OpenData {
   targets?: unknown;
   targetCount?: unknown;
