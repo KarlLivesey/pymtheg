@@ -273,6 +273,9 @@ export function prepareRun(
   contexts: readonly { path: string; text?: string | undefined }[],
   workDir: string,
   manifest?: string,
+  /** Says what a path dependency's folder holds, where that is not every
+   * file in it: one of the checkout, for a package below its root. */
+  holds?: (folder: string) => string | undefined,
 ): PreparedRun | Unavailable {
   if (manifest) {
     if (!install.cargoHome)
@@ -333,7 +336,7 @@ export function prepareRun(
     const folder = statSync(at, { throwIfNoEntry: false })?.isDirectory();
     const cargo = folder ? read(join(at, "Cargo.toml")) : read(at);
     outsideDependencies.push(
-      `${at}\u0000${existsSync(at)}\u0000${cargo === undefined ? "\u0000absent" : hashParts(cargo)}\u0000${folder ? folderListing(at) : ""}`,
+      `${at}\u0000${existsSync(at)}\u0000${cargo === undefined ? "\u0000absent" : hashParts(cargo)}\u0000${folder ? (holds?.(at) ?? folderListing(at)) : ""}`,
     );
     if (folder && cargo !== undefined)
       for (const { value } of pathDependencies([
