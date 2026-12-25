@@ -365,7 +365,8 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     request.command !== "index" &&
     request.command !== "sync" &&
     (store || emptyTree) &&
-    !withholdRust
+    // What is declared rests on no link: only answers with links wait.
+    (!withholdRust || ["search", "symbol"].includes(request.command))
   ) {
     const command = request.command;
     // An empty tree's query runs on an empty index, so it answers as one.

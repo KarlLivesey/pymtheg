@@ -363,7 +363,11 @@ serial(
         for (const name of [`${"0".repeat(64)}.jsonl`, "of-another.jsonl"])
           writeFileSync(join(folder, `decisions-${name}`), "");
         const query = { command: "search", args: ["caller"], root: project };
-        const old = await executeGraph({ ...query, noSync: true });
+        const old = await executeGraph({
+          ...query,
+          command: "callers",
+          noSync: true,
+        });
         assert.equal(old.toolchain, undefined);
         assert.equal(old.sync.complete, false);
         assert.equal(old.data, null);
@@ -444,6 +448,28 @@ serial(
           assert.equal(
             JSON.parse((await cli("link", "check", "--json").done).out).passed,
             true,
+          );
+          // A name is found also where a file was edited after the link's own
+          // sync; an impact that is withheld then does not call itself whole.
+          let adds;
+          await withDesignLock(project, async () => {
+            adds = cli("link", "add", "R1", "variant");
+            await new Promise((said) => adds.child.stderr.once("data", said));
+            writeFileSync(
+              join(project, "src/lib.rs"),
+              `${GATES["src/lib.rs"]}pub fn edited_now() {}\npub fn later() {}\n`,
+            );
+          });
+          const added = await adds.done;
+          assert.equal(added.code, 0, added.out + added.said);
+          const touched = ["link", "touched", "edited_now"];
+          const impact = JSON.parse(
+            (await cli(...touched, "--impact", "--no-sync", "--json").done).out,
+          );
+          assert.equal(impact.impactIncomplete, true);
+          assert.match(
+            impact.impactNotes.join(),
+            /Rust toolchain links are stale/,
           );
           // A wait for another's design write is said, and ends on Ctrl-C.
           await withDesignLock(project, async () => {
