@@ -893,6 +893,7 @@ export function count(first) { void first; /*5*/ }
 export function make() { const made = { go() {} }; /*6*/ return made; }
 export const stop = () => { void fail; /*7*/ };
 export const give = () => { function given() { /*8*/ return 1; } return given; };
+export class Plain { run() { /*9*/ } }
 `;
   const at = (place, text) => {
     assert.ok(lib.includes(`/*${place}*/`));
@@ -928,6 +929,10 @@ given.yes();
       "src/uses.js":
         'const { first, second, third } = require("./common");\nfirst();\nsecond();\nthird();\n',
       "src/apart.ts": "export function apart() {}\napart();\n",
+      // Two files away: nothing but the comparison brings far.ts along.
+      "src/holds.ts":
+        'import { Plain } from "./lib";\nexport const late = new Plain().late;\n',
+      "src/far.ts": 'import { late } from "./holds";\nlate.push(1);\n',
     },
     [
       { name: "a local", edit: at(1, "const more = 1; void more;"), ...quiet },
@@ -947,6 +952,10 @@ given.yes();
         edit: at(0, "const list = new Set([1]); this.late = list;"),
       },
       { name: "a member in a method", edit: at(1, "this.late = [1];") },
+      ...["other", "late"].map((key) => ({
+        name: `a member by a constant that says ${key}`,
+        edit: at(9, `const key = "${key}"; this[key] = [1];`),
+      })),
       { name: "of a constructor function", edit: at(2, "this.late = [1];") },
       // The assignment stays: only the type of its value says it.
       ...[
@@ -970,19 +979,19 @@ given.yes();
       { name: "`arguments` alone", edit: at(5, "void arguments;") },
       {
         name: "a named type in a comment",
-        edit: at(5, "/** @typedef {number[]} Kind */ void 0;"),
+        edit: at(5, "\n/** @typedef {number[]} Kind */\nvoid 0;"),
       },
       {
         name: "a member only a comment declares",
-        edit: at(2, "/** @type {number[]} */ this.late;"),
+        edit: at(2, "\n/** @type {number[]} */\nthis.late;"),
       },
       {
         name: "of another type, by the comment",
-        edit: at(2, "/** @type {string} */ this.late;"),
+        edit: at(2, "\n/** @type {string} */\nthis.late;"),
       },
       {
         name: "a type in a comment",
-        edit: at(5, "/** @type {number} */ let x; return x;"),
+        edit: at(5, "\n/** @type {number} */\nlet x; return x;"),
       },
       { name: "what it gives", edit: at(6, "made.more = () => {};") },
       { name: "an end that is not reached", edit: at(7, "fail();") },
