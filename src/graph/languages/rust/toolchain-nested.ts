@@ -22,12 +22,13 @@ import type { OpenLibrary, RunRoute } from "./toolchain-route.js";
 import { removeRun } from "./toolchain-run-folder.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { JoinOutcome } from "./toolchain-join.js";
-import { usableMemory, wholeMemory } from "../../usable-memory.js";
+import { enoughNow } from "../../usable-memory.js";
 import { openBeside, otherFeatures } from "./toolchain-beside.js";
 import type { NestedFolder } from "./toolchain-cache.js";
 import { fileConditions } from "./toolchain-feature-gates.js";
 import { openListing } from "./toolchain-nested-key.js";
 import {
+  endedFromOutside,
   joinRoots,
   rootManifests,
   rootRequest,
@@ -143,22 +144,6 @@ interface Tries {
   /** One is at work, or was when its process ended. */
   running?: true;
 }
-/** The share of the machine that can be free: the system needs the rest. */
-const FREE_AT_MOST = 0.9;
-/**
- * What has to be free before a run that ran out of memory is tried again:
- * clearly more than it had. Undefined where so much is never free here.
- */
-export function enoughAfter(
-  had: number,
-  whole = wholeMemory(),
-): number | undefined {
-  const enough = 1.25 * had;
-  return enough <= FREE_AT_MOST * whole ? enough : undefined;
-}
-/** Whether as much is free now. */
-export const enoughNow = (had: number, free = usableMemory()): boolean =>
-  free >= (enoughAfter(had) ?? Infinity);
 const TRIES = 2;
 /** The least time that one process of a run may take: a hang backstop. */
 const LEAST_LIMIT_MS = 30 * 60_000;
@@ -409,8 +394,7 @@ export async function nestedAnswers(
       const reason = result.part?.partial[0] ?? result.failure?.reason;
       // One of its processes was killed, by the system for its memory say,
       // or for its time.
-      const killed =
-        reason !== undefined && /\bended by SIG|\btimed_out\b/.test(reason);
+      const killed = reason !== undefined && endedFromOutside(reason);
       keepTries(
         cache,
         reason === undefined

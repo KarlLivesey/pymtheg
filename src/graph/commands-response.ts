@@ -14,7 +14,7 @@ import type {
   InventoryListing,
   StaleFile,
 } from "./command-snapshot.js";
-import type { ToolchainState } from "./command-toolchain.js";
+import { rustGaps, type ToolchainState } from "./command-toolchain.js";
 import { HOLDS_VALUE } from "./languages/rust/toolchain-script-messages.js";
 import type { GraphRequest, GraphResponse } from "./commands.js";
 import type { CommandSettings } from "./commands-settings.js";
@@ -226,6 +226,8 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     backgroundIndexRuns(input.root);
   const rust = response.toolchain?.rust;
   if (rust && (request.command === "index" || request.command === "status")) {
+    const gap = rustGaps(rust);
+    if (gap) rust.gapNote = gap;
     const asked = {
       setting: settings.rustAllFeatures,
       running: background,

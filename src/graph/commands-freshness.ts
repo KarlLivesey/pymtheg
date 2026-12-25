@@ -233,6 +233,7 @@ export async function verifiedCompletion(
     !rustLater &&
     !(
       (rust?.state === "used" &&
+        !rust.roots?.some(({ again }) => again) &&
         rust.key &&
         rust.rustProbe &&
         rust.cacheIdentity &&

@@ -24,12 +24,14 @@ import type { JoinOutcome } from "./toolchain-join.js";
 import type { MacroItems } from "./toolchain-macro-items.js";
 import {
   combinedKey,
+  endedFromOutside,
   joinRoots,
   rootManifests,
   rootRequest,
   rootRuns,
   underRoot,
   uninstalledTarget,
+  type RootFailure,
   type RootPart,
   type RootRun,
 } from "./toolchain-roots.js";
@@ -682,7 +684,7 @@ async function rootlessRoute(
     return undefined;
   }
   const parts: (RootPart & { dir: string; covers: string[] })[] = [];
-  const failed: { dir: string; reason: string; key?: string }[] = [];
+  const failed: RootFailure[] = [];
   const probes: Record<string, RustProbe> = {};
   // Source first: every run loads its cache only; a miss leaves the route
   // pending for a later index (as one root's route does).
@@ -710,9 +712,23 @@ async function rootlessRoute(
   };
   const runOne = async (run: RootRun) => {
     request.signal?.throwIfAborted();
-    const fail = (reason: string, key?: string) => {
-      for (const dir of run.covers)
-        failed.push({ dir, reason, ...(key === undefined ? {} : { key }) });
+    let missed = false;
+    const fail = (
+      reason: string,
+      key?: string,
+      again = endedFromOutside(reason),
+    ) => {
+      for (const dir of run.covers) {
+        // One that only its cache was asked of still has the reason it had.
+        const before = missed && check?.roots?.find(({ root }) => root === dir);
+        failed.push({
+          ...{ dir, reason, again: missed || again },
+          ...(before
+            ? { reason: before.reason, again: before.again === true }
+            : {}),
+          ...(key === undefined ? {} : { key }),
+        });
+      }
     };
     const sub = rootRequest(request, run.dir, (note) => {
       const n = note as Record<string, unknown>;
@@ -753,7 +769,7 @@ async function rootlessRoute(
         {
           cacheOnly: check !== undefined || sourceFirst,
           onPending: () => {
-            pending = true;
+            pending = missed = true;
           },
           // Each root reuses only its own probe: the stamp covers the root's
           // own toolchain file.
@@ -768,7 +784,13 @@ async function rootlessRoute(
       );
     } catch (error) {
       if (request.signal?.aborted) throw error;
-      fail(error instanceof Error ? error.message : String(error));
+      // A full disk, a right that is missing.
+      const outside = error instanceof Error && "code" in error;
+      fail(
+        error instanceof Error ? error.message : String(error),
+        undefined,
+        outside,
+      );
     }
   };
   // ROOT_WORKERS runs at a time.

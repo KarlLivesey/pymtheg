@@ -207,9 +207,11 @@ function fillMissingSites(
 export const asRequested = ({
   scriptsSince,
   inBackground,
+  automatic,
 }: ToolchainRequest) => ({
   ...(scriptsSince === undefined ? {} : { scriptsSince }),
   ...(inBackground ? { inBackground } : {}),
+  ...(automatic ? { automatic } : {}),
 });
 
 /** The `degraded` report entries of a pass. */
