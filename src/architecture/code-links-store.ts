@@ -40,7 +40,7 @@ import {
   loadDesignTextForRead,
   clearFailedWriteMark,
   markDesignWrite,
-  saveDesignText,
+  saveWrittenDesign,
 } from "./design-sync.js";
 
 /** SQLite busy/locked after the store's bounded writer wait → `locked`. */
@@ -167,11 +167,14 @@ async function storeAccess<T>(
 ): Promise<T> {
   // The committed design text first: a clone, pull or branch switch is
   // loaded into this checkout's store before the command reads it.
+  let folderChecked = false;
   if (write || !designLoaded)
     try {
-      await (write
-        ? loadDesignTextForWrite(root, writer, undefined, again)
-        : loadDesignTextForRead(root, writer));
+      if (write)
+        folderChecked =
+          (await loadDesignTextForWrite(root, writer, undefined, again)) !==
+          "vouched";
+      else await loadDesignTextForRead(root, writer);
     } catch (error) {
       throw lockError(error);
     }
@@ -195,12 +198,12 @@ async function storeAccess<T>(
   const held =
     !write && keepRequestSnapshot(root, store, () => closeReadStore(store));
   const lookNoMore = write
-    ? lookBeforeCommits(store.db, () => lookAtTouched(store))
+    ? lookBeforeCommits(store.db, () => lookAtTouched(store), folderChecked)
     : undefined;
   try {
     if (write) await markDesignWrite(store);
     const result = await use(store);
-    if (write) await saveDesignText(store);
+    if (write) await saveWrittenDesign(store, writer);
     return result;
   } catch (error) {
     // A write refused or stopped part way writes no file: the mark set

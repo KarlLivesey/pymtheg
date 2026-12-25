@@ -1777,6 +1777,55 @@ test("a planning record shows its requirement links to code and their state afte
           code: "record-conflict",
         });
         assert.match(await readFile(file(entry), "utf8"), /"Three"/);
+        // Where the store cannot tell its own files from the folder's, the
+        // whole folder is checked: in a fresh clone, whose store was built
+        // from the folder, and where two names sort one way in the store and
+        // another in the folder. What is said to be saved is on disk, beside
+        // the change nobody heard of.
+        for (const names of [[], ["設計😀.md", "設計（案）.md"]]) {
+          const clone = await realpath(
+            await mkdtemp(join(tmpdir(), "pym-clone-")),
+          );
+          const design = join(clone, ".pymtheg/design");
+          const record = (id) => join(design, "plan/records", id + ".json");
+          await cp(file(""), design, { recursive: true });
+          await mkdir(join(design, "documents"), { recursive: true });
+          for (const name of names)
+            await writeFile(join(design, "documents", name), "# A\n");
+          await loadDesignTextForRead(clone);
+          const add = (item) =>
+            changePlanVersion({
+              root: clone,
+              action: "plan",
+              items: [{ item, title: item }],
+            });
+          if (names.length) await add("R8");
+          const silent = () => ({
+            notices: 0,
+            recursive: true,
+            folders: new Map([["", folderIdentity(design)]]),
+          });
+          const end = vouchForReads(clone, silent, silent, async () => true);
+          try {
+            await loadDesignTextForRead(clone);
+            const text = await readFile(record("R2"), "utf8");
+            assert.ok(text.includes("R2 again"));
+            await writeFile(
+              record("R2"),
+              text.replace("R2 again", "R2 unheard"),
+            );
+            await add("R9");
+            assert.match(await readFile(record("R9"), "utf8"), /"R9"/);
+            assert.match(await readFile(record("R2"), "utf8"), /R2 unheard/);
+            assert.equal(
+              (await planItemDetail({ root: clone, item: "R2" })).title,
+              "R2 unheard",
+            );
+          } finally {
+            end();
+            await rm(clone, { recursive: true, force: true });
+          }
+        }
       } finally {
         withdraw();
         await rm(deaf, { recursive: true, force: true });

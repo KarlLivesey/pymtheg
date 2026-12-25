@@ -28,7 +28,7 @@ import {
   loadDesignTextForWrite,
   clearFailedWriteMark,
   markDesignWrite,
-  saveDesignText,
+  saveWrittenDesign,
 } from "../architecture/design-sync.js";
 import { initializeBeforeWrite } from "../project/workspace.js";
 import type { ProjectTrust } from "../shared/config.js";
@@ -52,6 +52,8 @@ export interface ArchitectureAccess {
   /** Ends the running write's look at its files before each commit
    * (design-look.ts). */
   lookNoMore?: (() => void) | undefined;
+  /** The running write began with a check of the whole folder. */
+  folderChecked?: boolean;
   /** The writes running or queued; one runs at a time (the design lock). */
   architectureJobs: Set<{
     abort: AbortController;
@@ -149,7 +151,8 @@ export async function write<T>(
   const done = withDesignLock(
     access.root,
     async () => {
-      await loadDesignTextForWrite(access.root);
+      access.folderChecked =
+        (await loadDesignTextForWrite(access.root)) !== "vouched";
       // The write reads the store as it now is, and so does the request
       // after it.
       endRequestSnapshot(access.root);
@@ -175,6 +178,7 @@ export async function write<T>(
             abort.signal,
           );
           await loadDesignTextForWrite(access.root, undefined, undefined, true);
+          access.folderChecked = true;
           endRequestSnapshot(access.root);
           result = await attempt();
         }
@@ -190,7 +194,7 @@ export async function write<T>(
         throw error;
       }
       if (access.architectureStore)
-        await saveDesignText(await access.architectureStore);
+        await saveWrittenDesign(await access.architectureStore);
       return result;
     },
     abort.signal,
@@ -232,8 +236,10 @@ export async function open(
       () => (access.architectureStore = null),
     ));
     if (designWrite) {
-      access.lookNoMore ??= lookBeforeCommits(store.db, () =>
-        lookAtTouched(store),
+      access.lookNoMore ??= lookBeforeCommits(
+        store.db,
+        () => lookAtTouched(store),
+        access.folderChecked ?? false,
       );
       await markDesignWrite(store);
     }

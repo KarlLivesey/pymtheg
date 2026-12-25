@@ -13,42 +13,59 @@
 import type { DatabaseSync as Database } from "node:sqlite";
 import { ArchitectureConflict } from "./import-merge.js";
 
-/** A design file was changed outside: nothing of the write was saved. */
+/** What a look found: every file as the store holds it, one that is not, or
+ * nothing at all, since the store does not hold the folder in a form its files
+ * can be compared with (the first save after it was built from the folder,
+ * say). The last is no "as held": then only a check of the whole folder tells. */
+export type Look = "as held" | "cannot tell" | { changed: string };
+
+/** A design file was changed outside, or none could be looked at with the
+ * folder not checked before: nothing of the write was saved. */
 export class DesignFileChanged extends ArchitectureConflict {
   constructor(
-    path: string,
+    /** Null when no file could be looked at. */
+    path: string | null,
     /** An earlier transaction of the same write is saved already: it must
      * not run again. */
     readonly partly: boolean,
   ) {
     super(
-      `The design file ${path} was changed outside Pymtheg while this was being saved. This change was not saved. Check the current design, then save again.`,
+      `${path === null ? "The design files may have been" : `The design file ${path} was`} changed outside Pymtheg while this was being saved. This change was not saved. Check the current design, then save again.`,
     );
   }
 }
 
-interface Look {
-  /** The first file the open transaction would write over a change. */
-  find: () => string | null;
+interface Looking {
+  look: () => Look;
+  /** The whole folder was checked as the write began, not vouched for. */
+  folderChecked: boolean;
   committed: boolean;
 }
-const looks = new WeakMap<Database, Look>();
+const looks = new WeakMap<Database, Looking>();
 
 /** Until the function returned is called, every design write of `db` looks
  * before it commits. */
-export function lookBeforeCommits(db: Database, find: () => string | null) {
-  const look: Look = { find, committed: false };
-  looks.set(db, look);
+export function lookBeforeCommits(
+  db: Database,
+  look: () => Look,
+  folderChecked: boolean,
+) {
+  const looking: Looking = { look, folderChecked, committed: false };
+  looks.set(db, looking);
   return () => {
-    if (looks.get(db) === look) looks.delete(db);
+    if (looks.get(db) === looking) looks.delete(db);
   };
 }
 
 /** For a transaction that changes the design, right before its COMMIT. */
 export function beforeDesignCommit(db: Database) {
-  const look = looks.get(db);
-  if (!look) return;
-  const path = look.find();
-  if (path !== null) throw new DesignFileChanged(path, look.committed);
-  look.committed = true;
+  const looking = looks.get(db);
+  if (!looking) return;
+  const found = looking.look();
+  if (found === "cannot tell") {
+    if (!looking.folderChecked)
+      throw new DesignFileChanged(null, looking.committed);
+  } else if (found !== "as held")
+    throw new DesignFileChanged(found.changed, looking.committed);
+  looking.committed = true;
 }

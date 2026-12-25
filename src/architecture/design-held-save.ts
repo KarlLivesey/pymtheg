@@ -28,6 +28,7 @@ import {
   writing,
   written,
 } from "./design-marks.js";
+import type { Look } from "./design-look.js";
 import { changedNext, trackedChanges } from "./design-next.js";
 import { stateOf } from "./native-rows.js";
 import { ChangedOutside, eachFile, writeDesignChanges } from "./design-text.js";
@@ -64,20 +65,20 @@ const prepared = new WeakMap<
   { state: string; save: HeldSave }
 >();
 
-/** The first design file the store's open transaction would write or remove
- * that is not on disk as the store holds it, or null: none, or a folder the
- * full path compares whole (design-look.ts). Files are looked at in one go,
- * with nothing awaited. */
-export function lookAtTouched(store: ArchitectureStore): string | null {
+/** Whether each design file the store's open transaction would write or
+ * remove is on disk as the store holds it (design-look.ts). Files are looked
+ * at in one go, with nothing awaited. */
+export function lookAtTouched(store: ArchitectureStore): Look {
   prepared.delete(store);
   const save = prepareHeldSave(store, trackedChanges(store.db));
-  if (!save) return null;
+  if (!save) return "cannot tell";
   const entry = heldEntries(store);
   const absent = new Map<string, boolean>();
   for (const path of save.touched.keys())
-    if (!asHeld(store.projectRoot, path, entry(path), absent)) return path;
+    if (!asHeld(store.projectRoot, path, entry(path), absent))
+      return { changed: path };
   prepared.set(store, { state: stateOf(store.db), save });
-  return null;
+  return "as held";
 }
 
 type HeldSave = NonNullable<ReturnType<typeof fromManifest>>;
