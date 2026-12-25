@@ -17,6 +17,8 @@ import { api } from "./api";
 import type { RunContext } from "./run-context";
 import { reportCounts } from "./app-helpers";
 import { shownRecordId } from "./display";
+import { FirstSteps } from "./home/FirstSteps";
+import { Since } from "./home/Since";
 import { Panel } from "./ui/Panel";
 import { Row } from "./ui/Row";
 import { StateMark } from "./ui/StateMark";
@@ -42,23 +44,6 @@ export function counted(count: number, kind: string) {
   return `${count} ${/(s|x|ch|sh)$/.test(word) ? word + "es" : word + "s"}`;
 }
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-/** "2 min ago", "yesterday", from an ISO time. */
-export function ago(iso: string, now = Date.now()) {
-  const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
-  const say = new Intl.RelativeTimeFormat(undefined, {
-    numeric: "auto",
-    style: "short",
-  });
-  for (const [unit, size] of [
-    ["day", 86400],
-    ["hour", 3600],
-    ["minute", 60],
-  ] as const)
-    if (Math.abs(seconds) >= size)
-      return say.format(Math.round(seconds / size), unit);
-  return say.format(seconds, "second");
-}
-
 /** Reads one part once `ready`, again on each planning change: its
  * answer, or why it could not be read, and the change (`round`) that
  * answer belongs to, so parts read together are shown only together. */
@@ -204,46 +189,12 @@ export function Overview({
     !Object.keys(data.errors).length
   )
     return (
-      <section className="overview overview-empty" aria-label="Overview">
-        <article className="panel" aria-label="Get started">
-          <h2 className="overview-title">Get started</h2>
-          <p>
-            Pymtheg needs a project to keep the design in, an agent to work with
-            it, and a design to check.
-          </p>
-          <ol className="overview-steps">
-            <li>
-              {onSetup ? (
-                <button className="button primary" onClick={onSetup}>
-                  Set up this project
-                </button>
-              ) : (
-                <span>Project set up</span>
-              )}
-            </li>
-            <li>
-              <button className="button secondary" onClick={onConnect}>
-                Connect agent
-              </button>
-            </li>
-            <li>
-              <button
-                className="button secondary"
-                onClick={() => onOpen({ to: "architecture", view: "records" })}
-              >
-                Import documents
-              </button>{" "}
-              or{" "}
-              <button
-                className="button secondary"
-                onClick={() => onOpen({ to: "editor" })}
-              >
-                write a design
-              </button>
-            </li>
-          </ol>
-        </article>
-      </section>
+      <FirstSteps
+        onSetup={onSetup}
+        onConnect={onConnect}
+        onImport={() => onOpen({ to: "architecture", view: "documents" })}
+        onDesign={() => onOpen({ to: "editor" })}
+      />
     );
   // Each kind's count, and its statuses as Records shows them once read.
   const records = progress.value?.records ?? null;
@@ -605,31 +556,20 @@ export function Overview({
         {failed("issues")}
         {failed("checks")}
       </Panel>
-      <Panel
-        label="Recent changes"
-        note={data?.history ? <>{data.history.total} saved</> : null}
-      >
+      <article className="panel">
         {!data ? (
           <Pending error={overview.error} />
         ) : (
-          <ul className="overview-list">
-            {data.history?.items.slice(0, 5).map((r) => (
-              <li key={r.id}>
-                <button
-                  className="overview-link"
-                  onClick={() =>
-                    onOpen({ to: "architecture", view: "changes" })
-                  }
-                >
-                  {r.label}
-                </button>
-                <small> {ago(r.created)}</small>
-              </li>
-            ))}
-          </ul>
+          data.history && (
+            <Since
+              history={data.history}
+              onOpen={(id) => onOpen({ to: "record", id })}
+              onHistory={() => onOpen({ to: "architecture", view: "changes" })}
+            />
+          )
         )}
         {failed("history")}
-      </Panel>
+      </article>
       <Panel
         label="Components"
         title="Where components sit"

@@ -24,6 +24,7 @@ import type {
 } from "./overview-protocol.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import * as studio from "./service.js";
+import { here } from "./visit.js";
 
 /** Items each part lists; the rest are counted. */
 const listed = 5;
@@ -97,6 +98,7 @@ async function readOverview(
           ? {
               total: storeRevisionPage(store, 0, 1).total,
               items: recentSaves(store.db, savesListed, listed),
+              since: here(service.root),
             }
           : null;
       })

@@ -40,7 +40,7 @@ export function recentSaves(
     label: String(s.label),
     created: String(s.created),
     by: savedBy(String(s.source)),
-    records: changes.get(String(s.id)) ?? { total: 0, first: [] },
+    records: changes.get(String(s.id)) ?? { total: 0, change: null, first: [] },
   }));
 }
 
@@ -65,6 +65,9 @@ function recordChanges(
   const first = db.prepare(
     "SELECT h.id, h.change, (SELECT r.title FROM plan_records AS r WHERE r.id = h.id LIMIT 1) AS title FROM plan_record_history AS h WHERE h.seq > ? AND h.seq <= ? ORDER BY h.seq LIMIT ?",
   );
+  const other = db.prepare(
+    "SELECT 1 FROM plan_record_history WHERE seq > ? AND seq <= ? AND change <> ? LIMIT 1",
+  );
   let last = upTo.get(Number.MAX_SAFE_INTEGER);
   while (last && saves.has(String(last.checkpoint))) {
     let before = 0,
@@ -75,13 +78,17 @@ function recordChanges(
       if (row && row.checkpoint === last.checkpoint) begin = Number(row.seq);
       else before = middle;
     }
-    found.set(String(last.checkpoint), {
-      total: Number(last.seq) - begin + 1,
-      first: first.all(begin - 1, Number(last.seq), named).map((r) => ({
+    const end = Number(last.seq),
+      some = first.all(begin - 1, end, named).map((r) => ({
         id: String(r.id),
         title: r.title === null ? null : String(r.title),
         change: String(r.change),
       })),
+      change = some[0]!.change;
+    found.set(String(last.checkpoint), {
+      total: end - begin + 1,
+      change: other.get(begin - 1, end, change) ? null : change,
+      first: some,
     });
     last = upTo.get(begin - 1);
   }

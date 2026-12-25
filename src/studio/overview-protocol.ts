@@ -61,6 +61,8 @@ export interface StudioOverview {
     total: number;
     /** The latest saves: who made each, when, and what it changed. */
     items: RecentSave[];
+    /** When someone was last here before now; null when that is not known. */
+    since: string | null;
   } | null;
   /** Parts that could not be read, by part, with why. */
   errors: Record<string, string>;

@@ -17,6 +17,9 @@ export interface RecentSave {
    * made before they were kept, has none. */
   records: {
     total: number;
+    /** What happened to every one of them ("added"), or null when it was not
+     * the same for all. */
+    change: string | null;
     first: { id: string; title: string | null; change: string }[];
   };
 }

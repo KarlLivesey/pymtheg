@@ -1674,6 +1674,7 @@ test("a planning record shows its requirement links to code and their state afte
           "files",
           {
             total: 1,
+            change: "changed",
             first: [{ id: "R1", title: "Totals 20", change: "changed" }],
           },
         ],
@@ -1689,6 +1690,31 @@ test("a planning record shows its requirement links to code and their state afte
         items.map(({ id }) => kept.get(id).n),
       );
       store.close();
+    }
+    // Someone was last here when the visit before this one ended: half an
+    // hour away begins another, a reload does not.
+    {
+      const { absenceMs, here, visitAt } = await import(
+        "../dist/studio/visit.js"
+      );
+      const first = visitAt(null, 1000);
+      const reload = visitAt(first, 1000 + absenceMs - 1);
+      const back = visitAt(reload, reload.seen + absenceMs);
+      assert.deepEqual(
+        [first.before, reload.before, back.before],
+        [null, null, reload.seen],
+      );
+      assert.equal(visitAt(back, back.seen + 1).before, reload.seen);
+      // Kept with the checkout, so another start of Studio knows it.
+      const away = await mkdtemp(join(tmpdir(), "pym-visit-"));
+      await initializeWorkspace(away);
+      const seen = Date.now() - 2 * absenceMs;
+      const file = storagePath(away, "visit");
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, JSON.stringify({ seen, before: null }));
+      assert.equal(here(away), new Date(seen).toISOString());
+      assert.ok(JSON.parse(await readFile(file, "utf8")).seen > seen);
+      await rm(away, { recursive: true, force: true });
     }
     // The first read after an edit holds it, however late its notice comes.
     for (let i = 0; i < 10; i++) {
@@ -1756,7 +1782,10 @@ test("a planning record shows its requirement links to code and their state afte
         await ok("overview");
         assert.deepEqual([checks(), reads() > vouchedFor], [checked + 1, true]);
         assert.equal(await storedTitle("R1"), "Saved in Studio");
-        const [latest] = (await ok("overview")).history.items;
+        const { items, since } = (await ok("overview")).history;
+        const [latest] = items;
+        // Nobody was here before this visit.
+        assert.equal(since, null);
         assert.deepEqual(
           [latest.by, latest.records.first[0].title],
           ["studio", "Saved in Studio"],

@@ -48,6 +48,7 @@ import {
 } from "./design-load-process.js";
 import { holdPlanning } from "./planning-watch.js";
 import { withReaderLeases } from "./service-architecture-access.js";
+import { here, leave } from "./visit.js";
 import { stopCodeWatch, watchCode } from "./code-watch.js";
 import type { DesignOutcome, DesignWatch } from "./design-watch.js";
 import { beginStudio, endStudioStart, type StudioStart } from "./start.js";
@@ -218,11 +219,14 @@ export async function startStudio(options: {
           const heartbeat = setInterval(() => {
             if (!res.destroyed && !res.writableNeedDrain)
               res.write('{"kind":"heartbeat"}\n');
+            here(service.root);
           }, 15000);
+          here(service.root);
           streams.set(res, omitRunBuffers(req));
           req.on("close", () => {
             clearInterval(heartbeat);
             streams.delete(res);
+            if (!streams.size) leave(service.root);
           });
           return;
         }

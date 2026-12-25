@@ -4158,12 +4158,6 @@ button.overview-headline {
 }
 .overview-rows,
 .overview-list,
-.overview-steps {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-}
 .overview-line {
   margin: 0;
   font-size: var(--text-body);
@@ -4226,25 +4220,6 @@ div.overview-skeleton.overview-headline {
   color: var(--danger);
   font-size: var(--text-body);
   margin: 0;
-}
-.overview-empty {
-  columns: auto;
-  display: grid;
-  place-items: center;
-  min-height: 60vh;
-  max-width: none;
-}
-.overview-empty .panel {
-  max-width: 560px;
-}
-.overview-empty p {
-  margin: 0;
-  color: var(--ink-2);
-}
-.overview-steps {
-  list-style: decimal;
-  padding-left: var(--space-6);
-  gap: var(--space-3);
 }
 .overview-headline .overview-link {
   font-size: inherit;
