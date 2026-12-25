@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { browserExecutable, browserType } from "./browser-launch.ts";
-import { expect as baseExpect } from "@playwright/test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { expect as baseExpect, type Locator } from "@playwright/test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
@@ -13,6 +13,10 @@ const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-document-browsing-"));
 let app, browser;
 try {
+  await writeFile(
+    join(root, "long.pym"),
+    Array.from({ length: 60 }, (_, i) => `type Piece${i} = Int\n`).join(""),
+  );
   app = await startStudio({ path: root });
   const signal = new AbortController().signal;
   const imported = await studio.importArchitecture(
@@ -215,6 +219,8 @@ try {
     await expect(reader).toContainText("at some length");
     await expect(page).toHaveURL(/#view=documents&doc=long\.md$/);
     const place = () => reader.evaluate((e) => Math.round(e.scrollTop));
+    // What stands above the text comes after it, and moves it down.
+    await expect(reader).toContainText("Start a plan version");
     await reader.evaluate((e) => e.scrollTo({ top: 1500 }));
     await expect.poll(place).toBe(1500);
     for (const via of ["Plan", "Home"]) {
@@ -227,6 +233,101 @@ try {
       await expect.poll(place).toBe(1500);
     }
   }
+  // While others write, what is read stays as it is.
+  const reading = page.locator(".document-reader");
+  await reading.evaluate((e) => (e.dataset.seen = "yes"));
+  const readAgain = page.waitForResponse("**/api/architecture/document?*");
+  await studio.editArchitectureDocument(
+    app.service,
+    (await studio.architectureHead(app.service))!,
+    "other.md",
+    "# Another\n",
+    "Add another one",
+    signal,
+    true,
+    undefined,
+    "Test",
+  );
+  await (await readAgain).finished();
+  await expect(reading).toHaveAttribute("data-seen", "yes");
+  await expect
+    .poll(() =>
+      page
+        .locator(".architecture-detail")
+        .evaluate((e) => Math.round(e.scrollTop)),
+    )
+    .toBe(1500);
+  // So is whatever else scrolls, by one's own press and by Forward and Back:
+  // the list of documents, which the open one hides, and the source editor.
+  await studio.importArchitecture(
+    app.service,
+    "More",
+    Array.from({ length: 40 }, (_, i) => ({
+      path: `more/${i + 10}.md`,
+      text: `# More ${i}\n`,
+    })),
+    signal,
+  );
+  const main = page.locator("main");
+  const down = (part: Locator) => part.evaluate((e) => Math.round(e.scrollTop));
+  await page.setViewportSize({ width: 1024, height: 500 });
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await expect(rows.filter({ hasText: "more/49.md" })).toBeAttached();
+  await main.evaluate((e) => e.scrollTo({ top: 900 }));
+  await expect.poll(() => down(main)).toBe(900);
+  const area = (await main.boundingBox())!;
+  // One scrolls on while the pressed document is read: the last place counts.
+  let answer = () => {};
+  const waiting = new Promise<void>((resolve) => (answer = resolve));
+  const documents = "**/api/architecture/document?*";
+  await page.route(documents, async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  await main.evaluate((e) => e.scrollTo({ top: 700 }));
+  await expect.poll(() => down(main)).toBe(700);
+  await page.mouse.click(area.x + 200, area.y + 300);
+  await main.evaluate((e) => e.scrollTo({ top: 900 }));
+  await expect.poll(() => down(main)).toBe(900);
+  answer();
+  await expect(page).toHaveURL(/doc=more\/\d+\.md$/);
+  await page.unroute(documents);
+  for (const again of [false, true]) {
+    if (again) {
+      await page.goForward();
+      await expect(rows.first()).toBeHidden();
+    }
+    await page.goBack();
+    await expect(page).toHaveURL(/#view=documents$/);
+    await expect.poll(() => down(main)).toBe(900);
+  }
+  const source = page.getByRole("region", {
+    name: "Specification source scroll area",
+  });
+  await page.getByRole("link", { name: "Designs", exact: true }).click();
+  await expect(source).toBeVisible();
+  await source.evaluate((e) => e.scrollTo({ top: 120 }));
+  await expect.poll(() => down(source)).toBe(120);
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(source).toHaveCount(0);
+  await page.goBack();
+  await expect.poll(() => down(source)).toBe(120);
+  // Who scrolls without a key or a pointer is not fetched back.
+  await expect
+    .poll(() =>
+      source.evaluate(async (e) => {
+        const frames = async () => {
+          for (let i = 0; i < 4; i++)
+            await new Promise((next) => requestAnimationFrame(next));
+        };
+        e.scrollTo({ top: 40 });
+        await frames();
+        document.querySelector("main")!.append(document.createElement("i"));
+        await frames();
+        return Math.round(e.scrollTop);
+      }),
+    )
+    .toBe(40);
   await page.screenshot({
     path: browserEvidence("product-audit/document-browsing.png"),
     fullPage: true,
