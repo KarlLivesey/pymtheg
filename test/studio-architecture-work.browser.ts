@@ -63,6 +63,8 @@ try {
     },
     "Review",
     signal,
+    undefined,
+    "Test",
   );
   // Two requirements with no acceptance check: gaps of one kind.
   for (const [id, title] of [
@@ -75,6 +77,8 @@ try {
       { ...newPlanItem(id), title },
       "Plan",
       signal,
+      undefined,
+      "Test",
     );
   await studio.editArchitectureDocument(
     app.service,
@@ -83,6 +87,9 @@ try {
     catalogue("Int").text,
     "Changed result",
     signal,
+    false,
+    undefined,
+    "Test",
   );
   browser = await browserType().launch({
     headless: true,
@@ -352,6 +359,8 @@ try {
       "Add " + document.path,
       signal,
       true,
+      undefined,
+      "Test",
     );
   }
   await page.reload();

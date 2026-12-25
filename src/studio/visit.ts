@@ -17,6 +17,9 @@ import { storagePath } from "../storage/local.js";
 /** So long without a Studio tab open is an absence: coming back after it, one
  * has not seen what changed meanwhile. A reload is none. */
 export const absenceMs = 30 * 60 * 1000;
+/** A clock is set right by this much at most; a time further ahead was never
+ * one. */
+const clockSetBackMs = 5 * 60 * 1000;
 /** How often being here is written down. */
 const notedEveryMs = 60 * 1000;
 
@@ -30,9 +33,10 @@ type Visit = z.infer<typeof visitSchema>;
 
 /** The visit going on at `now`, after the one kept. */
 export function visitAt(kept: Visit | null, now: number): Visit {
-  if (!kept || kept.seen > now) return { seen: now, before: null };
+  if (!kept || kept.seen - now > clockSetBackMs)
+    return { seen: now, before: null };
   return {
-    seen: now,
+    seen: Math.max(now, kept.seen),
     before: now - kept.seen >= absenceMs ? kept.seen : kept.before,
   };
 }

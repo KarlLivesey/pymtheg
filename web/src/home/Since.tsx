@@ -74,7 +74,7 @@ function Said({
     const more = labels.length - named;
     return (
       <span className="since-label" title={labels.join(", ")}>
-        {who && `${who} saved: `}
+        {who ? `${who} saved: ` : "Saved: "}
         {labels.slice(0, named).join(", ")}
         {more > 0 && ` and ${more.toLocaleString("en")} more`}
       </span>

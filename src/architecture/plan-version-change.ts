@@ -100,8 +100,8 @@ export type ChangePlanVersionInput = CodeLinkOptions &
   PlanVersionChange & {
     /** Studio passes its own service so the write goes through its writer. */
     studio?: StudioService;
-    /** Who made the change, shown with the revision (default: Studio). */
-    source?: string;
+    /** Who saves, shown with the revision and told of on Home. */
+    source: string;
     /** The version the caller showed as open: a change to the open version
      * is refused, changing nothing, when another version is open now. */
     expectedVersion?: string;

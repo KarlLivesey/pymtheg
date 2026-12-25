@@ -659,9 +659,9 @@ export async function editArchitectureDocument(
   text: string,
   label: string,
   signal: AbortSignal,
-  createOnly?: boolean,
-  inTransaction?: CheckpointOptions["inTransaction"],
-  source?: string,
+  createOnly: boolean,
+  inTransaction: CheckpointOptions["inTransaction"],
+  source: string,
   related?: edits.RelatedEdit,
 ) {
   return edits.editArchitectureDocument(
@@ -682,7 +682,7 @@ export async function restoreArchitectureRevision(
   service: StudioService,
   checkpoint: string,
   signal: AbortSignal,
-  source?: string,
+  source: string,
 ) {
   return edits.restoreArchitectureRevision(
     service.architecture,
@@ -833,7 +833,9 @@ export async function savePlanItem(
   raw: unknown,
   label: string,
   signal: AbortSignal,
-  target?: import("./service-plan-item.js").PlanEditTarget,
+  target: import("./service-plan-item.js").PlanEditTarget | undefined,
+  /** Who saves (`personInStudio` for a person at Studio's page). */
+  source: string,
 ) {
   return savePlanItemRecord(
     service.architecture,
@@ -844,6 +846,7 @@ export async function savePlanItem(
     label,
     signal,
     target,
+    source,
   );
 }
 

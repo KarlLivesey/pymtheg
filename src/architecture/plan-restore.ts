@@ -34,7 +34,7 @@ export async function restoreCheckpoint(
       service,
       input.checkpoint.trim(),
       input.signal ?? new AbortController().signal,
-      input.source ?? "Restored by pymtheg",
+      input.source,
     );
     return {
       restored: input.checkpoint.trim(),

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Studio's HTTP architecture API: results and actionable errors.
 import test from "node:test";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -14,12 +16,14 @@ import {
 import {
   chmod,
   cp,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
   realpath,
   rename,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -33,11 +37,17 @@ import { storagePath } from "../dist/storage/local.js";
 import { startStudio } from "../dist/studio/server.js";
 import { HistoryArchiveTooLarge } from "../dist/architecture/history.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import {
+  personInStudio,
+  recentSaves,
+} from "../dist/architecture/recent-saves.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import * as studio from "../dist/studio/service.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
   closeArchitectureStore,
+  exportStoreHistory,
+  importStoreHistory,
   openArchitectureStore,
   readStoreDocument,
   saveStoreCheckpoint,
@@ -1674,7 +1684,7 @@ test("a planning record shows its requirement links to code and their state afte
           "files",
           {
             total: 1,
-            change: "changed",
+            counts: { changed: 1 },
             first: [{ id: "R1", title: "Totals 20", change: "changed" }],
           },
         ],
@@ -1734,6 +1744,99 @@ test("a planning record shows its requirement links to code and their state afte
       const chosen = await page();
       assert.ok(chosen.includes('data-theme="dark"'), chosen);
       assert.ok(chosen.includes('data-rail="folded"'), chosen);
+      // Settings kept elsewhere and linked here stay a link.
+      const settings = join(process.env.PYMTHEG_CONFIG_HOME, "studio.json"),
+        elsewhere = join(away, "studio.json");
+      await rename(settings, elsewhere);
+      await symlink(elsewhere, settings);
+      await choose({ rail: "open" });
+      assert.ok((await lstat(settings)).isSymbolicLink());
+      assert.equal(JSON.parse(await readFile(elsewhere, "utf8")).rail, "open");
+      await rm(settings);
+      // A clock set right by a little forgets no visit.
+      assert.equal(visitAt(back, back.seen - 2000).before, reload.seen);
+      // Who saved is said by the one that saves; "studio" only by Studio's
+      // own page, never by default or of a history from another checkout.
+      const pym = (...args) => {
+        const { status, stdout, stderr } = spawnSync(
+          process.execPath,
+          [
+            fileURLToPath(new URL("../dist/cli/main.js", import.meta.url)),
+            ...args,
+            "--root",
+            away,
+          ],
+          { encoding: "utf8" },
+        );
+        assert.equal(status, 0, stdout + stderr);
+      };
+      const latestOf = async (at) => {
+        const planning = await openArchitectureStore(at, { readOnly: true });
+        const saves = recentSaves(planning.db, 20, 2);
+        closeArchitectureStore(planning);
+        return saves;
+      };
+      const said = async () => {
+        const [{ by, records }] = await latestOf(away);
+        return [by, records.counts, records.first[0].title];
+      };
+      const add = (count, name, source) =>
+        changePlanVersion({
+          root: away,
+          noSync: true,
+          action: "plan",
+          source,
+          items: Array.from({ length: count }, (_, i) => ({
+            item: name + i,
+            title: `${name} ${i}`,
+            kind: "requirement",
+          })),
+        });
+      await changePlanVersion({
+        root: away,
+        noSync: true,
+        action: "start",
+        id: "v1",
+      });
+      await add(10, "Old", personInStudio);
+      assert.deepEqual(await said(), ["studio", { added: 10 }, "Old 0"]);
+      // The plan goes from one document into pages: no old record changed.
+      await add(1500, "New");
+      assert.deepEqual(await said(), [null, { added: 1500 }, "New 0"]);
+      pym("link", "requirement", "Q2", "--title", "Asked");
+      assert.deepEqual(await said(), ["command", { added: 1 }, "Asked"]);
+      pym("plan", "remove", "Q2");
+      assert.deepEqual(await said(), ["command", { removed: 1 }, null]);
+      const agent = new Client({ name: "saves", version: "1.0" });
+      await agent.connect(
+        new StdioClientTransport({
+          command: process.execPath,
+          args: [
+            fileURLToPath(new URL("../dist/cli/main.js", import.meta.url)),
+            "mcp",
+            away,
+          ],
+          stderr: "ignore",
+        }),
+      );
+      await agent.callTool({
+        name: "requirement_links",
+        arguments: { action: "requirement", id: "Q3", title: "By an agent" },
+      });
+      await agent.close();
+      assert.deepEqual(await said(), ["agent", { added: 1 }, "By an agent"]);
+      const colleague = await mkdtemp(join(tmpdir(), "pym-imported-"));
+      await initializeWorkspace(colleague);
+      const theirs = await openArchitectureStore(away, { readOnly: true }),
+        ours = await openArchitectureStore(colleague);
+      await importStoreHistory(ours, exportStoreHistory(theirs), null);
+      closeArchitectureStore(theirs);
+      closeArchitectureStore(ours);
+      assert.deepEqual(
+        [...new Set((await latestOf(colleague)).map(({ by }) => by))],
+        [null],
+      );
+      await rm(colleague, { recursive: true, force: true });
       await rm(away, { recursive: true, force: true });
     }
     // The first read after an edit holds it, however late its notice comes.
@@ -3348,7 +3451,6 @@ test("a planning record shows its requirement links to code and their state afte
     }
     assert.ok(whole.length > 100, String(whole.length));
     const { InMemoryTransport } = await import("@modelcontextprotocol/server");
-    const { Client } = await import("@modelcontextprotocol/client");
     const { createAgentServer } = await import("../dist/mcp/server.js");
     const { createAgentWorkspace } = await import("../dist/mcp/workspace.js");
     const server = createAgentServer(createAgentWorkspace(root)),

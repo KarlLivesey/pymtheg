@@ -26,6 +26,7 @@ import { snapshotDocumentWriter } from "./store-document-lists.js";
 import { sharedSnapshot } from "./design-local.js";
 import { beforeDesignCommit } from "./design-look.js";
 import { headingRegistryPath } from "./headings.js";
+import { lastSave, noteImported } from "./imported-saves.js";
 import { exportedDraft, readDraft } from "./store-records.js";
 import {
   legacyAcknowledgement,
@@ -318,6 +319,7 @@ export function commitValidatedHistory(
       );
       putDocuments(snapshot.id, snapshot.documents);
     }
+    const last = lastSave(db);
     // Portable archives list newest first; append oldest first to preserve that order.
     for (const checkpoint of [...archive.revisions].reverse()) {
       const inserted = putCheckpoint.run(
@@ -332,6 +334,7 @@ export function commitValidatedHistory(
           checkpoint.id,
         );
     }
+    noteImported(db, last);
     for (const checkpoint of archive.revisions)
       if (checkpoint.parentId !== undefined)
         db.prepare("INSERT OR IGNORE INTO checkpoint_parents VALUES(?,?)").run(

@@ -3,7 +3,7 @@
  * own configuration, not in the browser, which keeps what it stores by the
  * port and Studio takes another at each start. The page comes with them
  * (`withPreferences`), so its first picture is already the chosen one. */
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { userConfigDirectory } from "../project/local-trust.js";
@@ -26,6 +26,16 @@ const changeSchema = z
   .strict();
 
 const file = () => join(userConfigDirectory(), "studio.json");
+
+/** The file itself where the name is a link (settings kept with others): it
+ * is replaced, and the link stays. */
+function target(): string {
+  try {
+    return realpathSync(file());
+  } catch {
+    return file();
+  }
+}
 
 function read(): Preferences {
   try {
@@ -50,7 +60,7 @@ let writing: Promise<void> = Promise.resolve();
 function change(chosen: Preferences): Promise<void> {
   const next = writing.then(async () => {
     mkdirSync(userConfigDirectory(), { recursive: true, mode: 0o700 });
-    await atomicWrite(file(), json({ ...read(), ...chosen }));
+    await atomicWrite(target(), json({ ...read(), ...chosen }));
   });
   writing = next.catch(() => {});
   return next;

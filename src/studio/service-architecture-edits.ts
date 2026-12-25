@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Architecture edits saved from Studio: branch reviews and their withdrawal,
 // edited documents and named versions, each checked against the current head.
+import { personInStudio } from "../architecture/recent-saves.js";
 import { hash } from "../shared/identity.js";
 import { architectureLimits } from "../architecture/limits.js";
 import { sourceContractsPath } from "../shared/source-contracts.js";
@@ -92,11 +93,11 @@ export async function editArchitectureDocument(
   text: string,
   label: string,
   signal: AbortSignal,
-  createOnly = false,
+  createOnly: boolean,
   /** A write that belongs to this save, made in its transaction. */
-  inTransaction?: CheckpointOptions["inTransaction"],
+  inTransaction: CheckpointOptions["inTransaction"],
   /** Who made the change, shown with the revision. */
-  source = "Edited in Studio",
+  source: string,
   /** Other documents this edit changes in the same checkpoint. */
   related?: RelatedEdit,
 ) {
@@ -266,7 +267,7 @@ export async function restoreArchitectureRevision(
   architecture: ArchitectureAccess,
   checkpoint: string,
   signal: AbortSignal,
-  source = "Restored in Studio",
+  source: string,
 ) {
   return architectureAccess.write(architecture, signal, async (owned) => {
     const store = await architectureAccess.open(architecture, true);
@@ -352,7 +353,7 @@ export async function nameArchitectureVersion(
     return saveStoreCheckpoint(
       store,
       label,
-      "Named in Studio",
+      personInStudio,
       documents,
       head,
       revision,

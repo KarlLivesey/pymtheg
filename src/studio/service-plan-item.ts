@@ -3,7 +3,6 @@
 // its starting revision, verifies reviewed source selections against a fresh
 // capture, records server-owned source and link baselines, and refuses a
 // planning-integrity regression.
-import { recordFormSource } from "../architecture/recent-saves.js";
 import { updateDecision } from "../architecture/decision-text.js";
 import { renameInGates } from "../architecture/review-gate.js";
 import { storedDocument } from "../architecture/stored-document.js";
@@ -112,7 +111,8 @@ export async function savePlanItem(
   raw: unknown,
   label: string,
   signal: AbortSignal,
-  target?: PlanEditTarget,
+  target: PlanEditTarget | undefined,
+  source: string,
 ) {
   // A new record sent with an empty ID gets the first free readable one
   // (R1, R2, …), chosen inside the write so two saves cannot both take it.
@@ -530,7 +530,7 @@ export async function savePlanItem(
     const saved = await saveStorePreparedCheckpoint(
       store,
       label,
-      recordFormSource,
+      source,
       prepared.documents,
       prepared.save,
       headId,

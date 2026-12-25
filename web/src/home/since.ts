@@ -90,8 +90,14 @@ function clauses({ newest, all }: Burst): Clause[] {
       return clause(verb, some, some.length);
     });
   }
-  const { total, change, first } = newest.records;
-  return [clause(change ?? "changed", first, total)];
+  const { counts, first } = newest.records;
+  return Object.entries(counts).map(([verb, n]) =>
+    clause(
+      verb,
+      first.filter((r) => r.change === verb),
+      n,
+    ),
+  );
 }
 
 /** What was done after `since` (all of it without it), newest first. */
@@ -101,7 +107,9 @@ export function changesSince(
 ): Change[] {
   const bursts: Burst[] = [];
   for (const save of saves) {
-    if (since !== null && save.created <= since) break;
+    // Not the end: an imported history stands before older saves with the
+    // times it was made at.
+    if (since !== null && save.created <= since) continue;
     const last = bursts.at(-1);
     if (last && joined(last, save)) continue;
     bursts.push({

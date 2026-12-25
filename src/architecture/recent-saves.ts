@@ -3,23 +3,28 @@
  * changed, read from their end: nothing here reads a whole history. */
 import type { DatabaseSync as Database } from "node:sqlite";
 import type { RecentSave, SavedBy } from "../shared/recent-saves.js";
+import { unpackText } from "../storage/packed-text.js";
 import { loadSource } from "./design-contained-edit.js";
+import { importedSaves } from "./imported-saves.js";
+import { architectureLimits } from "./limits.js";
 
-/** What a save made with Studio's form for one record calls itself. */
-export const recordFormSource = "Edited planning record";
+/** What only Studio's own server gives as the source of a save, for a person
+ * at its page: never a default, so that no other caller has it unasked. */
+export const personInStudio = "Saved by a person in Studio";
 
 const savedBy = (source: string): SavedBy =>
   source === loadSource
     ? "files"
-    : /\bover MCP\b/.test(source)
-      ? "agent"
-      : /\bby pymtheg\b/.test(source)
-        ? "command"
-        : source === recordFormSource || /\bin Studio$/.test(source)
-          ? "studio"
+    : source === personInStudio
+      ? "studio"
+      : / over MCP \([a-z_]+\)$/.test(source)
+        ? "agent"
+        : /^\w+ by pymtheg\b/.test(source)
+          ? "command"
           : null;
 
-/** The newest `limit` saves, newest first, each with up to `named` records. */
+/** The newest `limit` saves, newest first, each with up to `named` records of
+ * each kind of change. */
 export function recentSaves(
   db: Database,
   limit: number,
@@ -27,7 +32,7 @@ export function recentSaves(
 ): RecentSave[] {
   const saves = db
     .prepare(
-      "SELECT c.id, c.label, c.source, c.created FROM checkpoint_log AS l JOIN checkpoints AS c ON c.id = l.checkpoint ORDER BY l.ordinal DESC LIMIT ?",
+      "SELECT l.ordinal, c.id, c.label, c.source, c.created FROM checkpoint_log AS l JOIN checkpoints AS c ON c.id = l.checkpoint ORDER BY l.ordinal DESC LIMIT ?",
     )
     .all(limit);
   const changes = recordChanges(
@@ -35,12 +40,13 @@ export function recentSaves(
     new Set(saves.map((s) => String(s.id))),
     named,
   );
+  const imported = importedSaves(db);
   return saves.map((s) => ({
     id: String(s.id),
     label: String(s.label),
     created: String(s.created),
-    by: savedBy(String(s.source)),
-    records: changes.get(String(s.id)) ?? { total: 0, change: null, first: [] },
+    by: imported(Number(s.ordinal)) ? null : savedBy(String(s.source)),
+    records: changes.get(String(s.id)) ?? { total: 0, counts: {}, first: [] },
   }));
 }
 
@@ -62,12 +68,7 @@ function recordChanges(
   const upTo = db.prepare(
     "SELECT seq, checkpoint FROM plan_record_history WHERE seq <= ? ORDER BY seq DESC LIMIT 1",
   );
-  const first = db.prepare(
-    "SELECT h.id, h.change, (SELECT r.title FROM plan_records AS r WHERE r.id = h.id LIMIT 1) AS title FROM plan_record_history AS h WHERE h.seq > ? AND h.seq <= ? ORDER BY h.seq LIMIT ?",
-  );
-  const other = db.prepare(
-    "SELECT 1 FROM plan_record_history WHERE seq > ? AND seq <= ? AND change <> ? LIMIT 1",
-  );
+  const readRun = runReader(db, named);
   let last = upTo.get(Number.MAX_SAFE_INTEGER);
   while (last && saves.has(String(last.checkpoint))) {
     let before = 0,
@@ -78,19 +79,83 @@ function recordChanges(
       if (row && row.checkpoint === last.checkpoint) begin = Number(row.seq);
       else before = middle;
     }
-    const end = Number(last.seq),
-      some = first.all(begin - 1, end, named).map((r) => ({
-        id: String(r.id),
-        title: r.title === null ? null : String(r.title),
-        change: String(r.change),
-      })),
-      change = some[0]!.change;
-    found.set(String(last.checkpoint), {
-      total: end - begin + 1,
-      change: other.get(begin - 1, end, change) ? null : change,
-      first: some,
-    });
+    found.set(String(last.checkpoint), readRun(begin, Number(last.seq)));
     last = upTo.get(begin - 1);
   }
   return found;
+}
+
+/** Reads what one run of numbers changed. A record both removed and added in
+ * it went from one of the plan's documents to another (a plan that grows
+ * moves into pages): changed if its content is another, else no change. */
+function runReader(db: Database, named: number) {
+  const run = "h.seq BETWEEN ?1 AND ?2";
+  const counted = db.prepare(
+    `SELECT h.change, count(*) AS n FROM plan_record_history AS h WHERE ${run} GROUP BY h.change`,
+  );
+  const twice = db.prepare(
+    `SELECT h.id FROM plan_record_history AS h WHERE ${run} GROUP BY h.id HAVING sum(h.change = 'removed') = 1 AND sum(h.change = 'added') = 1`,
+  );
+  const bodies = db.prepare(
+    `SELECT (SELECT body FROM plan_record_history AS h WHERE h.id = ?3 AND ${run} AND change = 'added') AS now, (SELECT body FROM plan_record_history WHERE id = ?3 AND seq < ?1 AND body IS NOT NULL ORDER BY seq DESC LIMIT 1) AS was`,
+  );
+  const titled =
+    "(SELECT r.title FROM plan_records AS r WHERE r.id = h.id LIMIT 1) AS title";
+  const first = db.prepare(
+    `SELECT h.id, ${titled} FROM plan_record_history AS h WHERE ${run} AND h.change = ?3 AND h.id NOT IN (SELECT value FROM json_each(?4)) ORDER BY h.seq LIMIT ?5`,
+  );
+  const title = db.prepare(
+    "SELECT title FROM plan_records WHERE id = ? LIMIT 1",
+  );
+  const text = (body: unknown) =>
+    unpackText(body, architectureLimits.documentBytes);
+  return (begin: number, end: number): RecentSave["records"] => {
+    const counts = new Map(
+      counted.all(begin, end).map((r) => [String(r.change), Number(r.n)]),
+    );
+    const moved =
+      counts.has("removed") && counts.has("added")
+        ? twice.all(begin, end).map((r) => String(r.id))
+        : [];
+    // What it was before is not known where the history begins later: then
+    // only that it moved.
+    const edited = moved.filter((id) => {
+      const { now, was } = bodies.get(begin, end, id)!;
+      return was !== null && text(now) !== text(was);
+    });
+    const add = (change: string, n: number) =>
+      counts.set(change, (counts.get(change) ?? 0) + n);
+    add("removed", -moved.length);
+    add("added", -moved.length);
+    add("changed", edited.length);
+    const records = edited.slice(0, named).map((id) => {
+      const now = title.get(id)?.title;
+      return {
+        id,
+        title: typeof now === "string" ? now : null,
+        change: "changed",
+      };
+    });
+    const without = JSON.stringify(moved);
+    for (const [change, n] of counts)
+      if (n > 0)
+        for (const r of first.all(
+          begin,
+          end,
+          change,
+          without,
+          change === "changed" ? named - records.length : named,
+        ))
+          records.push({
+            id: String(r.id),
+            title: r.title === null ? null : String(r.title),
+            change,
+          });
+    const kept = [...counts].filter(([, n]) => n > 0);
+    return {
+      total: kept.reduce((sum, [, n]) => sum + n, 0),
+      counts: Object.fromEntries(kept),
+      first: records,
+    };
+  };
 }

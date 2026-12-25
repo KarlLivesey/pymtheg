@@ -49,6 +49,8 @@ try {
     { ...newPlanItem(recordId), title: "Retain decisions" },
     "Plan",
     signal,
+    undefined,
+    "Test",
   );
   const original = await studio.architectureDocument(
     app.service,
