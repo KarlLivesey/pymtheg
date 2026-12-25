@@ -230,10 +230,8 @@ test("TypeScript re-index equals cold: an edited body a receiver walk reads, and
 // With preserveSymlinks, a workspace file read through its checkout path and
 // through node_modules is two files to the compiler (another module format,
 // another package scope): `#choice` resolves to the import target in one and
-// the require target in the other. The program without the assumed entry
-// must not reuse the other one's parse: the edit changes what the edited
-// function returns there, so it is not scoped. Nor is an edit of a body that
-// comes to write a global name of the assumed entry: its importer's links are
+// the require target in the other. An edit of a body that comes to write a
+// global name of the assumed entry is not scoped: its importer's links are
 // labelled then (assumption-reach.ts).
 test("TypeScript re-index equals cold: a workspace file under two names with preserveSymlinks", () => {
   const edited =
@@ -343,7 +341,7 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
             "true",
           ),
         },
-        scoped: false,
+        scoped: true,
       },
       {
         name: "a body that writes another name",
