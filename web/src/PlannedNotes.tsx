@@ -10,7 +10,7 @@ import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { usePanelRead } from "./usePanelRead";
 import { QuestionAnswer } from "./QuestionAnswer";
 import { PlannedEdit } from "./CodeGraphPlanForms";
-import { STATE_LABEL } from "./code-graph-plan";
+import { stateWord } from "./code-graph-plan";
 
 export interface NoteVersion {
   id: string;
@@ -188,6 +188,6 @@ function outside(detail: PlanItemDetail, version: NoteVersion | undefined) {
     return "";
   const last = detail.versions.at(-1);
   return last
-    ? ` · ${STATE_LABEL[last.state]} in ${version.titles[last.version] || last.version}`
+    ? ` · ${stateWord(last.state)} in ${version.titles[last.version] || last.version}`
     : "";
 }

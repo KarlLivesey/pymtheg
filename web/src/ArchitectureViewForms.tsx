@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { HistorySpaceDialog } from "./HistorySpaceDialog";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
+import { Button } from "./ui/Button";
 
 /** Saves the current architecture as a named version. */
 export function ArchitectureViewNaming({
@@ -219,9 +220,9 @@ export function ArchitectureViewDocumentEditor({
       {limitError && (
         <p className="message error-message" role="alert">
           {limitError}
-          <button ref={review} onClick={() => setReviewing(true)}>
+          <Button bar ref={review} onClick={() => setReviewing(true)}>
             Review history space
-          </button>
+          </Button>
         </p>
       )}
       {reviewing && (

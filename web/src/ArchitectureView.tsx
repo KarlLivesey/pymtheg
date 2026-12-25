@@ -38,6 +38,16 @@ import { ArchitectureViewChanges } from "./ArchitectureViewChanges";
 import { ArchitectureViewBrowser } from "./ArchitectureViewBrowser";
 import { ReadStatus } from "./ReadStatus";
 import { ArchitectureViewDetail } from "./ArchitectureViewDetail";
+import { Button } from "./ui/Button";
+import { Tabs } from "./ui/Tabs";
+
+const architectureViews = [
+  ["records", "Design records"],
+  ["documents", "Documents and decisions"],
+  ["changes", "Revision changes"],
+  ["work", "Needs attention"],
+  ["versions", "Plan versions"],
+] as const;
 
 /**
  * The architecture workspace. This component owns the edit, filter and view
@@ -455,9 +465,12 @@ export function ArchitectureView({
         <p role="status" className="message notice-message">
           You are viewing a historical revision. Edits are applied to the
           current architecture only if the edited record has not changed.{" "}
-          <button onClick={() => void load().catch((e) => setError(String(e)))}>
+          <Button
+            bar
+            onClick={() => void load().catch((e) => setError(String(e)))}
+          >
             Return to current architecture
-          </button>
+          </Button>
         </p>
       )}
       {privateConflicts.length > 0 && (
@@ -508,7 +521,8 @@ export function ArchitectureView({
       {error && (
         <p className="message error-message" role="alert">
           {error}{" "}
-          <button
+          <Button
+            bar
             onClick={() => {
               setError("");
               // The design folder is checked again: a repaired file loads.
@@ -516,7 +530,7 @@ export function ArchitectureView({
             }}
           >
             Load again
-          </button>
+          </Button>
         </p>
       )}
       {shownNotice && (
@@ -532,12 +546,13 @@ export function ArchitectureView({
         >
           <strong>Recovery note: </strong>
           {recoveryWarning}
-          <button
+          <Button
+            bar
             aria-label="Dismiss recovery note"
             onClick={() => setRecoveryWarning("")}
           >
             Dismiss
-          </button>
+          </Button>
         </p>
       )}
       {(planning || editing) && (
@@ -551,7 +566,8 @@ export function ArchitectureView({
           {conflictCount} conflicting record{" "}
           {conflictCount === 1 ? "identity" : "identities"}. All definitions are
           shown; references to those identities are unresolved.{" "}
-          <button
+          <Button
+            bar
             onClick={() => {
               clearRecordFilters();
               setConflictsOnly(true);
@@ -559,13 +575,15 @@ export function ArchitectureView({
             }}
           >
             Show conflicting records
-          </button>
+          </Button>
         </p>
       )}
       {draft.error && (
         <p className="message error-message" role="alert">
           {draft.error}{" "}
-          <button onClick={draft.download}>Download local draft</button>
+          <Button bar onClick={draft.download}>
+            Download local draft
+          </Button>
         </p>
       )}
       {!planning && !editing && (
@@ -686,30 +704,18 @@ export function ArchitectureView({
         />
       ) : (
         <>
-          <nav
-            className="tabs architecture-tabs"
-            aria-label="Architecture views"
+          <Tabs
+            className="architecture-tabs"
+            label="Architecture views"
+            tabs={architectureViews}
+            current={view}
+            onChoose={(id) => {
+              if (window.matchMedia("(max-width: 1100px)").matches)
+                closeSelection();
+              else if (view !== id) cancelSelection();
+              setView(id);
+            }}
           >
-            {[
-              ["records", "Design records"],
-              ["documents", "Documents and decisions"],
-              ["changes", "Revision changes"],
-              ["work", "Needs attention"],
-              ["versions", "Plan versions"],
-            ].map(([id, title]) => (
-              <button
-                key={id}
-                aria-pressed={view === id}
-                onClick={() => {
-                  if (window.matchMedia("(max-width: 1100px)").matches)
-                    closeSelection();
-                  else if (view !== id) cancelSelection();
-                  setView(id!);
-                }}
-              >
-                {title}
-              </button>
-            ))}
             {/* The records by kind, in the same row as the views. */}
             {(view === "records" || view === "documents") && (
               <PlanningKinds
@@ -721,7 +727,7 @@ export function ArchitectureView({
                 setView={setView}
               />
             )}
-          </nav>
+          </Tabs>
           {/* The planning overview belongs to the record and document views,
               the stored-revision picker to the views that read a stored
               revision; Plan versions has its own and starts under the tabs. */}

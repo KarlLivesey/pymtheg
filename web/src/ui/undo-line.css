@@ -1,0 +1,78 @@
+/* SPDX-License-Identifier: MIT */
+.undo-line {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-6);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: calc(100vw - 16px);
+  min-height: 40px;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+  border-radius: var(--corner-panel);
+  background: var(--rail);
+  color: var(--rail-ink-strong);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+}
+.undo-line:not([data-shown]) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+.undo-line[data-shown] {
+  animation: undo-line-in var(--calm);
+}
+.undo-line button {
+  color: var(--rail-ink);
+}
+.undo-line button:hover {
+  background: var(--rail-on);
+  color: var(--rail-ink-strong);
+}
+.undo-line button:focus-visible {
+  outline-color: var(--rail-action);
+}
+.undo-line .undo-button {
+  min-height: var(--control-bar);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--rail-action);
+  font-weight: 600;
+}
+.undo-line kbd {
+  color: var(--rail-ink);
+  font-weight: 400;
+}
+@keyframes undo-line-in {
+  from {
+    translate: 0 8px;
+  }
+}
+@media (forced-colors: active) {
+  .undo-line {
+    border: 1px solid CanvasText;
+  }
+}
+/* No keyboard, no keys. */
+@media (pointer: coarse) {
+  .undo-line kbd {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .undo-line {
+    right: var(--space-2);
+    bottom: var(--space-2);
+    left: var(--space-2);
+    max-width: none;
+    transform: none;
+  }
+  .undo-line > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}

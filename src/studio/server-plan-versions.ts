@@ -79,6 +79,8 @@ const changeSchema = z.discriminatedUnion("action", [
       expectedVersion,
       // The entry as the page showed it: a changed entry is kept.
       expectedEntry: z.string().min(1).max(64).optional(),
+      // The answer names the entry as saved, for a page that offers undo.
+      includeSavedEntry: z.boolean().optional(),
     })
     .strict(),
   z

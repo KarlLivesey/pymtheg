@@ -34,6 +34,7 @@ import {
   readSourceEditPreview,
   type SourceEditPreview,
 } from "../../src/studio/interface-data";
+import { Button } from "./ui/Button";
 
 export function DeclarationEditor({
   file,
@@ -316,9 +317,9 @@ export function DeclarationEditor({
                     : checking)}
               </p>
               {(editingResource || loadError) && (
-                <button ref={retry} onClick={onRefresh}>
+                <Button ref={retry} onClick={onRefresh}>
                   Check current source
-                </button>
+                </Button>
               )}
             </div>
           )}

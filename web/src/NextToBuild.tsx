@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import type { PlanNext } from "../../src/architecture/plan-next";
 import { GraphReadError } from "./GraphReadError";
 import { usePanelRead } from "./usePanelRead";
+import { Button } from "./ui/Button";
 
 const filters = ["all", "ready", "waiting"] as const;
 
@@ -168,15 +169,15 @@ export function NextToBuild({
           )}
           {total > size && (
             <div className="code-graph-actions">
-              <button disabled={!offset} onClick={() => browse(offset - size)}>
+              <Button disabled={!offset} onClick={() => browse(offset - size)}>
                 Previous
-              </button>
-              <button
+              </Button>
+              <Button
                 disabled={next == null}
                 onClick={() => next != null && browse(next)}
               >
                 Next
-              </button>
+              </Button>
               <span>
                 {loading
                   ? "Loading…"

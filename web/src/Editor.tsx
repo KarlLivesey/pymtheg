@@ -174,9 +174,9 @@ export function Editor(props: {
         language,
         syntaxHighlighting(
           HighlightStyle.define([
-            { tag: tags.comment, color: "var(--ink-muted)" },
+            { tag: tags.comment, color: "var(--ink-2)" },
             { tag: tags.keyword, color: "var(--violet)" },
-            { tag: tags.typeName, color: "var(--accent)" },
+            { tag: tags.typeName, color: "var(--action)" },
             { tag: tags.number, color: "var(--info)" },
             { tag: tags.string, color: "var(--ochre)" },
           ]),
@@ -307,10 +307,10 @@ export function Editor(props: {
           }
         }),
         EditorView.theme({
-          "&": { height: "100%", fontSize: "var(--font-code, 15px)" },
+          "&": { height: "100%", fontSize: "var(--text-body)" },
           ".cm-content": {
             caretColor: "var(--ink)",
-            fontFamily: '"SFMono-Regular",Consolas,"Liberation Mono",monospace',
+            fontFamily: "var(--mono)",
             padding: "18px 0",
             lineHeight: "1.65",
           },
@@ -323,7 +323,7 @@ export function Editor(props: {
           ".cm-tooltip, .cm-panels, .cm-textfield, .cm-button": {
             background: "var(--surface)",
             color: "var(--ink)",
-            borderColor: "var(--border)",
+            borderColor: "var(--line)",
           },
           // CodeMirror positions Close over the right edge of each panel.
           ".cm-panel.cm-gotoLine": { paddingRight: "44px" },
@@ -353,25 +353,25 @@ export function Editor(props: {
           },
           ".cm-searchMatch, .cm-matchingBracket": {
             background: "var(--selection)",
-            outline: "1px solid var(--accent-border)",
+            outline: "1px solid var(--action)",
           },
           ".cm-searchMatch.cm-searchMatch-selected": {
-            background: "var(--warning-bg)",
-            outlineColor: "var(--warning)",
+            background: "var(--lichen-bg)",
+            outlineColor: "var(--lichen)",
           },
           ".cm-gutters": {
-            backgroundColor: "var(--surface-subtle)",
-            borderRight: "1px solid var(--divider)",
-            color: "var(--ink-muted)",
+            backgroundColor: "var(--surface-2)",
+            borderRight: "1px solid var(--line)",
+            color: "var(--ink-2)",
           },
-          ".cm-activeLine": { backgroundColor: "var(--surface-subtle)" },
+          ".cm-activeLine": { backgroundColor: "var(--surface-2)" },
           ".source-finding": {
-            backgroundColor: "var(--warning-bg)",
-            borderBottom: "2px solid var(--warning)",
+            backgroundColor: "var(--lichen-bg)",
+            borderBottom: "2px solid var(--lichen)",
           },
           // An inset ring, so keyboard users see where focus is.
           "&.cm-focused": {
-            outline: "2px solid var(--accent)",
+            outline: "2px solid var(--action)",
             outlineOffset: "-2px",
           },
         }),

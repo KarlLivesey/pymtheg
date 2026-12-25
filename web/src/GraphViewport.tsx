@@ -7,6 +7,8 @@ import {
   type ReactNode,
 } from "react";
 import { NODE_HEIGHT, NODE_WIDTH, type layout } from "./code-graph-layout";
+import { IconButton } from "./ui/IconButton";
+import { Button } from "./ui/Button";
 
 type Layout = ReturnType<typeof layout>;
 type View = {
@@ -246,17 +248,15 @@ export function GraphViewport({
         </g>
       </svg>
       <div ref={controls} className="code-graph-zoom">
-        <button type="button" aria-label="Zoom in" onClick={() => zoom(1.25)}>
+        <IconButton label="Zoom in" onClick={() => zoom(1.25)}>
           +
-        </button>
-        <button
-          type="button"
-          aria-label="Zoom out"
-          onClick={() => zoom(1 / 1.25)}
-        >
+        </IconButton>
+        <IconButton label="Zoom out" onClick={() => zoom(1 / 1.25)}>
           −
-        </button>
-        <button
+        </IconButton>
+        <Button
+          look="quiet"
+          bar
           type="button"
           onClick={() => {
             if (box.current)
@@ -264,7 +264,7 @@ export function GraphViewport({
           }}
         >
           Fit
-        </button>
+        </Button>
       </div>
     </div>
   );

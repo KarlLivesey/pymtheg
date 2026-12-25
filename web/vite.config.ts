@@ -1,7 +1,29 @@
 // SPDX-License-Identifier: MIT
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+
+/** Asks for the two everyday font files with the page, not once text needs
+ * them: nothing is drawn in another typeface first. */
+const preloadFonts: Plugin = {
+  name: "studio-preload-fonts",
+  transformIndexHtml: (_html, { bundle }) =>
+    Object.keys(bundle ?? {})
+      .filter((file) => /-latin-wght-normal-[^/]*\.woff2$/.test(file))
+      .map((file) => ({
+        tag: "link",
+        attrs: {
+          rel: "preload",
+          as: "font",
+          type: "font/woff2",
+          crossorigin: "",
+          href: "/" + file,
+        },
+        injectTo: "head" as const,
+      })),
+};
+
 export default defineConfig({
   root: "web",
+  plugins: [preloadFonts],
   worker: { format: "es" },
   resolve: { dedupe: ["react", "react-dom"] },
   build: {

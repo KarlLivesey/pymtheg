@@ -3,6 +3,7 @@ import { useId, useState, type RefObject } from "react";
 import { GraphReadError } from "./GraphReadError";
 import type { PlanVersionStatus } from "../../src/architecture/plan-version-status";
 import { usePanelRead } from "./usePanelRead";
+import { Button } from "./ui/Button";
 
 type VersionPage = Pick<PlanVersionStatus, "versions" | "versionsTotal">;
 type Choice = Pick<VersionPage["versions"][number], "id" | "title" | "status">;
@@ -64,15 +65,15 @@ export function PlanVersionPicker({
       </select>
       {total > size && (
         <>
-          <button disabled={!offset} onClick={() => browse(offset - size)}>
+          <Button disabled={!offset} onClick={() => browse(offset - size)}>
             Newer versions
-          </button>
-          <button
+          </Button>
+          <Button
             disabled={!page || offset + size >= total}
             onClick={() => browse(offset + size)}
           >
             Older versions
-          </button>
+          </Button>
           <span role="status">
             {page
               ? `${offset + 1}–${offset + choices.length} of ${total}`
