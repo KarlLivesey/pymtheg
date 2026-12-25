@@ -3,6 +3,7 @@
 // extraction, tied configs merged, and the facts every result records.
 import { isNestingFailure } from "./nesting-limit.js";
 import { reachingNames, type ReachingNames } from "./assumption-reach.js";
+import { recordedNames } from "./reaching-names.js";
 import type {
   AnalyzedFile,
   GraphFile,
@@ -314,7 +315,7 @@ export function openAnalysis(
     // checkout of thousands of inferred projects.
     let loading: Map<string, Set<string>> | undefined;
     let asking: Map<string, Set<string>> | undefined;
-    let named: Map<string, ReachingNames> | undefined;
+    let recorded: ReturnType<typeof recordedNames> | undefined;
     const finish = (item: AnalyzedFile): AnalyzedFile => {
       let result = item.result;
       // Every result names the programs that loaded its file (C-38): an
@@ -324,22 +325,21 @@ export function openAnalysis(
       if (!scope) {
         const data = result.data as { [key: string]: Json } | undefined;
         if (data?.analyzer === MODULE_VERSION) {
-          const programs =
-            result.status === "failed"
-              ? (asking ??= programsByFile(askedBy))
-              : (loading ??= programsByFile(loadedBy));
+          const isFailed = result.status === "failed";
+          const programs = isFailed
+            ? (asking ??= programsByFile(askedBy))
+            : (loading ??= programsByFile(loadedBy));
           const names = programs.get(item.path) ?? new Set<string>();
-          const reaching = reachingNames(
-            [...names].map((name) =>
-              (named ??= namesByProgram(namedBy)).get(name),
-            ),
+          recorded ??= recordedNames(
+            (loading ??= programsByFile(loadedBy)),
+            namesByProgram(namedBy),
           );
           result = {
             ...result,
             data: {
               ...data,
               loadedBy: [...names].sort(),
-              ...(reaching && { reachingNames: reaching as Json }),
+              ...(!isFailed && recorded(item.path)),
             },
           };
         }

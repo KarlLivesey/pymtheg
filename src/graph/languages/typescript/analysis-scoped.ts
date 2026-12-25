@@ -11,12 +11,8 @@ import type {
 } from "../../types.js";
 import { dropTouching } from "./added-types.js";
 import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
-import {
-  assumedReaches,
-  reachText,
-  sameNames,
-  type ReachingNames,
-} from "./assumption-reach.js";
+import { assumedReaches, reachText, sameNames } from "./assumption-reach.js";
+import { namesRecorded } from "./reaching-names.js";
 import { compilerLimited } from "./stored-summary.js";
 import { freshNames } from "./rename.js";
 import {
@@ -416,8 +412,7 @@ export function scopedCandidate(attempt: ScopedAttempt):
           sameNames(
             previousSource,
             currentSource,
-            (previous.result.data as { reachingNames?: ReachingNames })
-              .reachingNames,
+            namesRecorded(previous, files),
           ))),
   };
 }
@@ -501,12 +496,14 @@ const TOO_MUCH = "more work than a full analysis";
 /** What a file's record says of the programs that load it, which an edit that
  * is not analysed in full leaves as it is. */
 function ofItsPrograms({ data }: ParseResult): { [key: string]: Json } {
-  const { loadedBy, reachingNames, failedFilesDigest } = data as {
-    [key: string]: Json | undefined;
-  };
+  const { loadedBy, reachingNames, reachingLists, failedFilesDigest } =
+    data as {
+      [key: string]: Json | undefined;
+    };
   return {
     loadedBy: loadedBy!,
     ...(reachingNames && { reachingNames }),
+    ...(reachingLists && { reachingLists }),
     ...(failedFilesDigest && { failedFilesDigest }),
   };
 }
