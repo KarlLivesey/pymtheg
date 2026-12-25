@@ -516,42 +516,77 @@ test("a build config that states an entry's file or folder and its source leads 
     ]),
   ];
   const here = 'resolve(import.meta.dirname, "dist/main.js")';
-  const names = ["stated", "folder", "keyed", "pattern"];
-  const open = ["computed", "twice", "several", "replaced", "found"];
+  const config = (text) => ({ "tool.config.js": `export default ${text};` });
+  const stating = {
+    stated: { "tool.config.js": stated('"src/one.ts"', here) },
+    // The output's folder: a source goes by its own name.
+    folder: config(
+      'tool({ entry: "src/main.ts", outDir: "dist", format: "esm", plugins: [react()] })',
+    ),
+    pattern: {
+      "tool.config.js":
+        'import { resolve } from "node:path";\nconst here = import.meta.dirname;\nexport default { input: { main: resolve(here, "src/one.ts"), other: "src/two.ts" }, output: { dir: "dist", names: "[name].js" } };',
+    },
+  };
+  const dir = 'output: { path: "dist" }';
+  const main = 'entry: "src/main.ts"';
+  const silent = {
+    // Computed, replaced by a later property, or found by a pattern.
+    computed: { "tool.config.js": stated("find()", here) },
+    nested: config(`{ build: { entry: find() }, test: { ${main} }, ${dir} }`),
+    beside: config(
+      '{ input: ["src/one.ts", find()], output: { file: "dist/main.js" } }',
+    ),
+    replaced: {
+      "tool.config.js":
+        'const base = tool({ input: "src/main.ts", dir: "dist" });\nexport default { ...base, input: "src/two.ts" };',
+    },
+    found: {
+      "tool.config.js": stated('["src/main.ts", "src/*.ts"]', '"dist"'),
+    },
+    twice: {
+      "a.config.js": stated('"src/one.ts"', here),
+      "b.config.js": stated('"src/two.ts"', here),
+    },
+    several: {
+      "tool.config.js": stated('["src/one.ts", "src/two.ts"]', here),
+    },
+    unextended: config(
+      '{ input: ["src/one.ts", "src/two"], output: { file: "dist/main.js" } }',
+    ),
+    // With the folder, something else says how the output is called.
+    called: config(`{ ${main}, output: { path: "dist", filename: "a.js" } }`),
+    formed: config(`{ ${main}, ${dir}, names: "[name].browser.js" }`),
+    given: config(`{ ${main}, ${dir}, names: (name) => name + ".js" }`),
+    method: config(`{ ${main}, ${dir}, names() { return "a.js"; } }`),
+    among: config('{ entry: ["src/main.ts", "src/two.ts"], outDir: "dist" }'),
+    below: config(`{ ${main}, outDir: "dist", outbase: "src" }`),
+    ignored: config('{ files: ["src/main.ts"], ignores: ["dist"] }'),
+    excluded: config(`{ test: { ${main}, exclude: ["dist"] } }`),
+    // The object is not what the config gives, or not all of it.
+    changed: {
+      "tool.config.js": `const config = { ${main}, outDir: "dist" };\nconfig.entry = "src/two.ts";\nexport default config;`,
+    },
+    pushed: {
+      "tool.config.js": `const entry = ["src/main.ts"];\nentry.push("src/two.ts");\nexport default { entry, outDir: "dist" };`,
+    },
+    assigned: config(`Object.assign({}, { ${main}, outDir: "dist" })`),
+    merged: config(`merge({ ${main}, outDir: "dist" }, other)`),
+    either: config(
+      `(env) => { if (env) return { ${main}, outDir: "dist" }; return {}; }`,
+    ),
+    hidden: {
+      "tool.config.js": `const entry = "src/main.ts";\nexport default (entry) => ({ entry, outDir: "dist" });`,
+    },
+  };
+  const names = Object.keys(stating);
+  const open = Object.keys(silent);
   await project(
     Object.fromEntries([
       ["package.json", '{"workspaces":["packages/*"],"type":"module"}'],
-      ...lib("stated", { "tool.config.js": stated('"src/one.ts"', here) }),
-      // The output's folder: a source goes by its own name, or by its key.
-      ...lib("folder", {
-        "tool.config.js": stated('["src/main.ts", "src/two.ts"]', '"dist"'),
-      }),
-      ...lib("keyed", {
-        "tool.config.js": stated(
-          '{ main: "src/two.ts", other: "src/main.ts" }',
-          '"dist"',
-        ),
-      }),
-      ...lib("pattern", {
-        "tool.config.js":
-          'export default { input: { main: "src/one.ts" }, output: { dir: "dist", names: "[name].js" } };',
-      }),
-      // Computed, replaced by a later property, or found by a pattern.
-      ...lib("computed", { "tool.config.js": stated("find()", here) }),
-      ...lib("replaced", {
-        "tool.config.js":
-          'const base = tool({ input: "src/main.ts", dir: "dist" });\nexport default { ...base, input: "src/two.ts" };',
-      }),
-      ...lib("found", {
-        "tool.config.js": stated('["src/main.ts", "src/*.ts"]', '"dist"'),
-      }),
-      ...lib("twice", {
-        "a.config.js": stated('"src/one.ts"', here),
-        "b.config.js": stated('"src/two.ts"', here),
-      }),
-      ...lib("several", {
-        "tool.config.js": stated('["src/one.ts", "src/two.ts"]', here),
-      }),
+      ...Object.entries({ ...stating, ...silent }).flatMap(([name, files]) =>
+        lib(name, files),
+      ),
       [
         "use.ts",
         [...names, ...open]
@@ -571,7 +606,6 @@ test("a build config that states an entry's file or folder and its source leads 
         [
           "packages/stated/src/one.ts#open",
           "packages/folder/src/main.ts#open",
-          "packages/keyed/src/two.ts#open",
           "packages/pattern/src/one.ts#open",
         ],
       );

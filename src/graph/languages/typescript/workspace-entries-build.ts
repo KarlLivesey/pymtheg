@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: MIT
 /**
  * The source of a missing build output, where a build config of the package
- * states both in one of its objects: the output file beside one source file;
- * or the output's folder, with the source of its name. A source is named by
- * the key that the config writes for it, else by its own base name, and a
- * `[name]` in a file name stands for that. The config is read as text and
- * never run, whatever tool it is for; what it computes is not stated.
+ * states both in one of its objects:
+ *
+ * - the output file, beside one source file;
+ * - a file name with `[name]`, which the key written beside the source
+ *   fills;
+ * - the output's folder, where the object names one source and no other file:
+ *   the output then has the source's own name.
+ *
+ * The config is read as text and never run, whatever tool it is for. An
+ * object with a computed value where a source could stand states nothing.
  */
 import { posix } from "node:path";
 import ts from "typescript";
 import { toVirtual } from "./project-paths.js";
-import { configValues } from "./config-values.js";
+import { configValues, namesImported } from "./config-values.js";
 import type { Manifest } from "./workspace.js";
 import type { UnbuiltEntry } from "./workspace-entries.js";
 import { below } from "./workspace-entries-configs.js";
@@ -19,16 +24,13 @@ const configName = /\.config\.[cm]?[jt]s$/;
 const code = /\.[cm]?[jt]sx?$/;
 const stem = (path: string) => path.replace(/(?:\.d)?\.[cm]?[jt]sx?$/, "");
 
-/** One object of a build config: the files it names. */
+/** That a config names a source for an output: a file, or, `anyKind`, any
+ * code file of that path without its extension. */
 interface Statement {
   readonly config: string;
-  readonly sources: ReadonlySet<string>;
-  readonly outputs: ReadonlySet<string>;
-  /** Folders, and file names in one with `[name]` for the source's. */
-  readonly folders: ReadonlySet<string>;
-  readonly patterns: ReadonlySet<string>;
-  /** The name each source goes by, and the source. */
-  readonly named: readonly (readonly [string, string])[];
+  readonly output: string;
+  readonly anyKind: boolean;
+  readonly source: string;
 }
 
 /** What all build configs of a package state. */
@@ -50,10 +52,11 @@ export function buildSources(
       manifest,
     ]),
   );
-  const has = (path: string) => originals.has(path.slice(1));
-  const { valueOf, pathOf, propertiesOf, objectsOf } = configValues(
-    has,
-    (path) => originals.get(path.slice(1))!,
+  const read = readerOf(
+    [...packages.keys()],
+    (root) => packages.get(root)!,
+    originals,
+    emittedFrom,
   );
   const known = new Map<string, Stated>();
 
@@ -64,179 +67,47 @@ export function buildSources(
     }
   }
 
-  /** A package's build configs: `*.config.*` in its folder, and the files of
-   * it that its scripts name. */
-  function configsOf(root: string) {
-    const found = new Set<string>();
-    for (const file of originals.keys())
-      if (configName.test(file) && posix.dirname("/" + file) === root)
-        found.add("/" + file);
-    const pending: unknown[] = [packages.get(root)!.json];
-    for (const value of pending)
-      if (value && typeof value === "object")
-        pending.push(...(Object.values(value) as unknown[]));
-      else if (typeof value === "string" && value.includes(" "))
-        for (const word of value.split(/\s+/)) {
-          // The script may have changed the folder before.
-          const path = posix.join(root, word.replace(/^(?:\.\.?\/)+/, ""));
-          if (code.test(word) && has(path)) found.add(path);
-        }
-    return found;
-  }
-
-  /** Whether a property's value is written out, a function, or a yes or no:
-   * nothing computed that could be the source. */
-  function writtenOut(node: ts.Expression): boolean {
-    if (pathOf(node) !== undefined) return true;
-    const value = ts.isIdentifier(node) ? valueOf(node) : node;
-    return (
-      !!value &&
-      (isYesOrNo(value) ||
-        ts.isObjectLiteralExpression(value) ||
-        ts.isArrayLiteralExpression(value) ||
-        ts.isFunctionLike(value) ||
-        ts.isLiteralExpression(value) ||
-        value.kind === ts.SyntaxKind.TrueKeyword ||
-        value.kind === ts.SyntaxKind.FalseKeyword)
-    );
-  }
-
-  const COMPARED = new Set([
-    ts.SyntaxKind.EqualsEqualsToken,
-    ts.SyntaxKind.EqualsEqualsEqualsToken,
-    ts.SyntaxKind.ExclamationEqualsToken,
-    ts.SyntaxKind.ExclamationEqualsEqualsToken,
-  ]);
-  const isYesOrNo = (node: ts.Expression) =>
-    (ts.isPrefixUnaryExpression(node) &&
-      node.operator === ts.SyntaxKind.ExclamationToken) ||
-    (ts.isBinaryExpression(node) && COMPARED.has(node.operatorToken.kind));
-
-  /** What one object names, in its own objects and lists too. */
-  function statedIn(
-    root: string,
-    config: string,
-    object: ts.ObjectLiteralExpression,
-  ): Statement | undefined {
-    const properties = propertiesOf(object);
-    if (!properties || ![...properties.values()].every(writtenOut))
-      return undefined;
-    const sources = new Set<string>();
-    const outputs = new Set<string>();
-    const folders = new Set<string>();
-    const patterns = new Set<string>();
-    const named: [string, string][] = [];
-    const seen = new Set<ts.Node>();
-    let open = false;
-    const add = (path: string, key: string | undefined) => {
-      if (path.includes("[name]")) {
-        patterns.add(path);
-        return;
-      }
-      const file = posix.resolve(root, path);
-      if (!below(file, root)) return;
-      if (!code.test(file)) {
-        folders.add(file);
-        return;
-      }
-      // Files that a pattern finds are not named one by one.
-      if (/[*{]/.test(path)) open = true;
-      const emitted = emittedFrom(file);
-      const source = has(file) ? file : emitted && "/" + emitted.source;
-      if (!source) outputs.add(file);
-      else {
-        sources.add(source);
-        named.push([key ?? posix.basename(file).replace(code, ""), source]);
-      }
-    };
-    /** `key` is what an object inside the config's own writes for a value. */
-    const read = (node: ts.Expression, key?: string) => {
-      const path = pathOf(node);
-      if (path !== undefined) {
-        add(path, key);
-        return;
-      }
-      const value = ts.isIdentifier(node) ? valueOf(node) : node;
-      if (!value || seen.has(value)) return;
-      seen.add(value);
-      if (ts.isObjectLiteralExpression(value)) {
-        const inner = propertiesOf(value);
-        if (!inner) open = true;
-        for (const [name, each] of inner ?? []) read(each, name);
-      } else if (ts.isArrayLiteralExpression(value))
-        for (const item of value.elements)
-          read(ts.isSpreadElement(item) ? item.expression : item);
-    };
-    for (const each of properties.values()) read(each);
-    return open
-      ? undefined
-      : { config, sources, outputs, folders, patterns, named };
-  }
-
-  /** What the build configs of a package state. One that cannot be read,
-   * whatever stands in it, states nothing: it must never stop an index. */
-  function read(root: string): Stated {
-    const found: Statement[] = [];
-    let unreadable = false;
-    const configs = configsOf(root);
-    for (const config of configs)
-      try {
-        for (const object of objectsOf(config)) {
-          const statement = statedIn(root, config, object);
-          if (statement) found.push(statement);
-        }
-      } catch {
-        unreadable = true;
-      }
-    return { found, configured: configs.size > 0, unreadable };
-  }
   function statedBy(root: string): Stated {
     let stated = known.get(root);
-    if (!stated) known.set(root, (stated = read(root)));
+    if (!stated) known.set(root, (stated = read.stated(root)));
     return stated;
-  }
-
-  /** The sources of an object whose names lead to an output, where it names
-   * the folder: as they are, or in a file name with `[name]`. */
-  function sourcesNamed(root: string, each: Statement, output: string) {
-    const found = new Set<string>();
-    for (const [name, source] of each.named)
-      for (const folder of each.folders)
-        if (posix.join(folder, name) === output) found.add(source);
-        else
-          for (const pattern of each.patterns)
-            if (
-              posix.join(folder, stem(pattern.replaceAll("[name]", name))) ===
-              output
-            )
-              found.add(source);
-    return found;
   }
 
   /** The source stated for a missing output, if all that state it agree. */
   function sourceOf(output: string): UnbuiltEntry | undefined {
     const root = packageOf(output);
     if (root === undefined || !code.test(output)) return undefined;
-    const by: Statement[] = [];
-    const sources = new Set<string>();
-    for (const each of statedBy(root).found) {
-      const found = each.outputs.has(output)
-        ? each.sources
-        : sourcesNamed(root, each, stem(output));
-      if (found.size) by.push(each);
-      for (const source of found) sources.add(source);
-    }
-    const [source] = sources;
-    return source && sources.size === 1
+    const by = statedBy(root).found.filter((each) =>
+      each.anyKind ? each.output === stem(output) : each.output === output,
+    );
+    const [first] = by;
+    return first && by.every(({ source }) => source === first.source)
       ? {
           proof: "build-config",
           build: packages.get(root)!.path,
           assumed: true,
-          config: by[0]!.config.slice(1),
+          config: first.config.slice(1),
           output: output.slice(1),
-          source: source.slice(1),
+          source: first.source.slice(1),
         }
       : undefined;
+  }
+  /** Whether the build configs stated something else while a file had
+   * another text: they lead names of every package. */
+  function statedOtherwise(file: string, before: string): boolean {
+    const path = toVirtual(file);
+    const roots = read.readFrom(path);
+    if (!roots.length) return false;
+    const earlier = readerOf(
+      roots,
+      (root) => packages.get(root)!,
+      new Map(originals).set(file, before),
+      emittedFrom,
+    );
+    return roots.some(
+      (root) =>
+        JSON.stringify(statedBy(root)) !== JSON.stringify(earlier.stated(root)),
+    );
   }
   return {
     sourceOf,
@@ -251,5 +122,235 @@ export function buildSources(
           ? "workspace-entry-source-not-stated"
           : undefined;
     },
+    statedOtherwise,
   };
 }
+
+/** Reads what the build configs of some packages state. */
+function readerOf(
+  roots: readonly string[],
+  manifestOf: (root: string) => Manifest,
+  originals: ReadonlyMap<string, string>,
+  emittedFrom: (output: string) => UnbuiltEntry | undefined,
+) {
+  const has = (path: string) => originals.has(path.slice(1));
+  const textOf = (path: string) => originals.get(path.slice(1))!;
+  const values = configValues(has, textOf);
+  let named: Map<string, string[]> | undefined;
+  /** The `*.config.*` files in a folder. */
+  function namedIn(folder: string): readonly string[] {
+    if (!named) {
+      named = new Map(roots.map((root) => [root, []]));
+      for (const file of originals.keys())
+        if (configName.test(file))
+          named.get(posix.dirname("/" + file))?.push("/" + file);
+    }
+    return named.get(folder) ?? [];
+  }
+
+  /** A package's build configs: `*.config.*` in its folder, and the files of
+   * it that its scripts name. */
+  function configsOf(root: string) {
+    const found = new Set(namedIn(root));
+    const pending: unknown[] = [manifestOf(root).json];
+    for (const value of pending)
+      if (value && typeof value === "object")
+        pending.push(...(Object.values(value) as unknown[]));
+      else if (typeof value === "string" && value.includes(" "))
+        for (const word of value.split(/\s+/)) {
+          // The script may have changed the folder before.
+          const path = posix.join(root, word.replace(/^(?:\.\.?\/)+/, ""));
+          if (code.test(word) && has(path)) found.add(path);
+        }
+    return found;
+  }
+
+  /** What the build configs of a package state. One that cannot be read,
+   * whatever stands in it, states nothing: it must never stop an index. */
+  function stated(root: string): Stated {
+    const found: Statement[] = [];
+    let unreadable = false;
+    const configs = configsOf(root);
+    for (const config of configs)
+      try {
+        for (const object of values.objectsOf(config))
+          for (const each of statedIn(root, object))
+            found.push({ config, ...each });
+      } catch {
+        unreadable = true;
+      }
+    return { found, configured: configs.size > 0, unreadable };
+  }
+
+  /** The packages with a config that is this file or may take a name from
+   * it, through others too. */
+  function readFrom(path: string): string[] {
+    return roots.filter((root) => {
+      const files = configsOf(root);
+      for (const file of files) {
+        if (file === path) return true;
+        for (const other of namesImported(file, textOf(file)))
+          if (has(other)) files.add(other);
+      }
+      return false;
+    });
+  }
+
+  function statedIn(root: string, object: ts.ObjectLiteralExpression) {
+    const names = namesOf(root, object);
+    if (!names) return [];
+    const { sources, outputs, folders, patterns, others } = names;
+    const found: Omit<Statement, "config">[] = [];
+    const [only, ...more] = new Set(sources.map(({ source }) => source));
+    if (only && !more.length)
+      for (const output of outputs)
+        found.push({ output, anyKind: false, source: only });
+    for (const pattern of patterns)
+      for (const { key, source } of sources)
+        if (key !== undefined)
+          for (const folder of [root, ...folders])
+            found.push({
+              output: posix.resolve(folder, pattern.replaceAll("[name]", key)),
+              anyKind: false,
+              source,
+            });
+    if (
+      sources.length === 1 &&
+      !outputs.length &&
+      !patterns.length &&
+      !others &&
+      !folders.some((folder) => below(only!, folder))
+    )
+      for (const folder of folders)
+        found.push({
+          output: posix.join(folder, stem(posix.basename(only!))),
+          anyKind: true,
+          source: only!,
+        });
+    return found;
+  }
+
+  /** The files and folders that one object names, in its own objects and
+   * lists too; undefined where a source could stand that is not told. */
+  function namesOf(root: string, object: ts.ObjectLiteralExpression) {
+    /** Each source with the key that stands beside it, if one does. */
+    const sources: { key: string | undefined; source: string }[] = [];
+    const outputs: string[] = [];
+    /** Those that a property has alone, not in a list. */
+    const folders: string[] = [];
+    const patterns: string[] = [];
+    /** Something else names a file, or could: a function. */
+    let others = false;
+    const seen = new Set<ts.Node>();
+
+    /** The source that a path is, by itself or as what a compiler wrote. */
+    const sourceAt = (path: string) => {
+      const file = posix.resolve(root, path);
+      if (!code.test(file) || !below(file, root)) return undefined;
+      const emitted = has(file) ? undefined : emittedFrom(file);
+      return has(file) ? file : emitted && "/" + emitted.source;
+    };
+    /** False where the path is a source's that is not told. */
+    const add = (path: string, key?: string, listed = false): boolean => {
+      const file = posix.resolve(root, path);
+      if (path.includes("[")) {
+        patterns.push(path);
+        return true;
+      }
+      if (!code.test(path)) {
+        if (!listed) folders.push(file);
+        // A source can be named without its extension.
+        return !kinds.some((kind) => has(file + kind));
+      }
+      if (/[*{]/.test(path) || !below(file, root)) return false;
+      const source = sourceAt(path);
+      if (source) sources.push({ key, source });
+      else outputs.push(file);
+      return true;
+    };
+    const objectAt = (value: ts.ObjectLiteralExpression): boolean => {
+      const properties = values.propertiesOf(value);
+      if (!properties) return false;
+      const all = [...properties];
+      // Beside an output it is told what the object is about.
+      const output = all.some(([, node]) => {
+        const path = values.pathOf(node);
+        return path !== undefined && code.test(path) && !sourceAt(path);
+      });
+      return all.every(
+        ([key, node]) =>
+          (writtenOut(node) || (value !== object && output)) &&
+          at(node, value === object ? undefined : key),
+      );
+    };
+    const listAt = ({ elements }: ts.ArrayLiteralExpression): boolean => {
+      const paths = elements.map((item) => values.pathOf(item));
+      // What stands in a list with a source is one too.
+      return paths.some((path) => path !== undefined && sourceAt(path))
+        ? paths.every(
+            (path) =>
+              path !== undefined &&
+              sourceAt(path) !== undefined &&
+              add(path, undefined, true),
+          )
+        : elements.every((item, index) =>
+            paths[index] === undefined
+              ? at(ts.isSpreadElement(item) ? item.expression : item)
+              : add(paths[index], undefined, true),
+          );
+    };
+    /** `key` is what an object inside the config's own writes for a value. */
+    const at = (node: ts.Node, key?: string): boolean => {
+      const path = values.pathOf(node);
+      if (path !== undefined) return add(path, key);
+      const value = ts.isIdentifier(node) ? values.valueOf(node) : node;
+      if (!value || seen.has(value)) return true;
+      seen.add(value);
+      if (ts.isObjectLiteralExpression(value)) return objectAt(value);
+      if (ts.isArrayLiteralExpression(value)) return listAt(value);
+      if (ts.isFunctionLike(value)) others = true;
+      return true;
+    };
+    return at(object)
+      ? { sources, outputs, folders, patterns, others }
+      : undefined;
+  }
+
+  /** Whether a value is written out, a function, or a yes or no: nothing
+   * computed that could be the source. */
+  function writtenOut(node: ts.Node): boolean {
+    if (values.pathOf(node) !== undefined) return true;
+    const value = ts.isIdentifier(node) ? values.valueOf(node) : node;
+    return (
+      !!value &&
+      (isYesOrNo(value) ||
+        ts.isObjectLiteralExpression(value) ||
+        ts.isArrayLiteralExpression(value) ||
+        ts.isFunctionLike(value) ||
+        ts.isLiteralExpression(value) ||
+        WRITTEN.has(value.kind))
+    );
+  }
+  return { stated, readFrom };
+}
+
+const kinds = ["", "/index"].flatMap((name) =>
+  ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"].map(
+    (kind) => `${name}.${kind}`,
+  ),
+);
+const WRITTEN = new Set([
+  ts.SyntaxKind.TrueKeyword,
+  ts.SyntaxKind.FalseKeyword,
+  ts.SyntaxKind.NullKeyword,
+]);
+const COMPARED = new Set([
+  ts.SyntaxKind.EqualsEqualsToken,
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+]);
+const isYesOrNo = (node: ts.Node) =>
+  (ts.isPrefixUnaryExpression(node) &&
+    node.operator === ts.SyntaxKind.ExclamationToken) ||
+  (ts.isBinaryExpression(node) && COMPARED.has(node.operatorToken.kind));

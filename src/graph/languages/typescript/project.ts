@@ -252,6 +252,8 @@ export interface ProjectModel {
   renameErrors: Map<string, string>;
   /** What another model of these files need not work out again. */
   share: ModelShare;
+  /** Whether a build config stated another source with a file's earlier text. */
+  statedOtherwise(file: string, before: string): boolean;
   /** Files the compiler's parser could not parse, with the cause. */
   parseFailures: Map<string, string>;
   /**
@@ -819,6 +821,7 @@ export function projectModel(
     workspaceRoots: new Set(workspace.links.values()),
     workspaceBoundaries: workspace.boundaries,
     workspaceCatalogs: workspace.catalogs,
+    statedOtherwise: builds.statedOtherwise,
     hasDenoImports: deno.active,
     selectSpecifier(specifier, from, literal) {
       const selected = deno.select(specifier, from);
