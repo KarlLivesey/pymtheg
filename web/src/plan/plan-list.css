@@ -126,6 +126,7 @@
   outline-offset: -2px;
 }
 .plan-row > * {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -246,7 +247,7 @@
   /* Two lines: what it is called, then how it stands. */
   .plan-row {
     display: grid;
-    grid-template-columns: 14px auto minmax(0, 1fr) auto;
+    grid-template-columns: 14px fit-content(12ch) minmax(6ch, 1fr) fit-content(55%);
     align-content: center;
     gap: 0 var(--space-2);
     border-bottom: 1px solid var(--line);
@@ -267,7 +268,6 @@
   .plan-row-trouble {
     grid-area: 2 / 4;
     width: auto;
-    max-width: 26ch;
   }
   .plan-row-owner {
     display: none;

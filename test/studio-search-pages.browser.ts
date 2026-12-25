@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import * as studio from "../dist/studio/service.js";
 import { interceptFirst } from "./browser-intercept.ts";
 import { openList } from "./studio-places.ts";
@@ -346,6 +347,98 @@ try {
   await expect(detail.locator("mark")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(detail.locator("mark")).toHaveText("SEARCHNEEDLE");
+  // The plan's list while the plan changes under it: the focus stays with its
+  // record, and goes to the one in its place when that is gone.
+  const step = (n: number) => ({ item: `N${n}`, title: `Step ${n}` });
+  const line = (text: string) =>
+    rows.filter({ hasText: text }).getByRole("button");
+  const which = (name: string) =>
+    page
+      .getByRole("group", { name: "Which records" })
+      .getByRole("button", { name, exact: true });
+  await changePlanVersion({
+    root,
+    action: "start",
+    id: "v1",
+    items: [1, 2, 3, 4, 5, 6, 7, 8].map(step),
+  });
+  await openList(page);
+  await search.fill("");
+  await which("Next").click();
+  await expect(rows).toHaveCount(8);
+  await line("Step 6").focus();
+  await changePlanVersion({ root, action: "drop", item: "N2" });
+  await expect(rows).toHaveCount(7);
+  await expect(line("Step 6")).toBeFocused();
+  await changePlanVersion({ root, action: "drop", item: "N6" });
+  await expect(rows).toHaveCount(6);
+  await expect(line("Step 7")).toBeFocused();
+  // Only filters that do something here are offered.
+  await filters.click();
+  await expect(page.getByLabel("Record group")).toHaveCount(0);
+  await expect(page.getByLabel("Record type")).toBeVisible();
+  await expect(page.getByLabel("Record status")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // Far down, the rows stay until the new ones are there.
+  await which("All").click();
+  await showSections();
+  await expect(count).toHaveText("125 records");
+  await rows.first().getByRole("button").focus();
+  await page.keyboard.press("End");
+  await expect(line("Design 124")).toBeFocused();
+  await page.evaluate(() => {
+    const seen = window as unknown as { blank: number };
+    seen.blank = 0;
+    new MutationObserver(() => {
+      if (!document.querySelector(".plan-list button.plan-row")) seen.blank++;
+    }).observe(document.querySelector(".plan-list")!, {
+      childList: true,
+      subtree: true,
+    });
+  });
+  const again = page.waitForResponse("**/api/architecture/plan-list?*");
+  await changePlanVersion({ root, action: "drop", item: "N3" });
+  await (await again).finished();
+  await expect(line("Design 124")).toBeFocused();
+  assert.equal(
+    await page.evaluate(() => (window as unknown as { blank: number }).blank),
+    0,
+  );
+  // A reload opens the list where it was left.
+  for (let i = 0; i < 3; i++) await page.keyboard.press("PageUp");
+  await expect(line("Design 94")).toBeFocused();
+  await expect(line("Design 94")).toBeInViewport();
+  await page.reload();
+  await expect(line("Design 94")).toBeInViewport();
+  // Rows that cannot be read are not made up for with another filter's, and
+  // the reason stands where one sees it.
+  const lists = "**/api/architecture/plan-list?*";
+  await page.route(lists, (route) => route.abort());
+  await which("Built").click();
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  await expect(rows).toHaveCount(0);
+  await page.unroute(lists);
+  await alert.getByRole("button", { name: /^Try again/ }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByText("No record matches these filters")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).first().click();
+  // Neither the tools nor their menu are wider than the window.
+  for (const width of [320, 390, 600, 680, 900, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await filters.click();
+    const panel = await page
+      .getByRole("group", { name: "Filters", exact: true })
+      .boundingBox();
+    assert.ok(
+      panel && panel.x >= 0 && panel.x + panel.width <= width,
+      `Filters at ${width}: ${JSON.stringify(panel)}`,
+    );
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      width,
+    );
+    await page.keyboard.press("Escape");
+  }
   await page.screenshot({
     path: browserEvidence("product-audit/search-last-page.png"),
     fullPage: true,

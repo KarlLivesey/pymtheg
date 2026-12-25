@@ -236,8 +236,10 @@ try {
   await page.clock.install();
   await page.clock.pauseAt(new Date("2100-01-01"));
   await everything.fill("Q9");
-  await page.keyboard.press("Enter");
+  // An ID names a record: a section of that name, first and settled, waits.
   await expect(line("Q9 in a note notes.md")).toBeVisible();
+  await page.clock.runFor(200);
+  await page.keyboard.press("Enter");
   records();
   await expect(opened("Second record")).toBeVisible();
   await page.unroute("**/api/search?in=records*");
@@ -261,6 +263,11 @@ try {
   await page.clock.resume();
   await page.unroute("**/api/search?in=records*");
   await page.unroute("**/api/search?in=documents*");
+  // A new record is not of the document that was open.
+  await page.getByRole("button", { name: "New record", exact: true }).click();
+  await expect(page).toHaveURL(/#view=plan&edit=1$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#view=documents&doc=notes.md/);
   await page.goBack();
   await expect(row("First record")).toBeVisible();
   await page.keyboard.press("Control+k");

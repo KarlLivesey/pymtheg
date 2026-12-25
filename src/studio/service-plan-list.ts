@@ -159,7 +159,9 @@ async function recordList(
     ...(current ? { kept: { table: "temp.standing", of: stateOf } } : {}),
     ...(ask.view === "built" ? { states: doneStatuses } : {}),
   }))!;
-  const wrong = current ? troublesOf(store.db, page.items) : new Map();
+  const wrong = current
+    ? troublesOf(store.db, page.items)
+    : new Map<string, RowTrouble>();
   return {
     total: page.total,
     offset: page.offset,
