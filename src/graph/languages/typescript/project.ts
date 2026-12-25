@@ -255,6 +255,9 @@ export interface ProjectModel {
   ties: Map<string, ProjectGroup[]>;
   /** Files failed by a broken config or package manifest, with the cause. */
   failures: Map<string, string>;
+  /** Those of `failures` that their configs give: the captured config files
+   * decide them, a base that is not there among what they say. */
+  configFailures: ReadonlySet<string>;
   /** Same-length renames applied to each JS file's compiler text. */
   renames: Map<string, Renamed>;
   /** The renames another text of the file at `path` would get, and what each
@@ -556,6 +559,7 @@ export function projectModel(
   const owner = new Map<string, ProjectGroup>();
   const ties = new Map<string, ProjectGroup[]>();
   const failures = new Map<string, string>();
+  const configFailures = new Set<string>();
   /** Files no config includes, split into inferred projects below. */
   const loose: string[] = [];
   for (const file of [...files].sort((a, b) => compare(a.path, b.path))) {
@@ -589,10 +593,13 @@ export function projectModel(
     const manifest = packageDirectories
       .filter((directory) => underDirectory(file.path, directory))
       .sort((a, b) => depthOf(b) - depthOf(a))[0];
+    const ofConfig =
+      tied.find((candidate) => candidate.failure)?.failure ?? group?.failure;
+    const renaming = renameErrors.get(file.path);
+    if (ofConfig && !renaming) configFailures.add(file.path);
     const failure =
-      renameErrors.get(file.path) ??
-      tied.find((candidate) => candidate.failure)?.failure ??
-      group?.failure ??
+      renaming ??
+      ofConfig ??
       (manifest === undefined ? undefined : brokenManifests.get(manifest));
     if (failure) failures.set(file.path, failure);
     if (!group) {
@@ -868,6 +875,7 @@ export function projectModel(
     owner,
     ties,
     failures,
+    configFailures,
     renames,
     renamesOf(path, text) {
       const esm = saidModule(path);

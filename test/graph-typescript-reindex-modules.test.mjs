@@ -422,11 +422,11 @@ test("TypeScript re-index equals cold: a file of two tied projects", async () =>
   );
 });
 
-test("TypeScript re-index equals cold: a broken config elsewhere, retried on every index", async () => {
+test("TypeScript re-index equals cold: a broken config elsewhere, and failures retried on every index", async () => {
   // trpc's Nuxt examples: a config extends a generated file that is missing,
-  // so the files it governs fail, and the core retries them every time. So
-  // it does a JavaScript file with TypeScript-only syntax, whose failure
-  // reads the compiler options, and a file the compiler throws on.
+  // so the files it governs fail, until that file is there. The core retries
+  // a JavaScript file with TypeScript-only syntax, whose failure reads the
+  // compiler options, and a file the compiler throws on, every time.
   const f = "export function f(): string {\n  return 'f';\n}\n" + TOUCH;
   const THROWN_ON = 'enum E { A = E["B"] }\n';
   const enums =
@@ -482,11 +482,28 @@ test("TypeScript re-index equals cold: a broken config elsewhere, retried on eve
         scoped: false,
       },
       {
-        // Only the retried files changed: no program is built.
+        // Only the retried file changed: no program is built, and the one
+        // that the config fails is not asked for.
         name: "a re-index with no edit",
         edit: {},
         scoped: false,
         reused: true,
+        check: (_, report) => assert.equal(report.analyzed, 1),
+      },
+      {
+        name: "the file that the config extends made",
+        edit: { "examples/.generated/tsconfig.json": "{}" },
+        scoped: false,
+        check: (store) =>
+          assert.equal(
+            graphStore.getFile(store, "examples/app.ts").result.status,
+            "clean",
+          ),
+      },
+      {
+        name: "and removed again",
+        edit: { "examples/.generated/tsconfig.json": null },
+        scoped: false,
       },
       {
         name: "an edit of the file the broken config governs",

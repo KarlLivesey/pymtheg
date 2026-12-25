@@ -367,15 +367,19 @@ export function openAnalysis(
         if (data?.analyzer === MODULE_VERSION)
           result = { ...result, data: { ...data, failedFilesDigest } };
       }
-      // Only failures reproduced from this file alone may outlive a project
-      // analysis. Config/ownership failures, compiler/checker limits, internal
-      // exceptions and diagnostics added by a Program remain retryable. Compare
-      // the whole diagnostic set: a local syntax error must not hide another,
-      // context-dependent failure. Tied configs may order diagnostics differently.
+      // Only failures reproduced from this file alone, or from the captured
+      // configs, may outlive a project analysis: a config or a base of one that
+      // changes, comes or goes has it analysed again. Compiler/checker limits,
+      // internal exceptions and diagnostics added by a Program remain retryable.
+      // Compare the whole diagnostic set: a local syntax error must not hide
+      // another, context-dependent failure. Tied configs may order diagnostics
+      // differently.
       if (
         result.status === "failed" &&
         result.failureKind !== "transient" &&
-        isNestingFailure(result.diagnostics[0]?.message ?? "")
+        (isNestingFailure(result.diagnostics[0]?.message ?? "") ||
+          (model.configFailures.has(item.path) &&
+            result.diagnostics[0]?.message === model.failures.get(item.path)))
       )
         // The limit is read from the file's text alone (nesting-limit.ts).
         result = { ...result, failureKind: "content" };
