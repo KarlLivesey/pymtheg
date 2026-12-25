@@ -5,7 +5,7 @@
  * answered sites.
  */
 import { parseSymbol, type ScipDocument } from "./scip.js";
-import { enclosing } from "./toolchain-enclosing.js";
+import { enclosing, firstAfter } from "./toolchain-enclosing.js";
 import type { JoinFile, LinkTrace, TraceEntry } from "./toolchain-join.js";
 import { category } from "./toolchain-join-symbols.js";
 import {
@@ -227,8 +227,8 @@ function traceOf(
   const list = rec.scip.occurrences.get(path) ?? [];
   const seenKeys = new Set<string>();
   const out: TraceEntry[] = [];
-  for (const o of list) {
-    if (o.s < from) continue;
+  for (let i = firstAfter(list, ({ s }) => s, from - 1); i < list.length; i++) {
+    const o = list[i]!;
     if (o.s >= to) break;
     // A definition is no binding the site passes through (a module's
     // definition sits at the start of its file, inside the first item).
@@ -251,8 +251,9 @@ function functionTrace(
   const list = rec.scip.occurrences.get(path) ?? [];
   const seenKeys = new Set<string>();
   found = { entries: [], at: [] };
-  for (const o of list) {
-    if (o.s < fn.start) continue;
+  const first = firstAfter(list, ({ s }) => s, fn.start - 1);
+  for (let i = first; i < list.length; i++) {
+    const o = list[i]!;
     if (o.s >= fn.end) break;
     if (o.def || o.inactive) continue;
     if (seenKeys.has(o.key)) continue;

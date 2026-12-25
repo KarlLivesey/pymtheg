@@ -133,6 +133,8 @@ export interface LinkTrace {
   dispatch?: true;
   /** Receiver-typed: the graph id of the enclosing function, when known. */
   enclosing?: string;
+  /** For `Self`: the index of the link of the type in its impl's header. */
+  header?: number;
   /** A second pass can fill one missing site in an otherwise indexed file. */
   configuration?: string;
   /**
@@ -215,6 +217,14 @@ function keptNames(
   return kept;
 }
 
+/** The link of the type an impl is written for, and where its name stands. */
+type Header = {
+  link: JoinFile["result"]["links"][number];
+  index: number;
+  s: number;
+  e: number;
+};
+
 /** What a file's sorted occurrences say of exactly these bytes. */
 function occurrencesAt(list: readonly Occurrence[], s: number, e: number) {
   let lo = 0;
@@ -284,7 +294,7 @@ export function joinScip(
       end: number,
       dispatch = false,
       /** For `Self`: the type's name in the impl's header. */
-      header?: { link: (typeof f.result.links)[number]; s: number; e: number },
+      header?: Header,
     ) => {
       const from = header ?? {
         link: f.result.links[index]!,
@@ -302,6 +312,7 @@ export function joinScip(
       ];
       if (keptBy.length) recorded.keptBy = keptBy;
       if (dispatch) recorded.dispatch = true;
+      if (header) recorded.header = header.index;
     };
     f.result.links.forEach((link, index) => {
       const why = ((): string => {
@@ -329,7 +340,7 @@ export function joinScip(
         let best = at.find((o) => !o.def) ?? at[0]!;
         let p = parseSymbol(best.symbol);
         // `Self` in an impl: the answer at the type's name in its header.
-        let header: { link: typeof link; s: number; e: number } | undefined;
+        let header: Header | undefined;
         if (
           link.kind === "types" &&
           link.targetName === "Self" &&
@@ -337,13 +348,13 @@ export function joinScip(
         ) {
           const named = selfType(link, p);
           const written =
-            named && nameSite(f.text, named.range, named.targetName);
+            named && nameSite(f.text, named.link.range, named.link.targetName);
           const type =
             written &&
             occurrencesAt(list, textByte(t, written.s), textByte(t, written.e));
           if (!type?.length || new Set(type.map((o) => o.symbol)).size > 1)
             return "none:self-type";
-          header = { link: named!, s: written!.s, e: textByte(t, written!.e) };
+          header = { ...named!, s: written!.s, e: textByte(t, written!.e) };
           best = type[0]!;
           p = parseSymbol(best.symbol);
           if (p.local) return "none:self-type";

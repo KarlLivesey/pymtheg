@@ -10,6 +10,8 @@ import type { JoinFile } from "./toolchain-join.js";
 import { macroCallOf } from "./toolchain-macro-items.js";
 
 type Link = JoinFile["result"]["links"][number];
+/** A link with its index in its file. */
+type Indexed = { link: Link; index: number };
 
 const lastName = (type: string) =>
   /^(?:::)?(?:[\w#]+::)*(?:r#)?(\w+)(?:<.*>)?$/s.exec(type.trim())?.[1];
@@ -32,20 +34,21 @@ export const namesImpl = (p: ParsedSymbol) => {
  */
 export function selfTypes(
   file: JoinFile,
-): (self: Link, p: ParsedSymbol) => Link | undefined {
+): (self: Link, p: ParsedSymbol) => Indexed | undefined {
   type Item = JoinFile["result"]["symbols"][number];
   let around: ((at: number) => Item[]) | undefined;
-  let types: Link[] | undefined;
-  const headers = new Map<string, Link | undefined>();
+  let types: Indexed[] | undefined;
+  const headers = new Map<string, Indexed | undefined>();
   /** The first link of the type after its impl's start: its header's. */
   const headerOf = ({ range }: Item, implType: string) => {
     types ??= file.result.links
-      .filter(({ kind }) => kind === "types")
-      .sort((a, b) => a.range.start - b.range.start);
+      .map((link, index) => ({ link, index }))
+      .filter(({ link }) => link.kind === "types")
+      .sort((a, b) => a.link.range.start - b.link.range.start);
     const path = typePath(implType);
-    let i = firstAfter(types, (link) => link.range.start, range.start);
-    while (i < types.length && types[i]!.range.start < range.end) {
-      if (typePath(types[i]!.targetName) === path) return types[i];
+    let i = firstAfter(types, ({ link }) => link.range.start, range.start);
+    while (i < types.length && types[i]!.link.range.start < range.end) {
+      if (typePath(types[i]!.link.targetName) === path) return types[i];
       i++;
     }
     return undefined;
@@ -66,9 +69,11 @@ export function selfTypes(
     if (!headers.has(owner.key))
       headers.set(owner.key, headerOf(owner, implType));
     const header = headers.get(owner.key);
-    return header && header.range.end <= self.range.start ? header : undefined;
+    return header && header.link.range.end <= self.range.start
+      ? header
+      : undefined;
   };
 }
 
 const typePath = (type: string) =>
-  type.replace(/<.*$/s, "").replace(/\s+/g, "");
+  type.replace(/<.*$/s, "").replace(/\s+|\br#/g, "");
