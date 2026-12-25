@@ -164,12 +164,15 @@ export function configValues(
       : undefined;
   }
 
+  /** Each object's properties, found once; none while they are looked for. */
+  const put = new Map<ts.Node, Map<string, ts.Node> | undefined>();
   /** An object's properties, a later one in place of an earlier; undefined
    * where it takes in what has no value here. */
   function propertiesOf(
     object: ts.ObjectLiteralExpression,
-    depth = 0,
   ): Map<string, ts.Node> | undefined {
+    if (put.has(object)) return put.get(object);
+    put.set(object, undefined);
     const found = new Map<string, ts.Node>();
     for (const property of object.properties) {
       if (ts.isSpreadAssignment(property)) {
@@ -177,8 +180,8 @@ export function configValues(
           ? valueOf(property.expression)
           : property.expression;
         const inner =
-          value && ts.isObjectLiteralExpression(value) && depth < 20
-            ? propertiesOf(value, depth + 1)
+          value && ts.isObjectLiteralExpression(value)
+            ? propertiesOf(value)
             : undefined;
         if (!inner) return undefined;
         for (const [key, each] of inner) found.set(key, each);
@@ -196,6 +199,7 @@ export function configValues(
             : property,
       );
     }
+    put.set(object, found);
     return found;
   }
 

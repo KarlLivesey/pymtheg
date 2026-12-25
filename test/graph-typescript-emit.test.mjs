@@ -494,7 +494,7 @@ test("the checkout names the source of a package entry that is not built", async
   );
 });
 
-test("a build config that states an entry's file or folder and its source leads to it", async () => {
+test("a build config that states an entry's file and its source leads to it", async () => {
   const stated = (input, file) =>
     `import { resolve } from "node:path";\nimport { shared } from "./shared.config.js";\nexport default tool([{ ...shared, input: ${input}, output: [{ file: ${file}, banner: read("x.js") }], plugins: [Promise.resolve(), ["a", "b"].join()], sourcemap: !process.env.CI }]);`;
   const lib = (name, files) => [
@@ -504,7 +504,7 @@ test("a build config that states an entry's file or folder and its source leads 
     ],
     [
       `packages/${name}/shared.config.js`,
-      "export const shared = { a: 'b.js' };",
+      "export const shared = { a: 'b' };",
     ],
     ...["src/one.ts", "src/two.ts", "src/main.ts"].map((file) => [
       `packages/${name}/${file}`,
@@ -519,30 +519,27 @@ test("a build config that states an entry's file or folder and its source leads 
   const config = (text) => ({ "tool.config.js": `export default ${text};` });
   const stating = {
     stated: { "tool.config.js": stated('"src/one.ts"', here) },
-    // The output's folder: a source goes by its own name.
-    folder: config(
-      'tool({ entry: "src/main.ts", outDir: "dist", format: "esm", plugins: [react()] })',
-    ),
     pattern: {
       "tool.config.js":
         'import { resolve } from "node:path";\nconst here = import.meta.dirname;\nexport default { input: { main: resolve(here, "src/one.ts"), other: "src/two.ts" }, output: { dir: "dist", names: "[name].js" } };',
     },
+    // A later property replaces an earlier one.
+    replaced: {
+      "tool.config.js":
+        'const base = tool({ input: "src/main.ts", file: "dist/main.js" });\nexport default { ...base, input: "src/two.ts" };',
+    },
   };
-  const dir = 'output: { path: "dist" }';
+  const file = 'output: { file: "dist/main.js" }';
   const main = 'entry: "src/main.ts"';
   const silent = {
-    // Computed, replaced by a later property, or found by a pattern.
+    // Computed, or found by a pattern.
     computed: { "tool.config.js": stated("find()", here) },
-    nested: config(`{ build: { entry: find() }, test: { ${main} }, ${dir} }`),
+    nested: config(`{ build: { entry: find() }, test: { ${main} }, ${file} }`),
     beside: config(
       '{ input: ["src/one.ts", find()], output: { file: "dist/main.js" } }',
     ),
-    replaced: {
-      "tool.config.js":
-        'const base = tool({ input: "src/main.ts", dir: "dist" });\nexport default { ...base, input: "src/two.ts" };',
-    },
     found: {
-      "tool.config.js": stated('["src/main.ts", "src/*.ts"]', '"dist"'),
+      "tool.config.js": stated('["src/main.ts", "src/*.ts"]', here),
     },
     twice: {
       "a.config.js": stated('"src/one.ts"', here),
@@ -554,29 +551,30 @@ test("a build config that states an entry's file or folder and its source leads 
     unextended: config(
       '{ input: ["src/one.ts", "src/two"], output: { file: "dist/main.js" } }',
     ),
-    // With the folder, something else says how the output is called.
-    called: config(`{ ${main}, output: { path: "dist", filename: "a.js" } }`),
-    formed: config(`{ ${main}, ${dir}, names: "[name].browser.js" }`),
-    given: config(`{ ${main}, ${dir}, names: (name) => name + ".js" }`),
-    method: config(`{ ${main}, ${dir}, names() { return "a.js"; } }`),
-    among: config('{ entry: ["src/main.ts", "src/two.ts"], outDir: "dist" }'),
-    below: config(`{ ${main}, outDir: "dist", outbase: "src" }`),
-    ignored: config('{ files: ["src/main.ts"], ignores: ["dist"] }'),
-    excluded: config(`{ test: { ${main}, exclude: ["dist"] } }`),
+    // How the output is called in a folder, no object says.
+    folder: config(`{ ${main}, outDir: "dist" }`),
+    elsewhere: config(
+      '{ entry: { main: "src/one.ts" }, output: { path: "lib", filename: "[name].js" }, server: { from: "./dist" } }',
+    ),
+    // Not the source, and not the output.
+    made: config(
+      '{ input: "src/made.js", helper: "src/one.ts", output: { file: "dist/main.js" } }',
+    ),
+    listed: config('{ input: "src/one.ts", external: ["./dist/main.js"] }'),
     // The object is not what the config gives, or not all of it.
     changed: {
-      "tool.config.js": `const config = { ${main}, outDir: "dist" };\nconfig.entry = "src/two.ts";\nexport default config;`,
+      "tool.config.js": `const config = { ${main}, file: "dist/main.js" };\nconfig.entry = "src/two.ts";\nexport default config;`,
     },
     pushed: {
-      "tool.config.js": `const entry = ["src/main.ts"];\nentry.push("src/two.ts");\nexport default { entry, outDir: "dist" };`,
+      "tool.config.js": `const entry = ["src/main.ts"];\nentry.push("src/two.ts");\nexport default { entry, file: "dist/main.js" };`,
     },
-    assigned: config(`Object.assign({}, { ${main}, outDir: "dist" })`),
-    merged: config(`merge({ ${main}, outDir: "dist" }, other)`),
+    assigned: config(`Object.assign({}, { ${main}, file: "dist/main.js" })`),
+    merged: config(`merge({ ${main}, file: "dist/main.js" }, other)`),
     either: config(
-      `(env) => { if (env) return { ${main}, outDir: "dist" }; return {}; }`,
+      `(env) => { if (env) return { ${main}, file: "dist/main.js" }; return {}; }`,
     ),
     hidden: {
-      "tool.config.js": `const entry = "src/main.ts";\nexport default (entry) => ({ entry, outDir: "dist" });`,
+      "tool.config.js": `const entry = "src/main.ts";\nexport default (entry) => ({ entry, file: "dist/main.js" });`,
     },
   };
   const names = Object.keys(stating);
@@ -605,8 +603,8 @@ test("a build config that states an entry's file or folder and its source leads 
         found.map((link) => graph.target(link)),
         [
           "packages/stated/src/one.ts#open",
-          "packages/folder/src/main.ts#open",
           "packages/pattern/src/one.ts#open",
+          "packages/replaced/src/two.ts#open",
         ],
       );
       assert.deepEqual(found[0].data.assumes, [

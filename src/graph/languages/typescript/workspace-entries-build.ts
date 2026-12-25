@@ -4,10 +4,8 @@
  * states both in one of its objects:
  *
  * - the output file, beside one source file;
- * - a file name with `[name]`, which the key written beside the source
- *   fills;
- * - the output's folder, where the object names one source and no other file:
- *   the output then has the source's own name.
+ * - a folder and a file name with `[name]` in it, which the key written
+ *   beside the source fills.
  *
  * The config is read as text and never run, whatever tool it is for. An
  * object with a computed value where a source could stand states nothing.
@@ -22,14 +20,11 @@ import { below } from "./workspace-entries-configs.js";
 
 const configName = /\.config\.[cm]?[jt]s$/;
 const code = /\.[cm]?[jt]sx?$/;
-const stem = (path: string) => path.replace(/(?:\.d)?\.[cm]?[jt]sx?$/, "");
 
-/** That a config names a source for an output: a file, or, `anyKind`, any
- * code file of that path without its extension. */
+/** That a config names a source for an output file. */
 interface Statement {
   readonly config: string;
   readonly output: string;
-  readonly anyKind: boolean;
   readonly source: string;
 }
 
@@ -77,9 +72,7 @@ export function buildSources(
   function sourceOf(output: string): UnbuiltEntry | undefined {
     const root = packageOf(output);
     if (root === undefined || !code.test(output)) return undefined;
-    const by = statedBy(root).found.filter((each) =>
-      each.anyKind ? each.output === stem(output) : each.output === output,
-    );
+    const by = statedBy(root).found.filter((each) => each.output === output);
     const [first] = by;
     return first && by.every(({ source }) => source === first.source)
       ? {
@@ -199,34 +192,17 @@ function readerOf(
   function statedIn(root: string, object: ts.ObjectLiteralExpression) {
     const names = namesOf(root, object);
     if (!names) return [];
-    const { sources, outputs, folders, patterns, others } = names;
+    const { sources, outputs, patterns } = names;
     const found: Omit<Statement, "config">[] = [];
     const [only, ...more] = new Set(sources.map(({ source }) => source));
-    if (only && !more.length)
-      for (const output of outputs)
-        found.push({ output, anyKind: false, source: only });
+    // A missing file in another folder may be a source.
+    const [folder, ...apart] = new Set(outputs.map((output) => posix.dirname(output)));
+    if (only && !more.length && folder && !apart.length)
+      for (const output of outputs) found.push({ output, source: only });
     for (const pattern of patterns)
       for (const { key, source } of sources)
         if (key !== undefined)
-          for (const folder of [root, ...folders])
-            found.push({
-              output: posix.resolve(folder, pattern.replaceAll("[name]", key)),
-              anyKind: false,
-              source,
-            });
-    if (
-      sources.length === 1 &&
-      !outputs.length &&
-      !patterns.length &&
-      !others &&
-      !folders.some((folder) => below(only!, folder))
-    )
-      for (const folder of folders)
-        found.push({
-          output: posix.join(folder, stem(posix.basename(only!))),
-          anyKind: true,
-          source: only!,
-        });
+          found.push({ output: pattern.replaceAll("[name]", key), source });
     return found;
   }
 
@@ -236,11 +212,8 @@ function readerOf(
     /** Each source with the key that stands beside it, if one does. */
     const sources: { key: string | undefined; source: string }[] = [];
     const outputs: string[] = [];
-    /** Those that a property has alone, not in a list. */
-    const folders: string[] = [];
+    /** File names with `[name]`, in each folder that their object names. */
     const patterns: string[] = [];
-    /** Something else names a file, or could: a function. */
-    let others = false;
     const seen = new Set<ts.Node>();
 
     /** The source that a path is, by itself or as what a compiler wrote. */
@@ -253,18 +226,13 @@ function readerOf(
     /** False where the path is a source's that is not told. */
     const add = (path: string, key?: string, listed = false): boolean => {
       const file = posix.resolve(root, path);
-      if (path.includes("[")) {
-        patterns.push(path);
-        return true;
-      }
-      if (!code.test(path)) {
-        if (!listed) folders.push(file);
-        // A source can be named without its extension.
-        return !kinds.some((kind) => has(file + kind));
-      }
+      if (path.includes("[")) return true;
+      // A source can be named without its extension.
+      if (!code.test(path)) return !kinds.some((kind) => has(file + kind));
       if (/[*{]/.test(path) || !below(file, root)) return false;
       const source = sourceAt(path);
       if (source) sources.push({ key, source });
+      else if (listed) return false;
       else outputs.push(file);
       return true;
     };
@@ -272,11 +240,13 @@ function readerOf(
       const properties = values.propertiesOf(value);
       if (!properties) return false;
       const all = [...properties];
+      const paths = all.flatMap(([, node]) => values.pathOf(node) ?? []);
+      for (const pattern of paths.filter((path) => path.includes("[name]")))
+        for (const folder of paths)
+          if (!folder.includes("[") && !code.test(folder))
+            patterns.push(posix.resolve(root, folder, pattern));
       // Beside an output it is told what the object is about.
-      const output = all.some(([, node]) => {
-        const path = values.pathOf(node);
-        return path !== undefined && code.test(path) && !sourceAt(path);
-      });
+      const output = paths.some((path) => code.test(path) && !sourceAt(path));
       return all.every(
         ([key, node]) =>
           (writtenOut(node) || (value !== object && output)) &&
@@ -308,12 +278,9 @@ function readerOf(
       seen.add(value);
       if (ts.isObjectLiteralExpression(value)) return objectAt(value);
       if (ts.isArrayLiteralExpression(value)) return listAt(value);
-      if (ts.isFunctionLike(value)) others = true;
       return true;
     };
-    return at(object)
-      ? { sources, outputs, folders, patterns, others }
-      : undefined;
+    return at(object) ? { sources, outputs, patterns } : undefined;
   }
 
   /** Whether a value is written out, a function, or a yes or no: nothing
