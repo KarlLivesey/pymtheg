@@ -264,11 +264,6 @@ export function scopedCandidate(attempt: ScopedAttempt):
   const outside = unstandable.map((file) => file.path);
   if (
     !stored(previous.result) ||
-    // The edited file itself was not renamed for the compiler (rename.ts).
-    (previous.result.data as { renamedForCompiler?: unknown })
-      .renamedForCompiler !== undefined ||
-    (previous.result.data as { dynamicScopeOccurrences?: unknown })
-      .dynamicScopeOccurrences !== undefined ||
     // Without the loading programs' check, nothing outside is allowed.
     (outside.length > 0 && hooks.trustSurface) ||
     // A program's refusal at its source budget depends on what else it
@@ -542,13 +537,27 @@ export function scopedAnalysis(
       return declined("a retried failure");
     again.push({ path: old.path, result });
   }
-  if (model.renames.has(path)) return declined("renamed for the compiler");
   // Fresh names come from every text: the old text must give the same.
   const fresh = freshNames(
     files.map((file) => (file.path === path ? previous.text : file.text)),
   );
   if (JSON.stringify(fresh) !== JSON.stringify(model.fresh))
     return declined("fresh names");
+  // The compiler reads another text than the file's where names are renamed:
+  // the same names must be, for the surfaces of the file's own texts to say
+  // what it reads.
+  const renamedBefore = model.renamesOf(path, previous.text);
+  const text = files.find((file) => file.path === path)!.text;
+  const renamedNow = model.renamesOf(path, text);
+  if (renamedBefore.error ?? renamedNow.error)
+    return declined("renamed for the compiler");
+  if (renamedBefore.order !== renamedNow.order)
+    return declined("other names renamed for the compiler");
+  /** The model as it was with the file's previous text. */
+  const earlierModel = {
+    ...model,
+    renames: new Map(model.renames).set(path, renamedBefore),
+  };
   const owners = model.groups.filter((group) =>
     group.roots.includes(toVirtual(path)),
   );
@@ -721,7 +730,7 @@ export function scopedAnalysis(
         // The host caches what it parsed, so the other files are the
         // same objects (never a program's project-reference redirect).
         name === virtual
-          ? parsedWithinLimit(name, previous.text, version, true)
+          ? parsedWithinLimit(name, renamedBefore.text, version, true)
           : host.getSourceFile(name, version, onError, create),
     };
     const before = ts.createProgram({
@@ -763,7 +772,10 @@ export function scopedAnalysis(
     // Which files the program's assumptions reach decides their links'
     // labels (assumption-reach.ts), and the edit can add an import.
     const reaches = assumedReaches(now, host, model);
-    if (reachText(reaches) !== reachText(assumedReaches(before, host, model)))
+    if (
+      reachText(reaches) !==
+      reachText(assumedReaches(before, host, earlierModel))
+    )
       return "what an assumption reaches";
     return undefined;
   };

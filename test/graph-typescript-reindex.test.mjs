@@ -857,6 +857,9 @@ export const give = () => { function given() { /*8*/ return 1; } return given; }
   };
   const common = `const helper = () => 1;\nfunction init() { /*0*/ }\ninit();\nexports.first = helper;\n`;
   const inside = (text) => ({ "src/common.js": common.replace("/*0*/", text) });
+  // The compiler reads its `module` under another name (rename.ts).
+  const suite = `import { module } from "./suite.js";\nmodule("a");\nexport function check() { const list = [1]; /*0*/ return list; }\ncheck();\n`;
+  const checked = (text) => ({ "src/check.js": suite.replace("/*0*/", text) });
   const quiet = { scoped: true };
   await equalAfterEdits(
     {
@@ -885,8 +888,22 @@ given.yes();
       "src/uses.js":
         'const { first, second, third } = require("./common");\nfirst();\nsecond();\nthird();\n',
       "src/apart.ts": "export function apart() {}\napart();\n",
+      "src/suite.js": "export function module(name) { return name; }\n",
+      "src/check.js": suite,
+      "src/checked.js":
+        'import { check } from "./check.js";\ncheck().push(1);\n',
     },
     [
+      {
+        name: "beside a name of its own like the module system's",
+        edit: checked("void 1;"),
+        ...quiet,
+      },
+      { name: "a use of that name", edit: checked('module("b");') },
+      {
+        name: "another thing by that name",
+        edit: checked("const module = {}; module.exports = list;"),
+      },
       { name: "a local", edit: at(1, "const more = 1; void more;"), ...quiet },
       { name: "a call", edit: at(3, "named();"), ...quiet },
       { name: "a condition", edit: at(6, "if (made) void 1;"), ...quiet },
