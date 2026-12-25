@@ -39,7 +39,11 @@ export function indexResultOptions(input: {
           toolchainDirectory: input.toolchainDirectory,
           toolsDirectory: input.toolsDirectory,
           ...(rustManifest === undefined ? {} : { rustManifest }),
-          ...(rustAllFeatures ? { rustAllFeatures } : {}),
+          // Not set, a run a server made by itself answers for as long as
+          // nothing it read has changed.
+          ...(rustAllFeatures === false
+            ? {}
+            : { rustAllFeatures: rustAllFeatures ?? ("kept" as const) }),
           ...(rustInputs && toolchains.rust !== undefined
             ? { rustInputs }
             : {}),

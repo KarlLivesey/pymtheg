@@ -225,14 +225,12 @@ export function moduleLinks(state: ExtractionState) {
     {
       path: string | undefined;
       lookups: readonly string[];
-      extensionFallback: boolean;
       reason?: "directory-import-not-allowed-in-esm";
     }
   >();
   function specifierResolution(specifier: ts.StringLiteralLike): {
     path: string | undefined;
     lookups: readonly string[];
-    extensionFallback: boolean;
     reason?: "directory-import-not-allowed-in-esm";
   } {
     const previous = specifierResolutions.get(specifier);
@@ -267,7 +265,6 @@ export function moduleLinks(state: ExtractionState) {
         ? fromVirtual(program.getSourceFile(resolved)?.fileName ?? resolved)
         : fallback?.path,
       lookups: resolution?.failedLookupLocations ?? [],
-      extensionFallback: !!(resolution && fallback?.path),
       ...(fallback?.reason && { reason: fallback.reason }),
     };
     specifierResolutions.set(specifier, result);
@@ -363,7 +360,6 @@ export function moduleLinks(state: ExtractionState) {
       unbuiltEntry ? { ...final, unbuiltEntry } : final,
       {
         specifier: specifier.text,
-        ...(selection?.extensionFallback ? { extensionFallback: true } : {}),
         // `notAModule` means one thing: the target file has no imports/exports.
         ...(file && context.moduleKind(file) === "script"
           ? { notAModule: true }

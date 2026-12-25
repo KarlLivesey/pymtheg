@@ -658,9 +658,13 @@ configuration**: a route answer makes
 no claim about other features, targets or cfgs, and each carries
 `selection: "seen"` or `"none-seen"`. Code only a non-default feature
 compiles gets no route answer, and its links say which feature
-(`featureGate`); from 200 on, `index` and `status` say how many there are and
-how much memory a second run for them needs (`secondRunNote`), unless
-`"rustAllFeatures": false` is set.
+(`featureGate`). From 200 on, `index` and `status` say how many there are, and
+an MCP server or Studio runs again with every feature on once nothing was
+edited for ten minutes. That starts only if the memory it needs is free, Cargo
+has every package, and `rustAllFeatures` is not set; `secondRunNote` says what
+it needs or why it does not start. An edit ends it, and that code waits again;
+the answers stay for as long as nothing they rest on has changed. `false`
+turns it off.
 `"rustAllFeatures": true` under `graph` has `graph index` run
 again with every feature on, once the default answers are stored, for that
 code and for names the default index skipped. That runs the build scripts and
