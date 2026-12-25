@@ -859,9 +859,10 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
 test("TypeScript re-index equals cold: edits inside functions of a file that projects of one program share", async () => {
   // Alike but for where their output and source are, so one program, until a
   // file names the package itself: that leads each to its own source.
-  const options = (rootDir) =>
+  const options = (rootDir, paths) =>
     JSON.stringify({
       compilerOptions: {
+        ...(paths && { paths }),
         module: "nodenext",
         types: [],
         lib: ["es2022"],
@@ -880,14 +881,16 @@ test("TypeScript re-index equals cold: edits inside functions of a file that pro
     `export class ${name} {\n  go() {}\n}\nexport const make = () => new ${name}();\n`;
   const edit = (body) => ({ "common/f.ts": common(body) });
   const own = 'const { make } = await import("root/x");\n  return make();';
-  const targets = (store) =>
-    ["p/use.ts", "q/use.ts"].map(
-      (file) =>
+  const targets = (store, name = "made.go", from = "use") =>
+    ["p", "q"].map(
+      (project) =>
         graphStore
-          .linksForFile(store, file)
-          .find(({ targetName }) => targetName === "made.go").data.targets?.[0]
-          .file,
+          .linksForFile(store, `${project}/${from}.ts`)
+          .find(
+            ({ targetName, kind }) => targetName === name && kind === "calls",
+          ).data.targets?.[0].file,
     );
+  const near = 'import { near } from "../common/near.js";\nnear();\n';
   await equalAfterEdits(
     {
       "package.json": manifest("./out/x.js"),
@@ -895,6 +898,9 @@ test("TypeScript re-index equals cold: edits inside functions of a file that pro
       "q/tsconfig.json": options("../srcb"),
       "p/use.ts": use,
       "q/use.ts": use,
+      "p/near.ts": near,
+      "q/near.ts": near,
+      "common/near.d.ts": "export declare function near(): void;\n",
       "common/f.ts": common("return { go() {} };"),
       "srca/x.ts": source("InA"),
       "srcb/x.ts": source("InB"),
@@ -930,6 +936,28 @@ test("TypeScript re-index equals cold: edits inside functions of a file that pro
         edit: { "package.json": manifest("./out/x.js") },
         check: (store) =>
           assert.deepEqual(targets(store), ["srca/x.ts", "srcb/x.ts"]),
+      },
+      {
+        name: "`paths` of one of them that lead the name",
+        edit: {
+          "p/tsconfig.json": options("../srca", { "root/x": ["../srcb/x.ts"] }),
+        },
+        check: (store) => {
+          assert.deepEqual(targets(store), ["srcb/x.ts", "srcb/x.ts"]);
+          assert.deepEqual(
+            targets(store, "near", "near"),
+            Array(2).fill("common/near.d.ts"),
+          );
+        },
+      },
+      {
+        name: "a file that a name finds first",
+        edit: { "common/near.ts": "export function near() {}\n" },
+        check: (store) =>
+          assert.deepEqual(
+            targets(store, "near", "near"),
+            Array(2).fill("common/near.ts"),
+          ),
       },
     ],
     typescriptModule(),

@@ -68,6 +68,15 @@ const plain = (expression: ts.Expression): ts.Expression => {
       at = at.expression;
     else return at;
 };
+/** The values that an expression is one of, where it chooses. */
+const armsOf = (node: ts.Expression): ts.Expression[] | undefined =>
+  ts.isConditionalExpression(node)
+    ? [node.whenTrue, node.whenFalse]
+    : ts.isBinaryExpression(node) &&
+        (node.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+          node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)
+      ? [node.left, node.right]
+      : undefined;
 const functionOf = (node: ts.Node | undefined): Callable | undefined => {
   if (!node) return undefined;
   if (ts.isFunctionDeclaration(node)) return node.body ? node : undefined;
@@ -263,18 +272,14 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
         ? ["member", valueOf(node.expression), node.argumentExpression.text]
         : UNKNOWN;
     if (ts.isCallExpression(node)) return result(node);
-    if (ts.isConditionalExpression(node)) {
-      const arms = [plain(node.whenTrue), plain(node.whenFalse)];
+    const arms = armsOf(node)?.map(plain);
+    if (arms) {
       // The type of a choice within a choice would be worked out at each.
-      for (const arm of arms)
-        if (ts.isConditionalExpression(arm)) untypedValues.add(arm);
+      for (const arm of arms) if (armsOf(arm)) untypedValues.add(arm);
       return ["any of", arms.map(valueOf)];
     }
     if (ts.isBinaryExpression(node))
       switch (node.operatorToken.kind) {
-        case ts.SyntaxKind.BarBarToken:
-        case ts.SyntaxKind.QuestionQuestionToken:
-          return ["any of", [valueOf(node.left), valueOf(node.right)]];
         case ts.SyntaxKind.AmpersandAmpersandToken:
         case ts.SyntaxKind.EqualsToken:
         case ts.SyntaxKind.CommaToken:

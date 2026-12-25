@@ -856,6 +856,25 @@ ${after}`;
     );
     assert.equal(statistics.parses - before, parses, JSON.stringify(options));
   }
+  // Nor is a name of such a file led twice.
+  const led = graphWork.counts["typescript.namesLed"] ?? 0;
+  await project(
+    {
+      "package.json": '{"workspaces":["a"]}',
+      "a/package.json": '{"name":"a"}',
+      "a/tsconfig.json": settings({}),
+      "a/model.ts": 'export { go } from "./go";\n',
+      "a/go.ts": "export function go(): void {}\n",
+      "b/tsconfig.json": settings({ strict: true }),
+      "b/use.ts": 'import { go } from "../a/model";\ngo();\n',
+    },
+    (graph) =>
+      assert.equal(
+        graph.target(graph.link("b/use.ts", "go", "calls")),
+        "a/go.ts#go",
+      ),
+  );
+  assert.equal(graphWork.counts["typescript.namesLed"] - led, 2);
   // A file both load names a type package that is another one for each,
   // whichever of the two comes first. Configs that say nothing the compiler
   // knows are only their own projects' fault.
