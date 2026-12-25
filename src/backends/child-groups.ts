@@ -20,8 +20,9 @@
  * Limits. A process that dies without running JavaScript (SIGKILL, a crash,
  * a signal Node does not turn into an exit) kills nothing it started: the
  * children are in their own process groups, so a signal to the parent's
- * group does not reach them, and they run until they end on their own. The
- * CLI turns SIGINT, SIGTERM and SIGHUP into an orderly exit. On Windows
+ * group does not reach them. A tool that works for long has a guard for
+ * that (process-guard.ts); others run until they end on their own. The CLI
+ * turns SIGINT, SIGTERM and SIGHUP into an orderly exit. On Windows
  * there are no process groups: the recorded process itself is killed, and
  * its own children are not.
  */

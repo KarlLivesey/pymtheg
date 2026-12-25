@@ -62,6 +62,7 @@ export function trackedRegistry(
   parseTotal: () => number,
   comparedFiles: () => number,
   rustRefresh: () => ToolchainRequest["rustRefresh"],
+  pass: ToolchainRequest["pass"],
 ): LanguageRegistry {
   let parsed = 0;
   /**
@@ -189,6 +190,11 @@ export function trackedRegistry(
                   });
                 },
               };
+              if (context.toolchain && pass)
+                context = {
+                  ...context,
+                  toolchain: { ...context.toolchain, pass },
+                };
               const analysed = inModule(() => {
                 const refresh = rustRefresh();
                 // Source first with no toolchain record to clear (MCP's

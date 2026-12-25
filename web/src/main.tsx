@@ -250,6 +250,8 @@ function App() {
   } = drafts;
   const [clientId] = useState(() => crypto.randomUUID());
   const lastRunRequest = useRef("");
+  // Runs asked for: the first event can come before the reply that selects it.
+  const [starting, setStarting] = useState(0);
   const setEntry = useCallback((name: string, file = "") => {
     setPreferred({ file, name });
   }, []);
@@ -305,14 +307,28 @@ function App() {
   );
   const jumpToSource = onSnapshotJump ?? jump;
   const symbols = useMemo(() => current?.symbols ?? [], [current?.symbols]);
+  // A run names its declarations only once it has read them. Until then, and
+  // when it is replaced or cancelled before, the file's last finished run
+  // does, so that the run controls keep still.
+  const declared =
+    (current &&
+      current.status !== "completed" &&
+      !symbols.length &&
+      runs.find(
+        (r) =>
+          r.status === "completed" &&
+          r.request.clientId !== "imported" &&
+          r.symbols.some((s) => s.span.file === sourcePath),
+      )?.symbols) ||
+    symbols;
   const entries = useMemo(
     () =>
-      symbols.filter(
+      declared.filter(
         (s) =>
           (s.kind === "machine" || s.kind === "flow") &&
           s.span.file === sourcePath,
       ),
-    [symbols, sourcePath],
+    [declared, sourcePath],
   );
   // Never transfer an explicit choice's scope to a different entry if the
   // declaration disappears. A jump to another file already clears the scope.
@@ -380,7 +396,9 @@ function App() {
   const active = runs.find((r) => r.status === "running");
   // A different tab can start a run while this one keeps its selected report.
   const otherRun =
-    active && (active.id !== current?.id || active.request.file !== file)
+    active &&
+    !(starting && active.request.clientId === clientId) &&
+    (active.id !== current?.id || active.request.file !== file)
       ? active
       : undefined;
   const cancellation = useRunCancellation(active);
@@ -418,6 +436,7 @@ function App() {
     checks?: Pick<RunRequest, "cover" | "deadlockFree">,
   ) {
     const isLatest = beginRun();
+    setStarting((n) => n + 1);
     setError("");
     setNotice("");
     setFrozen(false);
@@ -449,6 +468,8 @@ function App() {
       return created;
     } catch (e) {
       if (isLatest()) setError(String(e));
+    } finally {
+      setStarting((n) => n - 1);
     }
   }
   const { projectTypes, typeCatalogue } = useTypeCatalogue(

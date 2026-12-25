@@ -6,6 +6,7 @@ import {
   type GraphRequest,
   type GraphResponse,
 } from "../graph/commands.js";
+import { graphWaits, sayWaiting } from "./waiting.js";
 import { rustRouteWaits } from "../graph/rust-route-waits.js";
 import {
   endWithStarter,
@@ -43,6 +44,7 @@ function symbolText(symbol: DisplaySymbol, verbose: boolean) {
   return `${quote(symbol.name)}${symbol.identity !== symbol.name ? " [" + symbol.identity + "]" : ""} (${symbol.kind}) ${locationText(symbol.file, symbol, verbose)}${verbose ? " " + symbol.id : ""}`;
 }
 function writeProgress(progress: GraphProgress) {
+  if (progress.message) return graphWaits("graph")(progress);
   process.stderr.write(
     `graph ${progress.phase}${progress.module ? " " + progress.module : ""}: ${progress.done}/${progress.total}${progress.path ? " " + quote(progress.path) : ""}\n`,
   );
@@ -53,11 +55,13 @@ const shownFrontiers = 10;
 
 /** Text for a person. Verbose adds offsets, symbol refs and stored link details (all in --json). */
 export function formatGraph(response: GraphResponse, verbose = false): string {
+  /** Its first index has not finished. */
+  const early = !!response.syntaxOnly;
   const symbolLine = (symbol: DisplaySymbol) => symbolText(symbol, verbose);
   const lines = [
     `Graph ${response.command}: ${response.status}${response.indexExists ? "" : " (no index)"}`,
-    `${response.counts.files} files, ${response.counts.symbols} symbols, ${response.counts.links} links; ${response.counts.unresolved} unresolved, ${response.counts.library} to libraries outside the project`,
-    `Sync: ${response.sync.mode}${response.sync.durationMs === null ? "" : `; ${response.sync.durationMs.toFixed(1)} ms (observation)`}`,
+    `${response.counts.files} files, ${response.counts.symbols} symbols, ${response.counts.links} links${early ? " not checked yet" : `; ${response.counts.unresolved} unresolved, ${response.counts.library} to libraries outside the project`}`,
+    `Sync: ${early ? "the first index has not finished" : response.sync.mode}${response.sync.durationMs === null ? "" : `; ${response.sync.durationMs.toFixed(1)} ms (observation)`}`,
   ];
   if (response.sync.report)
     lines.push(
@@ -125,11 +129,14 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
       );
   // File lists in text are bounded; --json has every path.
   const shown = 20;
-  for (const file of response.staleFiles.slice(0, shown))
+  const stale = response.staleFiles.filter(
+    ({ change }) => !early || change !== "added",
+  );
+  for (const file of stale.slice(0, shown))
     lines.push(`  Stale ${file.change}: ${quote(file.path)}`);
-  if (response.staleFiles.length > shown)
+  if (stale.length > shown)
     lines.push(
-      `  ${response.staleFiles.length - shown} more stale files; use --json for every path.`,
+      `  ${stale.length - shown} more stale files; use --json for every path.`,
     );
   for (const warning of response.warnings) {
     const files = warning.files.slice(0, shown).map(quote);
@@ -165,7 +172,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
       })[];
     })[]) {
       lines.push(
-        `  ${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.local ? "calls" : link.kind}: ${link.source ? symbolLine(link.source) : quote(link.file)} -> ${link.local ? `${quote(link.local.name)} (a ${link.local.through})` : link.target ? symbolLine(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "resolved" ? "all of [" + [...link.targets.map((item) => (item.symbol ? symbolLine(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link, verbose)}`,
+        `  ${early ? `${link.kind}, not checked yet` : `${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.local ? "calls" : link.kind}`}: ${link.source ? symbolLine(link.source) : quote(link.file)} -> ${link.local ? `${quote(link.local.name)} (a ${link.local.through})` : link.target ? symbolLine(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "resolved" ? "all of [" + [...link.targets.map((item) => (item.symbol ? symbolLine(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link, verbose)}`,
       );
       const known = knownCallers(link.data);
       if (known) lines.push(`    ${known}`);
@@ -233,10 +240,16 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
     // callers and path find calls; references and implementations any link.
     const calls = !["references", "implementations"].includes(response.command);
     if (data.hasPossibleCallers !== undefined && !routeFound) {
-      lines.push(
-        `Possible ${calls ? "callers" : "links"} (unresolved): ${data.hasPossibleCallers ? `present; suggestions only, not definite ${calls ? "calls" : "links"}` : "none matched within reported bounds"}`,
-      );
-      if (data.classCounts)
+      const named = data.classCounts as { unresolved?: number } | undefined;
+      if (early && named)
+        lines.push(
+          `${named.unresolved}${data.countsTruncated ? " or more" : ""} ${calls ? "calls" : "links"} of this name, not checked yet:`,
+        );
+      else
+        lines.push(
+          `Possible ${calls ? "callers" : "links"} (unresolved): ${data.hasPossibleCallers ? `present; suggestions only, not definite ${calls ? "calls" : "links"}` : "none matched within reported bounds"}`,
+        );
+      if (data.classCounts && !early)
         lines.push(
           query.countBound === undefined
             ? `Call classes (returned): ${quote(data.classCounts)}`
@@ -255,7 +268,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
             `  Possible frontier: ${symbolLine(item.symbol)} ${(item as { classCounts?: unknown }).classCounts ? quote((item as { classCounts?: unknown }).classCounts) : ""}`,
           );
         for (const link of (item.links ?? [item]) as { matchKind: string }[]) {
-          lines.push(`  Possible match: ${link.matchKind}`);
+          if (!early) lines.push(`  Possible match: ${link.matchKind}`);
           showLinks([link]);
         }
       }
@@ -376,7 +389,11 @@ export async function graphCommand(
       runGraphInWorker(next, {
         signal,
         ...(settleDependencies && { settleDependencies }),
-        progress: request.command === "index" ? writeProgress : undefined,
+        // A query only says what it waits for.
+        progress: (progress) => {
+          if (request.command === "index" || progress.message)
+            writeProgress(progress);
+        },
         progressInterval: "tenths",
       });
     // One a server started: it ends with it, and another server's may be
@@ -485,21 +502,64 @@ async function sourceFirstIndex(
   // Every file was read again: what follows is for Rust's toolchain alone.
   request = { ...request, full: false };
   if (!pending(first) || signal.aborted) return first;
-  let response = first;
-  if (first.toolchain?.rust?.state === "stale") {
+  // The turn of passes: one that a server started has it already.
+  const background = !!process.env[ONE_RUST_PASS];
+  const turn = background
+    ? undefined
+    : await upgradeTurn(request.root ?? process.cwd(), signal, () =>
+        sayWaiting(
+          "graph",
+          "another run of cargo and rust-analyzer for this project is at work; this one waits for it",
+        ),
+      );
+  try {
+    let response = first;
+    if (first.toolchain?.rust?.state === "stale") {
+      process.stderr.write(
+        "graph rust toolchain: source-only Rust links are ready; running cargo and rust-analyzer to upgrade them\n",
+      );
+      response = await rustPass(first, request, run, signal);
+    }
+    if (
+      response.toolchain?.rust?.allFeatures?.state !== "pending" ||
+      signal.aborted ||
+      background
+    )
+      return response;
     process.stderr.write(
-      "graph rust toolchain: source-only Rust links are ready; running cargo and rust-analyzer to upgrade them\n",
+      "graph rust toolchain: links with default features are ready; running cargo and rust-analyzer again for code behind other features\n",
     );
-    response = afterRound(first, await run(request));
+    return await rustPass(response, request, run, signal);
+  } finally {
+    turn?.close();
   }
-  if (
-    response.toolchain?.rust?.allFeatures?.state !== "pending" ||
-    signal.aborted ||
-    process.env[ONE_RUST_PASS]
-  )
-    return response;
-  process.stderr.write(
-    "graph rust toolchain: links with default features are ready; running cargo and rust-analyzer again for code behind other features\n",
-  );
-  return afterRound(response, await run(request));
+}
+
+/** How often files that changed are published before the pass that waits for
+ * them is made whatever changes. */
+const SOURCE_ROUNDS = 5;
+/** The Rust route's pass, over links from source that are published: those of
+ * files that changed meanwhile are, each time, before it begins. */
+async function rustPass(
+  before: GraphResponse,
+  request: GraphRequest,
+  run: GraphRun,
+  signal: AbortSignal,
+): Promise<GraphResponse> {
+  let response = before;
+  for (let round = 1; ; round++) {
+    response = afterRound(
+      response,
+      await run({
+        ...request,
+        rustPass: round <= SOURCE_ROUNDS ? "over-source" : "at-once",
+      }),
+    );
+    if (
+      response.toolchain?.rust?.state !== "stale" ||
+      round > SOURCE_ROUNDS ||
+      signal.aborted
+    )
+      return response;
+  }
 }

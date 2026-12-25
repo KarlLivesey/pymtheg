@@ -187,6 +187,8 @@ export async function open(
   access: ArchitectureAccess,
   create = false,
   designWrite = true,
+  /** Stops a read's wait for the design lock. */
+  signal?: AbortSignal,
 ) {
   if (access.host.isClosed()) throw new StudioError(503, "Studio is closing");
   if (create) {
@@ -207,7 +209,8 @@ export async function open(
   // A checkout first opened here (a clone) loads its committed design, by
   // the check a read makes: it shares one running already (Studio's
   // start-up load, the request's own) or takes the watch's word.
-  if (!access.architectureReader) await loadDesignTextForRead(access.root);
+  if (!access.architectureReader)
+    await loadDesignTextForRead(access.root, undefined, signal);
   return openReader(access);
 }
 

@@ -221,6 +221,7 @@ async function helper(
       ["build", "-trimpath", "-o", partial, "golinks.go"],
       {
         cwd: scratch,
+        guarded: true,
         ...(signal ? { signal } : {}),
         env: closedEnv(install.go, {
           GOPATH: join(scratch, "gopath"),
@@ -366,6 +367,7 @@ export async function runHelper(
           ? {}
           : { timeoutMs: controls.limitMs }),
         maxBytes: OUTPUT_LIMIT,
+        guarded: true,
         // The helper itself starts with an empty environment: a malformed
         // GODEBUG or GOMEMLIMIT would abort any Go program before main.
         env: {},
