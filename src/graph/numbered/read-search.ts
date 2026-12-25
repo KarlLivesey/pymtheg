@@ -13,6 +13,7 @@ import {
   rowsOf,
   symbolId,
   type Rows,
+  ANONYMOUS,
 } from "./read.js";
 import { linkStates } from "./schema.js";
 import { statement, type NumberedStore } from "./store.js";
@@ -97,7 +98,7 @@ function* tiersOf(
     statement(
       store,
       `SELECT ${symbolId("s")} AS id,k.text IN (${MEMBER_KINDS}) AS member FROM ${place[scan]}
-       WHERE ${where}${place.filter} ORDER BY ${order} LIMIT :take`,
+       WHERE ${where}${place.filter} AND NOT ${ANONYMOUS} ORDER BY ${order} LIMIT :take`,
     ).all({ ...asked, take, ...place.values });
   const ids = (found: Record<string, unknown>[]) =>
     found.map((row) => row.id as string);

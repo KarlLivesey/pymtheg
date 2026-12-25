@@ -102,6 +102,7 @@ import {
   vouchLifetimeMs,
 } from "./design-vouch.js";
 import { renewVouch } from "./design-renew.js";
+import { requestScope } from "./request-scope.js";
 import {
   dirty,
   heldPlan,
@@ -1082,6 +1083,8 @@ export async function loadDesignTextForRead(
   writer?: HistoryWriter,
   signal?: AbortSignal,
 ): Promise<LoadResult> {
+  // The request's own, so that no read of one has to pass it on.
+  signal ??= requestScope()?.signal;
   if (holdsDesignLock(root)) return loadDesignText(root, writer, false, signal);
   // The folder's watch vouches it unchanged since a full check found the
   // store holding it (design-vouch.ts): no check to wait for.

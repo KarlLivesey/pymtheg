@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One node of Studio's code graph in detail: its links in and out counted by
 // kind and class, its note, and its stored source.
+import { shownName } from "../shared/symbol-names.js";
 import { sourceDigestOf } from "../architecture/code-links-fingerprint.js";
 import { isProblemScope, type ProblemScope } from "../shared/graph-problems.js";
 import { lineOf } from "../shared/lines.js";
@@ -262,7 +263,7 @@ export function searchNodes(
         : selectSymbols(store, view, text, SEARCH_LIMIT);
     const hits: SearchHit[] = matches.slice(0, SEARCH_LIMIT).map((s) => ({
       node: { type: "symbol", id: s.id },
-      name: s.identity || s.name,
+      name: shownName(s),
       kind: s.kind,
       file: s.file,
       at: `${s.file}:${s.line}:${s.column}`,

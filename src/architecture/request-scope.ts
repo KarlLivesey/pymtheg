@@ -21,6 +21,8 @@ export interface RequestScope {
   readonly held: Map<ArchitectureStore, () => void | Promise<void>>;
   /** The planning store each checkout (by its real path) is read from. */
   readonly snapshots: Map<string, ArchitectureStore>;
+  /** Ends its reads' waits for the design lock (`loadDesignTextForRead`). */
+  readonly signal: AbortSignal | undefined;
 }
 const scopes = new AsyncLocalStorage<RequestScope>();
 
@@ -29,12 +31,16 @@ const scopes = new AsyncLocalStorage<RequestScope>();
  * that one; work a request started and left running (an announcement after
  * its answer) runs as a request of its own.
  */
-export async function withRequestScope<T>(run: () => Promise<T>): Promise<T> {
+export async function withRequestScope<T>(
+  run: () => Promise<T>,
+  signal: AbortSignal | undefined,
+): Promise<T> {
   if (requestScope()) return run();
   const scope: RequestScope = {
     ended: false,
     held: new Map(),
     snapshots: new Map(),
+    signal,
   };
   try {
     return await scopes.run(scope, run);
