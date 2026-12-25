@@ -57,7 +57,7 @@ try {
   const notice = page.getByRole("region", { name: "Branches needing review" });
   await expect(notice).toContainText("1 separate saved branch needs review");
   await page
-    .getByRole("button", { name: "Needs attention", exact: true })
+    .getByRole("button", { name: "Attention", exact: true })
     .click();
   await expect(notice).toBeVisible();
   await notice

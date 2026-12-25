@@ -57,10 +57,12 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await page.getByLabel("Record type").selectOption("decision");
   await page.getByLabel("Record status").selectOption("accepted");
+  await page.keyboard.press("Escape");
   await page
-    .locator(".architecture-row")
+    .locator(".plan-row")
     .filter({ hasText: "Keep backups" })
     .click();
   await page
@@ -89,10 +91,12 @@ try {
     signal,
   );
   await page.reload();
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await page.getByLabel("Record type").selectOption("decision");
   await page.getByLabel("Record status").selectOption("accepted");
+  await page.keyboard.press("Escape");
   await page
-    .locator(".architecture-row")
+    .locator(".plan-row")
     .filter({ hasText: "Keep backups" })
     .click();
   await page

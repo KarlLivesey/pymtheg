@@ -69,18 +69,22 @@ try {
   console.log("Reloaded after changing referenced type");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page
-    .getByRole("button", { name: "Needs attention", exact: true })
+    .getByRole("button", { name: "Attention", exact: true })
     .click();
-  const work = page.getByRole("region", {
-    name: "Architecture work to review",
-  });
-  await expect(work).toContainText("pay.pym#Order changed");
-  console.log("Found source drift in Needs attention");
-  // The planning overview's categories are on the records view.
-  await page.getByRole("button", { name: "List", exact: true }).click();
-  await page.getByLabel("Record type").selectOption("requirement");
   await page
-    .locator(".architecture-row")
+    .locator(".plan-row")
+    .filter({ hasText: "Charge every order once" })
+    .click();
+  const work = page.getByRole("region", { name: "What needs attention" });
+  await expect(work).toContainText("pay.pym#Order changed");
+  console.log("Found source drift in Attention");
+  // The planning overview's categories are on the records view.
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  await page.getByLabel("Record type").selectOption("requirement");
+  await page.keyboard.press("Escape");
+  await page
+    .locator(".plan-row")
     .filter({ hasText: "Charge every order once" })
     .click();
   await page
@@ -127,17 +131,20 @@ try {
     ),
   );
   await page
-    .getByRole("button", { name: "Needs attention", exact: true })
+    .getByRole("button", { name: "Attention", exact: true })
     .click();
-  await expect(work).toContainText("No gaps found by these structural checks.");
-  await expect(work).not.toContainText(
+  await expect(
+    page.getByRole("heading", { name: "Nothing needs attention" }),
+  ).toBeVisible();
+  await expect(page.locator(".architecture-workspace")).not.toContainText(
     "has changed since this plan reviewed it",
   );
-  await expect(work).not.toContainText("Source contract");
-  await page.getByRole("button", { name: "List", exact: true }).click();
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await page.getByLabel("Record type").selectOption("requirement");
+  await page.keyboard.press("Escape");
   await page
-    .locator(".architecture-row")
+    .locator(".plan-row")
     .filter({ hasText: "Charge every order once" })
     .click();
   await page

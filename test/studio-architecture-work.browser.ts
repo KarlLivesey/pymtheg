@@ -136,7 +136,7 @@ try {
   });
   await page.goto(app.url + "&view=editor");
   await page
-    .getByRole("button", { name: "Needs attention", exact: true })
+    .getByRole("button", { name: "Attention", exact: true })
     .click();
   const work = page.getByRole("region", {
     name: "Architecture work to review",
@@ -186,7 +186,7 @@ try {
   }));
   await page.getByRole("button", { name: "List", exact: true }).click();
   await page
-    .getByRole("button", { name: "Needs attention", exact: true })
+    .getByRole("button", { name: "Attention", exact: true })
     .click();
   const stale = work
     .getByRole("region", { name: "Your planning work" })
@@ -234,7 +234,7 @@ try {
   }));
   await page.getByRole("button", { name: "List", exact: true }).click();
   await page
-    .getByRole("button", { name: "Needs attention", exact: true })
+    .getByRole("button", { name: "Attention", exact: true })
     .click();
   const drift = work
     .getByRole("region", { name: "Your planning work" })
@@ -251,7 +251,7 @@ try {
   answerWith = null;
   await page.getByRole("button", { name: "List", exact: true }).click();
   await page
-    .getByRole("button", { name: "Needs attention", exact: true })
+    .getByRole("button", { name: "Attention", exact: true })
     .click();
   await expect(missing).toContainText("Keep payments");
   await page.screenshot({
@@ -298,7 +298,7 @@ try {
   // Follow the direct link back to the decision behind the requirement.
   await page.getByRole("button", { name: "List", exact: true }).click();
   await page
-    .locator(".architecture-row")
+    .locator(".plan-row")
     .filter({ hasText: "Keep orders" })
     .click();
   const source = page

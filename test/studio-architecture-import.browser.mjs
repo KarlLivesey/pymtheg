@@ -57,7 +57,7 @@ try {
     .click();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(
-    page.locator(".architecture-row").filter({ hasText: "service.run" }),
+    page.locator(".plan-row").filter({ hasText: "service.run" }),
   ).toBeVisible();
   const state = await studio.architectureOverview(app.service);
   assert.equal(
@@ -66,7 +66,7 @@ try {
     original,
   );
   await page
-    .locator(".architecture-row")
+    .locator(".plan-row")
     .filter({ hasText: "service.run" })
     .click();
   await page

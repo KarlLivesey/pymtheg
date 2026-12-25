@@ -161,7 +161,7 @@ try {
   await expect(copyId).toBeFocused();
   await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page.getByLabel("Search architecture").fill("power failure");
-  await expect(page.locator(".architecture-row")).toContainText(
+  await expect(page.locator(".plan-row")).toContainText(
     "power failure",
   );
   const audit = await new AxeBuilder({ page })
@@ -175,7 +175,7 @@ try {
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(
     page
-      .locator(".architecture-row")
+      .locator(".plan-row")
       .filter({ hasText: "Keep accepted writes" }),
   ).toBeVisible();
   // A record's place in the design: part of another, a planned location and
@@ -207,7 +207,7 @@ try {
   const openCartStore = async () => {
     await page.getByLabel("Search architecture").fill("Cart store");
     await page
-      .locator(".architecture-row")
+      .locator(".plan-row")
       .filter({ hasText: "Cart store" })
       .click();
   };

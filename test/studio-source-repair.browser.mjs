@@ -45,9 +45,11 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await page.getByLabel("Record type").selectOption("requirement");
+  await page.keyboard.press("Escape");
   await page
-    .locator(".architecture-row")
+    .locator(".plan-row")
     .filter({ hasText: "Charge once" })
     .click();
   await page

@@ -123,7 +123,17 @@ export async function planList(
     items: withGroups(
       store.db,
       page.items.map(
-        ({ id, name, key, kind, status, owner, document, ...row }) => ({
+        ({
+          id,
+          name,
+          key,
+          kind,
+          status,
+          owner,
+          document,
+          summary,
+          ...row
+        }) => ({
           id,
           name: name || key,
           kind,
@@ -134,6 +144,7 @@ export async function planList(
           ...(wrong.has(id) ? { trouble: wrong.get(id)! } : {}),
           ...(row.conflictOf ? { conflictOf: row.conflictOf } : {}),
           ...(row.exact ? { exact: row.exact } : {}),
+          ...(kind === "heading" ? { gist: summary.slice(0, 400) } : {}),
         }),
       ),
     ),

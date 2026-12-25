@@ -14,6 +14,7 @@ import { isPlainKey, pageStep } from "../search-keys";
 import { shownItemState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { ReadStatus } from "../ReadStatus";
+import { TextGist } from "../TextGist";
 import type { PlanListing } from "./usePlanList";
 import { useRowHeight, useRowsInView } from "./useRowsInView";
 import "./plan-list.css";
@@ -184,7 +185,8 @@ function Line({
   /** Some record has an owner: there is a column for them. */
   owned: boolean;
 }) {
-  const { id, name, kind, status, owner, group, trouble, conflictOf } = record;
+  const { id, name, kind, status, owner, group, trouble, conflictOf, gist } =
+    record;
   const state = shownItemState(status, kind);
   const short = (conflictOf ?? id).replace(/^plan:/, "");
   const planned = id.startsWith("plan:");
@@ -198,7 +200,14 @@ function Line({
       )}
       <span className="plan-row-name" title={name}>
         {name}
-        {kind !== "requirement" && <small>{kind.replaceAll("-", " ")}</small>}
+        {kind !== "requirement" && kind !== "heading" && (
+          <small>{kind.replaceAll("-", " ")}</small>
+        )}
+        {gist && (
+          <small>
+            <TextGist text={gist} />
+          </small>
+        )}
       </span>
       <span className={`plan-row-trouble ${trouble?.waits ? "waits" : ""}`}>
         {conflictOf ? "this ID is there twice" : trouble?.brief}

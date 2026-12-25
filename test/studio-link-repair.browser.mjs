@@ -80,7 +80,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await page
-    .getByRole("button", { name: "Needs attention", exact: true })
+    .getByRole("button", { name: "Attention", exact: true })
     .click();
   const work = page.getByRole("region", {
     name: "Architecture work to review",

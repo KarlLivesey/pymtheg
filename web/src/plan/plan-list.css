@@ -48,10 +48,12 @@
   .plan-records > .architecture-back {
     margin: var(--space-3) var(--space-4) 0;
   }
+  .plan-records {
+    background: var(--surface);
+  }
   .plan-records > .architecture-detail {
     border: 0;
     border-radius: 0;
-    background: none;
     padding: var(--space-4);
   }
 }
@@ -143,14 +145,12 @@
 }
 /* Beside an open record what it is called has the room. */
 @container plan-list (max-width: 760px) {
+  .plan-row-group,
   .plan-row-owner {
     display: none;
   }
 }
 @container plan-list (max-width: 600px) {
-  .plan-row-group {
-    display: none;
-  }
   .plan-row-trouble {
     width: 168px;
   }
