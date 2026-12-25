@@ -49,9 +49,9 @@ const codeStart = (address: Address): GraphStart =>
   address.view === "code" ? codeLevel(address) : "project";
 
 export function usePlaces() {
-  const { ask, report, announce, open } = useAddress();
+  const { ask, here, report, announce, open } = useAddress();
+  const place = here.view;
   const [shown, setShown] = useState<Shown>(() => shownAt(ask.address));
-  const [place, setPlace] = useState<Place>(ask.address.view);
   // The records view stays, with its drafts, once it has been opened.
   const [visited, setVisited] = useState(shown === "records");
   if (shown === "records" && !visited) setVisited(true);
@@ -75,18 +75,23 @@ export function usePlaces() {
     setAsked(ask.count);
     const next = shownAt(ask.address);
     setShown(next);
-    setPlace(ask.address.view);
     if (next === "code") setCode(codeStart(ask.address));
     if (next === "map") setDesign(mapPosition(ask.address, ask.more));
   }
 
+  // How often someone went somewhere: who waits for an answer can tell
+  // whether they are still where they asked.
+  const moved = useRef(0);
+  useEffect(() => {
+    moved.current++;
+  }, [ask.count]);
+
   function show(next: Shown, to: Address, more?: unknown, done = false) {
-    const at = to.view;
     announce(to, more, done);
     chosen.current = true;
     setLeft(ask.count);
     setShown(next);
-    setPlace(at);
+    moved.current++;
   }
   function openRecords(view: string, filter?: ViewRequest["filter"]) {
     show(
@@ -104,7 +109,6 @@ export function usePlaces() {
       chosen.current = true;
       setLeft(ask.count);
       setShown("records");
-      setPlace("plan");
     }
     setOpenRecord((old) => ({ ...action, count: (old?.count ?? 0) + 1 }));
   }
@@ -123,7 +127,8 @@ export function usePlaces() {
   }
   /** Goes to a place as it was left; from inside it, to its start. */
   function go(to: Place) {
-    if (place === to) return open({ view: to });
+    // An open form stays: it is left by Cancel or by Back.
+    if (place === to) return here.edit ? undefined : open({ view: to });
     const before = last.current[to];
     if (to === "home") show("home", { view: "home" });
     else if (to === "designs")
@@ -136,8 +141,9 @@ export function usePlaces() {
 
   /** What the shown view shows, as its address. */
   const onShown = (address: Address, more?: unknown) => {
+    // A view that has just left the screen has nothing to say.
+    if (shownAt(address) !== shown) return;
     last.current[address.view] = address;
-    setPlace(address.view);
     noteShown(address);
     report(address, more);
   };
@@ -206,7 +212,9 @@ export function usePlaces() {
     leaveMap: () => setDesign(null),
     recordEdited: (original: string, id: string, title: string) =>
       setDesign((position) => afterDesignEdit(position, original, id, title)),
-    graphEditorClosed: (request: RecordRequest, id?: string) => {
+    moves: () => moved.current,
+    /** `left`: someone went elsewhere meanwhile, and stays there. */
+    graphEditorClosed: (request: RecordRequest, id?: string, left = false) => {
       if (graphEditor.current !== request) return;
       const position =
         id && design
@@ -214,7 +222,7 @@ export function usePlaces() {
           : design;
       setDesign(position);
       // The editor took the map's place: this takes the editor's.
-      openMap(position, true);
+      if (!left) openMap(position, true);
     },
     onShown,
   };

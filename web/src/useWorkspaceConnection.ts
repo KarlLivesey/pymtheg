@@ -2,6 +2,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ProjectView, StudioEvent } from "../../src/studio/protocol";
 import { api, ApiError, events, project } from "./api";
+import { shareSession } from "./session";
 
 /** Restore the editor only once. On reconnect, subscribe before reading the
  * snapshot so events during the read follow it in stream order. */
@@ -71,5 +72,6 @@ export function useWorkspaceConnection(
       window.clearTimeout(timer);
     };
   }, [attempt]);
+  useEffect(() => (message ? undefined : shareSession()), [message]);
   return { connected: !message, message, retry: canRetry ? retry : null };
 }

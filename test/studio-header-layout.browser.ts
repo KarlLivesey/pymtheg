@@ -10,6 +10,7 @@ import type { ProjectView } from "../dist/studio/protocol.js";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { interceptFirst } from "./browser-intercept.ts";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
@@ -206,7 +207,31 @@ try {
   ).toBeVisible();
   // The form lists the project's code, a long file name included.
   await expect(page.locator(".source-link-choice code").first()).toBeVisible();
-  for (const width of Array.from({ length: 57 }, (_, i) => 320 + i * 20)) {
+  // No control of the two rows lies under another: a press on its middle or
+  // either quarter reaches it.
+  const covered = () =>
+    page
+      .locator(".where button, .tools :is(button, select, input)")
+      .evaluateAll((controls) =>
+        controls.flatMap((control) => {
+          const r = control.getBoundingClientRect();
+          return [0.25, 0.5, 0.75].flatMap((part) => {
+            const hit = document.elementFromPoint(
+              r.left + r.width * part,
+              r.top + r.height / 2,
+            );
+            const own =
+              r.width < 2 ||
+              control.contains(hit) ||
+              hit?.closest("label")?.contains(control);
+            return own
+              ? []
+              : [`${control.textContent || control.ariaLabel} at ${part}`];
+          });
+        }),
+      );
+  const widths = Array.from({ length: 57 }, (_, i) => 320 + i * 20);
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 844 });
     const layout = await page.evaluate(() => {
       const box = (name: string) =>
@@ -247,6 +272,15 @@ try {
     assert.ok(layout.places, said);
     if (width > 900) assert.ok(layout.rows <= 96, said);
     if (width <= 700) assert.ok(layout.railBottom <= 844 + 1, said);
+    assert.deepEqual(await covered(), [], said);
+  }
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  for (const view of ["Map", "List"]) {
+    await page.getByRole("button", { name: view, exact: true }).click();
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.deepEqual(await covered(), [], `${view} at ${width}`);
+    }
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({
@@ -280,6 +314,27 @@ try {
     );
   }, longFile);
   assert.ok(real, "the long file's check is listed");
+  // A check that cannot start is told of where one is by then.
+  let started = () => {},
+    answer = () => {};
+  const asked = new Promise<void>((done) => (started = done)),
+    answered = new Promise<void>((done) => (answer = done));
+  await interceptFirst(page, "**/api/run", async (route) => {
+    started();
+    await answered;
+    await route.fulfill({ status: 500, json: { error: "No worker left." } });
+  });
+  await page.getByRole("button", { name: /Check design/ }).click();
+  await asked;
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  answer();
+  await page
+    .getByRole("button", { name: /could not start\. No worker left\.$/ })
+    .click();
+  await page.getByRole("menuitem", { name: "Go to the design" }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "No worker left." }),
+  ).toBeVisible();
   await page.route("**/api/run", (route) =>
     route.fulfill({
       json: { ...real, id: "held-layout-run", status: "running" },

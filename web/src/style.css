@@ -11,10 +11,6 @@
   pointer-events: none;
   margin-inline-start: var(--space-2);
 }
-.topbar :is(.quiet-action, .brand, .theme-picker select):focus-visible {
-  outline-color: var(--rail-action);
-  outline-offset: -2px;
-}
 .workspace-name {
   display: flex;
   justify-content: space-between;
@@ -905,17 +901,6 @@
   display: block;
   color: var(--ink-2);
   font-weight: 600;
-}
-.shortcut-grid {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: var(--space-3);
-  background: var(--surface-2);
-  padding: var(--space-4);
-  border-radius: var(--corner);
-  margin: var(--space-6) 0;
-  font-size: var(--text-body);
-  color: var(--ink-2);
 }
 /* The guide's text scrolls inside the dialog; its action stays below it. */
 /* The dialog clips its edges, so the focus ring is drawn inside. */

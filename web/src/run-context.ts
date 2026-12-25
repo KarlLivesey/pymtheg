@@ -47,7 +47,7 @@ export function runContext(
     ...(kind === "verify" || kind === "simulate"
       ? searchCounts(run.report.results.find(isBehaviourSearch))
       : []),
-    count + (count === 1 ? " file" : " files") + " in snapshot",
+    count && count + (count === 1 ? " file checked" : " files checked"),
   ]
     .filter(Boolean)
     .join(" · ");

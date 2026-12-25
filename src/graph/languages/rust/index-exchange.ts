@@ -161,6 +161,11 @@ export function exchanges(
     glob?: true;
     trait?: true;
   }
+  /** A glob's name that the module's own hides wherever the glob is. */
+  const neverSeen = (from: Version, own: Version) =>
+    from.glob &&
+    !own.glob &&
+    own.conditions.every((each) => from.conditions.includes(each));
   const compare = (versions: readonly Version[]) => {
     const each = versions.map((version) => ({
       ...version,
@@ -173,6 +178,9 @@ export function exchanges(
       for (const right of each) {
         const [gone, comes] = [left.when, right.when];
         if (left === right || !(gone.list.length + comes.list.length)) continue;
+        if (neverSeen(left, right) || neverSeen(right, left)) continue;
+        // Two under the same conditions come and go together.
+        if (!apart && gone.id === comes.id) continue;
         const begins = new Set<Pair>();
         unify(left.is, right.is, begins);
         if (!begins.size) continue;
