@@ -209,7 +209,11 @@ test("a worker that crashes ends its job; the next job starts a new worker and e
   try {
     const crashed = await run(jobs);
     assert.equal(crashed.state, "error");
-    assert.match(String(crashed.error), /exited/);
+    assert.match(String(crashed.error), /ended \(code 9\)/);
+    // So does one whose analysis waits for what nothing can settle.
+    const dry = await run(jobsFor(root, "await-deaf").jobs);
+    assert.equal(dry.state, "error");
+    assert.match(String(dry.error), /with work still open/);
     rmSync(join(root, "crash.syn"));
     write("0.syn", "edited source 0");
     const next = await run(jobs);
