@@ -25,6 +25,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
+import { toolInsideCheckout } from "../../../project/local-trust.js";
 import { hashParts } from "../../../shared/identity.js";
 import { readOwnFile } from "../../own-files.js";
 import {
@@ -69,9 +70,11 @@ const closedEnv = (
   ...extra,
 });
 
-/** The trusted `go`: the setting's absolute path, or `go` on the user's PATH. */
+/** The trusted `go`: the setting's absolute path, or `go` on the user's PATH;
+ * never one inside the checkout, which is the repository's code. */
 async function locate(
   setting: unknown,
+  root: string,
   env: Readonly<Record<string, string | undefined>>,
 ): Promise<string | Unavailable> {
   let candidate: string | undefined;
@@ -93,6 +96,8 @@ async function locate(
     const real = await realpath(candidate);
     if (!(await stat(real)).isFile())
       return { unavailable: `${candidate} is not a file` };
+    if (await toolInsideCheckout(real, root))
+      return { unavailable: "go resolves inside the checkout" };
     return real;
   } catch {
     return { unavailable: `${candidate} does not exist` };
@@ -109,9 +114,10 @@ export async function installation(
   setting: unknown,
   env: Readonly<Record<string, string | undefined>>,
   workDir: string,
+  root: string,
   signal?: AbortSignal,
 ): Promise<GoInstallation | Unavailable> {
-  const go = await locate(setting, env);
+  const go = await locate(setting, root, env);
   if (typeof go !== "string") return go;
   const scratch = join(workDir, "env");
   await mkdir(scratch, { recursive: true });

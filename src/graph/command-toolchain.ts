@@ -344,7 +344,7 @@ export async function goToolchainKey(
     if (inventory.some((file) => file.path === "go.work" && file.context))
       return "unavailable:go.work workspaces are not supported yet";
     const dir = join(workDir, "go");
-    const install = await installation(setting, process.env, dir, signal);
+    const install = await installation(setting, process.env, dir, root, signal);
     if ("unavailable" in install) return `unavailable:${install.unavailable}`;
     const sources: { path: string; text: string; hash: string }[] = [];
     for (const file of inventory) {

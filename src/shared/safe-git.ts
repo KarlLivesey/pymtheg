@@ -14,6 +14,7 @@
  * its limit, Git is not run.
  */
 import { runProcess, type ProcessResult } from "../backends/process.js";
+import { toolOnPath } from "../project/local-trust.js";
 
 /** Keys that can name a command, and the value that disables each. */
 const fixed: [string, string][] = [
@@ -69,8 +70,11 @@ export async function safeGit(
     maxBytes: number;
   },
 ): Promise<ProcessResult | null> {
+  // Never one inside the folder, which is the repository's code.
+  const git = await toolOnPath("git", options.cwd);
+  if (!git) return null;
   const run = (argv: string[], pairs: [string, string][], maxBytes: number) =>
-    runProcess("git", argv, {
+    runProcess(git, argv, {
       cwd: options.cwd,
       ...(options.timeoutMs === undefined
         ? {}

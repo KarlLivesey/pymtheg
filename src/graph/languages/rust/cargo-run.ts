@@ -76,19 +76,24 @@ const exe = (name: string) =>
   process.platform === "win32" ? `${name}.exe` : name;
 
 /**
- * Whether a tool is a rustup proxy: the rustup executable itself (by real
+ * The rustup a tool is a proxy of: the rustup executable itself (by real
  * path, or the same file as a `rustup` beside it, as a hard link is).
  */
-function rustupProxy(tool: string): boolean {
+export function rustupBehind(tool: string): string | undefined {
   try {
-    if (basename(realpathSync(tool)) === exe("rustup")) return true;
+    const real = realpathSync(tool);
+    if (basename(real) === exe("rustup")) return real;
+    const beside = join(dirname(tool), exe("rustup"));
     const own = statSync(tool);
-    const rustup = statSync(join(dirname(tool), exe("rustup")));
-    return own.dev === rustup.dev && own.ino === rustup.ino;
+    const rustup = statSync(beside);
+    return own.dev === rustup.dev && own.ino === rustup.ino
+      ? beside
+      : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
+const rustupProxy = (tool: string) => rustupBehind(tool) !== undefined;
 
 /**
  * The folder of the user's own rustup toolchain, read from rustup's files
