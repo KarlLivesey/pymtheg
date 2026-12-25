@@ -7,7 +7,8 @@ import type { GraphFile } from "../../types.js";
 
 // In thousand million instructions, measured in December 2026 on
 // react-hook-form, vite and astro (own source per program: 0.27, 1.49 and 2.65
-// million characters; one comparison: 0.6, 2.2 and 3.2).
+// million characters; one comparison: 0.6, 2.2 and 3.2). What a program loads
+// of packages comes on top, on both sides: the whole way builds it too.
 /** Building a program before and after the edit, and describing the file in
  * both: for each program, */
 const COMPARISON = 0.32;
@@ -21,7 +22,8 @@ const DESCRIBING_PER_MILLION = 0.7;
  * of what react-hook-form, vite, trpc and astro took (79 to 180). */
 const WHOLE_PER_MILLION = 75;
 /** The comparisons may take this part of it: they run in one process, the
- * analysis in several, so with more an edit would take longer than before. */
+ * analysis in several, so on a machine with many processors more of them
+ * would be less work and yet take longer. */
 const PART = 1 / 2;
 /** Less than this is always worth it: any index takes some twenty. */
 const LITTLE = 5;
