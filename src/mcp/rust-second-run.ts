@@ -26,7 +26,8 @@ const quietMs = () =>
 export interface RustSecondRun {
   readonly run: RustUpgrade;
   readonly quietMs: number;
-  /** A sync or the default run is at work: its answers come first. */
+  /** A sync, an explicit index or the default run is at work: its answers
+   * come first. */
   readonly busy: () => boolean;
   timer: ReturnType<typeof setTimeout> | undefined;
 }
@@ -50,7 +51,7 @@ export const createRustSecondRun = (
 
 function wait(second: RustSecondRun): void {
   second.timer = setTimeout(() => {
-    // A large project's sync can take longer than the quiet time.
+    // On a large project that can take longer than the quiet time.
     if (second.busy()) wait(second);
     else upgradeAfter(second.run, "stale", true);
   }, second.quietMs);

@@ -65,17 +65,18 @@ export function secondRunView(
   if (gated.links < WORTH_A_RUN) return undefined;
   const waiting = `${gated.links} links are in code behind features that are off.`;
   const held = whyHeld(rust.secondRun ?? {}, input);
-  const anyway = `"rustAllFeatures": true under graph has the next index make it anyway`;
   return {
     ready: held === undefined,
     note: input.running
       ? `The other answers are complete. ${waiting} A second run is looking at them now.`
       : held !== undefined
-        ? `${waiting} ${held}; ${anyway}.`
+        ? `${waiting} ${held}.`
         : `${waiting} A second run looks at them, in about ${gigabytes(secondRunBytes(rust.secondRun!.peakBytes!))} of memory, once an agent's MCP server or Studio is open and nothing was edited for ten minutes; "rustAllFeatures" under graph is true for the next index, false for never.`,
   };
 }
 
+const ANYWAY =
+  '"rustAllFeatures": true under graph has the next index make it anyway';
 /** Why it does not start by itself, if it does not. */
 function whyHeld(
   { peakBytes, refused }: SecondRunFacts,
@@ -84,13 +85,13 @@ function whyHeld(
   if (refused !== undefined)
     return `The second run for them does not start, as Cargo cannot turn every feature on here (${refused})`;
   if (ended !== undefined)
-    return `The second run for them ended without an answer: ${ended}. It is not tried again until the Rust code or its tools change`;
+    return `The second run for them ended without an answer: ${ended}. It is not tried again until the Rust code or its tools change; ${ANYWAY}`;
   if (peakBytes === undefined)
-    return "The second run for them does not start by itself, as how much memory it needs is not measured yet";
+    return `The second run for them does not start by itself, as how much memory it needs is not measured yet; ${ANYWAY}`;
   const needs = secondRunBytes(peakBytes);
   const free = usableBytes();
   return free < needs || free - growth * peakBytes < leftFree
-    ? `The second run for them needs about ${gigabytes(needs)} of memory and is to leave ${gigabytes(leftFree)} free; ${gigabytes(free)} are free, so it does not start`
+    ? `The second run for them needs about ${gigabytes(needs)} of memory and is to leave ${gigabytes(leftFree)} free; ${gigabytes(free)} are free, so it does not start; ${ANYWAY}`
     : undefined;
 }
 

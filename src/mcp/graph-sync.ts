@@ -260,7 +260,10 @@ export async function startProjectSync(
   });
   const second = createRustSecondRun(
     root,
-    () => !!autoSync.syncing || jobs.upgrade.child !== undefined,
+    () =>
+      !!autoSync.syncing ||
+      autoSync.holds > 0 ||
+      jobs.upgrade.child !== undefined,
   );
   const autoSync: AutoSync = startAutoSync(root, {
     registry,
