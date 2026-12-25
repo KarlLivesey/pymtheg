@@ -61,8 +61,9 @@ function crateName(store: SqliteGraphStore, path: string): string | undefined {
 
 /**
  * Symbols whose place ends with a written path: `http1::Builder`,
- * `conn::http1::Builder::new`, `pkg.Func`, `item.Class.method`. Asked after
- * everything that takes the name as it is recorded.
+ * `conn::http1::Builder::new`, `pkg.Func`, `item.Class.method`; after `crate`
+ * the path is the whole one from a crate's root. Asked after everything that
+ * takes the name as it is recorded.
  */
 export function placedSymbols(
   store: SqliteGraphStore,
@@ -74,7 +75,6 @@ export function placedSymbols(
   // `pkg/box.Open`, but no `path:line`.
   if (!/^(?:[^:]|::)+$/.test(input) || !/[.:][^/]*$/.test(input)) return [];
   const wanted = pathParts(input.replaceAll("/", "."));
-  if (wanted[0] === "crate") wanted.shift();
   if (wanted.length < 2) return [];
   const known = new Map<string, string | undefined>();
   const kept = (key: string, read: () => string | undefined) => {
@@ -92,18 +92,39 @@ export function placedSymbols(
     }
     const at = module === "rust" ? `/${file}`.lastIndexOf("/src/") : -1;
     if (at < 0) return [];
+    const modules = modulesOf(file.slice(at + 4));
+    if (wanted[0] === "crate") return ["crate", ...modules];
     const manifest = file.slice(0, at) + "Cargo.toml";
     const name = kept(manifest, () => crateName(store, manifest));
-    return name === undefined ? [] : [name, ...modulesOf(file.slice(at + 4))];
+    return name === undefined ? [] : [name, ...modules];
   };
-  return graphStore
+  const named = graphStore
     .namedSymbols(store, wanted.at(-1)!, 10001, under)
-    .filter((symbol) => {
-      const own = pathParts(symbol.identity);
-      if (filePaths(symbol).some((path) => endsWith([...path, ...own], wanted)))
-        return true;
-      const place = packagePath(symbol);
-      return !!place.length && endsWith([...place, ...own], wanted);
-    })
+    .map((symbol) => ({ symbol, own: pathParts(symbol.identity) }));
+  const found = named.filter(({ symbol, own }) => {
+    if (filePaths(symbol).some((path) => endsWith([...path, ...own], wanted)))
+      return true;
+    const place = packagePath(symbol);
+    return !!place.length && endsWith([...place, ...own], wanted);
+  });
+  // `config::Format` can also mean a `config::format::Format` that `config`
+  // brings with a `pub use`: then the path alone does not choose.
+  const below = ({ symbol, own }: (typeof named)[number]) => {
+    const modules = wanted.slice(0, -own.length);
+    const [path] = filePaths(symbol);
+    return (
+      symbol.module === "rust" &&
+      modules.length > 0 &&
+      endsWith(wanted, own) &&
+      path!.some((_, end) => endsWith(path!.slice(0, end), modules))
+    );
+  };
+  return [
+    ...found,
+    ...(found.length
+      ? named.filter((each) => !found.includes(each) && below(each))
+      : []),
+  ]
+    .map(({ symbol }) => symbol)
     .slice(0, limit + 1);
 }

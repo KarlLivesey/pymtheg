@@ -325,6 +325,10 @@ test("near matches: a selector that selects nothing suggests, never selects; a R
       "src/lib.rs":
         "pub struct B;\nimpl B { pub fn new() -> B { B } }\npub struct W<T> { v: T }\nimpl<T: Clone> W<T> { pub fn get(&self) -> T { self.v.clone() } }\npub mod conn;\n",
       "src/conn/mod.rs": "pub mod http1;\npub mod http2;\npub struct Pool;\n",
+      // `conf::Kind` is a re-export; another module `conf` has one itself.
+      "src/conf/mod.rs": "mod kind;\npub use kind::Kind;\n",
+      "src/conf/kind.rs": "pub struct Kind;\n",
+      "src/conn/conf.rs": "pub struct Kind;\n",
       "src/conn/http1.rs":
         "pub struct Maker;\nimpl Maker { pub fn make() -> Maker { Maker } }\n",
       "src/conn/http2.rs":
@@ -371,6 +375,10 @@ test("near matches: a selector that selects nothing suggests, never selects; a R
         ["own_name::conn::http1::Maker", "src/conn/http1.rs:1:1"],
         ["other_name::conn::http1::Maker"],
         ["conn::Maker"],
+        ["crate::conf::Kind"],
+        ["crate::http1::Maker"],
+        ["crate::conn::conf::Kind", "src/conn/conf.rs:1:1"],
+        ["conf::Kind", "src/conn/conf.rs:1:1", "src/conf/kind.rs:1:1"],
         ["c.Size", "c/c.go:9:1"],
         ["c.Cache.Size", "c/c.go:7:1"],
         ["item.Item", "web/item.ts:1:1"],
