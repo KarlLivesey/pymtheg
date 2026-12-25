@@ -7,15 +7,19 @@ import {
   macroScopeAssumptionText,
 } from "../graph/languages/rust/macro-scope-assumption.js";
 import {
+  statedEntryAssumption,
+  statedEntryAssumptionText,
   unbuiltEntryAssumption,
   unbuiltEntryAssumptionText,
 } from "../graph/languages/typescript/entry-build.js";
 import { textPage } from "./text-pages.js";
 import { exploreText } from "./graph-explore.js";
+import { knownCallers } from "../graph/known-callers.js";
 
 const assumptionDescriptions = new Map([
   [macroScopeAssumption, macroScopeAssumptionText],
   [unbuiltEntryAssumption, unbuiltEntryAssumptionText],
+  [statedEntryAssumption, statedEntryAssumptionText],
 ]);
 
 const record = (v: unknown): Record<string, unknown> =>
@@ -135,6 +139,7 @@ export function createGraphView(response: GraphResponse): GraphView {
     if (typeof l.id !== "string") return null;
     if (!view.linkRows.has(l.id)) {
       view.details.set(l.id, JSON.stringify(l));
+      const known = knownCallers(l.data);
       const row = {
         ref: l.id,
         kind: l.kind,
@@ -146,7 +151,10 @@ export function createGraphView(response: GraphResponse): GraphView {
         target: symbol(l.target),
         targetName: clip(l.targetName),
         ...location(view, l),
+        // A call through a local or a parameter: no declaration is called.
+        ...(l.local ? { through: record(l.local).through } : {}),
         reasons: reasons(view, l.data),
+        ...(known ? { possible: known } : {}),
         // Members of a set of several targets (rows in the targets
         // section); a single target or library target is not a set.
         targetCount:
@@ -260,6 +268,7 @@ export function createGraphView(response: GraphResponse): GraphView {
         ref: callers ? row.source : row.target,
         certainty: row.certainty,
         targetName: row.targetName,
+        ...(row.through ? { through: row.through } : {}),
         ...(row.targetCount ? { targetCount: row.targetCount } : {}),
         ...(row.library ? { library: row.library } : {}),
         call: row.ref,
@@ -530,6 +539,7 @@ function toolchainSummary(state: ToolchainModuleState) {
     "go",
     "version",
     "configuration",
+    "secondRunNote",
     "upgradedLinks",
     "upgradedSeen",
     "upgradedNoneSeen",

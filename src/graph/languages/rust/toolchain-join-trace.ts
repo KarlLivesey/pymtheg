@@ -5,6 +5,7 @@
  * answered sites.
  */
 import { parseSymbol, type ScipDocument } from "./scip.js";
+import { enclosing, firstAfter } from "./toolchain-enclosing.js";
 import type { JoinFile, LinkTrace, TraceEntry } from "./toolchain-join.js";
 import { category } from "./toolchain-join-symbols.js";
 import {
@@ -98,23 +99,29 @@ export interface ByteSymbol {
   end: number;
 }
 
+/** By file, the symbols around a byte, the innermost first. */
+type SymbolsAround = ReadonlyMap<string, (at: number) => ByteSymbol[]>;
+
 /** Pymtheg symbols, by file, as byte ranges. */
 export function symbolsByFile(
   files: readonly JoinFile[],
   texts: ReadonlyMap<string, FileText>,
-): Map<string, ByteSymbol[]> {
-  const out = new Map<string, ByteSymbol[]>();
+): SymbolsAround {
+  const out = new Map<string, (at: number) => ByteSymbol[]>();
   for (const f of files) {
     const t = texts.get(f.path)!;
     out.set(
       f.path,
-      f.result.symbols.map((symbol, i) => ({
-        id: f.symbolIds[i]!,
-        name: symbol.name,
-        kind: symbol.kind,
-        start: textByte(t, symbol.range.start),
-        end: textByte(t, symbol.range.end),
-      })),
+      enclosing(
+        f.result.symbols.map((symbol, i) => ({
+          id: f.symbolIds[i]!,
+          name: symbol.name,
+          kind: symbol.kind,
+          start: textByte(t, symbol.range.start),
+          end: textByte(t, symbol.range.end),
+        })),
+        (symbol) => symbol,
+      ),
     );
   }
   return out;
@@ -122,20 +129,19 @@ export function symbolsByFile(
 
 /** The innermost symbol of a name (and kind) whose range holds a byte. */
 export function symbolAt(
-  symbols: ReadonlyMap<string, readonly ByteSymbol[]>,
+  symbols: SymbolsAround,
   path: string,
   at: number,
   name: string,
   kinds: ReadonlySet<string> | undefined,
 ): ByteSymbol | undefined {
   let best: ByteSymbol | null = null;
-  for (const sym of symbols.get(path) ?? [])
+  for (const sym of symbols.get(path)?.(at) ?? [])
     if (
-      sym.start <= at &&
-      at < sym.end &&
       sym.name === name &&
       (!kinds || kinds.has(sym.kind)) &&
-      (!best || sym.end - sym.start < best.end - best.start)
+      // Of several with one range, the first written down.
+      (!best || sym.end - sym.start <= best.end - best.start)
     )
       best = sym;
   return best ?? undefined;
@@ -147,7 +153,7 @@ export interface TraceRecorder {
   readonly functionTraces: Map<string, { entries: TraceEntry[]; at: number[] }>;
   readonly scip: ScipOccurrences;
   readonly texts: ReadonlyMap<string, FileText>;
-  readonly symbols: ReadonlyMap<string, readonly ByteSymbol[]>;
+  readonly symbols: SymbolsAround;
   /** Whether a `name version` key in a file can name several packages. */
   readonly ambiguous: (path: string, key: string) => boolean;
 }
@@ -155,7 +161,7 @@ export interface TraceRecorder {
 export function createTraceRecorder(
   scip: ScipOccurrences,
   texts: ReadonlyMap<string, FileText>,
-  symbols: ReadonlyMap<string, readonly ByteSymbol[]>,
+  symbols: SymbolsAround,
   ambiguous: TraceRecorder["ambiguous"],
 ): TraceRecorder {
   return {
@@ -205,15 +211,8 @@ function entryOf(
   // (manager's review of 90c66e77, items 2 and 6).
   const n = p.kinds.length;
   if (n >= 2 && p.kinds[n - 1] === "term" && p.kinds[n - 2] === "type") {
-    let owner: { id: string; start: number; end: number } | undefined;
-    for (const sym of rec.symbols.get(def.path) ?? [])
-      if (
-        sym.start <= def.s &&
-        def.s < sym.end &&
-        sym.name === p.path[n - 2] &&
-        (!owner || sym.end - sym.start < owner.end - owner.start)
-      )
-        owner = sym;
+    const type = p.path[n - 2]!;
+    const owner = symbolAt(rec.symbols, def.path, def.s, type, undefined);
     if (owner) return { k: "field", owner: owner.id, name };
   }
   return { k: "generated" };
@@ -228,8 +227,8 @@ function traceOf(
   const list = rec.scip.occurrences.get(path) ?? [];
   const seenKeys = new Set<string>();
   const out: TraceEntry[] = [];
-  for (const o of list) {
-    if (o.s < from) continue;
+  for (let i = firstAfter(list, ({ s }) => s, from - 1); i < list.length; i++) {
+    const o = list[i]!;
     if (o.s >= to) break;
     // A definition is no binding the site passes through (a module's
     // definition sits at the start of its file, inside the first item).
@@ -252,8 +251,9 @@ function functionTrace(
   const list = rec.scip.occurrences.get(path) ?? [];
   const seenKeys = new Set<string>();
   found = { entries: [], at: [] };
-  for (const o of list) {
-    if (o.s < fn.start) continue;
+  const first = firstAfter(list, ({ s }) => s, fn.start - 1);
+  for (let i = first; i < list.length; i++) {
+    const o = list[i]!;
     if (o.s >= fn.end) break;
     if (o.def || o.inactive) continue;
     if (seenKeys.has(o.key)) continue;
@@ -281,24 +281,18 @@ export function recordTrace(
   const receiver = /\./.test(
     f.text.slice(link.range.start, siteStart).replace(/\.\.|"[^"]*"/g, ""),
   );
-  let enclosing: { id: string; start: number; end: number } | undefined;
-  if (receiver)
-    for (const sym of rec.symbols.get(f.path) ?? [])
-      if (
-        (sym.kind === "function" || sym.kind === "method") &&
-        sym.start <= start &&
-        e <= sym.end &&
-        (!enclosing || sym.start > enclosing.start)
-      )
-        enclosing = sym;
+  const around = receiver ? rec.symbols.get(f.path)?.(start) : undefined;
+  const body = around?.find(
+    ({ kind, end }) => (kind === "function" || kind === "method") && e <= end,
+  );
   let traceGroup = rec.traces.get(f.path);
   if (!traceGroup)
     rec.traces.set(f.path, (traceGroup = new Map<number, LinkTrace>()));
-  if (enclosing) {
-    const fn = functionTrace(rec, f.path, enclosing);
+  if (body) {
+    const fn = functionTrace(rec, f.path, body);
     let upTo = 0;
     while (upTo < fn.at.length && fn.at[upTo]! < e) upTo++;
-    traceGroup.set(index, { receiver, enclosing: enclosing.id, upTo });
+    traceGroup.set(index, { receiver, enclosing: body.id, upTo });
   } else
     traceGroup.set(index, {
       receiver,

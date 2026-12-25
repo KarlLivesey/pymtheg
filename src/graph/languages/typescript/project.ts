@@ -10,14 +10,19 @@ import {
   readDependency,
 } from "../../dependency-inputs.js";
 import { denoImports, denoImportSyntax } from "./deno.js";
+import { knownNames } from "./known-names.js";
 import {
   workspaceLinks,
   type Manifest,
   type WorkspaceCatalogs,
 } from "./workspace.js";
 import { workspaceEntries, type UnbuiltEntry } from "./workspace-entries.js";
+import { buildSources } from "./workspace-entries-build.js";
+import { namedSources } from "./workspace-entries-named.js";
 import {
+  classify,
   freshNames,
+  mayMention,
   renameShadowed,
   type FreshNames,
   type ModuleNames,
@@ -41,9 +46,20 @@ import {
   scanImports,
   type ImportScan,
 } from "./project-inferred.js";
-import { type NodeGlobals, readNodeGlobals } from "./node-type-globals.js";
+import {
+  type KnownTypes,
+  nearestTypes,
+  type OutsideTypes,
+} from "./nearest-types.js";
+import type { AddedPackage } from "./added-types.js";
+import {
+  declarationParses,
+  type NodeGlobals,
+  readNodeGlobals,
+} from "./node-type-globals.js";
 import {
   createHost,
+  askingHost,
   type HostState,
   type ProgramLoad,
   type SharedAnswers,
@@ -107,6 +123,10 @@ export interface ProjectGroup {
    */
   name?: string;
   options: ts.CompilerOptions;
+  /** Type packages in `types` that only the nearest config of an inferred
+   * project names: its program drops one that does more than add to it
+   * (added-types.ts). */
+  added?: readonly AddedPackage[];
   /** The parsed config selected ambient packages before the snapshot host forced defaults. */
   explicitTypes?: boolean;
   /** The global names the installed `@types/node` above the config declares (node-type-globals.ts). */
@@ -135,6 +155,8 @@ export interface ModelMemo {
   renames: ReadonlyMap<string, RenameEntry>;
   /** A loose file's scanned imports and references (project-inferred.ts). */
   scans: ReadonlyMap<string, ScanEntry>;
+  /** What was found of the type packages of loose files (nearest-types.ts). */
+  types: KnownTypes;
   /** An upper bound on the heap it holds (`heapBound` of every entry). */
   bytes: number;
 }
@@ -195,6 +217,8 @@ export interface ProjectModel {
   dependencyLimit(group: ProjectGroup): boolean;
   /** The folders with a `node_modules`, from a checkout folder up. */
   packageFolders(directory: string): readonly string[];
+  /** What a group's own program would ask names and type packages with. */
+  asking(group: ProjectGroup): ts.CompilerHost;
   /** The characters of source a group's own files hold. */
   sourceSize(group: ProjectGroup): number;
   /** One group of several projects of the same settings, whose program
@@ -225,12 +249,17 @@ export interface ProjectModel {
   failures: Map<string, string>;
   /** Same-length renames applied to each JS file's compiler text. */
   renames: Map<string, Renamed>;
+  /** The renames another text of the file at `path` would get, and what each
+   * occurrence of the names is, in order. */
+  renamesOf: (path: string, text: string) => Renamed & { order: string };
   /** The program-wide fresh names used by every rename. */
   fresh: FreshNames;
   /** Files whose names cannot be renamed in place, with the cause. */
   renameErrors: Map<string, string>;
   /** What another model of these files need not work out again. */
   share: ModelShare;
+  /** Whether a build config stated another source with a file's earlier text. */
+  statedOtherwise(file: string, before: string): boolean;
   /** Files the compiler's parser could not parse, with the cause. */
   parseFailures: Map<string, string>;
   /**
@@ -265,6 +294,10 @@ export interface ProjectModel {
   declaredGlobals: (path: string) => ReturnType<typeof declaredGlobals>;
   /** Failed files a host was asked for (roots or imports): unseen declarations. */
   requested: (host: ts.CompilerHost) => ReadonlySet<string>;
+  /** The file a name of a program stands for: with `preserveSymlinks` a
+   * program knows a file by the links it was found through, and can know it by
+   * its own name too. */
+  realName: (group: ProjectGroup, name: string) => string;
   /** A compiler host over the snapshot. */
   host: (group: ProjectGroup) => ts.CompilerHost;
   unbuiltEntries: (
@@ -311,6 +344,9 @@ export interface ModelShare {
   matched: Map<string, readonly string[]>;
   /** What each installed Node type package declares, by its entry file. */
   nodePackages: Map<string, NodeGlobals | undefined>;
+  /** The type packages an inferred project loads, by its name, where its
+   * nearest config names more than are loaded without it (`nearestTypes`). */
+  outsideTypes: Map<string, OutsideTypes>;
 }
 
 /**
@@ -421,6 +457,13 @@ export function projectModel(
       )[0];
     return manifest?.json.type;
   };
+  /** Whether a file's name or manifest says that it is an ES module. */
+  const saidModule = (path: string) =>
+    path.endsWith(".mjs") ||
+    ((path.endsWith(".js") || path.endsWith(".jsx")) &&
+      typeOf(path) === "module")
+      ? true
+      : undefined;
   const freshKey = JSON.stringify(fresh);
   // Entries computed with other fresh names are not reused.
   const previous =
@@ -431,12 +474,7 @@ export function projectModel(
       addVirtualFile(fs, file.path, renames.get(file.path)?.text ?? file.text);
       continue;
     }
-    const esm =
-      file.path.endsWith(".mjs") ||
-      ((file.path.endsWith(".js") || file.path.endsWith(".jsx")) &&
-        typeOf(file.path) === "module")
-        ? true
-        : undefined;
+    const esm = saidModule(file.path);
     const key = `${file.hash}|${esm === true}`;
     const kept = previous?.renames.get(file.path);
     const hit = kept?.key === key;
@@ -605,23 +643,25 @@ export function projectModel(
     return group !== undefined && group.config !== null;
   };
   const nodePackages = new Map(shared?.nodePackages);
+  const declarations = {
+    fileExists: access.fileExists,
+    readFile: access.readFile,
+    directoryExists: access.directoryExists,
+    getDirectories: access.getDirectories,
+    realpath: access.real,
+  };
+  const parse = declarationParses(declarations);
   if (dependencies) {
     // Node's own declarations, for a program that shows Node evidence
     // without them (extract-checked.ts): one read per installed package.
     const nodeGlobals = new Map<string, NodeGlobals | undefined>();
-    const host = {
-      fileExists: access.fileExists,
-      readFile: access.readFile,
-      directoryExists: access.directoryExists,
-      realpath: access.real,
-    };
     for (const group of groups) {
       if (!group.roots.length) continue;
       const directory = posix.join("/", group.directory);
       if (!nodeGlobals.has(directory))
         nodeGlobals.set(
           directory,
-          readNodeGlobals(host, directory, nodePackages),
+          readNodeGlobals(declarations, directory, nodePackages, parse),
         );
       const found = nodeGlobals.get(directory);
       if (found) group.nodeGlobals = found;
@@ -679,6 +719,7 @@ export function projectModel(
   const syntaxFailures = new Map<string, SyntaxFailure>();
   const asked = new WeakMap<ts.CompilerHost, Set<string>>();
   const entries = workspaceEntries(manifests, emitConfigs, fs.files, originals);
+  const builds = buildSources(manifests, originals, entries.emittedFrom);
   const redirects = new WeakMap<
     ts.CompilerHost,
     Map<ts.ResolvedModuleFull, UnbuiltEntry>
@@ -701,6 +742,8 @@ export function projectModel(
     denoSelfExport,
     workspace,
     entries,
+    namedSource: namedSources(parsedConfigs, manifests, originals),
+    builds,
     parsedConfigs,
     originals,
     programBudget,
@@ -709,11 +752,32 @@ export function projectModel(
     parseFailures,
     syntaxFailures,
     parses: sharedParses(scopedParses?.kept, scopedParses !== undefined),
+    names: knownNames(),
     libraries: libraryResolutions(),
     asked,
     redirects,
     answers: new WeakMap(),
   };
+  const knownTypes: KnownTypes = new Map(previous?.types);
+  const outsideTypes =
+    shared?.outsideTypes ??
+    (dependencies
+      ? nearestTypes(
+          groups,
+          {
+            ...declarations,
+            parse,
+            asking: (group) => askingHost(state, group),
+          },
+          knownTypes,
+        )
+      : new Map<string, OutsideTypes>());
+  for (const group of groups) {
+    const outside = group.name && outsideTypes.get(group.name);
+    if (!outside) continue;
+    group.options.types = [...outside.types];
+    group.added = outside.added;
+  }
   const packageFolders = new Map<string, readonly string[]>();
   const host = (group: ProjectGroup): ts.CompilerHost =>
     createHost(state, group);
@@ -721,15 +785,21 @@ export function projectModel(
   let memoBytes = 64 * 1024 + heapBound(freshKey);
   for (const entry of renamesMemo.values()) memoBytes += entry.bytes;
   for (const entry of scansMemo.values()) memoBytes += entry.bytes;
+  for (const [key, answers] of knownTypes)
+    memoBytes += heapBound([key, answers.map((answer) => [...answer])]);
   return {
     keptParses: () => keptParses(state.parses),
     memo: memo && {
       fresh: detached(freshKey),
       renames: renamesMemo,
       scans: scansMemo,
+      types: knownTypes,
       bytes: memoBytes,
     },
     dependencyLimit: (group) => budgets.get(group)?.limited ?? false,
+    realName: (group, name) =>
+      group.options.preserveSymlinks ? access.real(name) : name,
+    asking: (group) => askingHost(state, group),
     packageFolders(directory) {
       const known = packageFolders.get(directory);
       if (known) return known;
@@ -766,6 +836,7 @@ export function projectModel(
     workspaceRoots: new Set(workspace.links.values()),
     workspaceBoundaries: workspace.boundaries,
     workspaceCatalogs: workspace.catalogs,
+    statedOtherwise: builds.statedOtherwise,
     hasDenoImports: deno.active,
     selectSpecifier(specifier, from, literal) {
       const selected = deno.select(specifier, from);
@@ -780,9 +851,30 @@ export function projectModel(
     ties,
     failures,
     renames,
+    renamesOf(path, text) {
+      const esm = saidModule(path);
+      const kind = esm ? { esm } : {};
+      const renamed = renameShadowed(path, text, fresh, kind);
+      const order =
+        renamed.error !== undefined || !mayMention(path, text)
+          ? []
+          : classify(path, text, kind).map(
+              ({ name, classification, reason, assumed }) =>
+                [name, classification, reason, assumed].join(),
+            );
+      return { ...renamed, order: order.join(" ") };
+    },
     fresh,
     renameErrors,
-    share: { fresh, renames, renameErrors, inferred, matched, nodePackages },
+    share: {
+      fresh,
+      renames,
+      renameErrors,
+      inferred,
+      matched,
+      nodePackages,
+      outsideTypes,
+    },
     parseFailures,
     syntaxFailures,
     requested: (host) => asked.get(host) ?? new Set(),
@@ -829,6 +921,8 @@ export function projectModel(
           if (fs.outputs.has(dir)) return true;
         return false;
       });
+      const stated = builds.reason(route.target);
+      if (stated) return stated;
       return missingOutput
         ? "workspace-build-output-missing"
         : "workspace-entry-unavailable";

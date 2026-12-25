@@ -50,6 +50,7 @@ import { retryPending } from "./dependency-inputs.js";
 import { commandResponse } from "./commands-response.js";
 import {
   checkpointSettings,
+  checkoutOf,
   loadCommandSettings,
   projectSourceFilter,
   rustSettingsMatch,
@@ -84,6 +85,9 @@ export interface GraphRequest {
   /** An `index` that reads and analyses every file again, as after a new
    * version. The CLI's alone. */
   full?: boolean;
+  /** Set by the CLI for a full index, over all its runs: when it began. Rust
+   * build scripts that did not finish before are run again. */
+  scriptsSince?: number;
   /**
    * A sync that would start the Rust toolchain route publishes source-only
    * Rust answers instead (state `stale`, pending) unless the route's index
@@ -408,6 +412,7 @@ async function executeGraphOnce(
     !options.registry &&
     !options.session?.injectedRegistry;
   let store: SqliteGraphStore | null = null;
+  let oldMessages = false;
   if (exists)
     try {
       store = stageSync("command.sqliteOpen", () =>
@@ -451,8 +456,12 @@ async function executeGraphOnce(
       ? inventory.map((file) => file.path).concat(scan.listing.unclaimed)
       : undefined;
     if (checkDependencies && options.settleDependencies && !options.syncHeld) {
-      const gaps = await stage("command.dependencies", () =>
-        dependencyGaps(root, walked),
+      const gaps = await stage("command.dependencies", async () =>
+        dependencyGaps(
+          // The settings are read once it is known what is downloaded.
+          await checkoutOf(root),
+          walked,
+        ),
       );
       if (gaps.length) {
         const { answers, waited } = await options.settleDependencies(
@@ -689,7 +698,10 @@ async function executeGraphOnce(
       : finish();
     if (walked) {
       const gaps = await stage("command.dependencies", () =>
-        dependencyGaps(root, walked),
+        dependencyGaps(
+          { root, trusted: settings.effectiveTrust === "trusted" },
+          walked,
+        ),
       );
       if (gaps.length) {
         response.dependencies = gaps;
@@ -702,10 +714,17 @@ async function executeGraphOnce(
       const total = response.sync.report.claimed;
       options.progress?.({ phase: "complete", done: total, total });
     }
+    // Any index or sync, also one that changed nothing.
+    oldMessages =
+      (shouldIndex || ["index", "sync"].includes(request.command)) &&
+      response.sync.complete &&
+      !!store &&
+      graphStore.holdsOldMessages(store);
     return response;
   } finally {
     stageSync("command.sqliteClose", () => {
       if (store) graphStore.close(store);
     });
+    if (oldMessages) graphStore.forgetOldMessages(path);
   }
 }

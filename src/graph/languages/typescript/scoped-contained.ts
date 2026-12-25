@@ -9,15 +9,15 @@ type Body = ts.FunctionLikeDeclaration & { body: ts.Block };
 
 /**
  * A function whose callers read nothing of its body: its return type is
- * written, so neither that type nor a type predicate is inferred from it.
- * Not a constructor (it has no return type; its assignments type the class's
- * properties), nor a function called where it is written, whose body the
- * compiler joins to the flow around it.
+ * written, so neither that type nor a type predicate is inferred from it, or
+ * it gives nothing back. Not a function called where it is written, whose
+ * body the compiler joins to the flow around it.
  */
 function closed(node: ts.Node): node is Body {
-  if (!ts.isFunctionLike(node) || !node.type) return false;
+  if (!ts.isFunctionLike(node)) return false;
   const { body } = node as { body?: ts.Node };
   if (!body || !ts.isBlock(body)) return false;
+  if (!node.type && !givesNothing(node as Body)) return false;
   let outer: ts.Node = node;
   while (ts.isParenthesizedExpression(outer.parent)) outer = outer.parent;
   // Any use as a callee's part (`(() => {})()`, `(function () {}).call(x)`).
@@ -29,6 +29,37 @@ function closed(node: ts.Node): node is Body {
       ts.isElementAccessExpression(outer.parent)) &&
     outer.parent.expression === outer
   );
+}
+
+/**
+ * Whether a function without a written type gives nothing back, whatever else
+ * its body holds: `void`, or a promise of it. Only a function declaration, or
+ * a class's method, constructor or setter: any other function whose end is
+ * not reached is `never`. A constructor only where every property says its
+ * type: its assignments give one to a property that does not.
+ */
+function givesNothing(node: Body): boolean {
+  if (
+    ts.isConstructorDeclaration(node)
+      ? node.parent.members.some(
+          (member) =>
+            ts.isPropertyDeclaration(member) &&
+            !member.type &&
+            !member.initializer,
+        )
+      : !ts.isSetAccessor(node) &&
+        !(
+          (ts.isFunctionDeclaration(node) ||
+            (ts.isMethodDeclaration(node) && ts.isClassLike(node.parent))) &&
+          !node.asteriskToken
+        )
+  )
+    return false;
+  const returns = (at: ts.Node): boolean =>
+    ts.isReturnStatement(at)
+      ? !!at.expression
+      : !ts.isFunctionLike(at) && !!ts.forEachChild(at, returns);
+  return !returns(node.body);
 }
 
 /**

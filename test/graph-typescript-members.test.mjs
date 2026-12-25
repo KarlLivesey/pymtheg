@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { knownCallers } from "../dist/graph/known-callers.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { project, clean } from "./graph-typescript-fixture.ts";
@@ -558,4 +559,289 @@ test("static object destructuring follows factory members and reachable defaults
       }
     },
   );
+});
+
+test("what every caller in the project hands over settles an untyped parameter", async () => {
+  const call = (of, value) =>
+    `import { ${of} } from "../lib/${of}.js";\nimport { X, Y } from "../lib/kinds.js";\nexport function use() { ${of}(${value}); }\n`;
+  /** A function that starts what it is handed. */
+  const starts = (name) =>
+    `export function ${name}(plugin) { plugin.start(); }\n`;
+  // Each function is called with an X from one file, and used in one more way.
+  const ways = {
+    called: [call("called", "new Y()"), ["X", "Y"]],
+    missing: [call("missing", "globalThis.other"), ["X"]],
+    spread: [call("spread", "...[new Y()]"), ["X"]],
+    handed: [
+      'import { handed } from "../lib/handed.js";\nqueueMicrotask(handed);\n',
+      ["X"],
+    ],
+    applied: [
+      'import { applied } from "../lib/applied.js";\napplied.call(null, 1);\n',
+      ["X"],
+    ],
+    renamed: [
+      'import { renamed as other } from "../lib/renamed.js";\nimport { Y } from "../lib/kinds.js";\nother(new Y());\n',
+      ["X", "Y"],
+    ],
+    named: [
+      'import { again } from "../lib/named-again.js";\nimport { Y } from "../lib/kinds.js";\nagain(new Y());\n',
+      ["X", "Y"],
+    ],
+    whole: [
+      'import * as all from "../lib/whole.js";\nimport { Y } from "../lib/kinds.js";\nall.whole(new Y());\n',
+      ["X", "Y"],
+    ],
+    anywhere: [
+      'import * as all from "../lib/anywhere.js";\nObject.values(all);\n',
+      ["X"],
+    ],
+    kept: [
+      'import kit from "../lib/kept-in.js";\nimport { Y } from "../lib/kinds.js";\nkit.kept(new Y());\n',
+      ["X", "Y"],
+    ],
+    taken: [
+      'import { Y } from "../lib/kinds.js";\nconst { taken } = await import("../lib/taken.js");\ntaken(new Y());\n',
+      ["X"],
+    ],
+    loaded: ['Object.values(await import("../lib/loaded.js"));\n', ["X"]],
+    member: [
+      'import { Y } from "../lib/kinds.js";\n(await import("../lib/member.js")).member(new Y());\n',
+      ["X", "Y"],
+    ],
+    grouped: [
+      'import { group } from "../lib/group.js";\nObject.values(group);\n',
+      ["X"],
+    ],
+    regrouped: [
+      'import { again } from "../lib/regroup.js";\nObject.values(again);\n',
+      ["X"],
+    ],
+    defaulted: [
+      'import group from "../lib/default-group.js";\nObject.values(group);\n',
+      ["X"],
+    ],
+    // From a bundle, whose functions are not in the graph.
+    bundled: [
+      `import { bundled } from "../lib/bundled.js"; import { Y } from "../lib/kinds.js"; export function all() { ${"void 0; ".repeat(3000)} function inner(item) { item.start(); } inner(1); bundled(new Y()); }\n`,
+      ["X", "Y"],
+    ],
+    // Which overload answers is an order nobody wrote: an X or a Y.
+    ordered: [
+      'import { ordered } from "../lib/ordered.js";\nimport { both } from "../lib/merge.js";\nordered(both.open());\n',
+      ["X"],
+    ],
+    // A value there is, and nothing here says which.
+    ambient: [
+      'import { ambient } from "../lib/ambient.js";\ndeclare const sink: any;\nambient(sink);\n',
+      ["X"],
+      "ts",
+    ],
+    shared: [
+      'import { shared } from "../lib/shared.js";\nnamespace Kit { export let sink: any; }\nshared(Kit.sink);\nnamespace Kit { shared(sink); }\n',
+      ["X"],
+      "ts",
+    ],
+    // Under a name of the importer's own, or on through another module.
+    standard: [
+      `import start from "../lib/standard.js";\nimport { Y } from "../lib/kinds.js";\nstart(new Y());\n`,
+      ["X", "Y"],
+    ],
+    again: [
+      `import { default as go } from "../lib/again.js";\nimport { Y } from "../lib/kinds.js";\ngo(new Y());\n`,
+      ["X", "Y"],
+    ],
+    onward: [
+      `import { one } from "../lib/onward-as.js";\nimport { Y } from "../lib/kinds.js";\none(new Y());\n`,
+      ["X", "Y"],
+    ],
+    inside: [
+      `import { Kit } from "../lib/inside.js";\nimport { Y } from "../lib/kinds.js";\nKit.inside(new Y());\n`,
+      ["X", "Y"],
+    ],
+    later: [
+      `const { Y } = require("../lib/kinds.js");\nfunction later() { const lib = require("../lib/later.cjs"); lib.go(new Y()); }\nlater();\n`,
+      ["X", "Y"],
+      "cjs",
+    ],
+    // One of the same name is another.
+    apart: [
+      `import { apart } from "../lib/other.js";\nimport { Y } from "../lib/kinds.js";\napart(new Y());\n`,
+      ["X"],
+    ],
+    broken: ["broken(new Y());\nconst = ;\n", ["X"]],
+    passed: [
+      'import { passed } from "../lib/passed.js";\nimport { Y } from "../lib/kinds.js";\nconst on = (item) => passed(item);\non(new Y());\n',
+      ["X", "Y"],
+    ],
+    // What a function gives back of what it was handed is each caller's own.
+    returned: [
+      'import { returned } from "../lib/returned.js";\nimport { Y } from "../lib/kinds.js";\nfunction same(item) { return item; }\nconst value = same(new Y());\nreturned(value);\n',
+      ["X"],
+    ],
+  };
+  const files = {
+    "tsconfig.json":
+      '{"compilerOptions":{"allowJs":true,"module":"nodenext"},"include":["lib","use","own"]}',
+    "package.json": '{"type":"module"}',
+    "lib/kinds.ts":
+      "export class X { start() {} }\nexport class Y { start() {} }\n",
+    "lib/named-again.js": 'export { named as again } from "./named.js";\n',
+    "lib/merge.ts":
+      'import type { X, Y } from "./kinds.js";\ntype Merge<U> = (U extends unknown ? (arg: U) => void : never) extends (arg: infer I) => void ? I : never;\nexport declare const both: Merge<{ open(): X } | { open(): Y }>;\n',
+    "lib/group.js": 'export * as group from "./grouped.js";\n',
+    "lib/regroup.js":
+      'import * as again from "./regrouped.js";\nexport { again };\n',
+    "lib/default-group.js":
+      'import * as all from "./defaulted.js";\nexport default all;\n',
+    "lib/kept-in.js":
+      'import { kept } from "./kept.js";\nexport default { kept };\n',
+    // Written to: only a plain assignment is a value.
+    "lib/written.js":
+      "export function written(plugin) { plugin.start(); ({ plugin } = globalThis); }\n",
+    "use/written.js": call("written", "new X()"),
+    "lib/steps.js": "export function steps(next) { next(); }\n",
+    "use/steps.js":
+      'import { steps } from "../lib/steps.js";\nsteps([][Symbol.iterator]);\nclass Own { #go() {} run() { steps(this.#go); } }\nvoid Own;\n',
+    "lib/trims.js": "export function trims(text) { text.trim(); }\n",
+    "use/trims.js":
+      'import { trims } from "../lib/trims.js";\ntrims(" a");\ntrims(globalThis.other);\n',
+  };
+  for (const [name, [second, , extension = "js"]] of Object.entries(ways)) {
+    files[`lib/${name}.js`] = starts(name);
+    files[`use/${name}-first.js`] = call(name, "new X()");
+    files[`use/${name}-second.${extension}`] = second;
+  }
+  // Values that reach a function another way: through a result of another
+  // file's function, an object, a default.
+  const run =
+    'import { given } from "./made.js";\nfunction run(plugin) { plugin.start(); }\nrun(given(1));\n';
+  const own = {
+    made: [
+      `import { made } from "./made.js";\n${run}run(made(1));\n`,
+      ["X", "Y"],
+    ],
+    kept: [`${run}const kit = { run };\nkit.run(new Y());\n`, ["X", "Y"]],
+    replaced: [
+      `${run.replace("plugin)", "plugin = /** @type {any} */ (new Y()))")}run(undefined);\n`,
+      ["X", "Y"],
+    ],
+    // What it gives rests on the call, which is not followed.
+    generic: [
+      `${run.replace("plugin", "plugin: any")}function pick<T>(value: T, other: any): T { return value; }\nconst kept: any = { item: new Y() };\nrun(pick(kept.item, {}));\n`,
+      ["X"],
+      "ts",
+    ],
+  };
+  for (const [name, [text, , extension = "js"]] of Object.entries(own))
+    files[`own/${name}.${extension}`] =
+      `import { X, Y } from "../lib/kinds.js";\nvoid [X, Y];\n${text}`;
+  files["own/made.ts"] =
+    'import { X, Y } from "../lib/kinds.js";\nexport function made(on: any): any { void on; return new Y(); }\nexport function given(on: any): any { void on; return new X(); }\n';
+  const called = (
+    name,
+    take = `import { ${name} } from "../lib/${name}.js";`,
+  ) => `${take}\nimport { X } from "../lib/kinds.js";\n${name}(new X());\n`;
+  Object.assign(files, {
+    "lib/standard.js": `export default ${starts("standard").slice(7)}`,
+    "use/standard-first.js": called(
+      "standard",
+      'import standard from "../lib/standard.js";',
+    ),
+    "lib/again.js": `export default ${starts("again").slice(7)}`,
+    "use/again-first.js": called(
+      "again",
+      'import again from "../lib/again.js";',
+    ),
+    "lib/onward-as.js":
+      'import { onward as own } from "./onward.js";\nexport { own as one };\n',
+    "lib/inside.ts":
+      "export namespace Kit { export function inside(plugin: any) { plugin.start(); } }\n",
+    "use/inside-first.js": called(
+      "inside",
+      'import { Kit } from "../lib/inside.js";\nconst { inside: other } = {};',
+    ).replace("\ninside(", "\nKit.inside("),
+    "use/later-first.js":
+      'import later from "../lib/later.cjs";\nimport { X } from "../lib/kinds.js";\nlater.go(new X());\n',
+    "lib/later.cjs": `${starts("later").slice(7)}module.exports = { go: later };\n`,
+    "lib/other.js":
+      "export const other = globalThis.other;\nexport function apart(plugin) { void plugin; }\n",
+  });
+  for (const name of ["inside", "later"]) delete files[`lib/${name}.js`];
+  await project(files, async (graph) => {
+    const file = {
+      inside: "lib/inside.ts",
+      later: "lib/later.cjs",
+    };
+    const targets = (link) =>
+      link.data.targets?.map(({ key }) => key.replace("method:", "")) ?? [];
+    // The compiler numbers such names as they come: not the same elsewhere.
+    const { types } = JSON.parse(
+      graphStore.getFile(graph.store, "use/steps.js").result.data.handed,
+    );
+    assert.deepEqual(
+      types.map(({ id }) => id.split(" ")[0]),
+      ["__@iterator", "#go"],
+    );
+    for (const [name, [, kinds]] of Object.entries(ways)) {
+      const link = graph.link(file[name] ?? `lib/${name}.js`, "start", "calls");
+      const said = JSON.stringify(link.data);
+      assert.deepEqual(
+        targets(link),
+        kinds.map((kind) => `${kind}.start`),
+        `${name} ${said}`,
+      );
+      // However many callers are known: other code can call it too.
+      assert.equal(link.resolution, "unresolved", said);
+      assert.ok(
+        link.data.callers.from.some(
+          ({ file }) => file === `use/${name}-first.js`,
+        ),
+        said,
+      );
+    }
+    assert.equal(
+      knownCallers(graph.link("lib/called.js", "start", "calls").data),
+      "Possible: X.start, Y.start, by what the project shows (use/called-first.js#use, use/called-second.js#use). Other code may call called too.",
+    );
+    const names = Array.from({ length: 10 }, (_, at) => `k${at}`);
+    assert.equal(
+      knownCallers({
+        targets: names.map((name) => ({ file: "a.ts", key: `method:${name}` })),
+        callers: { of: ["run"], from: [{ file: "a.ts" }], more: true },
+      }),
+      "Possible: k0, k1, k2, k3, k4, k5, k6, k7 and 2 more, by what the project shows (a.ts and more). Other code may call run too.",
+    );
+    // A name of the graph alone is no name to call it by.
+    for (const name of ["default", "outer.[local].inner"])
+      assert.match(
+        knownCallers({ callers: { of: [name], from: [{ file: "a.ts" }] } }),
+        /Other code may call it too\.$/,
+      );
+    for (const [name, [, kinds, extension = "js"]] of Object.entries(own)) {
+      const link = graph.link(`own/${name}.${extension}`, "start", "calls");
+      const said = `${name} ${JSON.stringify(link.data)}`;
+      assert.deepEqual(
+        targets(link),
+        kinds.map((kind) => `${kind}.start`),
+        said,
+      );
+      assert.equal(link.resolution, "unresolved", said);
+    }
+    // It hands over nothing that is known, and is not named.
+    assert.deepEqual(
+      graph.link("lib/missing.js", "start", "calls").data.callers,
+      {
+        of: ["missing"],
+        from: [{ file: "use/missing-first.js", symbol: "use" }],
+      },
+    );
+    const written = graph.link("lib/written.js", "start", "calls");
+    assert.equal(written.resolution, "unresolved");
+    // What it may be in a library says why it is no answer.
+    const [trimmed] = graph.link("lib/trims.js", "trim", "calls").data
+      .possibleLibraries;
+    assert.equal(trimmed.symbol, "String.prototype.trim");
+    assert.equal(trimmed.reason, "callers-not-all-known");
+  });
 });

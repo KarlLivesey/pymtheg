@@ -45,6 +45,20 @@ function view(job: GraphJob | null) {
   const partial = job.view?.tables.warnings?.find(
     (warning) => warning.code === "partial-files",
   )?.example;
+  // What a complete run still has to say: why a build script failed.
+  const failedScripts = (job.view?.tables.warnings ?? []).flatMap((warning) =>
+    warning.code === "rust-build-script-failed"
+      ? [String(warning.message)]
+      : [],
+  );
+  // And what code behind features waits for.
+  const { rust } = (summary?.toolchain ?? {}) as {
+    rust?: { secondRunNote?: string };
+  };
+  const notices = [
+    ...failedScripts,
+    ...(rust?.secondRunNote ? [rust.secondRunNote] : []),
+  ];
   const counts = summary?.counts as Record<string, number> | undefined;
   const sync = summary?.sync as
     | { complete?: boolean; revision?: number }
@@ -56,7 +70,9 @@ function view(job: GraphJob | null) {
     // A result has its own warnings.
     ...(job.notices.length && job.state !== "complete"
       ? { notices: job.notices }
-      : {}),
+      : notices.length
+        ? { notices }
+        : {}),
     ...(job.exited &&
     job.state === "complete" &&
     sync?.complete &&

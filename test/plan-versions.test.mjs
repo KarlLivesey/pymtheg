@@ -783,10 +783,11 @@ test("plan versions: built comes from code links; finish needs every item built,
     );
     // An unresolved link leaves a planned connection unconfirmed only when
     // it could be that connection: `sink.flush()` cannot reach `start`,
-    // `host.start(1)` can, and the reason names it.
+    // `host.start(1)` can, and the reason names it. That one caller is known
+    // to hand over another `start` rules this one out for none: `sink` may be it.
     await writeFile(
       join(root, "ts", "report.ts"),
-      "declare const sink: any;\nexport function report() { sink.flush(); }\nexport function relay(host: any) { host.start(1); }\n",
+      "declare const sink: any;\nexport function report() { sink.flush(); }\nexport function relay(host: any) { host.start(1); }\nclass Known { start(n: number) { void n; } }\nrelay(new Known());\nrelay(sink);\n",
     );
     for (const [id, selector] of [
       ["R8", "report"],
@@ -5554,13 +5555,15 @@ test("drift compares planned connections by kind, and a record's parent with the
     await mkdir(join(root, "motor"));
     await writeFile(
       join(root, "motor", "motor.go"),
-      "package motor\n\ntype Beginner interface{ Begin() }\ntype Motor struct{}\n\nfunc (Motor) Begin() {}\n\ntype Parked struct{}\n\nfunc Drive(b Beginner) { b.Begin() }\n",
+      "package motor\n\ntype Beginner interface{ Begin() }\ntype Motor struct{}\n\nfunc (Motor) Begin() {}\n\ntype Parked struct{}\n\nfunc Drive(b Beginner) { b.Begin() }\n\nfunc handler() {}\n\nfunc Serve(handler func()) { handler() }\n",
     );
     await executeGraph({ command: "index", root });
     const callers = {
       Launch: ["Runner", "Idle", "Begin"],
       Stop: ["Begin"],
       Drive: ["Motor", "Parked"],
+      // Its parameter may hold the function of that name.
+      Serve: ["handler", "Parked"],
     };
     const called = [...new Set(Object.values(callers).flat())];
     const selectors = { Launch: "launch", Stop: "stop", Begin: "Runner.begin" };
@@ -5571,7 +5574,7 @@ test("drift compares planned connections by kind, and a record's parent with the
         ...called.map((item) => ({
           item,
           title: item,
-          kind: item === "Begin" ? "function" : "type",
+          kind: ["Begin", "handler"].includes(item) ? "function" : "type",
         })),
         ...Object.entries(callers).map(([item, to]) => ({
           item,
@@ -5609,10 +5612,16 @@ test("drift compares planned connections by kind, and a record's parent with the
         "plan:Runner",
         "a call of s.begin in ts/run.ts may run it",
       ],
+      [
+        "plan:Serve",
+        "plan:handler",
+        "a call of handler in motor/motor.go may run it",
+      ],
     ]);
     assert.deepEqual(of(throughInterface.missing), [
       ["plan:Drive", "plan:Parked"],
       ["plan:Launch", "plan:Idle"],
+      ["plan:Serve", "plan:Parked"],
       ["plan:Stop", "plan:Begin"],
     ]);
     assert.deepEqual(

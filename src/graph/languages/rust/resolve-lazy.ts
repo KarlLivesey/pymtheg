@@ -47,7 +47,7 @@ export function lazyFresh<T>(
     if (st.activeLookup) st.activeLookup.trace.valid = false;
     return { ...lookupReads(st, compute), clean: false, height: 0 };
   }
-  const expansions = [...st.importExpansions];
+  const expansions = st.importExpansions;
   const macroImports = st.activeMacroImports.splice(0);
   // The caller's lookup is set aside as well: the computation's lookups
   // are not its children, so they neither absorb into its trace nor
@@ -57,7 +57,7 @@ export function lazyFresh<T>(
   st.activeLookup = undefined;
   const outerDeepest = st.deepestLookup;
   st.deepestLookup = 0;
-  st.importExpansions.clear();
+  st.importExpansions = new Map();
   st.lazyBusy.add(id);
   const cuts = st.reentries;
   let clean = false;
@@ -72,11 +72,11 @@ export function lazyFresh<T>(
     };
   } finally {
     st.lazyBusy.delete(id);
+    if (!st.lazyBusy.size) st.lazyBusy = new Set();
     st.deepestLookup = Math.max(outerDeepest, st.deepestLookup);
     st.activeLookup = lookup;
     if (!clean && lookup) lookup.trace.valid = false;
-    st.importExpansions.clear();
-    for (const [k, v] of expansions) st.importExpansions.set(k, v);
+    st.importExpansions = expansions;
     st.activeMacroImports.splice(
       0,
       st.activeMacroImports.length,

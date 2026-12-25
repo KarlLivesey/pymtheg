@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Crate layout: module placements, failures in reach and the item table. */
-import type { GraphSymbol } from "../../types.js";
+import type { GraphLink, GraphSymbol } from "../../types.js";
 import {
   contextOf,
   decided,
@@ -46,9 +46,12 @@ export function modulePlacesIn(
  * setup reads. A kept setup (analyze-and-resolve.ts) reports them again for its
  * run's links.
  */
-export function markLinkConditions(st: RustResolver) {
+export function markLinkConditions(
+  st: RustResolver,
+  links: Iterable<GraphLink> = st.ctx.links,
+) {
   if (st.markConditions)
-    for (const link of st.ctx.links)
+    for (const link of links)
       if (contextOf(st, link)?.implicit.length) {
         const gates = conditionsFor(st, link);
         if (decided(st, link.file)) st.markConditions(link, gates);

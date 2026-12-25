@@ -20,7 +20,6 @@ import {
 } from "./setup-surface.js";
 import type { RustResolver } from "./resolve-state.js";
 import { FILE_LOCAL_LINKS, labelPositions } from "./positions.js";
-import { macroScopeAssumption } from "./macro-scope.js";
 import { decisionDigest, rustFingerprint } from "./incremental.js";
 import { nameDeltaScope, surfaceNameDelta } from "./name-delta.js";
 import { linkOrder, pathOrder, symbolOrder } from "./order.js";
@@ -39,14 +38,14 @@ import { decideToolchain } from "./index-toolchain.js";
 import { macroCallOf } from "./toolchain-macro-items.js";
 import { keepDecisions, keptDecisions, noRemarks } from "./kept-decisions.js";
 import { withToolchainAnswers } from "./index-answers.js";
+import { analyzeByTurn } from "./index-by-turn.js";
+import { remarkCallbacks, withRemarks } from "./index-remarks.js";
 import {
   absentSources,
   openDependencySources,
   type DependencyReader,
   type DependencySources,
 } from "./dependency-source.js";
-
-const TARGET_HINT_LIMIT = 16;
 
 /**
  * The items under each key, in their order. Each list is appended to: a copy
@@ -353,6 +352,8 @@ export const rustPhases = {
       }),
     };
   },
+  /** See index-by-turn.ts. */
+  analyzeByTurn,
   analyze(
     encoded: RustAnalysisInput,
     linkProgress?: ProjectAnalysisContext["linkProgress"],
@@ -432,14 +433,15 @@ export const rustPhases = {
       ...f,
       result: byPath.get(f.path)?.result ?? f.result,
     }));
-    // Without the toolchain route, the resolver sees each file's positions as
-    // labels (positions.ts): the same for every edit that leaves its surface
-    // unchanged. What it hands back is mapped to raw offsets below. The route
-    // joins rust-analyzer's raw offsets, so with it positions stay raw.
+    // In a kept process the resolver sees each file's positions as labels
+    // (positions.ts): the same for every edit that leaves its surface
+    // unchanged. What it hands back is mapped to raw offsets below. Any other
+    // pass, and the route, which joins rust-analyzer's raw offsets, keep the
+    // positions as they are: only order and equality are ever asked (they
+    // are keys too, for instance in `macroSites`).
     const labels = updated.map((f, i) => {
-      if (toolchain) return undefined;
       const entry = entries[i];
-      if (!entry) return labelPositions(f.result);
+      if (toolchain || !entry) return undefined;
       if (entry.labels === undefined)
         entry.labels = labelPositions(f.result) ?? null;
       return entry.labels ?? undefined;
@@ -577,8 +579,7 @@ export const rustPhases = {
           known!.resolutions.push({ linkId: link.id, targetId: item.id });
       }
     const remarks = known?.remarks ?? noRemarks();
-    const { unknown, presence, conditions, notes, assumedScope, moduleChain } =
-      remarks;
+    const { moduleChain } = remarks;
     const decide: RustDecisionScope = inScope ? { files: inScope } : {};
     // This pass is the resolve phase's too (analyze-and-resolve.ts): it hands
     // its decisions over with the derived links, so the resolver runs once.
@@ -604,35 +605,7 @@ export const rustPhases = {
         symbols: symbolOrder(facts.flatMap((f) => f.symbols)),
         links: linkOrder(facts.flatMap((f) => f.links)),
       },
-      (l, targets, reason, files, attributes) =>
-        unknown.set(l.id, {
-          ...(reason === "invalid-code"
-            ? {}
-            : targets.length > TARGET_HINT_LIMIT
-              ? { targetCount: targets.length }
-              : { targets: targets.map((t) => t.id).sort() }),
-          reason:
-            reason !== "invalid-code" && targets.length > TARGET_HINT_LIMIT
-              ? reason + "; too-many-targets"
-              : reason,
-          files: files ? [...new Set(files)].sort() : undefined,
-          attributes: attributes?.length
-            ? [...new Set(attributes)].sort()
-            : undefined,
-        }),
-      (symbol, attributes, gates, modules) => {
-        presence.set(symbol.id, attributes);
-        conditions.set(symbol.id, gates);
-        if (modules.length) moduleChain.set(symbol.id, modules);
-      },
-      (link, gates) => conditions.set(link.id, gates),
-      undefined,
-      undefined,
-      (link, extra) => notes.set(link.id, extra),
-      (link, assumed) => {
-        unknown.delete(link.id);
-        if (assumed) assumedScope.set(link.id, true);
-      },
+      ...remarkCallbacks(remarks),
       undefined,
       decide,
     ];
@@ -716,73 +689,7 @@ export const rustPhases = {
     for (let i = 0; i < updated.length; i++) {
       const f = updated[i]!,
         a = inScope && !inScope.has(f.path) ? undefined : byPath.get(f.path);
-      if (a)
-        a.result.symbols = a.result.symbols.map((symbol, j) => {
-          const id = facts[i]!.symbols[j]!.id,
-            attributes = presence.get(id);
-          symbol = {
-            ...symbol,
-            data: {
-              ...(symbol.data as Record<string, Json>),
-              conditions:
-                conditions.get(id) ??
-                (symbol.data as Record<string, Json>).conditions ??
-                [],
-            },
-          };
-          return attributes?.length
-            ? {
-                ...symbol,
-                data: {
-                  ...(symbol.data as Record<string, Json>),
-                  underOpaqueAttribute: true,
-                  opaqueAttributes: attributes,
-                },
-              }
-            : symbol;
-        });
-      if (a)
-        a.result.links = a.result.links.map((l, j) => {
-          const id = facts[i]!.links[j]!.id,
-            u = unknown.get(id),
-            gates = conditions.get(id),
-            note = notes.get(id);
-          if (gates)
-            l = {
-              ...l,
-              data: { ...(l.data as Record<string, Json>), conditions: gates },
-            };
-          if (note)
-            l = {
-              ...l,
-              data: { ...(l.data as Record<string, Json>), ...note },
-            };
-          if (assumedScope.has(id))
-            l = {
-              ...l,
-              data: {
-                ...(l.data as Record<string, Json>),
-                assumes: [macroScopeAssumption],
-              },
-            };
-          return u
-            ? {
-                ...l,
-                data: {
-                  ...(l.data as Record<string, Json>),
-                  ...(u.reason === "invalid-code"
-                    ? { cause: { files: u.files ?? [] } }
-                    : u.targetCount !== undefined
-                      ? { targetCount: u.targetCount }
-                      : { targets: u.targets ?? [] }),
-                  uncertainty: u.reason,
-                  ...(u.reason !== "invalid-code" && u.attributes?.length
-                    ? { opaqueAttributes: u.attributes }
-                    : {}),
-                },
-              }
-            : l;
-        });
+      if (a) a.result = withRemarks(a.result, facts[i]!, remarks);
     }
     const decided = toolchain
       ? decideToolchain(

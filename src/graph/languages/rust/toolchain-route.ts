@@ -30,11 +30,13 @@ import {
   type RootRun,
 } from "./toolchain-roots.js";
 import type { RustProbe } from "./toolchain-install.js";
-import { gapOf } from "./toolchain-script-gaps.js";
+import type { Environment } from "./toolchain-script-variables.js";
+import { gapOf, unfinishedScripts } from "./toolchain-script-gaps.js";
 import {
   allFeaturesPass,
   degraded,
   joinPass,
+  retried,
 } from "./toolchain-all-features.js";
 import {
   ALL_FEATURES_SETTING,
@@ -108,8 +110,9 @@ export const setRunControls = (next: RunControls) => {
 export function resolvedRustRouteKey(
   directory: string,
   key: string,
-  signal?: AbortSignal,
-  expectedCacheIdentity?: string,
+  signal: AbortSignal | undefined,
+  expectedCacheIdentity: string | undefined,
+  user: Environment,
 ): Promise<string | null> {
   return resolvedKey(
     directory,
@@ -117,6 +120,7 @@ export function resolvedRustRouteKey(
     expectedCacheIdentity === undefined ? {} : controls,
     signal,
     expectedCacheIdentity,
+    user,
   );
 }
 
@@ -259,7 +263,7 @@ async function route(
     request.setting,
     request.environment,
     workDir,
-    request.root,
+    { root: request.root, checkout: request.checkout ?? request.root },
     request.signal,
     sub?.probe ?? previous?.probe,
   );
@@ -301,7 +305,11 @@ async function route(
     workDir,
     base,
     request.signal,
-    request.rustAllFeatures ? { ...controls, joined: true } : controls,
+    {
+      ...controls,
+      ...(request.rustAllFeatures ? { joined: true } : {}),
+      ...retried(request),
+    },
     (key) => {
       known.key = key;
     },
@@ -355,6 +363,7 @@ async function route(
       withheld: subWithheld,
       partial,
       facts: run.facts,
+      scripts: unfinishedScripts(run.scriptGaps),
       expansions: run.expansions,
       ...(run.builds ? { builds: run.builds } : {}),
       // As the freshness check resolves it: an uncached run by its base key.
@@ -456,8 +465,14 @@ async function route(
     documents: joined.documents,
     partial,
     ...(degraded(run).length ? { degraded: degraded(run).slice(0, 20) } : {}),
-    ...(run.scriptGaps.length ? { buildScriptWithheld: scriptWithheld } : {}),
+    ...(run.scriptGaps.length
+      ? {
+          buildScriptWithheld: scriptWithheld,
+          unfinishedScripts: unfinishedScripts(run.scriptGaps),
+        }
+      : {}),
     ...(allFeatures ? { allFeatures } : {}),
+    ...(run.secondRun ? { secondRun: run.secondRun as Json } : {}),
     ...((gates.size || waiting.length) && !allFeatures
       ? {
           featureGated: {

@@ -62,6 +62,10 @@ export interface GraphWorkerOptions {
 export interface GraphWorkerPort {
   on: (listener: (message: unknown) => void) => void;
   post: (message: unknown) => void;
+  /** Whether listening keeps the thread or process: not during a request.
+   * One that waits for something that can no longer come then ends it, and
+   * the parent reports the end instead of waiting for ever. */
+  keeps: (alive: boolean) => void;
 }
 const isMessage = (
   message: unknown,
@@ -73,6 +77,7 @@ const isMessage = (
 const threadPort = (): GraphWorkerPort => ({
   on: (listener) => parentPort!.on("message", listener),
   post: (message) => parentPort!.postMessage(message),
+  keeps: (alive) => (alive ? parentPort!.ref() : parentPort!.unref()),
 });
 /** A request from the parent. */
 export interface GraphWorkerMessage {
@@ -163,8 +168,10 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
     }
     if (message.kind !== "request" || running) return;
     running = true;
+    port.keeps(false);
     void run(message.id, message.request, message.inventory).finally(() => {
       running = false;
+      port.keeps(true);
     });
   });
   async function run(

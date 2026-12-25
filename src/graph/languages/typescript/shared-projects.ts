@@ -6,6 +6,8 @@
 // a file of one another meaning than its own program would:
 // - their options are the same, but for those that only say what is written
 //   out or which errors are reported;
+// - what their files name leads to the same places from each one's own
+//   options and folder: asked once the program is built (folder-answers.ts);
 // - they load the same default libraries;
 // - what a file of one adds for files that never import it (a script's
 //   declarations, `declare global`, a module it declares or extends) is
@@ -13,6 +15,7 @@
 // Each project then reads the program through its own view (project-view.ts).
 import { posix } from "node:path";
 import ts from "typescript";
+import { dropTouching } from "./added-types.js";
 import type { ProjectGroup, ProjectModel } from "./project.js";
 import {
   answersWithout,
@@ -28,6 +31,13 @@ import {
   type Loaded,
 } from "./project-view.js";
 import { additions } from "./shared-names.js";
+import {
+  foldersOf,
+  OWN_OUTPUT,
+  typePackages,
+  verified,
+  type KnownAnswers,
+} from "./folder-answers.js";
 
 /**
  * Options that decide neither a type nor where an import leads: output
@@ -55,37 +65,58 @@ const STRICT = [
   ...["strictFunctionTypes", "strictNullChecks"],
   "useUnknownInCatchVariables",
 ];
-/** Options by which a package finds the source of its own output. */
-const OWN_OUTPUT = [
-  ...["composite", "configFilePath", "declarationDir", "outDir", "rootDir"],
-];
 /** The most source text, in characters, of projects put in one program. */
 export const SHARED_SOURCE = 4 * 1024 * 1024;
 /** The most projects put in one program: each is compared with the others. */
 const SHARED_PROJECTS = 512;
 
+/** Tests only: puts projects together whatever `paths` and type packages they
+ * have, so that what each gets rests on `verified` alone. */
+export const sharingTesting = { withoutGuess: false };
+
 /** What of a project's config can give its files another meaning. */
 function settingsOf(
-  model: ProjectModel,
   { options, directory }: ProjectGroup,
   ownOutput: boolean,
 ): string {
   const values: Record<string, unknown> = { ...options };
+  // Relative `paths` start at the config that wrote them: as whole paths, two
+  // that are the same lead every name to the same places, there or not.
+  const base = options.baseUrl ?? (options.pathsBasePath as string | undefined);
+  if (sharingTesting.withoutGuess) delete values.paths;
+  else if (options.paths && base !== undefined)
+    values.paths = Object.entries(options.paths).map(([pattern, places]) => [
+      pattern,
+      Array.isArray(places)
+        ? places.map((place) =>
+            posix.isAbsolute(place)
+              ? posix.normalize(place)
+              : posix.join(base, place),
+          )
+        : [base, places],
+    ]);
   for (const name of STRICT) values[name] ??= options.strict === true;
   const kept = Object.entries(values).filter(
     ([name, value]) =>
       value !== undefined &&
       (!NO_MEANING.has(name) || (ownOutput && OWN_OUTPUT.includes(name))),
   );
-  // Relative `paths` start at the config that wrote them.
-  if (options.paths)
-    kept.push(["pathsBasePath", options.baseUrl ?? options.pathsBasePath]);
-  // Type packages are looked for in every folder above the config's: also
-  // with `types` empty, those that a file's `/// <reference types>` names.
-  kept.push(["types from", model.packageFolders(directory)]);
   if (options.types?.some((name) => ts.isExternalModuleNameRelative(name)))
     kept.push(["types beside", directory]);
   return JSON.stringify(kept.sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
+/**
+ * What a project's config says of it, undefined where that cannot be worked
+ * out: a config can hold anything in place of a list or a name. Such a project
+ * is put together with no other, so what then fails is only its own.
+ */
+function asked<T>(ask: () => T): T | undefined {
+  try {
+    return ask();
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -99,17 +130,38 @@ export function projectRuns(
 ): number[][] {
   const runs: number[][] = [];
   const open = new Map<string, { run: number[]; size: number }>();
+  // Of those with the same settings, the ones that would find other type
+  // packages are not put together, unless all look in the same folders.
+  const settings = model.groups.map((group) =>
+    !group.roots.length ||
+    group.failure !== undefined ||
+    group.references?.length ||
+    group.limitations.length
+      ? undefined
+      : asked(() => ({
+          same: settingsOf(group, false),
+          folders: foldersOf(model, group),
+        })),
+  );
+  const folders = new Map<string, Set<string>>();
+  for (const own of settings)
+    if (own)
+      folders.set(
+        own.same,
+        (folders.get(own.same) ?? new Set()).add(own.folders),
+      );
   model.groups.forEach((group, index) => {
-    if (
-      !group.roots.length ||
-      group.failure !== undefined ||
-      group.references?.length ||
-      group.limitations.length
-    ) {
+    const same = settings[index]?.same;
+    const key =
+      same !== undefined &&
+      folders.get(same)!.size > 1 &&
+      !sharingTesting.withoutGuess
+        ? asked(() => same + typePackages(model, group))
+        : same;
+    if (key === undefined) {
       runs.push([index]);
       return;
     }
-    const key = settingsOf(model, group, false);
     const size = model.sourceSize(group);
     const last = open.get(key);
     if (
@@ -129,7 +181,8 @@ export function projectRuns(
   // the parses of the one before (project-parses.ts).
   const alike = new Map<string, number[][]>();
   for (const run of runs) {
-    const key = optionsKey(model.groups[run[0]!]!);
+    const first = model.groups[run[0]!]!;
+    const key = asked(() => optionsKey(first)) ?? "";
     alike.set(key, [...(alike.get(key) ?? []), run]);
   }
   return [...alike.values()].flat();
@@ -203,6 +256,19 @@ interface Together {
   readonly loaded: Loaded[];
 }
 
+/** The keys of each file that another file has too: only these merge. */
+function mergingKeys(adds: ReturnType<typeof additions>) {
+  const declared = new Map<string, number>();
+  for (const { keys } of adds.values())
+    for (const key of keys) declared.set(key, (declared.get(key) ?? 0) + 1);
+  const found = new Map<ts.SourceFile, string[]>();
+  for (const [file, { keys }] of adds) {
+    const shared = [...keys].filter((key) => declared.get(key)! > 1);
+    if (shared.length) found.set(file, shared);
+  }
+  return found;
+}
+
 /**
  * All of the projects are built as one program, without a checker, and each
  * project's own files are read off it. What it parsed and resolved is kept
@@ -240,6 +306,10 @@ function splitProjects(
       loadedFrom(program, group.roots, identities),
     ]),
   );
+  const single = (group: ProjectGroup) => ({
+    members: [group],
+    answers: sharedAnswers(),
+  });
   const alone = new Set<ProjectGroup>();
   // A file that turns the default libraries off does so for the program:
   // this one holds none, so the other projects are looked at again.
@@ -259,21 +329,21 @@ function splitProjects(
       ),
     ];
     if (without.length) {
-      const single = (members: ProjectGroup[]) => ({
-        members,
-        answers: sharedAnswers(),
-      });
       const split =
         others.length > 1 &&
         splitProjects(model, others, ownOutput, sharedAnswers());
-      return [
-        ...without.map((group) => single([group])),
-        ...(split || others.map((group) => single([group]))),
-      ];
+      return [...without.map(single), ...(split || others.map(single))];
     }
   }
   const adds = additions(program);
+  const merging = mergingKeys(adds);
   const apart: ProjectGroup[] = [];
+  // Those that would get another answer to some question of their files.
+  const differ: ProjectGroup[] = [];
+  const dropped: ProjectGroup[] = [];
+  const known: KnownAnswers = new Map();
+  const serves = (group: ProjectGroup) =>
+    verified(program, host, model, group, own.get(group)!.files, known);
   const shared: Together[] = [];
   /** Whether a project can join others in one program. */
   const fits = (others: Together, one: Together): boolean => {
@@ -301,15 +371,16 @@ function splitProjects(
       // reads it from.
       for (const [identity, path] of copies)
         if (all.copies.get(identity) !== path) return false;
-      // Declarations merge, and types are created, in the order of files:
-      // which overload answers, and how a union lists its members, follow it.
-      let last = -1;
-      for (const file of files) {
-        if (!adds.has(file) && !declaresTypes(file)) continue;
-        const at = place.get(file)!;
-        if (at < last) return false;
-        last = at;
-      }
+      // Declarations of one thing merge in the order of their files: which
+      // overload answers follows it. (Types are created by path instead,
+      // declared-types.ts.)
+      const last = new Map<string, number>();
+      for (const file of files)
+        for (const key of merging.get(file) ?? []) {
+          const at = place.get(file)!;
+          if (at < (last.get(key) ?? -1)) return false;
+          last.set(key, at);
+        }
       return true;
     });
   };
@@ -317,12 +388,20 @@ function splitProjects(
     const loaded = own.get(group)!;
     const found = loaded.files;
     const files = new Set(found);
+    // Its own program is then without a package this one has.
+    if (dropTouching(group, program, found)) {
+      dropped.push(group);
+      continue;
+    }
     if (asksForFailed(model, program, group, files)) {
       alone.add(group);
       continue;
     }
-    if (!ownOutput && (found as Source[]).some(importsItself)) {
-      apart.push(group);
+    if (!serves(group)) {
+      // Its output settings can be why: such projects are looked at again,
+      // those of the same ones together.
+      const byOutput = !ownOutput && (found as Source[]).some(importsItself);
+      (byOutput ? apart : differ).push(group);
       continue;
     }
     const one: Together = {
@@ -349,16 +428,19 @@ function splitProjects(
     members,
     answers,
   }));
+  found.push(...[...differ, ...dropped].map(single));
   const bySettings = new Map<string, ProjectGroup[]>();
   for (const group of apart) {
-    const key = settingsOf(model, group, true);
+    const key = settingsOf(group, true);
     bySettings.set(key, [...(bySettings.get(key) ?? []), group]);
   }
   const ownImporters = files.filter(importsItself).map(pathOf);
   for (const group of alone)
     found.push({
       members: [group],
-      answers: answersWithout(answers, ownImporters),
+      answers: serves(group)
+        ? answersWithout(answers, ownImporters)
+        : sharedAnswers(),
     });
   for (const members of bySettings.values()) {
     const start = answersWithout(answers, ownImporters);
@@ -367,27 +449,13 @@ function splitProjects(
     if (split) found.push(...split);
     else
       for (const group of members)
-        found.push({ members: [group], answers: start });
+        found.push({
+          members: [group],
+          // What they resolved to was another project's question.
+          answers: { ...sharedAnswers(), parses: answers.parses },
+        });
   }
   return found;
-}
-
-const typed = new WeakMap<ts.SourceFile, boolean>();
-/** Whether a file declares a type outside bodies (declared-types.ts). */
-function declaresTypes(file: ts.SourceFile): boolean {
-  let known = typed.get(file);
-  if (known === undefined)
-    typed.set(
-      file,
-      (known = file.statements.some(
-        (statement) =>
-          ts.isInterfaceDeclaration(statement) ||
-          ts.isClassDeclaration(statement) ||
-          ts.isTypeAliasDeclaration(statement) ||
-          ts.isModuleDeclaration(statement),
-      )),
-    );
-  return known;
 }
 
 /**

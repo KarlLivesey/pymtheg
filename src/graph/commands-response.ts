@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 // The graph command's answer, read in one store snapshot: counts, failed
 // files, the toolchain state, warnings and the query's result.
+import { existsSync } from "node:fs";
+import { storagePath } from "../storage/local.js";
+import { tryLock } from "./languages/rust/toolchain-run-folder.js";
 import { queryBoundWarning } from "./query-bound.js";
 import { readMetadata, type CommandMetadata } from "./command-checkpoint.js";
 import type { VerifiedCompletion } from "./commands-freshness.js";
@@ -11,6 +14,7 @@ import type {
   StaleFile,
 } from "./command-snapshot.js";
 import type { ToolchainState } from "./command-toolchain.js";
+import { HOLDS_VALUE } from "./languages/rust/toolchain-script-messages.js";
 import type { GraphRequest, GraphResponse } from "./commands.js";
 import type { CommandSettings } from "./commands-settings.js";
 import type { IndexReport } from "./indexer.js";
@@ -18,6 +22,8 @@ import { leavesOut, leftOutLine } from "./left-out.js";
 import type { LanguageRegistry } from "./registry.js";
 import * as graphStore from "./store.js";
 import type { SqliteGraphStore } from "./store.js";
+import { secondRunNote } from "./rust-second-run.js";
+import { usableMemory } from "./usable-memory.js";
 import { textPage } from "../shared/text-pages.js";
 import { trustAnswerHow } from "../project/trust.js";
 import { stageSync } from "./work.js";
@@ -189,6 +195,25 @@ export function commandResponse(input: ResponseInput): GraphResponse {
         "Stored Rust toolchain links are stale. Sync the graph to get current source-only answers.",
       files: [],
     });
+  }
+  pushUnfinishedScripts(response);
+  const rust = response.toolchain?.rust;
+  if (rust && (request.command === "index" || request.command === "status")) {
+    const note = secondRunNote(rust, settings.rustAllFeatures, usableMemory);
+    if (note !== undefined) rust.secondRunNote = note;
+  }
+  if (request.command === "status" && toolchains.rust !== undefined) {
+    // The lock a background index holds while it works (rust-upgrade.ts).
+    const lock = storagePath(input.root, "rustUpgrade");
+    const held = existsSync(lock) && tryLock(lock);
+    if (held === "held")
+      response.warnings.push({
+        code: "rust-index-running",
+        message:
+          "A background index is working out Rust's toolchain-backed links; until it is done, answers are those of the last one.",
+        files: [],
+      });
+    else if (held) held.close();
   }
   // status and --no-sync never run the toolchain: whatever its inputs did
   // since the last sync (Go version, go.sum, a local replace target, Go
@@ -600,4 +625,40 @@ function resultCounts(
     callers: length(data?.callers),
     observedLinks: length(data?.observedLinks),
   };
+}
+
+/** Names the Rust build scripts that failed, in their own words. */
+function pushUnfinishedScripts(response: GraphResponse) {
+  const rust = response.toolchain?.rust;
+  const scripts = new Map(
+    [
+      ...(rust?.allFeatures?.unfinishedScripts ?? []),
+      ...(rust?.unfinishedScripts ?? []),
+    ].map((script) => [script.package, script]),
+  );
+  if (!scripts.size) return;
+  // A query answers something else: one line, and where the names are.
+  if (response.command !== "index" && response.command !== "status") {
+    response.warnings.push({
+      code: "rust-build-scripts-failed",
+      message: `${scripts.size === 1 ? "A Rust build script" : `${scripts.size} Rust build scripts`} did not finish; links through ${scripts.size === 1 ? "its package" : "their packages"} stay as the source alone gives them. "pymtheg graph status" says which and why.`,
+      files: [],
+    });
+    return;
+  }
+  const shown = 5;
+  for (const { package: name, reason, waiting } of [...scripts.values()].slice(
+    0,
+    shown,
+  ))
+    response.warnings.push({
+      code: "rust-build-script-failed",
+      message: `The build script of ${name} did not finish${waiting ? `, and ${waiting} more never started because of it` : ""}; links through these packages stay as the source alone gives them.${!reason ? "" : reason === HOLDS_VALUE ? ` ${reason}` : ` It said: ${reason}`}`,
+      files: [],
+    });
+  response.warnings.push({
+    code: "rust-build-scripts-retry",
+    message: `${scripts.size > shown ? `${scripts.size - shown} more build scripts did not finish (--json). ` : ""}Once what they need is installed, "pymtheg graph index --full" runs them again.`,
+    files: [],
+  });
 }

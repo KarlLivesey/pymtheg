@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import { interceptFirst } from "./browser-intercept.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-search-ui-"));
 const expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -105,14 +106,10 @@ try {
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(
-    recordPath,
-    async (route) => {
-      await held;
-      await route.abort();
-    },
-    { times: 1 },
-  );
+  await interceptFirst(page, recordPath, async (route) => {
+    await held;
+    await route.abort();
+  });
   await page.setViewportSize({ width: 390, height: 844 });
   try {
     await search.press("ArrowDown");
@@ -133,11 +130,8 @@ try {
   } finally {
     release();
   }
-  await page.route(
-    recordPath,
-    (route) =>
-      route.fulfill({ status: 503, json: { error: "Record unavailable." } }),
-    { times: 1 },
+  await interceptFirst(page, recordPath, (route) =>
+    route.fulfill({ status: 503, json: { error: "Record unavailable." } }),
   );
   await lastRecord.press("Enter");
   const failedRead = page
@@ -238,14 +232,10 @@ try {
     const waiting = new Promise<void>((resolve) => {
       resume = resolve;
     });
-    await page.route(
-      pattern,
-      async (route) => {
-        await waiting;
-        await route.continue();
-      },
-      { times: 1 },
-    );
+    await interceptFirst(page, pattern, async (route) => {
+      await waiting;
+      await route.continue();
+    });
     try {
       await search.fill(query);
       await search.press(key);

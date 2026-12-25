@@ -65,6 +65,8 @@ export type MacroProfile = {
   /** Names bound by items in transcriber groups enclosing a forward site
    * (`*` when unknown). Call-site names in forwarded tokens may be shadowed. */
   forwardShadow: string[];
+  /** No arm uses what it is given. */
+  drops?: true;
   /** Number of arms. Body facts are per macro, so several arms are unproved. */
   arms: number;
   /** No arm has an attribute anywhere, or an item other than a readable
@@ -217,6 +219,7 @@ export function macroProfile(definition: Node): MacroProfile {
     useNames = new Set<string>(),
     macroHeads = new Set<string>();
   let forwards = true,
+    drops = true,
     clean = true,
     scopeInputCanBind = false,
     scopeOpaque = false,
@@ -232,6 +235,9 @@ export function macroProfile(definition: Node): MacroProfile {
       readable = false;
       continue;
     }
+    drops &&= !descendantsOfType(body, "metavariable").some(
+      ({ text }) => text !== "$crate",
+    );
     // Fragment kinds by metavariable name.
     const kinds = new Map<string, string>();
     for (const b of descendantsOfType(matcher, "token_binding_pattern")) {
@@ -460,6 +466,7 @@ export function macroProfile(definition: Node): MacroProfile {
     },
     forwards: readable && forwards ? [...forwardTargets].sort() : null,
     forwardShadow: [...forwardShadow].sort(),
+    ...(readable && drops ? { drops: true as const } : {}),
     arms: rules.length,
     clean: readable && clean,
     blockLocal,

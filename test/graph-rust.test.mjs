@@ -76,7 +76,7 @@ const selector = (store, link) =>
 const calls = (store, name) =>
   graphStore
     .links(store)
-    .filter((l) => l.kind === "calls" && l.targetName === name);
+    .filter((l) => /^(local-)?calls$/.test(l.kind) && l.targetName === name);
 function resolved(store, name, identity, file) {
   const values = calls(store, name);
   assert.ok(values.length, name);

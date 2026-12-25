@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { knownCallers } from "../graph/known-callers.js";
 import {
   type GraphCommand,
   type GraphProgress,
@@ -6,7 +7,12 @@ import {
   type GraphResponse,
 } from "../graph/commands.js";
 import { rustRouteWaits } from "../graph/rust-route-waits.js";
-import { ONE_RUST_PASS, upgradeTurn } from "../mcp/rust-upgrade.js";
+import {
+  endWithStarter,
+  ONE_RUST_PASS,
+  upgradeTurn,
+} from "../mcp/rust-upgrade.js";
+import { cancel } from "./signals.js";
 import { runGraphInWorker } from "./graph-runner.js";
 import type { Settle } from "./graph-worker.js";
 import { graphActionNames } from "./help.js";
@@ -45,8 +51,6 @@ function writeProgress(progress: GraphProgress) {
 /** Frontier rows and observed links a path that found no route prints. */
 const shownFrontiers = 10;
 
-/** Fewer links than this do not make a second toolchain run worth naming. */
-const WORTH_A_RUN = 200;
 /** Text for a person. Verbose adds offsets, symbol refs and stored link details (all in --json). */
 export function formatGraph(response: GraphResponse, verbose = false): string {
   const symbolLine = (symbol: DisplaySymbol) => symbolText(symbol, verbose);
@@ -102,11 +106,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
     lines.push(
       `  Code behind features: ${second.state}${second.reason ? ` (${second.reason})` : ""}`,
     );
-  const gated = rust?.featureGated;
-  if (gated && gated.links >= WORTH_A_RUN)
-    lines.push(
-      `  ${gated.links} links are in code behind features that are off; "rustAllFeatures": true under graph has a second run look at them`,
-    );
+  if (rust?.secondRunNote) lines.push(`  ${rust.secondRunNote}`);
   // C-109: the declared compiler inputs the route verified and used.
   const declared = rust?.inputs as { gitlinks?: unknown[] } | undefined;
   if (declared)
@@ -155,6 +155,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
       target: DisplaySymbol | null;
       certainty: string;
       decidedBy?: string;
+      local?: { name: string; through: string };
       line: number;
       column: number;
       endLine: number;
@@ -164,8 +165,10 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
       })[];
     })[]) {
       lines.push(
-        `  ${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.kind}: ${link.source ? symbolLine(link.source) : quote(link.file)} -> ${link.target ? symbolLine(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "resolved" ? "all of [" + [...link.targets.map((item) => (item.symbol ? symbolLine(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link, verbose)}`,
+        `  ${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.local ? "calls" : link.kind}: ${link.source ? symbolLine(link.source) : quote(link.file)} -> ${link.local ? `${quote(link.local.name)} (a ${link.local.through})` : link.target ? symbolLine(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "resolved" ? "all of [" + [...link.targets.map((item) => (item.symbol ? symbolLine(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link, verbose)}`,
       );
+      const known = knownCallers(link.data);
+      if (known) lines.push(`    ${known}`);
       if (verbose && link.data !== undefined)
         lines.push(`    Stored details: ${quote(link.data)}`);
     }
@@ -376,11 +379,14 @@ export async function graphCommand(
         progress: request.command === "index" ? writeProgress : undefined,
         progressInterval: "tenths",
       });
-    // One a server started: another server's may be at it already.
-    const turn =
-      request.command === "index" && process.env[ONE_RUST_PASS]
-        ? await upgradeTurn(request.root ?? process.cwd(), signal)
-        : undefined;
+    // One a server started: it ends with it, and another server's may be
+    // at it already.
+    const background =
+      request.command === "index" && !!process.env[ONE_RUST_PASS];
+    if (background) endWithStarter(() => cancel.abort());
+    const turn = background
+      ? await upgradeTurn(request.root ?? process.cwd(), signal)
+      : undefined;
     const response = await (
       request.command === "index"
         ? sourceFirstIndex(request, run, signal)
@@ -474,6 +480,7 @@ async function sourceFirstIndex(
     request = { ...request, dependencyAnswers: settled.answers };
     return settled;
   };
+  if (request.full) request = { ...request, scriptsSince: Date.now() };
   const first = await run({ ...request, rustSourceFirst: true }, settle);
   // Every file was read again: what follows is for Rust's toolchain alone.
   request = { ...request, full: false };

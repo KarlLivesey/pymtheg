@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { LOCAL_CALLS } from "./link-kinds.js";
 import { compare, fileFacts } from "./identity.js";
 import {
   applyDecision,
@@ -835,7 +836,8 @@ export function linksForFile(
   // Where each is written: a preview is the file's first links.
   return selectLinks(store, "l.file=?", [path], limit, sourceOrder);
 }
-type CallSelection = "incoming" | "outgoing" | "first-per-target";
+/** `callees`: the outgoing calls, and those through a local or a parameter. */
+type CallSelection = "incoming" | "outgoing" | "callees" | "first-per-target";
 export function callLinks(
   store: SqliteGraphStore,
   id: string,
@@ -868,10 +870,10 @@ export function callLinksUnhooked(
       limit,
       sourceOrder,
     );
-  return direction === "outgoing"
+  return direction !== "incoming"
     ? selectLinks(
         store,
-        `${linkEnd("l.source", "?")} AND l.kind='calls'`,
+        `${linkEnd("l.source", "?")} AND l.kind IN ('calls'${direction === "callees" ? `,'${LOCAL_CALLS}'` : ""})`,
         [id, id],
         limit,
         sourceOrder,

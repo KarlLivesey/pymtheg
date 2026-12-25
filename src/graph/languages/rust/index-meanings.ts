@@ -26,6 +26,8 @@ export interface Type {
 export const leaf = (is: Node[]): Type => ({ is, args: [] });
 const several = (types: Type[]): Type =>
   types.length === 1 ? types[0]! : { is: [], args: types };
+/** A value written for a const parameter: a number, a character, a block. */
+const CONSTANT = /(?<=[<,]\s*)(?:-?\d\w*|'(?:\\.[^']*|[^'\\])'|\{[^{}]*\})/g;
 /** A type without its arrays' lengths: a name in one is no type. */
 export function withoutLengths(text: string): string {
   let out = "";
@@ -125,9 +127,24 @@ export function meanings(
   /** What a name is, with what is written for its parameters. An alias is the type it names. */
   const whole = (nodes: Node[], args: Type[] = [], depth = DEPTH): Type => {
     const each = nodes.map((node): Type => {
-      const alias = symbolFact.get(node);
-      if (alias?.kind !== "type" || !alias.type || depth === 0)
-        return { is: [node], args };
+      const fact = symbolFact.get(node);
+      // One that is left out is the default its declaration writes, which can
+      // name those before it.
+      const given = [...args];
+      const defaults = (behind && depth > 0 && fact?.defaults) || [];
+      const put = (type: Type): Type => {
+        const i = defaults.findIndex(
+          ([name]) => type.parameter === name || type.is[0] === `~::${name}`,
+        );
+        return i < 0
+          ? { ...type, args: type.args.map(put) }
+          : (given[i] ?? leaf([ANY]));
+      };
+      for (const [, text] of defaults.slice(args.length))
+        if (text) given.push(put(typed(text, fact!, depth - 1)));
+      if (fact?.kind !== "type" || !fact.type || depth === 0)
+        return { is: [node], args: given };
+      if (defaults.length) return put(typed(fact.type, fact, depth - 1));
       // Its parameters stand in the order they are written.
       const names: string[] = [];
       const fill = (type: Type): Type => {
@@ -136,7 +153,7 @@ export function meanings(
         if (!names.includes(type.parameter)) names.push(type.parameter);
         return args[names.indexOf(type.parameter)] ?? leaf([]);
       };
-      return fill(typed(alias.type, alias, depth - 1));
+      return fill(typed(fact.type, fact, depth - 1));
     });
     return each.length === 1
       ? each[0]!
@@ -151,8 +168,8 @@ export function meanings(
   };
   const read = (text: string, at: Site, depth: number): Type => {
     const tokens =
-      (behind ? withoutLengths(text) : text).match(
-        /->|[<>()[\]]|'?(?:::\s*)?[A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*/g,
+      (behind ? withoutLengths(text).replace(CONSTANT, "0") : text).match(
+        /->|(?<=[<,]\s*)0|[<>()[\]]|'?(?:::\s*)?[A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*/g,
       ) ?? [];
     let next = 0;
     const list = (): Type[] => {
@@ -161,6 +178,8 @@ export function meanings(
         const token = tokens[next++]!.replace(/\s+/g, "");
         if (/^[>)\]]$/.test(token)) break;
         if (/^[<([]$/.test(token)) out.push(several(list()));
+        // It takes a parameter's place, whatever its value.
+        if (token === "0") out.push(leaf([]));
         if (!/^[A-Za-z_:]/.test(token) || WORDS.has(token)) continue;
         const args = /^[<(]$/.test(tokens[next] ?? "") ? (next++, list()) : [];
         const nodes =

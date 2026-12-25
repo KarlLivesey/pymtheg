@@ -258,6 +258,17 @@ test("a physical workspace link with an unbuilt entry names the missing output",
     const log = call("packages/app/main.ts", "console.log");
     assert.equal(log.data.reason, "missing-global-types");
   });
+  // Many editors save a file by putting another in its place: the folder the
+  // link leads to has another time then, and is the same.
+  const side = "packages/ui/side.ts";
+  await write(side, "export function side() { return 1; }");
+  await request("index");
+  await write(`${side}.next`, "export function side() { return 2; }");
+  await rename(join(root, `${side}.next`), join(root, side));
+  const { sync } = await request("index");
+  assert.deepEqual(sync.report.analysisPaths, [
+    { module: "typescript", path: "scoped" },
+  ]);
 });
 
 test("a physical workspace link follows Astro's declaration-only subpath layout", async () => {

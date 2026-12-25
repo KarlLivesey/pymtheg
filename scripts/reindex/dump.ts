@@ -29,6 +29,7 @@ export const GRAPH_ROWS = {
   notes: "s.public FROM @.note n LEFT JOIN @.symbol s ON s.id=n.rowid",
   decided:
     "f.path FROM @.link_data d LEFT JOIN @.link l ON l.id=d.link LEFT JOIN @.file f ON f.id=l.id>>24",
+  factKeys: "k.key,f.path FROM @.fact_key k LEFT JOIN @.file f ON f.id=k.file",
   texts: "f.path FROM @.source t LEFT JOIN @.file f ON f.id=t.id",
   contexts: "path,body FROM @.graph_contexts",
 };

@@ -6,6 +6,7 @@
 // on `is := assert.New(t)`, esbuild's `t.Run(fmt.Sprintf(...), ...)`.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cpSync } from "node:fs";
 import {
   lstat,
@@ -125,7 +126,9 @@ test("builtins no declaration shadows are library targets; shadowed ones are not
   // The first `len` is the builtin; the second calls the local function value.
   const lens = links.filter(
     (link) =>
-      link.file === "a/a.go" && link.kind === "calls" && link.at === "len",
+      link.file === "a/a.go" &&
+      /^(local-)?calls$/.test(link.kind) &&
+      link.at === "len",
   );
   assert.equal(lens.length, 2);
   assert.deepEqual(outcome(lens[0]), builtin("len"));
@@ -791,6 +794,35 @@ async function oneSavedGraph(modules) {
     await writeFile(join(std, ".DS_Store"), "");
     assert.equal(build().status, 0);
     assert.equal(await readFile(list, "utf8"), recorded);
+    // Kept facts of Rust dependencies outlast a change to what only reads
+    // them, and none to what makes them.
+    const factsVersion = async () => {
+      assert.equal(build().status, 0);
+      const hashes = join(product, "dist/graph/languages/source-hashes.json");
+      return JSON.parse(await readFile(hashes, "utf8"))[
+        "rust-dependency-facts"
+      ];
+    };
+    let version = await factsVersion();
+    const grammar = "grammars/rust/tree-sitter-rust.wasm";
+    for (const [path, kept] of [
+      ["src/graph/languages/rust/resolve.ts", true],
+      ["src/graph/languages/rust/parse-syntax.ts", false],
+      [grammar, false],
+    ]) {
+      await flip(join(product, path));
+      if (path === grammar) {
+        const bytes = await readFile(join(product, path));
+        const sha256 = createHash("sha256").update(bytes).digest("hex");
+        await writeFile(
+          join(product, "grammars/rust/manifest.json"),
+          JSON.stringify({ sha256 }),
+        );
+      }
+      const next = await factsVersion();
+      assert.equal(next === version, kept, path);
+      version = next;
+    }
     await rm(join(std, "macros.txt"));
     await flip(reader);
     const { status, stderr } = build();
