@@ -3,7 +3,7 @@
 // module augmentations, and a global the DOM library and @types/node both
 // declare.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -707,4 +707,30 @@ test("Node expected but left out of the program: its installed declarations say 
       "missing-global-types",
     );
   });
+  // Installed as a stub, for a package with types of its own, it has nothing
+  // to declare: the compiler leaves it out by `"typings": null` alone.
+  const extra = "node_modules/@types/extra";
+  const missing = "missing-global-types";
+  for (const [what, fields, declares, reason] of [
+    ["a stub", { typings: null, main: "" }],
+    ["one that names no file", { types: "" }, undefined, missing],
+    ["one whose file is not there", { types: "a.d.ts" }, undefined, missing],
+    ["a stub again", { typings: null }],
+    ["a real one", { deprecated: "use extra" }, "declare var extra: 1;"],
+    ["none", undefined, undefined, missing],
+  ]) {
+    await rm(join(other.root, extra), { recursive: true, force: true });
+    if (fields)
+      await other.write(
+        `${extra}/package.json`,
+        JSON.stringify({ name: "@types/extra", version: "2.0.0", ...fields }),
+      );
+    if (declares) await other.write(`${extra}/index.d.ts`, declares);
+    await other.request("index");
+    other.read((store) => {
+      const link = linkAt(store, "Math.max");
+      assert.equal(link.data.reason, reason, what);
+      if (!reason) assert.equal(target(link).symbol, "Math.max", what);
+    });
+  }
 });

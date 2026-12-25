@@ -5,8 +5,9 @@ import { useMemo, useRef, useState } from "react";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import type { Scenario } from "../../src/shared/config";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
-import { basename, object, runProgress } from "./app-helpers";
+import { basename, object } from "./app-helpers";
 import { api } from "./api";
+import { Slot } from "./Slots";
 import { Button } from "./ui/Button";
 
 // Count only explicitly supplied whole input domains. Nested examples
@@ -171,8 +172,8 @@ export function WorkspaceToolbar({
   }
   const canRun = file && selectedEntry && connected && !needsScope;
   return (
-    <div className="workspace-toolbar">
-      <div className="current-file">
+    <>
+      <Slot name="where">
         <span className="file-icon">p</span>
         {/* Named for a screen reader in full; no hidden text, which reads
             as a clipped name. */}
@@ -193,7 +194,11 @@ export function WorkspaceToolbar({
           <span className="sr-only">{saveAnnouncement()}</span>
         </span>
         {frozen && <span className="badge snapshot">Text of the check</span>}
+      </Slot>
+      <Slot name="views">
         <Button
+          bar
+          title="Save (Ctrl / ⌘ S)"
           onClick={() => onSave()}
           reason={
             frozen
@@ -205,101 +210,101 @@ export function WorkspaceToolbar({
         >
           Save
         </Button>
-      </div>
-      <div
-        ref={controls}
-        className="run-controls"
-        role="group"
-        aria-label="Design run controls"
-        tabIndex={-1}
-      >
-        <button
-          className="button primary"
-          onClick={() => onRun()}
-          disabled={!file || !connected}
+      </Slot>
+      <Slot name="actions">
+        <div
+          ref={controls}
+          className="run-controls"
+          role="group"
+          aria-label="Design run controls"
+          tabIndex={-1}
         >
-          Check design
-        </button>
-        <div className="behaviour-controls" role="group" aria-label="Behaviour">
-          {entryPicker}
-          {selectedEntry?.kind === "flow" && (
-            <button
-              className="button secondary"
+          <button
+            className="button primary"
+            onClick={() => onRun()}
+            disabled={!file || !connected}
+          >
+            Check design
+          </button>
+          <div
+            className="behaviour-controls"
+            role="group"
+            aria-label="Behaviour"
+          >
+            {entryPicker}
+            {/* Always there: what a check finds out must not move the rest. */}
+            <Button
               aria-pressed={tryOpen}
               onClick={onTryToggle}
+              reason={
+                selectedEntry?.kind === "flow"
+                  ? undefined
+                  : "Choose a flow to try inputs on."
+              }
             >
               Try inputs
+            </Button>
+            {saved.length > 0 && (
+              <select
+                aria-label="Run scope"
+                value={
+                  needsScope
+                    ? ""
+                    : scopeName === undefined
+                      ? "custom"
+                      : "saved:" + scopeName
+                }
+                onChange={(event) => {
+                  const value = event.target.value;
+                  onScope(value === "custom" ? undefined : value.slice(6));
+                }}
+              >
+                {needsScope && (
+                  <option value="" disabled>
+                    Choose scope · {saved.length} saved
+                  </option>
+                )}
+                {saved.map(({ name, label }) => (
+                  <option key={name} value={"saved:" + name}>
+                    {label}
+                  </option>
+                ))}
+                <option value="custom">Custom scope</option>
+              </select>
+            )}
+            <button className="button secondary" onClick={onScenario}>
+              Scenario
             </button>
-          )}
-          {saved.length > 0 && (
-            <select
-              aria-label="Run scope"
-              value={
-                needsScope
-                  ? ""
-                  : scopeName === undefined
-                    ? "custom"
-                    : "saved:" + scopeName
-              }
-              onChange={(event) => {
-                const value = event.target.value;
-                onScope(value === "custom" ? undefined : value.slice(6));
-              }}
-            >
-              {needsScope && (
-                <option value="" disabled>
-                  Choose scope · {saved.length} saved
-                </option>
-              )}
-              {saved.map(({ name, label }) => (
-                <option key={name} value={"saved:" + name}>
-                  {label}
-                </option>
-              ))}
-              <option value="custom">Custom scope</option>
-            </select>
-          )}
-          <button className="button secondary" onClick={onScenario}>
-            Scenario
-          </button>
-          <button
-            className="button secondary"
-            onClick={() => onRun("simulate")}
-            disabled={!canRun}
-          >
-            Simulate
-          </button>
-          <button
-            className="button secondary"
-            onClick={() => onRun("verify")}
-            disabled={!canRun}
-            title="Exhaustive finite-state checking"
-          >
-            Verify
-          </button>
-          {selectedEntry?.kind === "machine" && (
             <button
               className="button secondary"
-              onClick={onCheckDeadlocks}
+              onClick={() => onRun("simulate")}
               disabled={!canRun}
-              title="Verify that every reachable state enables an event"
             >
-              Check for deadlocks
+              Simulate
             </button>
-          )}
+            <button
+              className="button secondary"
+              onClick={() => onRun("verify")}
+              disabled={!canRun}
+              title="Exhaustive finite-state checking"
+            >
+              Verify
+            </button>
+            {selectedEntry?.kind === "machine" && (
+              <button
+                className="button secondary"
+                onClick={onCheckDeadlocks}
+                disabled={!canRun}
+                title="Verify that every reachable state enables an event"
+              >
+                Check for deadlocks
+              </button>
+            )}
+          </div>
         </div>
-        {otherRun && (
-          <span className="run-scope muted">
-            Active run · {otherRun.request.file} · {runProgress(otherRun)}
-          </span>
-        )}
-        {/* Its place is kept without a run: an automatic check must not move
-            the buttons under a press. */}
-        {!cancellation ? (
-          <span className="button stop stop-place" aria-hidden="true">
-            ■ Cancel
-          </span>
-        ) : (
+      </Slot>
+      <Slot name="run">
+        {cancellation && (
           <button
             ref={cancelButton}
             className="button stop"
@@ -314,7 +319,7 @@ export function WorkspaceToolbar({
             {cancellation.pending ? "Cancelling…" : "■ Cancel"}
           </button>
         )}
-      </div>
-    </div>
+      </Slot>
+    </>
   );
 }

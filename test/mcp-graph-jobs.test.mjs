@@ -229,7 +229,7 @@ test("a cancel inside a module call ends the worker; the next job repairs the st
   const wanted = async () => {
     if (verdicts.length) return verdicts.shift();
     if (!whole) return "mend";
-    const ended = secondRunEnded(root, "inputs");
+    const ended = secondRunEnded(root, "features", "inputs");
     if (ended === undefined) return "start";
     gaveUp.resolve(ended);
     return "no";
@@ -239,7 +239,7 @@ test("a cancel inside a module call ends the worker; the next job repairs the st
     graceMs: 1,
     wanted,
     launch: () => {
-      beginSecondRun(root, "inputs");
+      beginSecondRun(root, "features", "inputs");
       const child = spawn(process.execPath, ["-e", code], {
         stdio: ["ignore", "pipe", "ignore"],
         detached: true,
@@ -262,8 +262,8 @@ test("a cancel inside a module call ends the worker; the next job repairs the st
   assert.deepEqual([launched.length, verdicts.length, mended], [2, 0, 2]);
   assert.ok(busy < 0);
   // Other inputs begin anew.
-  assert.equal(secondRunEnded(root, "others"), undefined);
-  keepSecondRunTries(root, undefined);
+  assert.equal(secondRunEnded(root, "features", "others"), undefined);
+  keepSecondRunTries(root, "features", undefined);
   await yieldSecondRun(second);
   const child = await starts;
   await yieldSecondRun(second);

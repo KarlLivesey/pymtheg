@@ -10,6 +10,7 @@ import { initializeWorkspace } from "../dist/project/workspace.js";
 import { previewProjectDocumentation } from "../dist/project/documents.js";
 import { browserEvidence } from "./browser-evidence.ts";
 import * as studio from "../dist/studio/service.js";
+import { openSetup } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-document-removal-ui-"));
 let app, browser;
@@ -37,10 +38,7 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "Project", exact: true }).click();
-  await page
-    .getByRole("menuitem", { name: "Project setup", exact: true })
-    .click();
+  await openSetup(page);
   const dialog = page.getByRole("dialog", { name: "Set up this project" });
   await dialog
     .getByRole("button", { name: "Review project setup", exact: true })

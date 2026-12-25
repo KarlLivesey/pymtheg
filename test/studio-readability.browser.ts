@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
+import { openHistory } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-readable-"));
 let app, browser;
@@ -27,7 +28,7 @@ try {
   await page.goto(app.url + "&view=editor");
   await expect(
     page.getByRole("button", {
-      name: "Open architecture workspace",
+      name: "Open the plan",
       exact: true,
     }),
   ).toBeVisible();
@@ -39,14 +40,21 @@ try {
     fullPage: true,
   });
   await page
-    .getByRole("button", { name: "Open architecture workspace", exact: true })
+    .getByRole("button", { name: "Open the plan", exact: true })
     .click();
   await expect(
     page.getByText("No records or documents yet.", { exact: true }),
   ).toBeVisible();
   const theme = page.getByRole("combobox", { name: "Colour theme" });
+  // The theme is one of Studio's settings; the page behind them shows it.
+  const settings = async (act: () => Promise<unknown>) => {
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await act();
+    await page.keyboard.press("Escape");
+    await expect(theme).toHaveCount(0);
+  };
   const workspace = page.locator("body");
-  await expect(theme).toHaveValue("system");
+  await settings(() => expect(theme).toHaveValue("system"));
   await page.emulateMedia({ colorScheme: "light" });
   const light = await workspace.evaluate(
     (body) => getComputedStyle(body).color,
@@ -54,11 +62,11 @@ try {
   await page.emulateMedia({ colorScheme: "dark" });
   const dark = await workspace.evaluate((body) => getComputedStyle(body).color);
   assert.notEqual(light, dark);
-  await theme.selectOption("light");
+  await settings(() => theme.selectOption("light"));
   await expect(workspace).toHaveCSS("color", light);
   await page.emulateMedia({ colorScheme: "light" });
   for (const choice of ["light", "dark"]) {
-    await theme.selectOption(choice);
+    await settings(() => theme.selectOption(choice));
     const emptyAudit = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
       .analyze();
@@ -72,12 +80,13 @@ try {
   }
   await expect(workspace).toHaveCSS("color", dark);
   await page.setViewportSize({ width: 390, height: 844 });
-  const actions = page.locator(".architecture-actions");
-  const add = actions.getByRole("button", {
-    name: "Add document",
-    exact: true,
-  });
-  await expect(add).toBeVisible();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  const actions = page.locator(".tools");
+  await actions.getByRole("button", { name: "More", exact: true }).click();
+  await expect(
+    actions.getByRole("menuitem", { name: "Add document", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.screenshot({
     path: browserEvidence(
       "product-audit/post-sixth/seventh-narrow-architecture.png",
@@ -105,10 +114,13 @@ try {
     new AbortController().signal,
   );
   await page.reload();
-  await expect(theme).toHaveValue("dark");
   await expect(workspace).toHaveCSS("color", dark);
-  await theme.selectOption("system");
+  await settings(async () => {
+    await expect(theme).toHaveValue("dark");
+    await theme.selectOption("system");
+  });
   await expect(workspace).toHaveCSS("color", light);
+  await openHistory(page);
   const selector = page.getByLabel("Stored revision");
   await expect(selector).toBeVisible();
   await expect(page.locator(".architecture-revision-context")).toContainText(
@@ -117,13 +129,26 @@ try {
   await expect(page.locator(".architecture-revision-context")).toContainText(
     "Current saved version",
   );
-  // A saved design keeps one row of actions on a phone. Both document
-  // actions remain reachable from the keyboard.
+  // On a phone the actions of the documents and of the plan each keep one
+  // row, and the menu is reachable from the keyboard.
   await page.setViewportSize({ width: 320, height: 844 });
-  await expect(add).toHaveCount(0);
   const more = actions.getByRole("button", { name: "More", exact: true });
-  const plan = actions.getByRole("button", { name: "Add planning record" });
-  assert.equal((await plan.boundingBox())!.y, (await more.boundingBox())!.y);
+  const sameRow = async (name: string) => {
+    const action = actions.getByRole("button", { name, exact: true });
+    assert.equal(
+      (await action.boundingBox())!.y,
+      (await more.boundingBox())!.y,
+      name,
+    );
+  };
+  await sameRow("New record");
+  await more.press("Enter");
+  await expect(
+    actions.getByRole("menuitem", { name: "History", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   await more.press("Enter");
   await expect(
     actions.getByRole("menuitem", { name: "Import documents" }),
@@ -134,9 +159,10 @@ try {
   ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
   for (const width of [1440, 1100]) {
     await page.setViewportSize({ width, height: 1000 });
-    await expect(add).toBeVisible();
+    await expect(selector).toBeVisible();
     const layout = await page.evaluate(() => ({
       overflow: document.documentElement.scrollWidth > innerWidth,
       fonts: [
@@ -155,15 +181,12 @@ try {
     assert.ok(layout.fonts.every((size) => size >= 14));
     assert.ok(layout.selector.width >= 400);
   }
+  await page.getByRole("button", { name: "List", exact: true }).click();
   await page.getByLabel("Search architecture").fill("Recovery");
-  await page
-    .getByRole("button", { name: "Documents and decisions", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   await expect(page.getByLabel("Search architecture")).toHaveValue("");
   await page.getByLabel("Search architecture").fill("durable");
-  await page
-    .getByRole("button", { name: "Design records", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(page.getByLabel("Search architecture")).toHaveValue("Recovery");
   await page.screenshot({
     path: browserEvidence("product-audit/architecture-readable-revision.png"),

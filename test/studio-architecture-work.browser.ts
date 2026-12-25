@@ -184,9 +184,7 @@ try {
     target: "function:api",
     message: i < 100 ? "Review A." : "Review B.",
   }));
-  await page
-    .getByRole("button", { name: "Design records", exact: true })
-    .click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
   await page
     .getByRole("button", { name: "Needs attention", exact: true })
     .click();
@@ -234,9 +232,7 @@ try {
     message: "The plan says it, but the code does not show it.",
     kindTotal: 102,
   }));
-  await page
-    .getByRole("button", { name: "Design records", exact: true })
-    .click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
   await page
     .getByRole("button", { name: "Needs attention", exact: true })
     .click();
@@ -253,9 +249,7 @@ try {
       .getByRole("heading", { level: 3 }),
   ).toHaveText("Your planning work (102)");
   answerWith = null;
-  await page
-    .getByRole("button", { name: "Design records", exact: true })
-    .click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
   await page
     .getByRole("button", { name: "Needs attention", exact: true })
     .click();
@@ -264,9 +258,7 @@ try {
     path: browserEvidence("product-audit/planning-needs-attention.png"),
     fullPage: true,
   });
-  await page
-    .getByRole("button", { name: "Add planning record", exact: true })
-    .click();
+  await page.getByRole("button", { name: "New record", exact: true }).click();
   const form = page.getByRole("region", { name: "Planning record" });
   await form.getByLabel("Short title").fill("Track requirement");
   await form.getByLabel("Kind", { exact: true }).selectOption("decision");
@@ -304,9 +296,7 @@ try {
     .click();
   await expect(form).toHaveCount(0);
   // Follow the direct link back to the decision behind the requirement.
-  await page
-    .getByRole("button", { name: "Design records", exact: true })
-    .click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
   await page
     .locator(".architecture-row")
     .filter({ hasText: "Keep orders" })
@@ -365,9 +355,7 @@ try {
     );
   }
   await page.reload();
-  await page
-    .getByRole("button", { name: "Documents and decisions", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page
     .locator(".architecture-rows .architecture-row")
     .filter({ hasText: "reports-v1.json" })

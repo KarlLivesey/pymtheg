@@ -2,7 +2,7 @@
 .undo-line {
   position: fixed;
   left: 50%;
-  bottom: var(--space-6);
+  bottom: calc(var(--space-6) + var(--bar-below, 0px));
   z-index: 40;
   display: flex;
   align-items: center;
@@ -65,7 +65,7 @@
 @media (max-width: 700px) {
   .undo-line {
     right: var(--space-2);
-    bottom: var(--space-2);
+    bottom: calc(var(--space-2) + var(--bar-below, 0px));
     left: var(--space-2);
     max-width: none;
     transform: none;

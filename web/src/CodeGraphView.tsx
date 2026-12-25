@@ -4,7 +4,7 @@
 // declarations. Links between nodes are counted per pair, never drawn one
 // by one, so a large project stays responsive.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useGraphHistory, type GraphStart } from "./code-graph-history";
+import { useGraphPlace, type GraphStart } from "./code-graph-history";
 import { GraphBreadcrumbs } from "./GraphBreadcrumbs";
 import { GraphLevelLoading, GraphPages } from "./GraphPages";
 import { CodeGraphSearch } from "./CodeGraphSearch";
@@ -19,15 +19,24 @@ import { GraphReadError } from "./GraphReadError";
 import { ReindexCode } from "./ReindexCode";
 import { OneAction } from "./OneAction";
 import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
+import { Slot } from "./Slots";
+import { Popover } from "./ui/Popover";
+import type { Address } from "./address";
+import type { Ask } from "./useAddress";
 
 export function CodeGraphView({
   start,
+  ask,
+  onShown,
   codeChanges,
   onIndexed,
   planningChanges = 0,
   onOpenRecord,
 }: {
-  start?: GraphStart;
+  start: GraphStart;
+  /** The address the browser asked for last, of any place. */
+  ask: Ask;
+  onShown: (address: Address) => void;
   codeChanges: number;
   onIndexed: (completedRevision?: number) => void;
   /** Counts planning store changes by any process, so the plan is read again. */
@@ -35,8 +44,11 @@ export function CodeGraphView({
   /** Opens a planning record (`R1`) in the architecture view. */
   onOpenRecord?: ((item: string) => void) | undefined;
 }) {
-  const { level, setLevel, selected, setSelected, back, forward } =
-    useGraphHistory(start);
+  const { level, setLevel, selected, setSelected, goingInto } = useGraphPlace(
+    start,
+    ask,
+    onShown,
+  );
   const {
     status,
     initialStatusPending,
@@ -164,7 +176,6 @@ export function CodeGraphView({
         className="code-graph-view empty-state"
         aria-label="Code graph"
       >
-        <h1 className="view-title">Code graph</h1>
         <h2>No code graph yet</h2>
         {statusFailure}
         <ReindexCode
@@ -198,7 +209,7 @@ export function CodeGraphView({
     });
   const open = (id: string) => {
     if (!data) return;
-    if (id !== selected) setSelected(id);
+    if (id !== selected) goingInto(id);
     if (id.startsWith("plan:")) {
       // Inside a planned item: its parts.
       const item = id.slice(5);
@@ -232,68 +243,25 @@ export function CodeGraphView({
       }}
       aria-label="Code graph"
     >
-      <header className="code-graph-header">
-        <div>
-          <div className="code-graph-heading">
-            <h1 className="view-title">Code graph</h1>
-            <div role="group" aria-label="Graph history">
-              <button
-                className="button secondary"
-                disabled={!back}
-                onClick={back ?? undefined}
-              >
-                ← Back
-              </button>
-              <button
-                className="button secondary"
-                disabled={!forward}
-                onClick={forward ?? undefined}
-              >
-                Forward →
-              </button>
-            </div>
-          </div>
-          <GraphBreadcrumbs
-            level={level}
-            graph={graph}
-            ready={!!drawn}
-            setLevel={setLevel}
-          />
-          {status?.counts && (
-            <p className="muted">
-              {short(status.counts.files)} files ·{" "}
-              {short(status.counts.symbols)} declarations ·{" "}
-              {short(status.counts.links)} links{" "}
-              {status.syntaxOnly
-                ? "(from syntax only: the first index has not finished, so links have no targets yet)"
-                : "(from the last index)"}
-              {firstProblem && (
-                <>
-                  {" "}
-                  <button
-                    type="button"
-                    className="text-link"
-                    title={firstProblem}
-                    aria-description={firstProblem}
-                    onClick={() => openProblem(firstProblem)}
-                  >
-                    Open first indexing problem
-                  </button>
-                </>
-              )}
-            </p>
-          )}
-          {statusFailure}
-          {!initialStatusPending && (
-            <ReindexCode
-              statusError={statusError}
-              graphSync={status?.autoSync}
-              hideIdle
-              focusTarget={graph}
-              onIndexed={onIndexed}
-            />
-          )}
-        </div>
+      <Slot name="where">
+        <GraphBreadcrumbs
+          level={level}
+          graph={graph}
+          ready={!!drawn}
+          setLevel={setLevel}
+        />
+      </Slot>
+      {statusFailure}
+      {!initialStatusPending && (
+        <ReindexCode
+          statusError={statusError}
+          graphSync={status?.autoSync}
+          hideIdle
+          focusTarget={graph}
+          onIndexed={onIndexed}
+        />
+      )}
+      <Slot name="filter">
         <CodeGraphSearch
           level={level}
           codeChanges={codeChanges}
@@ -307,7 +275,114 @@ export function CodeGraphView({
             else setLevel({ type: "file", path: hit.file }, hit.node.id);
           }}
         />
-      </header>
+      </Slot>
+      <Slot name="views">
+        <Popover label="Show" name="What the map shows">
+          <div
+            className="code-graph-legend"
+            role="group"
+            aria-label="Link kinds"
+          >
+            {KIND_GROUPS.map((g) => (
+              <label key={g.id} className={`kind-${g.id}`}>
+                <input
+                  type="checkbox"
+                  checked={kinds.has(g.id)}
+                  onChange={() =>
+                    setKinds((old) => {
+                      const next = new Set(old);
+                      if (next.has(g.id)) next.delete(g.id);
+                      else next.add(g.id);
+                      return next;
+                    })
+                  }
+                />
+                <span className="swatch" /> {g.label}
+              </label>
+            ))}
+            <span className="all-of-key">
+              <span className="swatch" /> all of several targets
+            </span>
+            {plan?.version && showPlan && (
+              <span className="planned-key">
+                <span className="swatch" /> planned connection
+              </span>
+            )}
+            <label>
+              <input
+                type="checkbox"
+                checked={showOpen}
+                onChange={() => setShowOpen((v) => !v)}
+              />{" "}
+              Show unresolved and library-only counts
+            </label>
+            {planShape && planRead?.key !== planKey && !planError && (
+              <span className="muted" role="status">
+                Reading the plan…
+              </span>
+            )}
+            {plan?.version && (
+              <>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={showPlan}
+                    onChange={() => setShowPlan((v) => !v)}
+                  />{" "}
+                  Plan {plan.version.title || plan.version.id}:{" "}
+                  {plan.version.progress.built}/{plan.version.progress.total}{" "}
+                  built
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={planOnly}
+                    disabled={!showPlan}
+                    onChange={() => setPlanOnly((v) => !v)}
+                  />{" "}
+                  Only planned code
+                </label>
+                {overlay && plan.plannedTotal > overlay.planned.length && (
+                  <span role="status">
+                    Showing the first {overlay.planned.length} of{" "}
+                    {plan.plannedTotal} planned nodes at this level.
+                  </span>
+                )}
+                {plan.versions.length > 1 && viewedVersion && (
+                  <PlanVersionPicker
+                    label="As of"
+                    plan={plan}
+                    selected={viewedVersion}
+                    select={versionSelect}
+                    onChoose={setPlanVersion}
+                  />
+                )}
+              </>
+            )}
+            {status?.counts && (
+              <p className="muted">
+                {short(status.counts.files)} files ·{" "}
+                {short(status.counts.symbols)} declarations ·{" "}
+                {short(status.counts.links)} links{" "}
+                {status.syntaxOnly
+                  ? "(from syntax only: the first index has not finished, so links have no targets yet)"
+                  : "(from the last index)"}
+              </p>
+            )}
+            {firstProblem && (
+              <button
+                type="button"
+                className="text-link"
+                title={firstProblem}
+                aria-description={firstProblem}
+                onClick={() => openProblem(firstProblem)}
+              >
+                Open first indexing problem
+              </button>
+            )}
+          </div>
+        </Popover>
+      </Slot>
       {pathStart && (
         <CallPathStart
           start={pathStart}
@@ -317,83 +392,6 @@ export function CodeGraphView({
           onClear={() => setPathStart(null)}
         />
       )}
-      <div className="code-graph-legend" role="group" aria-label="Link kinds">
-        {KIND_GROUPS.map((g) => (
-          <label key={g.id} className={`kind-${g.id}`}>
-            <input
-              type="checkbox"
-              checked={kinds.has(g.id)}
-              onChange={() =>
-                setKinds((old) => {
-                  const next = new Set(old);
-                  if (next.has(g.id)) next.delete(g.id);
-                  else next.add(g.id);
-                  return next;
-                })
-              }
-            />
-            <span className="swatch" /> {g.label}
-          </label>
-        ))}
-        <span className="all-of-key">
-          <span className="swatch" /> all of several targets
-        </span>
-        {plan?.version && showPlan && (
-          <span className="planned-key">
-            <span className="swatch" /> planned connection
-          </span>
-        )}
-        <label>
-          <input
-            type="checkbox"
-            checked={showOpen}
-            onChange={() => setShowOpen((v) => !v)}
-          />{" "}
-          Show unresolved and library-only counts
-        </label>
-        {planShape && planRead?.key !== planKey && !planError && (
-          <span className="muted" role="status">
-            Reading the plan…
-          </span>
-        )}
-        {plan?.version && (
-          <>
-            <label>
-              <input
-                type="checkbox"
-                checked={showPlan}
-                onChange={() => setShowPlan((v) => !v)}
-              />{" "}
-              Plan {plan.version.title || plan.version.id}:{" "}
-              {plan.version.progress.built}/{plan.version.progress.total} built
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={planOnly}
-                disabled={!showPlan}
-                onChange={() => setPlanOnly((v) => !v)}
-              />{" "}
-              Only planned code
-            </label>
-            {overlay && plan.plannedTotal > overlay.planned.length && (
-              <span role="status">
-                Showing the first {overlay.planned.length} of{" "}
-                {plan.plannedTotal} planned nodes at this level.
-              </span>
-            )}
-            {plan.versions.length > 1 && viewedVersion && (
-              <PlanVersionPicker
-                label="As of"
-                plan={plan}
-                selected={viewedVersion}
-                select={versionSelect}
-                onChoose={setPlanVersion}
-              />
-            )}
-          </>
-        )}
-      </div>
       {level.type === "folder" || level.type === "file" ? (
         <GraphPages
           kind={level.type}
@@ -537,7 +535,8 @@ export function CodeGraphView({
                       showOpen: openVersion
                         ? () => {
                             setPlanVersion(openVersion.id);
-                            versionSelect.current?.focus();
+                            // The button goes with the choice it offered.
+                            graph.current?.focus({ preventScroll: true });
                           }
                         : undefined,
                       titles: Object.fromEntries(

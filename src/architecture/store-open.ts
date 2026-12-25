@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Locating, opening and migrating the planning database file. */
+import { plainText } from "../shared/search-match.js";
 import { packedSize, packedText } from "../storage/packed-text.js";
 import { beginImmediate, rolledBack } from "../storage/write-lock.js";
 import { existsSync, rmSync, statSync } from "node:fs";
@@ -145,6 +146,9 @@ export const storageVersion = 11;
 export function storedVersionOnOpen(db: Database) {
   db.function("pym_lower", { deterministic: true }, (value) =>
     typeof value === "string" ? value.toLowerCase() : null,
+  );
+  db.function("pym_plain", { deterministic: true }, (value) =>
+    typeof value === "string" ? plainText(value) : null,
   );
   db.function("pym_pack", { deterministic: true }, (text) =>
     typeof text === "string" ? packedText(text) : text,

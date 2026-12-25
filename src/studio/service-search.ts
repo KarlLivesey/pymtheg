@@ -1,0 +1,407 @@
+// SPDX-License-Identifier: MIT
+/** The search over everything: the best few records, documents and design
+ * declarations for what was typed. Nothing here is kept between searches:
+ * records are matched in SQL over their rows, documents and their sections
+ * in the revision's own index. Both go in short pieces and stop between them
+ * once the caller has gone, so a search given up for the next letter costs
+ * the next one nothing. */
+import { setImmediate as breathe } from "node:timers/promises";
+import type {
+  Found,
+  FoundDeclaration,
+  FoundDocument,
+  FoundRecord,
+} from "../shared/search-found.js";
+import {
+  matchPassage,
+  matchRank,
+  matchRanks,
+  plainText,
+  searchWords,
+} from "../shared/search-match.js";
+import { exactBody, readFresh } from "../architecture/plan-rows.js";
+import { planListing } from "../architecture/plan-entity.js";
+import type { PlanItem } from "../architecture/schema.js";
+import {
+  storeActiveRevisionId,
+  type ArchitectureStore,
+} from "../architecture/store.js";
+import type { ArchitectureView } from "../architecture/view.js";
+import type { ArchitectureAccess } from "./service-architecture-access.js";
+import { recordPickerPage, repeatsRecordIds } from "./service-record-picker.js";
+import { revisionView } from "./service-revision-index.js";
+import { capture, type SourceCatalogues } from "./service-source-catalogue.js";
+import type { SourceCatalogue } from "../architecture/source-contracts.js";
+
+/** The most given of one kind. */
+const foundLimit = 12;
+/** Records read in one statement, a millisecond or a few. */
+const recordsAtOnce = 1_000;
+/** How long a search holds the server before anything else has its turn. */
+const heldMs = 6;
+
+/** Lets everything else have its turn once this has held the server for a
+ * moment, and ends a search that was dropped meanwhile. */
+function pauses(signal: AbortSignal) {
+  let since = performance.now();
+  return () => {
+    signal.throwIfAborted();
+    if (performance.now() - since < heldMs) return;
+    return breathe().then(() => {
+      signal.throwIfAborted();
+      since = performance.now();
+    });
+  };
+}
+
+interface Ranked {
+  rank: number;
+  /** Among equals the shorter name first, then as they stand. */
+  length: number;
+}
+const byRank = (a: Ranked, b: Ranked) => a.rank - b.rank || a.length - b.length;
+/** Adds `next` to the best so far; one too many says that there are more. */
+const keepBest = <T extends Ranked>(best: T[], next: readonly T[]): T[] =>
+  [...best, ...next].sort(byRank).slice(0, foundLimit + 1);
+
+type RankedRow = Ranked & { document: string; position: number };
+
+const place = (row: RankedRow) => `${row.position} ${row.document}`;
+
+/** What was typed as a plan may have it written, in small letters: with its
+ * accents as one letter or as two, and without them. */
+function writtenForms(query: string): string[][] {
+  const plain = searchWords(query);
+  const typed = query
+    .trim()
+    .replace(/^plan:/i, "")
+    .toLowerCase()
+    .split(/\s+/)
+    .slice(0, plain.length);
+  // Taken apart into other words (`a¨b`), only those can be looked for.
+  if (!plain.every((word, i) => plainText(typed[i] ?? "") === word))
+    return [plain];
+  const forms = [
+    typed.map((word) => word.normalize("NFC")),
+    typed.map((word) => word.normalize("NFD")),
+    plain,
+  ];
+  return [...new Map(forms.map((words) => [words.join(" "), words])).values()];
+}
+
+/** Reads the best rows of a piece of the plan, ranked as `matchRank` ranks
+ * them: `search_pre` begins with the lower-cased title. A word inside a
+ * title (`placeOrder`) counts as within the name here; the page looks
+ * closer. The rows as they are written, against every form; or only rows
+ * with a letter outside ASCII, each put into the form without accents, which
+ * costs a call for each: all they say, or their names alone. */
+function rankRows(
+  store: ArchitectureStore,
+  forms: readonly (readonly string[])[],
+  read: "written" | "plain" | "plain names",
+) {
+  const plain = read !== "written",
+    says = read === "plain names" ? "title" : "search_pre";
+  const count = forms[0]!.length;
+  const among = (test: (value: string) => string, value: string) =>
+    `(${forms.map((_, form) => test(`:${value}_${form}`)).join(" OR ")})`;
+  const each = (test: (word: string) => string) =>
+    Array.from({ length: count }, (_, i) => among(test, "w" + i)).join(" AND ");
+  // Several words can be an ID and its name; joining them costs each row.
+  const both = count > 1 ? "lid || ' ' || name" : "name";
+  // `LIMIT -1` keeps each step apart, so that a row's texts are made once,
+  // and a title's only for a row that matches.
+  const statement = store.db.prepare(
+    `SELECT document, position, length(title) AS length, CASE
+        WHEN ${among((t) => `lid = ${t} OR name = ${t} OR ${both} = ${t}`, "typed")} THEN ${matchRanks.exact}
+        WHEN ${among((t) => `instr(lid, ${t}) = 1 OR instr(name, ${t}) = 1 OR instr(${both}, ${t}) = 1`, "typed")} THEN ${matchRanks.prefix}
+        WHEN ${each((w) => `instr(' ' || lid || ' ' || name, ' ' || ${w})`)} THEN ${matchRanks.words}
+        WHEN ${each((w) => `instr(lid || ' ' || name, ${w})`)} THEN ${matchRanks.name}
+        ELSE ${matchRanks.text} END AS rank
+     FROM (SELECT *, ${read === "plain names" ? "says" : plain ? "pym_plain(title)" : "substr(says, 1, length(title))"} AS name
+        FROM (SELECT rowid AS at, document, position, title,
+          ${plain ? `pym_plain(${says})` : says} AS says,
+          ${plain ? "CASE WHEN length(id) = octet_length(id) THEN lower(id) ELSE pym_plain(id) END" : "lower(id)"} AS lid
+          FROM plan_records WHERE rowid > :after AND rowid <= :to AND kind <> 'owner'
+          ${plain ? `AND (length(${says}) <> octet_length(${says}) OR length(id) <> octet_length(id))` : ""}
+          LIMIT -1)
+        WHERE ${each((w) => `instr(says, ${w}) OR instr(lid, ${w})`)} LIMIT -1)
+     ORDER BY rank, length, at LIMIT :limit`,
+  );
+  const values: Record<string, string> = {};
+  forms.forEach((words, form) => {
+    values[`typed_${form}`] = words.join(" ");
+    words.forEach((word, i) => (values[`w${i}_${form}`] = word));
+  });
+  return (after: number) =>
+    statement.all({
+      ...values,
+      after,
+      to: after + recordsAtOnce,
+      limit: foundLimit + 1,
+    }) as unknown as RankedRow[];
+}
+
+/** One search of records at a time: the next begins when the one before has
+ * ended or was dropped, and one dropped while it waited costs nothing. */
+const turns = new WeakMap<ArchitectureAccess, Promise<unknown>>();
+async function inTurn<T>(
+  access: ArchitectureAccess,
+  signal: AbortSignal,
+  search: () => Promise<T>,
+): Promise<T> {
+  const before = turns.get(access);
+  const mine = (async () => {
+    await before?.catch(() => {});
+    signal.throwIfAborted();
+    return search();
+  })();
+  turns.set(access, mine);
+  return mine;
+}
+
+/** The records of the current plan from its rows, or undefined when those
+ * cannot answer (they are behind, or an ID is there twice). */
+async function searchRows(
+  { view, store }: { view: ArchitectureView; store: ArchitectureStore },
+  query: string,
+  signal: AbortSignal,
+): Promise<Found<FoundRecord> | undefined> {
+  const { db } = store;
+  const words = searchWords(query);
+  /** `read` over the rows of `view`, unless a save has come between. */
+  const current = <T>(read: () => T) =>
+    readFresh(db, (fresh) =>
+      fresh && storeActiveRevisionId(store) === view.id ? read() : undefined,
+    );
+  const last = current(() =>
+    repeatsRecordIds(db, view)
+      ? undefined
+      : Number(db.prepare("SELECT max(rowid) AS n FROM plan_records").get()!.n),
+  );
+  if (last === undefined) return;
+  const rest = pauses(signal);
+  let best: RankedRow[] = [];
+  const search = async (rows: ReturnType<typeof rankRows>) => {
+    for (let after = 0; after < last; after += recordsAtOnce) {
+      const pause = rest();
+      if (pause) await pause;
+      const found = current(() => rows(after));
+      if (!found) return false;
+      // Found again without its accents, a record counts by the better.
+      const known = new Set(found.map(place));
+      best = keepBest(
+        best.filter((row) => {
+          if (!known.has(place(row))) return true;
+          const again = found.find((other) => place(other) === place(row))!;
+          again.rank = Math.min(again.rank, row.rank);
+          return false;
+        }),
+        found,
+      );
+    }
+    return true;
+  };
+  // As it is written first. Then the rows with accents without them: all they
+  // say when little was found, else their names, which come before what many
+  // others only say.
+  if (!(await search(rankRows(store, writtenForms(query), "written")))) return;
+  const more = best.length > foundLimit ? "plain names" : "plain";
+  if (!(await search(rankRows(store, [words], more)))) return;
+  return current(() => {
+    const body = db.prepare(
+      `SELECT ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? AND position = ?`,
+    );
+    return {
+      items: best.slice(0, foundLimit).map(({ document, position }) => {
+        const item = JSON.parse(
+          String(body.get(document, position)!.body),
+        ) as PlanItem;
+        const { id, name, kind, status, summary } = planListing(
+          item,
+          document,
+          position,
+        );
+        return { id, name, kind, status, text: matchPassage(summary, words) };
+      }),
+      more: best.length > foundLimit,
+    };
+  });
+}
+
+export async function searchRecords(
+  access: ArchitectureAccess,
+  query: string,
+  signal: AbortSignal,
+): Promise<Found<FoundRecord>> {
+  const words = searchWords(query);
+  if (!words.length) return { items: [], more: false };
+  // A save in the middle of it: the plan as it is now is asked again.
+  for (let attempt = 0, before = ""; attempt < 4; attempt++) {
+    const read = await revisionView(access);
+    if (!read) return { items: [], more: false };
+    if (!read.view.nativeRows || read.view.id === before) break;
+    before = read.view.id;
+    const found = await inTurn(access, signal, () =>
+      searchRows(read, query, signal),
+    );
+    if (found) return found;
+  }
+  const page = await recordPickerPage(access, {
+    query: words.join(" "),
+    scope: "planning",
+    exactFirst: true,
+    offset: 0,
+    limit: foundLimit,
+  });
+  return {
+    items: page.items.map(({ id, name, kind, status }) => ({
+      id,
+      name,
+      kind,
+      status,
+      text: "",
+    })),
+    more: page.nextOffset !== null,
+  };
+}
+
+/** Records by ID, for what was opened last: each as it is now, and none for
+ * one that is gone. */
+export async function namedRecords(
+  access: ArchitectureAccess,
+  ids: readonly string[],
+): Promise<Found<FoundRecord>> {
+  const read = await revisionView(access);
+  const items = (read ? ids : []).flatMap((id) => {
+    const entity = read!.view.entity(id);
+    if (!entity?.planning) return [];
+    const { name, kind, status, summary } = entity;
+    return [{ id, name, kind, status, text: matchPassage(summary, []) }];
+  });
+  return { items, more: false };
+}
+
+/** The name the document reader gives a heading (DocumentReader.tsx). */
+const slugOf = (title: string) =>
+  title
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "") || "section";
+
+/** Documents by path and by their sections: the title, or what it says. */
+export async function searchDocuments(
+  access: ArchitectureAccess,
+  query: string,
+  signal: AbortSignal,
+): Promise<Found<FoundDocument>> {
+  const words = searchWords(query);
+  const read = await revisionView(access);
+  if (!read || !words.length) return { items: [], more: false };
+  const { view } = read;
+  let best: (Ranked & FoundDocument)[] = [];
+  // Sections of one document follow each other.
+  let document = "",
+    fragments = new Set<string>();
+  const rest = pauses(signal);
+  for (const entity of view.residentEntities?.() ?? view.entities()) {
+    const pause = rest();
+    if (pause) await pause;
+    const { kind, document: path, name } = entity;
+    if (kind !== "heading" && kind !== "document") continue;
+    // Planning records and Studio's own lists are no reading matter.
+    if (path.startsWith(".pymtheg") || path.endsWith(".json")) continue;
+    if (kind === "document") {
+      const file = path.split("/").at(-1)!;
+      const rank = matchRank(words, { names: [path, file], path });
+      if (rank !== null)
+        best = keepBest(best, [
+          { rank, length: path.length, path, name: file, text: "" },
+        ]);
+      continue;
+    }
+    if (path !== document) {
+      document = path;
+      fragments = new Set();
+    }
+    // Sections of the same title are told apart as the reader does it.
+    const base = slugOf(name);
+    let fragment = base;
+    for (let n = 2; fragments.has(fragment); n++) fragment = `${base}-${n}`;
+    fragments.add(fragment);
+    const rank = matchRank(words, {
+      names: [name],
+      text: entity.searchText,
+    });
+    if (rank === null) continue;
+    const text = entity.summary.slice(entity.summary.indexOf("\n") + 1);
+    best = keepBest(best, [
+      {
+        rank,
+        length: name.length,
+        path,
+        name,
+        fragment,
+        text: rank === matchRanks.text ? matchPassage(text, words) : "",
+      },
+    ]);
+  }
+  return {
+    items: best.slice(0, foundLimit).map(({ path, name, fragment, text }) => ({
+      path,
+      name,
+      text,
+      ...(fragment === undefined ? {} : { fragment }),
+    })),
+    more: best.length > foundLimit,
+  };
+}
+
+/** The declarations of the design files being read, for every search that
+ * waits for them: one given up does not begin the reading again. */
+const reading = new WeakMap<SourceCatalogues, Promise<SourceCatalogue>>();
+function declarations(sources: SourceCatalogues, signal: AbortSignal) {
+  let shared = reading.get(sources);
+  if (!shared) {
+    shared = capture(sources, new AbortController().signal).finally(() =>
+      reading.delete(sources),
+    );
+    reading.set(sources, shared);
+  }
+  return new Promise<SourceCatalogue>((resolve, reject) => {
+    const stop = () => reject(signal.reason as Error);
+    signal.addEventListener("abort", stop, { once: true });
+    shared
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
+export async function searchDeclarations(
+  sources: SourceCatalogues,
+  query: string,
+  signal: AbortSignal,
+): Promise<Found<FoundDeclaration>> {
+  const words = searchWords(query);
+  const { entries } = await declarations(sources, signal);
+  signal.throwIfAborted();
+  const best = entries
+    .flatMap((entry) => {
+      const { name, file, signature: text } = entry;
+      const rank = matchRank(words, { names: [name], path: file, text });
+      return rank === null ? [] : [{ rank, length: name.length, entry }];
+    })
+    .sort(byRank);
+  return {
+    items: best
+      .slice(0, foundLimit)
+      .map(({ entry: { name, kind, file, signature, start } }) => ({
+        name,
+        kind,
+        file,
+        signature,
+        start,
+      })),
+    more: best.length > foundLimit,
+  };
+}

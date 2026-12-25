@@ -1,0 +1,414 @@
+/* SPDX-License-Identifier: MIT */
+.app-shell {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  height: 100dvh;
+}
+/* Two rows, 88 px together, then the view. What does not fit in the row of
+   tools goes to a next line, part by part: nothing in it shrinks but its
+   search fields, so no control ever lies over another. */
+/* What floats at the bottom stands above a notice. */
+:root:has(.notice) {
+  --bar-below: 40px;
+}
+.stage {
+  display: grid;
+  grid-template:
+    "where where" minmax(48px, auto)
+    "tools tools" auto
+    "side main" minmax(0, 1fr)
+    "notices notices" auto / auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.where {
+  grid-area: where;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-4);
+  min-width: 0;
+  padding: 0 var(--space-4);
+  background: var(--surface);
+}
+.where h1 {
+  flex: none;
+  margin: 0;
+}
+.where-slot {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+}
+/* Search over everything stands here (320 px wide, a sign on a phone). */
+.where-search:empty {
+  display: none;
+}
+.where-search {
+  flex: 0 1 320px;
+  min-width: 0;
+}
+.where-end {
+  display: flex;
+  flex: none;
+  max-width: 100%;
+  margin-left: auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.tools {
+  grid-area: tools;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.tools > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+.tools > div:empty,
+.tools:not(:has(> div:not(:empty))) {
+  display: none;
+}
+.tools-filter {
+  flex: 1 1 auto;
+}
+.app-shell:not(.architecture-mode) .tools-filter {
+  flex: none;
+}
+.tools-actions {
+  margin-left: auto;
+}
+.tools-views:not(:empty) + .tools-filter:not(:empty) {
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--line);
+}
+.tools label {
+  margin: 0;
+}
+/* Everything in the row has the height of a control in a bar. */
+.tools :is(.button, select, input:not([type="checkbox"], [type="radio"])) {
+  min-height: var(--control-bar);
+  padding-block: 0;
+}
+.tools .text-link {
+  white-space: nowrap;
+}
+/* One width, whatever comes beside it: nothing one can press moves while
+   the view is still being read. */
+.tools .search {
+  flex: none;
+  width: clamp(9rem, 14vw, 12.5rem);
+  max-width: 100%;
+}
+.tools .design-search {
+  flex: 0 1 15rem;
+  min-width: 120px;
+}
+.tools .mode-switch {
+  min-height: 0;
+  height: var(--control-bar);
+  padding-block: 0;
+}
+.tools .code-graph-query {
+  flex-wrap: nowrap;
+}
+.tools .code-graph-search {
+  flex: 0 1 420px;
+  min-width: 0;
+  width: auto;
+}
+.tools select {
+  width: 8rem;
+  max-width: 100%;
+}
+/* The count beside them gives way, not they. */
+.tools-filter > select {
+  flex: none;
+}
+.where .code-graph-crumbs {
+  margin: 0;
+  overflow: hidden;
+  font-size: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tools .segmented {
+  flex: 0 1 auto;
+}
+.where-slot :is(h2, p, nav) {
+  margin: 0;
+  font-size: inherit;
+  white-space: nowrap;
+}
+.main-workspace {
+  grid-area: main;
+}
+.main-workspace:focus-visible {
+  outline: none;
+}
+.trust-unanswered {
+  color: var(--lichen);
+}
+.connection {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--lichen);
+}
+.connection::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+/* As wide whatever the run says, so that nothing moves as it works. */
+.where-end {
+  --run-mark: 240px;
+}
+/* Its place is kept beside a Cancel that comes before it. */
+.where-end:not(:has(.run-mark)) .run-slot:has(.button) {
+  margin-right: calc(var(--run-mark) + var(--space-2));
+}
+.run-mark .button {
+  width: var(--run-mark);
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+}
+/* It takes what room is left, and none of its own. */
+.tools .count {
+  flex: 1 1 0;
+  contain: inline-size;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run-mark .state-mark {
+  max-width: calc(100% - 20px);
+  vertical-align: middle;
+}
+.run-mark-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.run-mark-said {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.run-mark-file {
+  flex: 1 1000 auto;
+}
+@media (max-width: 1280px) {
+  .where-end {
+    --run-mark: 180px;
+  }
+  /* The editor's tools stay in one row on a small laptop. */
+  .tools .run-controls,
+  .tools .behaviour-controls {
+    gap: var(--space-1);
+  }
+  .tools .behaviour-controls {
+    padding-left: var(--space-1);
+    border-left: 0;
+  }
+  .tools .behaviour-controls select {
+    width: 104px;
+  }
+  .tools .mode-switch {
+    padding-inline: 0;
+  }
+}
+/* A phone scrolls the page; the first row and the places stay. */
+@media (max-width: 700px) {
+  /* What covers the bottom of the page: the places, and a notice on them. */
+  :root {
+    --places: calc(52px + env(safe-area-inset-bottom));
+    --bar-below: var(--places);
+    scroll-padding: 56px 0 var(--bar-below);
+  }
+  :root:has(.notice) {
+    --bar-below: calc(var(--places) + 76px);
+  }
+  .notice-line {
+    position: fixed;
+    inset: auto 0 var(--places);
+    z-index: 14;
+    max-height: 50dvh;
+    overflow: auto;
+  }
+  .app-shell {
+    display: block;
+    height: auto;
+    min-height: 100dvh;
+    padding-bottom: var(--bar-below);
+  }
+  .rail {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 15;
+  }
+  .stage {
+    grid-template:
+      "where" minmax(48px, auto)
+      "tools" auto
+      "side" auto
+      "main" auto / minmax(0, 1fr);
+  }
+  .where {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding-inline: var(--space-3);
+    gap: var(--space-2);
+  }
+  .tools {
+    flex-wrap: wrap;
+    padding: var(--space-1) var(--space-3);
+  }
+  .tools > div {
+    flex-wrap: wrap;
+  }
+  .tools-views {
+    flex: 1 1 auto;
+  }
+  /* A line of its own, also while it is still empty. */
+  .architecture-mode .tools-filter {
+    flex: 1 1 100%;
+  }
+  .tools .code-graph-query .search {
+    min-width: 0;
+  }
+  .tools .design-search {
+    flex: 1 1 140px;
+  }
+  .tools .search {
+    flex: 1 1 140px;
+  }
+  .tools .filter-place {
+    flex: 1 1 100%;
+    height: var(--control-bar);
+  }
+  /* Heard, not shown: the list itself is all there is to see here. */
+  .tools {
+    position: relative;
+  }
+  .tools .count {
+    position: absolute;
+    left: 0;
+    clip-path: inset(50%);
+  }
+  .tools-views:not(:empty) + .tools-filter:not(:empty) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  /* The question about trust gives way before the page grows wider. */
+  .where-end {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .where-end > .trust-unanswered {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .where-end {
+    --run-mark: 116px;
+  }
+  .tools-end {
+    margin-left: auto;
+  }
+  /* The editor has the most tools: how one works and the menu, then what
+     one runs. They come in parts, so their place is kept. */
+  .app-shell:not(.architecture-mode) .tools {
+    min-height: 108px;
+    align-content: flex-start;
+  }
+  .app-shell:not(.architecture-mode) .tools-filter {
+    padding-left: 0;
+  }
+  .tools-actions:has(.run-controls) {
+    order: 1;
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+  .tools .run-controls {
+    justify-content: flex-start;
+    gap: var(--space-1);
+  }
+  .tools .behaviour-controls {
+    display: contents;
+  }
+  .app-shell:not(.architecture-mode) .tools-views {
+    flex: none;
+  }
+  .where .button.stop {
+    min-width: 88px;
+    padding-inline: var(--space-1);
+  }
+  .where .file-save-state {
+    flex: 0 1 auto;
+  }
+}
+
+/* The view: it scrolls, unless it divides its room itself. */
+@media (min-width: 701px) {
+  .main-workspace {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .architecture-mode .main-workspace {
+    overflow: auto;
+  }
+}
+.sidebar {
+  grid-area: side;
+  width: 200px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-3) var(--space-2);
+  border-right: 1px solid var(--line);
+  background: var(--surface-2);
+}
+@media (max-width: 1100px) {
+  .sidebar {
+    width: 160px;
+  }
+}
+@media (max-width: 700px) {
+  .sidebar {
+    width: auto;
+    height: 200px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+/* The counts of what was imported come after the documents themselves. */
+.architecture-workspace {
+  display: flex;
+  flex-direction: column;
+}
+.architecture-overview {
+  order: 1;
+}

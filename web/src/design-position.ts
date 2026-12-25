@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { z } from "zod";
+import type { Address } from "./address";
 
 const historyLimit = 50;
 const offset = z.number().int().nonnegative();
@@ -9,8 +10,8 @@ const stop = z.object({
   outgoing: offset,
 });
 
-/** Only the route through the graph survives a reload. Reads still go to
- * the current project. Ignore an older or malformed history entry. */
+/** The route through the map, as the browser's history keeps it. Reads still
+ * go to the current project; an older or malformed entry is ignored. */
 const position = z.object({
   level: z.object({
     group: z
@@ -34,10 +35,39 @@ const position = z.object({
 export type Stop = z.infer<typeof stop>;
 export type DesignPosition = z.infer<typeof position>;
 
-const entry = z.object({ designPosition: position });
-export function restoredDesignPosition(): DesignPosition | null {
-  const saved = entry.safeParse(history.state);
-  return saved.success ? saved.data.designPosition : null;
+/** The position an address names. The entry of the browser's history kept
+ * the whole of it (`more`); a link names the group and the record. */
+export function mapPosition(
+  address: Address,
+  more: unknown,
+): DesignPosition | null {
+  const saved = position.safeParse(more);
+  if (saved.success) return saved.data;
+  const { group = "", record, selected = null, page } = address;
+  const linked = position.safeParse({
+    level: {
+      group,
+      label: group ? group.replace(/^(plan|folder):/, "") : "All groups",
+      offset: Number(page) || 0,
+    },
+    network: address.layout === "network",
+    trail: record ? [{ id: record, incoming: 0, outgoing: 0 }] : [],
+    selectedId: selected,
+  });
+  return linked.success ? linked.data : null;
+}
+
+export function mapAddress(at: DesignPosition): Address {
+  const { level, network, trail, selectedId } = at;
+  return {
+    view: "plan",
+    show: "map",
+    group: level.group,
+    record: trail.at(-1)?.id ?? "",
+    page: level.offset ? String(level.offset) : "",
+    layout: network ? "network" : "",
+    selected: selectedId ?? "",
+  };
 }
 
 export function followRecord(history: Stop[], id: string) {

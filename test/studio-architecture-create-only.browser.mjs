@@ -62,9 +62,7 @@ try {
     "aria-busy",
     "false",
   );
-  await page
-    .getByRole("button", { name: "Add planning record", exact: true })
-    .click();
+  await page.getByRole("button", { name: "New record", exact: true }).click();
   const form = page.getByRole("region", { name: "Planning record" });
   await form.getByText("Record identity", { exact: true }).click();
   await form.getByLabel("Record ID", { exact: true }).fill("REQ-1");

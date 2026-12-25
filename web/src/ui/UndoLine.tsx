@@ -82,9 +82,10 @@ export function UndoLine({
     }
   };
   return (
-    <div
+    <section
       ref={line}
       className="undo-line"
+      aria-label="Just done"
       data-shown={last ? true : undefined}
       inert={blocked}
       onPointerEnter={() => holdDone(true)}
@@ -117,6 +118,6 @@ export function UndoLine({
           <span aria-hidden="true">×</span>
         </IconButton>
       )}
-    </div>
+    </section>
   );
 }

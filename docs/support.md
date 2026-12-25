@@ -382,7 +382,7 @@ the fields it reads; any other field stays in the document, unread.
 ## Code graph
 
 `pymtheg graph`, the MCP tools `code_graph` and `graph_result`, requirement
-links and Studio's Code graph screen read one store,
+links and Studio's Code screen read one store,
 `.pymtheg/rebuildable/code-graph.sqlite`. Earlier releases kept it in
 `graph.sqlite` beside it: that file is not read, and is removed once the new
 index has completed. Until a project's first index finishes, answers come from
@@ -666,6 +666,13 @@ has every package, and `rustAllFeatures` is not set; `secondRunNote` says what
 it needs or why it does not start. An edit ends it, and that code waits again;
 the answers stay for as long as nothing they rest on has changed. `false`
 turns it off.
+A package below the root that the root's workspace does not count as its own
+(examples with a workspace, fuzz targets) needs a run of its own. Each such
+folder with 200 links or more gets one in the same way, after that run, the
+folder with most links first and one at a time; `graph index` never starts them
+and takes what they left. `status` says how many are answered, wait, are too
+small or gave no answer, and why. An edit in such a folder has that one run
+again, an edit in the root those that use the root's packages.
 `"rustAllFeatures": true` under `graph` has `graph index` run
 again with every feature on, once the default answers are stored, for that
 code and for names the default index skipped. That runs the build scripts and
@@ -809,7 +816,7 @@ Over MCP, use `review` with `op: detail`, the revision and gate path from status
 the target and a zero-based index in its totals (or `decision` for the agreed
 total). For longer evidence or reasons, pass `nextOffset` as the next `offset`.
 MCP `plan_versions`, CLI `pymtheg plan` (`finish` exits 1 while items remain),
-and Studio's Architecture → Plan versions.
+and Studio's Plan → Versions.
 Over MCP, follow `nextPage` for `status` and `next`. Pages can be shorter than
 `limit` to fit the reply. Later pages need the list's `snapshot`. If the list
 changes, restart from the first page. If a read returns `response-too-large`

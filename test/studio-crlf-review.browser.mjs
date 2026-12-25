@@ -57,10 +57,7 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await expect(
-    page.getByRole("region", { name: "Planning overview" }),
-  ).toContainText("alongside 1 design document");
-  await page.getByRole("button", { name: "1 Decision", exact: true }).click();
+  await page.getByLabel("Record type").selectOption("decision");
   await page.getByLabel("Record status").selectOption("accepted");
   await page
     .locator(".architecture-row")
@@ -92,7 +89,7 @@ try {
     signal,
   );
   await page.reload();
-  await page.getByRole("button", { name: "1 Decision", exact: true }).click();
+  await page.getByLabel("Record type").selectOption("decision");
   await page.getByLabel("Record status").selectOption("accepted");
   await page
     .locator(".architecture-row")

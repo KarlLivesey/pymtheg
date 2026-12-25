@@ -468,7 +468,9 @@ export function PlanVersionsPanel({
   );
   return (
     <section className="plan-versions" aria-labelledby="plan-versions-heading">
-      <h2 id="plan-versions-heading">Plan versions</h2>
+      <h2 id="plan-versions-heading" className="sr-only">
+        Plan versions
+      </h2>
       {error && <p role="alert">{error}</p>}
       {readError && (
         <p role="alert">

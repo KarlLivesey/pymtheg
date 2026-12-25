@@ -48,7 +48,7 @@ try {
   }
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await expect(page.locator(".current-file")).toContainText("main.pym");
+  await expect(page.locator(".where")).toContainText("main.pym");
   await page.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+Home");
   await page.keyboard.press("ArrowDown");
@@ -57,11 +57,11 @@ try {
   for (let n = 0; n < prefix.length; n++)
     await page.keyboard.press("ArrowRight");
   await page.keyboard.press("F12");
-  await expect(page.locator(".current-file")).toContainText("lib.pym");
+  await expect(page.locator(".where")).toContainText("lib.pym");
   await page.getByRole("button", { name: "References", exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText("References to score");
   await page.locator(".reference-row").click();
-  await expect(page.locator(".current-file")).toContainText("main.pym");
+  await expect(page.locator(".where")).toContainText("main.pym");
   await page.locator(".cm-content").press("ControlOrMeta+End");
   await page.keyboard.insertText("// temporary edit\n");
   await selectFile("lib.pym");
@@ -78,7 +78,7 @@ try {
     "flow externallyChanged() -> Unit {}\n",
   );
   await expect(page.locator(".cm-content")).toContainText("unsaved note");
-  await expect(page.locator(".current-file")).toContainText("Unsaved");
+  await expect(page.locator(".where")).toContainText("Unsaved");
   const saved = page.waitForResponse(
     (r) => r.url().endsWith("/api/save") && r.request().method() === "POST",
   );
@@ -98,7 +98,7 @@ try {
   await expect(page.locator(".cm-content")).toContainText("externallyChanged");
   await page.getByRole("button", { name: "Format", exact: true }).click();
   await expect(page.locator(".cm-content")).toContainText("externallyChanged");
-  await expect(page.locator(".current-file")).not.toContainText("Unsaved");
+  await expect(page.locator(".where")).not.toContainText("Unsaved");
   console.log(
     "GUI authoring: initial-file selection, F12/reference navigation, conflict-safe saving/reloading, formatting passed.",
   );

@@ -9,6 +9,7 @@ import { setupProject } from "../dist/project/setup.js";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
 import * as studio from "../dist/studio/service.js";
+import { openSetup } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-setup-conflict-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -40,10 +41,7 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "Project", exact: true }).click();
-  await page
-    .getByRole("menuitem", { name: "Project setup", exact: true })
-    .click();
+  await openSetup(page);
   const dialog = page.getByRole("dialog", { name: "Set up this project" });
   await dialog
     .getByRole("button", { name: "Review project setup", exact: true })

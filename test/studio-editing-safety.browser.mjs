@@ -63,7 +63,7 @@ try {
     .getByRole("button", { name: /Define a reusable decision/ })
     .click();
   await page.getByRole("button", { name: "Create and check" }).click();
-  await expect(page.locator(".current-file")).toContainText("eligibility.pym");
+  await expect(page.locator(".where")).toContainText("eligibility.pym");
   await expect(page.locator(".cm-content")).toContainText("rule eligible");
   await expect(page.locator(".cm-content")).not.toContainText("rule name");
   console.log(

@@ -58,11 +58,10 @@
     transform: rotate(1turn);
   }
 }
-
 /* Stay in view on long pages without shifting the selected row. */
 .read-status[data-placement] {
   position: fixed;
-  z-index: 5;
+  z-index: 16;
   inset-inline: var(--space-3);
   width: fit-content;
   max-width: min(36rem, 100% - 2 * var(--space-3));
@@ -70,8 +69,8 @@
   box-shadow: var(--shadow);
 }
 .read-status[data-placement="top"] {
-  top: var(--space-4);
+  top: 100px;
 }
 .read-status[data-placement="bottom"] {
-  bottom: var(--space-4);
+  bottom: calc(var(--space-4) + var(--bar-below, 0px));
 }

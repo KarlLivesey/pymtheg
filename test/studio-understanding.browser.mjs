@@ -7,6 +7,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, writeFile, readFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { openMap } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-understanding-"));
 let app, browser;
@@ -43,7 +44,7 @@ try {
     .locator(".finding-details")
     .getByRole("button", { name: /library.pym/ })
     .click();
-  await expect(page.locator(".current-file")).toContainText("library.pym");
+  await expect(page.locator(".where")).toContainText("library.pym");
   await expect(page.locator(".cm-content")).toContainText("amount: Nat");
   await page
     .locator(".file-list")
@@ -67,9 +68,8 @@ try {
   await expect(
     page.getByRole("button", { name: "Explore save", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Project", exact: true }).click();
   await page
-    .getByRole("menuitem", { name: "Connect agent", exact: true })
+    .getByRole("button", { name: "Connect agent", exact: true })
     .click();
   await expect(page.getByRole("dialog")).toContainText("mcpServers");
   await expect(page.getByRole("dialog")).toContainText(root);
@@ -81,8 +81,8 @@ try {
   });
   // The design graph holds the design files' declarations as a group,
   // drawn with their dependencies; one opens in the design editor.
-  await page.getByRole("button", { name: "Design graph", exact: true }).click();
-  const design = page.getByRole("region", { name: "Design graph" });
+  await openMap(page);
+  const design = page.locator(".stage");
   const designList = design.locator(".code-graph-list");
   await designList.getByRole("button", { name: /^Design files/ }).click();
   await design.getByRole("button", { name: "Show its records" }).click();
@@ -93,10 +93,8 @@ try {
     fullPage: true,
   });
   await designList.getByRole("button", { name: /^save/ }).click();
-  await design
-    .getByRole("button", { name: "Open in the design editor" })
-    .click();
-  await expect(page.locator(".current-file")).toContainText("library.pym");
+  await design.getByRole("button", { name: "Open in Designs" }).click();
+  await expect(page.locator(".where")).toContainText("library.pym");
   console.log(
     "Human workflow: understand mismatch, inspect declaration, correct unsaved source, recheck, and find real MCP configuration passed.",
   );

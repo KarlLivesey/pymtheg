@@ -239,6 +239,7 @@ export function AnalysisPane({
       : result);
   return (
     <section className="analysis-pane">
+      <AnalysisTabs selection={selection} backToComparison={backToComparison} />
       <div className="analysis-heading">
         <div>
           <h2>{analysisViews.find(([id]) => id === tab)?.[1] ?? "Findings"}</h2>

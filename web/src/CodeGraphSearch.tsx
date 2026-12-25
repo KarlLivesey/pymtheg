@@ -203,6 +203,8 @@ export function CodeGraphSearch({
           type="search"
           role="combobox"
           className="search"
+          data-filter
+          title="Search (/)"
           aria-label="Search the code graph"
           aria-autocomplete="list"
           aria-expanded={expanded}
