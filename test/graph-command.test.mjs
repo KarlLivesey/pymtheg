@@ -27,11 +27,11 @@ import {
 } from "../dist/graph/index.js";
 import * as graphStore from "../dist/graph/store.js";
 import {
-  enoughAfter,
   groupLimits,
   macMemory,
   memoryWatch,
 } from "../dist/graph/usable-memory.js";
+import { swapWatch } from "../dist/graph/memory-pressure.js";
 import { storeRows } from "../scripts/reindex/dump.ts";
 
 async function project(run) {
@@ -167,18 +167,51 @@ async function overlapping(source) {
     // began. One that a server makes by itself waits for clearly more, or
     // for no amount.
     let left = 3;
-    const first = memoryWatch(() => left, 1);
-    const watch = memoryWatch(() => left, 1);
+    const noSwap = () => false;
+    const first = memoryWatch(() => left, 1, noSwap);
+    const watch = memoryWatch(() => left, 1, noSwap);
     const stopped = once(watch.signal, "abort");
     left = 0.5;
     await stopped;
     left = 3;
     assert.equal(first.end(), undefined);
     assert.deepEqual([watch.had, watch.end()], [3, 0.5]);
+    // With a swap file a run goes on while programs do not stand still for
+    // memory (in microseconds since the start) and some of the file is left.
+    const goesOn = (still, swap = 2e6, more = {}) => {
+      let at = 0;
+      const files = {
+        "/proc/meminfo": () => `SwapFree: ${swap} kB\n`,
+        "/proc/pressure/memory": () => `some avg10=9 total=${at * still}\n`,
+        ...more,
+      };
+      const well = swapWatch(
+        (path) => files[path]?.() ?? "",
+        () => at,
+        "linux",
+      );
+      const first = well(0);
+      at = 5000;
+      return [first, well(0)];
+    };
+    const own = "/sys/fs/cgroup/a/memory.swap";
     assert.deepEqual(
-      [4, 7].map((had) => enoughAfter(had, 8)),
-      [5, undefined],
+      [
+        goesOn(300),
+        goesOn(500),
+        goesOn(300, 5e5),
+        goesOn(300, 2e6, { "/proc/pressure/memory": undefined }),
+        // A container's own share of the swap file.
+        goesOn(300, 2e6, {
+          "/proc/self/cgroup": () => "0::/a\n",
+          [`${own}.max`]: () => "3000000000\n",
+          [`${own}.current`]: () => "2500000000\n",
+        }),
+      ].map(([, well]) => well),
+      [true, false, false, false, false],
     );
+    // Without a history yet, what is free decides.
+    assert.equal(goesOn(0)[0], false);
     // Rust's analysis is held until TypeScript's has ended: progress then
     // names Rust's again, and the thread still awaits a module's promise.
     process.env.PYMTHEG_TEST_OVERLAP_HEAPS = "8";

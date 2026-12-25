@@ -9,10 +9,11 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-/** The most of the time, in the last two seconds, that programs may stand
- * still for memory while a run goes on. */
-const STANDSTILL = 0.2;
-const SPAN_MS = 2000;
+/** The most of the time, in the last five seconds, that programs may stand
+ * still for memory while a run goes on. In runs that came to their end over a
+ * swap file it was more than that for three seconds at most. */
+const STANDSTILL = 0.4;
+const SPAN_MS = 5000;
 /** What of the swap file stays free. */
 const SWAP_LEFT = 1e9;
 
@@ -40,9 +41,10 @@ function groups(read: (path: string) => string): string[] {
 export function swapWatch(
   read: (path: string) => string = readText,
   now: () => number = () => performance.now(),
+  platform: string = process.platform,
 ): (free: number) => boolean {
   // There nothing counts as free once the system says it is short.
-  if (process.platform === "darwin") return (free) => free > 0;
+  if (platform === "darwin") return (free) => free > 0;
   const folders = groups(read);
   const pressures = [
     "/proc/pressure/memory",
@@ -71,7 +73,7 @@ export function swapWatch(
     const [first] = seen;
     const span = at - first!.at;
     // Not known, or not yet: what is free decides alone.
-    if (!pressures.length || span < SPAN_MS / 4) return false;
+    if (!pressures.length || span < SPAN_MS / 5) return false;
     return (
       swapLeft() >= SWAP_LEFT &&
       still.every(

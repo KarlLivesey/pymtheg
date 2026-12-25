@@ -142,23 +142,6 @@ export function usableMemory(
   return Math.max(0, Math.min(...free, ...left));
 }
 
-/** The share of the machine that can be free: the system needs the rest. */
-const FREE_AT_MOST = 0.9;
-/**
- * What has to be free before a run that ran out of memory is tried again:
- * clearly more than it had. Undefined where so much is never free here.
- */
-export function enoughAfter(
-  had: number,
-  whole = wholeMemory(),
-): number | undefined {
-  const enough = 1.25 * had;
-  return enough <= FREE_AT_MOST * whole ? enough : undefined;
-}
-/** Whether as much is free now. */
-export const enoughNow = (had: number, free = usableMemory()): boolean =>
-  free >= (enoughAfter(had) ?? Infinity);
-
 /** What stays free while a program that can take any amount works: a
  * twentieth of what there is, and 1 GB at least, which it takes in less than
  * a second. With less, a machine is busy with its swap file, or ends
