@@ -1281,9 +1281,26 @@ test("TypeScript re-index equals cold: types that print alike and are not", asyn
   const made = (text, a) =>
     `import type { Gone } from "gone";\ndeclare const gone: () => Gone;\ndeclare function store<S, G extends Record<string, (s: S) => unknown>>(o: { state: () => S; getters: G }): { got: { [K in keyof G]: ReturnType<G[K]> } };\nexport function made() {\n  const text = "${text}";\n  void text;\n  return store({ state: () => ({ a: ${a} }), getters: { one: (s) => s.a } });\n}\nexport function away() {\n  void "${text}";\n  return { gone: gone() };\n}\n`;
   const step = (name, edit) => ({ name, edit, scoped: true });
+  // Every level of these holds a larger type than the one above it.
+  const grows = {
+    list: (body) =>
+      `type Deep<T> = T extends (infer U)[] ? readonly Deep<U>[] : T extends object ? { readonly [K in keyof T]: Deep<T[K]> } : T;\nexport interface List<T> { first: T; readonly pairs: List<[T, T]> }\ndeclare function list<T>(one: T): List<T>;\ndeclare function freeze<T>(value: T): Deep<T>;\nexport function make() {\n  ${body}return freeze({ all: list("a") });\n}\n`,
+    stream: (body) =>
+      `export interface Stream<T> { on(value: T): void; pairwise(): Stream<[T, T]> }\ntype Remote<T> = { [K in keyof T]: T[K] extends (...given: infer A) => infer R ? (...given: A) => Promise<Remote<R>> : Remote<T[K]> };\ndeclare function stream<T>(one: T): Stream<T>;\ndeclare function wrap<T>(value: T): Remote<T>;\nexport function open() {\n  ${body}return wrap({ all: stream("a") });\n}\n`,
+  };
+  const { surfaceSteps, surfaceSigns } = statistics;
+  let spent;
+  const counted = () => {
+    spent = [
+      statistics.surfaceSteps - surfaceSteps,
+      statistics.surfaceSigns - surfaceSigns,
+    ];
+  };
   await equalAfterEdits(
     {
       "tsconfig.json": tsconfig(),
+      "src/list.ts": grows.list(""),
+      "src/stream.ts": grows.stream(""),
       "src/h.ts":
         "export type Api = { a: { open(): void } };\nexport type Web = { b: { open(): void } };\nexport function ref<T>(value: T) {\n  return { value };\n}\ntype Copy<T> = { [K in keyof T]: T[K] };\nexport function copy<T>(value: T): Copy<{ value: T }> {\n  return { value };\n}\n",
       "src/f.ts": api("void web;\n  return ref(api.a);"),
@@ -1302,6 +1319,15 @@ test("TypeScript re-index equals cold: types that print alike and are not", asyn
         'import { read } from "./read";\nconst got = read("");\ngot.value.go();\ngot.list[0].go();\ngot.later().go();\ngot.go();\n',
     },
     [
+      {
+        name: "beside a type that grows without an end",
+        edit: { "src/list.ts": grows.list("void 1;\n  ") },
+      },
+      {
+        name: "and beside one that grows by what its functions give",
+        edit: { "src/stream.ts": grows.stream("void 1;\n  ") },
+        check: counted,
+      },
       step("another argument of a function elsewhere", {
         "src/f.ts": api("void api;\n  return ref(web.b);"),
       }),
@@ -1339,4 +1365,5 @@ test("TypeScript re-index equals cold: types that print alike and are not", asyn
     ],
     typescriptModule(),
   );
+  assert.ok(spent[0] < 20_000 && spent[1] < 1_000_000, spent.join());
 });

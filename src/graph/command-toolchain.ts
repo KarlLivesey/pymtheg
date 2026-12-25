@@ -350,7 +350,7 @@ export async function goToolchainKey(
     if (inventory.some((file) => file.path === "go.work" && file.context))
       return "unavailable:go.work workspaces are not supported yet";
     const dir = join(workDir, "go");
-    const install = await installation(setting, process.env, dir, signal);
+    const install = await installation(setting, process.env, dir, root, signal);
     if ("unavailable" in install) return `unavailable:${install.unavailable}`;
     const sources: { path: string; text: string; hash: string }[] = [];
     for (const file of inventory) {
@@ -400,8 +400,9 @@ export async function rustToolchainKey(
   expectedCacheIdentity?: string,
   /** A group of roots run as one workspace (toolchain-roots.ts `rootRuns`). */
   group?: { covers: readonly string[]; manifest: string },
-  /** A root of a checkout with no root manifest (a run of `rootRuns`). */
-  recordedRoot = false,
+  /** The checkout, for a root of one with no root manifest (a run of
+   * `rootRuns`). */
+  checkout?: string,
 ): Promise<string | null> {
   try {
     const contexts: { path: string; text: string }[] = [];
@@ -448,7 +449,7 @@ export async function rustToolchainKey(
             "manifest" in run
               ? { covers: run.covers, manifest: run.manifest }
               : undefined,
-            true,
+            root,
           );
           if (key === null) return null;
           for (const dir of run.covers) keys.set(dir, key);
@@ -475,13 +476,14 @@ export async function rustToolchainKey(
       setting,
       process.env,
       dir,
-      root,
+      { root, checkout: checkout ?? root },
       signal,
       recordedProbe,
     );
     if ("unavailable" in install) return `unavailable:${install.unavailable}`;
     // A root of a checkout with no root manifest stops here as the route does.
-    const missingTarget = recordedRoot && uninstalledTarget(contexts, install);
+    const missingTarget =
+      checkout !== undefined && uninstalledTarget(contexts, install);
     if (missingTarget) return `unavailable:${missingTarget}`;
     const sources: { path: string; hash: string }[] = [];
     for (const file of inventory) {

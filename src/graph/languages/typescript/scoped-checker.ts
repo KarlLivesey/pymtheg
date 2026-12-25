@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import { mergedOverloads } from "./merged-overloads.js";
+import { statistics } from "./module-claims.js";
 import { surfaceTesting } from "./scoped-readers.js";
 import { typeIdentities, Undescribed } from "./type-identity.js";
 
 /** Nodes the checker surface reads per program before it gives up (counted). */
 export const SURFACE_STEPS = 200_000;
+/** The signs a checker surface comes to at most. The longest of a file of
+ * react-hook-form, trpc, vite and astro: 4.5 million. */
+export const SURFACE_SIGNS = 6_000_000;
 
 /**
  * The checker surface of `fileName` in `program`: what the inferred type is
@@ -13,7 +17,7 @@ export const SURFACE_STEPS = 200_000;
  * return type of each signature, the type of each variable, property,
  * parameter, binding and object member), in source order. Undefined when the
  * file is a script (its declarations are global), when the checker exhausts
- * its stack, past SURFACE_STEPS, or where a type is not wholly described: the
+ * its stack, past SURFACE_STEPS or SURFACE_SIGNS, or where a type is not wholly described: the
  * surface is then taken for another one.
  */
 export function checkerSurface(
@@ -28,8 +32,10 @@ export function checkerSurface(
   if (!source || !(source as { symbol?: ts.Symbol }).symbol) return undefined;
   const out: string[] = [];
   let left = steps;
-  const step = () => {
-    if (--left < 0) throw new SurfaceLimit();
+  let signsLeft = SURFACE_SIGNS;
+  const step = (signs = 0) => {
+    signsLeft -= signs;
+    if (--left < 0 || signsLeft < 0) throw new SurfaceLimit();
   };
   /** Where a declaration is, or a refusal when a body of this file holds it. */
   const where = (declaration: ts.Node): string => {
@@ -55,7 +61,7 @@ export function checkerSurface(
   const { unordered } = mergedOverloads(checker);
   const order = (node: ts.Node) => (unordered(node) ? " unordered" : "");
   const visit = (node: ts.Node): void => {
-    if (--left < 0) throw new SurfaceLimit();
+    step();
     if (ts.isFunctionLike(node)) {
       const signature = checker.getSignatureFromDeclaration(node);
       if (signature && !annotated(node))
@@ -137,6 +143,9 @@ export function checkerSurface(
     )
       return undefined;
     throw error;
+  } finally {
+    statistics.surfaceSteps += steps - left;
+    statistics.surfaceSigns += SURFACE_SIGNS - signsLeft;
   }
   return out.join("\n");
 }

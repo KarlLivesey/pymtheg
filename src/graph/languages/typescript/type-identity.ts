@@ -5,6 +5,7 @@
 // than the limit, is no description (`Undescribed`): the reader takes the
 // type for another one.
 import ts from "typescript";
+import { growthGuard } from "./type-growth.js";
 
 export class Undescribed extends Error {}
 
@@ -84,6 +85,11 @@ const WIDENING = CONTAINS_WIDENING | CONTAINS_LITERAL | NON_INFERRABLE;
 /** Only on object types: a spread, the rest of an object, `f<T>`, one signature. */
 const OBJECT_ONLY = (1 << 21) | (1 << 22) | (1 << 23) | (1 << 27);
 
+/** What stands around the parts of one type, in signs. */
+const MARKS = 16;
+/** How many type arguments inferred late may stand within one another. */
+const MOST_LATE = 3;
+
 const INTRINSIC =
   TypeFlags.Any |
   TypeFlags.Unknown |
@@ -102,14 +108,17 @@ const INTRINSIC =
  * Describes types of one program. `placeOf` says where a declaration is, the
  * same in both programs; `isOpen` whether one can differ between them, so that
  * a class or interface it declares is described with all it has and not only
- * named; `steps` is counted down by one for each part.
+ * named; `step` is called for each part, with the signs it comes to.
  */
 export function typeIdentities(
   checker: ts.TypeChecker,
   placeOf: (declaration: ts.Node) => string,
   isOpen: (declaration: ts.Node) => boolean,
-  step: () => void,
+  step: (signs?: number) => void,
 ) {
+  const within = growthGuard(() => new Undescribed("a type that grows"));
+  /** How many late arguments the present one stands within. */
+  let late = 0;
   // A type met again is named by when it was first met. Both programs are
   // walked alike, so the texts are the same only if the types' whole graphs are.
   const met = new Map<object, number>();
@@ -119,14 +128,16 @@ export function typeIdentities(
     const places = symbol.declarations?.map(placeOf).join("+");
     const checked = (symbol as SymbolLinks).links?.checkFlags ?? 0;
     const name = unnumbered(String(symbol.escapedName));
-    return `${flags}:${checked}:${name}@${places ?? "nowhere"}`;
+    const text = `${flags}:${checked}:${name}@${places ?? "nowhere"}`;
+    step(text.length);
+    return text;
   };
 
   function describe(type: ts.Type): string {
     const before = met.get(type);
     if (before !== undefined) return `#${before}`;
     met.set(type, met.size);
-    step();
+    step(MARKS);
     const { flags, aliasSymbol, aliasTypeArguments } = type;
     const own = (type as Intrinsic).objectFlags ?? 0;
     const alias = aliasSymbol
@@ -150,6 +161,7 @@ export function typeIdentities(
         TypeFlags.BigIntLiteral)
     ) {
       const { value, freshType, symbol } = type as Literal;
+      if (typeof value === "string") step(value.length);
       return `${JSON.stringify(value)}${freshType === type ? " fresh" : ""} ${symbolAt(symbol)}`;
     }
     if (flags & TypeFlags.BooleanLiteral) {
@@ -177,7 +189,11 @@ export function typeIdentities(
     if (flags & TypeFlags.Conditional) {
       const { root, checkType, extendsType, mapper, combinedMapper } =
         type as Conditional;
-      return `if ${placeOf(root.node)} ${describe(checkType)}${describe(extendsType)}${replaced(mapper)}${replaced(combinedMapper)}`;
+      return within(
+        type,
+        () =>
+          `if ${placeOf(root.node)} ${describe(checkType)}${describe(extendsType)}${replaced(mapper)}${replaced(combinedMapper)}`,
+      );
     }
     if (flags & TypeFlags.Substitution) {
       const { baseType, constraint } = type as ts.SubstitutionType;
@@ -237,8 +253,14 @@ export function typeIdentities(
     // Type arguments inferred late: the compiler asks for them as here, and
     // both programs are asked in the same order.
     if (kind === 2 && sources && targets) {
-      const late = targets as readonly (() => ts.Type)[];
-      return `(late ${all(sources)}>${all(late.map((infer) => infer()))})`;
+      if (late === MOST_LATE) throw new Undescribed("late within late");
+      late++;
+      const inferred = (targets as readonly (() => ts.Type)[]).map((infer) =>
+        infer(),
+      );
+      const text = `(late ${all(sources)}>${all(inferred)})`;
+      late--;
+      return text;
     }
     if ((kind === 4 || kind === 5) && mapper1 && mapper2)
       return `(${kind}${replaced(mapper1)}${replaced(mapper2)})`;
@@ -260,7 +282,11 @@ export function typeIdentities(
       return `${place}${named(type)}`;
     // Every other type is what it holds, wherever it was written: a literal, a
     // mapped or spread type, or one that a function of another file gives.
-    return `${place}${objectFlags & ObjectFlags.Mapped ? mapped(type) : ""}${holds(type)}`;
+    return within(
+      type,
+      () =>
+        `${place}${objectFlags & ObjectFlags.Mapped ? mapped(type) : ""}${holds(type)}`,
+    );
   }
   /** What a mapped type says of its members: while its keys wait for a type
    * argument it has none to describe. */
