@@ -19,7 +19,7 @@ import { linkSections, type LinkSection } from "./links-view.js";
 import * as graphJobs from "./graph-jobs.js";
 import * as agentWorkspace from "./workspace.js";
 import * as linkJobs from "./links-jobs.js";
-import { readVouch } from "../architecture/design-vouch.js";
+import { noticesSoFar, readVouch } from "../architecture/design-vouch.js";
 import { renewVouch } from "../architecture/design-renew.js";
 import { findProjectRoot } from "../storage/local.js";
 import { realpathSync } from "node:fs";
@@ -420,6 +420,8 @@ export function registerLinkTools(
         if (a.action === "requirement" || a.action === "add")
           if (await agentWorkspace.trustForFirstWrite(workspace, a.trust))
             input.trust = a.trust;
+        if (readActions.has(a.action))
+          await noticesSoFar(findProjectRoot(realpathSync(workspace.root)));
         // While the tree is watched, the job's graph requests (one per pair
         // of a batch add) read the live inventory instead of each walking
         // and hashing every file.

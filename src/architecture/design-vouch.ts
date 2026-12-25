@@ -15,7 +15,9 @@
  *    watched, so reads check in full until it is watched;
  *  - the store holds exactly the folder digest that check found, under this
  *    release's load rule, with no write or load under way.
- * A read may lag an edit outside until the watch's notice of it arrives;
+ * A read may lag an edit outside until the watch's notice of it arrives,
+ * unless the vouch's host has it wait for that (`noticesSoFar`: the MCP
+ * server; Studio tells its screens of the edit a moment later);
  * when a notice is lost (a full kernel event queue, which Node does not
  * report), by at most twice `vouchLifetimeMs`: a vouch past its lifetime
  * that still holds exactly answers at once while a read-only check off the
@@ -66,6 +68,9 @@ interface Vouch {
    * could vouch now (a load of its own under way, say); null when it does
    * not watch. */
   seen: FolderWord;
+  /** Settles once the watch has noticed every change made before the call;
+   * false when it cannot tell. None: reads do not wait for it. */
+  caughtUp: (() => Promise<boolean>) | undefined;
   verified: Verification | null;
   /** The vouch a renewal under way replaces: reads it holds for exactly are
    * answered while the renewal runs. */
@@ -127,10 +132,12 @@ export function vouchForReads(
   root: string,
   word: FolderWord,
   seen: FolderWord = word,
+  caughtUp?: () => Promise<boolean>,
 ): () => void {
   const vouch: Vouch = {
     word,
     seen,
+    caughtUp,
     verified: null,
     renewing: null,
     renewal: null,
@@ -150,6 +157,15 @@ export function vouchForReads(
     vouch.ended.abort();
     if (vouches.get(root) === vouch) vouches.delete(root);
   };
+}
+
+/** Before a read asks `readVouch`: waits until the watch has noticed every
+ * change made before the read (`vouchForReads`' `caughtUp`). Where it cannot
+ * tell, nothing is vouched for until the next full check. */
+export async function noticesSoFar(root: string): Promise<void> {
+  const vouch = vouches.get(root);
+  if (!vouch?.caughtUp || (await vouch.caughtUp())) return;
+  vouch.verified = vouch.renewing = null;
 }
 
 /** The watch's count of notices when it can vouch, every folder it watches

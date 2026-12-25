@@ -2,7 +2,8 @@
 // The graph command's answer, read in one store snapshot: counts, failed
 // files, the toolchain state, warnings and the query's result.
 import { existsSync } from "node:fs";
-import { storagePath } from "../storage/local.js";
+import { dirname } from "node:path";
+import { storagePath, writeAheadLogRefused } from "../storage/local.js";
 import { tryLock } from "./languages/rust/toolchain-run-folder.js";
 import { queryBoundWarning } from "./query-bound.js";
 import { readMetadata, type CommandMetadata } from "./command-checkpoint.js";
@@ -269,7 +270,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
   if (report?.writesWithoutLog)
     response.warnings.push({
       code: "store-without-write-ahead-log",
-      message: `${report.writesWithoutLog} writes committed one at a time: another program was reading the graph store when they began. Slower; the answers are the same.`,
+      message: `${report.writesWithoutLog} writes committed one at a time: ${writeAheadLogRefused(dirname(storagePath(input.root, "graph"))) ?? "another program was reading the graph store when they began"}. Slower; the answers are the same.`,
       files: [],
     });
   for (const { code, message, files, incomplete } of report?.notices ?? [])

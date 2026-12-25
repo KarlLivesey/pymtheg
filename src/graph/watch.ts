@@ -12,6 +12,7 @@
  * reached; the caller then syncs on demand. A notice says only that a path
  * may have changed: the inventory reads it again (live-inventory.ts).
  */
+import { randomUUID } from "node:crypto";
 import { readFileSync, watch, type FSWatcher } from "node:fs";
 import { folderIdentity } from "../shared/file-stat.js";
 import {
@@ -63,6 +64,9 @@ export interface ProjectWatch {
    * is awaited, by path; the last one under way, and the one after it, which
    * those that ask meanwhile share. */
   readonly marks: Map<string, (came: boolean) => void>;
+  /** Set until the watch holds, where events come late: those of changes made
+   * before it was set still arrive, and are none of its own. */
+  setting: boolean;
   marking: Promise<boolean> | undefined;
   nextMark: Promise<boolean> | undefined;
 }
@@ -113,6 +117,7 @@ export async function watchProject(
     relooking: undefined,
     relookAgain: false,
     marks: new Map(),
+    setting: false,
     marking: undefined,
     nextMark: undefined,
   };
@@ -120,8 +125,13 @@ export async function watchProject(
     if (process.platform === "linux")
       await walking(state, () => watchTree(state, "", false));
     else {
+      state.setting = true;
       watchRecursive(state);
       await clearMarks(root);
+      const told = await mark(state);
+      state.setting = false;
+      // Not known which came before: the tree is noticed whole.
+      if (!told && !state.closed) state.changed("");
     }
     // A walk of every folder has no rules to follow, so none to watch; and
     // a settings folder inside it is one of its own (`watchers` by path).
@@ -240,8 +250,11 @@ export function caughtUp(state: ProjectWatch): Promise<boolean> {
 
 async function mark(state: ProjectWatch): Promise<boolean> {
   if (state.closed) return false;
-  // A name of its own each time: events of one file can come as one.
-  const path = `${layout.watchMark}.${process.pid}.${++marksMade}`;
+  // A name of its own each time: events of one file can come as one. In the
+  // design folder, one of a staging file, which nobody reads or commits.
+  const path = state.everything
+    ? `.${randomUUID()}.tmp`
+    : `${layout.watchMark}.${process.pid}.${++marksMade}`;
   const file = join(state.root, path);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -470,12 +483,13 @@ function watchRecursive(state: ProjectWatch): void {
   const watcher = watch(state.root, { recursive: true }, (_event, name) => {
     if (state.closed) return;
     if (name === null) {
-      state.changed("");
+      if (!state.setting) state.changed("");
       return;
     }
     const path = String(name).split("\\").join("/");
     const seen = state.marks.get(path);
     if (seen) return seen(true);
+    if (state.setting) return;
     if (state.everything || walked(state.filter, path)) state.changed(path);
   });
   watcher.on("error", (error) => fail(state, error));

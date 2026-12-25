@@ -28,7 +28,12 @@ import {
   forkDesignLoad,
   runDesignLoad,
 } from "./design-load-process.js";
-import { closeWatch, watchProject, type ProjectWatch } from "../graph/watch.js";
+import {
+  caughtUp,
+  closeWatch,
+  watchProject,
+  type ProjectWatch,
+} from "../graph/watch.js";
 import { designFolder } from "../storage/layout.js";
 import { ownNotice } from "../architecture/design-vouch.js";
 import { holdPlanningForLoad, type PlanningWatch } from "./planning-watch.js";
@@ -255,9 +260,9 @@ function noticed(design: DesignWatch, path?: string): void {
   design.loading = (async () => {
     let upTo: number;
     do {
-      // The notices already queued (an edit of many files arrives as many)
-      // are counted first: one turn of the event loop, not a delay.
-      await new Promise((resolve) => setImmediate(resolve));
+      // The notices of what is written already (an edit of many files
+      // arrives as many) are counted first.
+      await designCaughtUp(design);
       upTo = design.noticed;
       if (design.closed) break;
       // More files changed than a contained edit takes, each named: only a
@@ -314,6 +319,13 @@ async function load(design: DesignWatch, whole: boolean): Promise<boolean> {
     await design.announce(outcome);
   return true;
 }
+
+/** Settles once every change made to the folder before the call has been
+ * noticed; false when that cannot be told. */
+export const designCaughtUp = (design: DesignWatch): Promise<boolean> =>
+  design.watch
+    ? caughtUp(design.watch)
+    : new Promise((resolve) => setImmediate(() => resolve(false)));
 
 /** Stops watching; resolves once a load under way has ended (one waiting
  * for the design lock stops waiting). */

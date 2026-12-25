@@ -164,22 +164,36 @@ export function sqliteWalResetFixed(version: string | undefined): boolean {
   const firstFixed: Record<number, number> = { 51: 3, 50: 7, 44: 6 };
   return firstFixed[minor] !== undefined && patch >= firstFixed[minor];
 }
-/** Whether a database file in `directory` may use a write-ahead log: Linux
- * local filesystems only, with a SQLite that has the write-ahead-log reset
- * fix. Elsewhere (other systems, network filesystems, an unreadable
- * filesystem type, an older SQLite) the rollback journal is kept. */
-export function writeAheadLogSafe(
+/**
+ * Why a database file in `directory` may not use a write-ahead log, or
+ * undefined when it may: on a local disk (Linux's, listed above; APFS on
+ * macOS), with a SQLite that has the write-ahead-log reset fix. Elsewhere the
+ * rollback journal is kept.
+ */
+export function writeAheadLogRefused(
   directory: string,
   sqliteVersion: string | undefined = process.versions.sqlite,
-): boolean {
-  if (process.platform !== "linux" || !sqliteWalResetFixed(sqliteVersion))
-    return false;
+): string | undefined {
+  if (!sqliteWalResetFixed(sqliteVersion))
+    return `SQLite ${sqliteVersion ?? "of an unknown version"} has a fault in its write-ahead log`;
   try {
-    return sharedMemoryFilesystems.has(statfsSync(directory).type);
+    const { type } = statfsSync(directory);
+    if (
+      process.platform === "linux"
+        ? sharedMemoryFilesystems.has(type)
+        : // macOS numbers its filesystems as it loads them. The system's own
+          // disk is APFS (every macOS this Node.js runs on starts from one).
+          process.platform === "darwin" && type === statfsSync("/").type
+    )
+      return undefined;
   } catch {
-    return false;
+    // Not readable: taken as not safe.
   }
+  return "the project is not on a disk where a write-ahead log is known to be safe";
 }
+export const writeAheadLogSafe = (
+  ...where: Parameters<typeof writeAheadLogRefused>
+): boolean => writeAheadLogRefused(...where) === undefined;
 /**
  * Journal mode for one writable connection to a rebuildable database whose
  * trust comes from a completion record (the graph), chosen before its first
@@ -206,6 +220,9 @@ export function openWriteAheadLog(
     leaveWriteAheadLog(db);
     return false;
   }
+  // macOS: a plain sync does not keep the drive from writing in another order,
+  // and a checkpoint relies on the log being there before the database.
+  if (process.platform === "darwin") db.exec("PRAGMA checkpoint_fullfsync=1");
   const mode = switchJournal(db, "WAL");
   // A checkpoint syncs the log and the database. Every 10,000 pages (40 MB
   // of log) instead of SQLite's 1,000 took a cold restic index from 73 s to
