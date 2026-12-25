@@ -117,6 +117,8 @@ export interface Targets {
   unbuiltEntry?: UnbuiltEntry;
   viaSpecifier?: ts.StringLiteralLike;
   libraryFacts?: LibraryTarget[];
+  /** With `targets`, all that the compiler names in a call that stays open. */
+  possibleLibraries?: LibraryTarget[];
   /** Written outside identity independent of missing checker declarations. */
   lexicalLibrary?: boolean;
   /** Whether the lookup passed through an import alias. */

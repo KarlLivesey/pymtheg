@@ -426,8 +426,14 @@ test("TypeScript re-index equals cold: a broken config elsewhere, retried on eve
   // trpc's Nuxt examples: a config extends a generated file that is missing,
   // so the files it governs fail, and the core retries them every time. So
   // it does a JavaScript file with TypeScript-only syntax, whose failure
-  // reads the compiler options.
+  // reads the compiler options, and a file the compiler throws on.
   const f = "export function f(): string {\n  return 'f';\n}\n" + TOUCH;
+  const THROWN_ON = 'enum E { A = E["B"] }\n';
+  const enums =
+    '/// <reference path="../throws/a.ts" />\n/// <reference path="../throws/b.ts" />\n';
+  const seen = (name) =>
+    `${enums}export function k(): { E: typeof ${name} } {\n  return { E: ${name} };\n}\n`;
+  let exhausted = false;
   await equalAfterEdits(
     {
       "tsconfig.json": tsconfig(),
@@ -437,10 +443,22 @@ test("TypeScript re-index equals cold: a broken config elsewhere, retried on eve
       }),
       "examples/app.ts": "export const app = 1;\n",
       "loose/bad.js": "namespace Bad {\n  export const x = 1;\n}\n",
+      "throws/tsconfig.json": tsconfig(["."]),
+      "throws/a.ts": THROWN_ON,
+      "throws/b.ts": "enum E { B = 1 }\nenum F { A = 1 }\n",
+      "seen/tsconfig.json": tsconfig(["."]),
+      "seen/k.ts": seen("E"),
+      "src/once.ts": "export const once = 1;\n",
       "src/f.ts": f,
       "src/g.ts": 'import { f } from "./f";\nf().toUpperCase();\n',
     },
     [
+      {
+        name: "a file on which the stack ran out once",
+        edit: {},
+        scoped: false,
+        reused: false,
+      },
       {
         name: "a body-only edit beside the broken config",
         edit: {
@@ -480,8 +498,84 @@ test("TypeScript re-index equals cold: a broken config elsewhere, retried on eve
         edit: { "loose/bad.js": "export const x = 1;\n" },
         scoped: false,
       },
+      {
+        name: "files the compiler throws on, one through another project",
+        edit: {
+          "throws/c.ts": `${enums}const v = { x: E.A };\nv.x.toFixed();\n`,
+          "through/tsconfig.json": tsconfig(["."]),
+          "through/c.ts":
+            'import { k } from "../seen/k";\nconst v = { x: k().E.A };\nv.x.toFixed();\n',
+        },
+        scoped: false,
+        check(store) {
+          for (const path of ["throws/c.ts", "through/c.ts"])
+            assert.match(
+              graphStore.getFile(store, path).result.diagnostics[0].message,
+              /^The TypeScript compiler failed .*Debug Failure/,
+            );
+        },
+      },
+      {
+        name: "a body-only edit beside those",
+        edit: {
+          "src/f.ts": f.replace("  return 0;", "  void 0;\n  return 0;"),
+        },
+        scoped: true,
+      },
+      {
+        name: "a re-index with no edit, with those",
+        edit: {},
+        scoped: false,
+        reused: true,
+      },
+      {
+        name: "a program that asks for one of them",
+        edit: { "src/f.ts": '/// <reference path="../throws/c.ts" />\n' + f },
+        scoped: false,
+      },
+      {
+        name: "that program without it",
+        edit: { "src/f.ts": f },
+        scoped: false,
+      },
+      {
+        name: "what one reads through a file that only it imports",
+        edit: { "seen/k.ts": seen("F") },
+        scoped: false,
+        check: (store) =>
+          assert.equal(
+            graphStore.getFile(store, "through/c.ts").result.status,
+            "clean",
+          ),
+      },
+      {
+        name: "another file of its project, so that it no longer throws",
+        edit: { "throws/a.ts": "enum E { A = 2 }\n" },
+        scoped: false,
+      },
+      {
+        name: "it throws again",
+        edit: { "throws/a.ts": THROWN_ON },
+        scoped: false,
+      },
+      {
+        name: "its project no longer takes that file",
+        edit: { "throws/tsconfig.json": tsconfig(["c.ts", "b.ts"]) },
+        scoped: false,
+      },
+      {
+        name: "the file removed",
+        edit: { "throws/c.ts": null },
+        scoped: false,
+      },
     ],
-    typescriptModule(),
+    typescriptModule({
+      syntaxFault(path) {
+        if (path !== "src/once.ts" || exhausted) return;
+        exhausted = true;
+        throw RangeError("Maximum call stack size exceeded");
+      },
+    }),
   );
 });
 

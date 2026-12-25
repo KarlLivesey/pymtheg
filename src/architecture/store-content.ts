@@ -190,7 +190,8 @@ function writeCheckpoint(
 ): { checkpoint: string; snapshot: string } {
   if (!label.trim() || label.length > 160)
     throw Error("Choose a revision name of 1–160 characters");
-  source = sharedSourceLabel(projectRoot, source);
+  // A caller from outside the types may give none: then it is not known.
+  source = sharedSourceLabel(projectRoot, source || "Not said");
   for (const document of documents)
     if (sharedProjectPath(projectRoot, document.path) !== document.path)
       throw Error("Use project-relative shared document paths");

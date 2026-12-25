@@ -48,6 +48,7 @@ import { reproducedJavaScriptFailure } from "./syntax-retry.js";
 import { receiverStatistics } from "./receiver-arms-walk.js";
 import {
   type AnalyzeContext,
+  COMPILER_FAILURE,
   groupName,
   MODULE_VERSION,
   resultProgram,
@@ -469,7 +470,10 @@ export function retriedOnly(
   const again: AnalyzedFile[] = [];
   for (const old of retried) {
     const { result } = old;
-    if (invalid(result) && reproducedJavaScriptFailure(old)) {
+    if (
+      compilerThrew(old) ||
+      (invalid(result) && reproducedJavaScriptFailure(old))
+    ) {
       again.push({ path: old.path, result });
       continue;
     }
@@ -490,6 +494,18 @@ export function retriedOnly(
     resolutionFiles: again.map((entry) => entry.path),
   };
 }
+/**
+ * The message of a stored failure where the compiler threw on what it read
+ * (an assertion of its own), so throws again as long as it reads the same.
+ * Running out of stack or memory is no such failure.
+ */
+const compilerThrew = ({ result }: GraphFile): string | undefined => {
+  const message = result.diagnostics[0]?.message;
+  return message?.startsWith(`${COMPILER_FAILURE}: Debug Failure`) &&
+    JSON.stringify(result) === JSON.stringify(failed(message))
+    ? message
+    : undefined;
+};
 const BEYOND_ITSELF = "a dependent declares beyond itself";
 const DECLARATIONS_MOVED = "declarations moved";
 /** Why an attempt was declined that another with `dependents` may not be. */
@@ -601,9 +617,20 @@ export async function scopedAnalysis(
   // config or manifest gives (the full analysis's first results), or
   // TypeScript-only syntax in a JavaScript file, which its own text gives.
   // Such a file is left out of every program from the start, as the full
-  // analysis leaves it out once its program has reported it.
+  // analysis leaves it out once its program has reported it. So is one the
+  // compiler threw on: where other files read the same of the edited one as
+  // before (else this analysis is given up, or has `dependents`), so does
+  // the compiler in that one's programs. Which those are is not recorded: they
+  // were built without it, so without what only it imports.
   const again: AnalyzedFile[] = [];
   for (const old of retried) {
+    const threw = compilerThrew(old);
+    if (threw) {
+      if (dependents) return declined("a retried failure");
+      model.parseFailures.set(old.path, threw);
+      again.push({ path: old.path, result: old.result });
+      continue;
+    }
     const syntax = invalid(old.result) && reproducedJavaScriptFailure(old);
     if (syntax && model.failSyntax(old.path, syntax)) {
       again.push({ path: old.path, result: old.result });

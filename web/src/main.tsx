@@ -474,6 +474,7 @@ function App() {
     connected,
     message: connectionMessage,
     retry: retryConnection,
+    enter: startAnew,
     recordChanges,
   } = useWorkspaceSession({
     source,
@@ -848,6 +849,11 @@ function App() {
                 {retryConnection && (
                   <Button bar onClick={retryConnection}>
                     Retry now
+                  </Button>
+                )}
+                {startAnew && (
+                  <Button bar onClick={startAnew}>
+                    Start here again
                   </Button>
                 )}
               </>
