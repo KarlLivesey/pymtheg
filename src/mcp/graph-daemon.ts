@@ -15,7 +15,11 @@
  * - Binding the socket elects the daemon: a second one finds it taken and
  *   exits. A socket file no process listens on is removed and bound again.
  * - It counts connected clients and exits `lingerMs` after the last leaves
- *   (or after starting, if none connects), releasing its lease.
+ *   (or after starting, if none connects), releasing its lease. A command
+ *   that only holds the syncs while it writes is no client. A Rust run the
+ *   daemon has started is finished first, for the next session; if the time
+ *   is over by then, it exits at once. One that does not linger ends its run
+ *   with its last client.
  * - After an upgrade, a client of a newer release asks it to retire: it
  *   stops as above at once and closes every connection; that client then
  *   starts the new release's daemon. Its own clients go on without one.
@@ -59,12 +63,18 @@ export async function runGraphDaemon(root: string): Promise<void> {
   const sync = await startProjectSync(root, () => shutdown());
   if (!sync) return;
   const clients = new Set<Socket>();
+  /** Those among them that only hold the syncs: a `graph index` at work, the
+   * daemon's own included. Nobody waits for the daemon there. */
+  const commands = new Set<Socket>();
+  const inUse = () => clients.size > commands.size;
   /** Each client's holds on the syncs, released when it closes. */
   const holds = new Map<Socket, (() => void)[]>();
   const releaseAll = (socket: Socket) => {
     for (const release of holds.get(socket) ?? []) release();
     holds.delete(socket);
   };
+  /** Those that have asked something. */
+  const known = new WeakSet<Socket>();
   /** Clients that left and wait for the daemon to stop. */
   const leaving = new Set<Socket>();
   let linger: ReturnType<typeof setTimeout> | undefined;
@@ -92,15 +102,30 @@ export async function runGraphDaemon(root: string): Promise<void> {
   // The client that started it is still connecting: it waits at least
   // `firstClientMs` for one.
   let connected = false;
+  let lastLeft = performance.now();
   const idle = () => {
     if (stopping) return;
     if (linger) clearTimeout(linger);
-    linger = clients.size
-      ? undefined
-      : setTimeout(
-          shutdown,
-          connected ? lingerMs : Math.max(lingerMs, firstClientMs),
-        );
+    linger = undefined;
+    if (inUse()) return;
+    const until =
+      lastLeft + (connected ? lingerMs : Math.max(lingerMs, firstClientMs));
+    linger = setTimeout(
+      () => {
+        const { upgrade } = sync.jobs;
+        if (lingerMs > 0 && upgrade.child) void upgrade.exited.then(idle);
+        else shutdown();
+      },
+      Math.max(0, until - performance.now()),
+    );
+  };
+  /** Whether it was a client, not a command, that has just left. */
+  const leave = (socket: Socket) => {
+    releaseAll(socket);
+    if (!clients.delete(socket) || commands.delete(socket)) return false;
+    connected = true;
+    lastLeft = performance.now();
+    return true;
   };
   const hello: DaemonHello = {
     pymthegGraphDaemon: 1,
@@ -111,7 +136,6 @@ export async function runGraphDaemon(root: string): Promise<void> {
   };
   const server = createServer({ allowHalfOpen: true }, (socket) => {
     clients.add(socket);
-    connected = true;
     // A new client keeps the daemon: those leaving need not wait for it.
     for (const left of leaving) left.end();
     leaving.clear();
@@ -134,15 +158,12 @@ export async function runGraphDaemon(root: string): Promise<void> {
       }
     });
     socket.on("end", () => {
-      releaseAll(socket);
-      clients.delete(socket);
-      if (clients.size || lingerMs > 0) socket.end();
-      else leaving.add(socket);
+      if (leave(socket) && !inUse() && lingerMs <= 0) leaving.add(socket);
+      else socket.end();
       idle();
     });
     socket.on("close", () => {
-      releaseAll(socket);
-      clients.delete(socket);
+      leave(socket);
       leaving.delete(socket);
       idle();
     });
@@ -155,6 +176,12 @@ export async function runGraphDaemon(root: string): Promise<void> {
     } catch {
       return { error: "Malformed request" };
     }
+    // What it asks first says which it is.
+    if (!known.has(socket) && request.op === "hold") {
+      commands.add(socket);
+      idle();
+    }
+    known.add(socket);
     // A replaced root is not served: no answer comes from the old one.
     if (rootIdentity(root) !== identity) {
       shutdown();
