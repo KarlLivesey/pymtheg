@@ -243,6 +243,7 @@ export async function requirementsFor(
       input,
     );
     const starts: string[] = [];
+    let withheld = false;
     if (input.symbol !== undefined) {
       const response = await runGraph(
         { command: "symbol", args: [input.symbol], root, noSync: true },
@@ -268,11 +269,12 @@ export async function requirementsFor(
         },
         input.signal,
       );
+      withheld = !response.data;
       for (const s of (response.data?.symbols ?? []) as GraphSymbol[])
         starts.push(s.id);
     }
     const distance = new Map<string, number>(starts.map((id) => [id, 0]));
-    let impactIncomplete = false;
+    let impactIncomplete = withheld && !!input.impact;
     const impactNotes: string[] = [];
     // Callers the traversal saw but did not follow as definite.
     const skipped = new Map<string, NotFollowedCaller>();
@@ -303,6 +305,15 @@ export async function requirementsFor(
           input.signal,
         );
         if (response.truncated) impactIncomplete = true;
+        // Withheld: another process has files or links to publish.
+        if (!response.data) {
+          impactIncomplete = true;
+          impactNotes.push(
+            ...response.warnings
+              .filter((w) => w.incomplete && !impactNotes.includes(w.message))
+              .map((w) => w.message),
+          );
+        }
         for (const w of response.warnings)
           if (["unresolved-coverage", "query-bound"].includes(w.code)) {
             impactIncomplete = true;
