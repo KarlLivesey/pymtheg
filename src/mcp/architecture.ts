@@ -19,9 +19,7 @@ import {
 } from "../architecture/plan-entities.js";
 import type { SearchListing } from "../architecture/plan-entity.js";
 import { jsonReadable, readFresh } from "../architecture/plan-rows.js";
-import {
-  PlanVersionError,
-} from "../architecture/plan-versions-store.js";
+import { PlanVersionError } from "../architecture/plan-versions-store.js";
 import { documentPage } from "./document-page.js";
 import { json } from "../shared/identity.js";
 import { sourceTargetsSchema } from "../shared/source-contracts.js";
