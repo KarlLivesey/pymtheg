@@ -24,6 +24,7 @@ export interface VirtualFileSystem {
   readonly links: Map<string, string>;
   readonly linkDirectories: Set<string>;
   readonly outputs: Set<string>;
+  /** What each folder holds: of all folders, or empty until one is asked. */
   readonly listings: Map<string, { files: string[]; directories: string[] }>;
 }
 
@@ -44,6 +45,7 @@ export function addVirtualFile(
   text: string,
 ) {
   const name = toVirtual(path);
+  if (!fs.files.has(name)) fs.listings.clear();
   fs.files.set(name, text);
   for (
     let directory = posix.dirname(name);
@@ -124,23 +126,28 @@ export function workspaceRoute(
   }
 }
 
+const NOTHING = { files: [], directories: [] };
+/** What a folder holds. All are listed at once: the config parser asks for
+ * every folder, and to look through all files for each would take their
+ * number squared. */
 export function virtualEntries(fs: VirtualFileSystem, path: string) {
   const directory = path === "/" ? "/" : path.replace(/\/$/, "");
-  const cached = fs.listings.get(directory);
-  if (cached) return cached;
-  const files: string[] = [];
-  const directories: string[] = [];
-  for (const file of fs.files.keys())
-    if (posix.dirname(file) === directory) files.push(posix.basename(file));
-  for (const child of fs.directories)
-    if (child !== directory && posix.dirname(child) === directory)
-      directories.push(posix.basename(child));
-  const listing = {
-    files: files.sort(compare),
-    directories: directories.sort(compare),
-  };
-  fs.listings.set(directory, listing);
-  return listing;
+  if (!fs.listings.size) {
+    for (const each of fs.directories)
+      fs.listings.set(each, { files: [], directories: [] });
+    for (const file of fs.files.keys())
+      fs.listings.get(posix.dirname(file))?.files.push(posix.basename(file));
+    for (const child of fs.directories)
+      if (child !== "/")
+        fs.listings
+          .get(posix.dirname(child))
+          ?.directories.push(posix.basename(child));
+    for (const { files, directories } of fs.listings.values()) {
+      files.sort(compare);
+      directories.sort(compare);
+    }
+  }
+  return fs.listings.get(directory) ?? NOTHING;
 }
 
 /**
