@@ -1140,7 +1140,8 @@ export async function loadDesignTextForWrite(
   if (!inFull) {
     await noticesSoFar(root);
     const vouch = readVouch(root);
-    if (vouch === "renew") renewVouch(root);
+    // A renewal started here would be ended by this save's own change: the
+    // read after it starts one.
     if (vouch === "fresh" || vouch === "renew") return "current";
   }
   const checked = await verifying(root, () =>
