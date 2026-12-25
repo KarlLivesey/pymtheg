@@ -23,7 +23,11 @@ import { leavesOut, leftOutLine } from "./left-out.js";
 import type { LanguageRegistry } from "./registry.js";
 import * as graphStore from "./store.js";
 import type { SqliteGraphStore } from "./store.js";
-import { secondRunNote } from "./rust-second-run.js";
+import {
+  memoryLeftFree,
+  secondRunEnded,
+  secondRunView,
+} from "./rust-second-run.js";
 import { usableMemory } from "./usable-memory.js";
 import { textPage } from "../shared/text-pages.js";
 import { trustAnswerHow } from "../project/trust.js";
@@ -213,24 +217,32 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     });
   }
   pushUnfinishedScripts(response);
+  const background =
+    request.command === "status" &&
+    toolchains.rust !== undefined &&
+    backgroundIndexRuns(input.root);
   const rust = response.toolchain?.rust;
   if (rust && (request.command === "index" || request.command === "status")) {
-    const note = secondRunNote(rust, settings.rustAllFeatures, usableMemory);
-    if (note !== undefined) rust.secondRunNote = note;
+    const view = secondRunView(rust, {
+      setting: settings.rustAllFeatures,
+      ended: secondRunEnded(input.root, rust.key),
+      running: background,
+      usableBytes: usableMemory,
+      leftFree: memoryLeftFree(),
+    });
+    if (view) {
+      rust.secondRunNote = view.note;
+      rust.secondRunReady = view.ready;
+    }
   }
-  if (request.command === "status" && toolchains.rust !== undefined) {
-    // The lock a background index holds while it works (rust-upgrade.ts).
-    const lock = storagePath(input.root, "rustUpgrade");
-    const held = existsSync(lock) && tryLock(lock);
-    if (held === "held")
-      response.warnings.push({
-        code: "rust-index-running",
-        message:
-          "A background index is working out Rust's toolchain-backed links; until it is done, answers are those of the last one.",
-        files: [],
-      });
-    else if (held) held.close();
-  }
+  // With code behind features waiting and all else stored, it is at that.
+  if (background && !rust?.secondRunNote)
+    response.warnings.push({
+      code: "rust-index-running",
+      message:
+        "A background index is working out Rust's toolchain-backed links; until it is done, answers are those of the last one.",
+      files: [],
+    });
   // status and --no-sync never run the toolchain: whatever its inputs did
   // since the last sync (Go version, go.sum, a local replace target, Go
   // files the index does not capture) is not seen. Say so.
@@ -652,6 +664,15 @@ function resultCounts(
     callers: length(data?.callers),
     observedLinks: length(data?.observedLinks),
   };
+}
+
+/** Whether a background index holds the lock it works under (rust-upgrade.ts). */
+function backgroundIndexRuns(root: string): boolean {
+  const path = storagePath(root, "rustUpgrade");
+  const lock = existsSync(path) && tryLock(path);
+  if (lock === "held") return true;
+  if (lock) lock.close();
+  return false;
 }
 
 /** Names the Rust build scripts that failed, in their own words. */

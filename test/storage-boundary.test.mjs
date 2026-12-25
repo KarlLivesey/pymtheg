@@ -74,7 +74,8 @@ test("initialization and all project stores use only .pymtheg", () =>
     for (const [item, path] of Object.entries(layout)) {
       assert.match(path, /^\.pymtheg\//, item);
       // The sync lease exists only while a process keeps the graph current,
-      // the upgrade's lock once a server has started one,
+      // the upgrade's lock once a server has started one, what the second Rust
+      // run left once one gave no answer,
       // the files it read only once it has, its notice count and its sync
       // process's groups once it has synced, a watch's mark while its event
       // is awaited, the import locations once a folder outside the project is
@@ -84,6 +85,7 @@ test("initialization and all project stores use only .pymtheg", () =>
         ![
           "graphSync",
           "rustUpgrade",
+          "rustSecondRun",
           "knownFiles",
           "graphSyncNotices",
           "graphSyncGroups",
