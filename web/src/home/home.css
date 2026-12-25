@@ -112,6 +112,7 @@
   color: var(--ink-2);
 }
 .home-next > .text-link {
+  min-height: 24px;
   margin: var(--space-2) var(--space-4);
 }
 .home-number {
