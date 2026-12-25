@@ -215,6 +215,29 @@ function checkoutType(
   return { symbol: t, place };
 }
 
+/** The type's own written method, where a call of a std trait's method on it
+ * can reach no other: no derive or impl for every type gives one too. */
+export function soleWrittenMethod(
+  st: RustResolver,
+  t: GraphSymbol,
+  /** The trait's path and the method (`clone::Clone::clone`). */
+  symbol: string,
+  loc: Place,
+): GraphSymbol | undefined {
+  const [traitName, name] = symbol.split("::").slice(-2) as [string, string];
+  const own = st.methodIndex.get(`${t.id}|${name}`) ?? [];
+  return own.length === 1 &&
+    !data(t).typeGeneric &&
+    standardTraitsNamed(traitName).length === 1 &&
+    !derives(st, t, traitName) &&
+    !(rustStdTable().impls.get("*") ?? []).some(
+      ({ trait }) => lastSegment(trait.replace(/<.*$/, "")) === traitName,
+    ) &&
+    writtenImpl(st, own[0]!, t, traitName, loc)
+    ? own[0]!.symbol
+    : undefined;
+}
+
 /**
  * A written, certain, unconditional impl of the trait of that name with no
  * type parameters of its own, in a crate the call can reach.
