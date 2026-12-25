@@ -151,19 +151,29 @@ export function outsideTool(
     if (!isAbsolute(folder)) continue;
     const path = join(folder, file);
     if (!quiet(() => statSync(path))?.isFile()) continue;
-    if (!ofRepository(path, of)) return { path: outsideName(path, of) };
+    const own = inside(folder, of) ? leaves(path, of) : path;
+    if (own && !ofRepository(own, of)) return { path: own };
     refused ??= refusedTool(name, path);
   }
   return refused === undefined ? {} : { refused };
 }
-/** A program's own path where the checkout only links to it, so that the link
- * cannot lead elsewhere later; but not where the link's name tells the program
- * which one it is (rustup's proxies). */
-function outsideName(path: string, of: Area): string {
-  const real = quiet(() => realpathSync(path));
-  return real && basename(real) === basename(path) && inside(dirname(path), of)
-    ? real
-    : path;
+/**
+ * Where a link in the checkout leaves it, when that is a program of the same
+ * name (rustup's proxies keep theirs so); undefined otherwise: a link named
+ * for a tool that leads to a shell would have it run the repository's files.
+ */
+function leaves(path: string, of: Area): string | undefined {
+  for (let at = path, links = 0; links <= 40; links++) {
+    const folder = quiet(() => realpathSync(dirname(at)));
+    if (folder === undefined) return undefined;
+    const here = join(folder, basename(at));
+    if (!inside(folder, of))
+      return basename(here) === basename(path) ? here : undefined;
+    const target = quiet(() => readlinkSync(here));
+    if (target === undefined) return undefined;
+    at = resolve(folder, target);
+  }
+  return undefined;
 }
 /** The folders of a PATH. */
 export const pathFolders = (

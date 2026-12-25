@@ -235,6 +235,18 @@ test("no way into the repository starts a program of it, and the user's own tool
         safeGit(["status"], { cwd: project, maxBytes: 1 << 20 }),
     },
     {
+      name: "a link named git to a shell outside",
+      add: async ({ repo, program }) => {
+        await program(join(repo, "config"));
+        await program(join(repo, "status"));
+        await rm(join(repo, "bin/git"));
+        symlinkSync("/bin/sh", join(repo, "bin/git"));
+        return { PATH: join(repo, "bin") };
+      },
+      act: (project) =>
+        safeGit(["status"], { cwd: project, maxBytes: 1 << 20 }),
+    },
+    {
       name: "the repository's toolchain with a link to the user's rustc",
       add: async ({ repo, user }) => {
         await rm(join(inside(repo), "bin/rustc"));
@@ -431,6 +443,7 @@ exec "$bin/$name" "$@"`,
       } = (await row.add({
         repo,
         main,
+        program,
         user,
         links: (folder) =>
           linked(join(root, "links"), ["cargo", "rustc"], folder),
