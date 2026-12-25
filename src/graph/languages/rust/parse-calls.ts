@@ -14,7 +14,7 @@ export function createCallLinks(cx: ParseContext) {
   const { text, bindings, receiverData, chainData } = cx;
   const { link } = cx.linker;
   const { argumentSyntax, genericBindings, genericShadow } = cx.memo;
-  const { localData } = cx.locals;
+  const { called } = cx.locals;
   /**
    * A call written in a macro invocation's argument tokens. The link data
    * mirrors a `call_expression` at the same place; `macroArguments` names
@@ -105,11 +105,17 @@ export function createCallLinks(cx: ParseContext) {
     const head = compact(call.path![0]!);
     const b = fn ? bindings(fn, anchor, head) : empty;
     const old = fn ? bindings(fn, anchor, head, true) : b;
+    const callee =
+      anchor.type === "identifier" &&
+      path === head &&
+      call.start === anchor.startIndex
+        ? called(fn, owner, anchor, head)
+        : { kind: "calls", data: {} };
     link(
       anchor,
       owner,
       scope,
-      "calls",
+      callee.kind,
       path,
       {
         ...(old.blocked.has(head) && !b.blocked.has(head)
@@ -129,11 +135,7 @@ export function createCallLinks(cx: ParseContext) {
         implType,
         implScope,
         implKey: implNode ? `item:${implNode.startIndex}` : "",
-        ...(anchor.type === "identifier" &&
-        path === head &&
-        call.start === anchor.startIndex
-          ? localData(fn, owner, anchor, head)
-          : {}),
+        ...callee.data,
         ...macroData,
       },
       range,
@@ -319,8 +321,12 @@ export function createCallLinks(cx: ParseContext) {
                 scope: implScope,
               })),
         });
-      } else
-        link(f, owner, scope, "calls", compact(f.text), {
+      } else {
+        const callee =
+          f.type === "identifier"
+            ? called(fn, owner, n, f.text)
+            : { kind: "calls", data: {} };
+        link(f, owner, scope, callee.kind, compact(f.text), {
           ...(fallbackBlocked && !b.blocked.has(compact(f.text.split("::")[0]!))
             ? { stdFallbackBlocked: true }
             : {}),
@@ -345,7 +351,7 @@ export function createCallLinks(cx: ParseContext) {
           implType,
           implScope,
           implKey: implNode ? `item:${implNode.startIndex}` : "",
-          ...(f.type === "identifier" ? localData(fn, owner, n, f.text) : {}),
+          ...callee.data,
           ...(f.type === "scoped_identifier"
             ? argumentData(n, fn, scope, {
                 type: implType,
@@ -354,6 +360,7 @@ export function createCallLinks(cx: ParseContext) {
               })
             : {}),
         });
+      }
     }
   }
   return { tokenCall, callLinks };

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // The compiled Go reader (readers/go): one WebAssembly file, loaded with the
 // first Go file it is asked for, so that a project without any pays nothing.
+import { LOCAL_CALLS } from "../../link-kinds.js";
 import { readOwnFile } from "../../own-files.js";
-import type { ParseResult } from "../../types.js";
+import type { Json, ParseResult } from "../../types.js";
 import { count } from "../../work.js";
 
 /**
@@ -46,7 +47,34 @@ function read(
   const textSize = encoder.encodeInto(text, rest).written;
   const answer = module.read(nameSize, textSize, declarationsOnly);
   const json = new Uint8Array(memory.buffer, answer, module.answer_size());
-  return JSON.parse(decoder.decode(json)) as ParseResult;
+  const result = JSON.parse(decoder.decode(json)) as ParseResult;
+  for (const link of result.links) {
+    if (link.kind !== "calls") continue;
+    const data = link.data as { [key: string]: Json } | undefined;
+    if (!data?.localParameter && !data?.localBinding) continue;
+    link.kind = LOCAL_CALLS;
+    const { start } = (data.localParameter ?? { start: 0 }) as {
+      start: number;
+    };
+    data.through = data.localBinding
+      ? "local"
+      : isResult(text, start)
+        ? "result"
+        : "parameter";
+  }
+  return result;
+}
+
+/** Whether a name in a signature stands in its results: their list opens
+ * right after another one closes (`func F(n int) (stop func())`). */
+function isResult(text: string, at: number): boolean {
+  let open = at;
+  for (let depth = 0; open >= 0; open--) {
+    const c = text[open]!;
+    if (c === ")") depth++;
+    else if (c === "(" && depth-- === 0) break;
+  }
+  return /\)\s*$/.test(text.slice(Math.max(0, open - 200), Math.max(0, open)));
 }
 
 /**

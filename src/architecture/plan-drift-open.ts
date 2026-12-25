@@ -8,6 +8,7 @@
  * reach the other record's code. Any other unresolved link says nothing
  * about this connection. The name test is the one `command-possible.ts` uses for possible calls: the
  * last segment of the written name against a symbol's name. */
+import { LOCAL_CALLS } from "../graph/link-kinds.js";
 import { targetsListed } from "../graph/target-lists.js";
 import type { GraphLink, GraphSymbol } from "../graph/types.js";
 
@@ -29,7 +30,7 @@ export interface OpenLink {
 export const openReason = (
   link: Pick<OpenLink, "kind" | "targetName" | "file" | "dispatched">,
 ): string =>
-  link.dispatched
+  link.dispatched || link.kind === LOCAL_CALLS
     ? `a call of ${link.targetName} in ${link.file} may run it`
     : `an unresolved ${link.kind} to ${link.targetName} in ${link.file}`;
 
@@ -93,6 +94,8 @@ export function recordCode(symbols: Iterable<GraphSymbol>): RecordCode {
  * `connectionKinds`; a reference may be to a type). */
 const shows: Record<string, string[]> = {
   calls: ["calls"],
+  // What is passed in, or held in a local, may be the other's function.
+  [LOCAL_CALLS]: ["calls"],
   types: ["uses-type"],
   references: ["uses-type"],
   imports: ["imports"],

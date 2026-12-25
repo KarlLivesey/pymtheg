@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Reads of a graph's links as decided. Until a first index finishes, every
 // link is open: it is found by its file, and nothing links to a symbol.
+import { LOCAL_CALLS } from "../link-kinds.js";
 import type { SQLInputValue } from "node:sqlite";
 import { toolchainCounts } from "../store-links.js";
 import { problemStatus } from "../store-schema.js";
@@ -218,18 +219,18 @@ export function incomingLinks(
 export function callLinks(
   store: NumberedStore,
   id: string,
-  direction: "incoming" | "outgoing" | "first-per-target",
+  direction: "incoming" | "outgoing" | "callees" | "first-per-target",
   limit: number,
 ): GraphLink[] {
   if (direction === "incoming")
     return incomingLinks(store, id, ["calls"], limit);
   queryLimit(limit);
-  if (direction === "outgoing")
+  if (direction !== "first-per-target")
     return ofSymbol(
       store,
       id,
       "from",
-      ["calls"],
+      direction === "callees" ? ["calls", LOCAL_CALLS] : ["calls"],
       (rows, where, values) => inSourceOrder(store, rows, where, values, limit),
       (open) => placed(open, limit),
     );

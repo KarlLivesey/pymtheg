@@ -88,7 +88,7 @@ export function exploreQuery(
     const callees = graphStore.callLinks(
       store,
       symbol.id,
-      "outgoing",
+      "callees",
       limit + 1,
     );
     const possible = possibleOf[index]!;

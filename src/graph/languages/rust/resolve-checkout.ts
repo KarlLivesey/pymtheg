@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Deciding one link against the checkout's own symbols. */
+import { LOCAL_CALLS } from "../../link-kinds.js";
 import type { GraphLink, Json } from "../../types.js";
 import { boundMethod } from "./resolve-bounds.js";
 import { pointerMethod } from "./resolve-pointer-methods.js";
@@ -53,7 +54,7 @@ export function checkoutFound(st: RustResolver, l: GraphLink, d: Data): Found {
     d.blocked &&
     !d.method &&
     !d.conditionalBinding &&
-    ((["values", "calls"].includes(l.kind) && !!d.localBinding) ||
+    ((["values", LOCAL_CALLS].includes(l.kind) && !!d.localBinding) ||
       (!!d.typeParameter &&
         ((l.kind === "types" && d.typeParameterNamespace === "type") ||
           (l.kind === "values" && d.typeParameterNamespace === "value"))))

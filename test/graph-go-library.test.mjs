@@ -126,7 +126,9 @@ test("builtins no declaration shadows are library targets; shadowed ones are not
   // The first `len` is the builtin; the second calls the local function value.
   const lens = links.filter(
     (link) =>
-      link.file === "a/a.go" && link.kind === "calls" && link.at === "len",
+      link.file === "a/a.go" &&
+      /^(local-)?calls$/.test(link.kind) &&
+      link.at === "len",
   );
   assert.equal(lens.length, 2);
   assert.deepEqual(outcome(lens[0]), builtin("len"));

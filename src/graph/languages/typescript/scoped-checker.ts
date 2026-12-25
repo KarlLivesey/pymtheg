@@ -109,8 +109,16 @@ export function checkerSurface(
       )) {
         step();
         const { symbol } = member as unknown as { symbol: ts.Symbol };
+        // `this[key] = …`: the binder knows no name, the type of the key does.
+        const key =
+          ts.isBinaryExpression(member) &&
+          ts.isElementAccessExpression(member.left)
+            ? describe(
+                checker.getTypeAtLocation(member.left.argumentExpression),
+              )
+            : "";
         out.push(
-          `member ${symbol.name} ${describe(checker.getTypeOfSymbol(symbol))}`,
+          `member ${symbol.name} ${key} ${describe(checker.getTypeOfSymbol(symbol))}`,
         );
       }
       return;
