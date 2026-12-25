@@ -116,7 +116,6 @@ export function namedSources(
   function namedFor(
     specifier: string,
     root: string,
-    from: string,
     host: ts.ModuleResolutionHost,
     mode: ts.ResolutionMode,
   ) {
@@ -129,7 +128,10 @@ export function namedSources(
       count("typescript.namedSources");
       const file = ts.resolveModuleName(
         specifier,
-        mapped ? posix.join(folder, "index.ts") : from,
+        // Conditions are read in the package's own `exports`, which its files
+        // reach by its name. Asked from the file that came first, that one's
+        // link would be recorded, another in each run.
+        posix.join(mapped ? folder : root, "index.ts"),
         options,
         host,
         undefined,
@@ -157,11 +159,10 @@ export function namedSources(
     specifier: string,
     root: string,
     outputs: readonly string[],
-    from: string,
     host: ts.ModuleResolutionHost,
     mode: ts.ResolutionMode,
   ): UnbuiltEntry | undefined => {
-    const [source, by] = namedFor(specifier, root, from, host, mode) ?? [];
+    const [source, by] = namedFor(specifier, root, host, mode) ?? [];
     const output =
       source && outputs.find((path) => samePath(root, path, source));
     return output

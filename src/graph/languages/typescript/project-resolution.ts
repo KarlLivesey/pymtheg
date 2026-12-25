@@ -250,7 +250,7 @@ export function installResolvers(
       proof ||
       trimmed(
         root,
-        namedSource(specifier, root, outputs, from, created, mode) ??
+        namedSource(specifier, root, outputs, created, mode) ??
           statedSource(outputs),
       )
     );
@@ -498,14 +498,7 @@ export function installResolvers(
           const source = trimmed(
             route.target,
             eitherWay(loads, (way) =>
-              namedSource(
-                selected,
-                route.target,
-                outputs,
-                containingFile,
-                created,
-                way,
-              ),
+              namedSource(selected, route.target, outputs, created, way),
             ) ?? statedSource(outputs),
           );
           return source
