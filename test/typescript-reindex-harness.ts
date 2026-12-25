@@ -4,7 +4,13 @@
 // edited file must leave the store identical, row for row, to a cold index
 // of the edited tree.
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -250,6 +256,7 @@ export interface FolderEdit {
  */
 export async function touchedCoversEdits(
   files: Record<string, string>,
+  links: Record<string, string>,
   edits: readonly FolderEdit[],
 ): Promise<{ nothing: string[]; every: string[] }> {
   const base = mkdtempSync(join(tmpdir(), "touched-"));
@@ -259,6 +266,10 @@ export async function touchedCoversEdits(
     writeFileSync(join(root, path), text);
   };
   for (const [path, text] of Object.entries(files)) write(path, text);
+  for (const [path, to] of Object.entries(links)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    symlinkSync(to, join(root, path), "dir");
+  }
   const answers = (store: SqliteGraphStore) =>
     new Map(
       [...graphStore.files(store)].map(({ path, result }) => [

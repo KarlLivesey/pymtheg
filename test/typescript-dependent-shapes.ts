@@ -8,6 +8,8 @@ export interface DependentShape {
   name: string;
   /** Beside `ab.ts`, `t.ts` and `make.ts` below; an empty one is left out. */
   files: Record<string, string>;
+  /** Folders linked elsewhere in the shape's: where, and to what. */
+  links?: Record<string, string>;
   /** The edited file: `t.ts` unless given. */
   file?: string;
   from: string;
@@ -22,7 +24,8 @@ const COMMON: Record<string, string> = {
     'import type { T } from "./t";\nexport declare function make(): T;\n',
 };
 const AT_THE_ROOT: Record<string, string> = {
-  "package.json": '{"name":"shapes","private":true,"type":"module"}',
+  "package.json":
+    '{"name":"shapes","private":true,"type":"module","workspaces":["*/pkg"]}',
   "jsx.d.ts":
     "declare namespace JSX { interface Element {} interface ElementChildrenAttribute { children: {} } interface IntrinsicElements { div: any } }",
   "tsconfig.json": JSON.stringify({
@@ -30,6 +33,7 @@ const AT_THE_ROOT: Record<string, string> = {
       target: "es2022",
       module: "esnext",
       moduleResolution: "bundler",
+      customConditions: ["dev"],
       strict: true,
       jsx: "preserve",
       allowJs: true,
@@ -613,6 +617,45 @@ const SHAPES: DependentShape[] = [
     to: "new B()",
   },
   {
+    name: "an unbuilt package linked under another name",
+    files: {
+      "pkg/package.json":
+        '{"name":"shape-one","type":"module","exports":{".":{"dev":"./src/index.ts","default":"./dist/index.js"}}}',
+      "pkg/src/ab.ts":
+        "export class A { go() { return 1; } }\nexport class B { go() { return 2; } }\n",
+      "pkg/src/index.ts":
+        'import { A, B } from "./ab";\nexport const give = () => new A();\nexport const keep = () => new B();\n',
+      "use.ts":
+        'import { give } from "alias";\nexport const r = () => give().go();\n',
+      "t.ts": "",
+      "make.ts": "",
+    },
+    links: { "node_modules/alias": "../pkg" },
+    file: "pkg/src/index.ts",
+    from: "new A()",
+    to: "new B()",
+  },
+  {
+    name: "a file behind the entry of a package linked under another name",
+    files: {
+      "pkg/package.json":
+        '{"name":"shape-two","type":"module","exports":{".":{"dev":"./src/index.ts","default":"./dist/index.js"}}}',
+      "pkg/src/ab.ts":
+        "export class A { go() { return 1; } }\nexport class B { go() { return 2; } }\n",
+      "pkg/src/give.ts":
+        'import { A, B } from "./ab";\nexport const give = () => new A();\nexport const keep = () => new B();\n',
+      "pkg/src/index.ts": 'export * from "./give";\n',
+      "use.ts":
+        'import { give as made } from "alias";\nexport const r = () => made().go();\n',
+      "t.ts": "",
+      "make.ts": "",
+    },
+    links: { "node_modules/alias": "../pkg" },
+    file: "pkg/src/give.ts",
+    from: "new A()",
+    to: "new B()",
+  },
+  {
     name: "the type of a value, in a parameter",
     files: {
       "t.ts":
@@ -931,14 +974,17 @@ const SHAPES: DependentShape[] = [
 /** All shapes as one tree, a folder each, and each one's edit. */
 export function shapesTree() {
   const files = { ...AT_THE_ROOT };
+  const links: Record<string, string> = {};
   const edits = SHAPES.map((shape, at) => {
     const folder = `s${at + 1}/`;
     const own = { ...COMMON, ...shape.files };
     for (const [path, text] of Object.entries(own))
       if (text) files[folder + path] = text;
+    for (const [path, to] of Object.entries(shape.links ?? {}))
+      links[folder + path] = to;
     const path = shape.file ?? "t.ts";
     const text = own[path]!.replace(shape.from, shape.to);
     return { name: shape.name, folder, path: folder + path, text };
   });
-  return { files, edits };
+  return { files, links, edits };
 }
