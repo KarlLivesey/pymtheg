@@ -52,6 +52,7 @@ import {
   sym,
   writeProject,
 } from "./rust-toolchain-harness.ts";
+import { secondRunNote } from "../dist/graph/rust-second-run.js";
 import * as graphView from "../dist/mcp/graph-view.js";
 
 // Each test has its own project, tools and Cargo cache, passed to the index
@@ -866,10 +867,18 @@ test("a module behind a non-default feature: by itself its links name the featur
         },
       }),
     );
+    const features = metadata();
     const tools = fakeToolchain(join(root, "tools"), {
       scip,
       scipAll,
-      metadata: metadata(),
+      metadata: {
+        ...features,
+        packages: features.packages.map((pkg) => ({
+          ...pkg,
+          features: { x: [] },
+        })),
+      },
+      refusesAll: `warning: virtual workspace\nerror: failed to download \`dep v1.0.0 (registry \`sparse+http://me:${LOGIN}@localhost/i/\`)\``,
       diagnostics:
         [3, 5]
           .map(
@@ -891,7 +900,37 @@ test("a module behind a non-default feature: by itself its links name the featur
       links: 0,
       setting: "graph.rustAllFeatures",
     });
+    assert.equal(
+      off.state.secondRun.refused,
+      "failed to download `dep v1.0.0 (registry `sparse+http://localhost/i/`)`",
+    );
+    writeFileSync(
+      join(root, "tools", "behaviour.json"),
+      JSON.stringify({ ...tools, refusesAll: undefined }),
+    );
     assert.equal(off.state.allFeatures, undefined);
+    // From 200 links on, a person is told what a second run needs.
+    const told = (setting, secondRun, links = 200) =>
+      secondRunNote(
+        {
+          ...off.state,
+          featureGated: { ...off.state.featureGated, links },
+          secondRun,
+        },
+        setting,
+        () => 9e9,
+      );
+    const peak = (gigabytes) => ({ peakBytes: gigabytes * 1e9 });
+    assert.match(
+      told(undefined, peak(2)),
+      /about 5\.4 GB .* 9\.0 GB are free\.$/,
+    );
+    assert.match(told(undefined, peak(11)), /about 16 GB .* too little\.$/);
+    assert.match(told(undefined, {}), /not measured yet/);
+    assert.match(told(undefined, { refused: "no `dep`" }), /no `dep`/);
+    // `false` is an answer already.
+    assert.equal(told(false, peak(2)), undefined);
+    assert.equal(told(undefined, peak(2), 199), undefined);
     assert.equal(runs(tools), 1);
     const [gated] = off.links.filter(
       (l) => l.file === "src/x.rs" && l.targetName === "a::helper",

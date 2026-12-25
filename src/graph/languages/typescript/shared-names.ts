@@ -128,6 +128,11 @@ function additionsOf(program: ts.Program, file: Source): Additions | undefined {
       ...modules.map((name) => `"${name}"`),
       ...extendedNames.map((name) => `"${name}"`),
       ...[...extended].map((path) => `file ${path}`),
+      // Of two patterns that a name matches as well (`*.css`, `*.module.css`)
+      // the first one loaded is taken.
+      ...([...modules, ...extendedNames].some((name) => name.includes("*"))
+        ? ["any pattern"]
+        : []),
     ]),
     seenBy: new Set(
       (program.getSourceFiles() as readonly Source[]).filter(

@@ -10,6 +10,7 @@ import {
   readDependency,
 } from "../../dependency-inputs.js";
 import { denoImports, denoImportSyntax } from "./deno.js";
+import { knownNames } from "./known-names.js";
 import {
   workspaceLinks,
   type Manifest,
@@ -751,6 +752,7 @@ export function projectModel(
     parseFailures,
     syntaxFailures,
     parses: sharedParses(scopedParses?.kept, scopedParses !== undefined),
+    names: knownNames(),
     libraries: libraryResolutions(),
     asked,
     redirects,

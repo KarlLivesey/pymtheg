@@ -206,6 +206,10 @@ test(
       assert.deepEqual(treeContents(project), before);
       assert.equal(existsSync(join(root, "elsewhere")), false);
       assert.equal(dump.state.disagreements, 0);
+      // What a second run would need is kept with the first one's index.
+      const { peakBytes, ...others } = dump.state.secondRun;
+      assert.deepEqual(others, {});
+      if (process.platform !== "win32") assert.ok(peakBytes > 5e7);
       // With every feature on, a file reads the other of two calls of one
       // name than the one that is kept: no answer, not the kept one.
       const every = await index(project, root, {

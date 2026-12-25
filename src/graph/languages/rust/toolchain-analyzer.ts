@@ -26,6 +26,7 @@ import { writeProjectFile, type BuiltProject } from "./toolchain-build.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { Expansions, FailedMacro } from "./toolchain-expansions.js";
 import { inactiveRanges, procMacroFailures } from "./toolchain-macros.js";
+import { watchPeak } from "./toolchain-second-run.js";
 
 /** The fresh index of a run, and why it is partial so far. */
 export interface AnalyzerIndex {
@@ -38,6 +39,8 @@ export interface AnalyzerIndex {
   expansions: Expansions;
   /** How Cargo builds each package; unknown without the run's own build. */
   builds?: PackageBuilds[];
+  /** The most memory `rust-analyzer scip` held, where the system says it. */
+  peakBytes?: number;
   /** An observation only. */
   elapsedMs: number;
 }
@@ -92,6 +95,7 @@ export async function analyzerIndex(
   // same copy: they run at once (Cargo's lock on the shared target folder
   // orders their builds), and a failed index stops the scan.
   // The index starts first; its run limit is the run's first.
+  let peakOf: ReturnType<typeof watchPeak> | undefined;
   const index = runProcess(
     analyzer,
     [
@@ -102,7 +106,12 @@ export async function analyzerIndex(
       "--config-path",
       join(run, "analyzer.json"),
     ],
-    options(limitMs),
+    {
+      ...options(limitMs),
+      onStart: (pid) => {
+        peakOf = watchPeak(pid);
+      },
+    },
   );
   const stopScan = new AbortController();
   const startScan = () => {
@@ -116,6 +125,7 @@ export async function analyzerIndex(
   };
   let scan = built ? undefined : startScan();
   const result = await index;
+  const peakBytes = peakOf?.();
   if (result.kind !== "exited" || result.code !== 0) {
     stopScan.abort();
     await scan;
@@ -157,7 +167,13 @@ export async function analyzerIndex(
     partial.push(
       ...missing.macros.map((name) => `proc macro ${name} was not built`),
     );
-  const read = { scip, scipHash: captured.hash, missing, expansions };
+  const read = {
+    scip,
+    scipHash: captured.hash,
+    missing,
+    expansions,
+    ...(peakBytes === undefined ? {} : { peakBytes }),
+  };
   if (!diagnostics) {
     // What a macro would have added to test code is called from test code: a
     // failure there costs its own file. Any other can be called from any
