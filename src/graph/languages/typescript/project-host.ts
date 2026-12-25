@@ -6,6 +6,7 @@ import {
   readDependency,
 } from "../../dependency-inputs.js";
 import type { denoImports } from "./deno.js";
+import type { KnownNames } from "./known-names.js";
 import type { workspaceLinks } from "./workspace.js";
 import type { UnbuiltEntry, workspaceEntries } from "./workspace-entries.js";
 import type { buildSources } from "./workspace-entries-build.js";
@@ -113,6 +114,8 @@ export interface HostState {
   syntaxFailures: Map<string, SyntaxFailure>;
   /** Parsed files the next project's program may reuse. */
   parses: SharedParses;
+  /** Where module names lead, for every program of the analysis. */
+  names: KnownNames;
   /** Library resolutions every program of the analysis shares. */
   libraries: LibraryResolutions;
   asked: WeakMap<ts.CompilerHost, Set<string>>;
