@@ -316,6 +316,8 @@ export interface ResolutionContext {
 export interface ToolchainRequest {
   /** Absolute project root on disk. */
   root: string;
+  /** The checkout, where `root` is a folder of it: no program in it is run. */
+  checkout?: string;
   /** The module's setting, as written (e.g. true, or an absolute tool path). */
   setting: Json;
   /** A selected Cargo.toml for a trusted, rootless Rust checkout. */
@@ -347,6 +349,9 @@ export interface ToolchainRequest {
     | { mode: "defer" }
     | { mode: "source-first" };
   signal?: AbortSignal;
+  /** Runs a pass of the toolchain's programs, which can take an hour: others
+   * may index the project meanwhile (commands.ts). */
+  pass?: <T>(run: () => Promise<T>) => Promise<T>;
   /** Adds a note to the index report (`toolchains`). */
   note(note: Json): void;
 }

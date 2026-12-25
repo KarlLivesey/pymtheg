@@ -20,7 +20,12 @@ import {
   storeCodeLinkRows,
   storeRecordCodeLinkRows,
 } from "./store.js";
-import { CodeLinkError, type StoredCodeLink } from "./code-links-types.js";
+import {
+  CodeLinkError,
+  type CodeLinkOptions,
+  type StoredCodeLink,
+} from "./code-links-types.js";
+import { syncedFirst } from "./code-links-graph.js";
 import { withDesignLock } from "./design-lock.js";
 import {
   endRequestSnapshot,
@@ -87,8 +92,10 @@ export async function withStore<T>(
     // no other process sees the folder part way through (design-lock.ts). A
     // write that needs a store and has none writes nothing and needs none.
     if (write && (create || (await planningExists(root))))
-      return await withDesignLock(root, () =>
-        storeAccess(root, write, writer, use, create, false, signal),
+      return await withDesignLock(
+        root,
+        () => storeAccess(root, write, writer, use, create, false, signal),
+        signal,
       );
     return await storeAccess(
       root,
@@ -117,6 +124,19 @@ export function withReadStore<T>(
   use: (store: ArchitectureStore | null) => Promise<T> | T,
 ): Promise<T> {
   return withStore(root, false, input.writer, use, false, input.designLoaded);
+}
+
+/** `withStore` for a write that reads the code graph: that is brought up to
+ * date first (`syncedFirst`), where there is a plan to write to. */
+export async function withCodeStore<T, I extends CodeLinkOptions>(
+  root: string,
+  input: I,
+  use: (store: ArchitectureStore | null, input: I) => Promise<T> | T,
+): Promise<T> {
+  const ready = (await planningExists(root))
+    ? await syncedFirst(root, input)
+    : input;
+  return withWriteStore(root, ready, (store) => use(store, ready));
 }
 
 /** `withStore` for a write, with the writer and the request's signal of

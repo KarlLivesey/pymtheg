@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** `pymtheg plan …`: plan versions. Formatting only; logic is in
  * src/architecture/plan-versions-store.ts and plan-drift.ts. */
+import { designWaits, graphWaits } from "./waiting.js";
 import { nextUsage, planNext } from "./plan-next.js";
 import { printPlanStatus, statusText } from "./plan-status.js";
 import { identity } from "../shared/identity.js";
@@ -212,8 +213,12 @@ export async function planCommand(
   /** What a refusal to name an unknown record adds, for this command. */
   let unknownRecordHint = "";
   useGraphRunner((request, own) =>
-    runGraphInWorker(request, { signal: own ?? signal }),
+    runGraphInWorker(request, {
+      signal: own ?? signal,
+      progress: graphWaits("plan"),
+    }),
   );
+  designWaits("plan", signal);
   try {
     const positional: string[] = [];
     const flags = new Set<string>();

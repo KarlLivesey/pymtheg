@@ -2,6 +2,7 @@
 import { resolve } from "node:path";
 import claims from "./claims.js";
 import type {
+  ToolchainRequest,
   AnalysisInput,
   AnalyzedFile,
   ContextFile,
@@ -108,7 +109,10 @@ async function rustContexts(
     cargoHome(process.env),
     analysis
       ? {
-          cargo: await hostCargo(analysis.root, analysis.trusted),
+          cargo: hostCargo({
+            root: analysis.root,
+            trusted: analysis.trusted === true,
+          }),
           fetch: analysis.fetch !== false,
           reuse: analysis.reuse === true,
           signal: analysis.signal,
@@ -163,7 +167,12 @@ async function rustContexts(
   // the pinned toolchain's shipped facts instead.
   const standardMacros = analysis
     ? analysis.trusted
-      ? (await standardMacroFacts(analysis.root, analysis.signal))?.neutral
+      ? (
+          await standardMacroFacts(
+            { root: analysis.root, trusted: true },
+            analysis.signal,
+          )
+        )?.neutral
       : [...shippedNeutralMacros]
     : current?.key === key
       ? current.standardMacros
@@ -268,7 +277,7 @@ async function cargoResolutionHolds({
   const contexts = await knownDerivedLocks(
     cargoInputs(contextFiles),
     home,
-    await hostCargo(root, trusted),
+    hostCargo({ root, trusted }),
     fetchDependencies,
   );
   if (!contexts) return false;
@@ -406,29 +415,34 @@ const rust: LanguageModule = {
     // Whether a pass with the toolchain is to follow over these sources: a
     // sync that puts the route off has none.
     let followed = false;
-    const route = toolchain
-      ? await rustRoute(
-          {
-            ...toolchain,
-            note: (note) => {
-              followed ||=
-                (note as { status?: Json }).status === "stale" &&
-                toolchain.rustRefresh?.mode !== "defer";
-              toolchain.note(note);
-            },
+    const askRoute = (request: ToolchainRequest) =>
+      rustRoute(
+        {
+          ...request,
+          note: (note) => {
+            followed ||=
+              (note as { status?: Json }).status === "stale" &&
+              request.rustRefresh?.mode !== "defer";
+            request.note(note);
           },
-          projectId,
-          files,
-          contextFiles,
-          async (sysroot) => {
-            const sources = await sourcesFor(
-              (await resolvedContexts()).contexts,
-              checkout,
-            );
-            return openLibraryImpls(openDependencySources(sources), sysroot);
-          },
-        )
-      : undefined;
+        },
+        projectId,
+        files,
+        contextFiles,
+        async (sysroot) => {
+          const sources = await sourcesFor(
+            (await resolvedContexts()).contexts,
+            checkout,
+          );
+          return openLibraryImpls(openDependencySources(sources), sysroot);
+        },
+      );
+    // Without a mode the toolchain's programs run where nothing is cached.
+    const route =
+      toolchain &&
+      (await (toolchain.pass && !toolchain.rustRefresh
+        ? toolchain.pass(() => askRoute(toolchain))
+        : askRoute(toolchain)));
     if (route) files = files.map((file) => withMacroItems(file, route.items));
     const { contexts, resolutionChanged } = await resolvedContexts();
     // A changed manifest, lock or Cargo configuration, or a different Cargo

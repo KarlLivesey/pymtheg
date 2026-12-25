@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Locks that say whether a process is at some work still.
 import type { DatabaseSync } from "node:sqlite";
+import { setTimeout as pause } from "node:timers/promises";
 
 /** A lock on a file, which the operating system lets go of when its process
  * ends, however it ends. */
@@ -33,5 +34,20 @@ export function tryLock(path: string): RunLock | "held" | undefined {
     return (error as { errcode?: number }).errcode === SQLITE_BUSY
       ? "held"
       : undefined;
+  }
+}
+
+/** The lock once nobody else holds it; undefined where there can be none.
+ * `waiting` is told, once, if it has to wait. */
+export async function waitForLock(
+  path: string,
+  signal: AbortSignal,
+  waiting?: () => void,
+): Promise<RunLock | undefined> {
+  for (let told = false; ; told = true) {
+    const lock = tryLock(path);
+    if (lock !== "held") return lock;
+    if (!told) waiting?.();
+    await pause(250, undefined, { signal });
   }
 }

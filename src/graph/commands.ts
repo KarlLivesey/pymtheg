@@ -47,11 +47,12 @@ import {
 import { runCommandIndex } from "./commands-index.js";
 import { retryAfterTakeOver } from "./commands-retry.js";
 import { indexTurn } from "./index-lock.js";
-import type { RunLock } from "../storage/process-lock.js";
+import { waitForLock, type RunLock } from "../storage/process-lock.js";
 import { retryPending } from "./dependency-inputs.js";
 import { commandResponse } from "./commands-response.js";
 import {
   checkpointSettings,
+  checkoutOf,
   loadCommandSettings,
   projectSourceFilter,
   rustSettingsMatch,
@@ -97,6 +98,10 @@ export interface GraphRequest {
    * is cached; a later `index` without this runs the route.
    */
   rustSourceFirst?: boolean;
+  /** An `index` for the Rust route's pass, by one that has the turn of passes
+   * (mcp/rust-upgrade.ts) and has published the source's links. Files that
+   * changed since are published so too, without a pass, unless "at-once". */
+  rustPass?: "over-source" | "at-once";
   caseSensitive?: boolean;
   includePossible?: boolean;
   depth?: number | undefined;
@@ -463,8 +468,12 @@ async function executeGraphOnce(
       ? inventory.map((file) => file.path).concat(scan.listing.unclaimed)
       : undefined;
     if (checkDependencies && options.settleDependencies && !options.syncHeld) {
-      const gaps = await stage("command.dependencies", () =>
-        dependencyGaps(root, walked),
+      const gaps = await stage("command.dependencies", async () =>
+        dependencyGaps(
+          // The settings are read once it is known what is downloaded.
+          await checkoutOf(root),
+          walked,
+        ),
       );
       if (gaps.length) {
         const { answers, waited } = await options.settleDependencies(
@@ -619,9 +628,22 @@ async function executeGraphOnce(
         store = null;
         return executeGraphOnce({ ...request, noSync: true }, options);
       };
+      const waiting = () =>
+        options.progress?.({
+          phase: "waiting",
+          done: 0,
+          total: 0,
+          message: `another index of this project is running; ${
+            !query
+              ? "this one waits for it, then does what is left"
+              : store && !graphStore.atSyntaxLevel(store)
+                ? "this waits for it (--no-sync answers at once from what is stored)"
+                : "this waits for the first files it reads"
+          }`,
+        });
       // Before auto-sync is held: that waits for the end of its first index.
       if (locks && query && (!store || graphStore.atSyntaxLevel(store))) {
-        const turn = await indexTurn(graph, query, signal);
+        const turn = await indexTurn(graph, query, signal, waiting);
         if (turn === "answers") return await stored();
         turn?.close();
       }
@@ -630,21 +652,28 @@ async function executeGraphOnce(
           ? undefined
           : await (options.holdSync ?? holdRunningDaemon)(root);
       let lock: RunLock | undefined;
+      // A pass over links that are published gives the turn back until it has
+      // something to publish itself, and waits for no one but another pass.
+      // One that has begun to write keeps it: its graph is not whole.
+      const pass = async <T>(run: () => Promise<T>): Promise<T> => {
+        if (!lock || store?.run !== undefined) return run();
+        lock.close();
+        lock = undefined;
+        const other = request.rustPass
+          ? undefined
+          : await waitForLock(storagePath(root, "rustUpgrade", true), signal);
+        try {
+          return await run();
+        } finally {
+          other?.close();
+          const turn = await indexTurn(graph, false, signal);
+          if (turn !== "answers") lock = turn;
+        }
+      };
       let indexed: Awaited<ReturnType<typeof runCommandIndex>>;
       try {
         if (locks) {
-          const turn = await indexTurn(graph, query, signal, () =>
-            options.progress?.({
-              phase: "waiting",
-              done: 0,
-              total: 0,
-              message: `another index of this project is running; ${
-                query
-                  ? "this query waits for it (--no-sync answers at once from what is stored)"
-                  : "this one waits for it, then does what is left"
-              }`,
-            }),
-          );
+          const turn = await indexTurn(graph, query, signal, waiting);
           if (turn === "answers") return await stored();
           lock = turn;
         }
@@ -685,6 +714,7 @@ async function executeGraphOnce(
           toolsDirectory: route.toolsDirectory,
           moduleCall,
           rustSettingsCurrent,
+          pass,
           fingerprintOf,
           invalidatedRustKey,
         });
@@ -732,7 +762,10 @@ async function executeGraphOnce(
       : finish();
     if (walked) {
       const gaps = await stage("command.dependencies", () =>
-        dependencyGaps(root, walked),
+        dependencyGaps(
+          { root, trusted: settings.effectiveTrust === "trusted" },
+          walked,
+        ),
       );
       if (gaps.length) {
         response.dependencies = gaps;
