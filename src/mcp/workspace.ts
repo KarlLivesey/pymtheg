@@ -3,6 +3,7 @@ import { designFilesReport } from "../architecture/design-sync.js";
 import { vouchForReads } from "../architecture/design-vouch.js";
 import {
   armDesignWatch,
+  designCaughtUp,
   designSeen,
   designWatch,
   designWord,
@@ -879,6 +880,7 @@ export async function watchDesignFolder(
       root,
       () => designWord(watch),
       () => designSeen(watch),
+      () => designCaughtUp(watch),
     ),
   };
   await armDesignWatch(watch);
