@@ -61,14 +61,8 @@ const LOGINS: readonly (readonly [RegExp, string])[] = [
   ],
   // A request's headers and npm's settings, also as a program prints them:
   // in quotes, a list, a pair or a value's own name.
-  [
-    new RegExp(`(${HEADER}${GIVES})[^\`"'\\\\\\r\\n]+`, "gi"),
-    `$1${HIDDEN}`,
-  ],
-  [
-    new RegExp(`(${SETTING}${GIVES})[^\\s\`"'\\\\,;]+`, "gi"),
-    `$1${HIDDEN}`,
-  ],
+  [new RegExp(`(${HEADER}${GIVES})[^\`"'\\\\\\r\\n]+`, "gi"), `$1${HIDDEN}`],
+  [new RegExp(`(${SETTING}${GIVES})[^\\s\`"'\\\\,;]+`, "gi"), `$1${HIDDEN}`],
   // By itself only what looks like a token: `the bearer token`, `Basic Usage`.
   [
     /(\b(?:[Bb]earer|BEARER|[Bb]asic|BASIC)(?:\s*:\s*|\s+)["'\\]*)(?=[\w.~+/=%-]*(?:[\d=+/~%]|[a-z][A-Z]|[A-Z]{2})|\w{20})[\w.~+/=%-]{4,}/g,

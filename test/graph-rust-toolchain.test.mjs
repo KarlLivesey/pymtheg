@@ -28,7 +28,11 @@ import {
   withoutValues,
   withScriptVariables,
 } from "../dist/graph/languages/rust/toolchain-script-variables.js";
-import { cleanOutput, keptMessage, toolMessage } from "../dist/graph/tool-message.js";
+import {
+  cleanOutput,
+  keptMessage,
+  toolMessage,
+} from "../dist/graph/tool-message.js";
 import { graphWork } from "../dist/graph/work.js";
 import { trustFile } from "../dist/project/local-trust.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
