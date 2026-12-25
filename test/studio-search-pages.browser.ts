@@ -436,7 +436,12 @@ try {
     await route.continue();
   });
   const reading = page.waitForRequest(overview);
-  await changePlanVersion({ root, action: "plan", items: [step(9)] });
+  await changePlanVersion({
+    root,
+    source: "test",
+    action: "plan",
+    items: [step(9)],
+  });
   await reading;
   await page.goBack();
   await expect(back).toHaveCount(0);
