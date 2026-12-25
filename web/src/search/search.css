@@ -256,6 +256,13 @@
   .search-panel .segmented {
     overflow-x: auto;
     scrollbar-width: none;
+    /* The row goes on beyond the edge. */
+    padding-right: var(--space-8);
+    mask-image: linear-gradient(
+      to left,
+      transparent,
+      var(--ink) var(--space-8)
+    );
   }
   /* Two lines: what it is called, then where it is and what it is. */
   .search-row {

@@ -36,6 +36,8 @@ export interface FoundRow extends Findable {
   keys?: string | undefined;
   /** A parameter, a field: after what holds it. */
   part?: boolean;
+  /** Only the note of the declaration matched. */
+  byNote?: boolean;
   /** The words the server found it for, which it knows by more than the line
    * says. */
   foundFor?: string;
@@ -135,7 +137,7 @@ export function codeRow({ id, name, kind, file, text }: FoundCode): FoundRow {
     name: id ? name : basename(file),
     names: id ? [name, last] : [basename(file), file],
     path: file,
-    ...(text ? { text } : {}),
+    ...(text ? { text, byNote: true } : {}),
     part: parts.has(kind),
     opens: {
       address: {

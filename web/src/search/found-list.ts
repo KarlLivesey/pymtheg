@@ -42,9 +42,11 @@ export function inOrder(
   const found = new Map<string, { row: FoundRow; rank: number }>();
   for (const row of rows) {
     if ((only && row.kind !== only) || found.has(row.key)) continue;
-    const rank =
-      matchRank(words, row) ??
-      (row.foundFor === words.join(" ") ? matchRanks.text : null);
+    // A declaration that only its note names is rarely the one meant.
+    const rank = row.byNote
+      ? matchRanks.text + 1
+      : (matchRank(words, row) ??
+        (row.foundFor === words.join(" ") ? matchRanks.text : null));
     if (rank !== null) found.set(row.key, { row, rank });
   }
   // The sort keeps the order given among equals.
