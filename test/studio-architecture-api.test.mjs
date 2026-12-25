@@ -2945,6 +2945,13 @@ test("a planning record shows its requirement links to code and their state afte
     );
     assert.equal(waitingWork.items[0].waitsFor[0].item, "N2");
     assert.equal(waitingWork.orderDigest, readyWork.orderDigest);
+    // A view refuses what it cannot do rather than leaving it out.
+    for (const asks of ["view=next&state=built", "view=attention&conflicts=1"])
+      assert.equal((await call("architecture/plan-list?" + asks)).status, 400);
+    assert.equal(
+      (await ok("architecture/plan-list?view=all&group=None")).total,
+      0,
+    );
     // The list shows the same order, filtered without changing it.
     const nextRows = async (query) =>
       (await ok("architecture/plan-list?view=next&query=" + query)).items.map(

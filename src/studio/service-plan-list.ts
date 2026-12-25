@@ -14,6 +14,7 @@ import type {
 import { hash } from "../shared/identity.js";
 import { openVersion } from "../architecture/plan-versions-table.js";
 import { planningRecordsFor } from "../architecture/plan-entities.js";
+import { inGroup } from "../architecture/plan-search-rows.js";
 import { planRowsFresh } from "../architecture/plan-rows.js";
 import {
   storeActiveRevisionId,
@@ -295,12 +296,7 @@ function kept(
     if (ask.owner)
       conditions.push(["IFNULL(CAST(r.owner AS TEXT), 'null') = ?", ask.owner]);
     if (ask.state) conditions.push(["s.state = ?", ask.state]);
-    if (group)
-      conditions.push([
-        "EXISTS (SELECT 1 FROM plan_version_entries AS e WHERE e.version = ? AND e.item = r.id AND e.grp = ?)",
-        group.version,
-        group.name,
-      ]);
+    if (group) conditions.push(inGroup(group));
     for (const word of words)
       conditions.push([
         "(instr(lower(w.id), ?) > 0 OR instr(IFNULL(r.search_pre, lower(r.title)), ?) > 0 OR instr(r.search_post, ?) > 0)",
@@ -311,10 +307,10 @@ function kept(
     const args = conditions.flatMap(([, ...bound]) => bound);
     const rows =
       `FROM ${from} AS w` +
-      (args.length || ready.includes("s.") || order.includes("s.")
+      (conditions.length || ready.includes("s.") || order.includes("s.")
         ? " LEFT JOIN temp.standing AS s ON s.id = substr(w.id, 6)"
         : "") +
-      (args.length
+      (conditions.length
         ? " LEFT JOIN plan_records AS r ON r.rowid = (SELECT o.rowid FROM plan_records AS o WHERE o.id = substr(w.id, 6) LIMIT 1) WHERE " +
           conditions.map(([sql]) => sql).join(" AND ")
         : "");

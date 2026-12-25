@@ -376,6 +376,7 @@ try {
     items: [1, 2, 3, 4, 5, 6, 7, 8].map(step),
   });
   await openList(page);
+  await back.click();
   await clear.click();
   await which("Next").click();
   await expect(rows).toHaveCount(8);
@@ -423,6 +424,14 @@ try {
   await expect(line("Design 94")).toBeInViewport();
   await page.reload();
   await expect(line("Design 94")).toBeInViewport();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => scrollTo(0, 0));
+  await rows.first().getByRole("button").focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.press("PageDown");
+  await expect(line("Design 50")).toBeInViewport();
+  await page.reload();
+  await expect(line("Design 50")).toBeInViewport();
+  await page.setViewportSize({ width: 1440, height: 1000 });
   // Rows that cannot be read are not made up for with another filter's, and
   // the reason stands where one sees it.
   const lists = "**/api/architecture/plan-list?*";

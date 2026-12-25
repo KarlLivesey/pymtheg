@@ -83,6 +83,20 @@ export const askedStatus = (
       e.status)
     : shownStatus(e, ask.codeStatuses);
 
+/** The condition that a row `r` is in a group of a version; without a version
+ * there may be no table to ask, and nothing is in a group. */
+export const inGroup = ({
+  version,
+  name,
+}: NonNullable<RecordsAsk["group"]>): [string, ...string[]] =>
+  version
+    ? [
+        "EXISTS (SELECT 1 FROM plan_version_entries AS e WHERE e.version = ? AND e.item = r.id AND e.grp = ?)",
+        version,
+        name,
+      ]
+    : ["0"];
+
 /** Whether a record (shown as `status`) is one the browser lists. */
 export function recordMatches(
   e: Filtered,
@@ -253,12 +267,7 @@ export function searchRows(
       JSON.stringify(among),
     ]);
   if (ask.states) within(shown, ask.states);
-  if (ask.group)
-    conditions.push([
-      "EXISTS (SELECT 1 FROM plan_version_entries AS e WHERE e.version = ? AND e.item = r.id AND e.grp = ?)",
-      ask.group.version,
-      ask.group.name,
-    ]);
+  if (ask.group) conditions.push(inGroup(ask.group));
   if (ask.conflicts)
     conditions.push([repeatedJoined ? "d.id IS NOT NULL" : "0"]);
   if (ask.query)

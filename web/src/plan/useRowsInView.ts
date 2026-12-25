@@ -112,15 +112,17 @@ export function useRowsInView(
           : 0;
     if (by) (scrollerOf(element) ?? window).scrollBy({ top: by });
   };
-  /** Puts a row at the top. */
+  /** Puts a row at the top of a list that scrolls by itself. Where the page
+   * scrolls, it knows its own place (useScrollMemory). */
   const begin = (index: number) => {
     const element = list.current;
-    if (!element) return;
+    const scroller = element && scrollerOf(element);
+    if (!scroller) return;
     const top =
       element.getBoundingClientRect().top +
       index * height -
       windowOf(element).top;
-    (scrollerOf(element) ?? window).scrollBy({ top });
+    scroller.scrollBy({ top });
   };
   return {
     from: Math.min(range[0], Math.max(0, total - 1)),
