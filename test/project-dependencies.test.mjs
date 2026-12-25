@@ -274,7 +274,7 @@ test("the question names the packages and each answer; a capital remembers it; n
 const { writeSync } = require("node:fs");
 writeSync(2, "Updating \`sparse+http://me:Zq7pla");
 writeSync(2, "nted@localhost/i/\` index\\n");
-writeSync(2, "Authorization:\\n  Zq7planted\\nthen\\n");
+writeSync(2, "Authorization:\\n  Zq7planted\\nthen\\nit needs authorization:\\nrun cargo login\\n");
 writeSync(2, "x ".repeat(3000) + "https://me:Zq7planted");
 writeSync(2, "Zq7planted@localhost/r\\nlast\\n");
 writeSync(1, "10%\\r20%\\rat https://Zq7planted@localhost/r");
@@ -289,7 +289,7 @@ writeSync(1, "10%\\r20%\\rat https://Zq7planted@localhost/r");
     const all = passed.join("");
     assert.ok(all.includes("Updating `sparse+http://localhost/i/` index\n"));
     assert.match(all, /10%\r20%\r[^]*at https:\/\/localhost\/r/);
-    assert.match(all, /Authorization:\n {2}…\nthen\n/);
+    assert.match(all, /Authorization:\n {2}…\nthen\nit needs authorization:\nrun cargo login\n/);
     assert.match(all, /x …\nlast\n/);
     assert.ok(!all.includes("Zq7pla"));
   } finally {

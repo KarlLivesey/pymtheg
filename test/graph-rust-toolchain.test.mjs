@@ -28,7 +28,7 @@ import {
   withoutValues,
   withScriptVariables,
 } from "../dist/graph/languages/rust/toolchain-script-variables.js";
-import { toolMessage } from "../dist/graph/tool-message.js";
+import { cleanOutput, toolMessage } from "../dist/graph/tool-message.js";
 import { graphWork } from "../dist/graph/work.js";
 import { trustFile } from "../dist/project/local-trust.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
@@ -731,11 +731,22 @@ test("build scripts: an unfinished one withholds only the answers in or through 
       'authorization: Some(HeaderValue { inner: "…" })',
     ],
     ["it needs basic authentication", undefined],
+    [`Header { name: "authorization", value: "${LOGIN}" }`, 'Header { name: "authorization", value: "…" }'],
+    [`Bearer: "${LOGIN}"`, 'Bearer: "…"'],
     ["the bearer token was rejected", undefined],
     ["Basic Usage of x", undefined],
     ["go: x.io/m@v1.2.3: https://host:80/@scope/a", undefined],
   ])
     assert.equal(toolMessage(said), shown ?? said);
+  // A text made of any piece of these forms is read to its end.
+  for (const piece of [" (", "a (", "a: ", '" ', "//a:", "(a:", "a@", "%2F%2F", "%40", "?token", "a-", "_auth", "authorization, ", "bearer "])
+    for (const before of ["", "authorization:", "authorization:\n"]) {
+      const text = before + piece.repeat(4800 / piece.length);
+      assert.ok(toolMessage(text).length <= 241);
+      const output = cleanOutput(() => {});
+      output.push(Buffer.from(text));
+      output.end();
+    }
   // Nor is a word of a value kept as the name of a variable.
   await scratch(async (folder) => {
     const { variables } = await withScriptVariables(

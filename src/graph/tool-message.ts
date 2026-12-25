@@ -8,16 +8,22 @@ import { sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
 const HIDDEN = "…";
+/**
+ * Each pattern below reads a text in one way only and looks a bounded way
+ * ahead: what a tool says can hold anything, and must not hold up an index.
+ */
+const AHEAD = "{0,300}";
 /** What an address goes on with, also inside a quoted text. */
 const IN = '[^\\s`"<>]';
 
 const HEADER = "\\b(?:(?:proxy-)?authorization|(?:set-)?cookie)";
 const SETTING =
-  "(?:\\b[\\w-]+-(?:token|key|secret|auth)|\\b_\\w*(?:auth|passw|token)\\w*)";
+  "(?:(?<![\\w-])[\\w-]{1,60}?-(?:token|key|secret|auth)|\\b_\\w{0,60}?(?:auth|passw|token)\\w{0,60})(?![\\w-])";
 /** What can stand before a value: quotes, brackets and names such as `Some(`. */
-const OPENS = "(?:\\w*\\s?[([{]|\\w+:\\s|[\"'\\\\]|\\s)*";
+const OPENS = "(?:[\\s\"'\\\\([{]|\\w{1,60}(?:\\s?[([{]|:\\s))*";
 /** From a name to its value; after a comma only one that is written as such. */
-const GIVES = `["'\\\\]*\\s*(?:[:=]>?|,(?=\\s*(?:["'\\\\]|\\w*[([{])))${OPENS}`;
+const GIVES = `["'\\\\]*\\s*(?:[:=]>?|,(?=\\s*(?:["'\\\\]|\\w{0,60}[([{]|\\w{1,60}:\\s?["'\\\\])))${OPENS}`;
+const SCHEME = "(?:(?:bearer|basic|digest|token)\\s+)?";
 
 /** Each form a login can have in an address, and what is left of it. */
 const LOGINS: readonly (readonly [RegExp, string])[] = [
@@ -26,18 +32,24 @@ const LOGINS: readonly (readonly [RegExp, string])[] = [
   [new RegExp(`(//)[^\\s/?#\`"<>]*@`, "g"), "$1"],
   // The same with a sign in the password that ends the host; `host:80/@name`
   // is a port.
-  [new RegExp(`(//)[^\\s/?#:@\`"<>]*:(?!\\d+[/?#])${IN}*?@`, "g"), "$1"],
-  [/(%2F%2F)[^\s/?#&`"<>]*?%40/gi, "$1"],
+  [
+    new RegExp(`(//)[^\\s/?#:@\`"<>]*:(?!\\d+[/?#])${IN}${AHEAD}?@`, "g"),
+    "$1",
+  ],
+  [new RegExp(`(%2F%2F)[^\\s/?#&\`"<>]${AHEAD}?%40`, "gi"), "$1"],
   // user:password@host and user@host:path without a scheme; a version after
   // the @ (`name@1.2.3:`, `path/name@v1.2.3:`) is none.
   [
-    new RegExp(`(?<![\\w./+:@-])[\\w.+%-]+:(?![:/])${IN}*?@(?=[\\w[])`, "g"),
+    new RegExp(
+      `(?<![\\w./+:%@-])[\\w.+%-]+:(?![:/])${IN}${AHEAD}?@(?=[\\w[])`,
+      "g",
+    ),
     "",
   ],
-  [/(?<![\w./+:@-])[\w.+%@-]+@(?=(?!v?\d)[\w.-]+:)/g, ""],
+  [/(?<![\w./+:%@-])[\w.+%@-]+@(?=(?!v?\d)[\w.-]+:)/g, ""],
   // ?token=value and its like.
   [
-    /([?&;#](?:[\w.%-]*(?:token|key|secret|passw|pwd|auth|sig|cred|session|user|login|jwt|access_code)[\w.%-]*|pat)=)[^&;\s`"'<>#]*/gi,
+    /([?&;#](?:[\w.%-]{0,60}?(?:token|key|secret|passw|pwd|auth|sig|cred|session|user|login|jwt|access_code)[\w.%-]{0,60}|pat)=)[^&;\s`"'<>#]*/gi,
     `$1${HIDDEN}`,
   ],
   // A request's headers and npm's settings, also as a program prints them:
@@ -52,7 +64,7 @@ const LOGINS: readonly (readonly [RegExp, string])[] = [
   ],
   // By itself only what looks like a token: `the bearer token`, `Basic Usage`.
   [
-    /(\b(?:[Bb]earer|BEARER|[Bb]asic|BASIC)\s+)(?=[\w.~+/=-]*(?:[\d=+/~]|[a-z][A-Z]|[A-Z]{2})|\w{20})[\w.~+/=-]{4,}/g,
+    /(\b(?:[Bb]earer|BEARER|[Bb]asic|BASIC)(?:\s*:\s*|\s+)["'\\]*)(?=[\w.~+/=-]*(?:[\d=+/~]|[a-z][A-Z]|[A-Z]{2})|\w{20})[\w.~+/=-]{4,}/g,
     `$1${HIDDEN}`,
   ],
   // An address as Rust prints its parts.
@@ -90,7 +102,8 @@ export function cleanOutput(write: (text: string) => void) {
     if (named) {
       if (ONLY_OPENS.test(line)) return line;
       named = false;
-      return `${/^\s*/.exec(line)![0]}${HIDDEN}`;
+      // One value and nothing else: a sentence is none.
+      if (ONE_VALUE.test(line)) return `${/^\s*/.exec(line)![0]}${HIDDEN}`;
     }
     named = ENDS_IN_NAME.test(line.slice(-200));
     return keptMessage(line);
@@ -122,8 +135,12 @@ export function cleanOutput(write: (text: string) => void) {
   };
 }
 const ONLY_OPENS = new RegExp(`^${OPENS}$`);
+const ONE_VALUE = new RegExp(
+  `^${OPENS}${SCHEME}[^\\s"'\\\\)\\]}]+["'\\\\)\\]},;\\s]*$`,
+  "i",
+);
 const ENDS_IN_NAME = new RegExp(
-  `(?:${HEADER}|${SETTING})["'\\\\]*\\s*[:=,]>?${OPENS}$`,
+  `(?:${HEADER}|${SETTING})["'\\\\]*\\s*[:=]>?${OPENS}$`,
   "i",
 );
 
