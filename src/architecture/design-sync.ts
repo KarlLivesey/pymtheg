@@ -97,6 +97,7 @@ import {
   verifying,
   vouchClock,
   noticesSoFar,
+  comparesItsFiles,
   readVouch,
   renewalEnded,
   vouchLifetimeMs,
@@ -1157,8 +1158,10 @@ export async function loadDesignTextForWrite(
     await noticesSoFar(root);
     const vouch = readVouch(root);
     // A renewal started here would be ended by this save's own change: the
-    // read after it starts one.
-    if (vouch === "fresh" || vouch === "renew") return "vouched";
+    // read after it starts one. A save that could not compare its files
+    // would come back for the full check, so it has it now.
+    if ((vouch === "fresh" || vouch === "renew") && comparesItsFiles(root))
+      return "vouched";
   }
   const checked = await verifying(root, () =>
     loadDesignText(root, writer, true, signal),

@@ -408,6 +408,7 @@ export async function planCommand(
       const restored = await restoreCheckpoint({
         ...common,
         checkpoint: one("CHECKPOINT"),
+        source: "Restored by pymtheg plan",
       });
       data = restored;
       lines = [
@@ -419,6 +420,7 @@ export async function planCommand(
       const removed = await removePlanRecord({
         ...common,
         item: one("RECORD"),
+        source: "Removed by pymtheg plan",
       });
       data = removed;
       lines = [

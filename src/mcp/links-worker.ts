@@ -47,7 +47,13 @@ waitForWriteLocks({
   pause: (ms) => void Atomics.wait(sleep, 0, 0, ms),
 });
 const functions = {
-  requirement: library.createRequirement,
+  requirement: (
+    input: Omit<Parameters<typeof library.createRequirement>[0], "source">,
+  ) =>
+    library.createRequirement({
+      ...input,
+      source: "Saved over MCP (requirement_links)",
+    }),
   // A batch of pairs, or one record and selector.
   add: (input: Parameters<typeof library.createCodeLink>[0]) =>
     "links" in input

@@ -61,7 +61,7 @@ import {
   writeProject,
 } from "./rust-toolchain-harness.ts";
 import { nestedRunView, secondRunView } from "../dist/graph/rust-second-run.js";
-import { enoughAfter } from "../dist/graph/languages/rust/toolchain-nested.js";
+import { enoughAfter } from "../dist/graph/usable-memory.js";
 import * as graphView from "../dist/mcp/graph-view.js";
 
 // Each test has its own project, tools and Cargo cache, passed to the index

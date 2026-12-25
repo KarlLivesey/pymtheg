@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 import "./isolated-config.ts";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { channel } from "node:diagnostics_channel";
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { executeGraph } from "../dist/graph/commands.js";
 import {
   boundedRecord,
@@ -18,6 +20,7 @@ import { initializeWorkspace } from "../dist/project/workspace.js";
 import { storagePath } from "../dist/storage/local.js";
 import * as graphStore from "../dist/graph/store.js";
 
+const cli = fileURLToPath(new URL("../dist/cli/main.js", import.meta.url));
 const haveTools = ["cargo", "rust-analyzer"].every((tool) =>
   (process.env.PATH ?? "")
     .split(delimiter)
@@ -475,5 +478,46 @@ written!(Plain);
     settings(false);
     assert.equal((await query()).toolchain, undefined);
     assert.deepEqual(rows(), bare);
+    // Two folders with a manifest each: one whose run was stopped for memory
+    // says so, and the next index runs it again though nothing has changed.
+    const folders = join(work, "folders");
+    const crate = (name, code) => {
+      mkdirSync(join(folders, name, "src"), { recursive: true });
+      writeFileSync(
+        join(folders, name, "Cargo.toml"),
+        `${pkg(name)}[workspace]\n`,
+      );
+      writeFileSync(join(folders, name, "src", "lib.rs"), code);
+    };
+    const code = "pub fn a() {}\npub fn b() {\n    a();\n}\n";
+    crate("one", code);
+    crate("two", code);
+    await initializeWorkspace(folders, undefined, { trust: "trusted" });
+    // As a person runs it: the command makes its passes one after the other.
+    const command = (args, leastFree = "0") =>
+      spawnSync(process.execPath, [cli, "graph", ...args], {
+        cwd: folders,
+        encoding: "utf8",
+        env: { ...process.env, PYMTHEG_TEST_LEAST_FREE: leastFree },
+      }).stdout;
+    const after = (args, leastFree) => {
+      command(args, leastFree);
+      const { rust } = JSON.parse(command(["status", "--json"])).toolchain;
+      return [
+        rust.state,
+        (rust.roots ?? []).map(({ root, again }) => [root, again]),
+        rust.gapNote,
+      ];
+    };
+    const whole = ["used", [], undefined];
+    assert.deepEqual(after(["index"]), whole);
+    crate("two", `${code}// edited\n`);
+    const short = after(["index"], `${2 ** 60}`);
+    assert.deepEqual(short.slice(0, 2), ["used", [["two", true]]]);
+    assert.match(short[2], /^1 folder has .* two: \S+ was stopped before this/);
+    // A query after an edit elsewhere runs nothing, and the reason stays.
+    writeFileSync(join(folders, "note.go"), "package note\n");
+    assert.deepEqual(after(["search", "helper"]), short);
+    assert.deepEqual(after(["index"]), whole);
   },
 );

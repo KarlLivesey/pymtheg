@@ -110,6 +110,8 @@ export interface IndexOptions {
   scriptsSince?: number;
   /** See `ToolchainRequest.inBackground`. */
   inBackground?: boolean;
+  /** See `ToolchainRequest.automatic`. */
+  automatic?: boolean;
   /** See `ToolchainRequest.rustNested`. */
   rustNested?: true | "others";
   /** Whether modules may download missing dependencies into a shared cache (default true). */

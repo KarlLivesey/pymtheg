@@ -97,6 +97,7 @@ import {
 } from "./toolchain-second-run.js";
 import { copyState } from "./toolchain-nested-key.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
+import { heldBack, runWatch } from "./toolchain-memory.js";
 import { cleanKeptMessages } from "../../kept-messages.js";
 import { shortened, toolMessage } from "../../tool-message.js";
 import { whyUnfinished } from "./toolchain-script-messages.js";
@@ -179,8 +180,31 @@ export interface AnalyzerRun {
   stages?: Record<string, number>;
 }
 
-/** rust-analyzer's SCIP index of this snapshot, from the cache or a fresh run. */
+/**
+ * rust-analyzer's SCIP index of this snapshot, from the cache or a fresh run.
+ * One that someone waits for is stopped before the machine's memory is gone.
+ */
 export async function runAnalyzer(
+  ...args: Parameters<typeof analyzerRun>
+): Promise<AnalyzerRun | Unavailable | { pending: true }> {
+  const [, , , , workDir, , signal, controls] = args;
+  if (controls?.inBackground) return analyzerRun(...args);
+  const watch = runWatch(workDir);
+  args[7] = { ...controls, watch };
+  let run: Awaited<ReturnType<typeof analyzerRun>> | undefined;
+  let failure: unknown;
+  try {
+    run = await analyzerRun(...args);
+  } catch (error) {
+    failure = error;
+  }
+  const short = watch.end(run === undefined || !("scip" in run));
+  if (short && !signal?.aborted) return short;
+  if (run) return run;
+  throw failure;
+}
+
+async function analyzerRun(
   root: string,
   install: RustInstallation,
   sources: readonly (ConditionalSource & { hash: string })[],
@@ -304,6 +328,8 @@ export async function runAnalyzer(
         "Rust toolchain inputs changed or the cached index is no longer reusable",
     };
   if (cacheOnly) return { pending: true };
+  const short = controls.automatic && heldBack(workDir);
+  if (short) return { unavailable: short };
   const id = randomUUID();
   // rust-analyzer reports diagnostics under the physical working directory.
   // Match those paths even when the cache is reached through a symlink.
@@ -351,6 +377,9 @@ export async function runAnalyzer(
   // must not depend on machine speed; the index's signal cancels a run.
   const bounded = (timeoutMs?: number) =>
     timeoutMs === undefined ? {} : { timeoutMs };
+  const memory = controls.watch?.begin();
+  const stop =
+    signal && memory ? AbortSignal.any([signal, memory]) : (signal ?? memory);
   const options = (timeoutMs?: number) => ({
     cwd,
     ...bounded(timeoutMs ?? nested?.limitMs),
@@ -358,7 +387,7 @@ export async function runAnalyzer(
     guarded: true,
     ...(controls.inBackground ? { lowPriority: true } : {}),
     env,
-    ...(signal ? { signal } : {}),
+    ...(stop ? { signal: stop } : {}),
     ...(controls.clock ? { clock: controls.clock } : {}),
   });
   try {
@@ -604,6 +633,7 @@ export async function runAnalyzer(
       readsCargo,
       sources,
       readExpansions: () => recordedExpansions(recording, project, sources),
+      took: (bytes) => controls.watch?.took(bytes),
     });
     if ("unavailable" in indexed) return indexed;
     const { scip, scipHash, missing, failures, inactive, elapsedMs } = indexed;

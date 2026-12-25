@@ -51,12 +51,13 @@ function view(job: GraphJob | null) {
       ? [String(warning.message)]
       : [],
   );
-  // And what code behind features waits for.
+  // And what has no answers from Rust's toolchain, or waits for them.
   const { rust } = (summary?.toolchain ?? {}) as {
-    rust?: { secondRunNote?: string; nestedNote?: string };
+    rust?: { gapNote?: string; secondRunNote?: string; nestedNote?: string };
   };
   const notices = [
     ...failedScripts,
+    ...(rust?.gapNote ? [rust.gapNote] : []),
     ...(rust?.secondRunNote ? [rust.secondRunNote] : []),
     ...(rust?.nestedNote ? [rust.nestedNote] : []),
   ];

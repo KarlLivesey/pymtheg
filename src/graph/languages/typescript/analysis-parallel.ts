@@ -485,7 +485,7 @@ export async function runAnalysisInWorkers(
   const heapFree = () =>
     Math.min(
       ANALYSIS_HEAP_MB,
-      Math.max(cap, Math.floor(ceiling() / MIB) - OUTSIDE_HEAP_MB),
+      Math.max(least, Math.floor(ceiling() / MIB) - OUTSIDE_HEAP_MB),
     );
   /**
    * After one was lost on its work: the equal part was too little, so the

@@ -14,7 +14,7 @@ import type {
   ToolchainState,
 } from "./command-toolchain.js";
 import type { SecondRunFacts } from "./languages/rust/toolchain-second-run.js";
-import { enoughAfter, enoughNow } from "./languages/rust/toolchain-nested.js";
+import { enoughAfter, enoughNow } from "./usable-memory.js";
 import * as graphStore from "./store.js";
 
 /** Fewer links than this do not make a second run worth its cost. */
