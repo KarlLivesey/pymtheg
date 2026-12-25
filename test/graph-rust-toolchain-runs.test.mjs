@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
+  appendFileSync,
   chmodSync,
   closeSync,
   constants,
@@ -21,8 +22,10 @@ import {
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, test as nodeTest } from "node:test";
+import { withDesignLock } from "../dist/architecture/design-lock.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { openSqliteGraphStore } from "../dist/graph/index.js";
+import { upgradeTurn } from "../dist/mcp/rust-upgrade.js";
 import { setRunControls } from "../dist/graph/languages/rust/toolchain-route.js";
 import { graphWork } from "../dist/graph/work.js";
 import { toolchainWorkDirectory } from "../dist/project/local-trust.js";
@@ -235,12 +238,13 @@ serial(
   "source first: an uncached route leaves source-only answers pending, index runs it, and a cached index answers at once; removing all Rust source deactivates its route and never serves old toolchain facts (C-43)",
   async () => {
     await scratch(async (root) => {
-      await withTrustedTools(root, {}, undefined, async (project, tools) => {
+      const gated = (project) =>
         writeProject(project, {
           "src/lib.rs":
             GATES["src/lib.rs"] + '\n#[cfg(feature = "x")] mod x;\n',
           "src/x.rs": "pub fn extra() {}\n",
         });
+      await withTrustedTools(root, {}, gated, async (project, tools) => {
         const first = await executeGraph({
           command: "index",
           root: project,
@@ -457,6 +461,101 @@ serial(
         }
         assert.equal(readFileSync(tools.processCalls, "utf8"), before);
       });
+      const beside = join(root, "beside");
+      mkdirSync(beside);
+      // Its rust-analyzer ends once this is there.
+      const go = join(beside, "go");
+      await withTrustedTools(
+        beside,
+        { until: go },
+        gated,
+        async (project, tools) => {
+          // While a pass runs, nothing waits for it: an edit is indexed, linked
+          // and answered; the pass, whose files changed, is made again.
+          const cli = (...args) => {
+            const child = spawn(
+              process.execPath,
+              ["dist/cli/main.js", ...args, "--root", project],
+              { stdio: ["ignore", "pipe", "pipe"] },
+            );
+            let [out, said] = ["", ""];
+            child.stdout.on("data", (data) => (out += data));
+            child.stderr.on("data", (data) => (said += data));
+            const done = new Promise((resolve) =>
+              child.once("close", (code) => resolve({ code, out, said })),
+            );
+            return { child, done };
+          };
+          const lib = join(project, "src/lib.rs");
+          const pass = cli("graph", "index", "--json");
+          await ready(tools.ready, pass.done);
+          appendFileSync(lib, "pub fn edited_now() {}\n");
+          for (const args of [
+            ["link", "requirement", "R1", "--title", "Edited"],
+            ["link", "add", "R1", "edited_now"],
+            ["link", "list", "--no-sync"],
+            ["plan", "versions"],
+          ]) {
+            const { code, out, said } = await cli(...args).done;
+            assert.equal(code, 0, `${args.join(" ")}: ${out}${said}`);
+          }
+          assert.equal(pass.child.exitCode, null);
+          writeFileSync(go, "");
+          const passed = JSON.parse((await pass.done).out);
+          assert.equal(passed.toolchain.rust.state, "used");
+          assert.equal(passed.sync.complete, true);
+          assert.equal(
+            JSON.parse((await cli("link", "check", "--json").done).out).passed,
+            true,
+          );
+          // Nor for the second run, which has the turn of passes: no query,
+          // no link and no edit; and what it publishes covers the edit.
+          await rm(go);
+          await rm(tools.ready);
+          const turn = await upgradeTurn(project, new AbortController().signal);
+          let ended = false;
+          const second = executeGraph({
+            command: "index",
+            root: project,
+            rustSecondRun: true,
+          }).finally(() => (ended = true));
+          await ready(tools.ready, second);
+          for (const args of [
+            ["graph", "search", "caller"],
+            ["link", "add", "R1", "caller"],
+            ["link", "add", "R1", "edited_again"],
+          ]) {
+            if (args[3] === "edited_again")
+              appendFileSync(lib, "pub fn edited_again() {}\n");
+            const { code, out, said } = await cli(...args).done;
+            assert.equal(code, 0, `${args.join(" ")}: ${out}${said}`);
+            assert.equal(ended, false);
+          }
+          writeFileSync(go, "");
+          // Its files have changed: that was the default run for the new ones.
+          const { toolchain, sync } = await second;
+          turn.close();
+          assert.equal(toolchain.rust.state, "used");
+          assert.equal(toolchain.rust.allFeatures, undefined);
+          assert.equal(sync.complete, true);
+          assert.equal(
+            JSON.parse((await cli("link", "check", "--json").done).out).passed,
+            true,
+          );
+          // A wait for another's design write is said, and ends on Ctrl-C.
+          await withDesignLock(project, async () => {
+            const waits = cli("link", "add", "R1", "caller");
+            await new Promise((said) => waits.child.stderr.once("data", said));
+            waits.child.kill("SIGINT");
+            const { code, said } = await waits.done;
+            assert.equal(code, 130);
+            assert.match(
+              said,
+              /^link: another command is writing this project's design/,
+            );
+          });
+        },
+      );
     });
   },
 );

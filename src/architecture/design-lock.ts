@@ -25,6 +25,20 @@ const held = new AsyncLocalStorage<ReadonlySet<string>>();
 /** Per checkout, the end of this process's queue for the lock. */
 const queues = new Map<string, Promise<void>>();
 
+/** What this process's waits for the lock do when the caller says nothing. */
+interface DesignWait {
+  signal: AbortSignal;
+  /** Told, once, when a wait lasts. */
+  waiting: () => void;
+}
+let designWait: DesignWait | undefined;
+/** Sets that, for a process that runs one command. */
+export function whileDesignLocked(wait: DesignWait | undefined): void {
+  designWait = wait;
+}
+/** How long a wait goes unsaid. */
+const QUIET_MS = 1000;
+
 /** Whether this call chain holds `checkout`'s design lock. */
 export function holdsDesignLock(checkout: string): boolean {
   const holding = held.getStore();
@@ -43,6 +57,8 @@ export async function withDesignLock<T>(
   const root = realpathSync(checkout);
   const holding = held.getStore();
   if (holding?.has(root)) return use();
+  const { waiting } = designWait ?? {};
+  signal ??= designWait?.signal;
   const before = queues.get(root) ?? Promise.resolve();
   let done!: () => void;
   const mine = new Promise<void>((resolve) => (done = resolve));
@@ -73,9 +89,16 @@ export async function withDesignLock<T>(
     );
     try {
       count(root, "polling", 1);
+      const said =
+        waiting &&
+        setTimeout(() => {
+          designWait!.waiting = () => {};
+          waiting();
+        }, QUIET_MS);
       try {
         await takeWriteLock(db, signal);
       } finally {
+        clearTimeout(said);
         count(root, "polling", -1);
       }
       try {

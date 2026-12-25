@@ -8,8 +8,10 @@ import type {
   GraphResponse,
 } from "../graph/commands.js";
 import {
+  beginSecondRun,
+  keepSecondRunTries,
   memoryLeftFree,
-  noteSecondRunEnded,
+  publishedRust,
 } from "../graph/rust-second-run.js";
 import { usableMemory } from "../graph/usable-memory.js";
 import { runGraphInWorker } from "./graph-runner.js";
@@ -30,7 +32,7 @@ export async function secondRustRun(
   if (!rust?.secondRunReady || !rust.key || status.staleFiles.length)
     return status;
   const { root } = status;
-  const { key } = rust;
+  let { key } = rust;
   const short = new AbortController();
   let watch: ReturnType<typeof setInterval> | undefined;
   let low: string | undefined;
@@ -51,23 +53,39 @@ export async function secondRustRun(
       watch = undefined;
     }
   };
+  let takeBack: (() => void) | undefined;
   try {
-    const run = () =>
-      runGraphInWorker(
+    for (let first = true; ; first = false) {
+      takeBack = beginSecondRun(root, key);
+      const response = await runGraphInWorker(
         { ...request, command: "index", rustSecondRun: true },
         { signal: AbortSignal.any([signal, short.signal]), progress },
       );
-    let response = await run();
-    // Where the tools have changed, that was the default run once more.
-    if (response.toolchain?.rust?.allFeatures?.state === "pending")
-      response = await run();
-    const second = response.toolchain?.rust?.allFeatures;
-    if (second && second.state !== "used")
-      noteSecondRunEnded(root, key, second.reason ?? second.state);
-    return response;
+      const now = response.toolchain?.rust;
+      const second = now?.allFeatures;
+      if (second?.state === "used") keepSecondRunTries(root, undefined);
+      else if (second)
+        keepSecondRunTries(root, {
+          key,
+          begun: 0,
+          reason: second.reason ?? second.state,
+        });
+      else if (now?.key !== key) {
+        // The tools have changed, or files: that was another run.
+        takeBack();
+        if (first && now?.key && now.secondRunReady) {
+          key = now.key;
+          continue;
+        }
+      }
+      return response;
+    }
   } catch (error) {
+    // Ended for an edit or with its server, it counts for nothing, unless
+    // that left the graph for someone to mend.
+    if (signal.aborted && publishedRust(root)) takeBack?.();
     if (low === undefined || signal.aborted) throw error;
-    noteSecondRunEnded(root, key, low);
+    keepSecondRunTries(root, { key, begun: 0, reason: low });
     return status;
   } finally {
     clearInterval(watch);

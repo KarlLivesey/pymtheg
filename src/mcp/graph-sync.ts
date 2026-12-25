@@ -17,7 +17,6 @@ import {
   holdAutoSync,
   noticedSoFar,
   startAutoSync,
-  syncAgain,
   stopAutoSync,
   watchedSource,
   type AutoSync,
@@ -49,6 +48,7 @@ import {
   yieldSecondRun,
   type RustSecondRun,
 } from "./rust-second-run.js";
+import { upgradeAfter } from "./rust-upgrade.js";
 import {
   emptySnapshot,
   stopWaiting,
@@ -265,7 +265,7 @@ export async function startProjectSync(
       !!autoSync.syncing ||
       autoSync.holds > 0 ||
       jobs.upgrade.child !== undefined,
-    () => syncAgain(autoSync),
+    () => upgradeAfter(jobs.upgrade, "stale", true),
   );
   const autoSync: AutoSync = startAutoSync(root, {
     registry,
@@ -275,7 +275,7 @@ export async function startProjectSync(
     // The Rust toolchain route indexes the whole tree in its own process
     // after a sync left it pending: the next sync follows it.
     busy: () => (jobs.upgrade.child ? jobs.upgrade.exited : undefined),
-    yields: () => yieldSecondRun(second),
+    yields: () => void yieldSecondRun(second),
     second: () => second.run.child !== undefined,
     runSync: async (snapshot, counter) => {
       if (rootIdentity(root) !== identity) {

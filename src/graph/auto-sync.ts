@@ -111,9 +111,9 @@ export interface AutoSyncOptions {
    * route): a sync waits for it rather than both writing the store.
    */
   busy?: () => Promise<unknown> | undefined;
-  /** Ends work of the host's that gives way to what is about to be indexed;
-   * nothing is indexed until it settles. */
-  yields?: () => Promise<void>;
+  /** Ends work of the host's that gives way to what is about to be indexed.
+   * Nothing waits for its end: only who has the turn writes (index-lock.ts). */
+  yields?: () => void;
   /** Whether such work is running. */
   second?: () => boolean;
 }
@@ -349,14 +349,6 @@ function notice(sync: AutoSync, path: string): void {
   schedule(sync, settleMs(sync));
 }
 
-/** Syncs with nothing edited: the graph was left incomplete. */
-export function syncAgain(sync: AutoSync): void {
-  if (sync.closed || sync.mode !== "watching") return;
-  sync.pending = true;
-  publish(sync);
-  schedule(sync, 0);
-}
-
 const settleMs = (sync: AutoSync) => sync.options.settleMs ?? 150;
 
 /** Starts (or delays) the next sync: after a quiet `settleMs`, at most `maxWaitMs` after the first notice. */
@@ -398,8 +390,8 @@ export async function holdAutoSync(sync: AutoSync): Promise<() => void> {
     sync.failures = 0;
   }
   let held = true;
+  sync.options.yields?.();
   await sync.writing?.catch(() => undefined);
-  await sync.options.yields?.();
   return () => {
     if (!held) return;
     held = false;
@@ -430,7 +422,7 @@ async function run(sync: AutoSync): Promise<void> {
     // starts a sync for any after it.
     if (sync.holds) return;
     const writing = (async () => {
-      await sync.options.yields?.();
+      sync.options.yields?.();
       const snapshot = await sync.source.capture(new AbortController().signal);
       sync.pending = false;
       await sync.options.runSync(snapshot, sync.inventory.counter);

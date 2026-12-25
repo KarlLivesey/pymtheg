@@ -46,6 +46,8 @@ import {
 } from "./commands-freshness.js";
 import { runCommandIndex } from "./commands-index.js";
 import { retryAfterTakeOver } from "./commands-retry.js";
+import { indexTurn } from "./index-lock.js";
+import { waitForLock, type RunLock } from "../storage/process-lock.js";
 import { retryPending } from "./dependency-inputs.js";
 import { commandResponse } from "./commands-response.js";
 import {
@@ -76,6 +78,8 @@ export interface GraphProgress {
   total: number;
   path?: string;
   module?: string;
+  /** What to tell a person in place of the phase and its count. */
+  message?: string;
 }
 export interface GraphRequest {
   command: GraphCommand;
@@ -96,10 +100,15 @@ export interface GraphRequest {
   rustSourceFirst?: boolean;
   /**
    * The Rust run with every feature on, which the settings do not ask for
-   * (cli/rust-second-run.ts). Its watcher ends it before it syncs, so it
-   * does not hold auto-sync, whose next edit would wait for it.
+   * (cli/rust-second-run.ts), by one that has the turn of passes, as an
+   * "over-source" `rustPass`. It does not hold auto-sync, which ends it at an
+   * edit.
    */
   rustSecondRun?: boolean;
+  /** An `index` for the Rust route's pass, by one that has the turn of passes
+   * (mcp/rust-upgrade.ts) and has published the source's links. Files that
+   * changed since are published so too, without a pass, unless "at-once". */
+  rustPass?: "over-source" | "at-once";
   caseSensitive?: boolean;
   includePossible?: boolean;
   depth?: number | undefined;
@@ -259,7 +268,8 @@ export interface GraphExecutionOptions {
    * daemon, when one runs (none is started).
    */
   holdSync?: (root: string) => Promise<() => Promise<void>>;
-  /** The caller already holds auto-sync (`holdSync`) for this command. */
+  /** This command already holds auto-sync (`holdSync`), and the lock of who
+   * indexes (index-lock.ts). */
   syncHeld?: boolean;
   /**
    * A run another run took the store from runs again (commands-retry.ts),
@@ -267,6 +277,9 @@ export interface GraphExecutionOptions {
    * (C-62's ownership tests watch single runs).
    */
   retryTakeOver?: boolean;
+  /** False: takes no notice of who else is indexing, as a release before this
+   * lock and a file system without locks do (index-lock.ts). Tests alone. */
+  indexLock?: boolean;
 }
 const arity: Record<GraphCommand, number> = {
   index: 0,
@@ -614,16 +627,67 @@ async function executeGraphOnce(
     let durationMs: number | null = null;
     if (shouldIndex) {
       const seen = store ? graphStore.indexRevision(store) : null;
+      const graph = storagePath(root, "graph", true);
+      const locks = options.indexLock !== false && !options.syncHeld;
+      const query = !["index", "sync"].includes(request.command);
+      const stored = () => {
+        if (store) graphStore.close(store);
+        store = null;
+        return executeGraphOnce({ ...request, noSync: true }, options);
+      };
+      const waiting = () =>
+        options.progress?.({
+          phase: "waiting",
+          done: 0,
+          total: 0,
+          message: `another index of this project is running; ${
+            !query
+              ? "this one waits for it, then does what is left"
+              : store && !graphStore.atSyntaxLevel(store)
+                ? "this waits for it (--no-sync answers at once from what is stored)"
+                : "this waits for the first files it reads"
+          }`,
+        });
+      // Before auto-sync is held: that waits for the end of its first index.
+      if (locks && query && (!store || graphStore.atSyntaxLevel(store))) {
+        const turn = await indexTurn(graph, query, signal, waiting);
+        if (turn === "answers") return await stored();
+        turn?.close();
+      }
       const release =
         request.command === "sync" || options.syncHeld || request.rustSecondRun
           ? undefined
           : await (options.holdSync ?? holdRunningDaemon)(root);
+      let lock: RunLock | undefined;
+      // A pass over links that are published gives the turn back until it has
+      // something to publish itself, and waits for no one but another pass.
+      // One that has begun to write keeps it: its graph is not whole.
+      const pass = async <T>(run: () => Promise<T>): Promise<T> => {
+        if (!lock || store?.run !== undefined) return run();
+        lock.close();
+        lock = undefined;
+        const other =
+          request.rustPass || request.rustSecondRun
+            ? undefined
+            : await waitForLock(storagePath(root, "rustUpgrade", true), signal);
+        try {
+          return await run();
+        } finally {
+          other?.close();
+          const turn = await indexTurn(graph, false, signal);
+          if (turn !== "answers") lock = turn;
+        }
+      };
       let indexed: Awaited<ReturnType<typeof runCommandIndex>>;
       try {
-        // Auto-sync may have indexed while this command waited for it (a
-        // project's first query arrives while its first sync runs): decide
-        // again under the hold, so that index is used, not repeated.
-        if (release && (await indexMoved(path, store, seen))) {
+        if (locks) {
+          const turn = await indexTurn(graph, query, signal, waiting);
+          if (turn === "answers") return await stored();
+          lock = turn;
+        }
+        // Someone may have indexed while this command waited: decide again
+        // under the lock, so that index is used, not repeated.
+        if ((release || lock) && (await indexMoved(path, store, seen))) {
           if (store) graphStore.close(store);
           store = null;
           return await executeGraphOnce(request, {
@@ -658,10 +722,12 @@ async function executeGraphOnce(
           toolsDirectory: route.toolsDirectory,
           moduleCall,
           rustSettingsCurrent,
+          pass,
           fingerprintOf,
           invalidatedRustKey,
         });
       } finally {
+        lock?.close();
         await release?.();
       }
       ({

@@ -449,9 +449,11 @@ async function route(
           (second) => (allFeaturesBuilds = second),
         )
       : undefined;
-  // One that is not as it was kept counts for nothing.
+  // One that is not as it was kept counts for nothing, nor does one that a
+  // run by itself still has to make: nobody else would.
   const allFeatures =
-    request.rustAllFeatures === "kept" && second?.state !== "used"
+    (request.rustAllFeatures === "kept" && second?.state !== "used") ||
+    (request.inBackground && second?.state === "pending")
       ? undefined
       : second;
   const why = whyOff(allFeatures);

@@ -68,6 +68,8 @@ export interface CommandIndexInput {
   toolsDirectory: string;
   moduleCall: ModuleCall;
   rustSettingsCurrent: () => boolean;
+  /** As `ToolchainRequest.pass`. */
+  pass: <T>(run: () => Promise<T>) => Promise<T>;
   fingerprintOf: (
     projectId: string | undefined,
     inventory: CapturedPath[],
@@ -136,6 +138,7 @@ export async function runCommandIndex(
     () => parseTotal,
     () => captured,
     () => rustRefresh,
+    input.pass,
   );
   const readCounts = indexCounts(currentStore, () =>
     graphStore.counts(currentStore),
@@ -207,10 +210,14 @@ export async function runCommandIndex(
           )
             rustRefresh = { mode: "defer" };
           // Source first: a run that would start the route uses its cache
-          // or leaves it to a later index, so source answers come at once.
-          rustRefresh ??= request.rustSourceFirst
-            ? { mode: "source-first" }
-            : undefined;
+          // or leaves it to a later index, so source answers come at once. A
+          // pass whose files changed since does so too.
+          rustRefresh ??=
+            request.rustSourceFirst ||
+            ((request.rustSecondRun || request.rustPass === "over-source") &&
+              input.stale.length)
+              ? { mode: "source-first" }
+              : undefined;
           // As after a run that did not finish: nothing stored is taken for
           // unchanged.
           if (request.full || result === true) {

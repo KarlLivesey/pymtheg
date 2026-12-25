@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** `pymtheg link …`: requirement ↔ code-symbol links. Formatting only; logic is in
  * src/architecture/code-links.ts. */
+import { designWaits, graphWaits } from "./waiting.js";
 import { identity } from "../shared/identity.js";
 import { planKinds, type PlanKind } from "../architecture/schema.js";
 import {
@@ -85,8 +86,12 @@ export async function linkCommand(
   const sub = args[0] ?? "";
   // C-50: graph syncs and queries run in the cancellable worker.
   useGraphRunner((request, own) =>
-    runGraphInWorker(request, { signal: own ?? signal }),
+    runGraphInWorker(request, {
+      signal: own ?? signal,
+      progress: graphWaits("link"),
+    }),
   );
+  designWaits("link", signal);
   try {
     const positional: string[] = [];
     const values = new Map<string, string>();

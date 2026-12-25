@@ -71,9 +71,9 @@ import {
   crateCacheOverlay,
   removeCargoConfig,
   linkPathDependencies,
-  lockRun,
   removeRun,
 } from "./toolchain-run-folder.js";
+import { lockRun } from "../../../storage/process-lock.js";
 import type { CargoFacts } from "./toolchain-cargo.js";
 import {
   buildScriptInputs,

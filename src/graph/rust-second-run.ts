@@ -5,11 +5,15 @@
  * The run is made by the process that watches the project
  * (mcp/rust-second-run.ts), never by a plain `graph index`.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { totalmem } from "node:os";
 import { storagePath } from "../storage/local.js";
-import type { ToolchainModuleState } from "./command-toolchain.js";
+import type {
+  ToolchainModuleState,
+  ToolchainState,
+} from "./command-toolchain.js";
 import type { SecondRunFacts } from "./languages/rust/toolchain-second-run.js";
+import * as graphStore from "./store.js";
 
 /** Fewer links than this do not make a second run worth its cost. */
 const WORTH_A_RUN = 200;
@@ -115,30 +119,76 @@ function whyHeld(
     : undefined;
 }
 
-const place = (root: string, create = false) =>
-  storagePath(root, "rustSecondRun", create);
-
-/** Notes that the run for these inputs ended without an answer, and why. */
-export function noteSecondRunEnded(root: string, key: string, reason: string) {
-  writeFileSync(place(root, true), JSON.stringify({ key, reason }), {
-    mode: 0o600,
-  });
+/** The Rust route as the last complete index left it; nothing where none is
+ * stored, also while one writes or after one was killed at that. */
+export function publishedRust(root: string): ToolchainModuleState | undefined {
+  try {
+    const store = graphStore.openSqliteGraphStore(
+      storagePath(root, "graph"),
+      undefined,
+      { readOnly: true },
+    );
+    try {
+      return (graphStore.publishedToolchain(store) as ToolchainState | null)
+        ?.rust;
+    } finally {
+      graphStore.close(store);
+    }
+  } catch {
+    return undefined;
+  }
 }
 
-/** Why the last one ended without an answer, if its inputs were these. */
+/** What is known of the runs made by themselves for some inputs. It is here
+ * only, beside the graph, for every server and after a restart; written by
+ * who has the turn of passes, and other inputs begin anew. */
+export interface SecondRunTries {
+  /** The first run's key. */
+  key: string;
+  /** Runs begun and not finished. One that an edit ends is taken back. */
+  begun: number;
+  /** Why one ended without an answer. */
+  reason?: string;
+}
+const TRIES = 2;
+
+export function secondRunTries(root: string): SecondRunTries | undefined {
+  try {
+    return JSON.parse(
+      readFileSync(storagePath(root, "rustSecondRun"), "utf8"),
+    ) as SecondRunTries;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Keeps this record, or none. */
+export function keepSecondRunTries(
+  root: string,
+  tries: SecondRunTries | undefined,
+): void {
+  const path = storagePath(root, "rustSecondRun", true);
+  if (tries) writeFileSync(path, JSON.stringify(tries), { mode: 0o600 });
+  else rmSync(path, { force: true });
+}
+
+/** Before a run starts. The function returned takes that back. */
+export function beginSecondRun(root: string, key: string): () => void {
+  const last = secondRunTries(root);
+  const before = last?.key === key ? last : undefined;
+  keepSecondRunTries(root, { key, begun: (before?.begun ?? 0) + 1 });
+  return () => keepSecondRunTries(root, before);
+}
+
+/** Why none is made any more for these inputs. */
 export function secondRunEnded(
   root: string,
   key: string | undefined,
 ): string | undefined {
-  try {
-    const last = JSON.parse(readFileSync(place(root), "utf8")) as {
-      key?: unknown;
-      reason?: unknown;
-    };
-    return key !== undefined && last.key === key
-      ? String(last.reason)
-      : undefined;
-  } catch {
-    return undefined;
-  }
+  const tries = secondRunTries(root);
+  if (key === undefined || tries?.key !== key) return undefined;
+  return (
+    tries.reason ??
+    (tries.begun >= TRIES ? "it was broken off twice" : undefined)
+  );
 }
