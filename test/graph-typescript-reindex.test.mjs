@@ -849,6 +849,7 @@ named.kept = 1;
 export function count(first) { void first; /*5*/ }
 export function make() { const made = { go() {} }; /*6*/ return made; }
 export const stop = () => { void fail; /*7*/ };
+export const give = () => { function given() { /*8*/ return 1; } return given; };
 `;
   const at = (place, text) => {
     assert.ok(lib.includes(`/*${place}*/`));
@@ -865,7 +866,7 @@ export const stop = () => { void fail; /*7*/ };
       "src/fail.ts": "export function fail(): never {\n  throw 0;\n}\n",
       // Asks for types alone, by names of its own: only the comparison of
       // what the checker tells of lib.js can bring it along.
-      "src/sees.ts": `import type { count, make, named, Old, stop, Tool } from "./lib";
+      "src/sees.ts": `import type { count, give, make, named, Old, stop, Tool } from "./lib";
 type If<T, U> = [T] extends [U] ? { yes(): void } : string;
 type At<T, K> = K extends keyof T ? T[K] : undefined;
 declare const late: If<At<Tool, "late">, number[]>, set: If<At<Tool, "late">, Set<number>>;
@@ -878,6 +879,8 @@ declare const many: number extends Parameters<typeof count>["length"] ? string :
 kind.yes();
 declare const end: If<ReturnType<typeof stop>, never>;
 many.yes(); end.yes();
+declare const given: If<ReturnType<ReturnType<typeof give>>, number>;
+given.yes();
 `,
       "src/uses.js":
         'const { first, second, third } = require("./common");\nfirst();\nsecond();\nthird();\n',
@@ -887,6 +890,8 @@ many.yes(); end.yes();
       { name: "a local", edit: at(1, "const more = 1; void more;"), ...quiet },
       { name: "a call", edit: at(3, "named();"), ...quiet },
       { name: "a condition", edit: at(6, "if (made) void 1;"), ...quiet },
+      { name: "in a function given out", edit: at(8, "void 1;"), ...quiet },
+      { name: "what that gives", edit: at(8, 'if (named) return "";') },
       { name: "a comment", edit: at(6, "// note\n") },
       { name: "a member in a constructor", edit: at(0, "this.late = [1];") },
       { name: "of another type", edit: at(0, 'this.late = "";') },

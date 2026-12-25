@@ -35,12 +35,11 @@ export function checkerSurface(
   const where = (declaration: ts.Node): string => {
     if (declaration.getSourceFile() !== source)
       return `${declaration.getSourceFile().fileName}@${declaration.kind}:${declaration.pos}-${declaration.end}`;
-    // A named declaration inside a function body (a local class, interface,
-    // enum, type alias or function): its printed name can stand for
-    // different declarations, and its members are not compared (C-38
-    // review). An anonymous one (an object or type literal, a function or
-    // arrow expression, their members) is described here by its place, with
-    // all it holds (type-identity.ts).
+    // A class, interface, enum or type alias inside a function body: its
+    // name can stand for different declarations, and its members are not
+    // compared (C-38 review). Any other one (an object or type literal, a
+    // function, their members) is described here by its place, with all it
+    // holds (type-identity.ts).
     if (!inBody(declaration)) return `here:${placeOf(declaration)}`;
     if (!structural(declaration)) throw new SurfaceLimit();
     return `here:${placeOf(declaration)} ${writtenAs(declaration, step)}`;
@@ -251,9 +250,8 @@ function labelsIn(parent: ts.Node): ReadonlyMap<ts.Node, string> {
 }
 
 /**
- * An anonymous declaration, which `reach` compares by its members and
- * signatures: an object or type literal and their members, a function or
- * arrow expression, a parameter of one.
+ * A declaration whose type is compared by its members and signatures: an
+ * object or type literal and their members, a function, a parameter of one.
  */
 function structural(node: ts.Node): boolean {
   const parent = node.parent;
@@ -261,6 +259,7 @@ function structural(node: ts.Node): boolean {
     ts.isObjectLiteralExpression(node) ||
     ts.isTypeLiteralNode(node) ||
     ts.isFunctionExpression(node) ||
+    ts.isFunctionDeclaration(node) ||
     ts.isArrowFunction(node) ||
     ((ts.isPropertyAssignment(node) ||
       ts.isShorthandPropertyAssignment(node) ||
