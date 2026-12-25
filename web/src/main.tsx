@@ -248,8 +248,8 @@ function App() {
   } = drafts;
   const [clientId] = useState(() => crypto.randomUUID());
   const lastRunRequest = useRef("");
-  // A run's first event can come before the reply that selects it.
-  const [starting, setStarting] = useState(false);
+  // Runs asked for: the first event can come before the reply that selects it.
+  const [starting, setStarting] = useState(0);
   const setEntry = useCallback((name: string, file = "") => {
     setPreferred({ file, name });
   }, []);
@@ -305,10 +305,12 @@ function App() {
   );
   const jumpToSource = onSnapshotJump ?? jump;
   const symbols = useMemo(() => current?.symbols ?? [], [current?.symbols]);
-  // A run names its declarations only once it has read them. Until then the
-  // file's last finished run does, so that the run controls keep still.
+  // A run names its declarations only once it has read them. Until then, and
+  // when it is replaced or cancelled before, the file's last finished run
+  // does, so that the run controls keep still.
   const declared =
-    (current?.status === "running" &&
+    (current &&
+      current.status !== "completed" &&
       !symbols.length &&
       runs.find(
         (r) =>
@@ -432,7 +434,7 @@ function App() {
     checks?: Pick<RunRequest, "cover" | "deadlockFree">,
   ) {
     const isLatest = beginRun();
-    setStarting(true);
+    setStarting((n) => n + 1);
     setError("");
     setNotice("");
     setFrozen(false);
@@ -465,7 +467,7 @@ function App() {
     } catch (e) {
       if (isLatest()) setError(String(e));
     } finally {
-      setStarting(false);
+      setStarting((n) => n - 1);
     }
   }
   const { projectTypes, typeCatalogue } = useTypeCatalogue(
