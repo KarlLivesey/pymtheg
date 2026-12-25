@@ -769,6 +769,20 @@ test("what every caller in the project hands over settles an untyped parameter",
       "export const other = globalThis.other;\nexport function apart(plugin) { void plugin; }\n",
   });
   for (const name of ["inside", "later"]) delete files[`lib/${name}.js`];
+  // What code writes into a value without a type: at one place of one object.
+  const kinds = 'import { X, Y } from "../lib/kinds.js";\nvoid [X, Y];\n';
+  Object.assign(files, {
+    "lib/held.ts": "export const held: any = JSON.parse('{}');\n",
+    "own/held.js": `import { held } from "../lib/held.js";\n${kinds}export function set() { held.in.on = new X(); }\nheld.in.on.start();\n`,
+    "own/held-too.js": `import { held as other } from "../lib/held.js";\n${kinds}other.in.on = new Y();\n`,
+    "own/not-held.js": `import { held as other } from "../lib/held.js";\nimport * as more from "../lib/many.js";\nother.on = new more.A();\nconst held = JSON.parse("{}");\nheld.in.on = new more.B();\n`,
+    "own/field.ts": `${kinds}export class Box {\n  on: any;\n  set() { this.on = new X(); }\n  go() { [1].forEach(() => this.on.start()); }\n}\nclass Other { on: any; set() { this.on = new Y(); } }\nvoid Other;\n`,
+    "lib/many.ts": ["A", "B", "C", "D", "E"]
+      .map((name) => `export class ${name} { start() {} }\n`)
+      .join(""),
+    "own/many.js":
+      'import { held } from "../lib/held.js";\nimport * as many from "../lib/many.js";\nheld.any = new many.A();\nheld.any = new many.B();\nheld.any = new many.C();\nheld.any = new many.D();\nheld.any = new many.E();\nheld.any.start();\n',
+  });
   await project(files, async (graph) => {
     const file = {
       inside: "lib/inside.ts",
@@ -837,6 +851,18 @@ test("what every caller in the project hands over settles an untyped parameter",
         from: [{ file: "use/missing-first.js", symbol: "use" }],
       },
     );
+    const held = graph.link("own/held.js", "start", "calls");
+    assert.deepEqual(targets(held), ["X.start", "Y.start"]);
+    assert.equal(held.resolution, "unresolved");
+    assert.equal(
+      knownCallers(held.data),
+      "Possible: X.start, Y.start, by what the project shows (own/held-too.js, own/held.js#set). It may be something else too.",
+    );
+    assert.deepEqual(targets(graph.link("own/field.ts", "start", "calls")), [
+      "X.start",
+    ]);
+    // More than a few say too little to be shown.
+    assert.deepEqual(targets(graph.link("own/many.js", "start", "calls")), []);
     const written = graph.link("lib/written.js", "start", "calls");
     assert.equal(written.resolution, "unresolved");
     // What it may be in a library says why it is no answer.

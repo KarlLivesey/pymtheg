@@ -29,7 +29,7 @@ import { isAsked, isImporting, localValue } from "./handed-names.js";
 import { typesHandedOver } from "./handed-types.js";
 import { fromVirtual } from "./project.js";
 import { anchorOf, enclosingAnchor, keyOf } from "./symbols.js";
-import { isInLeftOut } from "./symbols-walk.js";
+import { isInLeftOut, walkedFile } from "./symbols-walk.js";
 
 type Callable =
   | ts.FunctionDeclaration
@@ -265,8 +265,17 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   /** A value by what is written, not by its type. */
   function followed(node: ts.Expression): Value {
     if (ts.isIdentifier(node)) return declared(declarationOf(node));
-    if (ts.isPropertyAccessExpression(node))
-      return ["member", valueOf(node.expression), node.name.text];
+    if (ts.isPropertyAccessExpression(node)) {
+      const member: Value = [
+        "member",
+        valueOf(node.expression),
+        node.name.text,
+      ];
+      const written = writtenPlace(node);
+      return written
+        ? ["any of", [add(member), add(["written", ...written])]]
+        : member;
+    }
     if (ts.isElementAccessExpression(node))
       return ts.isStringLiteralLike(node.argumentExpression)
         ? ["member", valueOf(node.expression), node.argumentExpression.text]
@@ -413,6 +422,45 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     if (sure.length < parts.length) values.push(followed(node));
     return values.length === 1 ? values[0]! : ["any of", values.map(add)];
   }
+  // ----- what code writes into a value that has no type -----
+  /** Where `a.b.c` is kept: what declares `a`, and "b.c". What `this` is, its
+   * class says. */
+  function writtenPlace(
+    node: ts.PropertyAccessExpression,
+  ): [...Place, path: string] | undefined {
+    const names: string[] = [];
+    let at: ts.Expression = node;
+    while (ts.isPropertyAccessExpression(at)) {
+      names.unshift(at.name.text);
+      at = plain(at.expression);
+    }
+    const ofThis = at.kind === ts.SyntaxKind.ThisKeyword;
+    const declaration = ofThis
+      ? classOfThis(at)
+      : ts.isIdentifier(at)
+        ? declarationOf(at)
+        : undefined;
+    if (!declaration || ts.isSourceFile(declaration)) return undefined;
+    const anchor = anchorOf(declaration);
+    const place = anchor && placeAt(anchor);
+    if (ofThis) names.unshift("this");
+    return place && [...place, names.join(".")];
+  }
+  for (const node of walkedFile(file).candidates) {
+    if (
+      !ts.isBinaryExpression(node) ||
+      node.operatorToken.kind !== ts.SyntaxKind.EqualsToken
+    )
+      continue;
+    const left = plain(node.left);
+    const written = ts.isPropertyAccessExpression(left) && writtenPlace(left);
+    if (!written || !isAny(left)) continue;
+    const value = valueOf(node.right);
+    if (!reaches(facts.values, value, saysSomething)) continue;
+    const [at, key, path] = written;
+    (about([at, key]).writes ??= []).push({ in: within(node), path, value });
+  }
+
   // ----- what this file does with the functions -----
   const modules = wholeModules(ex, (declaration) => {
     const fn = settledOf(declaration);
@@ -563,7 +611,11 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
       at = plain(at.expression);
     if (!ts.isIdentifier(at) || watched.has(at.text)) return true;
     const local = localValue(at);
-    return !!local && !(local.flags & ts.SymbolFlags.Alias);
+    if (local && !(local.flags & ts.SymbolFlags.Alias)) return true;
+    // What another file declares, code can write into.
+    const declaration = declarationOf(at);
+    const anchor = declaration && anchorOf(declaration);
+    return !!anchor && !ts.isSourceFile(anchor) && !!placeAt(anchor);
   }
   /** What a function gives, where its calls have no type of their own;
    * undefined where the type says it, or leaves it to the call. */
@@ -595,6 +647,8 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   }
   for (const [, , ...rest] of resultsOf(facts.values))
     about(rest as unknown as Place).result = true;
+  for (const value of facts.values)
+    if (value[0] === "written") about([value[1], value[2]]).reads = true;
   // Every type is known now: members say which of them they give.
   Object.assign(facts, types.described());
   const entries = [...keyed].sort(([a], [b]) => (a < b ? -1 : 1));
@@ -668,7 +722,31 @@ function enclosingConstant(fn: ts.Node): ts.VariableDeclaration | undefined {
 /** Whether a value says anything itself: where all it rests on is not
  * followed, nothing is known of it. */
 const saysSomething = ([kind]: Value) =>
-  kind === "type" || kind === "function" || kind === "parameter";
+  kind === "type" ||
+  kind === "function" ||
+  kind === "parameter" ||
+  kind === "written";
+/** The class whose instance `this` is, past arrow functions. */
+function classOfThis(node: ts.Node): ts.ClassLikeDeclaration | undefined {
+  let at = node;
+  while (
+    at.parent &&
+    !ts.isClassLike(at.parent) &&
+    (!ts.isFunctionLike(at.parent) ||
+      ts.isArrowFunction(at.parent) ||
+      ts.isClassLike(at.parent.parent))
+  )
+    at = at.parent;
+  const holder = at.parent;
+  return holder &&
+    ts.isClassLike(holder) &&
+    !(
+      ts.getCombinedModifierFlags(at as ts.Declaration) &
+      ts.ModifierFlags.Static
+    )
+    ? holder
+    : undefined;
+}
 /** The functions whose results a file's values rest on. */
 function resultsOf(values: readonly Value[]) {
   return values.flatMap((value) => {

@@ -56,11 +56,12 @@ export interface Held {
 export type Node =
   | { at: "value"; file: string; index: number }
   | { at: "parameter"; place: Place; index: number }
-  | { at: "result"; place: Place };
+  | { at: "result"; place: Place }
+  | { at: "written"; place: Place; path: string };
 export const nodeKey = (node: Node): string =>
   node.at === "value"
     ? `${node.index} ${node.file}`
-    : `${node.at} ${node.at === "parameter" ? node.index : ""} ${factKey(node.place)}`;
+    : `${node.at} ${node.at === "parameter" ? node.index : node.at === "written" ? node.path : ""} ${factKey(node.place)}`;
 /** A node while the join goes round. */
 interface State {
   node: Node;
@@ -231,6 +232,7 @@ export async function settle(
     const own = said.find(([file]) => file === place[0])?.[1].own;
     if (node.at === "parameter")
       return openParameter(state, node, own, said, wanted);
+    if (node.at === "written") return openWritten(state, node, said);
     for (const index of new Set(own?.returns))
       rest(state, { at: "value", file: place[0], index });
     return true;
@@ -259,6 +261,13 @@ export async function settle(
           at: "parameter",
           place: [file, value[1]],
           index: value[2],
+        });
+        break;
+      case "written":
+        rest(state, {
+          at: "written",
+          place: [value[1], value[2]],
+          path: value[3],
         });
         break;
       case "any of":
@@ -314,6 +323,23 @@ export async function settle(
           else values.set(nodeKey(node), { node, calls: new Set([from]) });
         }
     for (const { node, calls } of values.values()) rest(state, node, { calls });
+    return true;
+  }
+  /** What each file writes there; what writes it is named as a call is that
+   * hands a value over. */
+  function openWritten(
+    state: State,
+    { path }: Node & { at: "written" },
+    said: Said,
+  ): boolean {
+    for (const [file, { writes }] of said)
+      for (const write of writes ?? [])
+        if (write.path === path)
+          rest(
+            state,
+            { at: "value", file, index: write.value },
+            { calls: new Set([JSON.stringify([file, write.in])]) },
+          );
     return true;
   }
   function saidOf(place: Place, wanted: Wanted): Said | undefined {

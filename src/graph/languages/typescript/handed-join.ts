@@ -24,6 +24,8 @@ const PAGE = 64;
 /** The most files' facts, and settled sets, kept between pages. */
 const KEPT_FILES = 512;
 const KEPT_SETS = 50_000;
+/** More targets than this by what code writes say too little of a call. */
+const MOST_WRITTEN = 4;
 export interface JoinInput {
   stored: StoredFacts;
   /** The files to settle, or every one with an open call. */
@@ -113,7 +115,17 @@ function targetsOf(
     if (found?.places || found?.library)
       for (const call of callers.calls) from.add(call);
   }
-  if (!places.size && !libraries.size) return undefined;
+  const found = places.size + libraries.size;
+  if (!found) return undefined;
+  if (
+    found > MOST_WRITTEN &&
+    reaches(
+      join.sides.get(file)?.values ?? [],
+      index,
+      ([kind]) => kind === "written",
+    )
+  )
+    return undefined;
   const inOrder = <T>(found: Map<string, T>) =>
     [...found].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, item]) => item);
   return {

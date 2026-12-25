@@ -55,9 +55,11 @@ export async function reachedFiles(
       if (!side) continue;
       const rests = restingOn(file, side, touched);
       if (side.open.some(([, value]) => rests(value))) reached.add(file);
-      for (const [key, { own, calls, keeps }] of Object.entries(side.keyed)) {
+      for (const [key, facts] of Object.entries(side.keyed)) {
+        const { own, calls, keeps, writes } = facts;
         const handedOn =
           calls?.some(({ args }) => args.some((value) => rests(value))) ||
+          writes?.some(({ value }) => rests(value)) ||
           own?.returns?.some(rests) ||
           own?.defaults.some((value) => value !== null && rests(value));
         if (handedOn && !touched.has(key)) added.add(key);
@@ -73,8 +75,8 @@ export async function reachedFiles(
   return [...reached];
 }
 
-/** Whether a value of `file` rests on what a touched function is handed, or
- * on what it returns. */
+/** Whether a value of `file` rests on what a touched function is handed or
+ * returns, or on what is written into a touched declaration. */
 function restingOn(
   file: string,
   { values }: Side,
@@ -92,7 +94,7 @@ function restingOn(
       if (!value) continue;
       if (value[0] === "parameter")
         answer = touched.has(factKey([file, value[1]]));
-      else if (value[0] === "function")
+      else if (value[0] === "function" || value[0] === "written")
         answer = touched.has(factKey([value[1], value[2]]));
       else if (value[0] === "any of") for (const one of value[1]) seen.add(one);
       else if (value[0] === "member" || value[0] === "result")

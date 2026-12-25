@@ -21,6 +21,8 @@ export type Value =
   /** What a call gives, with its number of arguments (-1: not known). */
   | readonly ["result", number, number]
   | readonly ["any of", readonly number[]]
+  /** What code writes to `a.b`: where `a` is declared, and "b". */
+  | readonly ["written", ...Place, path: string]
   /** A value that is not followed. */
   | readonly ["unknown"];
 
@@ -115,6 +117,11 @@ export interface KeyedFacts {
   result?: true;
   /** Of an object: the functions kept in it. */
   keeps?: Place[];
+  /** What is written into what is declared: the symbol that writes, the names
+   * from the declaration to the place, and the value. */
+  writes?: { in: string; path: string; value: number }[];
+  /** A value of the file rests on what is written there. */
+  reads?: true;
 }
 
 /** The key that finds what files say of a declaration. */

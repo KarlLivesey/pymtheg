@@ -764,6 +764,8 @@ test("an edit of a caller, in a project the called file never reads, settles the
     `import { made } from "./made.js";\nfunction own(item: any) { item.start(); }\nown(made(1));\nexport const more = 1;\n${text}`;
   const made = (kind) =>
     `import { ${kind} } from "./kinds.js";\nexport function made(on: any): any { void on; return new ${kind}(); }\n`;
+  const writes = (body) =>
+    `import { held } from "../lib/held.js";\nimport { X, Y, Z } from "../lib/kinds.js";\nvoid [X, Y, Z];\n${body}\n`;
   const kind = (name, member = "start") =>
     `export class ${name} { ${member}() {} }\n`;
   const { base, root, write } = tree({
@@ -869,6 +871,54 @@ test("an edit of a caller, in a project the called file never reads, settles the
         { "lib/made.ts": made("Y") },
         "Y,?",
         "lib/own.ts",
+      ],
+      [
+        "a value another project writes",
+        {
+          "lib/held.ts":
+            "export const held: any = {};\nheld.in.on.start();\n",
+          "app/writes.ts": writes("held.in.on = new X();"),
+        },
+        "X,?",
+        "lib/held.ts",
+      ],
+      [
+        "another value there",
+        { "app/writes.ts": writes("held.in.on = new Y();") },
+        "Y,?",
+        "lib/held.ts",
+      ],
+      [
+        "written to another place",
+        { "app/writes.ts": writes("held.on = new Y();") },
+        "?",
+        "lib/held.ts",
+      ],
+      [
+        "written by what a function is handed",
+        {
+          "app/writes.ts": writes(
+            "function put(item: any) { held.in.on = item; }\nput(new Z());",
+          ),
+        },
+        "Z,?",
+        "lib/held.ts",
+      ],
+      [
+        "and by what it is handed now",
+        {
+          "app/writes.ts": writes(
+            "function put(item: any) { held.in.on = item; }\nput(new X());",
+          ),
+        },
+        "X,?",
+        "lib/held.ts",
+      ],
+      [
+        "the file that writes goes",
+        { "app/writes.ts": null },
+        "?",
+        "lib/held.ts",
       ],
     ]) {
       for (const [name, text] of Object.entries(files))
