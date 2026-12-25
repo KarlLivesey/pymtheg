@@ -1,68 +1,34 @@
 // SPDX-License-Identifier: MIT
 // This tab's private session token. It comes in the address Studio is started
-// with; a tab opened from another one (a link followed into a new tab) asks
-// the open ones for it. They hear each other on a channel the browser keeps
-// to this origin: the token is in no address, and handing it over stores it
-// nowhere. The tab that has it keeps it as the first one does, for its reload.
+// with, is taken out of it at once, and is kept for this tab's reload.
 const storeKey = "pymtheg-session";
-const channelName = "pymtheg-session";
 
 /** The page's address as it was opened, read before the token is taken out
  * of it: only readAddress reads it, which leaves the token out. */
 export const openingHash = location.hash;
 
-function keep(token: string) {
-  try {
-    sessionStorage.setItem(storeKey, token);
-  } catch {
-    // Storage refused: it holds until a reload.
-  }
-}
+const tokenIn = (hash: string) =>
+  new URLSearchParams(hash.slice(1)).get("token");
+
 function takeOpening(): string {
-  const said = new URLSearchParams(location.hash.slice(1)).get("token");
+  const said = tokenIn(openingHash);
   if (said) {
-    keep(said);
+    sessionStorage.setItem(storeKey, said);
     history.replaceState(null, "", location.pathname);
-    return said;
   }
-  try {
-    return sessionStorage.getItem(storeKey) ?? "";
-  } catch {
-    return "";
-  }
+  return said ?? sessionStorage.getItem(storeKey) ?? "";
 }
-let session = takeOpening();
-export const sessionToken = () => session;
+/** Empty in a tab that was opened without one. */
+export const session = takeOpening();
 
-const isToken = (value: unknown): value is { token: string } =>
-  typeof value === "object" &&
-  value !== null &&
-  "token" in value &&
-  typeof value.token === "string" &&
-  value.token !== "";
-
-/** Asks the other tabs until one answers. Returns how to stop. */
-export function askForSession(onSession: () => void): () => void {
-  const channel = new BroadcastChannel(channelName);
-  channel.onmessage = ({ data }: MessageEvent<unknown>) => {
-    if (!isToken(data)) return;
-    session = data.token;
-    keep(session);
-    channel.close();
-    onSession();
+/** For a tab without a session: the address Studio printed, opened in it,
+ * changes only what is after the `#`. The page starts again with it, which
+ * takes the token out of the address. */
+export function startWhenOpened(): () => void {
+  const look = () => {
+    if (tokenIn(location.hash)) location.reload();
   };
-  channel.postMessage("ask");
-  return () => channel.close();
-}
-
-/** Answers tabs that ask, and those still asking now. Only for a tab whose
- * own session holds: an ended one is of no use to them. */
-export function shareSession(): () => void {
-  const channel = new BroadcastChannel(channelName);
-  const tell = () => channel.postMessage({ token: session });
-  channel.onmessage = ({ data }: MessageEvent<unknown>) => {
-    if (data === "ask") tell();
-  };
-  tell();
-  return () => channel.close();
+  look();
+  window.addEventListener("hashchange", look);
+  return () => window.removeEventListener("hashchange", look);
 }

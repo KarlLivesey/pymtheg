@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { sessionToken } from "./session";
+import { session } from "./session";
 import { workspaceSchema } from "../../src/shared/workspace";
 import { readRecipeFormDraft } from "../../src/studio/recipes";
 import { readInterfaceDraft } from "../../src/studio/interface-data";
@@ -202,7 +202,7 @@ export async function apiJson(
   const response = await reach("/api/" + path, {
     method: post ? "POST" : "GET",
     headers: {
-      Authorization: "Bearer " + sessionToken(),
+      Authorization: "Bearer " + session,
       ...(path === "project" || path === "run"
         ? { [runBuffersHeader]: "omit" }
         : {}),
@@ -257,7 +257,7 @@ export async function events(
     // before it sees the server's no-store response.
     cache: "no-store",
     headers: {
-      Authorization: "Bearer " + sessionToken(),
+      Authorization: "Bearer " + session,
       [runBuffersHeader]: "omit",
     },
     signal,

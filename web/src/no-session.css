@@ -3,11 +3,4 @@
   max-width: 60ch;
   margin: 20vh auto 0;
   padding: 0 var(--space-4);
-  /* Another tab mostly answers before there is anything to read. */
-  animation: no-session-in 0.4s step-end;
-}
-@keyframes no-session-in {
-  from {
-    opacity: 0;
-  }
 }

@@ -415,6 +415,7 @@ try {
     .getByRole("button", { name: "Edit planning record", exact: true })
     .click();
   await expect(form).toHaveValue("First record");
+  await expect(page).toHaveURL(/#view=plan&record=plan:R1&edit=1$/);
   await link("Home").click();
   await page
     .getByRole("main")
@@ -422,14 +423,17 @@ try {
     .first()
     .click();
   await expect(form).toHaveValue("First record");
-  for (let i = 0; i < 6 && (await form.count()); i++) {
-    await page.goBack();
-    await page.waitForFunction(() => document.readyState === "complete");
-    await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
-  }
+  await expect(page).toHaveURL(/#view=plan&record=plan:R2$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#view=home$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#view=plan&record=plan:R1&edit=1$/);
+  await expect(form).toHaveValue("First record");
+  await page.goBack();
+  await expect(page).toHaveURL(/#view=plan&record=plan:R1$/);
   await expect(form).toHaveCount(0);
+  await expect(opened("First record")).toBeVisible();
   await expect(opened("Second record")).toHaveCount(0);
-  assert.ok(!page.url().includes("R2"), page.url());
 
   // Anywhere, in any order: the address, the heading, the rail, the title
   // and what is shown speak of the same place.
@@ -480,10 +484,10 @@ try {
     for (const other of names)
       await expect(content[other]).toBeVisible({ visible: other === name });
   }
-  // A link opens its record in a new tab, which the open one lets in; the
-  // session token stays out of the address and of every step back.
+  // An address opens its record in a new tab; the session token stays out of
+  // the address and of every step back.
   const linked = await context.newPage();
-  await linked.goto(new URL(app.url).origin + "/#view=plan&record=plan:R2");
+  await linked.goto(app.url + "&view=plan&record=plan:R2");
   await expect(
     linked.getByRole("heading", { level: 2, name: "Second record" }),
   ).toBeVisible();
@@ -498,12 +502,18 @@ try {
   );
   await linked.keyboard.press("Escape");
   await expect(linked.getByRole("dialog")).toHaveCount(0);
-  // With no tab to ask, it says how to get in.
-  const alone = await (await browser.newContext()).newPage();
+  // A tab without a session says how to get in, and the printed address
+  // opened in it does so, leaving no token behind.
+  const alone = await context.newPage();
   await alone.goto(new URL(app.url).origin + "/#view=plan");
   await expect(
     alone.getByRole("heading", { name: "This Studio session has ended" }),
   ).toBeVisible();
+  await alone.evaluate((address) => location.assign(address), app.url);
+  await expect(
+    alone.getByRole("heading", { level: 1, name: "Plan" }),
+  ).toBeVisible();
+  await expect(alone).toHaveURL(/\/#view=plan$/);
   console.log(
     "Architecture navigation: unfinished form and pending save survive editor/planner switches using a held request handshake; Back, Forward, addresses, filter and keys.",
   );

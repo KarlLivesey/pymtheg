@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 /**
- * Rust code behind features that are off: whether a second toolchain run,
- * with every feature on, may start by itself, and what is said about it.
- * The run is made by the process that watches the project
+ * Rust code that the first toolchain run does not hold: behind features that
+ * are off, and in packages below the root that are not the root's. Whether
+ * further runs may start by themselves, and what is said about them. They
+ * are made by the process that watches the project
  * (mcp/rust-second-run.ts), never by a plain `graph index`.
  */
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -13,6 +14,7 @@ import type {
   ToolchainState,
 } from "./command-toolchain.js";
 import type { SecondRunFacts } from "./languages/rust/toolchain-second-run.js";
+import { enoughAfter } from "./languages/rust/toolchain-nested.js";
 import * as graphStore from "./store.js";
 
 /** Fewer links than this do not make a second run worth its cost. */
@@ -88,32 +90,99 @@ export function secondRunView(
   };
 }
 
+/**
+ * The same for packages below the root (toolchain-nested.ts). What one needs
+ * is not known before it ran: the root's run stands for it, and the run ends
+ * itself when memory runs low.
+ */
+export function nestedRunView(
+  rust: ToolchainModuleState | undefined,
+  input: SecondRunInput,
+): SecondRunView | undefined {
+  const nested = rust?.state === "used" ? rust.nested : undefined;
+  if (!nested) return undefined;
+  const { answered, waiting, failed, small } = nested;
+  const count = answered + waiting.length + failed.length + small;
+  const parts = [
+    `${folders(count)} below the root ${count === 1 ? "has a package" : "have packages"} that the root's do not hold: ${answered} answered`,
+  ];
+  const free = input.usableBytes?.() ?? 0;
+  const again = failed.some(
+    ({ had }) => had !== undefined && free >= enoughAfter(had),
+  );
+  if (failed.length) {
+    const { dir, reason, had } = failed[0]!;
+    parts.push(
+      `${failed.length} gave no answer (${dir}: ${reason}${had === undefined ? "" : had === 0 ? "; it is tried again" : `; it is tried again once ${gigabytes(enoughAfter(had))} are free`})`,
+    );
+  }
+  if (small) parts.push(`${small} too small for a run`);
+  if (!waiting.length && again && input.setting !== false)
+    return { ready: true, short: false, note: `${parts.join(", ")}.` };
+  if (!waiting.length)
+    return {
+      ready: false,
+      // Memory is looked at now and then.
+      short: failed.some(({ had }) => had !== undefined),
+      note: `${parts.join(", ")}.`,
+    };
+  const links = waiting.reduce((sum, each) => sum + each.links, 0);
+  parts.push(`${waiting.length} not looked at yet, with ${links} links`);
+  const off = input.setting === false;
+  const held = off
+    ? { why: '"rustAllFeatures" is false, which turns such runs off' }
+    : whyHeld(
+        { ...rust!.secondRun, refused: undefined },
+        input,
+        "A run for them",
+        "",
+      );
+  return {
+    ready: held === undefined,
+    short: !!held && "short" in held,
+    note: `${parts.join(", ")}. ${
+      input.running
+        ? "Runs of their own are looking at them now"
+        : (held?.why ??
+          `Runs of their own look at them, ${waiting[0]!.dir} first, once an agent's MCP server or Studio is open and nothing was edited for ten minutes`)
+    }.`,
+  };
+}
+const folders = (count: number) =>
+  `${count} ${count === 1 ? "folder" : "folders"}`;
+
 const NOT_AGAIN =
   "It is not tried again until the Rust code or its tools change";
 const ANYWAY =
   '"rustAllFeatures": true under graph has the next index make it anyway';
 /** Why it does not start by itself, if it does not. */
 function whyHeld(
-  { peakBytes, refused }: SecondRunFacts,
+  {
+    peakBytes,
+    refused,
+  }: { [name in keyof SecondRunFacts]: SecondRunFacts[name] | undefined },
   { ended, usableBytes, leftFree }: SecondRunInput,
+  /** What it is called, and how to have it made in any case. */
+  run = "The second run for them",
+  anyway = `; ${ANYWAY}`,
 ): { why: string; short?: true } | undefined {
   if (refused !== undefined)
     return {
-      why: `The second run for them does not start, as Cargo cannot turn every feature on here (${refused})`,
+      why: `${run} does not start, as Cargo cannot turn every feature on here (${refused})`,
     };
   if (ended !== undefined)
     return {
-      why: `The second run for them ended without an answer: ${ended}. ${NOT_AGAIN}; ${ANYWAY}`,
+      why: `${run} ended without an answer: ${ended}. ${NOT_AGAIN}${anyway}`,
     };
   if (peakBytes === undefined)
     return {
-      why: `The second run for them does not start by itself, as how much memory it needs is not measured yet; ${ANYWAY}`,
+      why: `${run} does not start by itself, as how much memory it needs is not measured yet${anyway}`,
     };
   const needs = secondRunBytes(peakBytes);
   const free = usableBytes();
   return free < needs || free - growth * peakBytes < leftFree
     ? {
-        why: `The second run for them needs about ${gigabytes(needs)} of memory and is to leave ${gigabytes(leftFree)} free; ${gigabytes(free)} are free. It starts once there is enough; ${ANYWAY}`,
+        why: `${run} needs about ${gigabytes(needs)} of memory and is to leave ${gigabytes(leftFree)} free; ${gigabytes(free)} are free. It starts once there is enough${anyway}`,
         short: true,
       }
     : undefined;
@@ -150,45 +219,66 @@ export interface SecondRunTries {
   /** Why one ended without an answer. */
   reason?: string;
 }
-const TRIES = 2;
+const TRIES = {
+  features: 2,
+  // Each folder has two of its own; the third pass makes the others whole.
+  nested: 3,
+};
 
-export function secondRunTries(root: string): SecondRunTries | undefined {
+/** The run with every feature on, and those of the packages below the root. */
+export type FurtherRun = "features" | "nested";
+type AllTries = { [run in FurtherRun]?: SecondRunTries };
+function allTries(root: string): AllTries {
   try {
-    return JSON.parse(
+    const kept = JSON.parse(
       readFileSync(storagePath(root, "rustSecondRun"), "utf8"),
-    ) as SecondRunTries;
+    ) as AllTries | SecondRunTries;
+    // 0.9.14 kept the one run it knew.
+    return "key" in kept ? { features: kept } : kept;
   } catch {
-    return undefined;
+    return {};
   }
 }
+export const secondRunTries = (root: string, run: FurtherRun) =>
+  allTries(root)[run];
 
 /** Keeps this record, or none. */
 export function keepSecondRunTries(
   root: string,
+  run: FurtherRun,
   tries: SecondRunTries | undefined,
 ): void {
   const path = storagePath(root, "rustSecondRun", true);
-  if (tries) writeFileSync(path, JSON.stringify(tries), { mode: 0o600 });
+  const all = { ...allTries(root), [run]: tries };
+  if (all.features ?? all.nested)
+    writeFileSync(path, JSON.stringify(all), { mode: 0o600 });
   else rmSync(path, { force: true });
 }
 
 /** Before a run starts. The function returned takes that back. */
-export function beginSecondRun(root: string, key: string): () => void {
-  const last = secondRunTries(root);
+export function beginSecondRun(
+  root: string,
+  run: FurtherRun,
+  key: string,
+): () => void {
+  const last = secondRunTries(root, run);
   const before = last?.key === key ? last : undefined;
-  keepSecondRunTries(root, { key, begun: (before?.begun ?? 0) + 1 });
-  return () => keepSecondRunTries(root, before);
+  keepSecondRunTries(root, run, { key, begun: (before?.begun ?? 0) + 1 });
+  return () => keepSecondRunTries(root, run, before);
 }
 
 /** Why none is made any more for these inputs. */
 export function secondRunEnded(
   root: string,
+  run: FurtherRun,
   key: string | undefined,
 ): string | undefined {
-  const tries = secondRunTries(root);
+  const tries = secondRunTries(root, run);
   if (key === undefined || tries?.key !== key) return undefined;
   return (
     tries.reason ??
-    (tries.begun >= TRIES ? "it was broken off twice" : undefined)
+    (tries.begun >= TRIES[run]
+      ? `it was broken off ${run === "nested" ? "three times" : "twice"}`
+      : undefined)
   );
 }

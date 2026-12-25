@@ -221,7 +221,13 @@ export async function verifiedCompletion(
     rustRouteWaits(rust) &&
     Object.values(answers ?? {}).every((answer) => answer === "no");
   if (toolchains.go !== undefined && !go?.key) return null;
-  if (request.rustSecondRun && !rust?.allFeatures) return null;
+  if (request.rustSecondRun === true && !rust?.allFeatures) return null;
+  if (
+    typeof request.rustSecondRun === "string" &&
+    (rust?.nested?.waiting.length ||
+      rust?.nested?.failed.some(({ had }) => had !== undefined))
+  )
+    return null;
   if (
     toolchains.rust !== undefined &&
     !rustLater &&

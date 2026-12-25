@@ -267,9 +267,10 @@ export async function runCommandIndex(
       ...indexResultOptions({
         explicitIndex: request.command === "index",
         rustAnswer: request.dependencyAnswers?.rust,
-        settings: request.rustSecondRun
-          ? { ...settings, rustAllFeatures: true }
-          : settings,
+        settings:
+          request.rustSecondRun === true
+            ? { ...settings, rustAllFeatures: true }
+            : settings,
         toolchainDirectory: input.toolchainDirectory,
         toolsDirectory: input.toolsDirectory,
       }),
@@ -277,6 +278,10 @@ export async function runCommandIndex(
         ? {}
         : { scriptsSince: request.scriptsSince }),
       ...(request.rustSecondRun ? { inBackground: true } : {}),
+      ...(request.rustSecondRun === "nested" ? { rustNested: true } : {}),
+      ...(request.rustSecondRun === "nested-others"
+        ? { rustNested: "others" }
+        : {}),
       ...(run
         ? {
             kept: (module: LanguageModule) =>
