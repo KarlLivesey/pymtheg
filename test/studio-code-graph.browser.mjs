@@ -929,7 +929,7 @@ try {
   });
   await openMap(page);
   const zones = page
-    .getByRole("region", { name: "Design graph" })
+    .getByRole("region", { name: "Design graph", exact: true })
     .locator(".code-graph-list");
   await expect(zones).toContainText("Zone 01");
   await expect(zones).not.toContainText("Zone 61");
@@ -939,7 +939,7 @@ try {
     design.getByRole("button", { name: "Show more", exact: true }),
   ).toBeInViewport({ ratio: 1 });
   await page
-    .getByRole("region", { name: "Design graph" })
+    .getByRole("region", { name: "Design graph", exact: true })
     .getByRole("button", { name: "Show more" })
     .click();
   await expect(zones).toContainText("Zone 61");

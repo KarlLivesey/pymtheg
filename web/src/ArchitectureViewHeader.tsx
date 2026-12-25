@@ -112,10 +112,10 @@ export function ArchitectureViewHeader({
             New record
           </Button>
         )}
-        {/* There from the start, so that nothing moves when the plan comes. */}
+        {/* There and open to a press from the start: nothing moves, and no
+            press is lost, when the plan comes. Its entries wait for it. */}
         <Menu
           label="More"
-          disabled={!index && !empty}
           className="button secondary in-bar"
           buttonRef={moreButton}
           items={[

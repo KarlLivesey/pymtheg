@@ -143,11 +143,11 @@ try {
   };
   await shown(
     "view=design-graph",
-    page.getByRole("region", { name: "Design graph" }),
+    page.getByRole("region", { name: "Design graph", exact: true }),
   );
   await shown(
     "view=code-graph",
-    page.getByRole("region", { name: "Code graph" }),
+    page.getByRole("region", { name: "Code graph", exact: true }),
   );
   await shown(
     "view=overview",
