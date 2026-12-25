@@ -41,8 +41,47 @@ test(
     write(
       "Cargo.toml",
       pkg("binding-sites") +
-        '[dependencies]\nidentity-macro = { path = "identity-macro" }\n',
+        '[dependencies]\nidentity-macro = { path = "identity-macro" }\nnaming-macro = { path = "naming-macro" }\n',
     );
+    // A crate with a macro of its own named like the language's.
+    write(
+      "naming-macro/Cargo.toml",
+      pkg("naming-macro") + "[lib]\nproc-macro = true\n",
+    );
+    write(
+      "naming-macro/src/lib.rs",
+      `use proc_macro::TokenStream;
+#[proc_macro_attribute]
+pub fn test(_: TokenStream, item: TokenStream) -> TokenStream {
+    item.to_string().parse().unwrap()
+}
+`,
+    );
+    // Whose macro is `test`? Each file is a crate of its own, all
+    // under one package name, so their helpers' names differ.
+    const tests = {
+      "tests/plain.rs": `#[macro_use]
+extern crate identity_macro;
+fn plain_helper() {}
+#[test]
+fn plain() { plain_helper(); }
+#[test]
+#[identity_macro::reparsed]
+fn both() { plain_helper(); }
+`,
+      "tests/aliased.rs": `use identity_macro::reparsed as test;
+fn aliased_helper() {}
+#[test]
+fn aliased() { aliased_helper(); }
+`,
+      "tests/brought.rs": `#[macro_use]
+extern crate naming_macro;
+fn brought_helper() {}
+#[test]
+fn brought() { brought_helper(); }
+`,
+    };
+    for (const [path, text] of Object.entries(tests)) write(path, text);
     write(
       "identity-macro/Cargo.toml",
       pkg("identity-macro") + "[lib]\nproc-macro = true\n",
@@ -260,6 +299,21 @@ mod tested;
         "toolchain",
         "withheld:opaque-expansion",
         "toolchain",
+      ],
+    );
+    // An attribute leaves its item as written where rust-analyzer names the
+    // language's own macro at it, not another one of the same name.
+    assert.deepEqual(
+      Object.keys(tests).map((path) =>
+        used
+          .filter((l) => l.file === path && l.kind === "calls")
+          .sort((a, b) => a.range.start - b.range.start)
+          .map((l) => l.data.toolchainOutcome ?? l.data.toolchain?.origin),
+      ),
+      [
+        ["toolchain", "withheld:opaque-expansion"],
+        ["withheld:opaque-expansion"],
+        ["withheld:opaque-expansion"],
       ],
     );
     // A recording over its limit says so and proves nothing.
