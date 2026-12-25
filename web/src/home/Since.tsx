@@ -11,7 +11,7 @@ import {
   shortMoment,
   type Change,
   type Clause,
-} from "./since";
+} from "./since-sentence";
 import "./since.css";
 
 /** As many lines as are read at a glance; the rest is in History. */
