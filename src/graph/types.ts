@@ -316,6 +316,8 @@ export interface ResolutionContext {
 export interface ToolchainRequest {
   /** Absolute project root on disk. */
   root: string;
+  /** The checkout, where `root` is a folder of it: no program in it is run. */
+  checkout?: string;
   /** The module's setting, as written (e.g. true, or an absolute tool path). */
   setting: Json;
   /** A selected Cargo.toml for a trusted, rootless Rust checkout. */

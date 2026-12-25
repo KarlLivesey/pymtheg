@@ -147,11 +147,13 @@ test("graph index names the packages that aren't downloaded and the command for 
       "glob/Cargo.toml": '[package]\nname = "glob"\nversion = "0.2.0"\n',
     });
     assert.deepEqual(
-      (await dependencyGaps(stale)).map(({ language, directory, missing }) => ({
-        language,
-        directory,
-        missing,
-      })),
+      (await dependencyGaps({ root: stale, trusted: false })).map(
+        ({ language, directory, missing }) => ({
+          language,
+          directory,
+          missing,
+        }),
+      ),
       [
         {
           language: "rust",
@@ -251,7 +253,7 @@ test("the question names the packages and each answer; a capital remembers it; n
   try {
     // The question says so before anyone answers.
     assert.match(
-      dependencyQuestion(await dependencyGaps(yarn)),
+      dependencyQuestion(await dependencyGaps({ root: yarn, trusted: false })),
       /\[y\] yes: not possible here, yarn is not installed/,
     );
     const { failures } = await settleDependencies(yarn, {
