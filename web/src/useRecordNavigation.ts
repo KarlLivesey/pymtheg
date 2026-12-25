@@ -33,11 +33,10 @@ export function useRecordNavigation(
   const back = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLUListElement>(null);
+  /** The row, and how far down all that scrolls it was. */
   const origin = useRef<{
     row: HTMLButtonElement;
-    pageTop: number;
-    workspaceTop: number;
-    listTop: number;
+    tops: [Element, number][];
   } | null>(null);
   const returning = useRef(false);
   const cameBack = useEffectEvent(() => wentBack?.() ?? false);
@@ -123,13 +122,10 @@ export function useRecordNavigation(
   }
 
   function remember(row: HTMLButtonElement) {
-    // The page scrolls on phones and the workspace scrolls on tablets.
-    origin.current = {
-      row,
-      pageTop: window.scrollY,
-      workspaceTop: row.closest("main")?.scrollTop ?? 0,
-      listTop: row.closest("ul")?.scrollTop ?? 0,
-    };
+    const tops: [Element, number][] = [];
+    for (let at = row.parentElement; at; at = at.parentElement)
+      if (at.scrollTop) tops.push([at, at.scrollTop]);
+    origin.current = { row, tops };
   }
 
   function returnToList() {
@@ -162,9 +158,7 @@ export function useRecordNavigation(
       let target: HTMLElement | null = search.current;
       if (saved?.row.getClientRects().length) {
         target = saved.row;
-        target.closest("ul")?.scrollTo({ top: saved.listTop });
-        target.closest("main")?.scrollTo({ top: saved.workspaceTop });
-        window.scrollTo({ top: saved.pageTop });
+        for (const [part, top] of saved.tops) part.scrollTop = top;
       }
       target?.focus({ preventScroll: true });
       // The viewport or the results might have changed since opening.

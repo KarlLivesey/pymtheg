@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from "react";
 import type { PlanListRow } from "../../../src/shared/plan-list";
+import { readAddress } from "../address";
 import { isPlainKey, pageStep } from "../search-keys";
 import { shownItemState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
@@ -91,6 +92,8 @@ export function PlanList({
       listing.see(from, to);
       keepPlace(filters, top, active);
     },
+    // Forward: the address has the record already, the list is still there.
+    () => selected === undefined && !!readAddress(location.hash)?.record,
   );
   const arrivePlace = useEffectEvent(() => {
     if (left && !settled.current) begin(left.top);
@@ -238,7 +241,7 @@ export function PlanList({
     );
   }
   return (
-    <div className="plan-list" data-place="list" aria-busy={!own && !error}>
+    <div className="plan-list" aria-busy={!own && !error}>
       {error && (
         <ReadStatus
           label={
