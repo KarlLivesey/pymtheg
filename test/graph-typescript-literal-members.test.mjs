@@ -483,6 +483,40 @@ const TWO_PRODUCERS = {
     "const state = { h: one, g: one };\nexport function set(k: keyof typeof state) { state[k] = two; }\nstate.h.run();",
   "Object.assign to an object":
     "const state = { h: one };\nObject.assign(state, { h: two });\nstate.h.run();",
+  "a returned object's class, written later":
+    "class One { run() {} }\nclass Two { run() {} }\nfunction make() { return { h: new One() }; }\nconst made = make();\nObject.assign(made, { h: new Two() });\nmade.h.run();",
+  "a class in an object, written through a key":
+    "class One { run() {} }\nclass Two { run() {} }\nconst state = { h: new One() };\n(state as Record<string, unknown>)[k] = new Two();\nstate.h.run();",
+  "a type argument in a written result":
+    "class One { run() {} }\nclass Two { run() {} }\ntype Same<T> = T;\ndeclare function hold<T>(x: T): { v: Same<T> };\nhold(pick ? new One() : new Two()).v.run();",
+  "a function that gives its argument back":
+    "class One { run() {} }\nclass Two { run() {} }\nfunction same<T>(x: T) { return x; }\nsame(pick ? new One() : new Two()).run();",
+  "a class's field that a method gives, written later":
+    "class One { run() {} }\nclass Two { run() {} }\nclass Held { h = new One(); of() { return this.h; } set() { this.h = new Two(); } }\nnew Held().of().run();",
+  "a function in a variable, replaced":
+    "class One { run() {} }\nclass Two extends One { override run() {} }\nlet make = () => new One();\nmake = () => new Two();\nmake().run();",
+  "a function in a class's field, replaced":
+    "class One { run() {} }\nclass Two { run() {} }\nclass App { make = () => new One(); }\nconst app = new App();\napp.make = () => new Two();\napp.make().run();",
+  "a function in an object, replaced":
+    "class One { run() {} }\nclass Two { run() {} }\nconst api = { make: () => new One() };\napi.make = () => new Two();\napi.make().run();",
+  "a function by its name in a variable, replaced":
+    "class One { run() {} }\nclass Two { run() {} }\nfunction real() { return new One(); }\nlet make = real;\nmake = () => new Two();\nmake().run();",
+  "a function handed to a constructor that has a default":
+    "class One { run() {} }\nclass Two { run() {} }\nfunction real() { return new One(); }\nclass App { constructor(private make = real) {} go() { this.make().run(); } }\nnew App(() => new Two()).go();",
+  "a function by its name in a field, replaced":
+    "class One { run() {} }\nclass Two { run() {} }\nfunction real() { return new One(); }\nclass App { make = real; }\nconst app = new App();\napp.make = () => new Two();\napp.make().run();",
+  "a readonly field that its constructor sets":
+    "class One { run() {} }\nclass Two { run() {} }\nfunction real() { return new One(); }\nclass App { readonly make = real; constructor(other: typeof real) { this.make = other; } }\nnew App(() => new Two()).make().run();",
+  "a function by its name in an object, replaced":
+    "class One { run() {} }\nclass Two { run() {} }\nfunction real() { return new One(); }\nconst api = { real };\napi.real = () => new Two();\napi.real().run();",
+  "what a function gives, in a variable, replaced":
+    "class One { run() {} }\nclass Two { run() {} }\nfunction real() { return new One(); }\nconst maker = () => () => new One();\nlet make = maker();\nmake = () => new Two();\nmake().run();",
+  "an inferred field of a class that names its type elsewhere":
+    "class One { run() {} }\nclass Two { run() {} }\nclass Held { a = { h: new One() }; put(x: One) { void x; } swap() { this.a.h = new Two(); } }\ndeclare const held: Held;\nheld.a.h.run();",
+  "an inferred getter of a class that names its type elsewhere":
+    "class One { run() {} }\nclass Two { run() {} }\nclass Held { a = { h: new One() }; get b() { return this.a; } put(x: One) { void x; } swap() { this.a.h = new Two(); } }\ndeclare const held: Held;\nheld.b.h.run();",
+  "an object's type beside one that names the class":
+    "class One { run() {} }\nclass Two { run() {} }\nconst state = { a: { h: new One() } };\ndeclare const held: typeof state & { other?: One };\nstate.a.h = new Two();\nheld.a.h.run();",
   "a conditional": "(pick ? a : b).run();",
   "for-of": "const list = [a, b];\nfor (const x of list) x.run();",
   "a reassigned let": "let x = a;\nif (pick) x = b;\nx.run();",
@@ -554,6 +588,21 @@ test("an unverified receiver keeps the interface declaration and withholds the c
         "class Logger { error() {} }",
         "class Adapter { private readonly logger = new Logger(); fail() { this.logger.error(); } }",
         "export function makeAdapter() { return new Adapter(); }",
+        // Anyone may write these properties: a written type stands at the end.
+        "export function put(o: any, k: string, v: unknown) { o[k] = v; }",
+        "type Call = { query(): void };",
+        "type Client<R> = { [K in keyof R]: Call };",
+        "declare function client<R>(of?: R): Client<R>;",
+        "const kit = { client: client<{ a: 1 }>(), store: new Store() };",
+        "kit.client.a.query();",
+        "const made = () => { return { client: client({ b: 1 }) }; };",
+        "made().client.b.query();",
+        "const { client: taken } = made();",
+        "taken.b.query();",
+        "const cast = { it: kit as unknown as Client<{ on: 1 }> };",
+        "cast.it.on.query();",
+        // Put together, so perhaps otherwise later.
+        "kit.store.getState();",
         "",
       ].join("\n"),
     },
@@ -587,5 +636,23 @@ test("an unverified receiver keeps the interface declaration and withholds the c
       "class Adapter { private readonly logger = new Logger(); fail() { this.logger.error(); } } @this.logger.error"
     ],
     "src/use.ts#Logger.error",
+  );
+  for (const receiver of [
+    "kit.client.a",
+    "made().client.b",
+    "taken.b",
+    "cast.it.on",
+  ])
+    assert.equal(
+      Object.entries(got).find(
+        ([at]) =>
+          at.startsWith(`${receiver}.query();`) && at.endsWith(".query"),
+      )?.[1],
+      "src/use.ts#Call.[type].query",
+      receiver,
+    );
+  assert.equal(
+    got["kit.store.getState(); @kit.store.getState"],
+    "unresolved:receiver-unverified",
   );
 });
