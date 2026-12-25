@@ -244,20 +244,28 @@ test("a live inventory fed change notices captures what a full walk does", async
         (path) => (path === "" ? written.clear() : written.delete(path)),
         () => {},
       );
-      for (let i = 0; i < 20; i++) {
-        const other = await watchProject(beside, undefined, () => {}, () => {});
-        for (let j = 0; j < 20; j++) {
-          if (j === 10) closeWatch(other);
-          written.add(`f${i}-${j}`);
-          writeFileSync(join(tree, `f${i}-${j}`), "");
-          await new Promise((resolve) => setImmediate(resolve));
+      try {
+        for (let i = 0; i < 20; i++) {
+          const other = await watchProject(
+            beside,
+            undefined,
+            () => {},
+            () => {},
+          );
+          for (let j = 0; j < 20; j++) {
+            if (j === 10) closeWatch(other);
+            written.add(`f${i}-${j}`);
+            writeFileSync(join(tree, `f${i}-${j}`), "");
+            await new Promise((resolve) => setImmediate(resolve));
+          }
         }
+        await caughtUp(watch);
+        assert.deepEqual([...written], []);
+      } finally {
+        closeWatch(watch);
+        for (const path of [tree, beside])
+          rmSync(path, { recursive: true, force: true });
       }
-      await caughtUp(watch);
-      assert.deepEqual([...written], []);
-      closeWatch(watch);
-      for (const path of [tree, beside])
-        rmSync(path, { recursive: true, force: true });
     }
     if (process.platform === "linux") {
       const limit = Number(

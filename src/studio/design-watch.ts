@@ -316,9 +316,11 @@ async function load(design: DesignWatch, whole: boolean): Promise<boolean> {
     else outcome = "refused";
   } finally {
     // Announces the store change the load made, if any; once Studio is
-    // closing, nothing is announced and close does not wait for it.
+    // closing, nothing is announced and close does not wait for it, also
+    // when it closes meanwhile: what announces may wait for the design lock.
     const settled = settle();
-    if (!design.closed) await untilClosed(design, settled);
+    if (!design.closed)
+      await untilAborted(settled, design.abort.signal).catch(() => {});
   }
   if (design.closed || !ended) return ended;
   const before = design.outcome;
@@ -326,13 +328,9 @@ async function load(design: DesignWatch, whole: boolean): Promise<boolean> {
   // The store change was announced as the hold on the planning watch ended.
   const told = design.planning?.seen !== stored;
   if (outcome === "refused" || before === "refused" || !told)
-    await untilClosed(design, design.announce(outcome));
+    await design.announce(outcome);
   return true;
 }
-/** An announcement's end, or Studio's closing: what announces reads the
- * design, and may wait for its lock as long as another process holds it. */
-const untilClosed = (design: DesignWatch, announced: Promise<void>) =>
-  untilAborted(announced, design.abort.signal).catch(() => {});
 
 /** Settles once every change made to the folder before the call has been
  * noticed; false when that cannot be told. */
