@@ -56,9 +56,11 @@ interface Known {
   /** The entry not built that it was led by, if it was. */
   readonly note: UnbuiltEntry | undefined;
 }
+type ByName = Map<string, Known>;
+type ByFile = Map<string, ByName>;
 /** Answers by the options read, the file, and the name with its mode. */
 export interface KnownNames {
-  readonly byOptions: Map<string, Map<string, Map<string, Known>>>;
+  readonly byOptions: Map<string, ByFile>;
   readonly keys: WeakMap<ts.CompilerOptions, { every: string; own: string }>;
   size: number;
 }
@@ -130,9 +132,9 @@ export function knownName(
     known.size = 0;
   }
   let files = known.byOptions.get(settings);
-  if (!files) known.byOptions.set(settings, (files = new Map()));
+  if (!files) known.byOptions.set(settings, (files = new Map() as ByFile));
   let names = files.get(asked.file);
-  if (!names) files.set(asked.file, (names = new Map()));
+  if (!names) files.set(asked.file, (names = new Map() as ByName));
   names.set(name, found);
   known.size++;
   return found;

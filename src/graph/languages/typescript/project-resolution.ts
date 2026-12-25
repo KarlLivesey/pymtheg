@@ -621,7 +621,11 @@ function rememberNames(
       );
       if (note) {
         let notes = redirects.get(created);
-        if (!notes) redirects.set(created, (notes = new Map()));
+        if (!notes)
+          redirects.set(
+            created,
+            (notes = new Map<ts.ResolvedModuleFull, UnbuiltEntry>()),
+          );
         notes.set(answer.resolvedModule!, note);
       }
       return answer;
