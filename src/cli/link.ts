@@ -326,7 +326,8 @@ export async function linkCommand(
           );
       }
       text.push(...graphLines(result.graph));
-      out = { exitCode: 0, data: result, text };
+      // As a graph query whose answer is withheld.
+      out = { exitCode: result.impactWithheld ? 2 : 0, data: result, text };
     } else if (sub === "unlinked") {
       arity(0);
       const limit = number("--limit");
