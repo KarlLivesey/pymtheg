@@ -92,7 +92,10 @@ async function locate(
       return { unavailable: refusedTool("go", setting) };
     candidate = setting;
   } else {
-    const found = outsideTool("go", pathFolders(env), root);
+    const found = outsideTool("go", pathFolders(env), {
+      root,
+      trusted: true, // The route is a trusted project's alone.
+    });
     if (!("path" in found))
       return { unavailable: found.refused ?? "go was not found on PATH" };
     candidate = found.path;

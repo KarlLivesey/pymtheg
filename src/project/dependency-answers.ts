@@ -31,6 +31,7 @@ import {
 } from "./dependencies.js";
 import { readLocalTrust } from "./local-trust.js";
 import {
+  type Checkout,
   outsideTool,
   pathFolders,
   userEnvironment,
@@ -209,23 +210,24 @@ function run(
 
 /** Carries out an answer for one install root; the failure, if any. */
 async function carryOut(
-  root: string,
+  checkout: Checkout,
   gap: DependencyGap,
   answer: DependencyAnswer,
   write: (text: string) => void,
   signal?: AbortSignal,
 ): Promise<string | undefined> {
+  const { root } = checkout;
   if (answer === "no" || (answer === "temp" && gap.language === "rust"))
     return undefined; // Rust's temp copy is the index's own fetch.
   if (answer === "temp" && gap.language !== "go")
     return "no temp copy for this language";
   const [name, ...args] = gap.command.split(" ");
-  const found = outsideTool(name!, pathFolders(), root);
+  const found = outsideTool(name!, pathFolders(), checkout);
   // The project's own tool only: no other package manager stands in.
   if (!("path" in found))
     return `${found.refused ?? `${name} is not installed`}, so \`${gap.command}\` did not run; no other package manager is used instead`;
   const tool = found.path;
-  const env = userEnvironment(root, [tool]);
+  const env = userEnvironment(checkout, [tool]);
   if (answer === "yes") {
     const folder = join(root, gap.directory);
     if (gap.language === "rust") {
@@ -293,8 +295,6 @@ export async function settleDependencies(
 }> {
   const failures: DownloadFailure[] = [];
   let waited = false;
-  const gaps = options.gaps ?? (await dependencyGaps(root));
-  if (!gaps.length) return { answers: {}, failures, waited };
   const { write, signal } = options;
   let remembered: DependencyAnswers = {};
   let trusted = false;
@@ -305,6 +305,8 @@ export async function settleDependencies(
   } catch {
     // Unreadable settings: nothing remembered, nothing trusted.
   }
+  const gaps = options.gaps ?? (await dependencyGaps({ root, trusted }));
+  if (!gaps.length) return { answers: {}, failures, waited };
   const said = await declined(root);
   const answers: DependencyAnswers = {};
   for (const language of ["rust", "go", "typescript"] as const) {
@@ -367,7 +369,13 @@ export async function settleDependencies(
             : `Downloading ${packageList(gap.missing)} into ${gap.tempCopy}\n`,
         );
       }
-      const failed = await carryOut(root, gap, answer, write, signal);
+      const failed = await carryOut(
+        { root, trusted },
+        gap,
+        answer,
+        write,
+        signal,
+      );
       if (failed) {
         failures.push({ language, directory: gap.directory, error: failed });
         failedMissing.push(...gap.missing);

@@ -65,6 +65,9 @@ export const ANALYZER_CONFIG = {
   cfg: { setTest: true },
 };
 
+/** The route is a trusted project's alone (graphToolchains, shared/config.ts). */
+const routeOf = (root: string) => ({ root, trusted: true });
+
 /**
  * The trusted rust-analyzer: the setting's absolute path, or rust-analyzer
  * on the user's PATH. Not resolved through symlinks: a rustup proxy picks
@@ -77,7 +80,7 @@ function locate(
 ): { analyzer: string; cargo: string; rustc: string } | Unavailable {
   const path = pathFolders(env);
   const find = (name: string, folders: readonly string[], hint = "") => {
-    const found = outsideTool(name, folders, checkout);
+    const found = outsideTool(name, folders, routeOf(checkout));
     return "path" in found
       ? found.path
       : {
@@ -151,7 +154,7 @@ export async function installation(
   const refused = refusedToolchain(checkout, root, env);
   if (refused) return { unavailable: refused };
   const own = [tools.analyzer, tools.cargo, tools.rustc];
-  const folders = pathFolders(userEnvironment(checkout, own, env));
+  const folders = pathFolders(userEnvironment(routeOf(checkout), own, env));
   const scratch = join(workDir, "env");
   const home = env.HOME ?? "";
   const base: Record<string, string> = {

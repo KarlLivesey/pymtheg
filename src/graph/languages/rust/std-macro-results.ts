@@ -10,6 +10,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { userCacheDirectory } from "../../../project/local-trust.js";
+import type { Checkout } from "../../../project/repository-programs.js";
 import {
   type Definition,
   readDefinitions,
@@ -28,9 +29,9 @@ const RETURNS = [
 
 /** The result type head of each standard macro of the rustc `root` uses. */
 export async function standardMacroResults(
-  root: string,
+  checkout: Checkout,
 ): Promise<Map<string, string> | undefined> {
-  const rustc = projectRustc(root);
+  const rustc = projectRustc(checkout);
   const definitions = rustc && (await readDefinitions(rustc));
   if (!rustc || !definitions) return undefined;
   const results = new Map<string, string>();

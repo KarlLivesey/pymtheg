@@ -14,6 +14,7 @@ import { runProcess } from "../../../backends/process.js";
 import { contentHash } from "../../identity.js";
 import { userCacheDirectory } from "../../../project/local-trust.js";
 import {
+  type Checkout,
   toolOnPath,
   userEnvironment,
 } from "../../../project/repository-programs.js";
@@ -54,11 +55,12 @@ export interface Rustc {
 }
 /** The rustc that `root`'s index would use: on PATH, outside the checkout, as
  * is the toolchain it stands for. It is asked in the user's cache folder. */
-export function projectRustc(root: string): Rustc | undefined {
-  const path = toolOnPath("rustc", root);
+export function projectRustc(checkout: Checkout): Rustc | undefined {
+  const { root } = checkout;
+  const path = toolOnPath("rustc", checkout);
   if (!path || refusedToolchain(root, userCacheDirectory(), process.env))
     return undefined;
-  return { path, env: userEnvironment(root, [path]) };
+  return { path, env: userEnvironment(checkout, [path]) };
 }
 
 /**
@@ -67,10 +69,10 @@ export function projectRustc(root: string): Rustc | undefined {
  * with `signal`, which aborts with its own reason.
  */
 export async function standardMacroFacts(
-  root: string,
+  checkout: Checkout,
   signal?: AbortSignal,
 ): Promise<StandardMacroFacts | undefined> {
-  const rustc = projectRustc(root);
+  const rustc = projectRustc(checkout);
   if (!rustc) return undefined;
   for (;;) {
     signal?.throwIfAborted();

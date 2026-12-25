@@ -217,7 +217,7 @@ test("no way into the repository starts a program of it, and the user's own tool
     {
       name: "the macros' facts with RUSTUP_TOOLCHAIN in the repository",
       add: ({ repo }) => ({ RUSTUP_TOOLCHAIN: inside(repo) }),
-      act: (project) => standardMacroFacts(project),
+      act: (project) => standardMacroFacts({ root: project, trusted: true }),
     },
     {
       name: "a project in a folder of its repository, not trusted",
@@ -328,12 +328,46 @@ test("no way into the repository starts a program of it, and the user's own tool
       ran: "store/rustc",
     },
     {
+      name: "links in the project to a store outside, not trusted",
+      trust: undefined,
+      without: ["Cargo.lock"],
+      add: ({ repo, user }) => ({
+        PATH: [
+          linked(join(repo, ".env/bin"), ["cargo"], join(user, "store")),
+          join(user, "default"),
+        ].join(delimiter),
+      }),
+      act: index("index"),
+      ran: "default/cargo",
+    },
+    {
+      name: "a link to a program a dependency downloads, not trusted",
+      trust: undefined,
+      without: ["Cargo.lock"],
+      add: async ({ repo, user, root }) => {
+        await rm(join(repo, "bin/cargo"));
+        symlinkSync(
+          join(root, "crates/git/checkouts/dep/0/cargo"),
+          join(repo, "bin/cargo"),
+        );
+        return {
+          PATH: [join(repo, "bin"), join(user, "default")].join(delimiter),
+        };
+      },
+      act: async (project, { program, root }) => {
+        await index("index")(project);
+        await program(join(root, "crates/git/checkouts/dep/0/cargo"));
+        await executeGraph({ command: "index", root: project, full: true });
+      },
+      ran: "default/cargo",
+    },
+    {
       name: "a project below a configuration folder kept in Git",
       add: ({ user }) => {
         mkdirSync(join(user, ".config/.git"), { recursive: true });
         return { HOME: user, PYMTHEG_CONFIG_HOME: join(user, ".config/own") };
       },
-      act: async (_project, user) => {
+      act: async (_project, { user }) => {
         const own = join(user, ".config/app");
         mkdirSync(own);
         await initializeWorkspace(own, undefined, { trust: "trusted" });
@@ -443,6 +477,7 @@ exec "$bin/$name" "$@"`,
       } = (await row.add({
         repo,
         main,
+        root,
         program,
         user,
         links: (folder) =>
@@ -479,7 +514,7 @@ exec "$bin/$name" "$@"`,
       };
       set(env);
       try {
-        await row.act(project, user);
+        await row.act(project, { user, root, program });
       } catch (error) {
         wrong[row.name] = error.message;
       } finally {
@@ -489,7 +524,9 @@ exec "$bin/$name" "$@"`,
       // By its own path or a link's.
       const own = ran.filter((path) =>
         [path, realpathSync(path)].some((at) =>
-          [repo, main].some((tree) => at.startsWith(tree + sep)),
+          [repo, main, join(root, "crates")].some((tree) =>
+            at.startsWith(tree + sep),
+          ),
         ),
       );
       if (own.length) wrong[row.name] = own.map((path) => relative(repo, path));

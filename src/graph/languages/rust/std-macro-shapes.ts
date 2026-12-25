@@ -14,6 +14,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { userCacheDirectory } from "../../../project/local-trust.js";
+import type { Checkout } from "../../../project/repository-programs.js";
 import {
   type Definition,
   readDefinitions,
@@ -37,10 +38,10 @@ const EXPRESSION = new Set(["expr", "tt", "literal"]);
 
 /** The shapes of the standard macros of the rustc `root`'s index would use. */
 export async function standardMacroShapes(
-  root: string,
+  checkout: Checkout,
 ): Promise<Map<string, MacroShape> | undefined> {
-  const rustc = projectRustc(root);
-  const facts = await standardMacroFacts(root);
+  const rustc = projectRustc(checkout);
+  const facts = await standardMacroFacts(checkout);
   const definitions = rustc && (await readDefinitions(rustc));
   if (!rustc || !facts || !definitions) return undefined;
   const neutral = new Set(facts.neutral);

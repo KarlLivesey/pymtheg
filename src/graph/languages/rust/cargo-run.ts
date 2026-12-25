@@ -21,6 +21,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, posix } from "node:path";
 import {
+  type Checkout,
   insideCheckout,
   outsideTool,
   pathFolders,
@@ -139,10 +140,10 @@ function userToolchain(
  */
 function toolchainBinary(
   name: string,
-  root: string,
+  checkout: Checkout,
   env: Readonly<Record<string, string | undefined>>,
 ): { path: string } | { refused?: string } {
-  const found = outsideTool(name, pathFolders(env), root);
+  const found = outsideTool(name, pathFolders(env), checkout);
   if (!("path" in found) || !rustupProxy(found.path)) return found;
   const toolchain = userToolchain(env);
   const real = toolchain && join(toolchain, "bin", exe(name));
@@ -152,7 +153,7 @@ function toolchainBinary(
   } catch {
     return {};
   }
-  return toolInsideCheckout(real, root)
+  return toolInsideCheckout(real, checkout.root)
     ? { refused: refusedTool(name, real) }
     : { path: real };
 }
@@ -174,18 +175,18 @@ const CARGO_HOOKS =
  *   offline, and no fetch is made (`noFetch`).
  */
 export function hostCargo(
-  root: string,
-  trusted = false,
+  project: Checkout,
 ): HostCargo | RefusedCargo | undefined {
+  const { root, trusted } = project;
   // Its calls run in a copy under the temporary folder (inCopy).
   const refused = refusedToolchain(root, tmpdir(), process.env);
   if (refused) return { refused };
-  const cargo = toolchainBinary("cargo", root, process.env);
+  const cargo = toolchainBinary("cargo", project, process.env);
   if (!("path" in cargo))
     return cargo.refused === undefined ? undefined : { refused: cargo.refused };
-  const rustc = toolchainBinary("rustc", root, process.env);
+  const rustc = toolchainBinary("rustc", project, process.env);
   const rustcPath = "path" in rustc ? rustc.path : undefined;
-  const env = userEnvironment(root, [
+  const env = userEnvironment(project, [
     cargo.path,
     ...(rustcPath ? [rustcPath] : []),
   ]);

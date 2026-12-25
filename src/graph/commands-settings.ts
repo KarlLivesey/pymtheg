@@ -5,7 +5,10 @@ import { readFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { loadConfig } from "../project/config.js";
 import { cacheInsideCheckout, readLocalTrust } from "../project/local-trust.js";
-import { toolInsideCheckout } from "../project/repository-programs.js";
+import {
+  type Checkout,
+  toolInsideCheckout,
+} from "../project/repository-programs.js";
 import {
   committedToolPaths,
   type GraphConfig,
@@ -47,6 +50,18 @@ export interface CommandSettings {
   insidePaths: string[];
   hardLinked: string[];
   cacheInside: boolean;
+}
+
+/** The checkout at `root`, and whether this machine trusts it: not when
+ * nothing is answered or the settings cannot be read. */
+export async function checkoutOf(root: string): Promise<Checkout> {
+  try {
+    const { config } = await loadConfig(root);
+    const local = await readLocalTrust(root);
+    return { root, trusted: trustState(config, local) === "trusted" };
+  } catch {
+    return { root, trusted: false };
+  }
 }
 
 /**

@@ -130,9 +130,18 @@ const ofRepository = (program: string, of: Area) =>
 export const toolInsideCheckout = (program: string, root: string): boolean =>
   ofRepository(program, repository(root));
 
+/** The checkout a program is started for, and whether this machine trusts it
+ * (unanswered: it does not). */
+export interface Checkout {
+  root: string;
+  trusted: boolean;
+}
+
 /** Why a program is not started, and what to do about it. */
 export const refusedTool = (name: string, path: string) =>
   `${name} at ${path} is a program of this repository; put one from outside it first on PATH`;
+const refusedLink = (name: string, path: string) =>
+  `${name} at ${path} is a link of this repository, which counts only in a project trusted on this machine (pymtheg init --trust); put one from outside it first on PATH`;
 
 /**
  * The first program of a name in some folders that is not the repository's:
@@ -142,7 +151,7 @@ export const refusedTool = (name: string, path: string) =>
 export function outsideTool(
   name: string,
   folders: readonly string[],
-  root: string,
+  { root, trusted }: Checkout,
 ): { path: string } | { refused?: string } {
   const file = process.platform === "win32" ? `${name}.exe` : name;
   const of = repository(root);
@@ -151,13 +160,17 @@ export function outsideTool(
     if (!isAbsolute(folder)) continue;
     const path = join(folder, file);
     if (!quiet(() => statSync(path))?.isFile()) continue;
-    const own = inside(folder, of) ? leaves(path, of) : path;
-    if (own && !ofRepository(own, of)) return { path: own };
-    refused ??= refusedTool(name, path);
+    const link = inside(folder, of);
+    const own = link ? leaves(path, of) : path;
+    const users = own !== undefined && !ofRepository(own, of);
+    if (users && (trusted || !link)) return { path: own };
+    refused ??= (users ? refusedLink : refusedTool)(name, path);
   }
   return refused === undefined ? {} : { refused };
 }
 /**
+ * For a trusted project only: where such a link leads is the repository's to
+ * choose, also into what a dependency of its own had downloaded.
  * Where a link in the checkout leaves it, when that is a program of the same
  * name (rustup's proxies keep theirs so); undefined otherwise: a link named
  * for a tool that leads to a shell would have it run the repository's files.
@@ -180,8 +193,11 @@ export const pathFolders = (
   env: Readonly<Record<string, string | undefined>> = process.env,
 ) => (env.PATH ?? "").split(delimiter);
 /** `outsideTool` on the user's PATH: its path, or undefined. */
-export function toolOnPath(name: string, root: string): string | undefined {
-  const found = outsideTool(name, pathFolders(), root);
+export function toolOnPath(
+  name: string,
+  checkout: Checkout,
+): string | undefined {
+  const found = outsideTool(name, pathFolders(), checkout);
   return "path" in found ? found.path : undefined;
 }
 
@@ -189,10 +205,11 @@ export function toolOnPath(name: string, root: string): string | undefined {
  * The environment programs of the user's are started with: theirs, its PATH
  * without the checkout's folders and without relative ones, so that what they
  * start by name is not the repository's either. The folders of `tools`, the
- * programs chosen, come first where that took them away: they find each other.
+ * programs chosen, come first where that took them away: they find each other
+ * (in a trusted project; no program chosen for another is a link of its own).
  */
 export function userEnvironment(
-  root: string,
+  { root, trusted }: Checkout,
   tools: readonly string[],
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): Record<string, string | undefined> {
@@ -202,11 +219,10 @@ export function userEnvironment(
   for (const name of Object.keys(env).filter((n) => /^path$/i.test(n))) {
     const all = (env[name] ?? "").split(delimiter);
     const kept = all.filter((dir) => isAbsolute(dir) && !inside(dir, of));
-    const own = tools.map((tool) =>
-      inside(dirname(tool), of)
-        ? dirname(quiet(() => realpathSync(tool)) ?? tool)
-        : dirname(tool),
-    );
+    const own = tools.flatMap((tool) => {
+      if (!inside(dirname(tool), of)) return [dirname(tool)];
+      return trusted ? [dirname(quiet(() => realpathSync(tool)) ?? tool)] : [];
+    });
     result[name] = [
       ...new Set([...own.filter((dir) => !kept.includes(dir)), ...kept]),
     ].join(delimiter);
