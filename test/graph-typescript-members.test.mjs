@@ -466,6 +466,10 @@ test("object-member calls account for every explicit producer and withhold opaqu
         callOn("legacy.old();").data.targets.map(({ key }) => key),
         ["method:legacy.old"],
       );
+      assert.equal(
+        knownCallers(callOn("legacy.old();").data),
+        "Possible: legacy.old, which the compiler names. It may be something else too.",
+      );
     },
   );
 });

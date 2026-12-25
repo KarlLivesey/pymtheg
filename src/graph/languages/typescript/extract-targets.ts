@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import type { LibraryTarget } from "../../types.js";
+import { NAMED_BY_COMPILER } from "../../target-lists.js";
 import { LIB_ROOT } from "./project.js";
 import { propertyWriteKeys } from "./object-producers.js";
 import { bindingSpecifier, unwrap } from "./symbols.js";
@@ -16,13 +17,6 @@ import {
   type TargetFact,
   type Targets,
 } from "./extract-context.js";
-
-/** Reasons of a link that still shows what the compiler names. */
-const POSSIBLE = new Set([
-  "receiver-unverified",
-  "object-producer-unverified",
-  "multiple-object-producers",
-]);
 
 /** Checker answers to link targets: local mutation, failed files and environment globals. */
 export function targetResolution(state: ExtractionState) {
@@ -250,7 +244,7 @@ export function targetResolution(state: ExtractionState) {
           : undefined,
       ) ??
         // A possible target is no answer: an unread file can have left it open.
-        (result.reason && POSSIBLE.has(result.reason)
+        (NAMED_BY_COMPILER.has(result.reason)
           ? ex.throughReceiver(from, found.name, undefined)
           : undefined));
     if (failed) return invalid(failed.files, failed.via, found.receiver);
