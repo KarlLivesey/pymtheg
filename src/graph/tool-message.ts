@@ -8,43 +8,66 @@ import { sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
 const HIDDEN = "…";
+/** Longer texts are cut: they are not a message, and take long to search. */
+const LONGEST = 4800;
+/**
+ * Each pattern below reads a text in one way only and looks a bounded way
+ * ahead: what a tool says can hold anything, and must not hold up an index.
+ */
+const AHEAD = `{0,${LONGEST}}`;
 /** What an address goes on with, also inside a quoted text. */
 const IN = '[^\\s`"<>]';
 
+const HEADER = "\\b(?:(?:proxy-)?authorization|(?:set-)?cookie)";
+const SETTING =
+  "(?:(?<![\\w-])[\\w-]{1,300}?-(?:token|key|secret|auth)|\\b_\\w{0,300}?(?:auth|passw|token)\\w{0,300})(?![\\w-])";
+/** What can stand before a value: quotes, brackets and names such as `Some(`. */
+const OPENS = "(?:[\\s\"'\\\\([{]|\\w{1,300}(?:\\s?[([{]|:\\s))*";
+/** From a name to its value; after a comma only one that is written as such. */
+const GIVES = `["'\\\\]*\\s*(?:[:=]>?|,(?=\\s*(?:["'\\\\]|\\w{0,300}[([{]|\\w{1,300}:\\s?["'\\\\])))${OPENS}`;
+const SCHEME = "(?:(?:bearer|basic|digest|token)\\s+)?";
+
 /** Each form a login can have in an address, and what is left of it. */
 const LOGINS: readonly (readonly [RegExp, string])[] = [
-  // scheme://user:password@host, whatever stands before the scheme. An
-  // address that cannot be read may lack its colon.
-  [new RegExp(`(//)[^\\s/?#\`"<>]*@`, "g"), "$1"],
-  // The same with a sign in the password that ends the host; `host:80/@name`
-  // is a port.
-  [new RegExp(`(//)[^\\s/?#:@\`"<>]*:(?!\\d+[/?#])${IN}*?@`, "g"), "$1"],
-  [/(%2F%2F)[^\s/?#&`"<>]*?%40/gi, "$1"],
-  // user:password@host and user@host:path without a scheme; a version after
-  // the @ (`name@1.2.3:`, `path/name@v1.2.3:`) is none.
+  // scheme://user:password@host and user:password@host, with any sign in the
+  // password. In one pattern, so that the one that begins first is taken: a
+  // password can hold what looks like the other. An address that cannot be
+  // read may lack its colon; `host:80/@name` is a port.
   [
-    new RegExp(`(?<![\\w./+:@-])[\\w.+%-]+:(?![:/])${IN}*?@(?=[\\w[])`, "g"),
-    "",
+    new RegExp(
+      `((?:(?<![\\w+.-])[\\w+.-]{1,40}:?)?//)[^\\s/?#:@\`"<>]*:(?!\\d+[/?#])${IN}${AHEAD}?@|(?<![\\w./+:%@-])[\\w.+%-]+:(?![:/]|[\\w+.-]{1,30}://)${IN}${AHEAD}?@(?=[\\w[])`,
+      "g",
+    ),
+    "$1",
   ],
-  [/(?<![\w./+:@-])[\w.+%@-]+@(?=(?!v?\d)[\w.-]+:)/g, ""],
+  // A token alone with a slash in it: what stands before that is no host.
+  [
+    new RegExp(
+      `(//)(?!localhost/)[^\\s/?#:.@\`"<>]+/${IN}${AHEAD}?(?<!/)@(?=(?!v?\\d)[\\w-]+[.:]|localhost)`,
+      "g",
+    ),
+    "$1",
+  ],
+  // Any other, and what is left where a password holds an @.
+  [new RegExp(`(//)[^\\s/?#\`"<>]*@`, "g"), "$1"],
+  [new RegExp(`(%2F%2F)[^\\s/?#&\`"<>]${AHEAD}?%40`, "gi"), "$1"],
+  // user@host:path; a version after the @ (`name@1.2.3:`,
+  // `path/name@v1.2.3:`) is none.
+  [/(?<![\w./+:%@-])[\w.+%@-]+@(?=(?!v?\d)[\w.-]+:)/g, ""],
   // ?token=value and its like.
   [
-    /([?&;#](?:[\w.%-]*(?:token|key|secret|passw|pwd|auth|sig|cred|session|user|login|jwt|access_code)[\w.%-]*|pat)=)[^&;\s`"'<>#]*/gi,
+    /([?&;#](?:[\w.%-]{0,300}?(?:token|key|secret|passw|pwd|auth|sig|cred|session|user|login|jwt|access_code)[\w.%-]{0,300}|pat)=)[^&;\s`"'<>#]*/gi,
     `$1${HIDDEN}`,
   ],
-  // A request's headers and npm's settings, also as a program prints them,
-  // each in quotes.
+  // A request's headers and npm's settings, also as a program prints them:
+  // in quotes, a list, a pair or a value's own name.
+  [new RegExp(`(${HEADER}${GIVES})[^\`"'\\\\\\r\\n]+`, "gi"), `$1${HIDDEN}`],
+  [new RegExp(`(${SETTING}${GIVES})[^\\s\`"'\\\\,;]+`, "gi"), `$1${HIDDEN}`],
+  // By itself only what looks like a token: `the bearer token`, `Basic Usage`.
   [
-    /(\b(?:(?:proxy-)?authorization|(?:set-)?cookie)["'\\]*\s*[:=]\s*["'\\]*)[^`"'\\\r\n]+/gi,
+    /(\b(?:[Bb]earer|BEARER|[Bb]asic|BASIC)(?:\s*:\s*|\s+)["'\\]*)(?=[\w.~+/=%-]*(?:[\d=+/~%]|[a-z][A-Z]|[A-Z]{2})|\w{20})[\w.~+/=%-]{4,}/g,
     `$1${HIDDEN}`,
   ],
-  [
-    /(\b(?:[\w-]+-(?:token|key|secret|auth)|_\w*(?:auth|passw|token)\w*)["'\\]*\s*[:=]\s*["'\\]*)[^\s`"'\\,;]+/gi,
-    `$1${HIDDEN}`,
-  ],
-  [/(\bbearer\s+)[\w.~+/=-]+/gi, `$1${HIDDEN}`],
-  // A word such as `authentication` after it is none.
-  [/(\b(?:[Bb]asic|BASIC)\s+)(?=[a-z]*[\dA-Z+/=])[\w+/=-]{4,}/g, `$1${HIDDEN}`],
   // An address as Rust prints its parts.
   [
     /(\b(?:username|password): (?:Some\()?")(?:[^"\\]|\\.)*(?=")/g,
@@ -56,13 +79,11 @@ const LOGINS: readonly (readonly [RegExp, string])[] = [
 export const withoutLogins = (text: string): string =>
   LOGINS.reduce((left, [form, rest]) => left.replace(form, rest), text);
 
-/** Longer texts are cut: they are not a message, and take long to search. */
-const LONGEST = 4800;
 /** A whole message without logins, as it is kept or passed on. */
 export const keptMessage = (text: string): string =>
   text.length > LONGEST
-    ? // What stands at the cut may be half an address.
-      `${withoutLogins(text.slice(0, LONGEST)).slice(0, LONGEST / 2)}…`
+    ? // The word at the cut may be half an address: it goes.
+      `${withoutLogins(text.slice(0, LONGEST).replace(/\S*$/, ""))}…`
     : withoutLogins(text);
 
 /**
@@ -72,24 +93,55 @@ export const keptMessage = (text: string): string =>
 export function cleanOutput(write: (text: string) => void) {
   const decoder = new StringDecoder("utf8");
   let open = "";
+  /** The rest of a line that was too long is not passed on. */
+  let cut = false;
+  /** The last line gave a header's name, and its value is still to come. */
+  let named = false;
+  const clean = (line: string) => {
+    if (named) {
+      if (ONLY_OPENS.test(line)) return line;
+      named = false;
+      // One value and nothing else: a sentence is none.
+      if (ONE_VALUE.test(line)) return `${/^\s*/.exec(line)![0]}${HIDDEN}`;
+    }
+    named = ENDS_IN_NAME.test(line.slice(-200));
+    return keptMessage(line);
+  };
   const take = (text: string) => {
-    const lines = (open + text).split(/(?<=[\r\n])/);
-    open = /[\r\n]$/.test(lines.at(-1)!) ? "" : lines.pop()!;
-    const whole = lines.map((line) => {
-      const [, said, end] = /^(.*?)([\r\n]*)$/s.exec(line)!;
-      return keptMessage(said!) + end;
-    });
-    if (whole.length) write(whole.join(""));
+    let said = "";
+    for (const part of text.split(/(?<=[\r\n])/)) {
+      const ended = /[\r\n]$/.test(part);
+      if (!cut) open += ended ? part.slice(0, -1) : part;
+      if (!cut && (ended || open.length > LONGEST)) {
+        said += clean(open);
+        open = "";
+        cut = !ended;
+      }
+      if (ended) {
+        said += part.at(-1);
+        cut = false;
+      }
+    }
+    if (said) write(said);
   };
   return {
     push: (chunk: Buffer) => take(decoder.write(chunk)),
     end: () => {
       take(decoder.end());
-      if (open) write(keptMessage(open));
+      if (open) write(clean(open));
       open = "";
     },
   };
 }
+const ONLY_OPENS = new RegExp(`^${OPENS}$`);
+const ONE_VALUE = new RegExp(
+  `^${OPENS}${SCHEME}[^\\s"'\\\\)\\]}]+["'\\\\)\\]},;\\s]*$`,
+  "i",
+);
+const ENDS_IN_NAME = new RegExp(
+  `(?:${HEADER}|${SETTING})["'\\\\]*\\s*[:=]>?${OPENS}$`,
+  "i",
+);
 
 /** Paths in the run's copy as the project writes them, and home as `~`. */
 export const shortened = (run: string, home = "") => {
@@ -118,8 +170,7 @@ export function toolMessage(
   shorten: (text: string) => string = shortened("", homedir()),
   length = 240,
 ): string {
-  // Of a long text only the first signs are shown: the rest is not searched.
-  const clean = shorten(withoutLogins(text.slice(0, 20 * length)))
+  const clean = shorten(keptMessage(text))
     // Control and direction characters could change how the line is shown.
     .replace(/[\p{Cc}\p{Cf}\s]+/gu, " ")
     .trim();
