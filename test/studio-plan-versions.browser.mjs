@@ -254,6 +254,13 @@ try {
   await expect(items.getByRole("row", { name: /R1 Start/ })).toBeInViewport({
     ratio: 1,
   });
+  // On a phone a record's name has most of the width, in a row that still
+  // reads as one of the table.
+  await page.setViewportSize({ width: 390, height: 800 });
+  const name = items.getByRole("cell", { name: /^R2 Total/ });
+  await expect
+    .poll(async () => (await name.boundingBox()).width > 200)
+    .toBe(true);
   // The link checks below use the record list and detail side by side.
   await page.setViewportSize({ width: 1280, height: 800 });
   // Drift: total calls start, and the plan has no R2–R1 connection.

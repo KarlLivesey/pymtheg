@@ -2500,6 +2500,39 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
+/* Four columns do not fit a narrow screen: each record is a row of its name,
+   state and code below each other, with its actions beside them. */
+@media (max-width: 700px) {
+  .planned-records thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .planned-records,
+  .planned-records tbody,
+  .planned-records td {
+    display: block;
+  }
+  .planned-records td {
+    padding: 0;
+    border: 0;
+  }
+  .planned-records tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .planned-records td:nth-child(-n + 3) {
+    grid-column: 1;
+  }
+  .planned-records td:nth-child(4) {
+    grid-area: 1 / 2 / span 3;
+  }
+  .planned-records td:nth-child(4):has(form) {
+    grid-area: auto / 1 / auto / -1;
+  }
+}
 .version-progress {
   display: flex;
   flex-wrap: wrap;

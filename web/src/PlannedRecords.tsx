@@ -271,7 +271,7 @@ export function PlannedRecords({
       <table
         ref={table}
         tabIndex={-1}
-        className="data-table"
+        className="data-table planned-records"
         aria-label="Planned records"
       >
         <thead>
