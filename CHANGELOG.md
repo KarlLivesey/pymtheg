@@ -1,5 +1,35 @@
 # Changes
 
+## 0.9.12
+
+This release fixes a security fault: a login written in the address of a private Rust registry could be shown and stored. It also makes many indexes after an edit much shorter in TypeScript and JavaScript projects, and needs less memory for a large Rust project.
+
+Upgrading from 0.9.11 does not change your planning database. Your code is indexed again at the next sync. That sync is started by an agent's MCP server or Studio on its own, by the first query of the code graph that syncs, or by `pymtheg graph index`. This can take a while on a large project.
+
+In a trusted Rust project, the answers from rust-analyzer that 0.9.11 kept are used again if the tools and the project's inputs are still the same.
+
+### Security
+
+- When a Rust tool failed, Pymtheg passed on what it said. If the message named the address of a private package registry or Git repository with a login written in it, the login was shown too: by `graph index`, `graph status` and `doctor`, and in answers to agents and Studio. What a failed build script prints was treated the same way. Some of these messages were also stored in the project's code graph and in Pymtheg's cache folder. We found this in 0.2.0 and in 0.9.11, so assume that every release between them does it too. Logins are now taken out of the messages of the Rust and Go tools, and out of what a download prints while it runs, before they are shown or stored. The usual forms of a login in an address, a header or a setting are recognised, but not every form can be: a password with a space or a quote in it, for example, is not (#2695).
+- The first index after the upgrade removes such messages from the project's code graph and from the cache folder. Until you index a project again, its old files stay as they are. A login that stands in the project's own `Cargo.toml` or `Cargo.lock` is still in that project's code graph, as the rest of these files is.
+- **What to do:** if you have written a login in such an address, run `pymtheg graph index` in those projects. If you have shared their output, an agent's conversation or a copy of the `.pymtheg` folder, change that login.
+- Pymtheg's copy of your Cargo configuration in the cache folder can now be read by you only, and is removed after each run (#2695).
+
+### TypeScript and JavaScript
+
+- An edit that writes a new name inside a function, such as a new local variable or the first `console.debug(…)`, no longer has every file analysed again, if the function's result has a written type. In our tests, an index after adding a local variable took 92% less processor work in astro's `content/utils.ts`, 86% less in vite's `utils.ts` and 61% less in react-hook-form's `createFormControl.ts` (#2691).
+- After an edit inside a function of a JavaScript file, Pymtheg now analyses only the files that the edit can affect. In mermaid's `svgDraw.js`, an index after changing a string took 73% less processor work. In a small project, or for a file that nearly all others read, it can take as long as before, or up to a third longer (#2685).
+- Without a written result type, an edit that writes a new name in a file that many TypeScript projects load still has every file analysed (#2691).
+
+### Rust
+
+- A full index of a large Rust project needs less memory. On Vector without rust-analyzer, its peak was about 2,500 MiB in three runs, against about 3,120 before (#2682).
+- In a trusted Rust project, a parameter used in the body of an `async fn` now has its answer from rust-analyzer. `self` in code under a `#[cfg]` has its answer too, also without rust-analyzer. In our tests, 715 more links in seven projects have an answer (#2688).
+
+### Fixes
+
+- When the process that keeps a Rust project's analysis ends in the middle of an index, the index now says so. Before, it could stop without a reason (#2694).
+
 ## 0.9.11
 
 This release shows what a call on an untyped value can reach, finds the source of more packages that have not been built, and gives trusted Rust projects many more answers. It also removes false recursions from the graph of Rust and Go code, and on a Mac an answer right after an edit no longer says that it is current when it is not.
