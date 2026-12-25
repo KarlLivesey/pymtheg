@@ -22,7 +22,7 @@ import {
   statusKinds,
 } from "./plan-status.js";
 import * as table from "./plan-versions-table.js";
-import { statusChangedSince } from "./plan-rows.js";
+import { statusSetSince } from "./plan-rows.js";
 import type { PlanVersionEntry } from "./plan-versions.js";
 import type { PlanReading } from "./plan-version-shape.js";
 import type { PlanItem } from "./schema.js";
@@ -48,7 +48,7 @@ export function* shownStates<T extends Judged>(
   );
   const byCode = statusJudge(plan.records, code);
   // Whether a status was set after a version finished.
-  const setSince = new Map<string, ReturnType<typeof statusChangedSince>>();
+  const setSince = new Map<string, ReturnType<typeof statusSetSince>>();
   const endOf = (
     r: Judged,
     end: { state: string; version: string } | undefined,
@@ -58,9 +58,9 @@ export function* shownStates<T extends Judged>(
     if (!since)
       setSince.set(
         end.version,
-        (since = statusChangedSince(db, table.shapeRevision(db, end.version))),
+        (since = statusSetSince(db, table.shapeRevision(db, end.version))),
       );
-    return (since(r) ?? !keptCodeStatuses.has(r.status))
+    return (since(r.id) ?? !keptCodeStatuses.has(r.status))
       ? undefined
       : end.state;
   };

@@ -5,6 +5,7 @@
 import {
   useEffect,
   useEffectEvent,
+  useRef,
   useState,
   useSyncExternalStore,
   type RefObject,
@@ -30,12 +31,14 @@ const rowHeightNow = () => {
 };
 export const useRowHeight = () => useSyncExternalStore(onMedia, rowHeightNow);
 
-/** The nearest element round `element` that scrolls up and down. */
+/** The nearest element round `element` that scrolls it up and down: one that
+ * could, but holds all of it, does not. None: the page does. */
 function scrollerOf(element: Element): Element | null {
   for (let at = element.parentElement; at; at = at.parentElement)
     if (
-      /auto|scroll/.test(getComputedStyle(at).overflowY) &&
-      at !== document.body
+      at !== document.body &&
+      at.scrollHeight > at.clientHeight + 1 &&
+      /auto|scroll/.test(getComputedStyle(at).overflowY)
     )
       return at;
   return null;
@@ -60,10 +63,20 @@ export function useRowsInView(
   onSee: (from: number, to: number, top: number) => void,
 ) {
   const [range, setRange] = useState<[number, number]>([0, 40]);
+  /** Where the list begins, in the window, as it was last seen. */
+  const begins = useRef<number | undefined>(undefined);
+  /** Taken as it scrolls and as a line is pressed: once the list has given its
+   * place to a record it is too late. */
+  const note = () => {
+    const element = list.current;
+    if (element?.getClientRects().length)
+      begins.current = element.getBoundingClientRect().top;
+  };
   const look = useEffectEvent(() => {
     const element = list.current;
     if (!element?.getClientRects().length) return;
     const { top } = element.getBoundingClientRect();
+    begins.current = top;
     const seen = windowOf(element);
     const from = Math.max(0, Math.floor((seen.top - top) / height) - beyond),
       to = Math.max(from, Math.ceil((seen.bottom - top) / height) + beyond);
@@ -78,7 +91,9 @@ export function useRowsInView(
     const element = list.current;
     if (!element) return;
     let frame = 0;
-    const later = () => {
+    const later = (event?: unknown) => {
+      if (event instanceof Event && element.getClientRects().length)
+        begins.current = element.getBoundingClientRect().top;
       frame ||= requestAnimationFrame(() => {
         frame = 0;
         look();
@@ -87,7 +102,9 @@ export function useRowsInView(
     const size = new ResizeObserver(later);
     // At once as well, and as the list grows with what is found.
     size.observe(element);
-    size.observe(scrollerOf(element) ?? document.documentElement);
+    size.observe(document.documentElement);
+    for (let at = element.parentElement; at; at = at.parentElement)
+      if (/auto|scroll/.test(getComputedStyle(at).overflowY)) size.observe(at);
     document.addEventListener("scroll", later, {
       capture: true,
       passive: true,
@@ -116,6 +133,17 @@ export function useRowsInView(
           : 0;
     if (by) (scrollerOf(element) ?? window).scrollBy({ top: by });
   };
+  /** Puts the list back where it began when it was last seen, with what was on
+   * line `was` then and is on line `is` now at the same height. */
+  const comeBack = (was: number, is: number) => {
+    const element = list.current;
+    if (!element || begins.current === undefined) return;
+    const top =
+      element.getBoundingClientRect().top -
+      begins.current +
+      (is - was) * height;
+    (scrollerOf(element) ?? window).scrollBy({ top });
+  };
   /** Puts a row at the top of a list that scrolls by itself. Where the page
    * scrolls, it knows its own place (useScrollMemory). */
   const begin = (index: number) => {
@@ -133,5 +161,7 @@ export function useRowsInView(
     to: Math.min(range[1], total - 1),
     reveal,
     begin,
+    note,
+    comeBack,
   };
 }

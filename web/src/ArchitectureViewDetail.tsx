@@ -33,7 +33,7 @@ import {
 } from "./ArchitectureViewData";
 import { Button } from "./ui/Button";
 import { StateMark } from "./ui/StateMark";
-import { shownState } from "./ui/state";
+import { shownItemState, shownState } from "./ui/state";
 
 /**
  * The selected design record with its contract, connections and possible
@@ -166,6 +166,21 @@ export function ArchitectureViewDetail({
           <p className="record-state">
             <StateMark state={shownState(displayStatus)} />
           </p>
+          {displayStatus !== detail.entity.status &&
+            detail.entity.id.startsWith("plan:") && (
+              <p className="muted">
+                Its own status is saved as “
+                {shownState(detail.entity.status).word}”. It shows “
+                {shownItemState(displayStatus, detail.entity.kind).word}”
+                because of{" "}
+                {detail.entity.kind === "question"
+                  ? "its answer"
+                  : statusFromCode(detail.entity.kind)
+                    ? "its linked code"
+                    : "the plan’s versions"}
+                .
+              </p>
+            )}
           <RecordIssues
             id={detail.entity.id}
             revision={index.id}

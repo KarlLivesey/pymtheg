@@ -3769,6 +3769,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         ["requirement", "proposed", "superseded", false, "superseded"],
         ["requirement", "proposed", "in-progress", false, "in-progress"],
         ["requirement", "accepted", "proposed", false, "proposed"],
+        // Set back to what it was then: set since, all the same.
+        ["requirement", "proposed", ["superseded", "proposed"], false, "proposed"],
         ["requirement", "proposed", undefined, true, "planned"],
         ["requirement", "proposed", "in-progress", true, "in-progress"],
         ["requirement", "proposed", "superseded", true, "superseded"],
@@ -3809,8 +3811,9 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         items: cases.filter((c) => c.planned).map(({ item }) => ({ item })),
       });
       const signal = new AbortController().signal;
-      for (const { item, since } of cases) {
-        if (!since) continue;
+      for (const [item, since] of cases.flatMap(({ item, since }) =>
+        [since ?? []].flat().map((status) => [item, status]),
+      )) {
         const revision = await studio.architectureHead(standing);
         const s = await openArchitectureStore(stood, { readOnly: true });
         const record = planRecord(s.db, item);

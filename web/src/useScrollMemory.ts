@@ -5,6 +5,8 @@ import { useEffect, useLayoutEffect, type RefObject } from "react";
 import { entryKey, type Ask } from "./useAddress";
 
 const storeKey = "pymtheg-scroll";
+/** Said by a view that has put itself back in its place. */
+export const placed = "pymtheg-placed";
 type Spot = { top: number; control: string };
 
 function readSpots(): Record<string, Spot> {
@@ -18,6 +20,9 @@ function readSpots(): Record<string, Spot> {
     return {};
   }
 }
+// The browser would put back what it saw of an entry, at a moment of its own:
+// often the end of a page that had just become shorter.
+history.scrollRestoration = "manual";
 const spots = readSpots();
 const maxSpots = 100;
 
@@ -105,7 +110,7 @@ export function useScrollMemory(
     };
     const growing = new MutationObserver(look);
     growing.observe(element, { childList: true, subtree: true });
-    for (const type of ["pointerdown", "keydown", "wheel", "touchstart"])
+    for (const type of ["pointerdown", "keydown", "wheel", "touchstart", placed])
       window.addEventListener(type, () => stop.abort(), {
         signal,
         passive: true,

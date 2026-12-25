@@ -100,6 +100,19 @@ export function PlanRecords({
   return (
     <div
       className={`architecture-browser plan-records ${selected === undefined ? "record-index" : "record-reader"}`}
+      onKeyDown={(event) => {
+        // Out of the open record, as its button does.
+        const at = event.target as Element;
+        if (
+          event.key !== "Escape" ||
+          event.defaultPrevented ||
+          !at.closest(".architecture-detail, .architecture-back") ||
+          at.closest("input, textarea, select, dialog, [role=dialog]")
+        )
+          return;
+        event.preventDefault();
+        onClose();
+      }}
     >
       <PlanTools
         filters={filters}

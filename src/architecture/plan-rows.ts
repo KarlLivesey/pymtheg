@@ -826,10 +826,10 @@ export function recordHistory(
   return { total, items };
 }
 
-/** Whether a record's status is another than it was at a saved revision, as
- * its kept changes tell it; undefined where they do not (they began later, or
+/** Whether a record's status was set since a saved revision, be it back to
+ * what it was then, as its kept changes tell it; undefined where they do not (they began later, or
  * the plan came with a clone). */
-export function statusChangedSince(db: Database, revision: string | null) {
+export function statusSetSince(db: Database, revision: string | null) {
   const upTo =
     revision !== null &&
     !!db
@@ -842,19 +842,28 @@ export function statusChangedSince(db: Database, revision: string | null) {
       .get(revision)?.seq;
   if (typeof upTo !== "number") return () => undefined;
   const since = db.prepare(
-    "SELECT 1 FROM plan_record_history WHERE id = ? AND seq > ? LIMIT 1",
+    "SELECT body FROM plan_record_history WHERE id = ? AND seq > ? ORDER BY seq",
   );
   const last = db.prepare(
     "SELECT body FROM plan_record_history WHERE id = ? AND seq <= ? ORDER BY seq DESC LIMIT 1",
   );
-  return (r: { id: string; status: string }): boolean | undefined => {
-    if (!since.get(r.id, upTo)) return false;
-    const body = last.get(r.id, upTo)?.body;
-    if (body === undefined || body === null) return undefined;
-    const { status } = JSON.parse(
-      unpackText(body, architectureLimits.documentBytes),
-    ) as { status?: unknown };
-    return status !== r.status;
+  const statusIn = (body: unknown): unknown =>
+    body === undefined || body === null
+      ? undefined
+      : (
+          JSON.parse(unpackText(body, architectureLimits.documentBytes)) as {
+            status?: unknown;
+          }
+        ).status;
+  return (id: string): boolean | undefined => {
+    const later = since.all(id, upTo);
+    if (!later.length) return false;
+    const then = statusIn(last.get(id, upTo)?.body);
+    if (typeof then !== "string") return undefined;
+    return later.some(({ body }) => {
+      const status = statusIn(body);
+      return status !== undefined && status !== then;
+    });
   };
 }
 
