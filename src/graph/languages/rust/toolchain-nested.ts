@@ -9,11 +9,22 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, posix } from "node:path";
-import type { GraphFile } from "../../types.js";
+import type { ContextFile, GraphFile, ToolchainRequest } from "../../types.js";
+import type { MacroItems } from "./toolchain-macro-items.js";
+import type { RustProbe } from "./toolchain-install.js";
+import type { OpenLibrary, RunRoute } from "./toolchain-route.js";
+import { removeRun } from "./toolchain-run-folder.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { JoinOutcome } from "./toolchain-join.js";
 import type { NestedFolder } from "./toolchain-cache.js";
-import { rootManifests, rootWorkDir } from "./toolchain-roots.js";
+import {
+  joinRoots,
+  rootManifests,
+  rootRequest,
+  rootWorkDir,
+  underRoot,
+  type RootPart,
+} from "./toolchain-roots.js";
 
 /** Fewer links than this do not make a run worth its minutes. */
 const WORTH_A_RUN = 200;
@@ -39,7 +50,7 @@ const inside = (path: string, dir: string) =>
   dir === "" || path === dir || path.startsWith(`${dir}/`);
 
 /** The folders, those with most to ask first, and the files of each. */
-export function nestedPackages(
+function nestedPackages(
   contexts: readonly { path: string; text?: string | undefined }[],
   /** The packages of the root's run. */
   builds: readonly Pick<PackageBuilds, "folder">[],
@@ -94,12 +105,12 @@ export const configsAbove = ({ dir, files }: NestedFolder): string[] =>
     .map(({ path, text }) => `${path}\0${text}`)
     .sort();
 
-export const worthARun = ({ links }: NestedPackage) => links >= WORTH_A_RUN;
+const worthARun = ({ links }: NestedPackage) => links >= WORTH_A_RUN;
 
 const cacheOf = (workDir: string, dir: string) =>
   join(rootWorkDir(workDir, dir), "rust");
 /** Whether a run of this folder was ever kept: without one nothing is read. */
-export function hasKept(workDir: string, dir: string): boolean {
+function hasKept(workDir: string, dir: string): boolean {
   const cache = cacheOf(workDir, dir);
   return (
     existsSync(cache) &&
@@ -108,7 +119,7 @@ export function hasKept(workDir: string, dir: string): boolean {
 }
 
 /** Why the last run of this folder gave no answers, if its inputs were these. */
-export function failedRun(
+function failedRun(
   workDir: string,
   dir: string,
   key: string | undefined,
@@ -122,7 +133,7 @@ export function failedRun(
     return undefined;
   }
 }
-export async function noteFailedRun(
+async function noteFailedRun(
   workDir: string,
   dir: string,
   key: string,
@@ -137,7 +148,7 @@ export async function noteFailedRun(
 }
 
 /** Adds what the join of a folder's run gave: no other run has its files. */
-export function addAnswers(to: JoinOutcome, from: JoinOutcome): void {
+function addAnswers(to: JoinOutcome, from: JoinOutcome): void {
   const add = <K, V>(all: Map<K, V>, more: ReadonlyMap<K, V>) => {
     for (const [key, value] of more) if (!all.has(key)) all.set(key, value);
   };
@@ -152,7 +163,7 @@ export function addAnswers(to: JoinOutcome, from: JoinOutcome): void {
 }
 
 /** The builds of a folder's own packages, by their folders in the checkout. */
-export const nestedBuilds = (
+const nestedBuilds = (
   dir: string,
   builds: readonly PackageBuilds[],
 ): PackageBuilds[] => {
@@ -181,3 +192,145 @@ export const nestedBuilds = (
         : {}),
     }));
 };
+
+/**
+ * The answers of the packages below the root, added to
+ * the root's. An index takes the kept runs; a server's background run makes
+ * those that wait, one after the other, over one copy of the checkout.
+ */
+export async function nestedAnswers(
+  request: ToolchainRequest,
+  projectId: string,
+  checkout: {
+    root: string;
+    files: readonly GraphFile[];
+    contextFiles: readonly ContextFile[];
+    rust: readonly GraphFile[];
+    builds: readonly PackageBuilds[];
+    workDir: string;
+  },
+  joined: JoinOutcome,
+  openLibrary: OpenLibrary,
+  /** The route itself, for one folder (toolchain-route.ts). */
+  route: RunRoute,
+) {
+  const { root, files, contextFiles, builds } = checkout;
+  const contexts = contextFiles.map((file) => ({
+    path: file.path,
+    text: file.status === "clean" ? file.text : undefined,
+  }));
+  const folders = nestedPackages(contexts, builds, checkout.rust);
+  if (!folders.length) return undefined;
+  const state: NestedState = { answered: 0, waiting: [], failed: [], small: 0 };
+  const found: PackageBuilds[] = [];
+  const items = new Map<string, MacroItems>();
+  const answered: string[] = [];
+  const nested = {
+    checkout: root,
+    runs: checkout.workDir,
+    files: [...checkout.rust, ...contexts].filter(
+      (file): file is GraphFile => typeof file.text === "string",
+    ),
+    copy: {} as NestedFolder["copy"],
+  };
+  const others = folders.map(({ package: { dir } }) => dir);
+  try {
+    for (const { package: folder, files: own } of folders) {
+      const { dir } = folder;
+      request.signal?.throwIfAborted();
+      if (!worthARun(folder)) {
+        state.small++;
+        continue;
+      }
+      if (!request.rustNested && !hasKept(request.workDir, dir)) {
+        state.waiting.push(folder);
+        continue;
+      }
+      const once = async (cacheOnly: boolean) => {
+        let part: RootPart | undefined;
+        let pending: string | undefined;
+        let failure: { reason: string; key?: string } | undefined;
+        const sub = rootRequest(request, dir, (note) => {
+          const { status, reason, key } = note as Record<string, unknown>;
+          if (status === "unavailable")
+            failure = {
+              reason: String(reason),
+              ...(typeof key === "string" ? { key } : {}),
+            };
+        });
+        const { rustRefresh: _refresh, ...plain } = sub;
+        void _refresh;
+        const paths = new Set(own.map((file) => file.path));
+        await route(
+          plain,
+          projectId,
+          underRoot(
+            files.filter((file) => paths.has(file.path)),
+            dir,
+          ),
+          underRoot(contextFiles, dir),
+          openLibrary,
+          {},
+          {
+            cacheOnly,
+            onPending: (key) => (pending = key),
+            probe: undefined,
+            onProbe: () => {},
+            collect: (collected) => (part = collected),
+            nested: {
+              ...nested,
+              dir,
+              others: others.filter((other) => other !== dir),
+            },
+          },
+        );
+        return { part, pending, failure } as {
+          part?: RootPart;
+          pending?: string;
+          failure?: { reason: string; key?: string };
+        };
+      };
+      let result = await once(true);
+      const before = failedRun(request.workDir, dir, result.pending);
+      if (result.pending && before === undefined && request.rustNested) {
+        const { pending } = result;
+        result = await once(false);
+        const reason = result.part?.partial[0] ?? result.failure?.reason;
+        if (reason !== undefined)
+          await noteFailedRun(request.workDir, dir, pending, reason);
+      }
+      const { part, pending, failure } = result;
+      if (part && !part.partial.length) {
+        const joint = joinRoots(
+          projectId,
+          [dir],
+          [{ ...part, dir, covers: [dir] }],
+          [],
+          own,
+          await openLibrary((part.probe as unknown as RustProbe).sysroot),
+          joined.declared,
+        );
+        addAnswers(joined, joint.answers);
+        for (const [path, each] of joint.items) items.set(path, each);
+        found.push(...nestedBuilds(dir, part.builds ?? []));
+        answered.push(dir);
+        state.answered++;
+      } else if (pending && before === undefined) state.waiting.push(folder);
+      else
+        state.failed.push({
+          dir,
+          reason: before ?? part?.partial[0] ?? failure?.reason ?? "no answer",
+        });
+    }
+  } finally {
+    // Also when an edit ends it. After a hard kill the next run removes it.
+    if (nested.copy.made) await removeRun(nested.copy.made);
+  }
+  return {
+    state,
+    builds: found,
+    items,
+    folderOf: (path: string) =>
+      answered.find((dir) => path.startsWith(`${dir}/`)),
+  };
+}
