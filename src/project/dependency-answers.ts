@@ -19,6 +19,7 @@ import { createInterface } from "node:readline/promises";
 import type { Readable, Writable } from "node:stream";
 import type { DependencyAnswer } from "../shared/config.js";
 import { trustState } from "../shared/config.js";
+import { cleanOutput } from "../graph/tool-message.js";
 import { atomicWrite } from "../reporting/publish.js";
 import { storagePath } from "../storage/local.js";
 import { loadConfig } from "./config.js";
@@ -186,12 +187,16 @@ function run(
       stdio: ["ignore", "pipe", "pipe"],
       ...(signal ? { signal } : {}),
     });
-    child.stdout.on("data", (chunk: Buffer) => write(chunk.toString()));
-    child.stderr.on("data", (chunk: Buffer) => write(chunk.toString()));
+    const outputs = [child.stdout, child.stderr].map((stream) => {
+      const output = cleanOutput(write);
+      stream.on("data", output.push);
+      return output;
+    });
     child.on("error", (error) => resolve(error.message));
-    child.on("close", (code) =>
-      resolve(code === 0 ? undefined : `exited with code ${code}`),
-    );
+    child.on("close", (code) => {
+      for (const output of outputs) output.end();
+      resolve(code === 0 ? undefined : `exited with code ${code}`);
+    });
   });
 }
 

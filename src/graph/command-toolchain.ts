@@ -24,6 +24,7 @@ import {
 } from "./languages/rust/toolchain-roots.js";
 import { verifyRustInputs } from "./languages/rust/toolchain-inputs.js";
 import type { UnfinishedScript } from "./languages/rust/toolchain-script-gaps.js";
+import type { SecondRunFacts } from "./languages/rust/toolchain-second-run.js";
 import type { RustInputs } from "../shared/config.js";
 import { matchesPattern } from "./registry.js";
 
@@ -86,6 +87,10 @@ export interface ToolchainModuleState {
    * and others, and the setting that answers them.
    */
   featureGated?: { files: number; links: number; setting: string };
+  /** Rust: what a second run, with every feature on, would need. */
+  secondRun?: SecondRunFacts;
+  /** Rust: that said for a person, on `index` and `status`. */
+  secondRunNote?: string;
   /** Rust: why no macro expansion could be read, so answers under attribute macros stay withheld. */
   expansionsUnavailable?: string;
   /**
@@ -232,6 +237,7 @@ function rustState(
           },
         }
       : {}),
+    ...(available.secondRun ? { secondRun: available.secondRun } : {}),
     ...(available.allFeatures && typeof available.allFeatures === "object"
       ? {
           allFeatures: (({

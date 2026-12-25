@@ -256,6 +256,19 @@ interface Together {
   readonly loaded: Loaded[];
 }
 
+/** The keys of each file that another file has too: only these merge. */
+function mergingKeys(adds: ReturnType<typeof additions>) {
+  const declared = new Map<string, number>();
+  for (const { keys } of adds.values())
+    for (const key of keys) declared.set(key, (declared.get(key) ?? 0) + 1);
+  const found = new Map<ts.SourceFile, string[]>();
+  for (const [file, { keys }] of adds) {
+    const shared = [...keys].filter((key) => declared.get(key)! > 1);
+    if (shared.length) found.set(file, shared);
+  }
+  return found;
+}
+
 /**
  * All of the projects are built as one program, without a checker, and each
  * project's own files are read off it. What it parsed and resolved is kept
@@ -323,13 +336,14 @@ function splitProjects(
     }
   }
   const adds = additions(program);
+  const merging = mergingKeys(adds);
   const apart: ProjectGroup[] = [];
   // Those that would get another answer to some question of their files.
   const differ: ProjectGroup[] = [];
   const dropped: ProjectGroup[] = [];
   const known: KnownAnswers = new Map();
   const serves = (group: ProjectGroup) =>
-    verified(program, model, group, own.get(group)!.files, known);
+    verified(program, host, model, group, own.get(group)!.files, known);
   const shared: Together[] = [];
   /** Whether a project can join others in one program. */
   const fits = (others: Together, one: Together): boolean => {
@@ -357,15 +371,16 @@ function splitProjects(
       // reads it from.
       for (const [identity, path] of copies)
         if (all.copies.get(identity) !== path) return false;
-      // Declarations merge, and types are created, in the order of files:
-      // which overload answers, and how a union lists its members, follow it.
-      let last = -1;
-      for (const file of files) {
-        if (!adds.has(file) && !declaresTypes(file)) continue;
-        const at = place.get(file)!;
-        if (at < last) return false;
-        last = at;
-      }
+      // Declarations of one thing merge in the order of their files: which
+      // overload answers follows it. (Types are created by path instead,
+      // declared-types.ts.)
+      const last = new Map<string, number>();
+      for (const file of files)
+        for (const key of merging.get(file) ?? []) {
+          const at = place.get(file)!;
+          if (at < (last.get(key) ?? -1)) return false;
+          last.set(key, at);
+        }
       return true;
     });
   };
@@ -382,12 +397,11 @@ function splitProjects(
       alone.add(group);
       continue;
     }
-    if (!ownOutput && (found as Source[]).some(importsItself)) {
-      apart.push(group);
-      continue;
-    }
     if (!serves(group)) {
-      differ.push(group);
+      // Its output settings can be why: such projects are looked at again,
+      // those of the same ones together.
+      const byOutput = !ownOutput && (found as Source[]).some(importsItself);
+      (byOutput ? apart : differ).push(group);
       continue;
     }
     const one: Together = {
@@ -442,24 +456,6 @@ function splitProjects(
         });
   }
   return found;
-}
-
-const typed = new WeakMap<ts.SourceFile, boolean>();
-/** Whether a file declares a type outside bodies (declared-types.ts). */
-function declaresTypes(file: ts.SourceFile): boolean {
-  let known = typed.get(file);
-  if (known === undefined)
-    typed.set(
-      file,
-      (known = file.statements.some(
-        (statement) =>
-          ts.isInterfaceDeclaration(statement) ||
-          ts.isClassDeclaration(statement) ||
-          ts.isTypeAliasDeclaration(statement) ||
-          ts.isModuleDeclaration(statement),
-      )),
-    );
-  return known;
 }
 
 /**

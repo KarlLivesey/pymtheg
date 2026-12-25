@@ -8,6 +8,7 @@
  * Helper offsets are bytes; graph ranges are UTF-16 code units.
  */
 import { LOCAL_CALLS } from "../../link-kinds.js";
+import { toolMessage } from "../../tool-message.js";
 import type { Json, LinkDraft } from "../../types.js";
 
 /** Byte offset → UTF-16 offset, for one file's text. */
@@ -179,7 +180,7 @@ export function parseFacts(
         if (!facts.excluded.has(f[1]!)) facts.excluded.set(f[1]!, f[3]!);
         break;
       case "E":
-        facts.errors.push(f.slice(1).join(" "));
+        facts.errors.push(toolMessage(f.slice(1).join(" ")));
         break;
       case "S":
         if (f[1] === "universe-clean") facts.universe = f[2] === "true";

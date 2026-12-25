@@ -17,6 +17,7 @@ import {
   rm,
   stat,
   symlink,
+  writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -47,6 +48,13 @@ async function linkTree(from: string, to: string): Promise<void> {
   }
 }
 
+const CARGO_CONFIG = ["config.toml", "config"];
+/** The user's Cargo configuration can hold logins: its copy goes with the run. */
+export async function removeCargoConfig(overlay: string): Promise<void> {
+  for (const name of CARGO_CONFIG)
+    await rm(join(overlay, name), { force: true }).catch(() => {});
+}
+
 /**
  * The run's own CARGO_HOME. The user's configuration is copied; the
  * registry index is hard-linked file by file (cargo may add cache files
@@ -60,19 +68,16 @@ export async function crateCacheOverlay(
   user: string,
   overlay: string,
 ): Promise<void> {
-  for (const path of [
-    "config.toml",
-    "config",
-    "registry/index",
-    "registry/cache",
-    "git/db",
-  ])
+  await removeCargoConfig(overlay);
+  for (const path of ["registry/index", "registry/cache", "git/db"])
     await rm(join(overlay, path), { recursive: true, force: true });
   await mkdir(join(overlay, "registry"), { recursive: true });
   await mkdir(join(overlay, "git"), { recursive: true });
-  for (const name of ["config.toml", "config"])
+  for (const name of CARGO_CONFIG)
     if (existsSync(join(user, name)))
-      await cp(join(user, name), join(overlay, name));
+      await writeFile(join(overlay, name), await readFile(join(user, name)), {
+        mode: 0o600,
+      });
   if (existsSync(join(user, "registry", "index")))
     await linkTree(
       join(user, "registry", "index"),
