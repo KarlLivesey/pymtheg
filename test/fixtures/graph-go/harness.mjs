@@ -96,6 +96,9 @@ export const one = (links, predicate, label) => {
 export const call = (links, file, at) =>
   one(
     links,
-    (link) => link.kind === "calls" && link.file === file && link.at === at,
+    (link) =>
+      /^(local-)?calls$/.test(link.kind) &&
+      link.file === file &&
+      link.at === at,
     `${file} ${at}`,
   );

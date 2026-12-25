@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Design B: the checkout facts the selection label reads, gathered once per
 // toolchain decision from the analyzed files (see index-selection.ts).
+import { LOCAL_CALLS } from "../../link-kinds.js";
 import type { MacroProfile } from "./macro-rules.js";
 import { onlyShows } from "./macro-rules-tokens.js";
 import type {
@@ -328,7 +329,7 @@ function writtenFacts(
     const names = new Map<string, { at: number; ids: string[] }[]>();
     written.set(f.path, names);
     byPath.get(f.path)?.result.links.forEach((l, j) => {
-      if (l.kind === "calls" || l.kind === "contains") return;
+      if (["calls", LOCAL_CALLS, "contains"].includes(l.kind)) return;
       const { tc, tcLocal } = (l.data ?? {}) as Record<string, Json>;
       // A parameter's answer is the item it is a parameter of.
       if (tcLocal) return;

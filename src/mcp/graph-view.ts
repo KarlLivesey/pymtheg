@@ -151,6 +151,8 @@ export function createGraphView(response: GraphResponse): GraphView {
         target: symbol(l.target),
         targetName: clip(l.targetName),
         ...location(view, l),
+        // A call through a local or a parameter: no declaration is called.
+        ...(l.local ? { through: record(l.local).through } : {}),
         reasons: reasons(view, l.data),
         ...(known ? { possible: known } : {}),
         // Members of a set of several targets (rows in the targets
@@ -266,6 +268,7 @@ export function createGraphView(response: GraphResponse): GraphView {
         ref: callers ? row.source : row.target,
         certainty: row.certainty,
         targetName: row.targetName,
+        ...(row.through ? { through: row.through } : {}),
         ...(row.targetCount ? { targetCount: row.targetCount } : {}),
         ...(row.library ? { library: row.library } : {}),
         call: row.ref,

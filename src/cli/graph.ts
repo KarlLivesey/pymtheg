@@ -161,6 +161,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
       target: DisplaySymbol | null;
       certainty: string;
       decidedBy?: string;
+      local?: { name: string; through: string };
       line: number;
       column: number;
       endLine: number;
@@ -170,7 +171,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
       })[];
     })[]) {
       lines.push(
-        `  ${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.kind}: ${link.source ? symbolLine(link.source) : quote(link.file)} -> ${link.target ? symbolLine(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "resolved" ? "all of [" + [...link.targets.map((item) => (item.symbol ? symbolLine(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link, verbose)}`,
+        `  ${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.local ? "calls" : link.kind}: ${link.source ? symbolLine(link.source) : quote(link.file)} -> ${link.local ? `${quote(link.local.name)} (a ${link.local.through})` : link.target ? symbolLine(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "resolved" ? "all of [" + [...link.targets.map((item) => (item.symbol ? symbolLine(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link, verbose)}`,
       );
       const known = knownCallers(link.data);
       if (known) lines.push(`    ${known}`);

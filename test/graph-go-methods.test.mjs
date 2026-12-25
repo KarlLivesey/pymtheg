@@ -39,7 +39,10 @@ test("a reassigned function value resolves to every assigned value, or is unreso
     ),
   });
   const result = links
-    .filter((link) => link.kind === "calls" && ["f", "m"].includes(link.at))
+    .filter(
+      (link) =>
+        /^(local-)?calls$/.test(link.kind) && ["f", "m"].includes(link.at),
+    )
     .map((link) => [link.resolution, link.target ?? link.candidates]);
   const both = ["p/p.go:function:F", "p/p.go:function:G"];
   assert.deepEqual(result, [
