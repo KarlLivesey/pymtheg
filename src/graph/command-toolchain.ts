@@ -96,6 +96,9 @@ export interface ToolchainModuleState {
   secondRunNote?: string;
   /** Rust: it may start by itself now. */
   secondRunReady?: boolean;
+  /** Rust: the same of the runs for packages below the root. */
+  nestedNote?: string;
+  nestedReady?: boolean;
   /** Rust: why no macro expansion could be read, so answers under attribute macros stay withheld. */
   expansionsUnavailable?: string;
   /**

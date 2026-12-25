@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 /**
- * The Rust run with every feature on, made by the process that watches the
- * project once its first answers stand and nothing was edited for a while.
+ * The Rust run with every feature on, and those of packages below the root,
+ * made by the process that watches the project once its first answers stand
+ * and nothing was edited for a while.
  * It is a `pymtheg graph index` of its own (cli/rust-second-run.ts), started
  * only where it is wanted and has the memory. It has the turn to index only
  * while it publishes, so nobody waits for its tools. An edit, or an explicit
@@ -10,6 +11,7 @@
  */
 import {
   memoryLeftFree,
+  nestedRunView,
   publishedRust,
   secondRunEnded,
   secondRunTries,
@@ -59,6 +61,11 @@ export interface RustSecondRun {
   turn: number;
 }
 
+const RUNS = [
+  ["features", secondRunView],
+  ["nested", nestedRunView],
+] as const;
+
 /** Asked before anything is started: settings, trust, what waits, memory. */
 async function wantedIn(root: string): Promise<Verdict> {
   try {
@@ -67,15 +74,24 @@ async function wantedIn(root: string): Promise<Verdict> {
     if (setting !== undefined) return "no";
     if (!graphToolchains(config, await readLocalTrust(root)).rust) return "no";
     const rust = publishedRust(root);
-    if (!rust) return secondRunTries(root)?.begun ? "mend" : "no";
-    const view = secondRunView(rust, {
-      setting,
-      ended: secondRunEnded(root, rust.key),
-      running: false,
-      usableBytes: usableMemory,
-      leftFree: memoryLeftFree(),
-    });
-    return view?.ready ? "start" : view?.short ? "later" : "no";
+    if (!rust)
+      return RUNS.some(([run]) => secondRunTries(root, run)?.begun)
+        ? "mend"
+        : "no";
+    const views = RUNS.map(([run, view]) =>
+      view(rust, {
+        setting,
+        ended: secondRunEnded(root, run, rust.key),
+        running: false,
+        usableBytes: usableMemory,
+        leftFree: memoryLeftFree(),
+      }),
+    );
+    return views.some((view) => view?.ready)
+      ? "start"
+      : views.some((view) => view?.short)
+        ? "later"
+        : "no";
   } catch {
     // Settings that cannot be read.
     return "no";

@@ -551,6 +551,7 @@ function toolchainSummary(state: ToolchainModuleState) {
     "version",
     "configuration",
     "secondRunNote",
+    "nestedNote",
     "upgradedLinks",
     "upgradedSeen",
     "upgradedNoneSeen",

@@ -26,8 +26,10 @@ import * as graphStore from "./store.js";
 import type { SqliteGraphStore } from "./store.js";
 import {
   memoryLeftFree,
+  nestedRunView,
   secondRunEnded,
   secondRunView,
+  type FurtherRun,
 } from "./rust-second-run.js";
 import { usableMemory } from "./usable-memory.js";
 import { textPage } from "../shared/text-pages.js";
@@ -224,20 +226,31 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     backgroundIndexRuns(input.root);
   const rust = response.toolchain?.rust;
   if (rust && (request.command === "index" || request.command === "status")) {
-    const view = secondRunView(rust, {
+    const asked = {
       setting: settings.rustAllFeatures,
-      ended: secondRunEnded(input.root, rust.key),
       running: background,
       usableBytes: usableMemory,
       leftFree: memoryLeftFree(),
-    });
+    };
+    const ended = (run: FurtherRun) => secondRunEnded(input.root, run, rust.key);
+    const view = secondRunView(rust, { ...asked, ended: ended("features") });
     if (view) {
       rust.secondRunNote = view.note;
       rust.secondRunReady = view.ready;
     }
+    const nested = nestedRunView(rust, {
+      ...asked,
+      // The one with every feature on comes first.
+      running: background && !view?.ready,
+      ended: ended("nested"),
+    });
+    if (nested) {
+      rust.nestedNote = nested.note;
+      rust.nestedReady = nested.ready;
+    }
   }
   // With code behind features waiting and all else stored, it is at that.
-  if (background && !rust?.secondRunNote)
+  if (background && !rust?.secondRunNote && !rust?.nested?.waiting.length)
     response.warnings.push({
       code: "rust-index-running",
       message:

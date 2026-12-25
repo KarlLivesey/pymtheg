@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-// The Rust run with every feature on, in the process its watcher started
-// (mcp/rust-second-run.ts). It starts only when the stored answers are
+// The Rust run with every feature on, then those of the packages below the
+// root, in the process their watcher started (mcp/rust-second-run.ts). Each
+// starts only when the stored answers are
 // complete and the memory is there, and ends itself when that runs low.
 import type {
   GraphProgress,
@@ -12,13 +13,14 @@ import {
   keepSecondRunTries,
   memoryLeftFree,
   publishedRust,
+  type FurtherRun,
 } from "../graph/rust-second-run.js";
 import { usableMemory } from "../graph/usable-memory.js";
 import { runGraphInWorker } from "./graph-runner.js";
 
 const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
-/** Answers with the run's response, or the status it was not started for. */
+/** Answers with the last run's response, or the status none was started for. */
 export async function secondRustRun(
   request: GraphRequest,
   signal: AbortSignal,
@@ -28,9 +30,25 @@ export async function secondRustRun(
     { ...request, command: "status" },
     { signal },
   );
+  if (status.staleFiles.length) return status;
+  const after = await furtherRun("features", status, request, signal, usableBytes);
+  return await furtherRun("nested", after, request, signal, usableBytes);
+}
+
+const readyFor = (run: FurtherRun, { toolchain }: GraphResponse) =>
+  run === "features"
+    ? toolchain?.rust?.secondRunReady
+    : toolchain?.rust?.nestedReady;
+
+async function furtherRun(
+  run: FurtherRun,
+  status: GraphResponse,
+  request: GraphRequest,
+  signal: AbortSignal,
+  usableBytes: () => number,
+): Promise<GraphResponse> {
   const rust = status.toolchain?.rust;
-  if (!rust?.secondRunReady || !rust.key || status.staleFiles.length)
-    return status;
+  if (!readyFor(run, status) || !rust?.key || signal.aborted) return status;
   const { root } = status;
   let { key } = rust;
   const short = new AbortController();
@@ -56,16 +74,27 @@ export async function secondRustRun(
   let takeBack: (() => void) | undefined;
   try {
     for (let first = true; ; first = false) {
-      takeBack = beginSecondRun(root, key);
+      takeBack = beginSecondRun(root, run, key);
       const response = await runGraphInWorker(
-        { ...request, command: "index", rustSecondRun: true },
+        {
+          ...request,
+          command: "index",
+          rustSecondRun: run === "nested" ? run : true,
+        },
         { signal: AbortSignal.any([signal, short.signal]), progress },
       );
       const now = response.toolchain?.rust;
-      const second = now?.allFeatures;
-      if (second?.state === "used") keepSecondRunTries(root, undefined);
+      // A folder that gave no answer is kept as such: none waits then.
+      const waiting = !now?.nested || now.nested.waiting.length > 0;
+      const second =
+        run === "features"
+          ? now?.allFeatures
+          : waiting
+            ? undefined
+            : { state: "used", reason: undefined };
+      if (second?.state === "used") keepSecondRunTries(root, run, undefined);
       else if (second)
-        keepSecondRunTries(root, {
+        keepSecondRunTries(root, run, {
           key,
           begun: 0,
           reason: second.reason ?? second.state,
@@ -73,7 +102,7 @@ export async function secondRustRun(
       else if (now?.key !== key) {
         // The tools have changed, or files: that was another run.
         takeBack();
-        if (first && now?.key && now.secondRunReady) {
+        if (first && now?.key && readyFor(run, response)) {
           key = now.key;
           continue;
         }
@@ -85,7 +114,7 @@ export async function secondRustRun(
     // that left the graph for someone to mend.
     if (signal.aborted && publishedRust(root)) takeBack?.();
     if (low === undefined || signal.aborted) throw error;
-    keepSecondRunTries(root, { key, begun: 0, reason: low });
+    keepSecondRunTries(root, run, { key, begun: 0, reason: low });
     return status;
   } finally {
     clearInterval(watch);
