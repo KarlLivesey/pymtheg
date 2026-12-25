@@ -675,9 +675,10 @@ test("what every caller in the project hands over settles an untyped parameter",
       'import { passed } from "../lib/passed.js";\nimport { Y } from "../lib/kinds.js";\nconst on = (item) => passed(item);\non(new Y());\n',
       ["X", "Y"],
     ],
+    // What a function gives back of what it was handed is each caller's own.
     returned: [
       'import { returned } from "../lib/returned.js";\nimport { Y } from "../lib/kinds.js";\nfunction same(item) { return item; }\nconst value = same(new Y());\nreturned(value);\n',
-      ["X", "Y"],
+      ["X"],
     ],
   };
   const files = {
@@ -791,7 +792,15 @@ test("what every caller in the project hands over settles an untyped parameter",
     }
     assert.equal(
       knownCallers(graph.link("lib/called.js", "start", "calls").data),
-      "Possible: X.start, Y.start, by the calls the project shows (use/called-first.js#use, use/called-second.js#use). Other code may call it too.",
+      "Possible: X.start, Y.start, by what the project shows (use/called-first.js#use, use/called-second.js#use). Other code may call called too.",
+    );
+    const names = Array.from({ length: 10 }, (_, at) => `k${at}`);
+    assert.equal(
+      knownCallers({
+        targets: names.map((name) => ({ file: "a.ts", key: `method:${name}` })),
+        callers: { of: ["run"], from: [{ file: "a.ts" }], more: 3 },
+      }),
+      "Possible: k0, k1, k2, k3, k4, k5, k6, k7 and 2 more, by what the project shows (a.ts and 3 more). Other code may call run too.",
     );
     for (const [name, [, kinds, extension = "js"]] of Object.entries(own)) {
       const link = graph.link(`own/${name}.${extension}`, "start", "calls");
@@ -806,7 +815,10 @@ test("what every caller in the project hands over settles an untyped parameter",
     // It hands over nothing that is known, and is not named.
     assert.deepEqual(
       graph.link("lib/missing.js", "start", "calls").data.callers,
-      { from: [{ file: "use/missing-first.js", symbol: "use" }] },
+      {
+        of: ["missing"],
+        from: [{ file: "use/missing-first.js", symbol: "use" }],
+      },
     );
     const written = graph.link("lib/written.js", "start", "calls");
     assert.equal(written.resolution, "unresolved");

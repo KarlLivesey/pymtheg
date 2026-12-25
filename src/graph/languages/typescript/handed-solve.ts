@@ -6,7 +6,6 @@
 // end does not depend on the order the files come in.
 import type { StoredFacts } from "../../types.js";
 import { count } from "../../work.js";
-import { NAMED } from "./handed-decision.js";
 import {
   factKey,
   factsIn,
@@ -34,22 +33,17 @@ export type Kind =
       method?: string;
     }
   | { place: Place };
-/** The calls that hand a kind over: the first few, and whether it is there
- * without one. */
+/** The calls that hand a kind over, and whether it is there without one. */
 interface From {
-  calls: readonly string[];
+  calls: Set<string>;
   written: boolean;
 }
-const written: From = { calls: [], written: true };
 /** What a place can hold. */
 export interface Held {
   kinds: Map<string, { kind: Kind; from: From }>;
   /** Too many kinds: nothing is taken from it. */
   beyond: boolean;
 }
-export const least = (names: Iterable<string>) =>
-  [...new Set(names)].sort().slice(0, NAMED);
-
 export type Node =
   | { at: "value"; file: string; index: number }
   | { at: "parameter"; place: Place; index: number }
@@ -71,7 +65,7 @@ interface State {
 interface Flow {
   to: State;
   /** The calls that hand it over, where it is not handed over yet. */
-  calls?: readonly string[];
+  calls?: ReadonlySet<string>;
   /** What is taken of each kind; undefined: the kind itself. */
   step?: (kind: Kind) => Step;
   /** The results it already leads to, by key. */
@@ -123,8 +117,9 @@ export async function settle(
   roots: readonly Node[],
 ): Promise<void> {
   const states = new Map<string, State>();
-  /** Nodes with something to hand on. */
-  const waiting: State[] = [];
+  /** Nodes with something to hand on, the first to have it first: one that
+   * many hand to then hands on once, what all of them gave. */
+  const waiting = new Set<State>();
   /** Nodes whose own facts have not been read. */
   let unopened: State[] = [];
   const sideOf = (file: string) => join.sides.get(file);
@@ -132,7 +127,7 @@ export async function settle(
   const freshOf = (state: State) => {
     if (!state.fresh) {
       state.fresh = new Set();
-      waiting.push(state);
+      waiting.add(state);
     }
     return state.fresh;
   };
@@ -142,24 +137,29 @@ export async function settle(
     state.held.kinds.clear();
     freshOf(state);
   }
-  function addKind(state: State, kind: Kind, from: From): void {
+  /** `calls`: those that hand it over; none: it is written there. */
+  function addKind(
+    state: State,
+    kind: Kind,
+    written = true,
+    ...calls: ReadonlySet<string>[]
+  ): void {
     const { held } = state;
     if (held.beyond) return;
     const key = kindKey(kind, sideOf);
-    const known = held.kinds.get(key);
-    if (known) {
-      if (smaller(kind, known.kind)) known.kind = kind;
-      const calls = least([...known.from.calls, ...from.calls]);
-      if (
-        (known.from.written || !from.written) &&
-        calls.join() === known.from.calls.join()
-      )
-        return;
-      known.from = { calls, written: known.from.written || from.written };
-    } else {
+    let known = held.kinds.get(key);
+    const isNew = !known;
+    if (!known) {
       if (held.kinds.size === MOST_KINDS) return goBeyond(state);
-      held.kinds.set(key, { kind, from });
-    }
+      known = { kind, from: { calls: new Set(), written } };
+      held.kinds.set(key, known);
+    } else if (smaller(kind, known.kind)) known.kind = kind;
+    const { from } = known;
+    const before = from.calls.size;
+    for (const some of calls) for (const call of some) from.calls.add(call);
+    if (!isNew && from.calls.size === before && (from.written || !written))
+      return;
+    from.written ||= written;
     freshOf(state).add(key);
   }
   /** Hands part of what a node holds, or all of it, to one that rests on it. */
@@ -168,13 +168,13 @@ export async function settle(
     if (held.beyond) return goBeyond(to);
     for (const key of kinds) {
       count("resolve.typescript.handedOn");
-      const { kind, from: before } = held.kinds.get(key)!;
-      const from =
-        calls && before.written
-          ? { calls: least([...before.calls, ...calls]), written: false }
-          : before;
+      const { kind, from } = held.kinds.get(key)!;
+      const add = (one: Kind) =>
+        calls && from.written
+          ? addKind(to, one, false, from.calls, calls)
+          : addKind(to, one, from.written, from.calls);
       if (!step) {
-        addKind(to, kind, from);
+        add(kind);
         continue;
       }
       const taken = step(kind);
@@ -185,7 +185,7 @@ export async function settle(
         if (flow.results.has(name)) continue;
         flow.results.add(name);
         rest(to, result);
-      } else for (const one of taken.kinds) addKind(to, one, from);
+      } else for (const one of taken.kinds) add(one);
     }
   }
   /** Makes a node rest on another. */
@@ -237,10 +237,10 @@ export async function settle(
     const at = (index: number): Node => ({ at: "value", file, index });
     switch (value[0]) {
       case "type":
-        addKind(state, { file, type: value[1] }, written);
+        addKind(state, { file, type: value[1] });
         break;
       case "function":
-        addKind(state, { place: [value[1], value[2]] }, written);
+        addKind(state, { place: [value[1], value[2]] });
         break;
       case "parameter":
         rest(state, {
@@ -302,7 +302,7 @@ export async function settle(
           else values.set(nodeKey(node), { node, calls: new Set([from]) });
         }
     for (const { node, calls } of values.values())
-      rest(state, node, { calls: least(calls) });
+      rest(state, node, { calls });
     return true;
   }
   function saidOf(place: Place, wanted: Wanted): Said | undefined {
@@ -316,7 +316,7 @@ export async function settle(
   }
 
   for (const root of roots) if (!join.done.has(nodeKey(root))) stateOf(root);
-  while (unopened.length || waiting.length) {
+  while (unopened.length || waiting.size) {
     const closed: State[] = [];
     const wanted: Wanted = { files: new Set(), keys: new Set() };
     for (;;) {
@@ -325,8 +325,9 @@ export async function settle(
         if (!open(state, wanted)) closed.push(state);
         continue;
       }
-      const next = waiting.pop();
+      const [next] = waiting;
       if (!next) break;
+      waiting.delete(next);
       const fresh = next.fresh!;
       next.fresh = undefined;
       for (const flow of next.flows)

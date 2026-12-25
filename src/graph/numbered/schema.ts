@@ -66,7 +66,7 @@ const decidedLinks = `CREATE VIEW decided_link AS
 export function createTables(db: DatabaseSync): void {
   db.exec(`${sharedTables}\n${parsedTables}`);
   emptyGraph(db);
-  db.exec(decidedLinks);
+  db.exec(`${decidedLinks}\n${factKeysGone}`);
 }
 /** Starts the graph's rows again, keeping the files and their parses. */
 export function emptyGraph(db: DatabaseSync): void {
@@ -81,6 +81,7 @@ export function emptyGraph(db: DatabaseSync): void {
  * after it, so rows that it did not keep are never read. */
 export function addFactKeys(db: DatabaseSync, finished: boolean): void {
   db.exec(`CREATE TABLE IF NOT EXISTS fact_key${factKeys};
+    ${factKeysGone}
     ${finished ? factKeyIndex : ""}`);
 }
 
@@ -101,6 +102,10 @@ export function indexSymbolIds(db: DatabaseSync): void {
 /** The graph's other indexes, each built once from the finished rows. SQLite
  * counts open and library links from `link_state` only in a query that says
  * `state<2` too. */
+/** With a file go its keys, also where a version that does not know them
+ * removes it. */
+const factKeysGone = `CREATE TRIGGER IF NOT EXISTS fact_key_gone
+  AFTER DELETE ON file BEGIN DELETE FROM fact_key WHERE file=old.id; END;`;
 const factKeyIndex = "CREATE INDEX fact_key_file ON fact_key(file);";
 const finishedIndexes = `CREATE INDEX symbol_name ON symbol(name,kind);
   CREATE INDEX symbol_identity ON symbol(identity) WHERE identity IS NOT NULL;

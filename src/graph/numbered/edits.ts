@@ -63,7 +63,6 @@ function removeRows(store: NumberedStore, path: string): number {
     .all(firstKey(file), firstKey(file + 1))
     .map((row) => Number(row.id));
   removeLinks(store, links);
-  removeFactKeys(store, file);
   for (const table of ["result", "source", "file"])
     statement(store, `DELETE FROM ${table} WHERE id=?`).run(file);
   store.changedFiles?.add(file);

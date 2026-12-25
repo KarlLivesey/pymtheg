@@ -909,8 +909,8 @@ test("an edit of a caller, in a project the called file never reads, settles the
     }
     write("app/b.ts", calls("go(new Y());", "go"));
     await index(root, session);
-    // What the function returns is what it was handed, from any caller.
-    assert.equal(targets("app/result.ts", ".start"), "X,Y,?");
+    // What the function gives back is what each caller handed it, not all.
+    assert.equal(targets("app/result.ts", ".start"), "?");
     // An edit that hands over what it did reaches no other file.
     const before = reached();
     write("app/b.ts", calls("go(new Y());\nconst more = 1;", "go"));
@@ -942,7 +942,7 @@ test("an edit of a caller, in a project the called file never reads, settles the
     {},
   );
   const known =
-    /Possible: X\.start, Y\.start, by the calls the project shows \(app\/a\.ts, .*Other code may call it too\./;
+    /Possible: X\.start, Y\.start, by what the project shows \(app\/a\.ts, .*Other code may call go too\./;
   assert.match(formatGraph(asked), known);
   assert.ok(
     [...createGraphView(asked).linkRows.values()].some(
@@ -955,11 +955,17 @@ test("an edit of a caller, in a project the called file never reads, settles the
     openSqliteGraphStore(graphAt(root), undefined, options);
   const older = graph();
   const project = older.projectId;
+  // With a file go its keys, whichever version removes it.
+  older.db.exec("BEGIN; DELETE FROM file WHERE path='app/a.ts'");
+  const left =
+    "SELECT count(*) AS rows FROM fact_key WHERE file NOT IN (SELECT id FROM file)";
+  assert.equal(older.db.prepare(left).get().rows, 0);
+  older.db.exec("ROLLBACK");
   older.db.exec(
-    "DROP TABLE fact_key; DELETE FROM graph_meta WHERE key='command-complete'; UPDATE file SET version='older'",
+    "DROP TRIGGER fact_key_gone; DROP TABLE fact_key; DELETE FROM graph_meta WHERE key='command-complete'; UPDATE file SET version='older'",
   );
   graphStore.close(older);
-  assert.equal(targets("app/result.ts", ".start"), "X,Y,?");
+  assert.equal(targets("lib/run.ts", ".start"), "X,Y,?");
   // Brought up by a run that stopped there, then by a whole one.
   graphStore.close(graph());
   assert.equal((await index(root)).sync.complete, true);

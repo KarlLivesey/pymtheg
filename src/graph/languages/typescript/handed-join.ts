@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
-// Settles calls that rest on a function's untyped parameters by what its
-// callers hand over, joined from the stored facts of their files
-// (handed-facts.ts). A parameter is what every call of its function in the
-// project gives it: definite only if each use of the function is a call that
-// was read and each value has the member. Anything else is said, never taken
-// as absent, and leaves what is known as possible.
+// Says what calls that rest on a function's untyped parameters can reach: what
+// its callers hand over, joined from the stored facts of their files
+// (handed-facts.ts). These are the callers that the project shows. Other code
+// can call the function too, so what is found is possible, never definite.
 import type {
   GraphLink,
   LibraryTarget,
@@ -12,9 +10,8 @@ import type {
   StoredFacts,
 } from "../../types.js";
 import { asAnalysed, decision, type Targets } from "./handed-decision.js";
-import { factKey, OPEN_KEY, type Place } from "./handed-facts.js";
+import { factKey, OPEN_KEY, reaches, type Place, type Value } from "./handed-facts.js";
 import {
-  least,
   loadSides,
   nodeKey,
   settle,
@@ -92,11 +89,12 @@ function targetsOf(
   const held = join.done.get(nodeKey({ at: "value", file, index }))!;
   const places = new Map<string, Place>();
   const libraries = new Map<string, LibraryTarget>();
-  const from: string[] = [];
+  const from = new Set<string>();
+  const of = parametersOf(join.sides.get(file)?.values ?? [], index);
   for (const { kind, from: callers } of held.kinds.values()) {
     if ("place" in kind) {
       if (member === null) places.set(factKey(kind.place), kind.place);
-      from.push(...(member === null ? callers.calls : []));
+      if (member === null) for (const call of callers.calls) from.add(call);
       continue;
     }
     const name = member ?? kind.method;
@@ -111,7 +109,8 @@ function targetsOf(
       libraries.set(JSON.stringify(target), target);
     }
     // One that hands over what has no such member is not named.
-    if (found?.places || found?.library) from.push(...callers.calls);
+    if (found?.places || found?.library)
+      for (const call of callers.calls) from.add(call);
   }
   if (!places.size && !libraries.size) return undefined;
   const inOrder = <T>(found: Map<string, T>) =>
@@ -119,6 +118,16 @@ function targetsOf(
   return {
     places: inOrder(places),
     libraries: inOrder(libraries),
-    from: least(from),
+    from: [...from].sort(),
+    of: [...of].sort(),
   };
+}
+/** The functions of a file whose parameter a value of it is, by key. */
+function parametersOf(values: readonly Value[], index: number): Set<string> {
+  const found = new Set<string>();
+  reaches(values, index, (value) => {
+    if (value[0] === "parameter") found.add(value[1]);
+    return false;
+  });
+  return found;
 }

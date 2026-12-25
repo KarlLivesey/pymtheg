@@ -16,8 +16,12 @@ const identityIn = (key: string) =>
 
 /** How a settled link says it, in its data. */
 interface Callers {
-  /** The calls that hand the values over. */
+  /** The functions whose parameter the value is, by name. */
+  of?: string[];
+  /** Calls that hand the targets over: the first few. */
   from: Json[];
+  /** How many more of these there are. */
+  more?: number;
 }
 const placed = (file: string, symbol: string): { [key: string]: Json } => ({
   file,
@@ -40,16 +44,22 @@ export interface Targets {
   places: Place[];
   libraries: LibraryTarget[];
   from: string[];
+  /** The keys of the functions whose parameter the value is. */
+  of: string[];
 }
 /** How many callers a link names. */
-export const NAMED = 8;
+const NAMED = 8;
 export function decision(
   one: Targets & { link: GraphLink; data: Json | undefined },
 ): LinkResolution {
-  const { places, libraries, from, link, data } = one;
+  const { places, libraries, from, of, link, data } = one;
   const targets = places.map(([file, key]) => ({ file, key }));
   const callers: Callers = {
-    from: from.map((text) => placed(...(JSON.parse(text) as [string, string]))),
+    ...(of.length && { of: of.map(identityIn) }),
+    from: from
+      .slice(0, NAMED)
+      .map((text) => placed(...(JSON.parse(text) as [string, string]))),
+    ...(from.length > NAMED && { more: from.length - NAMED }),
   };
   return {
     linkId: link.id,

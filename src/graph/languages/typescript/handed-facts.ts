@@ -24,6 +24,21 @@ export type Value =
   /** A value that is not followed. */
   | readonly ["unknown"];
 
+/** Whether a value rests on one that `is` so: itself, or what it is made of. */
+export function reaches(
+  values: readonly Value[],
+  from: number,
+  is: (value: Value) => boolean,
+): boolean {
+  const seen = new Set([from]);
+  for (const at of seen) {
+    const value = values[at]!;
+    if (is(value)) return true;
+    if (value[0] === "any of") for (const one of value[1]) seen.add(one);
+    else if (value[0] === "member" || value[0] === "result") seen.add(value[1]);
+  }
+  return false;
+}
 /** What a call gives with this many arguments: types (-1: one this file does
  * not hand over). */
 export type Overload = [least: number, most: number, types: number[]];

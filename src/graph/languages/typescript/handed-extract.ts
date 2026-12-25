@@ -12,6 +12,7 @@ import { isCompilerAssertion } from "./analysis-common.js";
 import { CheckerLimit, syntax } from "./extract-context.js";
 import {
   factKey,
+  reaches,
   OPEN_KEY,
   writtenFacts,
   type HandedFacts,
@@ -501,11 +502,16 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     const fn = settledOf(declaration);
     if (!fn) continue;
     const returns = returned(fn.node);
+    // What a function was handed and gives back, in part too, is each caller's
+    // own, and not what all of them hand over.
+    const isHanded = returns?.some((at) =>
+      reaches(facts.values, at, ([kind]) => kind === "parameter"),
+    );
     about(fn.place).own = {
       defaults: argumentParameters(fn.node).map(({ initializer }, index) =>
         initializer && fn.untyped[index] ? valueOf(initializer) : null,
       ),
-      ...(returns && { returns }),
+      ...(returns && !isHanded && { returns }),
     };
   }
   /** Whether a value starts at a name of this file, or at a function: what
@@ -547,7 +553,7 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   for (const { link, value, member } of openCalls) {
     if (!canFollow(value)) continue;
     const at = valueOf(value);
-    if (followed(facts.values, at)) facts.open.push([link, at, member]);
+    if (reaches(facts.values, at, saysSomething)) facts.open.push([link, at, member]);
   }
   for (const [, , ...rest] of resultsOf(facts.values))
     about(rest as unknown as Place).result = true;
@@ -621,27 +627,10 @@ function enclosingConstant(fn: ts.Node): ts.VariableDeclaration | undefined {
   while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
   return ts.isVariableDeclaration(at.parent) ? at.parent : undefined;
 }
-/** Whether a value rests on anything but what is not known. */
-function followed(values: readonly Value[], at: number): boolean {
-  const seen = new Set<number>();
-  const visit = (index: number): boolean => {
-    if (seen.has(index)) return false;
-    seen.add(index);
-    const value = values[index]!;
-    switch (value[0]) {
-      case "unknown":
-        return false;
-      case "any of":
-        return value[1].some(visit);
-      case "member":
-      case "result":
-        return visit(value[1]);
-      default:
-        return true;
-    }
-  };
-  return visit(at);
-}
+/** Whether a value says anything itself: where all it rests on is not
+ * followed, nothing is known of it. */
+const saysSomething = ([kind]: Value) =>
+  kind === "type" || kind === "function" || kind === "parameter";
 /** The functions whose results a file's values rest on. */
 function resultsOf(values: readonly Value[]) {
   return values.flatMap((value) => {
