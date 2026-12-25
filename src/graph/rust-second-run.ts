@@ -277,6 +277,8 @@ export function secondRunEnded(
   if (key === undefined || tries?.key !== key) return undefined;
   return (
     tries.reason ??
-    (tries.begun >= TRIES[run] ? "it was broken off twice" : undefined)
+    (tries.begun >= TRIES[run]
+      ? `it was broken off ${run === "nested" ? "three times" : "twice"}`
+      : undefined)
   );
 }
