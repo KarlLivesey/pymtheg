@@ -1751,8 +1751,9 @@ test("a planning record shows its requirement links to code and their state afte
         // A folder moved in whole is noticed before its watch is set, and no
         // read is vouched for while a walk sets its watches: not while the
         // walk is held at the folder, nor after a full check that ended with
-        // the walk held at a folder below it, edited unwatched since.
-        {
+        // the walk held at a folder below it, edited unwatched since. (One
+        // watch of the whole tree makes no such walk.)
+        if (!app.design.watch.recursive) {
           const { watchWalkHooks } = await import("../dist/graph/watch.js");
           const documents = join(root, ".pymtheg/design/documents");
           await mkdir(documents, { recursive: true });
