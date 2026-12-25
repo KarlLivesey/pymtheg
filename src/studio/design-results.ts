@@ -49,6 +49,8 @@ export type DesignResults = Map<string, DesignResult>;
 type Asked = Pick<DesignResult, "file" | "check" | "entry" | "asked">;
 export const keyOf = ({ file, check, entry, asked }: Asked) =>
   JSON.stringify([file, check, entry, asked]);
+/** "#Checkout" */
+const nameOf = (entry: string) => entry.slice(entry.indexOf("#"));
 /** What a run was of. */
 export function askedOf(
   { request }: StudioRun,
@@ -58,7 +60,11 @@ export function askedOf(
   return {
     file: relative(file),
     check,
-    entry: check === "check" ? "" : entry,
+    // By the file's name in the project, which may be moved.
+    entry:
+      check === "check"
+        ? ""
+        : relative(entry.slice(0, entry.indexOf("#"))) + nameOf(entry),
     asked: JSON.stringify([cover ?? null, deadlockFree ?? false]),
   };
 }
@@ -100,6 +106,7 @@ export function resultOf(
   );
   const asked = askedOf(run, relative),
     { file, check } = asked;
+  // What it could not read was not there for it, whatever is there now.
   const digests = digestsOf((path) => read.get(path) ?? null);
   const readOf = (path: string): Read => {
     // A run kept by an earlier version does not say what it reaches.
@@ -132,8 +139,6 @@ export function resultOf(
     settled: check === "verify" ? [...settled] : [],
   };
 }
-
-const nameOf = (entry: string) => entry.slice(entry.indexOf("#") + 1);
 
 /** What is known of each design with something to tell, by the results there
  * are: what they found, unless what they read is another text since. */
@@ -195,7 +200,7 @@ export function designsKnown(
           met.push([other, ids, run]);
         continue;
       }
-      const way = JSON.stringify([check, nameOf(entry)]);
+      const way = JSON.stringify([check, nameOf(entry).slice(1)]);
       let there = one.elsewhere.get(way);
       if (!there)
         one.elsewhere.set(way, (there = { ids: new Set(), files: new Set() }));

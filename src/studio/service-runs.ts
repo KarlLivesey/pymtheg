@@ -3,7 +3,8 @@
 // progress events, and the typed models and contract documents that later
 // editing, trials and scaffolds use.
 import { randomUUID } from "node:crypto";
-import { resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { analyseInWorker } from "../cli/coordinator.js";
 import { runBackend, sessionEntry } from "../backends/adapter.js";
 import { requireMachineEntry } from "../behaviour/model.js";
@@ -167,7 +168,7 @@ async function execute(
     if (ir && !signal.aborted) {
       runner.contracts.set(run.id, contractDocument(ir));
       runner.models.set(run.id, ir);
-      run.reaches = reachesOf(ir, file, report);
+      Object.assign(run, reachesOf(ir, file, report));
       while (runner.models.size > 3)
         runner.models.delete(runner.models.keys().next().value!);
       while (runner.contracts.size > 3)
@@ -239,10 +240,26 @@ async function execute(
 }
 
 /** What the checked file, and each file something was found in, reaches
- * through its imports: its result holds while these are as they were. */
-function reachesOf(ir: ProjectIR, checked: string, report: Report) {
+ * through its imports: its result holds while these are as they were. An
+ * import that could not be read is one of them: it may be there later. */
+function reachesOf(
+  ir: ProjectIR,
+  checked: string,
+  report: Report,
+): Required<Pick<StudioRun, "reaches" | "absent">> {
+  const absent = new Set<string>();
   const imports = new Map(
-    ir.snapshot.sources.map((source) => [source.file, source.imports]),
+    ir.snapshot.sources.map(({ file, parsed, imports }) => {
+      // Each that was read is in `imports`, by its real path.
+      const unread =
+        parsed.imports.length > imports.length
+          ? parsed.imports
+              .map(({ path }) => resolve(dirname(file), path))
+              .filter((path) => !imports.includes(realPath(path)))
+          : [];
+      for (const path of unread) absent.add(path);
+      return [file, [...imports, ...unread]];
+    }),
   );
   const reaches: Record<string, string[]> = {};
   for (const file of new Set([
@@ -254,8 +271,15 @@ function reachesOf(ir: ProjectIR, checked: string, report: Report) {
       for (const other of imports.get(at) ?? []) reached.add(other);
     reaches[file] = [...reached];
   }
-  return reaches;
+  return { reaches, absent: [...absent] };
 }
+const realPath = (path: string) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
 
 /** The run's guided symbol views; tests replace this to inject failures. */
 function symbols(runner: StudioRunner, ir: ProjectIR, signal: AbortSignal) {

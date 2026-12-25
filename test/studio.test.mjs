@@ -372,6 +372,34 @@ test("each design keeps what its last check of each kind found, until it is mend
     app = await startStudio({ path: dir });
     found.pop();
     assert.deepEqual(await known(), found);
+    // An import that was not there and is made later is another text, too.
+    await put("needs.pym", 'import "late/lib.pym"; flow f() -> Unit { g(); }');
+    await run("needs.pym");
+    const of = async (file) => (await known()).find(([name]) => name === file);
+    assert.ok((await of("needs.pym"))[1]);
+    await mkdir(join(dir, "late"));
+    await put("late/lib.pym", "flow g() -> Unit {}");
+    assert.deepEqual(await of("needs.pym"), ["needs.pym", 0, ["check"]]);
+    await rm(join(dir, "needs.pym"));
+    // A folder made again in the place of one that is watched: what Studio
+    // saves and checks in it counts, whether or not the watch says so.
+    const open = () => app.service.knowledge.known.designs.map((d) => d.file);
+    await mkdir(join(dir, "d"));
+    await put("d/a.pym", "flow broken( {");
+    await run("d/a.pym");
+    await known();
+    assert.ok(open().includes("d/a.pym"));
+    app.service.knowledge.watchers
+      .get("d")
+      .watcher.removeAllListeners("change");
+    await rm(join(dir, "d"), { recursive: true });
+    await mkdir(join(dir, "d"));
+    await put("d/a.pym", "flow broken( {");
+    const { hash } = await studio.sourceFile(app.service, "d/a.pym");
+    await studio.save(app.service, "d/a.pym", source, hash);
+    await run("d/a.pym");
+    await app.service.knowledge.looking;
+    assert.ok(!open().includes("d/a.pym"));
     // Text that was not saved says nothing of the file.
     await run("good.pym", { buffers: { "good.pym": "flow broken( {" } });
     assert.deepEqual(await known(), found);

@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: MIT
 /** Keeps what Studio knows of each design (design-results.ts) as the runs end
  * and as the files change, by whomever: an agent edits a design while a person
- * has it open. The folders of the files that count are watched; the digest of
- * a file is taken again when it is noticed, and of all when a page is loaded.
- * The screens are told when what is known is another. */
-import { watch, type FSWatcher } from "node:fs";
+ * has it open. The screens are told when what is known is another.
+ *
+ * What is said rests on the files as they were last looked at: all of them when
+ * a page is loaded, those of a check when it ends, one that Studio saved when it
+ * is saved. A watch of their folders has one looked at sooner, and no more: it
+ * may be silent (no watches left, a folder made again, a disk that tells
+ * nothing), and nothing may be wrong for longer for it than until then. */
+import { lstatSync, watch, type FSWatcher } from "node:fs";
 import { basename, dirname, relative, resolve, sep } from "node:path";
 import { fileStatKey } from "../graph/store-connection.js";
 import { hash } from "../shared/identity.js";
@@ -46,7 +50,11 @@ export interface DesignKnowledge {
   digests: Map<string, { at: string | undefined; digest: string | null }>;
   /** The files to be looked at again; null for all. */
   noticed: Set<string> | null;
-  watchers: Map<string, FSWatcher>;
+  /** By folder, each with the identity of the one it was set on. */
+  watchers: Map<string, { watcher: FSWatcher; identity: string }>;
+  /** Folders that count and are not there: looked for when something is made
+   * in the one above them that is. */
+  awaited: Set<string>;
   timer: NodeJS.Timeout | undefined;
   since: number | undefined;
   /** One look after the other. */
@@ -72,6 +80,7 @@ export function createDesignKnowledge(
     digests: new Map(),
     noticed: null,
     watchers: new Map(),
+    awaited: new Set(),
     timer: undefined,
     since: undefined,
     looking: Promise.resolve(nothing),
@@ -84,19 +93,28 @@ export function createDesignKnowledge(
 export function closeDesignKnowledge(knowledge: DesignKnowledge) {
   knowledge.closed = true;
   clearTimeout(knowledge.timer);
-  for (const watcher of knowledge.watchers.values()) watcher.close();
+  for (const { watcher } of knowledge.watchers.values()) watcher.close();
   knowledge.watchers.clear();
 }
 
-/** What is known, after a check or a notice; with `all`, from every file as it
- * is now. It never fails: what cannot be looked at leaves what was known. */
+/** What is known, with `again` looked at: the files a run reached, one by its
+ * path, or "all". It never fails: what cannot be looked at leaves
+ * what was known. */
 export function lookAtDesigns(
   knowledge: DesignKnowledge,
-  all = false,
+  again?: StudioRun | string,
 ): Promise<DesignsKnown> {
   const next = knowledge.looking.then(async () => {
     if (knowledge.closed) return knowledge.known;
-    if (all) knowledge.noticed = null;
+    const named = nameIn(knowledge.root);
+    if (again === "all") knowledge.noticed = null;
+    else if (typeof again === "string") knowledge.noticed?.add(named(again));
+    else if (again?.report)
+      for (const file of [
+        ...reachedBy(again, named),
+        ...again.report.diagnostics.map(({ span }) => named(span.file)),
+      ])
+        knowledge.noticed?.add(file);
     try {
       return await look(knowledge);
     } catch {
@@ -130,7 +148,9 @@ async function look(knowledge: DesignKnowledge): Promise<DesignsKnown> {
     const read = new Map(
       run.report!.snapshot.files.map((f) => [named(f.file), f.hash]),
     );
-    const others = [...of].filter((file) => digestOf(file) !== read.get(file));
+    const others = [...of].filter(
+      (file) => digestOf(file) !== (read.get(file) ?? null),
+    );
     // The text someone had not saved is their own, not a change.
     const unsaved = new Set(Object.keys(run.request.buffers).map(named));
     const since = others.filter((file) => !unsaved.has(file));
@@ -216,15 +236,18 @@ function forget(knowledge: DesignKnowledge, key: string) {
 /** A flow or machine that is in the file no longer cannot be verified again. */
 function forgetGone(knowledge: DesignKnowledge, file: string, run: StudioRun) {
   const named = nameIn(knowledge.root);
-  const there = new Set(run.symbols.map(({ id }) => id));
+  const there = new Set(
+    run.symbols
+      .filter(({ span }) => named(span.file) === file)
+      .map(({ id }) => id.slice(id.indexOf("#"))),
+  );
   // A file that cannot be read says nothing of what is in it.
   if (!there.size) return;
   for (const [key, result] of knowledge.results!)
     if (
       result.file === file &&
-      result.entry &&
-      named(result.entry.slice(0, result.entry.indexOf("#"))) === file &&
-      !there.has(result.entry)
+      result.entry.startsWith(file + "#") &&
+      !there.has(result.entry.slice(file.length))
     )
       forget(knowledge, key);
 }
@@ -269,44 +292,71 @@ async function digest({ root, digests }: DesignKnowledge, file: string) {
   });
 }
 
-/** Watches the folders of the files that count, and no others. Where a folder
- * cannot be watched its files are looked at when a page is loaded. */
+/** A folder and when it was made: one made in its place can have its number.
+ * Null where there is none. */
+function folderNow(path: string): string | null {
+  const now = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+  return now?.isDirectory() ? `${now.dev}:${now.ino}:${now.birthtimeNs}` : null;
+}
+
+/** Watches the folders of the files that count, and no others; for one that is
+ * not there, the nearest above it that is. */
 function watchFolders(knowledge: DesignKnowledge, files: ReadonlySet<string>) {
   if (knowledge.closed) return;
   const { root, watchers } = knowledge;
-  const folders = new Set<string>();
-  for (const file of files)
-    if (!file.startsWith("../")) folders.add(dirname(file));
-  for (const [folder, watcher] of watchers)
-    if (!folders.has(folder)) {
+  const folders = new Map<string, string>();
+  const awaited = (knowledge.awaited = new Set());
+  const known = new Map<string, string | null>();
+  const identityOf = (folder: string) => {
+    let identity = known.get(folder);
+    if (identity === undefined)
+      known.set(folder, (identity = folderNow(resolve(root, folder))));
+    return identity;
+  };
+  for (const file of files) {
+    if (file.startsWith("../")) continue;
+    let folder = dirname(file),
+      identity = identityOf(folder);
+    while (identity === null && folder !== ".") {
+      awaited.add(folder);
+      folder = dirname(folder);
+      identity = identityOf(folder);
+    }
+    if (identity !== null) folders.set(folder, identity);
+  }
+  // Gone, no longer needed, or another folder in the place of the one watched.
+  for (const [folder, { watcher, identity }] of watchers)
+    if (folders.get(folder) !== identity) {
       watcher.close();
       watchers.delete(folder);
     }
-  for (const folder of folders) {
+  for (const [folder, identity] of folders) {
     if (watchers.has(folder)) continue;
     try {
       const watcher = watch(
         resolve(root, folder),
         { persistent: false },
         (_event, name) => {
+          const path = folder === "." ? name : `${folder}/${name}`;
           // Of the folder itself, or without a name: all of it.
-          const whole = name === null || name === basename(folder);
-          const file = whole
-            ? undefined
-            : folder === "."
-              ? name
-              : `${folder}/${name}`;
-          if (file !== undefined && !knowledge.digests.has(file)) return;
-          notice(knowledge, file);
+          if (name === null || name === basename(resolve(root, folder))) {
+            // It may have been removed and made again: set anew.
+            watcher.close();
+            if (watchers.get(folder)?.watcher === watcher)
+              watchers.delete(folder);
+            return notice(knowledge, undefined);
+          }
+          if (knowledge.digests.has(path!)) return notice(knowledge, path!);
+          if (knowledge.awaited.has(path!)) notice(knowledge, undefined);
         },
       );
       watcher.on("error", () => {
         watcher.close();
-        watchers.delete(folder);
+        if (watchers.get(folder)?.watcher === watcher) watchers.delete(folder);
       });
-      watchers.set(folder, watcher);
+      watchers.set(folder, { watcher, identity });
     } catch {
-      // Gone, or no watches left.
+      // No watches left.
     }
   }
 }

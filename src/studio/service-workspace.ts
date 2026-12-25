@@ -77,7 +77,11 @@ export function createStudioWorkspace(
 ): StudioWorkspace {
   const runs: StudioRun[] = [];
   const isClosed = () => service.closed;
-  const send = (event: StudioEvent) => emit(service, event);
+  const send = (event: StudioEvent) => {
+    emit(service, event);
+    if (event.kind === "saved")
+      void lookAtDesigns(service.knowledge, event.file.path);
+  };
   const files = projectFiles.createProjectFiles(root, {
     recoveryDrafts: () => studioRecovery.recoveryView(service.recovery).drafts,
     emit: send,
@@ -99,7 +103,8 @@ export function createStudioWorkspace(
       emit: send,
       persistRun: (run) => {
         studioRecovery.persistRun(service.recovery, run);
-        if (run.status === "completed") void lookAtDesigns(service.knowledge);
+        if (run.status === "completed")
+          void lookAtDesigns(service.knowledge, run);
       },
     }),
     knowledge: createDesignKnowledge(
@@ -580,7 +585,7 @@ export async function project(service: StudioWorkspace): Promise<ProjectView> {
     },
     files: inventory.files,
     runs: service.runs,
-    known: await lookAtDesigns(service.knowledge, true),
+    known: await lookAtDesigns(service.knowledge, "all"),
     config,
     configHash,
     recovery: studioRecovery.recoveryView(service.recovery),
