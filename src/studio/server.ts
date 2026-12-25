@@ -47,7 +47,9 @@ import {
   forkDesignLoadOr,
 } from "./design-load-process.js";
 import { holdPlanning } from "./planning-watch.js";
+import { preferencesRoute, withPreferences } from "./preferences.js";
 import { withReaderLeases } from "./service-architecture-access.js";
+import { here, leave } from "./visit.js";
 import { stopCodeWatch, watchCode } from "./code-watch.js";
 import type { DesignOutcome, DesignWatch } from "./design-watch.js";
 import { beginStudio, endStudioStart, type StudioStart } from "./start.js";
@@ -105,6 +107,7 @@ export async function startStudio(options: {
     : undefined;
   const index = codeIndex(root);
   const routes = [
+    preferencesRoute,
     designRoutes,
     implementationRoutes,
     planVersionRoutes(() => graphSyncStatus(sync)),
@@ -218,11 +221,14 @@ export async function startStudio(options: {
           const heartbeat = setInterval(() => {
             if (!res.destroyed && !res.writableNeedDrain)
               res.write('{"kind":"heartbeat"}\n');
+            here(service.root);
           }, 15000);
+          here(service.root);
           streams.set(res, omitRunBuffers(req));
           req.on("close", () => {
             clearInterval(heartbeat);
             streams.delete(res);
+            if (!streams.size) leave(service.root);
           });
           return;
         }
@@ -265,7 +271,9 @@ export async function startStudio(options: {
           } as Record<string, string>
         )[extname(path)] ?? "application/octet-stream",
       );
-      res.end(content);
+      res.end(
+        extname(path) === ".html" ? withPreferences(String(content)) : content,
+      );
     })().catch((error) =>
       announced().then(() => {
         sendError(res, error);

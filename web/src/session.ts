@@ -16,10 +16,32 @@ function takeOpening(): string {
     sessionStorage.setItem(storeKey, said);
     history.replaceState(null, "", location.pathname);
   }
-  return said ?? sessionStorage.getItem(storeKey) ?? "";
+  // An address that names none (`#token=`) leaves the one this tab has.
+  return said || (sessionStorage.getItem(storeKey) ?? "");
 }
 /** Empty in a tab that was opened without one. */
 export const session = takeOpening();
+
+/** For a tab whose session has ended: calls `notify` when the address of
+ * another start of Studio is opened in it, which changes only what is after the
+ * `#`. The token does not stay in the address; `enter` starts the page anew
+ * with it. */
+export function onNewSession(notify: (enter: () => void) => void): () => void {
+  // Read from the event: the page may have put its own address there already.
+  const look = ({ newURL }: HashChangeEvent) => {
+    const said = tokenIn(new URL(newURL).hash);
+    if (!said) return;
+    if (tokenIn(location.hash))
+      history.replaceState(history.state, "", location.pathname);
+    if (said === session) return;
+    notify(() => {
+      sessionStorage.setItem(storeKey, said);
+      location.reload();
+    });
+  };
+  window.addEventListener("hashchange", look);
+  return () => window.removeEventListener("hashchange", look);
+}
 
 /** For a tab without a session: the address Studio printed, opened in it,
  * changes only what is after the `#`. The page starts again with it, which

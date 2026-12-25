@@ -22,7 +22,10 @@ import {
   withoutNativeDocument,
 } from "./import-merge.js";
 import { documentSetHash } from "./manifest.js";
-import type { RecordWriteInput } from "./plan-versions-store.js";
+import type {
+  RecordReadInput,
+  RecordWriteInput,
+} from "./plan-versions-store.js";
 import { PlanVersionError } from "./plan-versions.js";
 import {
   addScore,
@@ -93,7 +96,7 @@ type StoredGateStatus = GateStatus & { gateHash: string };
 
 /** Every gate's status, or one gate's (`gate`). */
 export async function reviewStatus(
-  input: RecordWriteInput & {
+  input: RecordReadInput & {
     gate?: string | undefined;
     checkSources?: boolean;
   },
@@ -159,7 +162,7 @@ export async function reviewStatus(
 /** One counted score or decision from the displayed round. An ordinal belongs
  * to that revision's totals, after excluding the target's owner. */
 export async function reviewScore(
-  input: RecordWriteInput & {
+  input: RecordReadInput & {
     revision: string;
     path: string;
     target: string;

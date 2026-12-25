@@ -371,6 +371,7 @@ try {
       .getByRole("button", { name, exact: true });
   await changePlanVersion({
     root,
+    source: "Test",
     action: "start",
     id: "v1",
     items: [1, 2, 3, 4, 5, 6, 7, 8].map(step),
@@ -381,10 +382,10 @@ try {
   await which("Next").click();
   await expect(rows).toHaveCount(8);
   await line("Step 6").focus();
-  await changePlanVersion({ root, action: "drop", item: "N2" });
+  await changePlanVersion({ root, source: "Test", action: "drop", item: "N2" });
   await expect(rows).toHaveCount(7);
   await expect(line("Step 6")).toBeFocused();
-  await changePlanVersion({ root, action: "drop", item: "N6" });
+  await changePlanVersion({ root, source: "Test", action: "drop", item: "N6" });
   await expect(rows).toHaveCount(6);
   await expect(line("Step 7")).toBeFocused();
   // Only filters that do something here are offered.
@@ -411,7 +412,7 @@ try {
     });
   });
   const again = page.waitForResponse("**/api/architecture/plan-list?*");
-  await changePlanVersion({ root, action: "drop", item: "N3" });
+  await changePlanVersion({ root, source: "Test", action: "drop", item: "N3" });
   await (await again).finished();
   await expect(line("Design 124")).toBeFocused();
   assert.equal(

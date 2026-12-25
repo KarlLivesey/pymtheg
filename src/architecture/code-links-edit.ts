@@ -46,6 +46,8 @@ export interface CreateRequirementInput extends CodeLinkOptions {
   /** Planning kind; default `requirement`. */
   kind?: PlanKind;
   owner?: string;
+  /** Who saves, shown with the revision and told of on Home. */
+  source: string;
 }
 
 export interface CreateRequirementResult {
@@ -85,6 +87,8 @@ export async function createRequirement(
         item,
         `Add ${item.kind} ${item.id}`,
         input.signal ?? new AbortController().signal,
+        undefined,
+        input.source,
       );
     } catch (error) {
       const mapped = lockError(error);
