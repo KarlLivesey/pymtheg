@@ -10,6 +10,7 @@ import "../../../shared/quiet-warnings.js";
 import "../../optimize-later.js";
 import { connect } from "node:net";
 import { createDependencyInputs } from "../../dependency-inputs.js";
+import type { ReachingNames } from "./assumption-reach.js";
 import type { ContextFile, GraphFile } from "../../types.js";
 import { groupName } from "./analysis-common.js";
 import { analyzeProjects, type GroupRun } from "./analysis-group.js";
@@ -73,6 +74,7 @@ export type WorkerMessage =
       readonly events: GroupEvent[];
       readonly loaded: string[] | undefined;
       readonly asked: string[] | undefined;
+      readonly names: ReachingNames | undefined;
       /** What the group added: sent with it, so a worker that ends loses
        * only the group it was on. */
       readonly added: Added;
@@ -104,6 +106,7 @@ function serve(input: WorkerInput): void {
   const byPath = new Map(input.files.map((file) => [file.path, file]));
   const loadedBy = new Map<ProjectGroup, Set<string>>();
   const askedBy = new Map<ProjectGroup, ReadonlySet<string>>();
+  const namedBy = new Map<ProjectGroup, ReachingNames>();
   let events: GroupEvent[] = [];
   const run: GroupRun = {
     model,
@@ -124,6 +127,7 @@ function serve(input: WorkerInput): void {
     retract: (path, message) => events.push({ retract: [path, message] }),
     loadedBy,
     askedBy,
+    namedBy,
   };
   /** The heap this worker holds now: its isolate's heap and external memory. */
   const heapNow = () => {
@@ -192,11 +196,13 @@ function serve(input: WorkerInput): void {
         events,
         loaded: loadedBy.has(group) ? [...loadedBy.get(group)!] : undefined,
         asked: askedBy.has(group) ? [...askedBy.get(group)!] : undefined,
+        names: namedBy.get(group),
         added: added(),
       });
       events = [];
       loadedBy.delete(group);
       askedBy.delete(group);
+      namedBy.delete(group);
     });
   });
   send({ kind: "ready", heap: largest, rss: process.memoryUsage().rss });

@@ -941,7 +941,7 @@ test("TypeScript re-index equals cold: edits inside JavaScript functions", async
   // the file says of it. sees.ts reads types alone, uses.js calls.
   const lib = `import { fail } from "./fail";
 export class Tool {
-  constructor() { this.size = 1; /*0*/ }
+  constructor() { /*11*/ this.size = 1; /*0*/ }
   run(flag) { const text = "one"; void text; /*1*/ }
 }
 export function Old() { this.name = ""; const self = this; /*2*/ }
@@ -952,6 +952,7 @@ export function count(first) { void first; /*5*/ }
 export function make() { const made = { go() {} }; /*6*/ return made; }
 export const stop = () => { void fail; /*7*/ };
 export const give = () => { function given() { /*8*/ return 1; } return given; };
+export function all() { const every = {}; every.one = 1; /*10*/ return every; }
 export class Plain { run() { /*9*/ } }
 `;
   const at = (place, text) => {
@@ -960,6 +961,9 @@ export class Plain { run() { /*9*/ } }
   };
   const common = `const helper = () => 1;\nfunction init() { /*0*/ }\ninit();\nexports.first = helper;\n`;
   const inside = (text) => ({ "src/common.js": common.replace("/*0*/", text) });
+  // The compiler reads its `module` under another name (rename.ts).
+  const suite = `import { module } from "./suite.js";\nmodule("a");\nexport function check() { const list = [1]; /*0*/ return list; }\ncheck();\n`;
+  const checked = (text) => ({ "src/check.js": suite.replace("/*0*/", text) });
   const quiet = { scoped: true };
   await equalAfterEdits(
     {
@@ -969,7 +973,7 @@ export class Plain { run() { /*9*/ } }
       "src/fail.ts": "export function fail(): never {\n  throw 0;\n}\n",
       // Asks for types alone, by names of its own: only the comparison of
       // what the checker tells of lib.js can bring it along.
-      "src/sees.ts": `import type { count, give, make, named, Old, stop, Tool } from "./lib";
+      "src/sees.ts": `import type { all, count, give, make, named, Old, stop, Tool } from "./lib";
 type If<T, U> = [T] extends [U] ? { yes(): void } : string;
 type At<T, K> = K extends keyof T ? T[K] : undefined;
 declare const late: If<At<Tool, "late">, number[]>, set: If<At<Tool, "late">, Set<number>>;
@@ -984,22 +988,46 @@ declare const end: If<ReturnType<typeof stop>, never>;
 many.yes(); end.yes();
 declare const given: If<ReturnType<ReturnType<typeof give>>, number>;
 given.yes();
+declare const every: If<ReturnType<typeof all>["one"], string>;
+every.yes();
 `,
       "src/uses.js":
         'const { first, second, third } = require("./common");\nfirst();\nsecond();\nthird();\n',
       "src/apart.ts": "export function apart() {}\napart();\n",
+      "src/suite.js": "export function module(name) { return name; }\n",
+      "src/check.js": suite,
+      "src/checked.js":
+        'import { check } from "./check.js";\ncheck().push(1);\n',
       // Two files away: nothing but the comparison brings far.ts along.
       "src/holds.ts":
         'import { Plain } from "./lib";\nexport const late = new Plain().late;\n',
       "src/far.ts": 'import { late } from "./holds";\nlate.push(1);\n',
     },
     [
+      {
+        name: "beside a name of its own like the module system's",
+        edit: checked("void 1;"),
+        ...quiet,
+      },
+      { name: "a use of that name", edit: checked('module("b");') },
+      {
+        name: "another thing by that name",
+        edit: checked("const module = {}; module.exports = list;"),
+      },
       { name: "a local", edit: at(1, "const more = 1; void more;"), ...quiet },
       { name: "a call", edit: at(3, "named();"), ...quiet },
       { name: "a condition", edit: at(6, "if (made) void 1;"), ...quiet },
       { name: "in a function given out", edit: at(8, "void 1;"), ...quiet },
+      { name: "beside an object", edit: at(10, "void every.one;"), ...quiet },
+      { name: "a member of it", edit: at(10, 'every.one = "";') },
       { name: "what that gives", edit: at(8, 'if (named) return "";') },
       { name: "a comment", edit: at(6, "// note\n") },
+      { name: "all undone again", edit: { "src/lib.js": lib } },
+      {
+        name: "a statement above a member",
+        edit: at(11, "void 1;"),
+        extracted: 1,
+      },
       { name: "a member in a constructor", edit: at(0, "this.late = [1];") },
       { name: "of another type", edit: at(0, 'this.late = "";') },
       {
