@@ -48,8 +48,8 @@ export interface PlanVersionItem {
   group: string;
   /** What the version counts it as. */
   state: EntryProgressState;
-  /** How the record is shown everywhere, where that is another word: a
-   * question is open, a decision proposed, work in progress. */
+  /** In the open version, how the record is shown everywhere, where that is
+   * another word: a question is open, a decision proposed, work in progress. */
   status?: string;
   reason?: string;
   /** Only all its live parts build it, not its own code links. */
@@ -197,6 +197,9 @@ export function itemRow(
   },
   state: EntryProgressState,
   current: readonly ItemLink[],
+  /** The version is open. A finished one is history: it says how it ended,
+   * whatever its records have become. */
+  open: boolean,
 ): PlanVersionItem {
   const baseline = entry.baseline;
   const shown = entry.links
@@ -204,7 +207,7 @@ export function itemRow(
     : current;
   const record = records.record(entry.item);
   const document = record && records.documentOf(entry.item);
-  const status = record ? stateInVersion(record, state) : state;
+  const status = open && record ? stateInVersion(record, state) : state;
   return {
     item: entry.item,
     record: "plan:" + entry.item,
@@ -403,7 +406,13 @@ export function statusFrom(
         if (page.toBuildOnly && !left) continue;
         const index = matching++;
         if (!visitItem && (index < offset || index >= offset + limit)) continue;
-        const row = itemRow(near.records, entry, state, links);
+        const row = itemRow(
+          near.records,
+          entry,
+          state,
+          links,
+          chosen.status === "open",
+        );
         // Built through other records: name them and their code.
         if (state === "built" && !links.length) {
           const through = [

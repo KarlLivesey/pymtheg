@@ -4000,6 +4000,37 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       await pull(pulled);
       for (const root of [stood, pulled, await checkout()])
         assert.deepEqual(await statesIn(root, items), expected("now"));
+      // v1 itself says how it ended, whatever its records are now; only the
+      // open version has a second word.
+      const rowsOf = async (root, version) => {
+        const { items } = (await planVersionStatus({ root, version })).version;
+        return Object.fromEntries(
+          items.map((i) => [i.item, [i.state, i.status].filter(Boolean)]),
+        );
+      };
+      const ofV1 = await rowsOf(stood, "v1");
+      assert.deepEqual(
+        Object.values(ofV1).flat().sort(),
+        cases
+          .map(({ kind }) =>
+            kind === "decision" || kind === "risk" ? "accepted" : built,
+          )
+          .sort(),
+      );
+      for (const root of [pulled, others.at(-1)]) {
+        assert.deepEqual(await rowsOf(root, "v1"), ofV1);
+        assert.deepEqual(
+          Object.values(await rowsOf(root, "v2"))
+            .flat()
+            .sort(),
+          Object.values(await rowsOf(stood, "v2"))
+            .flat()
+            .sort(),
+        );
+      }
+      assert.ok(
+        Object.values(await rowsOf(stood, "v2")).some(([, status]) => status),
+      );
       // Finished by an earlier release: the history of who finished it tells
       // the same; elsewhere v1 counts.
       await pull(pulled, withoutKept);
