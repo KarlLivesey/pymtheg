@@ -150,14 +150,26 @@ export function projectRuns(
         own.same,
         (folders.get(own.same) ?? new Set()).add(own.folders),
       );
+  // Asked once for all that have the same settings and look in the same
+  // folders: a checkout can have thousands of projects without a config.
+  const packages = new Map<string, string | undefined>();
+  const packagesOf = (group: ProjectGroup, own: string) => {
+    if (!packages.has(own))
+      packages.set(
+        own,
+        asked(() => typePackages(model, group)),
+      );
+    return packages.get(own);
+  };
   model.groups.forEach((group, index) => {
-    const same = settings[index]?.same;
+    const own = settings[index];
+    const same = own?.same;
+    const found =
+      own && folders.get(own.same)!.size > 1 && !sharingTesting.withoutGuess
+        ? packagesOf(group, `${own.same}\n${own.folders}`)
+        : "";
     const key =
-      same !== undefined &&
-      folders.get(same)!.size > 1 &&
-      !sharingTesting.withoutGuess
-        ? asked(() => same + typePackages(model, group))
-        : same;
+      same === undefined || found === undefined ? undefined : same + found;
     if (key === undefined) {
       runs.push([index]);
       return;
