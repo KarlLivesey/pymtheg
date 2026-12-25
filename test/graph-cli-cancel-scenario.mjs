@@ -112,14 +112,27 @@ else await writeFile(join(root, "z.x"), "def stuck\n");
 
 const controller = new AbortController();
 const { both, ...data } = workerData;
-const run = runGraphInWorker(
-  { command: "index", root },
-  {
-    signal: controller.signal,
-    workerURL: new URL("./graph-cli-stuck-worker.mjs", import.meta.url),
-    workerData: data,
-  },
-);
+const index = () =>
+  runGraphInWorker(
+    { command: "index", root },
+    {
+      signal: controller.signal,
+      workerURL: new URL("./graph-cli-stuck-worker.mjs", import.meta.url),
+      workerData: data,
+    },
+  );
+if (scenario === "stuck") {
+  // One that waits for what nothing can settle ends, and says so.
+  await writeFile(join(root, "z.x"), "def nothing\n");
+  say({
+    dry: await index().then(
+      () => "answered",
+      (error) => error.message,
+    ),
+  });
+  await writeFile(join(root, "z.x"), "def stuck\n");
+}
+const run = index();
 // Readiness: the module is where the scenario needs it.
 const waited = Atomics.waitAsync(flag, 0, 0);
 if (waited.async) await waited.value;

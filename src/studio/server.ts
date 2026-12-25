@@ -103,10 +103,10 @@ export async function startStudio(options: {
     architectureWriteRoutes,
     projectRoutes(root),
     authoringRoutes,
-    codeGraphRoutes(codeGraph, () => graphSyncStatus(sync)),
+    codeGraphRoutes(codeGraph, () => graphSyncStatus(sync, { shown: true })),
     codeIndexRoutes(
       index,
-      () => graphSyncStatus(sync),
+      () => graphSyncStatus(sync, { shown: true }),
       () => holdGraphSync(sync),
     ),
   ];

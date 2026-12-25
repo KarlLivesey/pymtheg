@@ -35,7 +35,14 @@ import {
   type RustAnalysisInput,
   type RustRecord,
 } from "./index-input.js";
+import {
+  analyzeByTurn,
+  ownLinks,
+  sharedRecord,
+  type TakeFile,
+} from "./index-by-turn.js";
 import { rustPhases } from "./index-phases.js";
+import { rustDecisionOrder } from "./resolve.js";
 import { movedOffsets } from "./incremental.js";
 import { movedRecord, sameDecisions, storedDecisions } from "./moved-facts.js";
 import {
@@ -63,11 +70,7 @@ import {
 import { contentHash } from "../../identity.js";
 import { moduleVersion } from "../module-version.js";
 
-export {
-  analysisInput,
-  uncertaintyReasons,
-  type ToolchainDecisions,
-} from "./index-input.js";
+export { analysisInput, type ToolchainDecisions } from "./index-input.js";
 export { rustPhases } from "./index-phases.js";
 
 // The leading number is a readable label; bumping it is no longer required.
@@ -105,7 +108,10 @@ async function rustContexts(
     cargoHome(process.env),
     analysis
       ? {
-          cargo: await hostCargo(analysis.root, analysis.trusted),
+          cargo: hostCargo({
+            root: analysis.root,
+            trusted: analysis.trusted === true,
+          }),
           fetch: analysis.fetch !== false,
           reuse: analysis.reuse === true,
           signal: analysis.signal,
@@ -160,7 +166,12 @@ async function rustContexts(
   // the pinned toolchain's shipped facts instead.
   const standardMacros = analysis
     ? analysis.trusted
-      ? (await standardMacroFacts(analysis.root, analysis.signal))?.neutral
+      ? (
+          await standardMacroFacts(
+            { root: analysis.root, trusted: true },
+            analysis.signal,
+          )
+        )?.neutral
       : [...shippedNeutralMacros]
     : current?.key === key
       ? current.standardMacros
@@ -265,7 +276,7 @@ async function cargoResolutionHolds({
   const contexts = await knownDerivedLocks(
     cargoInputs(contextFiles),
     home,
-    await hostCargo(root, trusted),
+    hostCargo({ root, trusted }),
     fetchDependencies,
   );
   if (!contexts) return false;
@@ -302,7 +313,7 @@ async function sourcesFor(
   root: string | undefined,
 ) {
   await prepareDependencyParser();
-  const factsFolder = await usedDependencyFactsFolder(VERSION, root);
+  const factsFolder = await usedDependencyFactsFolder(root);
   // The toolchain's facts go with the contexts this run derived them for.
   // So do their parsed locks.
   const { standardMacros, locks } =
@@ -674,6 +685,67 @@ const rust: LanguageModule = {
       if (route) context.keptDecisions = path;
       else if (followed) context.keepDecisions = path;
     }
+    // With no pass after it that asks for all decisions at once, each file's
+    // are handed over at its turn. A worker beside another language's analysis
+    // would wait for this thread at each page: it takes all facts at once,
+    // which are no more than this thread holds as objects.
+    if (
+      paged &&
+      emit &&
+      emitDecisions &&
+      !decisionsFolder &&
+      (here || !input.atHand) &&
+      !rustDecisionOrder.permute
+    ) {
+      count("analyze.rust.byTurn");
+      const take: TakeFile = (file, path, decisions) => {
+        if (file) emit(file);
+        if (decisions.resolutions.length || decisions.links.length)
+          emitDecisions(path, decisions);
+      };
+      const { projectId, contextFiles, dependencySources } = context;
+      const project = {
+        projectId,
+        contextFiles,
+        ...(dependencySources ? { dependencySources } : {}),
+      };
+      const records = context.files;
+      const done = here
+        ? synchronousStretch(() =>
+            analyzeByTurn(
+              { ...project, files: records.map(sharedRecord) },
+              (index) => ownLinks(records[index]!),
+              take,
+              linkProgress,
+            ),
+          )
+        : await runRustPhase(
+            { phase: "analyzeByTurn", context: { ...project, files: [] } },
+            signal,
+            sharedPages(input),
+            {
+              linkProgress,
+              onFiles: (page) => {
+                for (const file of page as AnalyzedFile[]) emit(file);
+              },
+              onDecisions: groupsTo(emitDecisions),
+              ownLinks: async (from) =>
+                (
+                  await input.read(input.paths.slice(from, from + OWN_PAGE))
+                ).map((record) => JSON.stringify(ownLinks(record))),
+            },
+          );
+      count("analyze.rust.lookupCuts", done.cuts);
+      keepReads(kept, { resolution: true, ...done });
+      return {
+        files: [],
+        resolution: {
+          resolutions: [],
+          links: [],
+          missingLinkReason: "analysis-resolution-disagreement",
+        },
+      };
+    }
     const emitGroups = emitDecisions && groupsTo(emitDecisions);
     const inWorker = !!signal && !here;
     let output: ReturnType<typeof rustPhases.analyze>;
@@ -819,6 +891,19 @@ async function* factPages(input: AnalysisInput) {
   for (let start = 0; start < input.paths.length; start += FACT_PAGE)
     yield {
       facts: await input.readFacts(input.paths.slice(start, start + FACT_PAGE)),
+    };
+}
+
+/** Files whose own links are read and sent to the analysis worker at a time. */
+const OWN_PAGE = 32;
+/** The analysis input's records without the links only their file reads, as
+ * text, in path order. */
+async function* sharedPages(input: AnalysisInput) {
+  for (let start = 0; start < input.paths.length; start += OWN_PAGE)
+    yield {
+      records: (
+        await input.read(input.paths.slice(start, start + OWN_PAGE))
+      ).map((record) => JSON.stringify(sharedRecord(record))),
     };
 }
 

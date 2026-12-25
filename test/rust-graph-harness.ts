@@ -13,6 +13,7 @@ import {
   openSqliteGraphStore,
   validateResult,
 } from "../dist/graph/index.js";
+import { LOCAL_CALLS } from "../dist/graph/link-kinds.js";
 import * as graphStore from "../dist/graph/store.js";
 import type { TestContext } from "node:test";
 import type {
@@ -113,7 +114,8 @@ export async function graph(
   const named = (name: string, kind: string) =>
     links.filter(
       (l) =>
-        l.kind === kind &&
+        // Of a function, or of what a local or parameter holds.
+        (l.kind === kind || (kind === "calls" && l.kind === LOCAL_CALLS)) &&
         (l.targetName === name || l.targetName.replace(/\s+/g, "") === name),
     );
   const found = (name: string, kind: string) => {

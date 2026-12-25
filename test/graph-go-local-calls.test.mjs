@@ -316,7 +316,11 @@ test("calls through one local func literal target the enclosing function; parame
     );
     const links = graphStore.links(store);
     const calls = links
-      .filter((link) => link.file === "p/p.go" && link.kind === "calls")
+      .filter(
+        (link) =>
+          link.file === "p/p.go" &&
+          ["calls", "local-calls"].includes(link.kind),
+      )
       .map((link) => ({
         name: link.targetName,
         from: symbols.get(link.sourceId)?.name,
@@ -343,8 +347,9 @@ test("calls through one local func literal target the enclosing function; parame
     // A shadowing copy reads the outer value but the call names the inner binding.
     const start = source.indexOf("run := run");
     assert.deepEqual(
-      links.find((link) => link.kind === "calls" && link.targetName === "run")
-        ?.data?.localBinding,
+      links.find(
+        (link) => link.kind === "local-calls" && link.targetName === "run",
+      )?.data?.localBinding,
       { name: "run", start, end: start + 3 },
     );
     for (const name of ["run", "next", "typedCopy"])

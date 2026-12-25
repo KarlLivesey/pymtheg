@@ -23,6 +23,8 @@ import {
   uninstalledTarget,
 } from "./languages/rust/toolchain-roots.js";
 import { verifyRustInputs } from "./languages/rust/toolchain-inputs.js";
+import type { UnfinishedScript } from "./languages/rust/toolchain-script-gaps.js";
+import type { SecondRunFacts } from "./languages/rust/toolchain-second-run.js";
 import type { RustInputs } from "../shared/config.js";
 import { matchesPattern } from "./registry.js";
 
@@ -65,6 +67,8 @@ export interface ToolchainModuleState {
    * packages are withheld, the rest are used.
    */
   degraded?: string[];
+  /** Rust: the build scripts among them that failed, and what each said. */
+  unfinishedScripts?: UnfinishedScript[];
   /**
    * Rust: the second pass, over code the default configuration does not
    * compile: the files it leaves out whole, and whether the pass was used
@@ -75,6 +79,7 @@ export interface ToolchainModuleState {
     state: string;
     reason?: string;
     degraded?: string[];
+    unfinishedScripts?: UnfinishedScript[];
   };
   /**
    * Rust, with the all-features pass off: how many skipped files only a
@@ -82,6 +87,10 @@ export interface ToolchainModuleState {
    * and others, and the setting that answers them.
    */
   featureGated?: { files: number; links: number; setting: string };
+  /** Rust: what a second run, with every feature on, would need. */
+  secondRun?: SecondRunFacts;
+  /** Rust: that said for a person, on `index` and `status`. */
+  secondRunNote?: string;
   /** Rust: why no macro expansion could be read, so answers under attribute macros stay withheld. */
   expansionsUnavailable?: string;
   /**
@@ -228,13 +237,21 @@ function rustState(
           },
         }
       : {}),
+    ...(available.secondRun ? { secondRun: available.secondRun } : {}),
     ...(available.allFeatures && typeof available.allFeatures === "object"
       ? {
-          allFeatures: (({ files, state, reason, degraded }) => ({
+          allFeatures: (({
+            files,
+            state,
+            reason,
+            degraded,
+            unfinishedScripts,
+          }) => ({
             files,
             state,
             ...(reason === undefined ? {} : { reason }),
             ...(degraded ? { degraded: degraded.slice(0, 20) } : {}),
+            ...(unfinishedScripts ? { unfinishedScripts } : {}),
           }))(
             available.allFeatures as NonNullable<
               ToolchainModuleState["allFeatures"]
@@ -244,6 +261,9 @@ function rustState(
       : {}),
     ...(Array.isArray(available.degraded)
       ? { degraded: (available.degraded as string[]).slice(0, 20) }
+      : {}),
+    ...(Array.isArray(available.unfinishedScripts)
+      ? { unfinishedScripts: available.unfinishedScripts as UnfinishedScript[] }
       : {}),
     ...(typeof available.expansionsUnavailable === "string"
       ? { expansionsUnavailable: available.expansionsUnavailable }
@@ -330,7 +350,7 @@ export async function goToolchainKey(
     if (inventory.some((file) => file.path === "go.work" && file.context))
       return "unavailable:go.work workspaces are not supported yet";
     const dir = join(workDir, "go");
-    const install = await installation(setting, process.env, dir, signal);
+    const install = await installation(setting, process.env, dir, root, signal);
     if ("unavailable" in install) return `unavailable:${install.unavailable}`;
     const sources: { path: string; text: string; hash: string }[] = [];
     for (const file of inventory) {
@@ -380,8 +400,9 @@ export async function rustToolchainKey(
   expectedCacheIdentity?: string,
   /** A group of roots run as one workspace (toolchain-roots.ts `rootRuns`). */
   group?: { covers: readonly string[]; manifest: string },
-  /** A root of a checkout with no root manifest (a run of `rootRuns`). */
-  recordedRoot = false,
+  /** The checkout, for a root of one with no root manifest (a run of
+   * `rootRuns`). */
+  checkout?: string,
 ): Promise<string | null> {
   try {
     const contexts: { path: string; text: string }[] = [];
@@ -428,7 +449,7 @@ export async function rustToolchainKey(
             "manifest" in run
               ? { covers: run.covers, manifest: run.manifest }
               : undefined,
-            true,
+            root,
           );
           if (key === null) return null;
           for (const dir of run.covers) keys.set(dir, key);
@@ -455,13 +476,14 @@ export async function rustToolchainKey(
       setting,
       process.env,
       dir,
-      root,
+      { root, checkout: checkout ?? root },
       signal,
       recordedProbe,
     );
     if ("unavailable" in install) return `unavailable:${install.unavailable}`;
     // A root of a checkout with no root manifest stops here as the route does.
-    const missingTarget = recordedRoot && uninstalledTarget(contexts, install);
+    const missingTarget =
+      checkout !== undefined && uninstalledTarget(contexts, install);
     if (missingTarget) return `unavailable:${missingTarget}`;
     const sources: { path: string; hash: string }[] = [];
     for (const file of inventory) {
@@ -500,7 +522,13 @@ export async function rustToolchainKey(
       prepared,
       signal,
     );
-    return await resolvedRustRouteKey(dir, key, signal, expectedCacheIdentity);
+    return await resolvedRustRouteKey(
+      dir,
+      key,
+      signal,
+      expectedCacheIdentity,
+      install.user,
+    );
   } catch (error) {
     signal?.throwIfAborted();
     void error;

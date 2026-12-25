@@ -4,11 +4,11 @@
 import { readFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { loadConfig } from "../project/config.js";
+import { cacheInsideCheckout, readLocalTrust } from "../project/local-trust.js";
 import {
-  cacheInsideCheckout,
-  readLocalTrust,
+  type Checkout,
   toolInsideCheckout,
-} from "../project/local-trust.js";
+} from "../project/repository-programs.js";
 import {
   committedToolPaths,
   type GraphConfig,
@@ -31,8 +31,8 @@ import {
 export interface CommandSettings {
   toolchains: Record<string, boolean | string>;
   rustManifest: string | undefined;
-  /** `graph.rustAllFeatures`: the opt-in all-features pass. */
-  rustAllFeatures: boolean;
+  /** `graph.rustAllFeatures`: the all-features pass; absent is no answer. */
+  rustAllFeatures: boolean | undefined;
   /** C-109: this machine's declared Rust compiler inputs. */
   rustInputs: RustInputs | undefined;
   /** The digest of the settings file that named the Rust manifest. */
@@ -52,6 +52,18 @@ export interface CommandSettings {
   cacheInside: boolean;
 }
 
+/** The checkout at `root`, and whether this machine trusts it: not when
+ * nothing is answered or the settings cannot be read. */
+export async function checkoutOf(root: string): Promise<Checkout> {
+  try {
+    const { config } = await loadConfig(root);
+    const local = await readLocalTrust(root);
+    return { root, trusted: trustState(config, local) === "trusted" };
+  } catch {
+    return { root, trusted: false };
+  }
+}
+
 /**
  * The opt-in toolchain route (W3-L2). No settings file is off; an
  * unreadable one is off too, with a warning.
@@ -62,7 +74,7 @@ export async function loadCommandSettings(
 ): Promise<CommandSettings> {
   let toolchains: Record<string, boolean | string> = {};
   let rustManifest: string | undefined;
-  let rustAllFeatures = false;
+  let rustAllFeatures: boolean | undefined;
   let rustInputs: RustInputs | undefined;
   let rustSettingsHash: string | null = null;
   let settingsError: string | null = null;
@@ -80,7 +92,7 @@ export async function loadCommandSettings(
     effectiveTrust = trustState(config, local);
     toolchains = graphToolchains(config, local);
     rustInputs = localRustInputs(config, local);
-    rustAllFeatures = config.graph?.rustAllFeatures === true;
+    rustAllFeatures = config.graph?.rustAllFeatures;
     ignoredPaths = committedToolPaths(config);
     // Trust permits routes; only captured source activates them. Filter
     // before tool checks and checkpoint settings so absent languages do
@@ -93,13 +105,13 @@ export async function loadCommandSettings(
     // user's own configuration names it. The route stays off.
     // The cache folder holds the routes' helpers and facts: one inside the
     // checkout would let the repository supply them, so no route runs.
-    if (Object.keys(toolchains).length && (await cacheInsideCheckout(root))) {
+    if (Object.keys(toolchains).length && cacheInsideCheckout(root)) {
       toolchains = {};
       cacheInside = true;
     }
     for (const [key, setting] of Object.entries(toolchains)) {
       if (typeof setting !== "string") continue;
-      if (await toolInsideCheckout(setting, root)) {
+      if (toolInsideCheckout(setting, root)) {
         delete toolchains[key];
         insidePaths.push(key);
       } else if (((await stat(setting).catch(() => null))?.nlink ?? 1) > 1)

@@ -97,6 +97,18 @@ function takes(n: Node) {
   return given.length ? { takes: given.join() } : {};
 }
 
+/** A type's parameters, lifetimes aside, each with what it is where it is
+ * left out: empty for one that has to be written. */
+function typeDefaults(n: Node) {
+  const defaults = field(n, "type_parameters")!
+    .namedChildren.filter((p) => p.type !== "lifetime_parameter")
+    .map((p) => [
+      compact((field(p, "name") ?? p).text),
+      field(p, "default_type")?.text ?? "",
+    ]);
+  return defaults.some(([, text]) => text) ? { typeDefaults: defaults } : {};
+}
+
 export function itemData(
   cx: ParseContext,
   n: Node,
@@ -166,7 +178,7 @@ export function itemData(
     field(n, "type_parameters")?.namedChildren.some(
       (p) => p.type !== "lifetime_parameter",
     )
-      ? { typeGeneric: true }
+      ? { typeGeneric: true, ...typeDefaults(n) }
       : {}),
     ...(["struct", "variant"].includes(actualKind)
       ? {

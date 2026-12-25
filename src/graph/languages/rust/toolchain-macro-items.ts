@@ -50,7 +50,10 @@ export const macroCallOf = (value: { data?: Json }): string | undefined => {
 
 /** The parse facts without an earlier run's items. */
 export function withoutMacroItems(result: ParseResult): ParseResult {
-  if (!result.symbols.some(macroCallOf)) return result;
+  // Both are asked: a file's own links come without its symbols
+  // (index-by-turn.ts).
+  if (!result.symbols.some(macroCallOf) && !result.links.some(macroCallOf))
+    return result;
   return {
     ...result,
     symbols: result.symbols.filter((symbol) => !macroCallOf(symbol)),

@@ -82,6 +82,10 @@ for (const [name, what, check] of [
     "stuck",
     "ends a run stuck inside a module call, and the next index repairs the store to a cold index's rows",
     (facts) => {
+      assert.match(
+        facts.dry,
+        /^The graph command stopped with work still open/,
+      );
       assert.equal(facts.status, "ok");
       assert.equal(facts.same, true);
     },

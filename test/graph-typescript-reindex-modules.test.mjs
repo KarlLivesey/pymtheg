@@ -3,7 +3,9 @@
 // store identical, row for row, to a cold index of the edited tree: edits
 // that reach other files through imports, exports, workspace packages and
 // project configurations. The harness is typescript-reindex-harness.ts.
+import assert from "node:assert/strict";
 import { test } from "node:test";
+import * as graphStore from "../dist/graph/store.js";
 import { typescriptModule } from "../dist/graph/languages/typescript/index.js";
 import {
   equalAfterEdits,
@@ -220,8 +222,33 @@ test("TypeScript re-index equals cold: an edited body a receiver walk reads, and
 test("TypeScript re-index equals cold: a workspace file under two names with preserveSymlinks", () => {
   const edited =
     'import "@fixture/lib";\nimport { mode } from "@fixture/lib/direct";\nexport function edited() { if (typeof mode.right === "number") { return mode.right; } throw new Error("unexpected"); }\n';
+  // A package whose entry leads where its build config says.
+  const stating = (input, rest = "") =>
+    `import { out } from "./shared.js";\nexport default { input: ${input}, output: { file: out } };\n${rest}`;
+  const leadsTo = (file) => (store) => {
+    for (const from of ["src/direct.ts", "src/through.ts"]) {
+      const { data } = graphStore
+        .linksForFile(store, from)
+        .find(({ kind }) => kind === "calls");
+      assert.equal(data.targets?.[0]?.file, file, from);
+    }
+  };
   return equalAfterEdits(
     {
+      "packages/stated/package.json": JSON.stringify({
+        name: "stated",
+        type: "module",
+        exports: "./dist/main.js",
+        scripts: { build: "node ./build.js" },
+      }),
+      "packages/stated/tool.config.js": stating('"src/one.ts"'),
+      "packages/stated/shared.js": 'export const out = "dist/main.js";\n',
+      "packages/stated/build.js": "export {};\n",
+      "packages/stated/src/one.ts": "export function open() {}\n",
+      "packages/stated/src/two.ts": "export function open() {}\n",
+      "src/direct.ts": 'import { open } from "stated";\nopen();\n',
+      "src/barrel.ts": 'export * from "stated";\n',
+      "src/through.ts": 'import { open } from "./barrel.js";\nopen();\n',
       "package.json": JSON.stringify({
         name: "fixture",
         private: true,
@@ -276,6 +303,13 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
         "export const choice = { left: 1, right: 2 };\n",
       "packages/lib/src/required.ts":
         "export const choice = { left: 1, right: 'two' };\n",
+      "packages/plain/package.json": JSON.stringify({
+        name: "@fixture/plain",
+        exports: "./plain.ts",
+      }),
+      "packages/plain/plain.ts": "export const plain = { count: 1 };\n",
+      "src/plain.ts":
+        'import { plain } from "@fixture/plain";\nplain.count.toFixed();\n',
       "src/edited.ts": edited,
       "src/app.ts":
         'import { edited } from "./edited.js";\nedited().toFixed();\n',
@@ -302,6 +336,7 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
             "export function named(): number {\n  void { Other: 1 };\n  return 1;\n}\n",
         },
         scoped: true,
+        compared: false,
       },
       {
         name: "a body that writes a global name of the entry",
@@ -311,6 +346,27 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
         },
         scoped: false,
       },
+      {
+        // The other project knows it by the package's link alone.
+        name: "a type of a package read through its link",
+        edit: { "packages/plain/plain.ts": "export const plain = {};\n" },
+        scoped: false,
+      },
+      ...[
+        // The same is stated: nothing else is read again.
+        ["tool.config.js", stating('"src/one.ts"', "// edit\n"), "one", true],
+        ["tool.config.js", stating('"src/two.ts"'), "two", false],
+        ["build.js", stating('"src/one.ts"'), undefined, false],
+        ["build.js", "export {};\n", "two", false],
+        ["shared.js", 'export const out = "dist/a.js";\n', undefined, false],
+        ["shared.js", 'export const out = "dist/main.js";\n', "two", false],
+        ["tool.config.js", stating("find()"), undefined, false],
+      ].map(([file, text, source, scoped], at) => ({
+        name: `an edit of what a build config states (${at}: ${file})`,
+        edit: { [`packages/stated/${file}`]: text },
+        scoped,
+        check: leadsTo(source && `packages/stated/src/${source}.ts`),
+      })),
     ],
     typescriptModule(),
   );

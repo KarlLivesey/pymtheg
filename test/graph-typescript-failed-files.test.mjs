@@ -17,12 +17,25 @@ test("a file nested past the index's limit fails only that file, the same way on
     "chain.ts": chain(300),
     "shallow.ts": chain(150),
     "fine.ts": "export function f() {}\nf();\n",
+    // A build config that cannot be read states nothing, and stops nothing.
+    "package.json": '{"workspaces":["packages/*"]}',
+    "packages/deep/package.json": '{"name":"deep","exports":"./dist/a.js"}',
+    "packages/deep/deep.config.js": nested(5000),
+    "deep.ts": 'import { a } from "deep";\na();\n',
   };
   const outcomes = [];
   for (let run = 0; run < 2; run++)
     await project(files, async (graph, report) => {
       assert.deepEqual(report.analysisErrors, []);
-      assert.deepEqual(report.failed.sort(), ["chain.ts", "nested.ts"]);
+      assert.deepEqual(report.failed.sort(), [
+        "chain.ts",
+        "nested.ts",
+        "packages/deep/deep.config.js",
+      ]);
+      assert.equal(
+        graph.link("deep.ts", "a", "calls").data.reason,
+        "workspace-build-config-unreadable",
+      );
       const failure = (path) => {
         const result = graphStore.getFile(graph.store, path).result;
         // A property of the text, not of the environment: not retried.

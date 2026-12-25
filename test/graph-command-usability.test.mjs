@@ -46,7 +46,15 @@ test("one mixed project: UTF-16 columns and CRLF lines; truncated, ambiguous, ab
     await writeFile(join(root, "ts/位置.ts"), unicodeLines.join("\r\n"));
     await writeFile(
       join(root, "src/lib.rs"),
-      "pub struct Store;\nimpl Store { pub fn open(&self) {} }\n",
+      `pub struct Store;
+impl Store { pub fn open(&self) {} }
+pub fn passes(f: impl Fn(u32) -> u32) -> u32 { let held = |n: u32| n; f(held(1)) }
+pub fn walk(n: u32) -> u32 { if n == 0 { 0 } else { walk(n - 1) } }
+`,
+    );
+    await writeFile(
+      join(root, "go/through.go"),
+      "package g\n\nfunc Passes(f func()) {\n\theld := func() {}\n\theld()\n\tf()\n}\n\nfunc Gives(n func()) (cb func()) {\n\tcb()\n\treturn n\n}\n",
     );
     // Locations use 1-based UTF-16 columns and CRLF lines for symbols,
     // links and nested endpoints.
@@ -78,6 +86,37 @@ test("one mixed project: UTF-16 columns and CRLF lines; truncated, ambiguous, ab
     assert.equal(link.source.column, 1);
     assert.equal(link.target.line, 2);
     assert.equal(link.target.column, 27);
+    // A call through a local or a parameter is no call of the function
+    // around it; a function that names itself calls itself.
+    const ask = async (command, name) =>
+      (await executeGraph({ command, args: [name], root })).data;
+    for (const name of ["passes", "Passes"]) {
+      const none = await ask("callers", name);
+      assert.deepEqual([none.links, none.classCounts.definite], [[], 0], name);
+      const through = await ask("callees", name);
+      assert.deepEqual(
+        through.links
+          .sort((a, b) => (a.targetName < b.targetName ? -1 : 1))
+          .map((link) => [link.target, link.local]),
+        [
+          [null, { name: "f", through: "parameter" }],
+          [null, { name: "held", through: "local" }],
+        ],
+        name,
+      );
+    }
+    assert.deepEqual(
+      (await ask("callees", "Gives")).links.map((link) => link.local),
+      [{ name: "cb", through: "result" }],
+    );
+    assert.deepEqual(
+      (await ask("callers", "walk")).links.map((link) => link.source.name),
+      ["walk"],
+    );
+    assert.match(
+      cli(root, "callees", "passes").stdout,
+      /calls: "passes" .* -> "f" \(a parameter\) at src\/lib\.rs:3:/,
+    );
     const text = cli(root, "callees", "Caller");
     assert.equal(text.status, 0);
     assert.match(text.stdout, /ts\/位置\.ts:2:27/);

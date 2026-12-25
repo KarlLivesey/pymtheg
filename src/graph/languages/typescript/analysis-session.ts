@@ -164,6 +164,8 @@ export function openSession(
     host = makeHost();
     ownRealpath = host.realpath?.bind(host);
   };
+  /** The config's options, or none once the compiler threw on them alone. */
+  let usable = options;
   let lastProgram: ts.Program | undefined;
   /** Programs this session has built. */
   let built = 0;
@@ -186,7 +188,7 @@ export function openSession(
     if (ownRealpath) host.realpath = ownRealpath;
     const program = ts.createProgram({
       rootNames: roots(),
-      options,
+      options: usable,
       host,
       ...(projectReferences?.length ? { projectReferences } : {}),
     });
@@ -274,9 +276,10 @@ export function openSession(
   /**
    * The root whose addition makes building the program throw (not a stack
    * limit), by bisecting the root list: the shortest prefix that throws ends
-   * with it. Deterministic; a fresh host per attempt.
+   * with it. Deterministic; a fresh host per attempt. Undefined when it throws
+   * without any: on the config's options.
    */
-  const firstThrowing = (): string[] => {
+  const firstThrowing = (): string[] | undefined => {
     const list = roots();
     const throws = (count: number) => {
       try {
@@ -291,6 +294,7 @@ export function openSession(
         return !isStackLimit(inner);
       }
     };
+    if (throws(0)) return undefined;
     let low = 0;
     let high = list.length;
     while (high - low > 1) {
@@ -350,6 +354,15 @@ export function openSession(
                 }
               })
           : firstThrowing();
+      // No file is at fault: all of the config fail, and what is left, a
+      // program of none, is built without its options.
+      if (!culprits) {
+        for (const root of roots())
+          failures.set(root.slice(1), compiled.message);
+        usable = { noLib: true, types: [] };
+        replaceHost();
+        return undefined;
+      }
       // Not reproducible file by file: fail this config's files only.
       if (!culprits.length)
         culprits.push(...roots().map((root) => root.slice(1)));

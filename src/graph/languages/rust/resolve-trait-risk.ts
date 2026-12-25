@@ -73,7 +73,7 @@ export function traitRisk(
       }
       let s = scope;
       while (true) {
-        for (const t of traitsDeclaredIn(st, place.file, s))
+        for (const t of st.traitsByScope.get(`${place.file}|${s}`) ?? [])
           risk.checkoutTraits.add(t);
         if (
           st.opaqueScopes.has(`${place.crate.root}|${qualified(st, place, s)}`)
@@ -304,23 +304,6 @@ function stdTrait(
     ) &&
     preludeType(st, path, place, scope)
   );
-}
-
-/** The checkout traits declared directly in one lexical scope of a file. */
-function traitsDeclaredIn(
-  st: RustResolver,
-  file: string,
-  scope: string,
-): GraphSymbol[] {
-  if (!st.traitsByScope) {
-    st.traitsByScope = new Map();
-    for (const t of st.symbols)
-      if (t.kind === "trait") {
-        const key = `${t.file}|${str(data(t).scope)}`;
-        st.traitsByScope.set(key, [...(st.traitsByScope.get(key) ?? []), t]);
-      }
-  }
-  return st.traitsByScope.get(`${file}|${scope}`) ?? [];
 }
 
 /** A lookup that may answer with a library binding. */

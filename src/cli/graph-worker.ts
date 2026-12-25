@@ -107,14 +107,19 @@ export async function serveGraphRequest(
     const answered = new Promise<GraphCoordinatorMessage>(
       (resolve) => (settled = resolve),
     );
+    parentPort!.ref();
     post({ kind: "dependencies", root, gaps });
     const message = await answered;
+    parentPort!.unref();
     cancel.signal.throwIfAborted();
     if ("error" in message) throw Error(message.error);
     if (message.kind === "cancel") throw Error("Cancelled");
     return message;
   };
   parentPort!.on("message", onMessage);
+  // Listening alone does not keep this thread: a command that waits for
+  // something that can no longer come ends it, and the coordinator says so.
+  parentPort!.unref();
   // C-50 review: every checkpoint of the command (each abort check) also
   // reads the cancel flag the coordinator sets before it sends `cancel`, as
   // the MCP worker does. Synchronous work does not let this thread read the

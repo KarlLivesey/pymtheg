@@ -8,7 +8,6 @@
  * closure parameter is the argument of the `Fn` bound the callee places on
  * the closure.
  */
-import type { GraphSymbol } from "../../types.js";
 import { splitArguments } from "./resolve-arguments.js";
 import { compact, data, str } from "./resolve-common.js";
 import { coreReceiver } from "./resolve-core-receiver.js";
@@ -87,23 +86,6 @@ function tupleElement(st: RustResolver, t: Typed, i: number): Typing {
   return finishType(st, item, t, true);
 }
 
-/** Index checkout variants only when a pattern needs one. */
-function patternVariant(st: RustResolver, file: string, identity: string) {
-  if (!st.variantsByFile) {
-    st.variantsByFile = new Map();
-    for (const s of st.symbols) {
-      if (s.kind !== "variant") continue;
-      let variants = st.variantsByFile.get(s.file);
-      if (!variants) {
-        variants = new Map<string, GraphSymbol | null>();
-        st.variantsByFile.set(s.file, variants);
-      }
-      variants.set(s.identity, variants.has(s.identity) ? null : s);
-    }
-  }
-  return st.variantsByFile.get(file)?.get(identity);
-}
-
 /**
  * A tuple field (`"0"`, `"1"` …) or named field of the variant or struct a
  * pattern path names. Type checking makes the path a variant or struct of
@@ -161,7 +143,9 @@ function variantField(
     return { gap: "pattern-shape" };
   if (type.kind === "struct") return fieldOf(st, t, name, loc);
   if (type.kind !== "enum") return { gap: "pattern-shape" };
-  const variant = patternVariant(st, type.file, `${type.identity}::${last}`);
+  const variant = st.variantsByFile
+    .get(type.file)
+    ?.get(`${type.identity}::${last}`);
   if (!variant || itemPresence(st, variant).length)
     return { gap: "pattern-shape" };
   const entry = ((data(variant).fields ?? []) as string[][]).find(

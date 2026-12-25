@@ -166,7 +166,7 @@ export function queryGraph(
     const found = graphStore.callLinks(
       store,
       start.id,
-      command === "callers" ? "incoming" : "outgoing",
+      command === "callers" ? "incoming" : "callees",
       limit + 1,
     );
     // Callers' class counts are totals whatever the item limit: definite

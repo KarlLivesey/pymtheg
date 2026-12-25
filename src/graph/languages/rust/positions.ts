@@ -15,11 +15,13 @@
  * every `ik` and `o`; in the file's data each `start` of
  * `standardMacroScopes` and `opaqueAttributes`.
  */
+import { LOCAL_CALLS } from "../../link-kinds.js";
 import type { Json, ParseResult } from "../../types.js";
 
 /** Link kinds read only within their file (incremental.ts). */
 export const FILE_LOCAL_LINKS: ReadonlySet<string> = new Set([
   "calls",
+  LOCAL_CALLS,
   "values",
   "types",
   "patterns",

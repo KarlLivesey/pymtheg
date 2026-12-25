@@ -9,8 +9,14 @@ import {
   dependencyFileExists,
   dependencyRealpath,
 } from "../../dependency-inputs.js";
+import { knownName } from "./known-names.js";
 import { workspaceRoute } from "./project-files.js";
-import { fromVirtual, matchesPathAlias, toVirtual } from "./project-paths.js";
+import {
+  fromVirtual,
+  matchesPathAlias,
+  relativeSpecifier,
+  toVirtual,
+} from "./project-paths.js";
 
 /** A lookup through a workspace package link, as a path in its target. */
 export function workspaceOutput(
@@ -23,6 +29,52 @@ export function workspaceOutput(
     return lookup;
   return undefined;
 }
+
+/** What the compiler keeps of where a name led, by the folder of the file that
+ * has it, and for the folders above. */
+interface NameCache {
+  getFromNonRelativeNameCache: () => undefined;
+  getOrCreateCacheForNonRelativeName: () => {
+    get: () => undefined;
+    set: () => void;
+  };
+}
+/**
+ * A cache that keeps an answer for the file's own folder only. For those above
+ * the compiler takes it before it looks for a package without types
+ * (TypeScript 5.9, `loadModuleFromNearestNodeModulesDirectory`), so that what
+ * a name leads to would follow which file asked for it first.
+ */
+function byFolder<
+  T extends ts.ModuleResolutionCache | ts.TypeReferenceDirectiveResolutionCache,
+>(cache: T): T {
+  const nothing = { get: () => undefined, set: () => undefined };
+  const above: NameCache = {
+    getFromNonRelativeNameCache: () => undefined,
+    getOrCreateCacheForNonRelativeName: () => nothing,
+  };
+  return Object.assign(cache, above);
+}
+
+const compiler = ts as unknown as {
+  getResolvePackageJsonExports(options: ts.CompilerOptions): boolean;
+};
+
+/**
+ * How the code that runs loads a module here, by `import` or by `require`,
+ * for the conditions of `exports`: also where this project's settings
+ * resolve without them. The compiler's own answer, undefined if it has none.
+ */
+const loadedBy = (
+  source: ts.SourceFile,
+  literal: ts.StringLiteralLike,
+  options: ts.CompilerOptions,
+) =>
+  ts.getModeForUsageLocation(source, literal, options) ??
+  ts.getModeForUsageLocation(source, literal, {
+    ...options,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+  });
 
 /**
  * Module and type reference resolution for a host: Deno import maps, checkout
@@ -39,6 +91,8 @@ export function installResolvers(
     deno,
     denoSelfExport,
     entries,
+    namedSource,
+    builds,
     redirects,
     workspace,
   } = state;
@@ -60,11 +114,96 @@ export function installResolvers(
     fs.files.has(real(resolved.resolvedFileName))
       ? { ...resolved, packageId: undefined }
       : resolved;
+  /** With its package's settings on `@internal`: what a build leaves out of
+   * its declarations is withheld one by one. */
+  const trimmed = (root: string, source: UnbuiltEntry | undefined) =>
+    source && entries.strips(root)
+      ? { ...source, stripInternal: true as const }
+      : source;
+  /** The source that a build config states for the entry that is asked for:
+   * the first of `outputs`, whatever extension the compiler looks for. */
+  function statedSource(outputs: readonly string[]) {
+    const stem = (path: string) => path.replace(/(?:\.d)?\.[cm]?[jt]sx?$/, "");
+    for (const path of outputs) {
+      if (stem(path) !== stem(outputs[0]!)) break;
+      const source =
+        builds.sourceOf(path) ??
+        builds.sourceOf(path.replace(/\.d\.([cm]?)ts$/, ".$1js"));
+      if (source) return source;
+    }
+    return undefined;
+  }
+  /** The answer for one way to load, or the one both ways give. */
+  function eitherWay<T extends { source: string } | ts.ResolvedModuleFull>(
+    mode: ts.ResolutionMode,
+    answer: (mode: ts.ResolutionMode) => T | undefined,
+  ): T | undefined {
+    if (mode !== undefined) return answer(mode);
+    const [one, other] = [ts.ModuleKind.ESNext, ts.ModuleKind.CommonJS].map(
+      (each) => answer(each as ts.ResolutionMode),
+    );
+    const file = (found: T | undefined) =>
+      found &&
+      ("source" in found ? toVirtual(found.source) : found.resolvedFileName);
+    return file(one) === file(other) ? one : undefined;
+  }
+  /**
+   * A package's own name, imported by a file of the package. Node leads it
+   * through the package's `exports`, whatever this project's settings do.
+   */
+  function ownPackage(
+    specifier: string,
+    from: string,
+    options: ts.CompilerOptions,
+    mode: ts.ResolutionMode,
+  ): ts.ResolvedModuleFull | UnbuiltEntry | undefined {
+    const root = entries.ownPackage(specifier, from);
+    if (root === undefined) return undefined;
+    const own = ts.resolveModuleName(
+      specifier,
+      from,
+      {
+        ...options,
+        module: ts.ModuleKind.ESNext,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+      },
+      created,
+      undefined,
+      undefined,
+      mode,
+    ) as ts.ResolvedModuleWithFailedLookupLocations & {
+      failedLookupLocations?: readonly string[];
+    };
+    const file = own.resolvedModule;
+    if (file && fileExists(file.resolvedFileName))
+      return checkoutIdentity(file);
+    const lookups = own.failedLookupLocations ?? [];
+    // The compiler looks for the entry with each extension in turn.
+    const stem = (path: string) => path.replace(/(?:\.d)?\.[cm]?[jt]sx?$/, "");
+    const outputs = lookups.filter((path) =>
+      entries.declaredOutput(root, path),
+    );
+    const proof = lookups
+      .filter((path) => outputs[0] && stem(path) === stem(outputs[0]))
+      .map((path) => entries.proof(root, path, false))
+      .find((found) => found);
+    if (proof === "conflicting") return undefined;
+    return (
+      proof ||
+      trimmed(
+        root,
+        namedSource(specifier, root, outputs, from, created, mode) ??
+          statedSource(outputs),
+      )
+    );
+  }
   if (deno.active || workspaceRecovery || checkoutPackageIds) {
-    const cache = ts.createModuleResolutionCache(
-      created.getCurrentDirectory(),
-      (name) => name,
-      group.options,
+    const cache = byFolder(
+      ts.createModuleResolutionCache(
+        created.getCurrentDirectory(),
+        (name) => name,
+        group.options,
+      ),
     );
     // With an import map somewhere, no answer is kept for another file, only
     // what the package.json files hold.
@@ -157,20 +296,18 @@ export function installResolvers(
         )
           result.resolvedModule.resolvedUsingTsExtension = false;
         if (!workspaceRecovery || selected !== literal.text) return result;
-        const resolved = result.resolvedModule;
-        if (
-          resolved &&
-          (fileExists(resolved.resolvedFileName) || !group.references?.length)
-        )
-          return result;
-        if (from === undefined) return result;
-        const route = workspaceRoute(fs, selected, from, physicalWorkspace);
-        if (!route) return result;
-        const lookups = (
-          result as ts.ResolvedModuleWithFailedLookupLocations & {
-            failedLookupLocations?: readonly string[];
-          }
-        ).failedLookupLocations;
+        const aliased = matchesPathAlias(
+          selected,
+          Object.keys(importingOptions.paths ?? {}),
+        );
+        const loads = loadedBy(source, literal, importingOptions);
+        // Settings that do not read `exports` find a file of the package's
+        // own that Node does not lead its name to.
+        const ownFirst =
+          from !== undefined &&
+          !aliased &&
+          !compiler.getResolvePackageJsonExports(importingOptions) &&
+          entries.ownPackage(selected, containingFile) !== undefined;
         const redirect = (proof: UnbuiltEntry): ts.ResolvedModuleFull => {
           const target: ts.ResolvedModuleFull = {
             resolvedFileName: toVirtual(proof.source),
@@ -186,6 +323,64 @@ export function installResolvers(
           notes.set(target, proof);
           return target;
         };
+        const byOwnName = () => {
+          const own = eitherWay(loads, (way) =>
+            ownPackage(selected, containingFile, options, way),
+          );
+          return (
+            own && {
+              ...result,
+              resolvedModule: "proof" in own ? redirect(own) : own,
+            }
+          );
+        };
+        const ledFirst = ownFirst && byOwnName();
+        if (ledFirst) return ledFirst;
+        const resolved = result.resolvedModule;
+        if (resolved && fileExists(resolved.resolvedFileName)) {
+          // A built file that is there leads to its source, as a missing one
+          // does; built files among themselves stay as they are.
+          const built = real(resolved.resolvedFileName);
+          const source =
+            fs.files.has(built) &&
+            !entries.emittedFrom(containingFile) &&
+            entries.emittedFrom(built);
+          return source
+            ? {
+                ...result,
+                resolvedModule: {
+                  ...resolved,
+                  resolvedFileName: toVirtual(source.source),
+                  extension: posix.extname(source.source),
+                  isExternalLibraryImport: false,
+                },
+              }
+            : result;
+        }
+        if (resolved && !group.references?.length) return result;
+        if (from === undefined) return result;
+        const lookups = (
+          result as ts.ResolvedModuleWithFailedLookupLocations & {
+            failedLookupLocations?: readonly string[];
+          }
+        ).failedLookupLocations;
+        if (!resolved && (aliased || relativeSpecifier(selected))) {
+          // A path into an output folder: the compiler's own settings name
+          // the source of the first file it looked for that has one.
+          for (const lookup of lookups ?? []) {
+            const source = entries.emittedFrom(lookup);
+            if (source) return { ...result, resolvedModule: redirect(source) };
+          }
+          for (const lookup of lookups ?? []) {
+            const source = builds.sourceOf(lookup);
+            if (source) return { ...result, resolvedModule: redirect(source) };
+          }
+          return result;
+        }
+        const own = resolved || ownFirst ? undefined : byOwnName();
+        if (own) return own;
+        const route = workspaceRoute(fs, selected, from, physicalWorkspace);
+        if (!route) return result;
         if (resolved) {
           const output = workspaceOutput(resolved.resolvedFileName, route);
           if (!output) return result;
@@ -210,10 +405,6 @@ export function installResolvers(
             }),
           };
         }
-        if (
-          matchesPathAlias(selected, Object.keys(importingOptions.paths ?? {}))
-        )
-          return result;
         const candidates = new Map<string, OutputProof>();
         const missingOutput = (lookup: string) => {
           // Only failed probes through the selected package link, never a
@@ -228,6 +419,32 @@ export function installResolvers(
             return undefined;
           return workspaceOutput(lookup, route);
         };
+        /** The source the checkout names for this specifier, if one. */
+        const named = () => {
+          if ([...candidates.values()].includes("conflicting")) return result;
+          const outputs = (lookups ?? []).flatMap((lookup) => {
+            const output = missingOutput(lookup);
+            return output && entries.declaredOutput(route.target, output)
+              ? [output]
+              : [];
+          });
+          const source = trimmed(
+            route.target,
+            eitherWay(loads, (way) =>
+              namedSource(
+                selected,
+                route.target,
+                outputs,
+                containingFile,
+                created,
+                way,
+              ),
+            ) ?? statedSource(outputs),
+          );
+          return source
+            ? { ...result, resolvedModule: redirect(source) }
+            : result;
+        };
         for (const lookup of lookups ?? []) {
           const output = missingOutput(lookup);
           if (!output) continue;
@@ -237,7 +454,7 @@ export function installResolvers(
         if (
           ![...candidates.values()].some((proof) => typeof proof === "object")
         )
-          return result;
+          return named();
         // Expose missing explicit entries to the retry even when we have no
         // source for them. A later condition cannot displace the selected
         // declaration entry merely because the latter has no proof.
@@ -294,15 +511,19 @@ export function installResolvers(
         );
         const chosen = retry.resolvedModule;
         const proof = chosen && candidates.get(chosen.resolvedFileName);
-        if (!chosen || !proof || typeof proof !== "object") return result;
+        if (!chosen || !proof || typeof proof !== "object") return named();
         return { ...retry, resolvedModule: redirect(proof) };
       });
+    if (!deno.active && !group.references?.length)
+      rememberNames(state, created, group, workspaceRecovery);
     if (checkoutPackageIds) {
-      const typeCache = ts.createTypeReferenceDirectiveResolutionCache(
-        created.getCurrentDirectory(),
-        (name) => created.getCanonicalFileName(name),
-        undefined,
-        cache.getPackageJsonInfoCache(),
+      const typeCache = byFolder(
+        ts.createTypeReferenceDirectiveResolutionCache(
+          created.getCurrentDirectory(),
+          (name) => created.getCanonicalFileName(name),
+          undefined,
+          cache.getPackageJsonInfoCache(),
+        ),
       );
       const defaultMode = (
         ts as typeof ts & {
@@ -346,6 +567,72 @@ export function installResolvers(
   }
 }
 
+/** Makes a host answer a module name from what is known in this process. */
+function rememberNames(
+  { names, entries, redirects }: HostState,
+  created: ts.CompilerHost,
+  { directory }: ProjectGroup,
+  recovers: boolean,
+): void {
+  const own = created.resolveModuleNameLiterals!.bind(created);
+  created.resolveModuleNameLiterals = (
+    literals,
+    file,
+    redirected,
+    options,
+    source,
+    reused,
+  ) => {
+    if (redirected)
+      return own(literals, file, redirected, options, source, reused);
+    // Relative `paths` with nothing to start from start here.
+    const from =
+      options.paths && !options.baseUrl && !options.pathsBasePath
+        ? directory
+        : "";
+    return literals.map((literal) => {
+      const { answer, note } = knownName(
+        names,
+        {
+          options,
+          project: `${recovers} ${from} `,
+          file,
+          name: literal.text,
+          modes: `${ts.getModeForUsageLocation(source, literal, options)} ${loadedBy(source, literal, options)}`,
+          ofOwnPackage:
+            literal.text.startsWith("#") ||
+            entries.ownPackage(literal.text, file) !== undefined,
+        },
+        () => {
+          const [answer] = own(
+            [literal],
+            file,
+            redirected,
+            options,
+            source,
+            reused,
+          );
+          const { resolvedModule } = answer!;
+          return {
+            answer: answer!,
+            note: resolvedModule && redirects.get(created)?.get(resolvedModule),
+          };
+        },
+      );
+      if (note) {
+        let notes = redirects.get(created);
+        if (!notes)
+          redirects.set(
+            created,
+            (notes = new Map<ts.ResolvedModuleFull, UnbuiltEntry>()),
+          );
+        notes.set(answer.resolvedModule!, note);
+      }
+      return answer;
+    });
+  };
+}
+
 /** What programs of the same settings resolved: by file, then its names. */
 export interface ResolutionMemo {
   readonly modules: ByFile<ts.ResolvedModuleWithFailedLookupLocations>;
@@ -370,52 +657,75 @@ function once<T>(
   return found;
 }
 
+/** How a host resolves names and type packages: its own way, or else as the
+ * compiler does for a host without one. */
+export function resolversOf(
+  host: ts.CompilerHost,
+  group: ProjectGroup,
+): Required<
+  Pick<
+    ts.CompilerHost,
+    "resolveModuleNameLiterals" | "resolveTypeReferenceDirectiveReferences"
+  >
+> {
+  const cache = byFolder(
+    ts.createModuleResolutionCache(
+      host.getCurrentDirectory(),
+      (name) => name,
+      group.options,
+    ),
+  );
+  return {
+    resolveModuleNameLiterals:
+      host.resolveModuleNameLiterals?.bind(host) ??
+      ((names, file, redirected, options, source) =>
+        names.map((name) =>
+          ts.resolveModuleName(
+            name.text,
+            file,
+            options,
+            host,
+            cache,
+            redirected,
+            ts.getModeForUsageLocation(source, name, options),
+          ),
+        )),
+    resolveTypeReferenceDirectiveReferences:
+      host.resolveTypeReferenceDirectiveReferences?.bind(host) ??
+      ((names, file, redirected, options, source) =>
+        names.map((name) =>
+          ts.resolveTypeReferenceDirective(
+            typeof name === "string" ? name : name.fileName,
+            file,
+            options,
+            host,
+            redirected,
+            undefined,
+            ts.getModeForFileReference(name, source?.impliedNodeFormat),
+          ),
+        )),
+  };
+}
+
 /** Makes a host answer from `memo` what one of the same settings has. */
 export function rememberResolutions(
   memo: ResolutionMemo,
   created: ts.CompilerHost,
   group: ProjectGroup,
 ): void {
-  const cache = ts.createModuleResolutionCache(
-    created.getCurrentDirectory(),
-    (name) => name,
-    group.options,
-  );
-  const modules: NonNullable<ts.CompilerHost["resolveModuleNameLiterals"]> =
-    created.resolveModuleNameLiterals?.bind(created) ??
-    // As the compiler does for a host without a resolver of its own.
-    ((literals, file, redirected, options, source) =>
-      literals.map((literal) =>
-        ts.resolveModuleName(
-          literal.text,
-          file,
-          options,
-          created,
-          cache,
-          redirected,
-          ts.getModeForUsageLocation(source, literal, options),
-        ),
-      ));
-  created.resolveModuleNameLiterals = (literals, file, ...rest) =>
+  const own = resolversOf(created, group);
+  created.resolveModuleNameLiterals = (names, file, ...rest) =>
     once(
       memo.modules,
       file,
-      literals.map(({ text }) => text),
-      () => modules(literals, file, ...rest),
+      names.map(({ text }) => text),
+      () => own.resolveModuleNameLiterals(names, file, ...rest),
     );
-  const types = created.resolveTypeReferenceDirectiveReferences?.bind(created);
-  if (!types) return;
-  created.resolveTypeReferenceDirectiveReferences = (
-    references,
-    file,
-    ...rest
-  ) =>
+  created.resolveTypeReferenceDirectiveReferences = (names, file, ...rest) =>
     once(
       memo.types,
       file,
-      references.map((each) =>
-        typeof each === "string" ? each : each.fileName,
-      ),
-      () => types(references, file, ...rest),
+      names.map((name) => (typeof name === "string" ? name : name.fileName)),
+      () => own.resolveTypeReferenceDirectiveReferences(names, file, ...rest),
     );
 }

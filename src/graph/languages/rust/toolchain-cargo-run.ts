@@ -125,6 +125,8 @@ export async function cargoRunFacts(
     root: string;
     project: string;
     runReal: string;
+    /** The run's paths as the project writes them. */
+    shorten: (text: string) => string;
     buildFor: string;
     targets: readonly string[];
     manifest: string | undefined;
@@ -139,6 +141,7 @@ export async function cargoRunFacts(
     root,
     project,
     runReal,
+    shorten,
     buildFor,
     targets,
     manifest,
@@ -285,7 +288,7 @@ export async function cargoRunFacts(
                 .map((x) => x.trim())
                 .filter(Boolean),
             )
-          : `${firstLine(result)}`;
+          : firstLine(result, shorten);
       };
       const effective = await printCfg({});
       const plain = await printCfg({ CARGO_ENCODED_RUSTFLAGS: "" });
@@ -330,7 +333,7 @@ export async function cargoRunFacts(
     }
   else
     partial.push(
-      `cargo metadata failed offline (dependencies not in the crate cache?): ${firstLine(meta)}`,
+      `cargo metadata failed offline (dependencies not in the crate cache?): ${firstLine(meta, shorten)}`,
     );
   return {
     partial,

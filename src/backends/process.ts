@@ -41,6 +41,8 @@ export async function runProcess(
     env?: NodeJS.ProcessEnv;
     clock?: ProcessClock;
     onStdout?: (text: string) => void;
+    /** Told the process's id once it runs. */
+    onStart?: (pid: number) => void;
     input?: string;
   },
 ): Promise<ProcessResult> {
@@ -144,7 +146,10 @@ export async function runProcess(
         kind = "spawn_failed";
         stderr += `the child-process registry is full (${CHILD_GROUP_SLOTS} live process groups); ${command} was not run`;
         kill("SIGKILL");
-      } else slot = recorded;
+      } else {
+        slot = recorded;
+        options.onStart?.(child.pid);
+      }
     }
     if (options.input !== undefined && child.stdin) {
       child.stdin.on("error", () => {

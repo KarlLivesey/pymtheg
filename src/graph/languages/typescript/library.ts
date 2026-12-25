@@ -393,6 +393,9 @@ export function libraryReader(
         return outside ? identity.unit : undefined;
       }
       return {
+        /** The manifests around the file: all that an importer's answers
+         * take from the file they are for. */
+        manifests: chain.map(({ path }) => path).join("\0"),
         commonJs:
           path.endsWith(".cjs") ||
           (path.endsWith(".js") && manifest?.json.type !== "module"),
