@@ -14,8 +14,9 @@ type Reference = ts.TypeReference & {
   node?: ts.Node;
 };
 
-/** More than this is not described. */
-export const LARGEST = 25_000;
+/** More than this is not described. The largest in redux-toolkit, trpc,
+ * react-hook-form, vite and astro is 150. */
+export const LARGEST = 1_000;
 
 const sizes = new WeakMap<ts.Type, number>();
 /** The size of a type's arguments, or something past LARGEST. */
