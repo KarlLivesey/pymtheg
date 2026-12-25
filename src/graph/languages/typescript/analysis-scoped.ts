@@ -11,7 +11,7 @@ import type {
 } from "../../types.js";
 import { dropTouching } from "./added-types.js";
 import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
-import { assumedReaches, sameNames } from "./assumption-reach.js";
+import { sameNames } from "./assumption-reach.js";
 import {
   CHECKER_SURFACE,
   namedOtherwise,
@@ -22,7 +22,7 @@ import {
 } from "./scoped-compare.js";
 import { compareInWorkers } from "./scoped-workers.js";
 import type { StartedWorker } from "./started-worker.js";
-import { assumes, namesRecorded } from "./reaching-names.js";
+import { namesRecorded } from "./reaching-names.js";
 import {
   analysing,
   comparing,
@@ -506,8 +506,8 @@ const compilerThrew = ({ result }: GraphFile): string | undefined => {
     ? message
     : undefined;
 };
+const BEYOND_ITSELF = "a dependent declares beyond itself";
 const DECLARATIONS_MOVED = "declarations moved";
-const ASSUMPTION = "a loading program's assumption";
 /** Why an attempt was declined that another with `dependents` may not be. */
 export const OTHERS_READ_IT: ReadonlySet<string | undefined> = new Set([
   CHECKER_SURFACE,
@@ -529,6 +529,65 @@ function ofItsPrograms({ data }: ParseResult): { [key: string]: Json } {
     ...(failedFilesDigest && { failedFilesDigest }),
   };
 }
+/** Whether a file mostly exports what others declare, as a package's entry
+ * does: the links of those who import it name the others, not this one. */
+function handsOn({ path, text }: GraphFile): boolean {
+  const own = ts
+    .createSourceFile(path, text, ts.ScriptTarget.Latest)
+    .statements.filter((statement) => !ts.isImportDeclaration(statement));
+  const from = own.filter(
+    (statement) =>
+      ts.isExportDeclaration(statement) && statement.moduleSpecifier,
+  );
+  return 2 * from.length > own.length;
+}
+
+/**
+ * Why an edit that other files see will be refused, as far as the stored
+ * records tell without a model: a file that sees the edited one, by the paths
+ * its links name, declares globals, or together they are too much to analyse
+ * again. What this misses the programs find (`dependentFiles`), later.
+ */
+function refusedByRecords(
+  files: readonly GraphFile[],
+  path: string,
+  loadedBy: readonly string[],
+): string | undefined {
+  type Recorded = { linkPaths?: string[]; loadedBy?: string[] };
+  const importers = new Map<string, GraphFile[]>();
+  const loaded = new Map<string, GraphFile>();
+  let everything = 0;
+  for (const file of files) {
+    everything += file.text.length;
+    const { linkPaths = [], loadedBy: programs = [] } = (file.result.data ??
+      {}) as Recorded;
+    if (!programs.some((name) => loadedBy.includes(name))) continue;
+    loaded.set(file.path, file);
+    for (const to of linkPaths) {
+      const known = importers.get(to);
+      if (known) known.push(file);
+      else importers.set(to, [file]);
+    }
+  }
+  const reached = new Set<string>([path]);
+  for (const at of reached) {
+    const file = loaded.get(at);
+    if (!file || !handsOn(file)) continue;
+    for (const from of (file.result.data as Recorded).linkPaths ?? [])
+      reached.add(from);
+  }
+  let characters = 0;
+  for (const at of reached)
+    for (const file of importers.get(at) ?? []) {
+      if (reached.has(file.path)) continue;
+      reached.add(file.path);
+      characters += file.text.length;
+      if (/\bdeclare\s+global\b/.test(file.text)) return BEYOND_ITSELF;
+    }
+  return analysing(characters) > worthUpTo(analysing(everything))
+    ? TOO_MUCH
+    : undefined;
+}
 /**
  * Extracts only the edited file, in its own project, and keeps every
  * other stored result, when nothing another file's analysis reads of
@@ -548,8 +607,9 @@ export async function scopedAnalysis(
   contained: () => boolean = () => false,
 ): Promise<ScopedAnalysis | undefined> {
   const { context, files, hooks, declined, quiet, buildModel, run } = attempt;
-  // Known without a model: the dependents would be asked for in vain.
-  if (dependents && assumes(previous)) return declined(ASSUMPTION);
+  const loadedBy = (previous.result.data as { loadedBy: string[] }).loadedBy;
+  const refused = dependents && refusedByRecords(files, path, loadedBy);
+  if (refused) return declined(refused);
   const model = buildModel();
   if (model.omitted.size || model.failures.has(path))
     return declined("a failed config or project");
@@ -607,7 +667,6 @@ export async function scopedAnalysis(
   const byName = new Map<string, ProjectGroup | null>();
   for (const group of model.groups)
     byName.set(groupName(group), byName.has(groupName(group)) ? null : group);
-  const loadedBy = (previous.result.data as { loadedBy: string[] }).loadedBy;
   const loaders = loadedBy.map((name) => byName.get(name));
   if (
     owners.some((owner) => !loadedBy.includes(groupName(owner))) ||
@@ -660,14 +719,10 @@ export async function scopedAnalysis(
         program.getTypeChecker();
         if (dropTouching(group, program)) return declined("type packages");
       }
-      // Without an assumption a program may resolve imports otherwise, so
-      // other files could see the edited file there.
-      if (assumedReaches(program, host, model).length)
-        return declined(ASSUMPTION);
       if (namedOtherwise(model, path, group, program))
         return declined(OTHER_NAME);
       const seeing = dependentFiles(program, new Set([virtual]), true);
-      if (!seeing) return declined("a dependent declares beyond itself");
+      if (!seeing) return declined(BEYOND_ITSELF);
       for (const other of seeing)
         if (other !== path) (known.has(other) ? also : others).add(other);
       if (tooMuch(also)) return declined(TOO_MUCH);

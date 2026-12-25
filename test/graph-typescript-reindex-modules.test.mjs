@@ -123,10 +123,8 @@ const SHAPES = [
     name: "a workspace package with an unbuilt declared entry",
     file: "packages/lib/src/index.ts",
     include: ["src", "packages"],
-    visibleScoped: false,
-    // The program assumes the entry is the compiler's emit. A body edit of
-    // its source is scoped when no walk read it: the program without the
-    // route sees the same declarations.
+    // The program assumes the entry is the compiler's emit: its importers see
+    // the source, and an edit there, as those of any file do.
     files: {
       "package.json": JSON.stringify({
         name: "fixture",
@@ -152,11 +150,10 @@ const SHAPES = [
   {
     name: "a program with a free require (the bundler assumption)",
     file: "src/f.ts",
-    visibleScoped: false,
     files: {
       "src/f.ts": 'export function f(): string {\n  return "";\n}\n' + TOUCH,
       // An ES module's free require is read as the loader only under a
-      // bundler's assumption: its program has a neutral differential.
+      // bundler's assumption.
       "src/g.js":
         'import { f } from "./f";\nconst m = require("./m");\nf().toUpperCase();\nm.run();\n',
       "src/m.ts": "export function run() {}\n",
@@ -233,10 +230,8 @@ test("TypeScript re-index equals cold: an edited body a receiver walk reads, and
 // With preserveSymlinks, a workspace file read through its checkout path and
 // through node_modules is two files to the compiler (another module format,
 // another package scope): `#choice` resolves to the import target in one and
-// the require target in the other. The program without the assumed entry
-// must not reuse the other one's parse: the edit changes what the edited
-// function returns there, so it is not scoped. Nor is an edit of a body that
-// comes to write a global name of the assumed entry: its importer's links are
+// the require target in the other. An edit of a body that comes to write a
+// global name of the assumed entry is not scoped: its importer's links are
 // labelled then (assumption-reach.ts).
 test("TypeScript re-index equals cold: a workspace file under two names with preserveSymlinks", () => {
   const edited =
@@ -346,7 +341,7 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
             "true",
           ),
         },
-        scoped: false,
+        scoped: true,
       },
       {
         name: "a body that writes another name",
@@ -705,15 +700,15 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       declined: ["a comparison without an end"],
     },
     {
-      name: "a project that rests on an assumption",
-      file: "p8/loader.js",
-      edit: 'export {};\nvoid require("./use");\n',
+      name: "a file that sees it and declares a global",
+      file: "p8/wide.ts",
+      edit: 'import "../lib/f";\ndeclare global {\n  var wide: number;\n}\n',
       declined: ["no previous facts"],
     },
     {
       name: "where the full analysis goes on in it",
       edit: f("void 2;\n  "),
-      declined: ["a loading program's assumption"],
+      declined: ["a dependent declares beyond itself"],
       handedOn: 1,
     },
     {
@@ -722,7 +717,7 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       group: "p0/tsconfig.json",
       hangs: "1",
       edit: f("void 2;\n  ", "1"),
-      declined: ["a loading program's assumption"],
+      declined: ["a dependent declares beyond itself"],
       handedOn: 1,
     },
     {
