@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The design editor and its address: the open file and the analysis beside
 // it. A file the project does not have leaves the one there is.
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import type { StudioFile } from "../../src/studio/protocol";
 import { analysisViews } from "./app-helpers";
 import type { Places } from "./usePlaces";
@@ -48,7 +48,7 @@ export function useDesignsAddress({
   const say = useEffectEvent(() =>
     onShown({ view: "designs", file, tab: tab === "findings" ? "" : tab }),
   );
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (visible && loaded && !due) say();
   }, [visible, loaded, due, file, tab]);
 }

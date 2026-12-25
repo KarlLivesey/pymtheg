@@ -2,7 +2,7 @@
 // The records view and its address: shows what an address asks for once the
 // design is loaded, and reports what is shown once nothing is under way, so
 // that no half-opened state becomes a step in the browser's history.
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { writeAddress, type Address } from "./address";
 import type { Ask } from "./useAddress";
 
@@ -44,7 +44,7 @@ export function useArchitectureAddress({
   }, [due, ready]);
   const said = writeAddress(address);
   const say = useEffectEvent(() => onShown(address));
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (visible && ready && settled && !due) say();
   }, [visible, ready, settled, due, said]);
 }
