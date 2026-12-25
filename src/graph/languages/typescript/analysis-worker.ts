@@ -16,8 +16,13 @@ import { groupName } from "./analysis-common.js";
 import { analyzeProjects, type GroupRun } from "./analysis-group.js";
 import type { GroupEvent } from "./analysis-order.js";
 import { libraryReader } from "./library.js";
-import { missingLibrary, type MissingLibrary } from "./project-paths.js";
 import { projectModel, type ModelShare, type ProjectGroup } from "./project.js";
+import {
+  programComparison,
+  type ComparedEdit,
+  type Comparison,
+} from "./scoped-compare.js";
+import { addedSince, type Added } from "./worker-added.js";
 
 /** What the coordinator hands each worker, first. */
 export interface WorkerInput {
@@ -39,22 +44,13 @@ export interface WorkerInput {
 }
 
 /** What the coordinator sends: the input, then the groups to analyse
- * together, then stop. */
+ * together, or whose programs to compare for an edit, then stop. */
 export type CoordinatorMessage =
   | { readonly kind: "input"; readonly input: WorkerInput }
   | { readonly kind: "groups"; readonly indexes: readonly number[] }
+  | { readonly kind: "edit"; readonly edit: ComparedEdit }
+  | { readonly kind: "compare"; readonly index: number }
   | { readonly kind: "stop" };
-
-/** Entries a worker has added to its syntax failures, and added to or
- * changed in its dependency inputs, since it last sent them, whether it
- * refreshed them, and a library file it did not find. */
-interface Added {
-  readonly syntaxFailures: [string, unknown][];
-  readonly used: [string, unknown][];
-  readonly entries: [string, unknown][];
-  readonly refreshed: boolean;
-  readonly missingLibrary: MissingLibrary | undefined;
-}
 
 export type WorkerMessage =
   | {
@@ -77,6 +73,14 @@ export type WorkerMessage =
       readonly names: ReachingNames | undefined;
       /** What the group added: sent with it, so a worker that ends loses
        * only the group it was on. */
+      readonly added: Added;
+    }
+  | {
+      readonly kind: "compared";
+      readonly index: number;
+      readonly comparison: Comparison;
+      /** The files that could not be parsed in this worker so far, and why. */
+      readonly failed: [string, string][];
       readonly added: Added;
     }
   | { readonly kind: "done"; readonly added: Added };
@@ -134,39 +138,27 @@ function serve(input: WorkerInput): void {
     const memory = process.memoryUsage();
     return memory.heapTotal + memory.external;
   };
-  /** How many syntax failures were sent already (each is set once). */
-  let failuresSent = 0;
-  const newFailures = () => {
-    const added: [string, unknown][] = [];
-    if (model.syntaxFailures.size === failuresSent) return added;
-    let at = 0;
-    for (const entry of model.syntaxFailures)
-      if (at++ >= failuresSent) added.push(entry);
-    failuresSent = model.syntaxFailures.size;
-    return added;
-  };
-  /** The current values of the keys of `map` in `keys`, which it empties. */
-  const taken = <V>(map: ReadonlyMap<string, V>, keys: Set<string>) => {
-    const values = [...keys].map((key): [string, V] => [key, map.get(key)!]);
-    keys.clear();
-    return values;
-  };
-  const added = (): Added => ({
-    syntaxFailures: newFailures(),
-    used: dependencies
-      ? taken(dependencies.used, dependencies.changed!.used)
-      : [],
-    entries: dependencies
-      ? taken(dependencies.entries, dependencies.changed!.entries)
-      : [],
-    refreshed: dependencies?.refreshed ?? false,
-    missingLibrary: missingLibrary(),
-  });
+  const added = addedSince(model, dependencies);
   let largest = heapNow();
+  let compare: ReturnType<typeof programComparison> | undefined;
   process.on("message", (message: CoordinatorMessage) => {
     if (message.kind === "stop") {
       send({ kind: "done", added: added() }, () => process.disconnect());
       return;
+    }
+    if (message.kind === "edit")
+      compare = programComparison(model, message.edit);
+    if (message.kind === "compare") {
+      const group = model.groups[message.index]!;
+      if (groupName(group) === input.crashGroup)
+        process.kill(process.pid, "SIGKILL");
+      send({
+        kind: "compared",
+        index: message.index,
+        comparison: compare!(group),
+        failed: [...model.parseFailures],
+        added: added(),
+      });
     }
     if (message.kind !== "groups") return;
     const groups = message.indexes.map((index) => model.groups[index]!);

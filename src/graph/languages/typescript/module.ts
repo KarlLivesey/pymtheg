@@ -201,7 +201,7 @@ export function typescriptAnalysis(
   hooks: TypeScriptModuleOptions,
 ): Required<Pick<LanguageModule, "analyze" | "resolve">> {
   const module: Required<Pick<LanguageModule, "analyze" | "resolve">> = {
-    analyze(context) {
+    async analyze(context) {
       /** This analysis's decline reasons, in order, for its index report. */
       const declines: string[] = [];
       /** Counts why a scoped analysis was not used; the full analysis follows. */
@@ -430,6 +430,10 @@ export function typescriptAnalysis(
           quiet,
           buildModel: () => buildModel(true),
           run,
+          workers: (model: ProjectModel) =>
+            Object.keys(hooks).length
+              ? 0
+              : analysisWorkers(model, files.length, context.reservedMemory),
           ...(named ? { named } : {}),
         };
         const candidate = scopedCandidate(attempt);
@@ -449,14 +453,14 @@ export function typescriptAnalysis(
             );
           let result = candidate.retriedOnly
             ? retriedOnly(attempt, candidate.retried)
-            : analysed(candidate.dependents);
+            : await analysed(candidate.dependents);
           if (
             !result &&
             candidate.otherwise &&
             OTHERS_READ_IT.has(declines.at(-1))
           ) {
             declines.pop();
-            result = analysed(candidate.otherwise);
+            result = await analysed(candidate.otherwise);
           }
           if (result) {
             note(candidate.retriedOnly ? "reused" : "scoped");
@@ -668,20 +672,15 @@ export function typescriptAnalysis(
       if (missing) throw new InstallationError(missing.file, missing.reason);
       return summarizedOutput(output);
     };
-    const start = () => {
-      let result: ReturnType<typeof analyze>;
+    const start = async () => {
+      let output: Awaited<ReturnType<typeof analyze>>;
       try {
-        result = analyze(context);
+        output = await analyze(context);
       } catch (error) {
         release(false);
         throw error;
       }
-      if (result instanceof Promise)
-        return result.then(finished, (error: unknown) => {
-          release(false);
-          throw error;
-        });
-      return finished(result);
+      return finished(output);
     };
     // Only a scoped analysis reads other files' links (it needs the
     // previous records the core hands when it can reuse the analysis).
