@@ -190,7 +190,9 @@ export function typesHandedOver(ex: Extraction) {
     const signatures = type.getCallSignatures();
     const description = {
       id: digest(
-        type.symbol?.name ?? type.aliasSymbol?.name ?? "",
+        (type.symbol?.name ?? type.aliasSymbol?.name ?? "")
+          // A member by a symbol: the compiler numbers it, as it comes.
+          .replace(/(?<=^__@.*)@\d+$/, ""),
         members.map(([name, { places, library }]) => [
           name,
           places,

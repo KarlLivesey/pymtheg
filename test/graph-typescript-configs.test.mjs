@@ -979,7 +979,10 @@ ${after}`;
           ),
         ),
         Array(2)
-          .fill(["adds/one.ts#global.One.ofOne", "adds/two.ts#global.Two.ofTwo"])
+          .fill([
+            "adds/one.ts#global.One.ofOne",
+            "adds/two.ts#global.Two.ofTwo",
+          ])
           .flat(),
       ),
   );
