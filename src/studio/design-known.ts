@@ -25,6 +25,8 @@ import type { DesignsKnown, StudioRun } from "./protocol.js";
 /** Several notices of one save are one. */
 const settleMs = 100;
 
+const nothing: DesignsKnown = { designs: [], changed: {} };
+
 export interface DesignKnowledge {
   readonly root: string;
   /** The runs kept whole, newest first. */
@@ -57,8 +59,8 @@ export function createDesignKnowledge(
     digests: new Map(),
     watchers: new Map(),
     timer: undefined,
-    looking: Promise.resolve({ designs: [], changed: {} }),
-    last: "",
+    looking: Promise.resolve(nothing),
+    last: JSON.stringify(nothing),
     closed: false,
   };
 }
@@ -98,7 +100,10 @@ async function look(knowledge: DesignKnowledge): Promise<DesignsKnown> {
     const others: string[] = [];
     for (const [file, was] of Object.entries(result.read))
       if ((await digestOf(file)) !== was) others.push(file);
-    if (others.length) changed[run.id] = others;
+    // The text someone had not saved is their own, not a change.
+    const unsaved = new Set(Object.keys(run.request.buffers).map(named));
+    const since = others.filter((file) => !unsaved.has(file));
+    if (since.length) changed[run.id] = since;
     const key = keyOf(result);
     if (seen.has(key)) continue;
     // One of a text that was never saved is not of the file.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What is wrong, the worst first: the plan's own list of it, with its number,
 // then the designs and the reviews that are open.
+import { useRef } from "react";
 import type { PlanList } from "../../../src/shared/plan-list";
 import type { DesignKnown } from "../../../src/studio/protocol";
 import { shownRecordId } from "../display";
@@ -40,10 +41,12 @@ export function NeedsAttention({
   onRetry: () => void;
 }) {
   const { value } = list;
+  const part = useRef<HTMLElement>(null);
   const moreDesigns = designs.length - designsShown;
   const unsaid = value?.withoutCheck ?? 0;
   return (
     <section
+      ref={part}
       className="home-attention"
       aria-labelledby="home-attention-title"
       tabIndex={-1}
@@ -92,7 +95,7 @@ export function NeedsAttention({
                 The code has not been read yet, so this cannot tell what is out
                 of step.
               </p>
-              <ReindexCode first onIndexed={onCodeRead} />
+              <ReindexCode first onIndexed={onCodeRead} focusTarget={part} />
             </div>
           ) : (
             !value.total && <p>{compared(value.compared ?? 0)}</p>

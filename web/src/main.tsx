@@ -1137,6 +1137,13 @@ function App() {
                   scaffold={scaffold}
                   importPreviousButton={importPreviousButton}
                   runCheck={runCheck}
+                  onRecheck={() => {
+                    // Changed on disk, it is read anew first: what is found
+                    // is of the text that is shown.
+                    if (current && changedNow?.[current.id]?.includes(file))
+                      void openFile(file);
+                    else void runCheck();
+                  }}
                   onVerifyEvent={
                     connected && !active && !scopes.needsScope
                       ? (name) => void runCheck("verify", file, { cover: name })
