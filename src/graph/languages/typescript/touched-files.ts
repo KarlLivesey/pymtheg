@@ -183,22 +183,29 @@ export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
         if (each.statement === statement)
           for (const own of each.names) add(own, true);
     }
+    /** Whether a declaration says a touched name: for certain, or only where
+     * its type is inferred, which that file's description shows. */
+    const saidOf = (each: Declared): boolean | undefined => {
+      let inferred = false;
+      let typeOfValue = false;
+      for (const name of each.types) {
+        const sure = names.get(name);
+        if (sure) return true;
+        if (sure === false) typeOfValue = true;
+      }
+      for (const name of each.values) {
+        const sure = names.get(name);
+        if (sure) return true;
+        if (sure === false) inferred = true;
+      }
+      if (typeOfValue && !aliasSame(source.fileName, each)) return true;
+      return inferred ? false : undefined;
+    };
     for (let more = true; more; ) {
       more = false;
       for (const each of declared) {
-        let found: boolean | undefined;
-        for (const name of each.says) {
-          const sure = names.get(name);
-          if (sure === undefined) continue;
-          found = found || sure;
-          if (found) break;
-        }
+        const found = saidOf(each);
         if (found === undefined) continue;
-        // No description of what is inferred shows a type's own change.
-        if (!found && each.type) {
-          if (aliasSame(source.fileName, each)) continue;
-          found = true;
-        }
         for (const name of each.names) {
           const known = names.get(name);
           if (known === undefined || (found && !known)) {

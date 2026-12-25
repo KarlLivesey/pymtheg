@@ -613,6 +613,34 @@ const SHAPES: DependentShape[] = [
     to: "new B()",
   },
   {
+    name: "the type of a value, in a parameter",
+    files: {
+      "t.ts":
+        'import { A, B } from "./ab";\nexport const give = () => new A();\nexport const keep = () => new B();\n',
+      "make.ts": "",
+      "mid.ts":
+        'import type { give } from "./t";\nexport function run(on: (x: ReturnType<typeof give>) => void) {}\n',
+      "use.ts":
+        'import { run } from "./mid";\nexport const r = () => run((x) => x.go());\n',
+    },
+    from: "new A()",
+    to: "new B()",
+  },
+  {
+    name: "a method that returns what another file gives",
+    files: {
+      "t.ts":
+        'import { A, B } from "./ab";\nexport const give = () => new A();\nexport const keep = () => new B();\n',
+      "make.ts": "",
+      "mid.ts":
+        'import { give } from "./t";\nexport class Holder {\n  private last = give();\n  static of() { return new Holder(); }\n  held() { return this.last; }\n}\n',
+      "use.ts":
+        'import { Holder } from "./mid";\nexport const r = () => Holder.of().held().go();\n',
+    },
+    from: "new A()",
+    to: "new B()",
+  },
+  {
     name: "an export taken away",
     files: {
       "t.ts":

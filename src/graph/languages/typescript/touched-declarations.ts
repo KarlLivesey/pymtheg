@@ -24,7 +24,10 @@ export interface Declared {
   readonly global: boolean;
   /** Merges with a declaration of the module it is written for. */
   readonly merges: boolean;
-  readonly says: ReadonlySet<string>;
+  /** The names it says where a type is written, or what one is made of. */
+  readonly types: ReadonlySet<string>;
+  /** Those in a value or a body that its type is inferred from. */
+  readonly values: ReadonlySet<string>;
 }
 
 const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
@@ -105,17 +108,23 @@ export function namesWritten(source: ts.SourceFile): ReadonlySet<string> {
  * the value where no type is written. A function with a written result says
  * nothing of its body.
  */
-function said(node: ts.Node, into: Set<string>): void {
-  for (const comment of jsDocOf(node)) everyName(comment, into);
+function said(node: ts.Node, into: Said, inType: boolean): void {
+  for (const comment of jsDocOf(node)) everyName(comment, into.types);
   const own = nameOf(node);
-  if (own !== undefined) into.add(own);
+  if (own !== undefined) (inType ? into.types : into.values).add(own);
+  const within =
+    inType ||
+    ts.isTypeNode(node) ||
+    ts.isHeritageClause(node) ||
+    ts.isComputedPropertyName(node);
+  const say = (part: ts.Node) => said(part, into, within);
   if (ts.isFunctionLike(node)) {
-    for (const part of [...(node.typeParameters ?? []), ...node.parameters])
-      said(part, into);
-    if (node.name && !ts.isIdentifier(node.name)) said(node.name, into);
+    node.typeParameters?.forEach(say);
+    node.parameters.forEach(say);
+    if (node.name && !ts.isIdentifier(node.name)) say(node.name);
     const rest =
       node.type ?? (node as ts.SignatureDeclaration & { body?: ts.Node }).body;
-    if (rest) said(rest, into);
+    if (rest) say(rest);
   } else if (
     (ts.isVariableDeclaration(node) ||
       ts.isPropertyDeclaration(node) ||
@@ -123,10 +132,15 @@ function said(node: ts.Node, into: Set<string>): void {
     node.type
   ) {
     // The name can be a pattern, or read another file's constant.
-    if (!ts.isIdentifier(node.name)) said(node.name, into);
-    said(node.type, into);
-  } else ts.forEachChild(node, (child) => said(child, into));
+    if (!ts.isIdentifier(node.name)) say(node.name);
+    say(node.type);
+  } else ts.forEachChild(node, say);
 }
+interface Said {
+  readonly types: Set<string>;
+  readonly values: Set<string>;
+}
+const nothingSaid = (): Said => ({ types: new Set(), values: new Set() });
 
 const namesOf = (name: ts.BindingName): string[] =>
   ts.isIdentifier(name)
@@ -179,9 +193,10 @@ function list(source: ts.SourceFile): Declared[] {
         node: ts.Node,
         kind: { exported?: boolean; type?: boolean } = {},
       ) => {
-        const says = new Set<string>();
-        for (const comment of jsDocOf(each)) everyName(comment, says);
-        said(node, says);
+        const says = nothingSaid();
+        for (const comment of jsDocOf(each)) everyName(comment, says.types);
+        // The surface shows what a class infers, of these what is in values.
+        said(node, says, !!kind.type && !ts.isClassDeclaration(node));
         found.push({
           names,
           statement,
@@ -190,7 +205,7 @@ function list(source: ts.SourceFile): Declared[] {
           type: kind.type ?? false,
           global,
           merges,
-          says,
+          ...says,
         });
       };
       if (ts.isVariableStatement(each)) {
@@ -241,8 +256,8 @@ function list(source: ts.SourceFile): Declared[] {
           (ts.isJSDocTypedefTag(tag) || ts.isJSDocCallbackTag(tag)) &&
           tag.name
         ) {
-          const says = new Set<string>();
-          everyName(tag, says);
+          const says = nothingSaid();
+          everyName(tag, says.types);
           found.push({
             names: [tag.name.text],
             statement,
@@ -251,7 +266,7 @@ function list(source: ts.SourceFile): Declared[] {
             type: true,
             global: false,
             merges: false,
-            says,
+            ...says,
           });
         }
   return found;
