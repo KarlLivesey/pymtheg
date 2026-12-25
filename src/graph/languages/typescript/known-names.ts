@@ -7,11 +7,13 @@
 // - the name, and how the file loads it (`import` or `require`);
 // - the options that the lookup reads.
 import type ts from "typescript";
+import { count } from "../../work.js";
 import type { UnbuiltEntry } from "./workspace-entries.js";
 
 /**
  * Options that TypeScript 5.9 does not read to resolve a module name
- * (`src/compiler/moduleNameResolver.ts`), nor this module's own resolvers.
+ * (`src/compiler/moduleNameResolver.ts`; it reads `types` for a config's type
+ * packages only), nor this module's own resolvers.
  * Any option not named here is part of the key.
  */
 const NOT_READ = new Set([
@@ -121,6 +123,7 @@ export function knownName(
   const name = `${asked.modes} ${asked.name}`;
   const there = known.byOptions.get(settings)?.get(asked.file)?.get(name);
   if (there) return there;
+  count("typescript.namesLed");
   const found = ask();
   if (known.size >= MOST_KNOWN) {
     known.byOptions.clear();

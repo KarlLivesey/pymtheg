@@ -615,8 +615,7 @@ function rememberNames(
           const { resolvedModule } = answer!;
           return {
             answer: answer!,
-            note:
-              resolvedModule && redirects.get(created)?.get(resolvedModule),
+            note: resolvedModule && redirects.get(created)?.get(resolvedModule),
           };
         },
       );
