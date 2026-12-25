@@ -60,6 +60,10 @@ const RECENT_CHARACTERS = Math.min(
 /** The files the last program parsed and the files the current one has. */
 export interface SharedParses {
   group: ProjectGroup | undefined;
+  /** The current project's files that no other project loads: those of one
+   * without a config, which are taken together by what imports what. Only its
+   * own programs ask for them, so they are not kept in `recent`. */
+  own: ReadonlySet<string>;
   previous: Map<string, Parsed>;
   current: Map<string, Parsed>;
   /** Files of any program so far, by parse key and name, the one used last
@@ -77,12 +81,14 @@ export interface SharedParses {
   again: boolean;
 }
 
+const NONE: ReadonlySet<string> = new Set();
 /** Shared parses; `kept` and recording only for a scoped run in a session. */
 export const sharedParses = (
   kept?: KeptParses,
   record = false,
 ): SharedParses => ({
   group: undefined,
+  own: NONE,
   previous: new Map(),
   current: new Map(),
   recent: new Map(),
@@ -116,7 +122,13 @@ export function forgetParses(shared: SharedParses): void {
 }
 
 /** Marks a file as the one used last, and drops the oldest past the bound. */
-function usedLast(shared: SharedParses, key: string, parsed: Parsed): void {
+function usedLast(
+  shared: SharedParses,
+  name: string,
+  key: string,
+  parsed: Parsed,
+): void {
+  if (shared.own.has(name)) return;
   const { recent } = shared;
   if (recent.delete(key)) shared.recentCharacters -= parsed.text.length;
   if (parsed.text.length > RECENT_CHARACTERS) return;
@@ -224,6 +236,7 @@ export function beginProgram(shared: SharedParses, group: ProjectGroup): void {
   } else {
     shared.previous = shared.current;
     shared.group = group;
+    shared.own = group.config === null ? new Set(group.roots) : NONE;
   }
   shared.current = new Map();
 }
@@ -330,7 +343,7 @@ export function reuseParse(
   if (!found) return undefined;
   shared.current.set(name, found);
   shared.recorded?.set(id, found);
-  usedLast(shared, id, found);
+  usedLast(shared, name, id, found);
   return found.file;
 }
 
@@ -347,7 +360,7 @@ export function keepParse(
   const id = keptKey(key, name);
   shared.current.set(name, parsed);
   shared.recorded?.set(id, parsed);
-  usedLast(shared, id, parsed);
+  usedLast(shared, name, id, parsed);
 }
 
 /** The compiler's own lookup of a `lib` file's replacement package. */
@@ -426,7 +439,12 @@ export function sharedLibraryResolution(
     const key = `${libraryName}\0${from}`;
     let resolved = resolutions.answers.get(key);
     if (!resolved) {
-      resolved = resolveLibrary!(libraryName, from, options, host);
+      // Where it was not found, only a compiler that watches asks: some
+      // sixty paths for each library and folder.
+      resolved = {
+        ...resolveLibrary!(libraryName, from, options, host),
+        failedLookupLocations: [],
+      } as ts.ResolvedModuleWithFailedLookupLocations;
       resolutions.answers.set(key, resolved);
     }
     return resolved;
