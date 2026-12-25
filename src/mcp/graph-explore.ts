@@ -3,6 +3,8 @@
 // symbols, then each symbol's callers, callees and numbered source. It only
 // prints the command's facts; every link keeps the certainty it is stored with.
 
+import { knownCallers } from "../graph/known-callers.js";
+
 type Row = Record<string, unknown>;
 const record = (v: unknown): Row =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Row) : {};
@@ -44,8 +46,10 @@ function target(link: Row): string {
           return `library ${text(library.unit)}${library.symbol === undefined ? "" : " " + text(library.symbol)} (outside the project)`;
         })
         .join(" | ");
-    default:
-      return `unknown${link.targetName ? ` (written ${text(link.targetName)})` : ""}`;
+    default: {
+      const known = knownCallers(link.data);
+      return `unknown${link.targetName ? ` (written ${text(link.targetName)})` : ""}${known ? `. ${known}` : ""}`;
+    }
   }
 }
 

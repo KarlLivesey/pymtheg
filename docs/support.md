@@ -559,9 +559,15 @@ sees the installed `@types` packages and those its nearest config names in
   version, Deno import maps and npm aliases. A global declared by several
   type packages (`console.log` in the DOM and `@types/node`) is a candidate set
   marked `mergedGlobal`.
-- **Unresolved:** members of `any`, `unknown` or index-signature receivers;
-  computed `require` and `import()`; calls through parameters and reassigned
-  functions; receivers the walk cannot follow (`receiver-unverified`);
+- **Untyped parameters:** in `function run(plugin) { plugin.start(); }` the
+  calls of `run` that the project shows say what `start` can be. These targets
+  are possible, never `resolved`, as other code may call `run` too;
+  `data.callers` names the callers. This holds for functions declared by
+  name, not for methods.
+- **Unresolved:** other members of `any`, `unknown` or index-signature
+  receivers; computed `require` and `import()`; calls through other parameters
+  and reassigned functions; receivers the walk cannot follow
+  (`receiver-unverified`);
   unavailable or unmapped Deno imports (`deno-import-unverified`); workspace
   packages with no usable entry.
 - **Partial and failed files:** a missing or broken `extends` base gives

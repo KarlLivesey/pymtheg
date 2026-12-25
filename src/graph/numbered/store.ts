@@ -29,6 +29,7 @@ import {
 import type { ContextFile, HeldLinks } from "../types.js";
 import type { Decided } from "./decided-files.js";
 import {
+  addFactKeys,
   byPublicId,
   createTables,
   givePagesBack,
@@ -190,23 +191,36 @@ export function openNumberedStore(
 export function readGraphProject(db: DatabaseSync): string {
   if (!db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get())
     throw new GraphIndexUnborn();
-  const meta = (key: string) =>
-    db.prepare("SELECT value FROM graph_meta WHERE key=?").get(key)?.value;
-  if (!isCreated(db) || meta("schema") !== NUMBERED_SCHEMA)
+  if (!isCreated(db) || metaOf(db, "schema") !== NUMBERED_SCHEMA)
     throw Error("Unsupported graph schema; rebuild the index");
-  const project = meta("project");
+  const project = metaOf(db, "project");
   if (typeof project !== "string")
     throw Error("Graph has no project identity; rebuild the index");
   return project;
 }
-const isCreated = (db: DatabaseSync) =>
-  !!db.prepare("SELECT 1 FROM sqlite_master WHERE name='graph_meta'").get();
+/** Whether a table, an index or a trigger has this name. */
+const has = (db: DatabaseSync, name: string) =>
+  !!db.prepare("SELECT 1 FROM sqlite_master WHERE name=?").get(name);
+const isCreated = (db: DatabaseSync) => has(db, "graph_meta");
+const metaOf = (db: DatabaseSync, key: string) =>
+  db.prepare("SELECT value FROM graph_meta WHERE key=?").get(key)?.value;
+/** Whether a graph lacks what this version adds to those of its schema. */
+const lacksFactKeys = (db: DatabaseSync) =>
+  metaOf(db, "schema") === NUMBERED_SCHEMA &&
+  !(
+    has(db, "fact_key") &&
+    has(db, "fact_key_gone") &&
+    (metaOf(db, "graph-finished") === undefined || has(db, "fact_key_file"))
+  );
 function createOnce(db: DatabaseSync, projectId: string | undefined): void {
-  if (isCreated(db)) return;
+  if (isCreated(db) && !lacksFactKeys(db)) return;
   beginImmediate(db);
   try {
-    // Another process may have created it while this one waited.
-    if (!isCreated(db)) {
+    // Another process may have done it while this one waited.
+    if (isCreated(db)) {
+      if (lacksFactKeys(db))
+        addFactKeys(db, metaOf(db, "graph-finished") !== undefined);
+    } else {
       db.exec(
         "CREATE TABLE graph_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)",
       );

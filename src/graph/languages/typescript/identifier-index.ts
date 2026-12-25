@@ -8,9 +8,11 @@ import ts from "typescript";
 
 const byFile = new WeakMap<ts.SourceFile, Map<string, ts.Identifier[]>>();
 
-function indexOf(file: ts.SourceFile): Map<string, ts.Identifier[]> {
-  let index = byFile.get(file);
-  if (index) return index;
+/** Builds the index with a walk of the file that also serves `other`. */
+export function indexIdentifiers(
+  file: ts.SourceFile,
+  other?: (node: ts.Node) => void,
+): Map<string, ts.Identifier[]> {
   const built = new Map<string, ts.Identifier[]>();
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node)) {
@@ -18,11 +20,12 @@ function indexOf(file: ts.SourceFile): Map<string, ts.Identifier[]> {
       if (list) list.push(node);
       else built.set(node.text, [node]);
     }
+    other?.(node);
     ts.forEachChild(node, visit);
   };
   visit(file);
-  byFile.set(file, (index = built));
-  return index;
+  byFile.set(file, built);
+  return built;
 }
 
 /**
@@ -33,7 +36,7 @@ export function identifiersNamed(
   file: ts.SourceFile,
   texts: Iterable<string>,
 ): readonly ts.Identifier[] {
-  const index = indexOf(file);
+  const index = byFile.get(file) ?? indexIdentifiers(file);
   const lists: ts.Identifier[][] = [];
   for (const text of new Set(texts)) {
     const list = index.get(text);
