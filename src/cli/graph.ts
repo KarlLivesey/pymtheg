@@ -6,7 +6,12 @@ import {
   type GraphResponse,
 } from "../graph/commands.js";
 import { rustRouteWaits } from "../graph/rust-route-waits.js";
-import { ONE_RUST_PASS, upgradeTurn } from "../mcp/rust-upgrade.js";
+import {
+  endWithStarter,
+  ONE_RUST_PASS,
+  upgradeTurn,
+} from "../mcp/rust-upgrade.js";
+import { cancel } from "./signals.js";
 import { runGraphInWorker } from "./graph-runner.js";
 import type { Settle } from "./graph-worker.js";
 import { graphActionNames } from "./help.js";
@@ -376,11 +381,14 @@ export async function graphCommand(
         progress: request.command === "index" ? writeProgress : undefined,
         progressInterval: "tenths",
       });
-    // One a server started: another server's may be at it already.
-    const turn =
-      request.command === "index" && process.env[ONE_RUST_PASS]
-        ? await upgradeTurn(request.root ?? process.cwd(), signal)
-        : undefined;
+    // One a server started: it ends with it, and another server's may be
+    // at it already.
+    const background =
+      request.command === "index" && !!process.env[ONE_RUST_PASS];
+    if (background) endWithStarter(() => cancel.abort());
+    const turn = background
+      ? await upgradeTurn(request.root ?? process.cwd(), signal)
+      : undefined;
     const response = await (
       request.command === "index"
         ? sourceFirstIndex(request, run, signal)
