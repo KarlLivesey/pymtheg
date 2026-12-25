@@ -16,13 +16,13 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { withoutLogins } from "./tool-message.js";
+import { keptMessage } from "./tool-message.js";
 
 const DONE = "messages-cleaned";
 
 /** Go's kept records: one line for each error. */
 export const cleanGoErrors = (records: string) =>
-  records.replace(/^E\t.*$/gm, (line) => withoutLogins(line));
+  records.replace(/^E\t.*$/gm, (line) => keptMessage(line));
 
 interface KeptRustRun {
   partial?: string[];
@@ -33,16 +33,16 @@ interface KeptRustRun {
 /** A kept Rust run with its messages, and nothing else of it, cleaned. */
 function cleanRustRun(text: string): string {
   const run = JSON.parse(text) as KeptRustRun;
-  if (run.partial) run.partial = run.partial.map(withoutLogins);
+  if (run.partial) run.partial = run.partial.map(keptMessage);
   for (const [file, why] of Object.entries(run.withheld ?? {}))
-    run.withheld![file] = withoutLogins(why);
+    run.withheld![file] = keptMessage(why);
   for (const gap of run.scriptGaps ?? [])
-    if (gap.reason) gap.reason = withoutLogins(gap.reason);
+    if (gap.reason) gap.reason = keptMessage(gap.reason);
   const { expansions } = run;
   if (expansions?.unavailable)
-    expansions.unavailable = withoutLogins(expansions.unavailable);
+    expansions.unavailable = keptMessage(expansions.unavailable);
   for (const each of expansions?.failed ?? [])
-    each.what = withoutLogins(each.what);
+    each.what = keptMessage(each.what);
   return JSON.stringify(run);
 }
 

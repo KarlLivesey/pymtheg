@@ -596,9 +596,9 @@ test("partial: offline cargo metadata fails, or a proc macro fails to expand; no
     [
       {
         metadata: null,
-        metadataSays: `warning: virtual workspace\nerror: failed to download \`dep v1.0.0 (registry \`sparse+http://me:${LOGIN}@localhost/i/?token=${LOGIN}\`)\``,
+        metadataSays: `warning: virtual workspace\nerror: failed to download \`dep v1.0.0 (registry \`sparse+http://me:${LOGIN}@localhost/i/?token=${LOGIN}\`)\` "authorization": "Bearer ${LOGIN}"`,
       },
-      /: error: failed to download `dep v1\.0\.0 \(registry `sparse\+http:\/\/localhost\/i\/\?token=…`\)`$/,
+      /: error: failed to download `dep v1\.0\.0 \(registry `sparse\+http:\/\/localhost\/i\/\?token=…`\)` "authorization": "…"$/,
     ],
     [
       {
@@ -720,6 +720,12 @@ test("build scripts: an unfinished one withholds only the answers in or through 
       "https://host/r?x=1&api_key=…&y=2",
     ],
     [`Some("u") password: Some("${LOGIN}")`, 'Some("u") password: Some("…")'],
+    [`{"authorization": "Bearer ${LOGIN}"}`, '{"authorization": "…"}'],
+    [`sent Bearer ${LOGIN}`, "sent Bearer …"],
+    [`PRIVATE-TOKEN: ${LOGIN}`, "PRIVATE-TOKEN: …"],
+    [`//host/:_authToken=${LOGIN}`, "//host/:_authToken=…"],
+    [`https://host/r?pat=${LOGIN}`, "https://host/r?pat=…"],
+    ["it needs basic authentication", undefined],
     ["go: x.io/m@v1.2.3: https://host:80/@scope/a", undefined],
   ])
     assert.equal(toolMessage(said), shown ?? said);

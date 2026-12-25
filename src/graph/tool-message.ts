@@ -5,6 +5,7 @@
  */
 import { homedir } from "node:os";
 import { sep } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 
 const HIDDEN = "…";
 /** What an address goes on with, also inside a quoted text. */
@@ -28,10 +29,22 @@ const LOGINS: readonly (readonly [RegExp, string])[] = [
   [/(?<![\w./+:@-])[\w.+%@-]+@(?=(?!v?\d)[\w.-]+:)/g, ""],
   // ?token=value and its like.
   [
-    /([?&;#](?:[\w.%-]*(?:token|key|secret|passw|pwd|auth|sig|cred|session|user|login)[\w.%-]*)=)[^&;\s`"'<>#]*/gi,
+    /([?&;#](?:[\w.%-]*(?:token|key|secret|passw|pwd|auth|sig|cred|session|user|login|jwt|access_code)[\w.%-]*|pat)=)[^&;\s`"'<>#]*/gi,
     `$1${HIDDEN}`,
   ],
-  [/(\b(?:proxy-)?authorization\s*[:=]\s*)[^`"\r\n]+/gi, `$1${HIDDEN}`],
+  // A request's headers and npm's settings, also as a program prints them,
+  // each in quotes.
+  [
+    /(\b(?:(?:proxy-)?authorization|(?:set-)?cookie)["'\\]*\s*[:=]\s*["'\\]*)[^`"'\\\r\n]+/gi,
+    `$1${HIDDEN}`,
+  ],
+  [
+    /(\b(?:[\w-]+-(?:token|key|secret|auth)|_\w*(?:auth|passw|token)\w*)["'\\]*\s*[:=]\s*["'\\]*)[^\s`"'\\,;]+/gi,
+    `$1${HIDDEN}`,
+  ],
+  [/(\bbearer\s+)[\w.~+/=-]+/gi, `$1${HIDDEN}`],
+  // A word such as `authentication` after it is none.
+  [/(\b(?:[Bb]asic|BASIC)\s+)(?=[a-z]*[\dA-Z+/=])[\w+/=-]{4,}/g, `$1${HIDDEN}`],
   // An address as Rust prints its parts.
   [
     /(\b(?:username|password): (?:Some\()?")(?:[^"\\]|\\.)*(?=")/g,
@@ -42,6 +55,41 @@ const LOGINS: readonly (readonly [RegExp, string])[] = [
 /** Takes the login out of every address: user, password and token. */
 export const withoutLogins = (text: string): string =>
   LOGINS.reduce((left, [form, rest]) => left.replace(form, rest), text);
+
+/** Longer texts are cut: they are not a message, and take long to search. */
+const LONGEST = 4800;
+/** A whole message without logins, as it is kept or passed on. */
+export const keptMessage = (text: string): string =>
+  text.length > LONGEST
+    ? // What stands at the cut may be half an address.
+      `${withoutLogins(text.slice(0, LONGEST)).slice(0, LONGEST / 2)}…`
+    : withoutLogins(text);
+
+/**
+ * Passes on what a tool writes while it runs, line by line: one that has not
+ * ended waits, as an address may go on. `end` gives what is left.
+ */
+export function cleanOutput(write: (text: string) => void) {
+  const decoder = new StringDecoder("utf8");
+  let open = "";
+  const take = (text: string) => {
+    const lines = (open + text).split(/(?<=[\r\n])/);
+    open = /[\r\n]$/.test(lines.at(-1)!) ? "" : lines.pop()!;
+    const whole = lines.map((line) => {
+      const [, said, end] = /^(.*?)([\r\n]*)$/s.exec(line)!;
+      return keptMessage(said!) + end;
+    });
+    if (whole.length) write(whole.join(""));
+  };
+  return {
+    push: (chunk: Buffer) => take(decoder.write(chunk)),
+    end: () => {
+      take(decoder.end());
+      if (open) write(keptMessage(open));
+      open = "";
+    },
+  };
+}
 
 /** Paths in the run's copy as the project writes them, and home as `~`. */
 export const shortened = (run: string, home = "") => {
