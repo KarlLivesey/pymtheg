@@ -1127,11 +1127,11 @@ test("builds: the work of what can take another's place grows with what is asked
       symbolFact.set(id, {
         ...{ id, kind, name, identity: name, file: "src/lib.rs", scope: "" },
         ...{ start: 0, end: 0, conditions: [], alternatives: [] },
-        ...{ twiceTyped: [], fieldVersions: [], files: [] },
+        ...{ twiceTyped: [], fieldVersions: [], files: [], derives: [] },
         ...more,
       });
     const rest = { moduleChain: new Map(), written: new Map() };
-    const facts = { symbolFact, importsByFile, ...rest };
+    const facts = { symbolFact, importsByFile, macroUses: {}, ...rest };
     return { symbol, facts: { ...facts, gatedStatements: new Map() } };
   };
   /** Whether an item is another in builds where a cause of `swaps` holds. */
@@ -1171,6 +1171,92 @@ test("builds: the work of what can take another's place grows with what is asked
       beside([], [two]),
     ],
     [true, true, false, false],
+  );
+
+  // The same, with each way that a second item of the name is written. `a::S`
+  // derives the trait whose method `b::S` writes, and has no such item.
+  const written = (code) => {
+    const { symbol, facts } = project();
+    for (const [name, more] of [
+      ["a", { derives: ["Clone"] }],
+      ["b", {}],
+    ]) {
+      symbol(name, "module", name);
+      symbol(`${name}.S`, "struct", "S", { scope: name, ...more });
+    }
+    const [impl, own] = ["impl Clone for S", { scope: "b", owner: "S" }];
+    symbol("b.impl", "impl", "impl", { scope: "b", identity: impl });
+    symbol("b.clone", "method", "clone", {
+      ...own,
+      identity: `${impl}::clone`,
+    });
+    const use = (path, conditions = [], scope = "c") => {
+      const name = path.split("::").at(-1);
+      const targets = name === "S" ? [path.split("::").at(-2) + ".S"] : [];
+      const glob = name === "*";
+      return { scope, name, path, glob, conditions, targets, notTrait: false };
+    };
+    symbol("c", "module", "c");
+    const { uses = [], macros = [], items = [], unknown } = code(use);
+    for (const [id, more] of items)
+      symbol(id, "module", id.split(".").at(-1), more);
+    facts.importsByFile.set("src/lib.rs", uses);
+    facts.macroUses["src/lib.rs"] = macros;
+    // Where no value is known, any two conditions can take turns.
+    const swaps = unknown ? () => true : swapsWith([one]);
+    const place = { swaps, decides: () => false };
+    return exchanged(
+      ...[exchanges(facts, new Map()), place, "src/lib.rs", "b.clone"],
+      ...[undefined, "clone", undefined, false],
+    );
+  };
+  /** A place that is built with these conditions and without them. */
+  const swapsWith = (on) => (cause) => {
+    const has = (list, set) =>
+      list.every((each) =>
+        each.startsWith("not(")
+          ? !set.includes(each.slice(4, -1))
+          : set.includes(each),
+      );
+    return [on, []].some(
+      (set, i, both) =>
+        has(cause.gone, set) &&
+        !(cause.gone.length && has(cause.gone, both[1 - i])) &&
+        has(cause.comes, both[1 - i]) &&
+        (cause.gone.length > 0 || !has(cause.comes, set)),
+    );
+  };
+  const not = `not(${one})`;
+  assert.deepEqual(
+    [
+      (use) => ({ uses: [use("crate::a::S", [not]), use("crate::b::*")] }),
+      // Two by name: under the same condition they come and go together.
+      ...[one, two].map((other) => (use) => ({
+        uses: [use("a::S", [one]), use("b::S", [other])],
+        unknown: true,
+      })),
+      (use) => ({ uses: [use("a::S", [one]), use("b::S", [not])] }),
+      // `super` is the file's own module, with a `use` of its own.
+      (use) => ({
+        uses: [use("a::S", [], ""), use("super::*"), use("super::b::S", [one])],
+      }),
+      // Two globs of modules that have the name in one build each, and show it.
+      ...[false, true].map((hidden) => (use) => ({
+        items: [["g"], ["h"]],
+        uses: [
+          { ...use("a::S", [not], "g"), hidden },
+          use("b::S", [one], "h"),
+          use("crate::g::*"),
+          use("crate::h::*"),
+        ],
+      })),
+      // In a macro call, whatever is brought there under another name.
+      ...["S", "Other"].map((name) => (use) => ({
+        uses: [use("crate::b::*")],
+        macros: [{ scope: "c", name, path: "crate::a::S", conditions: [not] }],
+      })),
+    ].map(written),
+    [true, false, true, true, true, true, false, true, false],
   );
 
   // `size` functions with two versions, each leading to the same types: a

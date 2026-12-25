@@ -14,6 +14,7 @@ import type {
   ResolutionPage,
 } from "../../types.js";
 import type { Json } from "../../types.js";
+import { macroUses } from "./macro-uses.js";
 import { withMacroItems, withoutMacroItems } from "./toolchain-macro-items.js";
 import { rustRoute } from "./toolchain-route.js";
 import { parseRust } from "./parse.js";
@@ -582,6 +583,7 @@ const rust: LanguageModule = {
               ...(route.fileConditions?.size
                 ? { fileConditions: Object.fromEntries(route.fileConditions) }
                 : {}),
+              macroUses: macroUses(files),
               ...(route.whyOff ? { whyOff: route.whyOff } : {}),
               ...(route.nestedConfigurations
                 ? { nestedConfigurations: route.nestedConfigurations }

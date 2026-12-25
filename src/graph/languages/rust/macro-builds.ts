@@ -44,6 +44,8 @@ export interface MacroBuilds {
   conditions: ReadonlySet<string>;
   /** A macro that is not read takes part, or a condition given by a call. */
   unread: boolean;
+  /** What it and the macros it calls with a part of the call write. */
+  bodies: readonly string[];
 }
 
 /** What each macro can put over an item given to it, by the macro's name. */
@@ -65,6 +67,7 @@ export function macroBuilds(
     if (found) return found;
     const conditions = new Set<string>();
     let unread = false;
+    const texts: string[] = [];
     const seen = new Set([name]);
     for (const each of seen) {
       const own = bodies.get(each);
@@ -72,6 +75,7 @@ export function macroBuilds(
         unread ||= !isScopeNeutralMacro(each);
         continue;
       }
+      texts.push(...own);
       for (const body of own) {
         for (const { condition } of conditionsIn(body))
           if (condition.includes("$")) unread = true;
@@ -86,7 +90,7 @@ export function macroBuilds(
             seen.add(m[1]!);
       }
     }
-    known.set(name, (found = { conditions, unread }));
+    known.set(name, (found = { conditions, unread, bodies: texts }));
     return found;
   };
 }
