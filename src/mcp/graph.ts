@@ -201,7 +201,7 @@ function syncProgress(
 ): () => void {
   const timer = setInterval(() => {
     if (job.progress || job.exited) return;
-    void graphSyncStatus(sync).then((status) => {
+    void graphSyncStatus(sync, { shown: true }).then((status) => {
       if (status.progress && !job.progress && !job.exited)
         report({ ...status.progress, by: "auto-sync" });
     });
@@ -389,7 +389,7 @@ export function registerGraphTools(
         return resultPage(
           job,
           { section: a.section, offset: 0, limit: a.limit },
-          await graphSyncStatus(workspace.sync),
+          await graphSyncStatus(workspace.sync, { shown: true }),
         );
       } catch (error) {
         return failure(error, graphJobs.activeId(workspace.graph) ?? undefined);
@@ -441,7 +441,11 @@ export function registerGraphTools(
           }
           job = graphJobs.get(workspace.graph, a.jobId);
         }
-        return resultPage(job, a, await graphSyncStatus(workspace.sync));
+        return resultPage(
+          job,
+          a,
+          await graphSyncStatus(workspace.sync, { shown: true }),
+        );
       } catch (error) {
         return failure(error, a.jobId);
       }

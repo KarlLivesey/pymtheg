@@ -167,7 +167,9 @@ export async function runGraphDaemon(root: string): Promise<void> {
     try {
       if (request.op === "status") {
         // An edit made before the request was sent shows as pending.
-        await noticedSoFar(sync!.autoSync);
+        await (request.shown
+          ? new Promise(setImmediate)
+          : noticedSoFar(sync!.autoSync));
         return { id: request.id, status: autoSyncStatus(sync!.autoSync) };
       }
       if (request.op === "hold") {
@@ -188,8 +190,10 @@ export async function runGraphDaemon(root: string): Promise<void> {
       if (request.op === "snapshot") {
         if (!watchedSource(sync!.autoSync))
           return { id: request.id, error: "The project is not watched" };
-        await noticedSoFar(sync!.autoSync);
-        const notices = sync!.autoSync.source.notices();
+        const { source } = sync!.autoSync;
+        if (request.since === source.notices())
+          await noticedSoFar(sync!.autoSync);
+        const notices = source.notices();
         if (request.since === notices && !sync!.autoSync.inventory.rewalk)
           return { id: request.id, notices, unchanged: true };
         const snapshot = await sync!.autoSync.source.capture(

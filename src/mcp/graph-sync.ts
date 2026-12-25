@@ -107,16 +107,23 @@ export async function stopGraphSync(sync: GraphSync): Promise<void> {
   await closeDaemonClient(sync.client);
 }
 
+/**
+ * Auto-sync as it stands. What is decided by it (nothing pending, so the
+ * index is current) must hold for every edit made before the call, which is
+ * waited for where events come late (`caughtUp`). `shown`: it is only told,
+ * beside an answer that has seen to that itself.
+ */
 export async function graphSyncStatus(
   sync: GraphSync | undefined,
+  { shown = false }: { shown?: boolean } = {},
 ): Promise<AutoSyncStatus> {
   if (!sync) return { mode: "off", pending: false };
   if (sync.kind === "waiting") {
     const { started, startEnded, sync: running } = sync.waiting;
-    if (running) return graphSyncStatus(running);
+    if (running) return graphSyncStatus(running, { shown });
     if (!started) {
-      await noticedSoFar(sync.waiting);
-      if (sync.waiting.started) return graphSyncStatus(sync);
+      if (!shown) await noticedSoFar(sync.waiting);
+      if (sync.waiting.started) return graphSyncStatus(sync, { shown });
       return { mode: "watching", pending: false };
     }
     // While auto-sync starts, the source found is not yet indexed; a start
@@ -127,11 +134,13 @@ export async function graphSyncStatus(
   }
   if (sync.kind === "local") {
     // As the daemon answers: what was edited before is noticed first.
-    await noticedSoFar(sync.project.autoSync);
+    await (shown
+      ? new Promise(setImmediate)
+      : noticedSoFar(sync.project.autoSync));
     return autoSyncStatus(sync.project.autoSync);
   }
   try {
-    return await daemonStatus(sync.client);
+    return await daemonStatus(sync.client, shown);
   } catch {
     return {
       mode: "on-demand",
@@ -173,7 +182,7 @@ export async function autoSyncSettled(
   const until = Date.now() + agentLimits.autoSyncWaitMs;
   while (status.pending && Date.now() < until) {
     await pause(100, undefined, { signal });
-    status = await graphSyncStatus(sync);
+    status = await graphSyncStatus(sync, { shown: true });
   }
   return status;
 }
