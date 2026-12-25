@@ -9,42 +9,54 @@
  */
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { memoryWatch, usableMemory } from "../../usable-memory.js";
+import { leastFree, memoryWatch, usableMemory } from "../../usable-memory.js";
 import type { Unavailable } from "./toolchain-install.js";
 
 interface Shortage {
   reason: string;
   /** What was free when the run began, in bytes. */
   had: number;
-  /** How many ran short, one after the other. */
-  times: number;
+  /** The most that rust-analyzer held of it, if it was at work. */
+  took?: number;
 }
-/** Another program may have taken the memory: one more is worth it then. */
-const TIMES = 2;
 const fileIn = (workDir: string) => join(workDir, "memory.json");
 const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
-const saidOf = ({ reason, had, times }: Shortage): string =>
-  `${reason}. Links from the source are there. ${
-    times < TIMES
-      ? `It is tried once more by itself when ${gigabytes(had)} are free again`
-      : "It is not tried again by itself"
-  }; "pymtheg graph index" tries it in any case`;
+/**
+ * What has to be free for one more run that nobody asks for: twice what the
+ * last one held, but never more than it had, as another program may have taken
+ * the rest. Undefined where it held nearly all of that itself.
+ */
+export function enoughFor(
+  { had, took }: Pick<Shortage, "had" | "took">,
+  reserve = leastFree(),
+): number | undefined {
+  if (took !== undefined && took >= 0.75 * had) return undefined;
+  const enough = took === undefined ? had : Math.min(had, 2 * took + reserve);
+  // With less it would be stopped at once.
+  return Math.max(enough, 1.25 * reserve);
+}
 
-function kept(workDir: string): Shortage | undefined {
-  try {
-    return JSON.parse(readFileSync(fileIn(workDir), "utf8")) as Shortage;
-  } catch {
-    return undefined;
-  }
+function saidOf(short: Shortage): string {
+  const enough = enoughFor(short);
+  return `${short.reason}. Links from the source are there. ${
+    enough === undefined
+      ? "It needs more memory than this machine has free"
+      : `It is tried again by itself once ${gigabytes(enough)} are free`
+  }; "pymtheg graph index" tries it in any case`;
 }
 
 /** Why a run that nobody asked for is not made now. */
 export function heldBack(workDir: string): string | undefined {
-  const short = kept(workDir);
-  return short && (short.times >= TIMES || usableMemory() < short.had)
-    ? saidOf(short)
-    : undefined;
+  try {
+    const kept = JSON.parse(readFileSync(fileIn(workDir), "utf8")) as Shortage;
+    return usableMemory() >= (enoughFor(kept) ?? Infinity)
+      ? undefined
+      : saidOf(kept);
+  } catch {
+    // None is kept.
+    return undefined;
+  }
 }
 
 export type RunWatch = ReturnType<typeof runWatch>;
@@ -69,7 +81,7 @@ export function runWatch(workDir: string) {
       const shortage = {
         reason: `${tool} was stopped before this machine ran out of memory: ${gigabytes(left!)} were left${peak === undefined ? "" : ` and it had taken ${gigabytes(peak)}`}`,
         had: memory.had,
-        times: (kept(workDir)?.times ?? 0) + 1,
+        ...(peak === undefined ? {} : { took: peak }),
       };
       try {
         writeFileSync(fileIn(workDir), JSON.stringify(shortage), {

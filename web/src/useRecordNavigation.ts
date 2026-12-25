@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { isPlainKey, pageStep } from "./search-keys";
 import type { useDocumentSearch } from "./useDocumentSearch";
-import type { useRecordsPage } from "./useRecordsPage";
 import {
   useEffectEvent,
   useLayoutEffect,
@@ -27,9 +26,7 @@ function movePage(row: Element, forward: boolean) {
 export function useRecordNavigation(
   selected: string | undefined,
   close: () => void,
-  listing?:
-    | ReturnType<typeof useRecordsPage>
-    | ReturnType<typeof useDocumentSearch>,
+  listing?: ReturnType<typeof useDocumentSearch>,
   /** Whether the browser's Back closed the reader; asked once. */
   wentBack?: () => boolean,
 ) {
@@ -79,14 +76,12 @@ export function useRecordNavigation(
   // Enter or Down can precede the results. The search owns the submission
   // so changing filters or leaving the field cancels it.
   const page = listing?.page;
-  const exact = page && "items" in page && page.items[0]?.exact;
   const key = listing?.submittedKey;
   useLayoutEffect(() => {
     if (!key || !page || document.activeElement !== search.current) return;
     const row = results.current?.querySelector("button");
     row?.focus();
-    if (key === "Enter" && exact) row?.click();
-  }, [key, page, exact]);
+  }, [key, page]);
 
   // Jump past the filters without changing normal Tab order.
   function navigate(event: KeyboardEvent) {
@@ -125,7 +120,6 @@ export function useRecordNavigation(
       search.current?.scrollIntoView({ block: "start" });
     target.scrollIntoView({ block: "nearest" });
     if (target !== search.current) reveal.current = target;
-    if (fromSearch && event.key === "Enter" && exact) target.click();
   }
 
   function remember(row: HTMLButtonElement) {

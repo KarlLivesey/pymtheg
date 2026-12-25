@@ -32,6 +32,7 @@ import {
   memoryWatch,
 } from "../dist/graph/usable-memory.js";
 import { swapWatch } from "../dist/graph/memory-pressure.js";
+import { enoughFor } from "../dist/graph/languages/rust/toolchain-memory.js";
 import { storeRows } from "../scripts/reindex/dump.ts";
 
 async function project(run) {
@@ -164,7 +165,7 @@ async function overlapping(source) {
         [{ limit, used: 600 }],
       );
     // A run is ended while there is room for all else, the last of two that
-    // began. One that a server makes by itself waits for clearly more, or
+    // began. One that a server makes by itself waits for what it needs, or
     // for no amount.
     let left = 3;
     const noSwap = () => false;
@@ -186,6 +187,7 @@ async function overlapping(source) {
         ...more,
       };
       const well = swapWatch(
+        1e9,
         (path) => files[path]?.() ?? "",
         () => at,
         "linux",
@@ -212,6 +214,17 @@ async function overlapping(source) {
     );
     // Without a history yet, what is free decides.
     assert.equal(goesOn(0)[0], false);
+    assert.deepEqual(
+      [
+        // Another program took the memory; it did itself; cargo was at work.
+        { had: 8, took: 0.5 },
+        { had: 4, took: 1.8 },
+        { had: 4, took: 3.2 },
+        { had: 4 },
+        { had: 0.5 },
+      ].map((short) => enoughFor(short, 1)),
+      [2, 4, undefined, 4, 1.25],
+    );
     // Rust's analysis is held until TypeScript's has ended: progress then
     // names Rust's again, and the thread still awaits a module's promise.
     process.env.PYMTHEG_TEST_OVERLAP_HEAPS = "8";

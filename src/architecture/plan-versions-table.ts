@@ -18,6 +18,7 @@ import {
 import { chunks } from "./view.js";
 import { activeRevisionId } from "./store-records.js";
 import { ensureCodeLinkIndex } from "./plan-code.js";
+import { jsonReadable } from "./plan-rows.js";
 import type { ArchitectureStore } from "./store.js";
 import type { ProgressContext } from "./plan-progress.js";
 import {
@@ -59,6 +60,19 @@ const toVersion = (r: Row): PlanVersion => ({
   status: r.status === "finished" ? "finished" : "open",
   startedFrom: String(r.started_from),
 });
+/** Where a finished entry keeps `endedAs`: under this key of its baseline, in
+ * the table and in the version's files. Releases up to 0.9.14 refuse a design
+ * with a field they do not know, and one person's upgrade must not lock out
+ * the others; a baseline they read, leave alone in a finished entry, and write
+ * back. Its other keys are link IDs, which are UUIDs. */
+const endedKey = "status";
+const storedBaseline = ({ baseline, endedAs }: PlanVersionEntry) =>
+  baseline || endedAs !== undefined
+    ? JSON.stringify({
+        ...baseline,
+        ...(endedAs === undefined ? {} : { [endedKey]: endedAs }),
+      })
+    : null;
 /** An entry from its row's columns, in `entryColumns` order. */
 function entryOf(
   item: unknown,
@@ -74,13 +88,20 @@ function entryOf(
     state: String(state) as PlanVersionEntry["state"],
   };
   if (typeof reason === "string" && reason) entry.reason = reason;
-  if (typeof baseline === "string")
-    entry.baseline = JSON.parse(baseline) as Record<string, string>;
+  if (typeof baseline === "string") {
+    const { [endedKey]: endedAs, ...held } = JSON.parse(baseline) as Record<
+      string,
+      string
+    >;
+    if (Object.keys(held).length || endedAs === undefined)
+      entry.baseline = held;
+    if (endedAs !== undefined) entry.endedAs = endedAs;
+  }
   if (typeof links === "string") entry.links = JSON.parse(links) as string[];
   return entry;
 }
 const entryColumns = "item, grp, state, reason, baseline, links";
-const toEntry = (r: Row): PlanVersionEntry =>
+export const toEntry = (r: Row): PlanVersionEntry =>
   entryOf(r.item, r.grp, r.state, r.reason, r.baseline, r.links);
 
 // Reads: each returns one row or one page; an absent table reads as empty.
@@ -129,6 +150,84 @@ export function shapeRevision(db: Database, version: string): string | null {
     )
     .get(version);
   return typeof row?.revision === "string" ? row.revision : null;
+}
+/** Entry states that settle an entry without its satisfiers or parts
+ * (plan-progress.ts `basis`). */
+export const settledEntry: ReadonlySet<string> = new Set([
+  "dropped",
+  "carried",
+  "disabled",
+  "built",
+  "accepted",
+]);
+/** The entries of some items in a version, read together. */
+export function entriesOf(
+  db: Database,
+  version: string,
+  items: readonly string[],
+): Map<string, PlanVersionEntry> {
+  return new Map(
+    rowsOf(
+      db,
+      "SELECT e.* FROM json_each(?) AS j CROSS JOIN plan_version_entries AS e ON e.version = ? AND e.item = j.value",
+      "SELECT * FROM plan_version_entries WHERE item = ? AND version = ?",
+      items,
+      version,
+    ).map(([item, row]) => [item, toEntry(row)]),
+  );
+}
+export interface VersionEnd {
+  state: string;
+  version: string;
+  endedAs?: string | undefined;
+}
+/** How the last finished version each item was in ended for it. */
+export function lastEnds(
+  db: Database,
+  items: readonly string[],
+): Map<string, VersionEnd> {
+  const ended =
+    "JOIN plan_versions AS v ON v.id = e.version WHERE v.status = 'finished' AND e.state <> 'carried'";
+  return new Map(
+    rowsOf(
+      db,
+      `SELECT e.* FROM json_each(?) AS j CROSS JOIN plan_version_entries AS e ON e.item = j.value ${ended} ORDER BY v.ordinal`,
+      `SELECT e.* FROM plan_version_entries AS e ${ended} AND e.item = ? ORDER BY v.ordinal`,
+      items,
+    ).map(([item, row]) => [
+      item,
+      {
+        version: String(row.version),
+        ...(({ state, endedAs }) => ({ state, endedAs }))(toEntry(row)),
+      },
+    ]),
+  );
+}
+/** The rows of `items`, read together; an ID `json_each` would read otherwise
+ * (`jsonReadable`) by itself, with `one`. */
+function rowsOf(
+  db: Database,
+  together: string,
+  one: string,
+  items: readonly string[],
+  ...args: string[]
+): [string, Row][] {
+  if (!items.length || !hasPlanVersionTables(db)) return [];
+  const readable = items.filter(jsonReadable);
+  return [
+    ...db
+      .prepare(together)
+      .all(JSON.stringify(readable), ...args)
+      .map((row): [string, Row] => [String(row.item), row]),
+    ...items
+      .filter((item) => !jsonReadable(item))
+      .flatMap((item) =>
+        db
+          .prepare(one)
+          .all(item, ...args)
+          .map((row): [string, Row] => [item, row]),
+      ),
+  ];
 }
 const entryStatements = new WeakMap<Database, StatementSync>();
 /** One item's entry in a version, if it is in it. */
@@ -346,7 +445,7 @@ function putEntry(w: Write, version: string, entry: PlanVersionEntry) {
     entry.group,
     entry.state,
     entry.reason ?? null,
-    entry.baseline ? JSON.stringify(entry.baseline) : null,
+    storedBaseline(entry),
     entry.links ? JSON.stringify(entry.links) : null,
   );
   touch(w, version, entry);
@@ -638,6 +737,8 @@ export function finishVersion(
    * carried (into `next`) or dropped, with the reason, in the same change.
    * Without it the finish is refused while any is left. */
   rest?: { state: "carried" | "dropped"; reason?: string },
+  /** A record's own status, for the kinds that show how the version ended. */
+  statusOf: (item: string) => string | undefined = () => undefined,
 ): PlanVersion {
   return write(store, (w) => {
     const db = w.db;
@@ -696,7 +797,9 @@ export function finishVersion(
     );
     touch(w, open.id);
     const started = insertVersion(w, next);
-    for (const entry of versionEntries(db, open.id))
+    for (const entry of versionEntries(db, open.id)) {
+      const endedAs = statusOf(entry.item);
+      const own = endedAs === undefined ? {} : { endedAs };
       if (entry.state === "planned") {
         // The outcome as progress judged it: built by code, accepted by
         // the design, or dropped (a superseded record).
@@ -711,9 +814,14 @@ export function finishVersion(
           ...(state === "built"
             ? { links: linksOf(entry.item).map((l) => l.id) }
             : {}),
+          ...own,
         });
-      } else if (entry.state === "carried")
-        planInto(w, started.id, [entry], linksOf);
+      } else {
+        if (endedAs !== undefined) putEntry(w, open.id, { ...entry, ...own });
+        if (entry.state === "carried")
+          planInto(w, started.id, [entry], linksOf);
+      }
+    }
     return started;
   });
 }

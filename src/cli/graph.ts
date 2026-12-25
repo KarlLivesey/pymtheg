@@ -118,6 +118,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
     lines.push(
       `  Code behind features: ${second.state}${second.reason ? ` (${second.reason})` : ""}`,
     );
+  if (rust?.state === "used" && rust.gapNote) lines.push(`  ${rust.gapNote}`);
   if (rust?.secondRunNote) lines.push(`  ${rust.secondRunNote}`);
   if (rust?.nestedNote) lines.push(`  ${rust.nestedNote}`);
   // C-109: the declared compiler inputs the route verified and used.

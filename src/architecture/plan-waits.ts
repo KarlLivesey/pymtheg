@@ -48,6 +48,8 @@ export function buildScope() {
 export function waitGraph(
   plan: PlanReading,
   { order, excluded }: ReturnType<typeof buildScope>,
+  /** Called between two chunks. */
+  pause: () => void = () => {},
 ) {
   const position = new Map(order.map((o, index) => [o.item, index]));
   // Only an explicit dependency survives taking its target out of scope.
@@ -67,6 +69,7 @@ export function waitGraph(
   // definition `record` reads, a chunk of records read together, taken
   // in version order: nothing is read whole or held beyond a chunk.
   for (const chunk of chunks(order)) {
+    pause();
     const connections = plan.records.connectionsNear(chunk.map((o) => o.item));
     for (const { item } of chunk)
       for (const { to, kind } of connections.get(item)!) {

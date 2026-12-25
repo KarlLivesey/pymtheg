@@ -14,8 +14,6 @@ import { dirname, join } from "node:path";
  * swap file it was more than that for three seconds at most. */
 const STANDSTILL = 0.4;
 const SPAN_MS = 5000;
-/** What of the swap file stays free. */
-const SWAP_LEFT = 1e9;
 
 const readText = (path: string): string => {
   try {
@@ -39,6 +37,8 @@ function groups(read: (path: string) => string): string[] {
 /** Follows a machine with a swap file. It is asked in short intervals, and
  * says each time whether to go on although little memory is free. */
 export function swapWatch(
+  /** What of the swap file stays free, in bytes. */
+  least: number,
   read: (path: string) => string = readText,
   now: () => number = () => performance.now(),
   platform: string = process.platform,
@@ -75,7 +75,7 @@ export function swapWatch(
     // Not known, or not yet: what is free decides alone.
     if (!pressures.length || span < SPAN_MS / 5) return false;
     return (
-      swapLeft() >= SWAP_LEFT &&
+      swapLeft() >= least &&
       still.every(
         (total, i) => (total - first!.still[i]!) / 1000 / span < STANDSTILL,
       )

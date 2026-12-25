@@ -1,0 +1,280 @@
+// SPDX-License-Identifier: MIT
+/** Who reads the plan's list. A small plan is read in the server's own
+ * process; a large one in a process of its own (plan-reader-child.ts), so that
+ * judging or filtering it never holds the server. Both read with one
+ * connection of their own, one request after the other: one dropped before its
+ * turn costs nothing. Unused for a while, the reader ends, and with it what it
+ * kept. */
+import { registeredSource } from "../graph/live-inventory.js";
+import { startChildWorker, type ChildWorker } from "../graph/child-worker.js";
+import { loadDesignTextForRead } from "../architecture/design-sync.js";
+import {
+  planProgress,
+  type PlanProgress,
+} from "../architecture/plan-overview.js";
+import {
+  keepRequestSnapshot,
+  withOwnScope,
+} from "../architecture/request-scope.js";
+import {
+  closeArchitectureStore,
+  closeStoreReadWorkers,
+  fileIdentity,
+  openArchitectureStore,
+  storeSnapshotChanged,
+  type ArchitectureStore,
+} from "../architecture/store.js";
+import { hasCodeLinkTable } from "../architecture/store-records.js";
+import type { PlanList } from "../shared/plan-list.js";
+import { storagePath } from "../storage/local.js";
+import type { WorkIssue } from "../architecture/work.js";
+import { StudioError } from "./errors.js";
+import {
+  createPlanStanding,
+  standingCounts,
+  withStanding,
+  type PlanStanding,
+} from "./plan-standing.js";
+import {
+  createArchitectureAccess,
+  open as openArchitecture,
+  type ArchitectureAccess,
+} from "./service-architecture-access.js";
+import {
+  planList,
+  recordIssues,
+  type PlanListAsk,
+} from "./service-plan-list.js";
+import type { StudioService } from "./service.js";
+
+/** What Home shows of the plan: its version, and its records by state. */
+export interface PlanStands extends PlanProgress {
+  records: { kind: string; status: string; count: number }[];
+}
+export interface PlanAnswers {
+  list: PlanList | null;
+  progress: PlanStands;
+  issues: WorkIssue[];
+}
+export type PlanAsk =
+  | { what: "list"; ask: PlanListAsk }
+  | { what: "progress"; listed: number }
+  /** Everything the checks say about one record. */
+  | { what: "issues"; id: string; revision?: string | undefined };
+
+/** A plan opened to be read. */
+export interface OpenPlan {
+  standing: PlanStanding;
+  architecture: ArchitectureAccess;
+}
+export type PlanSource = Pick<
+  StudioService,
+  "root" | "architecture" | "sources"
+>;
+
+/** Answers `asked` with the plan open in `held`, opened again when another
+ * file has taken its place. */
+export function answerPlan(
+  service: PlanSource,
+  held: { plan?: OpenPlan | undefined },
+  asked: PlanAsk,
+  signal: AbortSignal,
+): Promise<PlanAnswers[PlanAsk["what"]]> {
+  return withOwnScope(async () => {
+    const { root } = service;
+    let { plan } = held;
+    if (plan && !(await stillThere(root, plan.standing.store))) {
+      await closePlan(held);
+      plan = undefined;
+    }
+    plan ??= held.plan = {
+      standing: createPlanStanding(
+        root,
+        await openArchitectureStore(root, { readOnly: true }),
+      ),
+      architecture: createArchitectureAccess(root, service.architecture.host),
+    };
+    const { standing, architecture } = plan;
+    keepRequestSnapshot(root, standing.store);
+    return withStanding(standing, signal, async () => {
+      const source = { architecture, sources: service.sources, standing };
+      if (asked.what === "list") return planList(source, asked.ask, signal);
+      if (asked.what === "issues") return recordIssues(source, asked, signal);
+      return {
+        ...(await planProgress(
+          { root, storedGraph: true, designLoaded: true, signal },
+          asked.listed,
+        )),
+        records: standingCounts(standing),
+      };
+    });
+  }, signal);
+}
+async function stillThere(root: string, store: ArchitectureStore) {
+  if (store.snapshotSource) return !(await storeSnapshotChanged(store));
+  return (
+    !!store.opened &&
+    store.opened === fileIdentity(storagePath(root, "planning"))
+  );
+}
+export async function closePlan(held: { plan?: OpenPlan | undefined }) {
+  const store = held.plan?.standing.store;
+  held.plan = undefined;
+  if (!store) return;
+  await closeStoreReadWorkers(store);
+  closeArchitectureStore(store);
+}
+
+export interface ChildAsk {
+  id: number;
+  asked: PlanAsk;
+  /** How many changes of the files a watch has noticed and settled; null
+   * when nothing says. */
+  notices: number | null;
+}
+export type ChildReply =
+  | { ready: true }
+  | { id: number; value: PlanAnswers[PlanAsk["what"]] }
+  | { id: number; error: { status?: number; message: string } };
+
+interface Reader {
+  /** The request being answered, and those behind it. */
+  turn: Promise<unknown>;
+  plan?: OpenPlan | undefined;
+  child?: Child | undefined;
+  idle?: NodeJS.Timeout | undefined;
+  asked: number;
+}
+interface Child {
+  worker: ChildWorker;
+  ready: Promise<void>;
+  waiting: ((reply: ChildReply | undefined) => void) | undefined;
+}
+const readers = new WeakMap<StudioService, Reader>();
+/** Records and code links up to this many are read here, in some 20 ms. */
+const smallPlan = 1_500;
+const idleMs = 120_000;
+/** The child's heap: judging holds a part of the plan, its order all of it. */
+const heapMb = 2_048;
+
+export async function askPlan<W extends PlanAsk["what"]>(
+  service: StudioService,
+  asked: PlanAsk & { what: W },
+  signal: AbortSignal,
+): Promise<PlanAnswers[W]> {
+  await loadDesignTextForRead(service.root);
+  const store = await openArchitecture(service.architecture);
+  if (!store) throw new StudioError(404, "There is no plan yet.");
+  const large = isLarge(store);
+  let reader = readers.get(service);
+  if (!reader)
+    readers.set(service, (reader = { turn: Promise.resolve(), asked: 0 }));
+  const mine = reader;
+  const answer = mine.turn.then(async () => {
+    signal.throwIfAborted();
+    if (service.closed) throw new StudioError(503, "Studio is closing");
+    clearTimeout(mine.idle);
+    try {
+      if (!large) {
+        endChild(mine);
+        return await answerPlan(service, mine, asked, signal);
+      }
+      await closePlan(mine);
+      return await askChild(service, mine, asked);
+    } finally {
+      mine.idle = setTimeout(() => {
+        mine.turn = mine.turn.then(() => letGo(mine));
+      }, idleMs);
+      mine.idle.unref();
+    }
+  });
+  mine.turn = answer.catch(() => {});
+  return answer as Promise<PlanAnswers[W]>;
+}
+
+function isLarge({ db }: ArchitectureStore) {
+  const some = (table: string) =>
+    Number(
+      db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM (SELECT 1 FROM ${table} LIMIT ${smallPlan + 1})`,
+        )
+        .get()!.n,
+    );
+  const rows = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_records'")
+    .get()
+    ? some("plan_records")
+    : 0;
+  return rows + (hasCodeLinkTable(db) ? some("code_links") : 0) > smallPlan;
+}
+
+async function askChild(
+  service: StudioService,
+  reader: Reader,
+  asked: PlanAsk,
+) {
+  const child = (reader.child ??= startChild(service.root, reader));
+  await child.ready;
+  const source = registeredSource(service.root);
+  const notices =
+    source?.settled && (await source.settled()) ? source.notices() : null;
+  const id = reader.asked++;
+  const reply = await new Promise<ChildReply | undefined>((resolve) => {
+    if (reader.child !== child) return resolve(undefined);
+    child.waiting = resolve;
+    child.worker.send({ id, asked, notices } satisfies ChildAsk);
+  });
+  child.waiting = undefined;
+  if (reply && "value" in reply) return reply.value;
+  if (reply && "error" in reply)
+    throw reply.error.status
+      ? new StudioError(reply.error.status, reply.error.message)
+      : Error(reply.error.message);
+  throw Error("Reading the plan stopped before it was done. Try again.");
+}
+function startChild(root: string, reader: Reader): Child {
+  let started = () => {};
+  const ready = new Promise<void>((resolve) => (started = resolve));
+  const child: Child = {
+    ready,
+    waiting: undefined,
+    worker: startChildWorker(
+      new URL("./plan-reader-child.js", import.meta.url),
+      [root],
+      heapMb,
+      {
+        message: (message) => {
+          const reply = message as ChildReply;
+          if ("ready" in reply) started();
+          else child.waiting?.(reply);
+        },
+        exit: () => {
+          if (reader.child === child) reader.child = undefined;
+          started();
+          child.waiting?.(undefined);
+        },
+      },
+    ),
+  };
+  return child;
+}
+function endChild(reader: Reader) {
+  reader.child?.worker.kill();
+  reader.child = undefined;
+}
+async function letGo(reader: Reader) {
+  endChild(reader);
+  await closePlan(reader);
+}
+
+/** Ends the reader, whatever it is doing. */
+export async function closePlanReader(service: StudioService) {
+  const reader = readers.get(service);
+  if (!reader) return;
+  clearTimeout(reader.idle);
+  endChild(reader);
+  await reader.turn;
+  clearTimeout(reader.idle);
+  await letGo(reader);
+}

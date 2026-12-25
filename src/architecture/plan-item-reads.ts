@@ -11,12 +11,12 @@ import { withPlan } from "./plan-snapshot.js";
 import {
   codeItemStatuses,
   questionAnswers,
-  statusFromCode,
   type CodeItemStatus,
 } from "./plan-status.js";
 import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
 import { readCodeStatuses, type StatusesRead } from "./plan-status-carry.js";
 import { codeLinkMark } from "./code-link-changes.js";
+import { shownStates } from "./plan-shown-state.js";
 import { versionShape } from "./plan-version-shape.js";
 import { pageArgument } from "./plan-version-status.js";
 import {
@@ -182,8 +182,13 @@ export async function planItemDetail(
     // Read in a named version, the item's status and answers use that
     // version's entries and baselines, as its status rows do.
     const versionId = shaped.version?.id;
+    // Without a name, the open version's where the item is in it.
+    const open = versionId ? undefined : table.openVersion(store.db)?.id;
+    const readIn =
+      versionId ??
+      (open && table.versionEntry(store.db, open, id) ? open : undefined);
     const entryOf = (item: string) =>
-      versionId ? table.versionEntry(store.db, versionId, item) : undefined;
+      readIn ? table.versionEntry(store.db, readIn, item) : undefined;
     const record = snapshot.records.record(id);
     if (!record)
       throw new PlanVersionError(
@@ -219,11 +224,12 @@ export async function planItemDetail(
       title: record.title,
       kind: record.kind,
       owner: record.owner,
-      status: statusFromCode(record.kind)
+      // In a named version as that has it; else as it is shown everywhere.
+      status: versionId
         ? (new Map(
             codeItemStatuses(snapshot.records, code, [record], entryOf),
           ).get(id) ?? record.status)
-        : record.status,
+        : [...shownStates(store.db, snapshot, code, [record])][0]![1].state,
       note: record.detail,
       acceptance: record.acceptance,
       ...(record.previousDecision

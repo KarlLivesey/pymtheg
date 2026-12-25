@@ -34,15 +34,6 @@ import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
 export { readyOrder } from "./plan-order.js";
 export { buildScope };
 
-/** Entry states that settle an entry without its satisfiers or parts
- * (plan-progress.ts `basis`). */
-const settledEntry: ReadonlySet<string> = new Set([
-  "dropped",
-  "carried",
-  "disabled",
-  "accepted",
-  "built",
-]);
 const shownCycles = 20;
 const shownCycleMembers = 10;
 
@@ -182,12 +173,21 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
   );
 }
 
+/** How a long reading gives way to others. */
+export interface Pieces {
+  /** The entries of a version, in its order. */
+  entries: (version: string) => Iterable<PlanVersionEntry>;
+  /** Called between two chunks of it. */
+  pause: () => void;
+}
+
 function readOrder(
   db: Database,
   plan: PlanReading,
   code: PlanCode,
   version: string,
   input: PlanNextInput,
+  { entries: entriesOf, pause }: Partial<Pieces> = {},
 ) {
   const scope = buildScope();
   // Entries are judged a chunk at a time, their records, satisfiers,
@@ -203,13 +203,16 @@ function readOrder(
     reads.linksOf,
     (id) => entries.get(id) ?? table.versionEntry(db, version, id),
   );
-  for (const chunk of chunks(table.versionEntries(db, version))) {
+  for (const chunk of chunks(
+    entriesOf?.(version) ?? table.versionEntries(db, version),
+  )) {
+    pause?.();
     // An entry its own state settles is judged without its
     // satisfiers or parts: they are not read ahead for it.
     reads.read(
       chunk.map((entry) => entry.item),
       chunk
-        .filter((entry) => !settledEntry.has(entry.state))
+        .filter((entry) => !table.settledEntry.has(entry.state))
         .map((entry) => entry.item),
     );
     entries = new Map(chunk.map((entry) => [entry.item, entry]));
@@ -226,7 +229,7 @@ function readOrder(
     }
   }
 
-  const result = orderedWork(plan, scope);
+  const result = orderedWork(plan, scope, pause);
   const { order, position, excluded, sequence } = result;
   // Code edits can swap records across a page boundary without changing
   // the plan revision or how many records are left to build.
@@ -244,6 +247,27 @@ function readOrder(
     }
   }
   return { ...result, matches, orderDigest: digest?.digest("hex") };
+}
+
+/** The open version's outstanding work in the order `planBuildOrder` gives
+ * it, each with what it waits for: none of it is kept here. */
+export function* openWork(
+  db: Database,
+  plan: PlanReading,
+  code: PlanCode,
+  reading: Pieces,
+): Generator<{ item: string; waitsFor: string | null; waits: number }> {
+  const open = table.openVersion(db);
+  if (!open) return;
+  const { sequence, waits } = readOrder(db, plan, code, open.id, {}, reading);
+  for (const item of sequence) {
+    const on = waits.get(item)!;
+    yield {
+      item,
+      waitsFor: on.keys().next().value ?? null,
+      waits: on.size,
+    };
+  }
 }
 
 /** Overview already judged progress in the same pass as its status. */

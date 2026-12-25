@@ -18,8 +18,7 @@ export function ArchitectureViewOverview({
   index,
   summary,
   designDocumentCount,
-  clearFilters,
-  setKind,
+  browse,
   setView,
   inspect,
 }: {
@@ -27,8 +26,8 @@ export function ArchitectureViewOverview({
   /** The overview's counts (records are not loaded with it). */
   summary: OverviewSummary | null;
   designDocumentCount: number;
-  clearFilters: () => void;
-  setKind: (kind: string) => void;
+  /** Lists the records of one kind. */
+  browse: (kind: string) => void;
   setView: (view: string) => void;
   inspect: (id: string) => Promise<void>;
 }) {
@@ -104,9 +103,7 @@ export function ArchitectureViewOverview({
               className="button secondary"
               onClick={() => {
                 focusList();
-                clearFilters();
-                setKind("heading");
-                setView("records");
+                browse("heading");
               }}
             >
               Browse all imported sections
@@ -158,7 +155,13 @@ export function ArchitectureViewEmpty({
           </p>
         </>
       ) : (
-        <p>No records or documents yet.</p>
+        <>
+          <p>No records or documents yet.</p>
+          <p>
+            Start with <strong>New record</strong>, or bring what you have with{" "}
+            <strong>Import documents</strong>.
+          </p>
+        </>
       )}
     </div>
   );
