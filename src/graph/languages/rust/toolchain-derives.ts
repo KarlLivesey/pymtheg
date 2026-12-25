@@ -77,8 +77,9 @@ export function openDerives(
         link.sourceKey === type.key &&
         libraryMacroFlavor === "derive" &&
         link.targetName.split("::").at(-1) === trait &&
-        // One under a condition of its own is not in every build.
-        (conditions?.length ?? 0) === (written?.length ?? 0)
+        // One under a condition of its own is not in every build. Those the
+        // type has too can be written twice, until a file is stored.
+        (conditions ?? []).every((each) => written?.includes(each))
       );
     });
     if (derives.length !== 1) return undefined;
