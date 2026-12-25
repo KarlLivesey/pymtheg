@@ -287,7 +287,13 @@ export function WorkspaceToolbar({
             Active run · {otherRun.request.file} · {runProgress(otherRun)}
           </span>
         )}
-        {cancellation && (
+        {/* Its place is kept without a run: an automatic check must not move
+            the buttons under a press. */}
+        {!cancellation ? (
+          <span className="button stop stop-place" aria-hidden="true">
+            ■ Cancel
+          </span>
+        ) : (
           <button
             ref={cancelButton}
             className="button stop"

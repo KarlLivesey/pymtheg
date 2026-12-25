@@ -64,11 +64,29 @@ try {
     .first()
     .click();
   await page.getByLabel("Behaviour entry point").selectOption("Counter");
+  // A run may not move or switch off a button that is about to be pressed.
+  await page.locator(".run-controls").evaluate((controls) => {
+    const places = (globalThis.places = new Set());
+    const note = () =>
+      places.add(
+        [...controls.querySelectorAll("button:not(.stop), select")]
+          .map((e) => `${e.offsetLeft},${e.offsetTop} ${e.disabled}`)
+          .join("; "),
+      );
+    new MutationObserver(note).observe(controls, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+    note();
+  });
   await page.getByRole("button", { name: /Simulate/ }).click();
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(
     page.getByText("Counterexample found", { exact: true }),
   ).toBeVisible();
+  assert.equal(await page.evaluate(() => globalThis.places.size), 1);
   console.log("Original event guard yields a real counterexample");
   const guard = blocks.getByLabel("When this can happen", { exact: true });
   await guard.fill("count < 1");
