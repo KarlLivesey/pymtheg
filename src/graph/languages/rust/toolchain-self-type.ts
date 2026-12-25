@@ -5,6 +5,7 @@
  * the impl's header (`impl<T> Trait for Type<T>`).
  */
 import type { ParsedSymbol } from "./scip.js";
+import { enclosing, firstAfter } from "./toolchain-enclosing.js";
 import type { JoinFile } from "./toolchain-join.js";
 import { macroCallOf } from "./toolchain-macro-items.js";
 
@@ -32,46 +33,42 @@ export const namesImpl = (p: ParsedSymbol) => {
 export function selfTypes(
   file: JoinFile,
 ): (self: Link, p: ParsedSymbol) => Link | undefined {
-  let owners: JoinFile["result"]["symbols"] | undefined;
+  type Item = JoinFile["result"]["symbols"][number];
+  let around: ((at: number) => Item[]) | undefined;
+  let types: Link[] | undefined;
   const headers = new Map<string, Link | undefined>();
+  /** The first link of the type after its impl's start: its header's. */
+  const headerOf = ({ range }: Item, implType: string) => {
+    types ??= file.result.links
+      .filter(({ kind }) => kind === "types")
+      .sort((a, b) => a.range.start - b.range.start);
+    const path = typePath(implType);
+    let i = firstAfter(types, (link) => link.range.start, range.start);
+    while (i < types.length && types[i]!.range.start < range.end) {
+      if (typePath(types[i]!.targetName) === path) return types[i];
+      i++;
+    }
+    return undefined;
+  };
   return (self, p) => {
-    owners ??= file.result.symbols.filter(
-      ({ kind }) => kind === "impl" || kind === "trait",
+    around ??= enclosing(
+      file.result.symbols.filter(
+        ({ kind }) => kind === "impl" || kind === "trait",
+      ),
+      ({ range }) => range,
     );
-    let around: (typeof owners)[number] | undefined;
-    for (const owner of owners)
-      if (
-        owner.range.start <= self.range.start &&
-        self.range.end <= owner.range.end &&
-        (!around || owner.range.start > around.range.start)
-      )
-        around = owner;
-    if (around?.kind !== "impl" || macroCallOf(around)) return undefined;
-    const { implType = "" } = (around.data ?? {}) as { implType?: string };
+    const [owner] = around(self.range.start);
+    if (owner?.kind !== "impl" || macroCallOf(owner)) return undefined;
+    const { implType = "" } = (owner.data ?? {}) as { implType?: string };
     const name = lastName(implType);
     const named = p.path[p.path.lastIndexOf("impl") + 1]!;
     if (!name || lastName(named) !== name) return undefined;
-    if (!headers.has(around.key))
-      headers.set(around.key, headerLink(file, around.range.start, implType));
-    const header = headers.get(around.key);
+    if (!headers.has(owner.key))
+      headers.set(owner.key, headerOf(owner, implType));
+    const header = headers.get(owner.key);
     return header && header.range.end <= self.range.start ? header : undefined;
   };
 }
 
 const typePath = (type: string) =>
   type.replace(/<.*$/s, "").replace(/\s+/g, "");
-
-/** The first link of that type after an impl's start: its header's. */
-function headerLink(file: JoinFile, start: number, implType: string) {
-  const path = typePath(implType);
-  let header: Link | undefined;
-  for (const link of file.result.links)
-    if (
-      link.kind === "types" &&
-      link.range.start > start &&
-      (!header || link.range.start < header.range.start) &&
-      typePath(link.targetName) === path
-    )
-      header = link;
-  return header;
-}
