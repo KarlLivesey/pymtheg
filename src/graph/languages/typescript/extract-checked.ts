@@ -127,8 +127,18 @@ export function checkedResolution(state: ExtractionState) {
     /** What the compiler names in a call that stays open, if all of it can be
      * listed: a part would pass for the whole. Possible only: it can have
      * dropped another of the same shape. */
-    const compilerNames = () =>
-      external || local || libraryFacts?.size ? [] : [...facts.values()];
+    const compilerNames = (): Pick<
+      Targets,
+      "targets" | "possibleLibraries"
+    > => {
+      const libraries = [...(libraryFacts?.values() ?? [])];
+      return external || local || libraries.some(({ symbol }) => !symbol)
+        ? { targets: [] }
+        : {
+            targets: [...facts.values()],
+            ...(libraries.length && { possibleLibraries: libraries }),
+          };
+    };
     const usableLocalCall = (
       anchor: ts.Node,
       declaration: ts.Declaration,
@@ -503,7 +513,7 @@ export function checkedResolution(state: ExtractionState) {
         if (!declarations.length || declarations.some(needsProducer)) {
           visit(found.symbol, 0);
           return {
-            targets: compilerNames(),
+            ...compilerNames(),
             reason: "receiver-unverified",
             receiver,
           };
@@ -598,7 +608,7 @@ export function checkedResolution(state: ExtractionState) {
       }
       if (!verified || local)
         return {
-          targets: compilerNames(),
+          ...compilerNames(),
           reason:
             members && members.length > 1
               ? "multiple-object-producers"
