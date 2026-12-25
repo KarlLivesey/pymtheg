@@ -1760,17 +1760,163 @@ test("a planning record shows its requirement links to code and their state afte
       await retitle("Totals 20");
       await storeHolds(async () => (await storedTitle("R1")) === "Totals 20");
     }
+    // A write takes the watch's word for the files it leaves alone, and
+    // looks at its own itself. Here the watch misses every change: one to
+    // another record stays on disk until the next full check loads it; one to
+    // the record being written is loaded first, and the write refused or made
+    // on top of it; a file that changes again meanwhile refuses the write.
+    {
+      const { vouchForReads, vouchedChecks } = await import(
+        "../dist/architecture/design-vouch.js"
+      );
+      const { loadDesignText, loadDesignTextForRead } = await import(
+        "../dist/architecture/design-sync.js"
+      );
+      const { folderIdentity } = await import("../dist/shared/file-stat.js");
+      const { planItemDetail } = await import(
+        "../dist/architecture/plan-item-reads.js"
+      );
+      const deaf = await realpath(await mkdtemp(join(tmpdir(), "pym-deaf-")));
+      const plan = (item) =>
+        changePlanVersion({ root: deaf, action: "plan", items: [item] });
+      const file = (path) => join(deaf, ".pymtheg/design", path);
+      const outside = async (path, from, to) => {
+        const text = await readFile(file(path), "utf8");
+        assert.ok(text.includes(from), text);
+        await writeFile(file(path), text.replace(from, to));
+      };
+      await changePlanVersion({ root: deaf, action: "start", id: "v1" });
+      for (const item of ["R1", "R2"]) await plan({ item, title: item + " a" });
+      let checked = () => {};
+      const word = () => {
+        checked();
+        return {
+          notices: 0,
+          recursive: true,
+          folders: new Map([["", folderIdentity(file(""))]]),
+        };
+      };
+      const withdraw = vouchForReads(deaf, word, word, async () => true);
+      try {
+        await loadDesignTextForRead(deaf);
+        const checks = vouchedChecks(deaf);
+        const { contentHash } = await planItemDetail({
+          root: deaf,
+          item: "R2",
+        });
+        await outside("plan/records/R2.json", "R2 a", "R2 outside");
+        await plan({ item: "R1", title: "R1 b" });
+        await plan({ item: "R1", title: "R1 c" });
+        assert.equal(vouchedChecks(deaf), checks);
+        await assert.rejects(
+          plan({ item: "R2", title: "R2 b", expectedHash: contentHash }),
+          { code: "record-conflict" },
+        );
+        assert.equal(vouchedChecks(deaf), checks + 1);
+        assert.match(
+          await readFile(file("plan/records/R2.json"), "utf8"),
+          /R2 outside/,
+        );
+        // Another record's change alone waits for the next full check.
+        await outside("plan/records/R2.json", "R2 outside", "R2 again");
+        await plan({ item: "R1", title: "R1 d" });
+        await loadDesignText(deaf);
+        for (const [item, title] of [
+          ["R1", "R1 d"],
+          ["R2", "R2 again"],
+        ])
+          assert.equal(
+            (await planItemDetail({ root: deaf, item })).title,
+            title,
+          );
+        // A version's file too; and once the full check is made, it changes
+        // again: refused, the file as it was left.
+        const entry = "versions/v1/entries/R1.json";
+        await plan({ item: "R1", group: "One" });
+        await outside(entry, '"One"', '"Two"');
+        // The watch is asked as a full check starts, and as it ends.
+        const before = vouchedChecks(deaf);
+        let asked = 0;
+        checked = () => {
+          if (vouchedChecks(deaf) === before || ++asked < 2) return;
+          checked = () => {};
+          writeFileSync(
+            file(entry),
+            readFileSync(file(entry), "utf8").replace('"Two"', '"Three"'),
+          );
+        };
+        await assert.rejects(plan({ item: "R1", group: "Four" }), {
+          code: "record-conflict",
+        });
+        assert.match(await readFile(file(entry), "utf8"), /"Three"/);
+        // Where the store cannot tell its own files from the folder's, the
+        // whole folder is checked: in a fresh clone, whose store was built
+        // from the folder, and where two names sort one way in the store and
+        // another in the folder. What is said to be saved is on disk, beside
+        // the change nobody heard of.
+        for (const names of [[], ["設計😀.md", "設計（案）.md"]]) {
+          const clone = await realpath(
+            await mkdtemp(join(tmpdir(), "pym-clone-")),
+          );
+          const design = join(clone, ".pymtheg/design");
+          const record = (id) => join(design, "plan/records", id + ".json");
+          await cp(file(""), design, { recursive: true });
+          await mkdir(join(design, "documents"), { recursive: true });
+          for (const name of names)
+            await writeFile(join(design, "documents", name), "# A\n");
+          await loadDesignTextForRead(clone);
+          const add = (item) =>
+            changePlanVersion({
+              root: clone,
+              action: "plan",
+              items: [{ item, title: item }],
+            });
+          if (names.length) await add("R8");
+          const silent = () => ({
+            notices: 0,
+            recursive: true,
+            folders: new Map([["", folderIdentity(design)]]),
+          });
+          const end = vouchForReads(clone, silent, silent, async () => true);
+          try {
+            await loadDesignTextForRead(clone);
+            const text = await readFile(record("R2"), "utf8");
+            assert.ok(text.includes("R2 again"));
+            await writeFile(
+              record("R2"),
+              text.replace("R2 again", "R2 unheard"),
+            );
+            await add("R9");
+            assert.match(await readFile(record("R9"), "utf8"), /"R9"/);
+            assert.match(await readFile(record("R2"), "utf8"), /R2 unheard/);
+            assert.equal(
+              (await planItemDetail({ root: clone, item: "R2" })).title,
+              "R2 unheard",
+            );
+          } finally {
+            end();
+            await rm(clone, { recursive: true, force: true });
+          }
+        }
+      } finally {
+        withdraw();
+        await rm(deaf, { recursive: true, force: true });
+      }
+    }
     // A record saved in Studio: the watch takes the save's own notices as
-    // no change; the save's own full check, under the lock and watched
-    // throughout, vouches from its start, and the save carries that to the
-    // folder it wrote (design-vouch.ts). The read after it is vouched past
-    // the lifetime of the check before the save; a lifetime after the
-    // save's check a read checks in full; and the saved file then edited
-    // outside is loaded.
+    // no change; the save takes the vouch there is, checking its own files
+    // alone, and carries it to the folder it wrote (design-vouch.ts). The
+    // read after it is vouched, and past that vouch's lifetime renews it;
+    // and the saved file then edited outside is loaded.
     {
       const { designCaughtUp } = await import("../dist/studio/design-watch.js");
-      const { setVouchClock, vouchLifetimeMs, vouchedChecks, vouchedReads } =
-        await import("../dist/architecture/design-vouch.js");
+      const {
+        renewalEnded,
+        setVouchClock,
+        vouchLifetimeMs,
+        vouchedChecks,
+        vouchedReads,
+      } = await import("../dist/architecture/design-vouch.js");
       let now = 0;
       const restoreClock = setVouchClock(() => now);
       try {
@@ -1798,6 +1944,7 @@ test("a planning record shows its requirement links to code and their state afte
           item: { ...r1.data, title: "Saved in Studio" },
           answer: "saved",
         });
+        assert.equal(checks(), checked);
         now = vouchLifetimeMs + 1;
         await ok("overview");
         assert.deepEqual([checks(), reads() > vouchedFor], [checked + 1, true]);
@@ -1810,9 +1957,10 @@ test("a planning record shows its requirement links to code and their state afte
           [latest.by, latest.records.first[0].title],
           ["studio", "Saved in Studio"],
         );
+        await renewalEnded(app.service.root);
         now = 2 * vouchLifetimeMs - 1;
         await ok("overview");
-        assert.equal(checks(), checked + 2);
+        assert.equal(checks(), checked + 1);
         // A start-up load running many times the vouch's lifetime (100k
         // records) tells what it read of the folder as soon as it has: the
         // folder's stat keys are checked against that alongside it, and its
@@ -1847,11 +1995,11 @@ test("a planning record shows its requirement links to code and their state afte
           finish({ result: "current", folders: [""] });
           assert.deepEqual(
             [await shared, await waited, checks()],
-            ["current", "current", checked + 3],
+            ["current", "current", checked + 2],
           );
           now += 2 * vouchLifetimeMs;
           await ok("overview");
-          assert.equal(checks(), checked + 4);
+          assert.equal(checks(), checked + 3);
         }
         // A folder moved in whole is noticed before its watch is set, and no
         // read is vouched for while a walk sets its watches: not while the

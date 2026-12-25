@@ -24,6 +24,7 @@ import {
 import { blobText, eachBlob, putBlob } from "./store-blobs.js";
 import { snapshotDocumentWriter } from "./store-document-lists.js";
 import { sharedSnapshot } from "./design-local.js";
+import { beforeDesignCommit } from "./design-look.js";
 import { headingRegistryPath } from "./headings.js";
 import { exportedDraft, readDraft } from "./store-records.js";
 import {
@@ -375,6 +376,7 @@ export function commitValidatedHistory(
       db.prepare(
         "INSERT INTO authoring_draft VALUES('active',1,?) ON CONFLICT(key) DO UPDATE SET version=version+1,json=excluded.json",
       ).run(JSON.stringify(archive.draft));
+    beforeDesignCommit(db);
     db.exec("COMMIT");
     return {
       importedRevisions: added,
