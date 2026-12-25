@@ -1,0 +1,76 @@
+/* SPDX-License-Identifier: MIT */
+.version-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--control-bar);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  text-align: left;
+}
+.version-progress:hover {
+  color: var(--ink);
+}
+.version-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.version-count {
+  flex: none;
+}
+.version-squares,
+.version-bar {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.version-squares span {
+  width: 12px;
+  height: 8px;
+  border: 1.5px solid var(--line-control);
+  border-radius: 1px;
+}
+.version-bar {
+  gap: 0;
+  width: 160px;
+  height: 8px;
+  border: 1.5px solid var(--line-control);
+  border-radius: 1px;
+  overflow: hidden;
+}
+.version-progress .done {
+  border-color: var(--built);
+  background: var(--built);
+}
+.version-squares .unchecked {
+  border-color: var(--lichen);
+  background: linear-gradient(90deg, var(--lichen) 50%, transparent 50%);
+}
+.version-bar .unchecked {
+  background: var(--lichen);
+}
+@media (max-width: 700px) {
+  .version-squares span {
+    width: 8px;
+  }
+  .version-bar {
+    width: 96px;
+  }
+}
+@media (forced-colors: active) {
+  .version-progress :is(.done, .unchecked) {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: CanvasText;
+  }
+  .version-squares .unchecked {
+    background: linear-gradient(90deg, CanvasText 50%, transparent 50%);
+  }
+  .version-bar .unchecked {
+    background: GrayText;
+  }
+}

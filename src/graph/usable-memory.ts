@@ -27,7 +27,7 @@ const VERSIONS = [
     used: "memory.usage_in_bytes",
     cached: /^total_(?:in)?active_file (\d+)$/gm,
   },
-];
+] as const;
 const readText = (path: string) => readFileSync(path, "utf8");
 /** Linux control group limits, on this process's group and every parent's:
  * Node can miss a parent's limit, or the memory already used under it. */
@@ -141,22 +141,9 @@ export function usableMemory(
   return Math.max(0, Math.min(...free, ...left));
 }
 
-/** The share of the machine that can be free: the system needs the rest. */
-const FREE_AT_MOST = 0.9;
-/**
- * What has to be free before a run that ran out of memory is tried again:
- * clearly more than it had. Undefined where so much is never free here.
- */
-export function enoughAfter(
-  had: number,
-  whole = wholeMemory(),
-): number | undefined {
-  const enough = 1.25 * had;
-  return enough <= FREE_AT_MOST * whole ? enough : undefined;
-}
-/** Whether as much is free now. */
-export const enoughNow = (had: number, free = usableMemory()): boolean =>
-  free >= (enoughAfter(had) ?? Infinity);
+/** Of so much, what is kept: a tenth, but 256 MB at least and 2 GB at most. */
+const reserveOf = (all: number): number =>
+  Math.min(2e9, Math.max(256e6, all / 10));
 
 /**
  * What stays free while a program that can take any amount works: a tenth of
@@ -166,10 +153,49 @@ export const enoughNow = (had: number, free = usableMemory()): boolean =>
  */
 export const leastFree = (): number =>
   // Tests are not to depend on what else the machine does.
-  Number(
-    process.env.PYMTHEG_TEST_LEAST_FREE ??
-      Math.min(2e9, Math.max(256e6, wholeMemory() / 10)),
-  );
+  Number(process.env.PYMTHEG_TEST_LEAST_FREE ?? reserveOf(wholeMemory()));
+
+/**
+ * Whether a run may go on with little memory free, over a swap file. On Linux
+ * while the file, and what a control group may use of it, keeps a reserve as
+ * the memory does. macOS has its file grow, and counts nothing as free once it
+ * says that memory is short (macMemory).
+ */
+export function roomToSwap(
+  free: number,
+  read: (path: string) => string = readText,
+  platform: string = process.platform,
+): boolean {
+  if (platform === "darwin") return free > 0;
+  const text = (path: string) => {
+    try {
+      return read(path);
+    } catch {
+      return "";
+    }
+  };
+  const all = text("/proc/meminfo");
+  const kilobytes = (name: string) =>
+    Number(new RegExp(`^${name}:\\s+(\\d+)`, "m").exec(all)?.[1] ?? 0);
+  const files = [
+    { size: kilobytes("SwapTotal") * 1024, left: kilobytes("SwapFree") * 1024 },
+  ];
+  const [{ own, base }, older] = VERSIONS;
+  // The first version of control groups does not say so in the same way.
+  if (older.own.test(text("/proc/self/cgroup")) && groupLimits(text).length)
+    return false;
+  for (
+    let group = own.exec(text("/proc/self/cgroup"))?.[1];
+    group;
+    group = dirname(group)
+  ) {
+    const size = Number(text(join(base, group, "memory.swap.max")) || NaN);
+    const used = Number(text(join(base, group, "memory.swap.current")));
+    if (!Number.isNaN(size)) files.push({ size, left: size - used });
+    if (group === "/") break;
+  }
+  return files.every(({ size, left }) => size > 0 && left >= reserveOf(size));
+}
 
 /** The watches at work in this process, the last one begun at the end. */
 const watches: object[] = [];
@@ -177,13 +203,19 @@ const watches: object[] = [];
 let givingBack = 0;
 
 /**
- * Follows what is free, and aborts its signal once that is too little. Of
+ * Follows what is free, and aborts its signal once that is too little and no
+ * swap file has room. Of
  * several at once the last one begun does so first, and the others go on
  * if that was enough.
  */
 export function memoryWatch(
   usable: () => number = usableMemory,
   least = leastFree(),
+  // Nor are they to depend on its swap file (leastFree).
+  goesOn: (free: number) => boolean = process.env.PYMTHEG_TEST_LEAST_FREE ===
+  undefined
+    ? roomToSwap
+    : () => false,
 ) {
   const had = usable();
   const short = new AbortController();
@@ -200,6 +232,7 @@ export function memoryWatch(
     const free = usable();
     if (
       free >= least ||
+      goesOn(free) ||
       watches.at(-1) !== short ||
       performance.now() < givingBack
     )

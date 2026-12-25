@@ -31,33 +31,30 @@ const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
 /**
  * What has to be free for one more run that nobody asks for: twice what the
- * last one held, but never more than it had, as another program may have taken
- * the rest. Undefined where it held nearly all that can ever be free here, or
- * where two in a row used up what they had.
+ * last one held, but after the first shortage never more than it had, as another
+ * program may have taken the rest. Undefined where it held nearly all that can
+ * ever be free here.
  */
 export function enoughFor(
   { had, took, times = 1 }: Omit<Shortage, "reason">,
   whole = wholeMemory(),
   reserve = leastFree(),
 ): number | undefined {
-  if (
-    took !== undefined &&
-    (took + reserve >= 0.8 * whole || (times > 1 && took >= 0.75 * had))
-  )
-    return undefined;
-  const enough = took === undefined ? had : Math.min(had, 2 * took + reserve);
+  const most = 0.8 * whole;
+  if (took !== undefined && took + reserve >= most) return undefined;
+  const enough =
+    took === undefined
+      ? had
+      : Math.min(times > 1 ? most : had, 2 * took + reserve);
   // With less it would be stopped at once.
   return Math.max(enough, 1.25 * reserve);
 }
 
 function saidOf(short: Shortage): string {
   const enough = enoughFor(short);
-  const all = (short.took ?? 0) + leastFree() >= 0.8 * wholeMemory();
   return `${short.reason}. Links from the source are there. ${
     enough === undefined
-      ? all
-        ? "It needs more memory than this machine has"
-        : "It ran short twice, and is not tried again by itself"
+      ? "It needs more memory than this machine has"
       : `It is tried again by itself once ${gigabytes(enough)} are free`
   }; "pymtheg graph index" tries it in any case`;
 }
@@ -98,7 +95,7 @@ export function runWatch(workDir: string) {
       }
       const tool = peak === undefined ? "cargo" : "rust-analyzer";
       const shortage = {
-        reason: `${tool} was stopped before this machine ran out of memory: ${gigabytes(left!)} were left${peak === undefined ? "" : ` and it had taken ${gigabytes(peak)}`}`,
+        reason: `${tool} was stopped before this machine ran out of memory: ${left! < 5e7 ? "hardly any was" : `${gigabytes(left!)} were`} left${peak === undefined ? "" : ` and it had taken ${gigabytes(peak)}`}`,
         had: memory.had,
         ...(peak === undefined ? {} : { took: peak }),
         times: (kept(workDir)?.times ?? 0) + 1,

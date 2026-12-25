@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: MIT
+// Studio's first screen: what to build next, what is wrong, and what changed
+// since one was last here. Each part is read by itself and stands when it is
+// there; one that cannot be read says why, and the others stay.
+import { useState } from "react";
+import type { PlanList } from "../../../src/shared/plan-list";
+import type { StudioOverview } from "../../../src/studio/overview-protocol";
+import type { ViewRequest } from "../usePlaces";
+import { FirstSteps } from "./FirstSteps";
+import { NeedsAttention } from "./NeedsAttention";
+import { EmptyVersion, NextToBuild } from "./NextToBuild";
+import { NotRead } from "./NotRead";
+import { Since } from "./Since";
+import { useRead } from "./useRead";
+import "./home.css";
+
+/** The first, and as many after it as are taken in at once. */
+const nextShown = 8;
+const wrongShown = 3;
+
+export function Home({
+  changes,
+  onCodeRead,
+  onRecord,
+  onPlan,
+  onFirstRecord,
+  onSetup,
+  onConnect,
+}: {
+  /** Another number whenever the plan or its code changed. */
+  changes: number;
+  onCodeRead: (completedRevision?: number) => void;
+  onRecord: (id: string) => void;
+  onPlan: (
+    view: string,
+    filter?: ViewRequest["filter"],
+    toForm?: boolean,
+  ) => void;
+  onFirstRecord: () => void;
+  /** Present when the folder is not a Pymtheg project yet. */
+  onSetup?: (() => void) | undefined;
+  onConnect: () => void;
+}) {
+  const [again, setAgain] = useState(0);
+  const round = changes + again;
+  const overview = useRead<StudioOverview>("overview", round);
+  const data = overview.value;
+  // Asked for once it is known that there is a plan.
+  const planned = data?.available || overview.error ? true : null;
+  const next = useRead<PlanList>(
+    planned && `architecture/plan-list?view=next&offset=0&limit=${nextShown}`,
+    round,
+  );
+  const wrong = useRead<PlanList>(
+    planned &&
+      `architecture/plan-list?view=attention&offset=0&limit=${wrongShown}`,
+    round,
+  );
+  const first = next.value?.items[0];
+  const record = useRead<{ data?: { acceptance?: unknown } }>(
+    next.value && first
+      ? `architecture/record?${new URLSearchParams({ revision: next.value.revision, id: first.id }).toString()}`
+      : null,
+    round,
+  );
+  const acceptance = record.value?.data?.acceptance;
+  const reviews = useRead<{ gates: { accepted: number; targets: number }[] }>(
+    data?.reviews ? "plan-versions/reviews" : null,
+    round,
+  );
+  const retry = () => setAgain((n) => n + 1);
+  const failed =
+    overview.error || data?.errors.design || data?.errors.architecture;
+  if (data && !data.available && !failed && data.emptyVersion)
+    return (
+      <section className="home" aria-label="Home" tabIndex={-1}>
+        <EmptyVersion
+          version={data.emptyVersion}
+          onPlan={() => onPlan("versions", undefined, true)}
+        />
+      </section>
+    );
+  if (data && !data.available && !failed)
+    return (
+      <FirstSteps
+        onSetup={onSetup}
+        onConnect={onConnect}
+        onImport={() => onPlan("documents")}
+        onRecord={onFirstRecord}
+      />
+    );
+  if (failed && data && !data.available)
+    return (
+      <section className="home-unread" aria-label="Home" tabIndex={-1}>
+        <NotRead error={failed} rows={0} onRetry={retry} />
+      </section>
+    );
+  return (
+    <section className="home" aria-label="Home" tabIndex={-1}>
+      {failed && <NotRead error={failed} rows={0} onRetry={retry} />}
+      <NextToBuild
+        list={next}
+        acceptance={
+          record.value
+            ? typeof acceptance === "string"
+              ? acceptance.trim()
+              : ""
+            : undefined
+        }
+        onOpen={onRecord}
+        onAll={() => onPlan("next")}
+        noRecords={data?.records === false}
+        onVersion={(toForm) => onPlan("versions", undefined, toForm)}
+        onDocuments={() => onPlan("documents")}
+        onRetry={retry}
+      />
+      <div className="home-beside">
+        <NeedsAttention
+          list={wrong}
+          openReviews={
+            reviews.value?.gates.filter((g) => g.accepted < g.targets).length ??
+            0
+          }
+          reviewsError={reviews.error}
+          onReviews={() => onPlan("versions")}
+          onCodeRead={onCodeRead}
+          onOpen={onRecord}
+          onAll={() => onPlan("attention")}
+          onWithoutCheck={() => onPlan("attention", { withoutCheck: true })}
+          onRetry={retry}
+        />
+        {data?.history ? (
+          <Since
+            history={data.history}
+            onOpen={onRecord}
+            onHistory={() => onPlan("changes")}
+          />
+        ) : (
+          <NotRead error={data?.errors.history} rows={3} onRetry={retry} />
+        )}
+      </div>
+    </section>
+  );
+}
