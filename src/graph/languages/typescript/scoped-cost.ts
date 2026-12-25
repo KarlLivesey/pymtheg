@@ -13,9 +13,10 @@ import type { GraphFile } from "../../types.js";
 const COMPARISON = 0.32;
 /** and for each million characters of the project's own source it loads. */
 const COMPARISON_PER_MILLION = 1.26;
-/** Working out and describing types, for each million characters that come out:
- * known once the first program is compared, and much alike in the others. */
-const DESCRIBING_PER_MILLION = 1.3;
+/** Working out and describing types, for each million characters that come out,
+ * at least (0.7 to 1.1 in react-hook-form): known once the first program is
+ * compared, and much alike in the others. */
+const DESCRIBING_PER_MILLION = 0.7;
 /** Analysing everything, for each million characters of the project: the least
  * of what react-hook-form, vite, trpc and astro took (79 to 180). */
 const WHOLE_PER_MILLION = 75;
@@ -55,9 +56,6 @@ export const describing = (characters: number, programs: number) =>
 /** What analysing files of so many characters costs at least. */
 export const analysing = (characters: number) =>
   (WHOLE_PER_MILLION * characters) / 1e6;
-/** What an edit may cost before the whole project is analysed instead. */
-export function worthUpTo(files: readonly GraphFile[]): number {
-  let characters = 0;
-  for (const { text } of files) characters += text.length;
-  return Math.max(LITTLE, PART * analysing(characters));
-}
+/** What an edit may cost where analysing everything costs so much. */
+export const worthUpTo = (everything: number) =>
+  Math.max(LITTLE, PART * everything);

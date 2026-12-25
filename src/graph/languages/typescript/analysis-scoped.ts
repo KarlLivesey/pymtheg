@@ -589,7 +589,10 @@ export function scopedAnalysis(
   ];
   const loaded = loadedCharacters(files, loadedBy);
   const lengths = new Map(files.map((file) => [file.path, file.text.length]));
-  const most = worthUpTo(files);
+  const everything = analysing(
+    files.reduce((characters, { text }) => characters + text.length, 0),
+  );
+  const most = worthUpTo(everything);
   // An edit that no program can read otherwise is compared in none.
   const compared =
     hooks.trustSurface || contained() ? 0 : comparing(loaded.values());
@@ -675,66 +678,6 @@ export function scopedAnalysis(
   // exception) other than a quiet failed file: then no scoped result.
   const failuresBefore = new Set(model.parseFailures.keys());
   const budgetCutsBefore = receiverStatistics.budgetCuts;
-  const analysed = run(model, scope);
-  const item = analysed.find((entry) => entry.path === path);
-  if (
-    scope.broken ||
-    owners.some((owner) => !scope.sessions.has(owner)) ||
-    !item ||
-    !complete(item.result)
-  )
-    return declined("edited file's own analysis");
-  if (analysed.length !== 1 + also.size) return declined("a walker's analysis");
-  // The files whose walks read the edited file, and its dependents,
-  // extracted again: each complete, in the programs that own it as before
-  // (the loading programs' files are the same, checked below).
-  const walked: AnalyzedFile[] = [];
-  const analysedAt = new Map(analysed.map((entry) => [entry.path, entry]));
-  const storedAt = new Map(files.map((file) => [file.path, file.result]));
-  for (const walker of also) {
-    const again = analysedAt.get(walker);
-    const before = storedAt.get(walker);
-    if (!again || !before || !complete(again.result))
-      return declined("a walker's analysis");
-    walked.push({
-      path: walker,
-      result: {
-        ...again.result,
-        data: {
-          ...(again.result.data as { [key: string]: Json }),
-          ...ofItsPrograms(before),
-        },
-      },
-    });
-  }
-  // Receiver walks in one program share memo entries, and a cached entry
-  // costs no steps, so only a walk's step budget depends on what other
-  // files walked first (receiver-arms-walk.ts). Alone, this file's walks
-  // cache no more than in a full analysis, so they take at least as many
-  // steps: when none reached the budget, neither did they there, and
-  // their answers are the same.
-  // Walkers extracted again share the argument: none of their walks may
-  // have reached the budget either.
-  if (
-    receiverStatistics.budgetCuts !== budgetCutsBefore &&
-    (also.size > 0 ||
-      receiverWalkProjects(item.result).some((project) =>
-        sharedReceiverPrograms?.has(project),
-      ))
-  )
-    return declined("shared receiver walks reached the step budget");
-  // A body edit can bind a failed file anew (`await import("./fixture")`),
-  // which other files may then depend on: the edited file names no failed
-  // file its stored result did not.
-  if (!sameSyntax()) {
-    const before = JSON.stringify(previous.result.links);
-    const after = JSON.stringify(item.result.links);
-    for (const failure of model.parseFailures.keys()) {
-      const named = JSON.stringify(failure);
-      if (after.includes(named) && !before.includes(named))
-        return declined("edited file names a failed file");
-    }
-  }
   const virtual = toVirtual(path);
   /** The characters that describe the file's types, in one program. */
   let described = 0;
@@ -816,7 +759,8 @@ export function scopedAnalysis(
     contained() &&
     [...loaded.values()].every((own) => own <= model.programCharacters);
   if (unread) count("analyze.typescript.containedEdits");
-  for (const group of hooks.trustSurface || unread ? [] : inOrder) {
+  /** Why a program of `group` could read the edited file otherwise. */
+  const changeIn = (group: ProjectGroup): string | undefined => {
     const roots = group.roots;
     // An owning project's extraction program: its files are reused.
     const session = scope.sessions.get(group);
@@ -832,19 +776,97 @@ export function scopedAnalysis(
     });
     if (group.added?.length) {
       now.getTypeChecker();
-      if (dropTouching(group, now)) return declined("type packages");
+      if (dropTouching(group, now)) return "type packages";
     }
-    if (namedOtherwise(group, now)) return declined(OTHER_NAME);
+    if (namedOtherwise(group, now)) return OTHER_NAME;
     const source = now.getSourceFile(virtual);
     if (outside.some((other) => now.getSourceFile(toVirtual(other))))
-      return declined("a loading program loads a result it cannot stand on");
+      return "a loading program loads a result it cannot stand on";
     const requested = model.requested(host);
     if (!source || [...requested].some((asked) => !quiet(asked)))
-      return declined("a loading program");
+      return "a loading program";
     const changed = surfaceChange(now, host, roots, group);
+    if (changed) return changed;
+    // What is spent is spent: only where the rest costs more than everything.
+    const left = compared + describing(described, inOrder.length);
+    if (left > Math.max(most, everything)) return TOO_MUCH;
+    return undefined;
+  };
+  const toCompare = hooks.trustSurface || unread ? [] : inOrder;
+  // A type that changed shows in the file's own project: before others are
+  // analysed for the files that go along.
+  const ownRoots = new Set(owners.flatMap(({ roots }) => roots));
+  if (
+    !dependents &&
+    toCompare.length &&
+    [...also].some((other) => !ownRoots.has(toVirtual(other)))
+  ) {
+    const changed = changeIn(toCompare[0]!);
     if (changed) return declined(changed);
-    if (compared + describing(described, inOrder.length) > most)
-      return declined(TOO_MUCH);
+  }
+  const analysed = run(model, scope);
+  const item = analysed.find((entry) => entry.path === path);
+  if (
+    scope.broken ||
+    owners.some((owner) => !scope.sessions.has(owner)) ||
+    !item ||
+    !complete(item.result)
+  )
+    return declined("edited file's own analysis");
+  if (analysed.length !== 1 + also.size) return declined("a walker's analysis");
+  // The files whose walks read the edited file, and its dependents,
+  // extracted again: each complete, in the programs that own it as before
+  // (the loading programs' files are the same, checked below).
+  const walked: AnalyzedFile[] = [];
+  const analysedAt = new Map(analysed.map((entry) => [entry.path, entry]));
+  const storedAt = new Map(files.map((file) => [file.path, file.result]));
+  for (const walker of also) {
+    const again = analysedAt.get(walker);
+    const before = storedAt.get(walker);
+    if (!again || !before || !complete(again.result))
+      return declined("a walker's analysis");
+    walked.push({
+      path: walker,
+      result: {
+        ...again.result,
+        data: {
+          ...(again.result.data as { [key: string]: Json }),
+          ...ofItsPrograms(before),
+        },
+      },
+    });
+  }
+  // Receiver walks in one program share memo entries, and a cached entry
+  // costs no steps, so only a walk's step budget depends on what other
+  // files walked first (receiver-arms-walk.ts). Alone, this file's walks
+  // cache no more than in a full analysis, so they take at least as many
+  // steps: when none reached the budget, neither did they there, and
+  // their answers are the same.
+  // Walkers extracted again share the argument: none of their walks may
+  // have reached the budget either.
+  if (
+    receiverStatistics.budgetCuts !== budgetCutsBefore &&
+    (also.size > 0 ||
+      receiverWalkProjects(item.result).some((project) =>
+        sharedReceiverPrograms?.has(project),
+      ))
+  )
+    return declined("shared receiver walks reached the step budget");
+  // A body edit can bind a failed file anew (`await import("./fixture")`),
+  // which other files may then depend on: the edited file names no failed
+  // file its stored result did not.
+  if (!sameSyntax()) {
+    const before = JSON.stringify(previous.result.links);
+    const after = JSON.stringify(item.result.links);
+    for (const failure of model.parseFailures.keys()) {
+      const named = JSON.stringify(failure);
+      if (after.includes(named) && !before.includes(named))
+        return declined("edited file names a failed file");
+    }
+  }
+  for (const group of toCompare) {
+    const changed = changeIn(group);
+    if (changed) return declined(changed);
   }
   for (const failure of model.parseFailures.keys())
     if (!failuresBefore.has(failure) && !quiet(failure))
