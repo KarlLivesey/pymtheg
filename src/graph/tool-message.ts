@@ -32,10 +32,7 @@ const LOGINS: readonly (readonly [RegExp, string])[] = [
   [new RegExp(`(//)[^\\s/?#\`"<>]*@`, "g"), "$1"],
   // The same with a sign in the password that ends the host; `host:80/@name`
   // is a port.
-  [
-    new RegExp(`(//)[^\\s/?#:@\`"<>]*:(?!\\d+[/?#])${IN}${AHEAD}?@`, "g"),
-    "$1",
-  ],
+  [new RegExp(`(//)[^\\s/?#:@\`"<>]*:(?!\\d+[/?#])${IN}${AHEAD}?@`, "g"), "$1"],
   [new RegExp(`(%2F%2F)[^\\s/?#&\`"<>]${AHEAD}?%40`, "gi"), "$1"],
   // user:password@host and user@host:path without a scheme; a version after
   // the @ (`name@1.2.3:`, `path/name@v1.2.3:`) is none.

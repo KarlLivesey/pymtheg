@@ -731,7 +731,10 @@ test("build scripts: an unfinished one withholds only the answers in or through 
       'authorization: Some(HeaderValue { inner: "…" })',
     ],
     ["it needs basic authentication", undefined],
-    [`Header { name: "authorization", value: "${LOGIN}" }`, 'Header { name: "authorization", value: "…" }'],
+    [
+      `Header { name: "authorization", value: "${LOGIN}" }`,
+      'Header { name: "authorization", value: "…" }',
+    ],
     [`Bearer: "${LOGIN}"`, 'Bearer: "…"'],
     ["the bearer token was rejected", undefined],
     ["Basic Usage of x", undefined],
@@ -739,7 +742,22 @@ test("build scripts: an unfinished one withholds only the answers in or through 
   ])
     assert.equal(toolMessage(said), shown ?? said);
   // A text made of any piece of these forms is read to its end.
-  for (const piece of [" (", "a (", "a: ", '" ', "//a:", "(a:", "a@", "%2F%2F", "%40", "?token", "a-", "_auth", "authorization, ", "bearer "])
+  for (const piece of [
+    " (",
+    "a (",
+    "a: ",
+    '" ',
+    "//a:",
+    "(a:",
+    "a@",
+    "%2F%2F",
+    "%40",
+    "?token",
+    "a-",
+    "_auth",
+    "authorization, ",
+    "bearer ",
+  ])
     for (const before of ["", "authorization:", "authorization:\n"]) {
       const text = before + piece.repeat(4800 / piece.length);
       assert.ok(toolMessage(text).length <= 241);
