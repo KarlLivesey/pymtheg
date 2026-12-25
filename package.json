@@ -39,7 +39,7 @@
     "test:backend": "npm run build && node --import ./test/isolated-config.ts --test --test-concurrency=1 test/*.integration.mjs",
     "format": "prettier --write \"src/**/*.ts\" \"test/*.{mjs,ts}\" \"scripts/{test,licences,keys,release,reindex,store-cost,acceptance,compare,compare/adapters,compare/lib}/*.ts\" \"web/src/**/*.{ts,tsx,css}\" eslint.config.mjs package.json tsconfig.json test/tsconfig.json scripts/tsconfig.json docs/report.schema.json",
     "format:check": "prettier --check \"src/**/*.ts\" \"test/*.{mjs,ts}\" \"scripts/{test,licences,keys,release,reindex,store-cost,acceptance,compare,compare/adapters,compare/lib}/*.ts\" \"web/src/**/*.{ts,tsx,css}\" eslint.config.mjs package.json tsconfig.json test/tsconfig.json scripts/tsconfig.json docs/report.schema.json",
-    "lint": "eslint . && node scripts/lint-corpus-names.mjs",
+    "lint": "eslint . && node scripts/lint-corpus-names.mjs && node scripts/lint-file-names.mjs",
     "capture": "npm run build && node test/capture.mjs",
     "build:core": "tsc && node scripts/module-hashes.mjs",
     "studio": "node dist/cli/main.js studio",
