@@ -741,7 +741,7 @@ test("invalid requests, missing content and busy stores return actionable errors
       join(dirname(storagePath(root, "planning")), "design.lock"),
     );
     designLock.exec("PRAGMA busy_timeout = 0");
-    let reload = "";
+    let reload;
     for (;;) {
       await turn();
       reload = spawnSync(
