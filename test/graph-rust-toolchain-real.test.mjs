@@ -118,6 +118,17 @@ test(
           "        None",
           "    }",
           "}",
+          // The type's own impl, where the source alone sees the trait's.
+          "pub struct Gen<T>(T);",
+          "impl<T> Iterator for Gen<T> {",
+          "    type Item = u8;",
+          "    fn next(&mut self) -> Option<u8> {",
+          "        None",
+          "    }",
+          "}",
+          "pub fn drive(them: &mut Gen<u8>) {",
+          "    them.next();",
+          "}",
           "pub fn walk(steps: &mut dyn Iterator<Item = u8>) {",
           "    Some(1).map(|_| steps.next());",
           "}",
@@ -349,6 +360,11 @@ test(
       assert.deepEqual(calls(dump, "client.backend.value"), [undefined]);
       // A type of the language is not that field's in code without a feature.
       assert.deepEqual(calls(dump, "n.encode"), ["impl Encode for u8::encode"]);
+      assert.equal(
+        dump.links.find((l) => l.targetName === "them.next").targetSymbol
+          ?.identity,
+        "impl<T> Iterator for Gen<T>::next",
+      );
       assert.deepEqual(calls(dump, "fetch"), [undefined]);
       assert.deepEqual(
         dump.links
