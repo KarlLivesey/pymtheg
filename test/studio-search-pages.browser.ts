@@ -426,7 +426,10 @@ try {
   await expect(line("Design 94")).toBeInViewport();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => scrollTo(0, 0));
-  await rows.first().getByRole("button").focus();
+  // The line itself, not whichever is drawn first while the width changes.
+  await page
+    .locator(".plan-row", { has: page.getByTitle("Design 0", { exact: true }) })
+    .focus();
   for (let i = 0; i < 5; i++) await page.keyboard.press("PageDown");
   await expect(line("Design 50")).toBeInViewport();
   await page.reload();
