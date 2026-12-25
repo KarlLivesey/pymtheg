@@ -42,6 +42,9 @@ export interface WorkerInput {
   readonly hang?: { readonly group: string; readonly socket: string };
   /** Tests only: the group on which this worker is killed. */
   readonly crashGroup?: string;
+  /** Tests only: the group on whose comparison this worker is killed, or
+   * never ends. */
+  readonly comparison?: { readonly group: string; readonly ends: boolean };
 }
 
 /** What the coordinator sends: the input, then the groups to analyse
@@ -148,6 +151,31 @@ function serve(input: WorkerInput): void {
   const added = addedSince(model, dependencies);
   let largest = heapNow();
   let compare: ReturnType<typeof programComparison> | undefined;
+  /** Groups to compare; the first is being compared. */
+  const toCompare: number[] = [];
+  const compareNext = () => {
+    const index = toCompare[0];
+    if (index === undefined) return;
+    const group = model.groups[index]!;
+    if (groupName(group) === input.comparison?.group) {
+      if (input.comparison.ends) process.kill(process.pid, "SIGKILL");
+      else for (;;);
+    }
+    send(
+      {
+        kind: "compared",
+        index,
+        comparison: compare!(group),
+        failed: [...model.parseFailures],
+        added: added(),
+      },
+      // The next once this one is written: it would wait here otherwise.
+      () => {
+        toCompare.shift();
+        compareNext();
+      },
+    );
+  };
   process.on("message", (message: CoordinatorMessage) => {
     if (message.kind === "stop") {
       send({ kind: "done", added: added() }, () => process.disconnect());
@@ -160,18 +188,8 @@ function serve(input: WorkerInput): void {
         model.parseFailures.set(path, cause);
       compare = programComparison(model, message.edit);
     }
-    if (message.kind === "compare") {
-      const group = model.groups[message.index]!;
-      if (groupName(group) === input.crashGroup)
-        process.kill(process.pid, "SIGKILL");
-      send({
-        kind: "compared",
-        index: message.index,
-        comparison: compare!(group),
-        failed: [...model.parseFailures],
-        added: added(),
-      });
-    }
+    if (message.kind === "compare" && toCompare.push(message.index) === 1)
+      compareNext();
     if (message.kind !== "groups") return;
     const groups = message.indexes.map((index) => model.groups[index]!);
     const has = (name: string | undefined) =>

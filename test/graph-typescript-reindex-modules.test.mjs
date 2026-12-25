@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as graphStore from "../dist/graph/store.js";
+import { graphWork } from "../dist/graph/work.js";
 import { typescriptModule } from "../dist/graph/languages/typescript/index.js";
 import {
   equalAfterEdits,
@@ -516,4 +517,87 @@ test("TypeScript re-index equals cold: a project reference reads the edited file
     ],
     typescriptModule(),
   );
+});
+
+// Nine projects load a file without a written return type: they are compared
+// in two processes beside this one, whatever happens to those.
+test("TypeScript re-index equals cold: an edit compared in several processes", async () => {
+  const f = (body, result = "flag ? text : null") =>
+    `export function pick(flag: boolean, text: string) {\n  ${body}return ${result};\n}\n`;
+  const projects = Object.fromEntries(
+    Array.from({ length: 9 }, (_, at) => [
+      [`p${at}/tsconfig.json`, tsconfig(["."])],
+      [
+        `p${at}/use.ts`,
+        'import { pick } from "../lib/f";\nexport const got = pick(true, "a");\ngot?.trim();\n',
+      ],
+    ]).flat(),
+  );
+  const { counts } = graphWork;
+  let before = 0;
+  const started = () => {
+    const now = counts["analyze.typescript.comparisonWorkers"] ?? 0;
+    const more = now - before;
+    before = now;
+    return more;
+  };
+  const steps = [
+    { name: "in both", edit: f("void 0;\n  "), scoped: true, extracted: 1 },
+    {
+      name: "where one is killed on p3",
+      group: "p3/tsconfig.json",
+      edit: f("void 1;\n  "),
+      scoped: true,
+      extracted: 1,
+    },
+    {
+      name: "where one never ends on p3",
+      group: "p3/tsconfig.json",
+      hangs: "1",
+      edit: f("void 2;\n  "),
+      scoped: false,
+      declined: "a comparison without an end",
+    },
+    {
+      // The file's own project is not strict: there it is a string before.
+      name: "where only the others see another type",
+      edit: f("void 2;\n  ", "text"),
+      scoped: true,
+      // Itself for the first attempt, then with the nine that see it.
+      extracted: 11,
+    },
+  ];
+  const set = ({ group = "none", hangs = "" } = {}) => {
+    process.env.PYMTHEG_TEST_TS_COMPARISON = group;
+    process.env.PYMTHEG_TEST_TS_COMPARISON_HANGS = hangs;
+  };
+  set(steps[0]);
+  try {
+    await equalAfterEdits(
+      {
+        ...projects,
+        "lib/tsconfig.json": JSON.stringify({
+          compilerOptions: { strict: false },
+          include: ["."],
+        }),
+        "lib/f.ts": f(""),
+      },
+      steps.map(({ name, edit, scoped, extracted, declined }, at) => ({
+        name,
+        edit: { "lib/f.ts": edit },
+        scoped,
+        extracted,
+        check: (_, report) => {
+          assert.ok(started() >= 2, `${name}: compared in this process alone`);
+          if (declined)
+            assert.deepEqual(report.analysisPaths[0].declined, [declined]);
+          set(steps[at + 1]);
+        },
+      })),
+      typescriptModule(),
+    );
+  } finally {
+    delete process.env.PYMTHEG_TEST_TS_COMPARISON;
+    delete process.env.PYMTHEG_TEST_TS_COMPARISON_HANGS;
+  }
 });

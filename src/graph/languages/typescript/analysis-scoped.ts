@@ -703,12 +703,6 @@ export async function scopedAnalysis(
       ? here
       : elsewhere
     ).push(group);
-  // A type that changed shows in the file's own project: before anything is
-  // done for the others.
-  if (!dependents && (elsewhere.length || here.length > owners.length)) {
-    const changed = judge(compare(here.shift()!));
-    if (changed) return declined(changed);
-  }
   const sizeOf = (group: ProjectGroup) => loaded.get(groupName(group))!;
   elsewhere.sort((a, b) => sizeOf(b) - sizeOf(a));
   const workers = compareInWorkers({
@@ -725,6 +719,12 @@ export async function scopedAnalysis(
   });
   try {
     await workers.handed;
+    // A type that changed shows in the file's own project: before anything is
+    // done for the others, but that their processes start.
+    if (!dependents && (elsewhere.length || here.length > owners.length)) {
+      const changed = judge(compare(here.shift()!));
+      if (changed) return declined(changed);
+    }
     const result = analyseAgain();
     if (!result) return undefined;
     for (const group of here) {

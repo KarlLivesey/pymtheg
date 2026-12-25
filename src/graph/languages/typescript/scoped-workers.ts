@@ -28,6 +28,15 @@ const LEAST_PROGRAMS = 4;
  * this process, which is busy with a program of its own. */
 const AHEAD = 3;
 
+/** A worker that has said nothing for this long, and for so many times as long
+ * as any took that did, is ended, and the edit with it: a call inside the
+ * compiler cannot be left otherwise. What is found is then the same, from the
+ * whole project. */
+const PATIENCE = { milliseconds: 60_000, times: 10 };
+
+/** Why an edit is not scoped where one was ended for that. */
+const NO_ANSWER = "a comparison without an end";
+
 export interface Comparing {
   readonly model: ProjectModel;
   readonly files: readonly GraphFile[];
@@ -47,6 +56,8 @@ interface Worker {
   readonly child: ChildWorker;
   /** The groups it was handed and has not answered for. */
   readonly groups: Set<number>;
+  /** How many messages to it are not yet written. */
+  unsent: number;
 }
 
 /** How many processes of a full analysis's `workers` compare so many
@@ -90,19 +101,26 @@ export function compareInWorkers(comparing: Comparing): {
     running.clear();
     wake();
   };
+  const send = (worker: Worker, message: CoordinatorMessage) => {
+    worker.unsent++;
+    worker.child.send(message, () => {
+      worker.unsent--;
+      wake();
+    });
+  };
   const assign = (worker: Worker) => {
     while (worker.groups.size < AHEAD && queue.length) {
       const index = queue.shift()!;
       worker.groups.add(index);
-      worker.child.send({
-        kind: "compare",
-        index,
-      } satisfies CoordinatorMessage);
+      send(worker, { kind: "compare", index });
     }
   };
   const received = (worker: Worker, message: WorkerMessage) => {
     if (message.kind !== "compared" || !running.has(worker)) return;
     worker.groups.delete(message.index);
+    const now = performance.now();
+    slowest = Math.max(slowest, now - answered);
+    answered = now;
     try {
       takeAdded(model, dependencies, message.added);
     } catch (error) {
@@ -119,6 +137,7 @@ export function compareInWorkers(comparing: Comparing): {
     count("analyze.typescript.comparisonWorkers");
     const worker: Worker = {
       groups: new Set(),
+      unsent: 0,
       child: startChildWorker(
         new URL("./analysis-worker.js", import.meta.url),
         [dependencies?.paths.root ?? ""],
@@ -136,7 +155,7 @@ export function compareInWorkers(comparing: Comparing): {
     running.add(worker);
     return worker;
   };
-  const crash = testHooks().crash?.group;
+  const { comparison } = testHooks();
   /** Hands each worker its input, one after the other: each message is a
    * copy of the whole snapshot. */
   const hand = async () => {
@@ -148,27 +167,37 @@ export function compareInWorkers(comparing: Comparing): {
       contexts: [...comparing.contexts],
       root: dependencies?.paths.root,
       shared: model.share,
-      ...(crash === undefined ? {} : { crashGroup: crash }),
+      ...(comparison && { comparison }),
     };
     for (const worker of workers) {
-      let sent = false;
-      worker.child.send(
-        { kind: "input", input } satisfies CoordinatorMessage,
-        () => {
-          sent = true;
-          wake();
-        },
-      );
-      while (!sent && running.has(worker)) await changed();
-      if (!running.has(worker)) continue;
-      worker.child.send({
+      send(worker, { kind: "input", input });
+      send(worker, {
         kind: "edit",
         edit,
         syntaxFailures: [...model.syntaxFailures],
         parseFailures: [...model.parseFailures],
-      } satisfies CoordinatorMessage);
+      });
       assign(worker);
+      // All of it written: this process has no time for that once it compares.
+      while (worker.unsent && running.has(worker)) await changed();
     }
+  };
+  const started = performance.now();
+  let answered = started;
+  let slowest = 0;
+  /** Waits until something changed; true when nothing did for too long. */
+  const silent = async (): Promise<boolean> => {
+    const { milliseconds, times } = PATIENCE;
+    const left =
+      comparison?.ends === false
+        ? 1000
+        : Math.max(milliseconds, times * slowest);
+    let timer: NodeJS.Timeout;
+    const late = new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(true), left);
+    });
+    const spoke = changed().then(() => false);
+    return Promise.race([spoke, late]).finally(() => clearTimeout(timer));
   };
   signal?.addEventListener("abort", stop, { once: true });
   const handed = hand();
@@ -191,7 +220,7 @@ export function compareInWorkers(comparing: Comparing): {
           continue;
         }
         if (![...running].some(({ groups }) => groups.size)) return undefined;
-        await changed();
+        if (await silent()) return NO_ANSWER;
       }
     },
   };

@@ -473,6 +473,7 @@ export function typescriptAnalysis(
           }
         }
       } catch {
+        context.signal?.throwIfAborted();
         declined("an exception");
       }
       // The full analysis must not grow over what the session kept: let it

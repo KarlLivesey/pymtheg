@@ -116,13 +116,25 @@ export const memoryBudget = (reserved: number) =>
 export function testHooks(): Pick<WorkerInput, "outOfMemoryGroup" | "hang"> & {
   crash?: { group: string; alone: boolean };
   killStarting?: true;
+  /** Of a comparison (scoped-workers.ts): the group on which its worker is
+   * killed, or never answers and is soon given up. */
+  comparison?: { group: string; ends: boolean };
 } {
   if (process.env.PYMTHEG_TEST !== "1") return {};
   const group = process.env.PYMTHEG_TEST_TS_HANG_GROUP,
     socket = process.env.PYMTHEG_TEST_TS_HANG_SOCKET;
   const outOfMemoryGroup = process.env.PYMTHEG_TEST_TS_OUT_OF_MEMORY_GROUP;
   const crash = process.env.PYMTHEG_TEST_TS_CRASH_GROUP;
+  const comparison = process.env.PYMTHEG_TEST_TS_COMPARISON;
   return {
+    ...(comparison
+      ? {
+          comparison: {
+            group: comparison,
+            ends: process.env.PYMTHEG_TEST_TS_COMPARISON_HANGS !== "1",
+          },
+        }
+      : {}),
     ...(outOfMemoryGroup ? { outOfMemoryGroup } : {}),
     ...(group && socket ? { hang: { group, socket } } : {}),
     ...(crash
