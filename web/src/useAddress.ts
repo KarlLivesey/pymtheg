@@ -2,7 +2,7 @@
 // The browser's history and Studio, both ways: what the browser asks for (at
 // the start, by Back and Forward, or an address typed) goes to the views as
 // an ask, and what the views show is reported back as the address.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useInsertionEffect, useRef, useState } from "react";
 import { isStep, readAddress, writeAddress, type Address } from "./address";
 import { openingHash } from "./session";
 
@@ -48,6 +48,14 @@ interface Entry {
 }
 const entry = () => (history.state ?? {}) as Entry;
 export const entryKey = () => entry().key ?? "";
+/** Goes on to an entry of its own. */
+function step(url: string, more?: unknown) {
+  history.pushState(
+    { key: crypto.randomUUID(), from: location.hash, more },
+    "",
+    url,
+  );
+}
 /** Where the shown entry was reached from, by a step of its own. */
 export const cameFrom = () => readAddress(entry().from ?? "");
 
@@ -67,7 +75,8 @@ export function useAddress() {
   // The browser has asked and the views do not know yet: what they still say
   // is of the place before, and must not be written over the one asked for.
   const asking = useRef(false);
-  useLayoutEffect(() => {
+  // Before the views' layout effects: with this commit they know.
+  useInsertionEffect(() => {
     asking.current = false;
   }, [ask]);
   useEffect(() => {
@@ -94,7 +103,7 @@ export function useAddress() {
         keepLast(hash);
         setHere(address);
         const before = readAddress(location.hash);
-        const step = !settling.current && isStep(before, address);
+        const isNew = !settling.current && isStep(before, address);
         settling.current = false;
         const { key, from } = entry();
         // The editor was closed, not left open behind another place.
@@ -104,7 +113,7 @@ export function useAddress() {
             !address.edit &&
             before.view === address.view &&
             (from === hash || (before.show || "") === (address.show || "")));
-        if (step && closed && from === hash) {
+        if (isNew && closed && from === hash) {
           closing.current = true;
           history.back();
           return;
@@ -113,12 +122,7 @@ export function useAddress() {
         try {
           // A closed editor is no place to come back to: what follows it takes
           // its entry.
-          if (step && !closed)
-            history.pushState(
-              { key: crypto.randomUUID(), from: location.hash, more },
-              "",
-              url,
-            );
+          if (isNew && !closed) step(url, more);
           else
             history.replaceState(
               { key: key ?? crypto.randomUUID(), from, more },
@@ -130,7 +134,8 @@ export function useAddress() {
         }
       },
   );
-  /** What a view says it shows. */
+  /** What a view says it shows, in the commit that shows it: what scrolls
+   * after that belongs to the entry it has now (useScrollMemory). */
   const [said] = useState(
     () => (address: Address, more?: unknown, done?: boolean) => {
       if (!asking.current) report(address, more, done);
@@ -151,11 +156,7 @@ export function useAddress() {
     setHere(address);
     try {
       if (hash !== location.hash)
-        history.pushState(
-          { key: crypto.randomUUID(), from: location.hash },
-          "",
-          location.pathname + location.search + hash,
-        );
+        step(location.pathname + location.search + hash);
     } catch {
       // Refused as too fast: it is opened, without a step of its own.
     }
