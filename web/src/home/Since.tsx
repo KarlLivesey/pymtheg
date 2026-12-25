@@ -7,6 +7,7 @@ import { shownRecordId } from "../display";
 import {
   changesSince,
   moment,
+  named,
   shortMoment,
   type Change,
   type Clause,
@@ -61,19 +62,24 @@ export function Since({
 }
 
 function Said({
-  change: { who, what, label },
+  change: { who, what, labels },
   onOpen,
 }: {
   change: Change;
   onOpen: (record: string) => void;
 }) {
-  if (!what.length || !who)
+  // Which document or link it was is not kept beside a save: only what the
+  // save called itself.
+  if (!what.length || !who) {
+    const more = labels.length - named;
     return (
-      <span className="since-label" title={label}>
-        {who && `${who}: `}
-        {label}
+      <span className="since-label" title={labels.join(", ")}>
+        {who && `${who} saved: `}
+        {labels.slice(0, named).join(", ")}
+        {more > 0 && ` and ${more.toLocaleString("en")} more`}
       </span>
     );
+  }
   return (
     <span>
       {who}

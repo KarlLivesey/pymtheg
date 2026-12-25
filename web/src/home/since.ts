@@ -16,8 +16,8 @@ export interface Change {
   created: string;
   who: string;
   what: Clause[];
-  /** What the save called itself, where no record is known. */
-  label: string;
+  /** What the saves called themselves, where no record is known. */
+  labels: string[];
 }
 
 const people = {
@@ -28,55 +28,96 @@ const people = {
 } as const;
 
 /** Two names, and how many more. */
-const named = 2;
+export const named = 2;
+/** Saves by the same one, none later than this after the one before, are one
+ * piece of work. */
+const burstMs = 60_000;
 
-function clauses({ total, change, first }: RecentSave["records"]): Clause[] {
-  if (!total) return [];
-  // The same for all of them, or too many to have been told of each.
-  if (change !== null || total > first.length)
-    return [
-      {
-        verb: change ?? "changed",
-        records: first.slice(0, named),
-        more: total - Math.min(named, first.length),
-      },
-    ];
-  return [...new Set(first.map((r) => r.change))].map((verb) => {
-    const records = first.filter((r) => r.change === verb);
-    return {
-      verb,
-      records: records.slice(0, named),
-      more: Math.max(0, records.length - named),
-    };
-  });
+/** Saves told of in one line, newest first. */
+interface Burst {
+  newest: RecentSave;
+  oldest: RecentSave;
+  /** Every record they changed, by its last change; null when one of them
+   * changed more than it was told of. */
+  all: Map<string, SavedRecord> | null;
+  labels: string[];
 }
 
-/** The saves after `since` (all of them without it), newest first; those that
- * one made to the same records in a row are one. */
+const everyRecord = ({ total, first }: RecentSave["records"]) =>
+  total === first.length ? new Map(first.map((r) => [r.id, r])) : null;
+
+/** Takes `save`, the one before the burst's, into it, if it is of the same
+ * piece of work and what both did can still be counted. */
+function joined(burst: Burst, save: RecentSave): boolean {
+  const { oldest, all } = burst;
+  if (save.by === null || save.by !== oldest.by) return false;
+  // The same save again, however long after.
+  const same =
+    !!save.records.total &&
+    JSON.stringify(save.records) === JSON.stringify(oldest.records);
+  if (!same) {
+    const records = everyRecord(save.records);
+    if (
+      Date.parse(oldest.created) - Date.parse(save.created) > burstMs ||
+      !records ||
+      !all ||
+      !records.size !== !all.size
+    )
+      return false;
+    for (const [id, record] of records) {
+      const later = all.get(id);
+      // Added and then changed is added; else the last word counts.
+      if (!later) all.set(id, record);
+      else if (record.change === "added" && later.change === "changed")
+        all.set(id, { ...later, change: "added" });
+    }
+    if (!burst.labels.includes(save.label)) burst.labels.push(save.label);
+  }
+  burst.oldest = save;
+  return true;
+}
+
+function clauses({ newest, all }: Burst): Clause[] {
+  const clause = (verb: string, records: SavedRecord[], total: number) => ({
+    verb,
+    records: records.slice(0, named),
+    more: total - Math.min(named, records.length),
+  });
+  if (all) {
+    const records = [...all.values()];
+    return [...new Set(records.map((r) => r.change))].map((verb) => {
+      const some = records.filter((r) => r.change === verb);
+      return clause(verb, some, some.length);
+    });
+  }
+  const { total, change, first } = newest.records;
+  return [clause(change ?? "changed", first, total)];
+}
+
+/** What was done after `since` (all of it without it), newest first. */
 export function changesSince(
   saves: readonly RecentSave[],
   since: string | null,
 ): Change[] {
-  const changes: Change[] = [];
-  let last = "";
+  const bursts: Burst[] = [];
   for (const save of saves) {
     if (since !== null && save.created <= since) break;
-    const same = JSON.stringify([
-      save.by,
-      save.records.total || save.label,
-      save.records.first.map((r) => [r.id, r.change]),
-    ]);
-    if (same === last) continue;
-    last = same;
-    changes.push({
-      id: save.id,
-      created: save.created,
-      who: save.by === null ? "" : people[save.by],
-      what: clauses(save.records),
-      label: save.label,
+    const last = bursts.at(-1);
+    if (last && joined(last, save)) continue;
+    bursts.push({
+      newest: save,
+      oldest: save,
+      all: everyRecord(save.records),
+      labels: [save.label],
     });
   }
-  return changes;
+  return bursts.map((burst) => ({
+    id: burst.newest.id,
+    created: burst.newest.created,
+    who: burst.newest.by === null ? "" : people[burst.newest.by],
+    what: clauses(burst),
+    labels: burst.labels,
+  }));
 }
 
 const day = (date: Date) =>

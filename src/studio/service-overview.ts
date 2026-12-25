@@ -30,6 +30,9 @@ import { here } from "./visit.js";
 const listed = 5;
 /** The latest saves read for what changed since someone was here. */
 const savesListed = 20;
+/** Records named of each save: enough to count what an ordinary piece of work
+ * did over several saves. */
+const savedNamed = 20;
 
 async function part<T>(
   errors: Record<string, string>,
@@ -97,7 +100,7 @@ async function readOverview(
         return store
           ? {
               total: storeRevisionPage(store, 0, 1).total,
-              items: recentSaves(store.db, savesListed, listed),
+              items: recentSaves(store.db, savesListed, savedNamed),
               since: here(service.root),
             }
           : null;
