@@ -386,7 +386,11 @@ export async function graphCommand(
       runGraphInWorker(next, {
         signal,
         ...(settleDependencies && { settleDependencies }),
-        progress: request.command === "index" ? writeProgress : undefined,
+        // A query only says what it waits for.
+        progress: (progress) => {
+          if (request.command === "index" || progress.message)
+            writeProgress(progress);
+        },
         progressInterval: "tenths",
       });
     // One a server started: it ends with it, and another server's may be

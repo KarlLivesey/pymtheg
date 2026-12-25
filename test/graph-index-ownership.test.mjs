@@ -285,7 +285,7 @@ for (const language of Object.keys(LANGUAGES)) {
 }
 
 test(
-  "an index keeps the store: a query answers from what is there, a second index waits",
+  "an index keeps the store: a query answers from a first one's syntax and waits for a later one, a second index waits",
   { skip: !proc && "needs /proc to see the child stopped" },
   async () => {
     const { base, root, write } = project("go");
@@ -300,13 +300,16 @@ test(
       assert.deepEqual(await A.resume(), { complete: true });
       assert.equal((await waits).sync.complete, true);
       assert.equal((await cli(root, "callers", "Hello")).data.links.length, 1);
-      // Later ones too: the query's answer is the stored graph's.
+      // A later one is waited for; without a sync the stored graph answers.
       write(...LANGUAGES.go.added);
       const B = await stopped(root, "locked", "before-finish");
-      const stale = await cli(root, "callers", "Hello");
+      const fresh = cli(root, "search", "C");
+      const stale = await cli(root, "callers", "Hello", "--no-sync");
       assert.equal(stale.sync.complete, false);
       assert.equal(stale.data.links.length, 1);
       assert.deepEqual(await B.resume(), { complete: true });
+      assert.equal((await fresh).sync.complete, true);
+      assert.ok((await fresh).data.matches.some(({ name }) => name === "C"));
       // One that was killed is not waited for.
       rmSync(stored, { recursive: true });
       await (await stopped(root, "locked", "before-finish")).kill();

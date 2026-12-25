@@ -142,6 +142,34 @@ test("graph index launched twice at once from the command path: the second waits
         answers.map((answer) => answer.sync.complete),
         [true, true],
       );
+      // Two queries at once after an edit: one makes the index, the other
+      // waits for it and answers from the same graph.
+      if (indexLock) {
+        writeFileSync(join(root, "src/c.ts"), "export const later = 1;\n");
+        const [making, waits] = [gate(), gate()];
+        const query = (options) =>
+          executeGraph({ command: "search", args: ["later"], root }, options);
+        const one = query({ registry: pausing([making]) });
+        await making.reached;
+        const two = query({
+          registry: production,
+          progress: ({ message }) => message && waits.open(),
+        });
+        await waits.wait();
+        making.open();
+        const asked = await Promise.all([one, two]);
+        assert.deepEqual(
+          asked.map(({ sync, data }) => [
+            sync.mode,
+            sync.complete,
+            data.matches.map(({ name }) => name),
+          ]),
+          [
+            ["updated", true, ["later"]],
+            ["unchanged", true, ["later"]],
+          ],
+        );
+      }
       // The next command reports a complete graph equal to a cold index.
       const next = await executeGraph({ command: "index", root });
       assert.equal(next.sync.complete, true);
