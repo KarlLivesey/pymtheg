@@ -493,10 +493,11 @@ const alikeProjects = (apart) => {
   });
   // Overloads of a global merge in the order a project loads their files.
   const overload = (name) =>
-    `export {};\ndeclare global {\n  interface ${name} { go(): void }\n  function select(n: number): ${name};\n}\n`;
+    `export {};\ndeclare global {\n  interface ${name} { go(): void; still(): void }\n  function select(n: number): ${name};\n}\n`;
+  // Which member of a union an inference takes does not follow that order.
   const ordered = (name, first, second) => ({
     [`${name}/tsconfig.json`]: config(),
-    [`${name}/use.ts`]: `import "../order/${first}";\nimport "../order/${second}";\nselect(1).go();\n`,
+    [`${name}/use.ts`]: `import "../order/${first}";\nimport "../order/${second}";\nselect(1).go();\ndeclare function given<T>(take: (value: T) => void): T;\ntype Each<T> = T extends unknown ? (value: T) => void : never;\ndeclare const either: Each<One | Two>;\ngiven(either).still();\n`,
   });
   const beside = (name) => ({
     [`${name}/tsconfig.json`]: JSON.stringify({
@@ -656,6 +657,8 @@ test("projects of the same settings share a program where nothing tells them apa
         ["way-b/src/use.ts", "dep"],
         ["order-a/use.ts", "go"],
         ["order-b/use.ts", "go"],
+        ["order-a/use.ts", "still"],
+        ["order-b/use.ts", "still"],
         ["keyed/use.ts", "start"],
         ["beside-a/use.ts", "local"],
         ["beside-b/use.ts", "local"],
@@ -682,6 +685,8 @@ test("projects of the same settings share a program where nothing tells them apa
     // The overloads of the file loaded last come first.
     "order/two.ts#global.Two.go",
     "order/one.ts#global.One.go",
+    "order/two.ts#global.Two.still",
+    "order/two.ts#global.Two.still",
     null,
     "beside-a/local.d.ts#local",
     "beside-b/local.d.ts#local",
@@ -763,6 +768,57 @@ export const val = choose(mode()).run();
           files["a/b.d.ts"],
         ),
     );
+  // An interface is created with the ones it extends. Where only one of two
+  // projects in a program has it, that changes nothing for the other.
+  const still = (name, base = "", from = "") =>
+    `${from}export interface ${name}${base} { still(): void }\n`;
+  const extending = (name, base, file) =>
+    still(
+      name,
+      ` extends ${base}`,
+      `import type { ${base} } from "${file}";\n`,
+    );
+  const either = (
+    inside = "",
+    after = "",
+  ) => `import type { B } from "../types/z";
+import type { C } from "../types/m";
+declare function given<T>(take: (value: T) => void): T;
+type Each<T> = T extends unknown ? (value: T) => void : never;
+declare const either: Each<B | C>;
+export function run(): void { ${inside}given(either).still(); }
+${after}`;
+  const programs = statistics.programs;
+  await project(
+    {
+      "types/z.ts": still("B"),
+      "types/m.ts": still("C"),
+      "types/a.ts": extending("A", "B", "./z"),
+      "a/tsconfig.json": settings({}),
+      "a/use.ts": 'import "../types/a";\nimport "../types/m";\n',
+      "b/tsconfig.json": settings({}),
+      "b/use.ts": either(),
+    },
+    async (graph) => {
+      // One to look what can be shared, and one for all.
+      assert.equal(statistics.programs - programs, 2);
+      const chosen = () =>
+        graph.target(graph.link("b/use.ts", "still", "calls"));
+      assert.equal(chosen(), "types/z.ts#B.still");
+      const edits = [either("", "// edit\n"), either("void 0; ")];
+      for (const text of [...edits, undefined, ...edits]) {
+        const { scoped } = statistics;
+        if (text) await graph.write("b/use.ts", text);
+        else {
+          await graph.write("types/b.ts", extending("More", "C", "./m"));
+          await graph.write("a/z.ts", 'import "../types/b";\n');
+        }
+        await graph.reindex();
+        assert.equal(statistics.scoped - scoped, text ? 1 : 0);
+        assert.equal(chosen(), "types/z.ts#B.still");
+      }
+    },
+  );
   // Projects that differ in options no parse depends on share their files.
   for (const [options, parses] of [
     [{ target: "esnext" }, 2],
