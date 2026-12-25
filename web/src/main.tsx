@@ -849,7 +849,7 @@ function App() {
           <div hidden={shown !== "records"}>
             <ShownSlots shown={shown === "records"}>
               <ArchitectureWorkspace
-                ask={ask}
+                ask={places.due}
                 visible={shown === "records"}
                 onShown={places.onShown}
                 onOpenMap={places.openMap}

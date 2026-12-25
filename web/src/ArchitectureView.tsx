@@ -80,8 +80,8 @@ export function ArchitectureView({
   openRecord?: RecordRequest | undefined;
   /** A view another screen asked to show, counted per ask. */
   openView?: ViewRequest | undefined;
-  /** The address the browser asked for last, of any place. */
-  ask: Ask;
+  /** The address still to be shown here, of any place. */
+  ask: Ask | undefined;
   /** This view is the one on the screen. */
   visible: boolean;
   onShown: (address: Address) => void;
@@ -102,9 +102,9 @@ export function ArchitectureView({
     [stateFilter, setStateFilter] = useState(""),
     [conflictsOnly, setConflictsOnly] = useState(false),
     [view, setView] = useState(() =>
-      ask.address.view === "documents"
+      ask?.address.view === "documents"
         ? "documents"
-        : viewOf(ask.address.view === "plan" ? ask.address.show : undefined),
+        : viewOf(ask?.address.view === "plan" ? ask.address.show : undefined),
     ),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -466,8 +466,8 @@ export function ArchitectureView({
   };
   const returning = useRef(false);
   const mine =
-    ask.address.view === "documents" ||
-    (ask.address.view === "plan" && ask.address.show !== "map");
+    ask?.address.view === "documents" ||
+    (ask?.address.view === "plan" && ask.address.show !== "map");
   // Back to the map from an editor it opened.
   const leaveGraphEditor = useEffectEvent(() => {
     if (readAddress(location.hash)?.show === "map" && planning && graphRequest)

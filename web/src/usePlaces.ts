@@ -64,6 +64,9 @@ export function usePlaces() {
   // Someone has chosen where to be: a late answer must not move them.
   const chosen = useRef(ask.address.view !== "designs");
   const last = useRef<Partial<Record<Place, Address>>>({});
+  // The address someone went on from: a view that had not yet shown it, as
+  // it was still loading, must not come back to it.
+  const [left, setLeft] = useState(-1);
 
   // Back, Forward or a typed address: the view it names is asked for it.
   const [asked, setAsked] = useState(ask.count);
@@ -80,6 +83,7 @@ export function usePlaces() {
     const at = to.view;
     announce(to, more, done);
     chosen.current = true;
+    setLeft(ask.count);
     setShown(next);
     setPlace(at);
   }
@@ -97,6 +101,7 @@ export function usePlaces() {
       show("records", { view: "plan", record: action.id });
     else {
       chosen.current = true;
+      setLeft(ask.count);
       setShown("records");
       setPlace("plan");
     }
@@ -161,6 +166,8 @@ export function usePlaces() {
 
   return {
     ask,
+    /** The address still to be shown, if no one has gone on from it. */
+    due: left === ask.count ? undefined : ask,
     shown,
     place,
     visited,
