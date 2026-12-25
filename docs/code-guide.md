@@ -191,8 +191,10 @@ A Rust path as written in source also works: `Type::method` (or
 `module::Type::method`) selects the type's inherent method and its trait
 implementations of that name, whatever their generic arguments; several are
 listed as ambiguous. A Go method also selects by its natural spelling
-`Type.Method` (the method on `Type` or `*Type`). A selector that selects
-nothing lists *near matches* instead (never selected for you):
+`Type.Method` (the method on `Type` or `*Type`). In every language a name also
+selects with the end of the path to it: Rust modules (`http1::Builder::new`), a
+Go package (`box.Open`), a TypeScript file (`item.Item.put`); `search` finds
+these too. A selector that selects nothing lists *near matches* instead (never selected for you):
 
 ```js
 // verified-mcp

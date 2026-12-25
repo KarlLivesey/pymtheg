@@ -7,10 +7,11 @@
  * together otherwise later. So the receiver is read backwards, from a member
  * to what it is read from, up to the first place that writes a type: an
  * annotation, a declared result, a cast, a class that `new` names. A function
- * without a declared result is gone through where it has one `return`. The
- * member that the compiler names stands if that written type declares it,
- * itself or through the types that it names. One that only a type argument
- * brings in was inferred, and can stand for another of its shape (C-41).
+ * without a declared result is gone through where it has one `return` and no
+ * other can be in the name it is called through (`fixedFunction`). The member that the compiler names stands
+ * if that written type declares it, itself or through the types that it
+ * names. One that only a type argument brings in was inferred, and can stand
+ * for another of its shape (C-41).
  *
  * The property of an object that code puts together, or the field of a class,
  * can be given another value later. It counts only where a written type stands at its end: whatever is
@@ -37,10 +38,41 @@ const { getCheckFlags, CheckFlags } = ts as typeof ts & {
   getCheckFlags: (symbol: ts.Symbol) => number;
   CheckFlags: { Mapped: number };
 };
+/** A member of a union or an intersection, made of its types' members. */
+type Combined = ts.Symbol & {
+  links?: { containingType?: ts.UnionOrIntersectionType };
+};
 const isTypeDeclaration = (node: ts.Node): node is TypeDeclaration =>
   ts.isTypeAliasDeclaration(node) ||
   ts.isInterfaceDeclaration(node) ||
   ts.isClassLike(node);
+
+/** Whether the constructor of a field's class gives it a value too, which it
+ * may do where the field is `readonly`. */
+function isSetInConstructor(field: ts.PropertyDeclaration): boolean {
+  const name = field.name.getText();
+  const visit = (node: ts.Node): boolean =>
+    (ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isPropertyAccessExpression(node.left) &&
+      node.left.expression.kind === ts.SyntaxKind.ThisKeyword &&
+      node.left.name.text === name) ||
+    !!ts.forEachChild(node, visit);
+  return field.parent.members.some(
+    (member) => ts.isConstructorDeclaration(member) && visit(member),
+  );
+}
+
+/** Whether a property has the type of a value that code put there, and not
+ * one that is written. */
+const isInferred = (declaration: ts.Declaration): boolean =>
+  ts.isPropertyAssignment(declaration) ||
+  ts.isShorthandPropertyAssignment(declaration) ||
+  ts.isBinaryExpression(declaration) ||
+  ts.isPropertyAccessExpression(declaration) ||
+  ((ts.isPropertyDeclaration(declaration) ||
+    ts.isGetAccessorDeclaration(declaration)) &&
+    !declaration.type);
 
 /** The most steps back: a longer way, or a circle, has no answer. */
 const MAX_STEPS = 24;
@@ -61,10 +93,39 @@ export function receiverOrigins(checker: ts.TypeChecker) {
     );
     return values.length === 1 ? values[0] : undefined;
   };
+  /** The members that one of a union or an intersection is made of. */
+  function partsOf(symbol: ts.Symbol): readonly ts.Symbol[] {
+    const { containingType } = (symbol as Combined).links ?? {};
+    if (!containingType) return [symbol];
+    return containingType.types.flatMap((type) => {
+      const part = checker.getPropertyOfType(type, symbol.name);
+      return part ? partsOf(part) : [];
+    });
+  }
   /** Whether a type makes this property out of another type's: its
    * declaration is the other's, and says nothing of its own type. */
-  const isMapped = (symbol: ts.Symbol | undefined) =>
-    !!symbol && !!(getCheckFlags(symbol) & CheckFlags.Mapped);
+  const isMapped = (symbol: ts.Symbol) =>
+    !!(getCheckFlags(symbol) & CheckFlags.Mapped);
+
+  /** Where the type of a member is written: by its own declaration, or by
+   * the type of what it is read from. That one says nothing of a member whose
+   * own type is inferred, whatever else it names. */
+  function ofMember(
+    member: ts.Symbol | undefined,
+    holder: () => Origin | undefined,
+    steps: number,
+  ): Origin | undefined {
+    const own = (member ? partsOf(member) : []).filter(
+      (part) => !isMapped(part),
+    );
+    if (!own.length) return holder();
+    return (
+      ofDeclaration(valueOf(member), steps) ??
+      (own.some((part) => declarationsOf(part).some(isInferred))
+        ? undefined
+        : holder())
+    );
+  }
 
   /** What the only `return` of a function gives. */
   function onlyReturn(fn: ts.SignatureDeclaration): ts.Expression | undefined {
@@ -107,8 +168,6 @@ export function receiverOrigins(checker: ts.TypeChecker) {
       return ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const
         ? ofValue(declaration.initializer, steps)
         : undefined;
-    if (ts.isGetAccessorDeclaration(declaration))
-      return ofValue(onlyReturn(declaration), steps);
     if (ts.isExportAssignment(declaration))
       return ofValue(declaration.expression, steps);
     if (ts.isBindingElement(declaration)) return ofTaken(declaration, steps);
@@ -116,14 +175,18 @@ export function receiverOrigins(checker: ts.TypeChecker) {
       ts.isPropertyAssignment(declaration) ||
       ts.isPropertyDeclaration(declaration)
         ? ofValue(declaration.initializer, steps)
-        : ts.isShorthandPropertyAssignment(declaration)
-          ? ofDeclaration(
-              valueOf(
-                behind(checker.getShorthandAssignmentValueSymbol(declaration)),
-              ),
-              steps,
-            )
-          : undefined;
+        : ts.isGetAccessorDeclaration(declaration)
+          ? ofValue(onlyReturn(declaration), steps)
+          : ts.isShorthandPropertyAssignment(declaration)
+            ? ofDeclaration(
+                valueOf(
+                  behind(
+                    checker.getShorthandAssignmentValueSymbol(declaration),
+                  ),
+                ),
+                steps,
+              )
+            : undefined;
     return put && ts.isTypeNode(put) ? put : undefined;
   }
 
@@ -141,10 +204,11 @@ export function receiverOrigins(checker: ts.TypeChecker) {
       checker.getTypeAtLocation(element.parent),
       name,
     );
-    const own = isMapped(member)
-      ? undefined
-      : ofDeclaration(valueOf(member), steps);
-    return own ?? ofDeclaration(element.parent.parent, steps);
+    return ofMember(
+      member,
+      () => ofDeclaration(element.parent.parent, steps),
+      steps,
+    );
   }
 
   /** Where the type of a value is written, going back from it. */
@@ -163,42 +227,70 @@ export function receiverOrigins(checker: ts.TypeChecker) {
     if (ts.isObjectLiteralExpression(node)) return node;
     if (ts.isIdentifier(node))
       return ofDeclaration(valueOf(symbolAt(node)), steps);
-    if (ts.isPropertyAccessExpression(node)) {
-      const member = symbolAt(node.name);
-      return (
-        (isMapped(member)
-          ? undefined
-          : ofDeclaration(valueOf(member), steps)) ??
-        ofValue(node.expression, steps)
+    if (ts.isPropertyAccessExpression(node))
+      return ofMember(
+        symbolAt(node.name),
+        () => ofValue(node.expression, steps),
+        steps,
       );
-    }
     if (ts.isNewExpression(node)) return ofNew(node.expression);
     if (!ts.isCallExpression(node)) return undefined;
     const callee = checker.getResolvedSignature(node)?.declaration;
     if (!callee || ts.isJSDocSignature(callee)) return undefined;
     noteRead(callee);
-    return callee.type ?? ofValue(onlyReturn(callee), steps);
+    if (callee.type) return callee.type;
+    return fixedFunction(node.expression, steps) === callee
+      ? ofValue(onlyReturn(callee), steps)
+      : undefined;
   }
 
-  /** The class that `new` names, also as an object's member. */
+  /** The function that an expression is, where no other value can be in the
+   * name it is called through: a function by its declaration, a class's
+   * method, a constant or a `readonly` field that was given such a function,
+   * or what a call of one gives. */
+  function fixedFunction(
+    called: ts.Expression,
+    steps: number,
+  ): ts.SignatureDeclaration | undefined {
+    if (steps >= MAX_STEPS) return undefined;
+    steps++;
+    const node = skipValue(called);
+    if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) return node;
+    if (ts.isCallExpression(node)) {
+      const maker = fixedFunction(node.expression, steps);
+      const given = maker && onlyReturn(maker);
+      return given && fixedFunction(given, steps);
+    }
+    if (!ts.isIdentifier(node) && !ts.isPropertyAccessExpression(node))
+      return undefined;
+    const declaration = valueOf(
+      symbolAt(ts.isIdentifier(node) ? node : node.name),
+    );
+    if (!declaration) return undefined;
+    noteRead(declaration);
+    if (ts.isFunctionDeclaration(declaration)) return declaration;
+    if (ts.isMethodDeclaration(declaration))
+      return ts.isClassLike(declaration.parent) ? declaration : undefined;
+    const isFixed = ts.isVariableDeclaration(declaration)
+      ? !!(ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const)
+      : ts.isPropertyDeclaration(declaration) &&
+        !!(
+          ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Readonly
+        ) &&
+        !isSetInConstructor(declaration);
+    const { initializer } = declaration as ts.VariableDeclaration;
+    return isFixed && initializer
+      ? fixedFunction(initializer, steps)
+      : undefined;
+  }
+
+  /** The class that `new` names itself: one kept in a variable, a field or
+   * an object can be another later. */
   function ofNew(name: ts.Expression): ts.ClassLikeDeclaration | undefined {
-    let declaration = valueOf(
+    const declaration = valueOf(
       symbolAt(ts.isPropertyAccessExpression(name) ? name.name : name),
     );
-    for (let steps = 0; declaration && steps < MAX_STEPS; steps++) {
-      if (ts.isClassLike(declaration)) return declaration;
-      if (ts.isShorthandPropertyAssignment(declaration))
-        declaration = valueOf(
-          behind(checker.getShorthandAssignmentValueSymbol(declaration)),
-        );
-      else if (
-        ts.isPropertyAssignment(declaration) &&
-        ts.isIdentifier(declaration.initializer)
-      )
-        declaration = valueOf(symbolAt(declaration.initializer));
-      else return undefined;
-    }
-    return undefined;
+    return declaration && ts.isClassLike(declaration) ? declaration : undefined;
   }
 
   /** The type declarations that a written type, or one of them, names. */

@@ -16,16 +16,12 @@
 // (files that failed with syntax errors, installed declarations it read) is
 // merged before the results are finished.
 import { cpus } from "node:os";
-import { startChildWorker, type ChildWorker } from "../../child-worker.js";
+import type { ChildWorker } from "../../child-worker.js";
 import { usableMemory } from "../../usable-memory.js";
 import { count } from "../../work.js";
 import { GRAPH_HEAP_MB as ANALYSIS_HEAP_MB } from "../../worker-heap.js";
 import type { AnalyzedFile, ContextFile, ModuleNotice } from "../../types.js";
-import {
-  mergeDependencyInputs,
-  type DependencyInputs,
-  type UsedInput,
-} from "../../dependency-inputs.js";
+import type { DependencyInputs } from "../../dependency-inputs.js";
 import { groupName } from "./analysis-common.js";
 import { inGroupOrder } from "./analysis-order.js";
 import { operationalFailure } from "./analysis-results.js";
@@ -41,9 +37,14 @@ import type {
   WorkerMessage,
 } from "./analysis-worker.js";
 import type { ProjectModel } from "./project.js";
-import { noteMissingLibrary } from "./project-paths.js";
-import type { SyntaxFailure } from "./project-syntax.js";
 import { projectRuns, SHARED_SOURCE } from "./shared-projects.js";
+import {
+  readyAgainWithin,
+  startWorker,
+  takeWorker,
+  type StartedWorker,
+} from "./started-worker.js";
+import { takeAdded, type Added } from "./worker-added.js";
 
 const MIB = 1024 * 1024;
 /**
@@ -106,7 +107,7 @@ const PROJECT_ITSELF = 8 * 1024;
  * time, in proportion: what is left is this process's own part. */
 const MOST_WORKERS = 6;
 /** Half of the memory usable now, `reserved` for other analyses left out. */
-const memoryBudget = (reserved: number) =>
+export const memoryBudget = (reserved: number) =>
   Math.max(0, usableMemory() - reserved) / 2;
 /**
  * Tests only, each with two workers: a project group that runs out of
@@ -118,16 +119,29 @@ const memoryBudget = (reserved: number) =>
  * cancel is shown to end it. Or (`killStarting`) the second worker killed as
  * it starts, under a budget that holds two of the least heap.
  */
-function testHooks(): Pick<WorkerInput, "outOfMemoryGroup" | "hang"> & {
+export function testHooks(): Pick<WorkerInput, "outOfMemoryGroup" | "hang"> & {
   crash?: { group: string; alone: boolean };
   killStarting?: true;
+  /** Of a comparison (scoped-workers.ts): the group on which its worker is
+   * killed, or never answers and is soon given up; or every worker is killed
+   * before it is given one ("starting"), or stopped, and takes nothing. */
+  comparison?: { group: string; ends: boolean };
 } {
   if (process.env.PYMTHEG_TEST !== "1") return {};
   const group = process.env.PYMTHEG_TEST_TS_HANG_GROUP,
     socket = process.env.PYMTHEG_TEST_TS_HANG_SOCKET;
   const outOfMemoryGroup = process.env.PYMTHEG_TEST_TS_OUT_OF_MEMORY_GROUP;
   const crash = process.env.PYMTHEG_TEST_TS_CRASH_GROUP;
+  const comparison = process.env.PYMTHEG_TEST_TS_COMPARISON;
   return {
+    ...(comparison
+      ? {
+          comparison: {
+            group: comparison,
+            ends: process.env.PYMTHEG_TEST_TS_COMPARISON_HANGS !== "1",
+          },
+        }
+      : {}),
     ...(outOfMemoryGroup ? { outOfMemoryGroup } : {}),
     ...(group && socket ? { hang: { group, socket } } : {}),
     ...(crash
@@ -156,7 +170,7 @@ const HEADROOM = 1.25;
  * and native memory. Node processes that filled a heap of 512 to 4096 MiB
  * held at most 100 MiB more.
  */
-const OUTSIDE_HEAP_MB = 256;
+export const OUTSIDE_HEAP_MB = 256;
 /** A worker process as the coordinator follows it. */
 interface Running {
   child: ChildWorker;
@@ -172,6 +186,9 @@ interface Running {
   readonly limit: number;
   /** The groups it was handed whose results have not arrived. */
   groups: readonly number[];
+  /** Whether it compared an edit before, and what it is asked is to begin
+   * again. */
+  readonly handedOn: boolean;
   /** Whether it has built its model. */
   ready: boolean;
   /** Its memory, as it last said. */
@@ -250,6 +267,9 @@ export async function runAnalysisInWorkers(
   workers: number,
   signal: AbortSignal | undefined,
   reserved = 0,
+  /** Workers that compared the edit before: they go on from what they have
+   * parsed. */
+  started: StartedWorker[] = [],
 ): Promise<AnalyzedFile[]> {
   const analysis = openAnalysis(inputs, model, undefined, sink);
   const arrive = inGroupOrder(analysis.run, !!sink);
@@ -344,22 +364,9 @@ export async function runAnalysisInWorkers(
     settle.reject(error);
     stop();
   };
-  /** What a worker added to its syntax failures and dependency inputs,
-   * sent with each group and when it finishes. */
-  const merge = (added: Extract<WorkerMessage, { kind: "done" }>["added"]) => {
-    for (const [path, failure] of added.syntaxFailures)
-      if (!model.syntaxFailures.has(path))
-        model.syntaxFailures.set(path, failure as SyntaxFailure);
-    noteMissingLibrary(added.missingLibrary);
-    if (!dependencies) return;
-    // Every installed path a worker probed is an input of the run.
-    mergeDependencyInputs(
-      dependencies,
-      added.entries as [string, ContextFile][],
-      added.used as [string, UsedInput][],
-    );
-    if (added.refreshed) dependencies.refreshed = true;
-  };
+  /** Takes over what a worker found out, sent with each group and when it
+   * finishes. */
+  const merge = (added: Added) => takeAdded(model, dependencies, added);
   /** Workers that have not yet built their model. */
   let starting = 0;
   /**
@@ -476,33 +483,43 @@ export async function runAnalysisInWorkers(
         : alone
           ? heapFree()
           : cap;
+    const own =
+      (!alone && takeWorker(started)) || startWorker(workerInput.root, limit);
     count("analyze.typescript.workers");
-    count("analyze.typescript.worker-heap-mb", limit);
+    count("analyze.typescript.worker-heap-mb", own.heap);
     const worker: Running = {
       id: alone ? 0 : children.length,
       alone,
       answered: false,
-      limit,
+      limit: own.heap,
       groups: [],
+      handedOn: own.fed,
       ready: false,
-      rss: 0,
-      child: undefined!,
+      rss: own.rss,
+      child: own.child,
     };
-    worker.child = startChildWorker(
-      new URL("./analysis-worker.js", import.meta.url),
-      [workerInput.root ?? ""],
-      limit,
-      {
-        message: (message) => receive(worker, message as WorkerMessage),
-        exit: (code, signal) => ended(worker, code, signal),
-      },
-    );
+    own.listener = {
+      message: (message) => receive(worker, message),
+      exit: (code, signal) => ended(worker, code, signal),
+    };
     children.push(worker);
     running.add(worker);
     unmeasured.add(worker);
     starting++;
-    unfed.push(worker);
-    if (!feeding) feed();
+    if (own.fed) {
+      count("analyze.typescript.workersHandedOn");
+      own.child.send({ kind: "again" } satisfies CoordinatorMessage);
+      const patience = readyAgainWithin(own);
+      setTimeout(
+        () => {
+          if (!worker.ready) own.child.kill();
+        },
+        test.comparison?.ends === false ? 1000 : patience,
+      ).unref();
+    } else {
+      unfed.push(worker);
+      if (!feeding) feed();
+    }
     if (test.killStarting && worker.id === 1) worker.child.kill();
   };
   /**
@@ -539,9 +556,12 @@ export async function runAnalysisInWorkers(
   };
   const receive = (worker: Running, message: WorkerMessage) => {
     try {
+      if (message.kind === "compared") return;
       if (message.kind === "done") return merge(message.added);
       worker.rss = message.rss;
       if (message.kind === "ready") {
+        // The first one of a worker that was handed on, read only now.
+        if (worker.handedOn && !message.again) return;
         model0 = Math.max(model0, message.heap);
         worker.ready = true;
         starting--;
@@ -662,6 +682,8 @@ export async function runAnalysisInWorkers(
     if (unfit.some(waits)) return spawn("full");
     settle.resolve();
   };
+  // Its event is over: the workers would wait for an input that never comes.
+  signal?.throwIfAborted();
   signal?.addEventListener("abort", stop, { once: true });
   try {
     try {

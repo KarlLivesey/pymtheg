@@ -333,6 +333,15 @@ export function keyOf(anchor: ts.Node): string {
   return key;
 }
 
+/** Whether a type is written as an object or never, also at each end of a
+ * chain of conditional types. */
+function isVisiblyObject(type: ts.TypeNode): boolean {
+  if (ts.isParenthesizedTypeNode(type)) return isVisiblyObject(type.type);
+  if (ts.isConditionalTypeNode(type))
+    return isVisiblyObject(type.trueType) && isVisiblyObject(type.falseType);
+  return ts.isTypeLiteralNode(type) || type.kind === ts.SyntaxKind.NeverKeyword;
+}
+
 /**
  * The segment a type node adds to a nested type literal's identity (C-41):
  * empty for a wrapper, the position in a composite type, or `[]` for an
@@ -350,13 +359,9 @@ function typeSegment(holder: ts.Node, value: ts.Node): string | undefined {
     // On a deferred conditional the checker can drop an `any` branch and
     // name only the other branch's member. Require the opposite result to
     // be visibly an object or never, even when an alias might hide `any`.
-    let other = value === holder.trueType ? holder.falseType : holder.trueType;
-    while (ts.isParenthesizedTypeNode(other)) other = other.type;
-    if (
-      !ts.isTypeLiteralNode(other) &&
-      other.kind !== ts.SyntaxKind.NeverKeyword
-    )
-      return undefined;
+    const other =
+      value === holder.trueType ? holder.falseType : holder.trueType;
+    if (!isVisiblyObject(other)) return undefined;
     if (value === holder.trueType) return "[true]";
     if (value === holder.falseType) return "[false]";
   }
@@ -408,7 +413,6 @@ const DATA = new Set<ts.SyntaxKind>([
   ts.SyntaxKind.UndefinedKeyword,
   ts.SyntaxKind.NeverKeyword,
   ts.SyntaxKind.LiteralType,
-  ts.SyntaxKind.TypeLiteral,
   ts.SyntaxKind.ArrayType,
   ts.SyntaxKind.TupleType,
 ]);
@@ -419,7 +423,16 @@ const isInlineCallable = (node: ts.Node) =>
   // A type in a JSDoc comment is not walked, so nothing in it has a key.
   !(node.flags & ts.NodeFlags.JSDoc) &&
   (ts.isMethodSignature(node) ||
-    (ts.isPropertySignature(node) && !!node.type && !DATA.has(node.type.kind)));
+    (ts.isPropertySignature(node) &&
+      !!node.type &&
+      (ts.isTypeLiteralNode(node.type)
+        ? // An object is data, unless it says how it is called.
+          node.type.members.some(
+            (member) =>
+              ts.isCallSignatureDeclaration(member) ||
+              ts.isConstructSignatureDeclaration(member),
+          )
+        : !DATA.has(node.type.kind))));
 function memberDraft(node: ts.Node): Draft | undefined {
   const parent = node.parent;
   if (!parent) return undefined;
