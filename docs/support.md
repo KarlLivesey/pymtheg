@@ -650,7 +650,10 @@ workspaces.
 **Rust route.** In a trusted checkout, indexing first publishes source-only
 answers, then runs `rust-analyzer scip` with the toolchain the project root
 selects (it needs `rust-src`; rustup never installs anything) and joins its
-answers to the parsed links. It is offline (`CARGO_NET_OFFLINE`) and uses one
+answers to the parsed links. When less than 1 GB of memory (or a twentieth of
+it) is left, the run is stopped: the source-only answers stand, `graph status`
+says so, and a server tries again only once clearly more is free. It is offline
+(`CARGO_NET_OFFLINE`) and uses one
 configuration: the host or configured build target with default features, all
 targets and `cfg(test)`. Features are those of a build of the whole workspace:
 one that another member asks of a shared package is on for all of them, where
