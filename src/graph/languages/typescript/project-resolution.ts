@@ -9,6 +9,7 @@ import {
   dependencyFileExists,
   dependencyRealpath,
 } from "../../dependency-inputs.js";
+import { knownName } from "./known-names.js";
 import { workspaceRoute } from "./project-files.js";
 import {
   fromVirtual,
@@ -58,6 +59,22 @@ function byFolder<
 const compiler = ts as unknown as {
   getResolvePackageJsonExports(options: ts.CompilerOptions): boolean;
 };
+
+/**
+ * How the code that runs loads a module here, by `import` or by `require`,
+ * for the conditions of `exports`: also where this project's settings
+ * resolve without them. The compiler's own answer, undefined if it has none.
+ */
+const loadedBy = (
+  source: ts.SourceFile,
+  literal: ts.StringLiteralLike,
+  options: ts.CompilerOptions,
+) =>
+  ts.getModeForUsageLocation(source, literal, options) ??
+  ts.getModeForUsageLocation(source, literal, {
+    ...options,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+  });
 
 /**
  * Module and type reference resolution for a host: Deno import maps, checkout
@@ -116,21 +133,6 @@ export function installResolvers(
     }
     return undefined;
   }
-  /**
-   * How the code that runs loads a module here, by `import` or by `require`,
-   * for the conditions of `exports`: also where this project's settings
-   * resolve without them. The compiler's own answer, undefined if it has none.
-   */
-  const loadedBy = (
-    source: ts.SourceFile,
-    literal: ts.StringLiteralLike,
-    options: ts.CompilerOptions,
-  ) =>
-    ts.getModeForUsageLocation(source, literal, options) ??
-    ts.getModeForUsageLocation(source, literal, {
-      ...options,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-    });
   /** The answer for one way to load, or the one both ways give. */
   function eitherWay<T extends { source: string } | ts.ResolvedModuleFull>(
     mode: ts.ResolutionMode,
@@ -512,6 +514,8 @@ export function installResolvers(
         if (!chosen || !proof || typeof proof !== "object") return named();
         return { ...retry, resolvedModule: redirect(proof) };
       });
+    if (!deno.active && !group.references?.length)
+      rememberNames(state, created, group, workspaceRecovery);
     if (checkoutPackageIds) {
       const typeCache = byFolder(
         ts.createTypeReferenceDirectiveResolutionCache(
@@ -561,6 +565,72 @@ export function installResolvers(
         });
     }
   }
+}
+
+/** Makes a host answer a module name from what is known in this process. */
+function rememberNames(
+  { names, entries, redirects }: HostState,
+  created: ts.CompilerHost,
+  { directory }: ProjectGroup,
+  recovers: boolean,
+): void {
+  const own = created.resolveModuleNameLiterals!.bind(created);
+  created.resolveModuleNameLiterals = (
+    literals,
+    file,
+    redirected,
+    options,
+    source,
+    reused,
+  ) => {
+    if (redirected)
+      return own(literals, file, redirected, options, source, reused);
+    // Relative `paths` with nothing to start from start here.
+    const from =
+      options.paths && !options.baseUrl && !options.pathsBasePath
+        ? directory
+        : "";
+    return literals.map((literal) => {
+      const { answer, note } = knownName(
+        names,
+        {
+          options,
+          project: `${recovers} ${from} `,
+          file,
+          name: literal.text,
+          modes: `${ts.getModeForUsageLocation(source, literal, options)} ${loadedBy(source, literal, options)}`,
+          ofOwnPackage:
+            literal.text.startsWith("#") ||
+            entries.ownPackage(literal.text, file) !== undefined,
+        },
+        () => {
+          const [answer] = own(
+            [literal],
+            file,
+            redirected,
+            options,
+            source,
+            reused,
+          );
+          const { resolvedModule } = answer!;
+          return {
+            answer: answer!,
+            note: resolvedModule && redirects.get(created)?.get(resolvedModule),
+          };
+        },
+      );
+      if (note) {
+        let notes = redirects.get(created);
+        if (!notes)
+          redirects.set(
+            created,
+            (notes = new Map<ts.ResolvedModuleFull, UnbuiltEntry>()),
+          );
+        notes.set(answer.resolvedModule!, note);
+      }
+      return answer;
+    });
+  };
 }
 
 /** What programs of the same settings resolved: by file, then its names. */

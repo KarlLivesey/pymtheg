@@ -539,6 +539,7 @@ function toolchainSummary(state: ToolchainModuleState) {
     "go",
     "version",
     "configuration",
+    "secondRunNote",
     "upgradedLinks",
     "upgradedSeen",
     "upgradedNoneSeen",
