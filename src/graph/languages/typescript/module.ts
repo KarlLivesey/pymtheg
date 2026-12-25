@@ -485,6 +485,8 @@ export function typescriptAnalysis(
           context.signal?.throwIfAborted();
           declined("an exception");
         }
+        // Cancelled while it was compared, whatever that found.
+        context.signal?.throwIfAborted();
         // The full analysis must not grow over what the session kept: let it
         // go. A declined scoped attempt's programs are reachable from the
         // cached library files and the last node asked about (C-40), and

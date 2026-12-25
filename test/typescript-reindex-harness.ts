@@ -36,6 +36,9 @@ export interface EditStep {
    * its previous and current text. */
   compared?: boolean;
   check?(store: SqliteGraphStore, report: IndexReport): void;
+  /** The signal of an index of the edit before the one that is compared:
+   * it is cancelled. */
+  cancelled?(): AbortSignal;
 }
 /** A project shape: its files, the edited file and its visible edit. */
 export interface Shape {
@@ -140,6 +143,16 @@ export async function equalAfterEdits(
       for (const [path, text] of Object.entries(step.edit))
         if (text === null) rmSync(join(root, path));
         else write(path, text);
+      if (step.cancelled)
+        await assert.rejects(
+          indexProject(
+            root,
+            registry,
+            graphStore.graphStorage(incremental),
+            { signal: step.cancelled() },
+          ),
+          { name: "AbortError" },
+        );
       const report = await compare(
         step.name,
         step.scoped,

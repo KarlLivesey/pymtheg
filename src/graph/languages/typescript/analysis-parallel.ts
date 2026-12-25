@@ -682,6 +682,8 @@ export async function runAnalysisInWorkers(
     if (unfit.some(waits)) return spawn("full");
     settle.resolve();
   };
+  // Its event is over: the workers would wait for an input that never comes.
+  signal?.throwIfAborted();
   signal?.addEventListener("abort", stop, { once: true });
   try {
     try {

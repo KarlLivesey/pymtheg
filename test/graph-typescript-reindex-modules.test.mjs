@@ -547,6 +547,22 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
     before[name] = now;
     return added;
   };
+  /** Aborts once a process that compares has started. */
+  const whenStarted = () => {
+    const name = "analyze.typescript.comparisonWorkers";
+    const controller = new AbortController();
+    let value = counts[name];
+    Object.defineProperty(counts, name, {
+      configurable: true,
+      enumerable: true,
+      get: () => value,
+      set(next) {
+        value = next;
+        queueMicrotask(() => controller.abort());
+      },
+    });
+    return controller.signal;
+  };
   const steps = [
     { name: "there and here", edit: f("void 0;\n  "), extracted: 1 },
     {
@@ -597,6 +613,13 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       declined: ["a loading program's assumption"],
       handedOn: 1,
     },
+    {
+      // Its own project sees another type, when the index is cancelled.
+      name: "after one that was cancelled as it compared",
+      cancelled: whenStarted,
+      edit: f("void 2;\n  ", "[1]"),
+      declined: ["no previous facts"],
+    },
   ];
   const set = ({ group = "none", hangs = "" } = {}) => {
     process.env.PYMTHEG_TEST_TS_COMPARISON = group;
@@ -618,6 +641,7 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
         edit: { [step.file ?? "lib/f.ts"]: step.edit },
         scoped: !step.declined,
         extracted: step.extracted,
+        ...(step.cancelled && { cancelled: step.cancelled }),
         check: (_, report) => {
           assert.ok(
             step.file || more("comparisonWorkers") >= 1,

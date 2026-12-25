@@ -234,6 +234,7 @@ export function compareInWorkers(comparing: Comparing): {
     const spoke = changed().then(() => false);
     return Promise.race([spoke, late]).finally(() => clearTimeout(timer));
   };
+  signal?.throwIfAborted();
   signal?.addEventListener("abort", abort, { once: true });
   const handed = hand();
   return {
