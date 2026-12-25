@@ -215,6 +215,16 @@ pub fn widened() { #[cfg(feature = "runtime")] other(); helper(); }
 pub fn conditioned() { #[cfg(not(feature = "runtime"))] other(); helper(); }
 mod tested;
 mod selves;
+struct Kept(u32);
+impl Kept {
+    #[cfg(not(feature = "runtime"))]
+    fn itself(&self) -> &Kept { self }
+}
+async fn waits(first: u32, (second, _): (u32, u32)) -> u32 {
+    let shadowed = first;
+    let first = second;
+    shadowed + first
+}
 `;
     write(file, source);
     // A macro that fails where only tests are costs that file its answers.
@@ -328,6 +338,24 @@ written!(Plain);
     }
     const opaque = used.find(
       (l) => l.file === file && l.targetName === "value" && l.kind === "values",
+    );
+    // A parameter of an async fn is what its body names, up to a `let` of
+    // that name; `self` is its parameter under a condition too.
+    assert.deepEqual(
+      used
+        .filter(
+          (l) =>
+            l.file === file &&
+            l.kind === "values" &&
+            ["first", "second", "shadowed", "self"].includes(l.targetName),
+        )
+        .sort((a, b) => a.range.start - b.range.start)
+        .map((l) => [
+          l.targetName,
+          l.resolution,
+          source.slice(l.data.localBinding?.start).split(/[;:,)]/)[0],
+        ]),
+      [],
     );
     // An attribute macro that gives a written name back once keeps its
     // answer; one that drops, copies or rebuilds the name does not, nor one
