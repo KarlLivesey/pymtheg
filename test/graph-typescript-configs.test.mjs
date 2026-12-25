@@ -405,11 +405,7 @@ test("several tsconfig projects in one repository each resolve by their own sett
   // A worker whose end is seen before its channel's is waited for.
   const waited = spawnSync(
     process.execPath,
-    [
-      fileURLToPath(
-        new URL("./fixtures/late-channel-child.mjs", import.meta.url),
-      ),
-    ],
+    [fileURLToPath(new URL("./graph-late-channel-child.mjs", import.meta.url))],
     { encoding: "utf8" },
   );
   assert.equal(waited.stdout, "waited\n", waited.stderr);

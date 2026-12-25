@@ -3,7 +3,7 @@
 // moment longer than it lives: its exit is seen before its channel ends. Run
 // by itself, it is the process that waits for such a worker.
 import { spawn } from "node:child_process";
-import { startChildWorker } from "../../dist/graph/child-worker.js";
+import { startChildWorker } from "../dist/graph/child-worker.js";
 
 if (process.send)
   process.once("message", () => {
