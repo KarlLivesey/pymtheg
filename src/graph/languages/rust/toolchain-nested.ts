@@ -170,17 +170,20 @@ const gaveUp = (tries: Tries | undefined, key: string | undefined) =>
 /**
  * After a pass that was ended: an edit, or its server, takes the run that was
  * at work back; one that ran out of memory counts, and the reason is kept.
+ * Says whether one was at work.
  */
 export function settleNested(
   workDir: string,
   short?: { reason: string; had: number },
-): void {
+): boolean {
   const all = join(workDir, "rust-roots");
-  if (!existsSync(all)) return;
+  if (!existsSync(all)) return false;
+  let any = false;
   for (const name of readdirSync(all)) {
     const cache = join(all, name, "rust");
     const tries = triesIn(cache);
     if (!tries?.running) continue;
+    any = true;
     const { running, ...rest } = tries;
     void running;
     if (short) keepTries(cache, { ...rest, ...short });
@@ -188,6 +191,7 @@ export function settleNested(
       keepTries(cache, { ...rest, broken: rest.broken - 1 });
     else keepTries(cache, undefined);
   }
+  return any;
 }
 
 /** Every folder may be tried again, as if none had been. */
