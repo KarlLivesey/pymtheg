@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { test } from "node:test";
 import {
   appendFile,
@@ -25,7 +26,12 @@ import {
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import * as graphStore from "../dist/graph/store.js";
-import { macMemory } from "../dist/graph/usable-memory.js";
+import {
+  enoughAfter,
+  groupLimits,
+  macMemory,
+  memoryWatch,
+} from "../dist/graph/usable-memory.js";
 import { storeRows } from "../scripts/reindex/dump.ts";
 
 async function project(run) {
@@ -134,6 +140,41 @@ async function overlapping(source) {
     const most = 2 ** 40;
     assert.ok(mac(most, 0, 0, 1) > totalmem());
     assert.ok(mac(most, 0, 0, "") <= totalmem());
+    // A container's limit, in both versions of control groups: files that
+    // are only cached there are not in use.
+    const [limit, stat] = [1e6, "active_file 200\ninactive_file 100\n"];
+    const v2 = "/sys/fs/cgroup/a";
+    const v1 = "/sys/fs/cgroup/memory/a";
+    for (const files of [
+      {
+        "/proc/self/cgroup": "0::/a\n",
+        [`${v2}/memory.max`]: `${limit}\n`,
+        [`${v2}/memory.current`]: "900\n",
+        [`${v2}/memory.stat`]: stat,
+      },
+      {
+        "/proc/self/cgroup": "4:cpu:/b\n3:memory:/a\n0::/\n",
+        [`${v1}/memory.limit_in_bytes`]: `${limit}\n`,
+        [`${v1}/memory.usage_in_bytes`]: "900\n",
+        [`${v1}/memory.stat`]: stat.replace(/^/gm, "total_"),
+      },
+    ])
+      assert.deepEqual(
+        groupLimits((path) => files[path] ?? assert.fail(path)),
+        [{ limit, used: 600 }],
+      );
+    // A run is ended while there is room for all else, and one that a server
+    // makes by itself waits for clearly more, or for no amount.
+    let left = 3;
+    const watch = memoryWatch(() => left, 1);
+    const stopped = once(watch.signal, "abort");
+    left = 0.5;
+    await stopped;
+    assert.deepEqual([watch.had, watch.end()], [3, 0.5]);
+    assert.deepEqual(
+      [4, 7].map((had) => enoughAfter(had, 8)),
+      [5, undefined],
+    );
     // Rust's analysis is held until TypeScript's has ended: progress then
     // names Rust's again, and the thread still awaits a module's promise.
     process.env.PYMTHEG_TEST_OVERLAP_HEAPS = "8";

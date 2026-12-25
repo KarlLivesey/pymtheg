@@ -111,6 +111,8 @@ export interface GraphRequest {
    * (mcp/rust-upgrade.ts) and has published the source's links. Files that
    * changed since are published so too, without a pass, unless "at-once". */
   rustPass?: "over-source" | "at-once";
+  /** A server started this index by itself. */
+  rustAutomatic?: boolean;
   caseSensitive?: boolean;
   includePossible?: boolean;
   depth?: number | undefined;

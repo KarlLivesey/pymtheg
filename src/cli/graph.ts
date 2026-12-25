@@ -517,7 +517,11 @@ async function sourceFirstIndex(
   if (request.full) request = { ...request, scriptsSince: Date.now() };
   const first = await run({ ...request, rustSourceFirst: true }, settle);
   // Every file was read again: what follows is for Rust's toolchain alone.
-  request = { ...request, full: false };
+  request = {
+    ...request,
+    full: false,
+    ...(process.env[ONE_RUST_PASS] ? { rustAutomatic: true } : {}),
+  };
   if (!pending(first) || signal.aborted) return first;
   // The turn of passes: one that a server started has it already.
   const background = !!process.env[ONE_RUST_PASS];

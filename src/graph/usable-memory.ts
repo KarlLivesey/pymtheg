@@ -11,31 +11,51 @@ interface MemoryReadings {
   readonly limits: readonly { limit: number; used: number }[];
 }
 
+/** The files of the first and the second version of Linux control groups. */
+const VERSIONS = [
+  {
+    own: /^0::(\/.*)$/m,
+    base: "/sys/fs/cgroup",
+    limits: ["memory.max", "memory.high"],
+    used: "memory.current",
+    cached: /^(?:in)?active_file (\d+)$/gm,
+  },
+  {
+    own: /^\d+:(?:[^:]*,)?memory(?:,[^:]*)?:(\/.*)$/m,
+    base: "/sys/fs/cgroup/memory",
+    limits: ["memory.limit_in_bytes"],
+    used: "memory.usage_in_bytes",
+    cached: /^total_(?:in)?active_file (\d+)$/gm,
+  },
+];
+const readText = (path: string) => readFileSync(path, "utf8");
 /** Linux control group limits, on this process's group and every parent's:
  * Node can miss a parent's limit, or the memory already used under it. */
-function groupLimits(): MemoryReadings["limits"] {
+export function groupLimits(
+  readFile: (path: string) => string = readText,
+): MemoryReadings["limits"] {
   const found: { limit: number; used: number }[] = [];
-  try {
-    const own = /^0::(\/.*)$/m.exec(readFileSync("/proc/self/cgroup", "utf8"));
-    for (let group = own?.[1]; group; group = dirname(group)) {
-      const folder = join("/sys/fs/cgroup", group);
-      const read = (name: string) => {
-        try {
-          return readFileSync(join(folder, name), "utf8");
-        } catch {
-          return "";
-        }
-      };
-      // Cached files the kernel drops when it needs the room are not in use.
-      const cached = /^inactive_file (\d+)$/m.exec(read("memory.stat"))?.[1];
-      const used = Number(read("memory.current")) - Number(cached ?? 0);
-      for (const name of ["memory.max", "memory.high"])
-        found.push({ limit: Number(read(name)), used });
+  const read = (path: string) => {
+    try {
+      return readFile(path);
+    } catch {
+      return "";
+    }
+  };
+  const groups = read("/proc/self/cgroup");
+  for (const { own, base, limits, used, cached } of VERSIONS)
+    for (let group = own.exec(groups)?.[1]; group; group = dirname(group)) {
+      const folder = join(base, group);
+      // Cached files are not in use: the kernel drops them when it needs the
+      // room, as it counts for the whole machine too.
+      const files = [
+        ...read(join(folder, "memory.stat")).matchAll(cached),
+      ].reduce((sum, [, bytes]) => sum + Number(bytes), 0);
+      const inUse = Number(read(join(folder, used))) - files;
+      for (const name of limits)
+        found.push({ limit: Number(read(join(folder, name))), used: inUse });
       if (group === "/") break;
     }
-  } catch {
-    // No control groups here.
-  }
   return found.filter(isLimit);
 }
 const isLimit = ({ limit }: { limit: number }) =>
@@ -109,4 +129,64 @@ export function usableMemory(
     .filter(isLimit)
     .map(({ limit, used }) => limit - (used || 0));
   return Math.max(0, Math.min(...free, ...left));
+}
+
+/** The most this process could ever have: the machine's memory, or the least
+ * limit on it. */
+const wholeMemory = (): number =>
+  Math.min(
+    totalmem(),
+    ...readings()
+      .limits.filter(isLimit)
+      .map(({ limit }) => limit),
+  );
+/** The share of the machine that can be free: the system needs the rest. */
+const FREE_AT_MOST = 0.9;
+/**
+ * What has to be free before a run that ran out of memory is tried again:
+ * clearly more than it had. Undefined where so much is never free here.
+ */
+export function enoughAfter(
+  had: number,
+  whole = wholeMemory(),
+): number | undefined {
+  const enough = 1.25 * had;
+  return enough <= FREE_AT_MOST * whole ? enough : undefined;
+}
+
+/** What stays free while a program that can take any amount works: a
+ * twentieth of what there is, and 1 GB at least, which it takes in less than
+ * a second. With less, a machine is busy with its swap file, or ends
+ * programs of its own choice. */
+const leastFree = (): number => Math.max(1e9, wholeMemory() / 20);
+
+/** Follows what is free, and aborts its signal once that is too little. */
+export function memoryWatch(
+  usable: () => number = usableMemory,
+  least = leastFree(),
+) {
+  const had = usable();
+  const short = new AbortController();
+  let left: number | undefined;
+  const timer = setInterval(
+    () => {
+      const free = usable();
+      if (free >= least || left !== undefined) return;
+      left = free;
+      short.abort();
+    },
+    // macOS is asked by commands of its own, less often.
+    process.platform === "darwin" ? 500 : 100,
+  );
+  timer.unref();
+  return {
+    /** What was free when it began. */
+    had,
+    signal: short.signal,
+    /** Ends it; what was left where that was too little. */
+    end: (): number | undefined => {
+      clearInterval(timer);
+      return left;
+    },
+  };
 }
