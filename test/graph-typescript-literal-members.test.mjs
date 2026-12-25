@@ -491,6 +491,8 @@ const TWO_PRODUCERS = {
     "class One { run() {} }\nclass Two { run() {} }\ntype Same<T> = T;\ndeclare function hold<T>(x: T): { v: Same<T> };\nhold(pick ? new One() : new Two()).v.run();",
   "a function that gives its argument back":
     "class One { run() {} }\nclass Two { run() {} }\nfunction same<T>(x: T) { return x; }\nsame(pick ? new One() : new Two()).run();",
+  "a class's field that a method gives, written later":
+    "class One { run() {} }\nclass Two { run() {} }\nclass Held { h = new One(); of() { return this.h; } set() { this.h = new Two(); } }\nnew Held().of().run();",
   "a conditional": "(pick ? a : b).run();",
   "for-of": "const list = [a, b];\nfor (const x of list) x.run();",
   "a reassigned let": "let x = a;\nif (pick) x = b;\nx.run();",

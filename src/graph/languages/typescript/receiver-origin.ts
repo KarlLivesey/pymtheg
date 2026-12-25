@@ -12,8 +12,8 @@
  * itself or through the types that it names. One that only a type argument
  * brings in was inferred, and can stand for another of its shape (C-41).
  *
- * The property of an object that code puts together can be given another value
- * later. It counts only where a written type stands at its end: whatever is
+ * The property of an object that code puts together, or the field of a class,
+ * can be given another value later. It counts only where a written type stands at its end: whatever is
  * put there then has that type too. A cast ends the way like any other type:
  * what it says is what a reader is told, whatever it was before.
  */
@@ -107,23 +107,23 @@ export function receiverOrigins(checker: ts.TypeChecker) {
       return ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const
         ? ofValue(declaration.initializer, steps)
         : undefined;
-    if (ts.isPropertyDeclaration(declaration))
-      return ofValue(declaration.initializer, steps);
     if (ts.isGetAccessorDeclaration(declaration))
       return ofValue(onlyReturn(declaration), steps);
     if (ts.isExportAssignment(declaration))
       return ofValue(declaration.expression, steps);
     if (ts.isBindingElement(declaration)) return ofTaken(declaration, steps);
-    const put = ts.isPropertyAssignment(declaration)
-      ? ofValue(declaration.initializer, steps)
-      : ts.isShorthandPropertyAssignment(declaration)
-        ? ofDeclaration(
-            valueOf(
-              behind(checker.getShorthandAssignmentValueSymbol(declaration)),
-            ),
-            steps,
-          )
-        : undefined;
+    const put =
+      ts.isPropertyAssignment(declaration) ||
+      ts.isPropertyDeclaration(declaration)
+        ? ofValue(declaration.initializer, steps)
+        : ts.isShorthandPropertyAssignment(declaration)
+          ? ofDeclaration(
+              valueOf(
+                behind(checker.getShorthandAssignmentValueSymbol(declaration)),
+              ),
+              steps,
+            )
+          : undefined;
     return put && ts.isTypeNode(put) ? put : undefined;
   }
 
