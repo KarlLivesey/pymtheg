@@ -28,7 +28,7 @@ import {
   withoutValues,
   withScriptVariables,
 } from "../dist/graph/languages/rust/toolchain-script-variables.js";
-import { cleanOutput, toolMessage } from "../dist/graph/tool-message.js";
+import { cleanOutput, keptMessage, toolMessage } from "../dist/graph/tool-message.js";
 import { graphWork } from "../dist/graph/work.js";
 import { trustFile } from "../dist/project/local-trust.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
@@ -741,6 +741,32 @@ test("build scripts: an unfinished one withholds only the answers in or through 
     ["go: x.io/m@v1.2.3: https://host:80/@scope/a", undefined],
   ])
     assert.equal(toolMessage(said), shown ?? said);
+  // Every form, with a short login and with one as long as a cloud's session
+  // token, which holds slashes: none may let through what an earlier one took.
+  const url = encodeURIComponent;
+  for (const token of [LOGIN, `${LOGIN}/9aZ+`.repeat(100)])
+    for (const text of [
+      `https://me:${token}@host.io/r`,
+      `https://${token}@host.io/r`,
+      `registry+https://me:${token}@host.io/i#d@1.0.0`,
+      `http://me:${token}@127.0.0.1:80/i`,
+      `sparse+http//me:${token}@host/`,
+      `me:${token}@host.io:org/r.git`,
+      `me:${token}@host.io/r`,
+      `x=https%3A%2F%2Fme%3A${url(token)}%40host.io`,
+      `https://host.io/r?private_token=${url(token)}&a=1`,
+      `https://host.io/r#access_token=${url(token)}`,
+      `https://host.io/r?sig=${url(token)}`,
+      `Authorization: Bearer ${token}`,
+      `\\"authorization\\": \\"Basic ${token}\\"`,
+      `sent Basic ${token}`,
+      `sent Bearer ${url(token)}`,
+      `"x-api-key": "${token}"`,
+      `//host.io/:_authToken=${token}`,
+      `Cookie: a=${token}`,
+      `password: Some("${token}")`,
+    ])
+      assert.ok(!keptMessage(`see ${text} and`).includes(LOGIN), text);
   // A text made of any piece of these forms is read to its end.
   for (const piece of [
     " (",
