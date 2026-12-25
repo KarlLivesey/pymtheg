@@ -373,7 +373,9 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     const parts = types.partsOf(type);
     if (!parts) return UNKNOWN;
     if (type.flags & ts.TypeFlags.Never) return UNKNOWN;
-    const values = parts.map((part): Value => ["type", types.placeOf(part)]);
+    const values = types
+      .inOrder(parts)
+      .map((part): Value => ["type", types.placeOf(part)]);
     return values.length === 1 ? values[0]! : ["any of", values.map(add)];
   }
   // ----- what this file does with the functions -----
