@@ -8,16 +8,25 @@
  * is saved. A watch of their folders has one looked at sooner, and no more: it
  * may be silent (no watches left, a folder made again, a disk that tells
  * nothing), and nothing may be wrong for longer for it than until then. */
-import { lstatSync, watch, type FSWatcher } from "node:fs";
-import { basename, dirname, relative, resolve, sep } from "node:path";
+import { lstatSync, realpathSync, watch, type FSWatcher } from "node:fs";
+import {
+  basename,
+  dirname,
+  extname,
+  isAbsolute,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { fileStatKey } from "../graph/store-connection.js";
-import { hash } from "../shared/identity.js";
+import { hash, identity } from "../shared/identity.js";
 import { readSourceBytes } from "../shared/source-read.js";
 import { decodeUtf8 } from "../shared/text.js";
 import type { openDatabase } from "../storage/local.js";
 import {
   askedOf,
   designsKnown,
+  digestAtRun,
   dropResult,
   keepResult,
   keyOf,
@@ -145,12 +154,8 @@ async function look(knowledge: DesignKnowledge): Promise<DesignsKnown> {
   // The newest of each kind: an older one says nothing any more.
   const seen = new Set<string>();
   for (const [run, of] of reached) {
-    const read = new Map(
-      run.report!.snapshot.files.map((f) => [named(f.file), f.hash]),
-    );
-    const others = [...of].filter(
-      (file) => digestOf(file) !== (read.get(file) ?? null),
-    );
+    const atRun = digestAtRun(run, named, digestOf);
+    const others = [...of].filter((file) => digestOf(file) !== atRun(file));
     // The text someone had not saved is their own, not a change.
     const unsaved = new Set(Object.keys(run.request.buffers).map(named));
     const since = others.filter((file) => !unsaved.has(file));
@@ -270,26 +275,42 @@ async function digestAll(
 }
 
 async function digest({ root, digests }: DesignKnowledge, file: string) {
-  // What is outside the project is no design of it (a project that was moved).
-  const path = file.startsWith("../") ? undefined : resolve(root, file);
-  const at = path && fileStatKey(path);
-  if (!path || at === undefined) {
-    digests.set(file, { at: undefined, digest: null });
-    return;
-  }
-  if (digests.get(file)?.at === at) return;
-  let read = "";
-  try {
-    const bytes = await readSourceBytes(path, new AbortController().signal);
-    read = hash(decodeUtf8(bytes, path));
-  } catch {
-    // It is there and cannot be read: another text than any that was checked.
-  }
+  const path = resolve(root, file),
+    at = statKey(path);
+  if (at !== undefined && digests.get(file)?.at === at) return;
+  const read = await digestAt(root, path);
   digests.set(file, {
     // Changed while it was read, it is read again the next time.
-    at: fileStatKey(path) === at ? at : undefined,
+    at: statKey(path) === at ? at : undefined,
     digest: read,
   });
+}
+/** Undefined where nothing is, or where one may not look. */
+function statKey(path: string) {
+  try {
+    return fileStatKey(path);
+  } catch {
+    return undefined;
+  }
+}
+
+/** What is at a path (`DigestOf`), by what a check takes for a design. */
+async function digestAt(root: string, path: string): Promise<string | null> {
+  try {
+    const file = realpathSync(path);
+    const name = relative(root, file);
+    if (
+      name === ".." ||
+      name.startsWith(".." + sep) ||
+      isAbsolute(name) ||
+      extname(file) !== identity.extension
+    )
+      return "";
+    const bytes = await readSourceBytes(file, new AbortController().signal);
+    return hash(decodeUtf8(bytes, file));
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? null : "";
+  }
 }
 
 /** A folder and when it was made: one made in its place can have its number.

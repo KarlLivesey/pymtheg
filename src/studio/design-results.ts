@@ -69,8 +69,28 @@ export function askedOf(
   };
 }
 
-/** A file's digest on disk; null where there is none. */
+/** What is at a path on disk: the digest of a design, "" for what is there and
+ * can be none (a folder, a note, a file that is not text or is outside the
+ * project), null where nothing is. */
 export type DigestOf = (file: string) => string | null;
+
+/** The same as the run found it. Of what it did not read it says only where
+ * nothing was; anything else was there and is what `digestOf` says of it. */
+export function digestAtRun(
+  { report, absent }: StudioRun,
+  relative: (file: string) => string,
+  digestOf: DigestOf,
+): DigestOf {
+  const read = new Map<string, string | null>(
+    absent?.map((file) => [relative(file), null]),
+  );
+  for (const { file, hash } of report!.snapshot.files)
+    read.set(relative(file), hash);
+  return (file) => {
+    const found = read.get(file);
+    return found === undefined ? digestOf(file) : found;
+  };
+}
 
 const short = (text: string) => hash(text).slice(0, 16);
 /** The digest of several files together. Many designs import the same ones:
@@ -82,7 +102,7 @@ export function digestsOf(digestOf: DigestOf) {
     const list = files.join("\n");
     let digest = known.get(list);
     if (digest === undefined)
-      known.set(list, (digest = short(files.map(digestOf).join("\n"))));
+      known.set(list, (digest = short(JSON.stringify(files.map(digestOf)))));
     return digest;
   };
 }
@@ -95,9 +115,6 @@ export function resultOf(
 ): DesignResult | null {
   const { report } = run;
   if (run.status !== "completed" || !report) return null;
-  const read = new Map(
-    report.snapshot.files.map((f) => [relative(f.file), f.hash]),
-  );
   const reaches = new Map(
     Object.entries(run.reaches ?? {}).map(([file, others]) => [
       relative(file),
@@ -106,17 +123,18 @@ export function resultOf(
   );
   const asked = askedOf(run, relative),
     { file, check } = asked;
-  // What it could not read was not there for it, whatever is there now.
-  const digests = digestsOf((path) => read.get(path) ?? null);
+  const atRun = digestAtRun(run, relative, digestOf);
+  const digests = digestsOf(atRun);
   const readOf = (path: string): Read => {
     // A run kept by an earlier version does not say what it reaches.
     const imports = (
-      reaches.get(path) ?? (path === file ? [...read.keys()] : [])
+      reaches.get(path) ??
+      (path === file ? report.snapshot.files.map((f) => relative(f.file)) : [])
     )
       .filter((other) => other !== path)
       .sort();
     return {
-      own: read.get(path) ?? digestOf(path),
+      own: atRun(path),
       imports,
       as: digests(imports),
     };

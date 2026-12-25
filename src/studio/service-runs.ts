@@ -247,7 +247,6 @@ function reachesOf(
   checked: string,
   report: Report,
 ): Required<Pick<StudioRun, "reaches" | "absent">> {
-  const absent = new Set<string>();
   const imports = new Map(
     ir.snapshot.sources.map(({ file, parsed, imports }) => {
       // Each that was read is in `imports`, by its real path.
@@ -257,7 +256,6 @@ function reachesOf(
               .map(({ path }) => resolve(dirname(file), path))
               .filter((path) => !imports.includes(realPath(path)))
           : [];
-      for (const path of unread) absent.add(path);
       return [file, [...imports, ...unread]];
     }),
   );
@@ -271,7 +269,8 @@ function reachesOf(
       for (const other of imports.get(at) ?? []) reached.add(other);
     reaches[file] = [...reached];
   }
-  return { reaches, absent: [...absent] };
+  const absent = ir.snapshot.sources.flatMap((source) => source.absent ?? []);
+  return { reaches, absent: [...new Set(absent)] };
 }
 const realPath = (path: string) => {
   try {

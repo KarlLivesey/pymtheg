@@ -380,6 +380,16 @@ test("each design keeps what its last check of each kind found, until it is mend
     await mkdir(join(dir, "late"));
     await put("late/lib.pym", "flow g() -> Unit {}");
     assert.deepEqual(await of("needs.pym"), ["needs.pym", 0, ["check"]]);
+    // Nor does one that is there and is no design hide what was found.
+    for (const path of ["late", "notes.md"]) {
+      await put("notes.md", "# Notes");
+      await put("needs.pym", `import "${path}"; flow f() -> Unit { g(); }`);
+      await run("needs.pym");
+      const [, findings, changed] = await of("needs.pym");
+      assert.ok(findings > 1 && !changed.length, path);
+      await rm(join(dir, path), { recursive: true });
+      assert.deepEqual(await of("needs.pym"), ["needs.pym", 0, ["check"]]);
+    }
     await rm(join(dir, "needs.pym"));
     // A folder made again in the place of one that is watched: what Studio
     // saves and checks in it counts, whether or not the watch says so.
