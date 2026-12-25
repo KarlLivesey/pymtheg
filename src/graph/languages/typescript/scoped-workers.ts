@@ -21,9 +21,10 @@ import type { ComparedEdit, Comparison } from "./scoped-compare.js";
 import { takeAdded } from "./worker-added.js";
 
 const MIB = 1024 * 1024;
-/** A worker builds a model and reads the libraries before it compares: not
- * for fewer programs than this. */
-const LEAST_PROGRAMS = 4;
+/** How many programs there are for each worker, at least: it builds a model and
+ * reads the libraries first. With half of it the edits measured took as long,
+ * for a fifth more work. */
+const LEAST_PROGRAMS = 8;
 /** How many programs a worker has before it, so that it does not wait for
  * this process, which is busy with a program of its own. */
 const AHEAD = 3;

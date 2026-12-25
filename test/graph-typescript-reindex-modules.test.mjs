@@ -520,7 +520,7 @@ test("TypeScript re-index equals cold: a project reference reads the edited file
 });
 
 // Nine projects load a file without a written return type: they are compared
-// in two processes beside this one, whatever happens to those.
+// in a process beside this one, whatever happens to that.
 test("TypeScript re-index equals cold: an edit compared in several processes", async () => {
   const f = (body, result = "flag ? text : null") =>
     `export function pick(flag: boolean, text: string) {\n  ${body}return ${result};\n}\n`;
@@ -542,17 +542,17 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
     return more;
   };
   const steps = [
-    { name: "in both", edit: f("void 0;\n  "), scoped: true, extracted: 1 },
+    { name: "there and here", edit: f("void 0;\n  "), scoped: true, extracted: 1 },
     {
-      name: "where one is killed on p3",
-      group: "p3/tsconfig.json",
+      name: "where it is killed on the first",
+      group: "p0/tsconfig.json",
       edit: f("void 1;\n  "),
       scoped: true,
       extracted: 1,
     },
     {
-      name: "where one never ends on p3",
-      group: "p3/tsconfig.json",
+      name: "where the first never ends",
+      group: "p0/tsconfig.json",
       hangs: "1",
       edit: f("void 2;\n  "),
       scoped: false,
@@ -588,7 +588,7 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
         scoped,
         extracted,
         check: (_, report) => {
-          assert.ok(started() >= 2, `${name}: compared in this process alone`);
+          assert.ok(started() >= 1, `${name}: compared in this process alone`);
           if (declined)
             assert.deepEqual(report.analysisPaths[0].declined, [declined]);
           set(steps[at + 1]);
