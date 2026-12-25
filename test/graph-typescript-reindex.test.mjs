@@ -1211,6 +1211,8 @@ test("TypeScript re-index equals cold: types that print alike and are not", asyn
     `import * as lib from "not-installed";\nvoid lib;\nexport function read(x: string) {\n  ${body}\n}\n`;
   const all = (value) =>
     `return { value: ${value}, list: [${value}], later: () => ${value} };`;
+  const made = (text, a) =>
+    `declare function store<S, G extends Record<string, (s: S) => unknown>>(o: { state: () => S; getters: G }): { got: { [K in keyof G]: ReturnType<G[K]> } };\nexport function made() {\n  const text = "${text}";\n  void text;\n  return store({ state: () => ({ a: ${a} }), getters: { one: (s) => s.a } });\n}\n`;
   const step = (name, edit) => ({ name, edit, scoped: true });
   await equalAfterEdits(
     {
@@ -1224,6 +1226,10 @@ test("TypeScript re-index equals cold: types that print alike and are not", asyn
       "src/pick.ts":
         'import { mode } from "./mode";\ndeclare const box: { one: { one(): void }; two: { two(): void } };\nfunction pick(x: "dark" | "light"): { go(): void };\nfunction pick(x: string): { go(y?: number): void };\nfunction pick(x: string) {\n  void x;\n  return { go() {} };\n}\nlet m = mode();\nconst o = { mode: mode() };\npick(m).go();\npick(o.mode).go();\nvoid box;\n',
       "src/read.ts": read("return lib.parse(x);"),
+      // The getters' argument is inferred from the state, when asked for.
+      "src/made.ts": made("one", "1"),
+      "src/makes.ts":
+        'import { made } from "./made";\nmade().got.one.toFixed();\n',
       "src/reads.ts":
         'import { read } from "./read";\nconst got = read("");\ngot.value.go();\ngot.list[0].go();\ngot.later().go();\ngot.go();\n',
     },
@@ -1252,6 +1258,16 @@ test("TypeScript re-index equals cold: types that print alike and are not", asyn
         "src/read.ts": read(all("lib.parse(x)")),
       }),
       step("and any there", { "src/read.ts": read(all("JSON.parse(x)")) }),
+      {
+        ...step("beside types inferred late", {
+          "src/made.ts": made("two", "1"),
+        }),
+        // With pick.ts, whose lookups go through every file; not makes.ts.
+        extracted: 2,
+      },
+      step("and in what they are inferred from", {
+        "src/made.ts": made("two", '"1"'),
+      }),
     ],
     typescriptModule(),
   );
