@@ -54,7 +54,7 @@ pub fn walk(n: u32) -> u32 { if n == 0 { 0 } else { walk(n - 1) } }
     );
     await writeFile(
       join(root, "go/through.go"),
-      "package g\n\nfunc Passes(f func()) {\n\theld := func() {}\n\theld()\n\tf()\n}\n",
+      "package g\n\nfunc Passes(f func()) {\n\theld := func() {}\n\theld()\n\tf()\n}\n\nfunc Gives(n func()) (cb func()) {\n\tcb()\n\treturn n\n}\n",
     );
     // Locations use 1-based UTF-16 columns and CRLF lines for symbols,
     // links and nested endpoints.
@@ -105,6 +105,10 @@ pub fn walk(n: u32) -> u32 { if n == 0 { 0 } else { walk(n - 1) } }
         name,
       );
     }
+    assert.deepEqual(
+      (await ask("callees", "Gives")).links.map((link) => link.local),
+      [{ name: "cb", through: "result" }],
+    );
     assert.deepEqual(
       (await ask("callers", "walk")).links.map((link) => link.source.name),
       ["walk"],
