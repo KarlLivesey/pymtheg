@@ -119,7 +119,7 @@ export function ArchitectureViewDetail({
   const readAt = detail?.revision ?? openedDocument?.revision;
   const stale = readAt !== undefined && readAt !== index.id;
   const displayStatus = detail
-    ? (rowStatus ?? state ?? detail.entity.status)
+    ? (rowStatus ?? state?.state ?? detail.entity.status)
     : "";
   return (
     <div
@@ -172,13 +172,13 @@ export function ArchitectureViewDetail({
                 Its own status is saved as “
                 {shownState(detail.entity.status).word}”. It shows “
                 {shownItemState(displayStatus, detail.entity.kind).word}”
-                because of{" "}
-                {detail.entity.kind === "question"
-                  ? "its answer"
-                  : statusFromCode(detail.entity.kind)
-                    ? "its linked code"
-                    : "the plan’s versions"}
-                .
+                {state?.endedIn
+                  ? ` since ${state.endedIn}. To work on it again, plan it in a new version.`
+                  : detail.entity.kind === "question"
+                    ? " by its answer."
+                    : statusFromCode(detail.entity.kind)
+                      ? " by its linked code."
+                      : " in the open version."}
               </p>
             )}
           <RecordIssues

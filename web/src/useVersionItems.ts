@@ -8,6 +8,8 @@ export interface VersionItem {
   kind: string;
   group: string;
   state: string;
+  /** The word it is shown with, where that is another. */
+  status?: string;
   reason?: string;
   /** The stored entry as shown; sent back with a drop, carry or replan. */
   entry?: string;

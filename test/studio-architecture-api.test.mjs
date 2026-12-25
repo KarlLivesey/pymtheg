@@ -2568,6 +2568,16 @@ test("a planning record shows its requirement links to code and their state afte
       assert.equal(lines.length, 1);
       assert.equal(lines[0].trouble.brief, "its code changed");
     }
+    // In full on the record, and nothing of another one's.
+    const ofR1 = await ok("architecture/record-issues?id=plan:R1");
+    assert.deepEqual(
+      ofR1,
+      attention.filter((i) => i.id === "plan:R1").toSorted(
+        (x, y) =>
+          ofR1.findIndex((i) => i.message === x.message) -
+          ofR1.findIndex((i) => i.message === y.message),
+      ),
+    );
     const change = await ok(
       "architecture/code-link-difference?link=" + after.links[0].id,
     );
@@ -3153,6 +3163,29 @@ test("a planning record shows its requirement links to code and their state afte
     await server.connect(left);
     await client.connect(right);
     try {
+      // An agent reads of each record the state the plan's list shows, in a
+      // page, found by that word, and alone.
+      const agent = async (args) => {
+        const read = await client.callTool({
+          name: "read_architecture",
+          arguments: args,
+        });
+        assert.ok(read.structuredContent && !read.isError, JSON.stringify(read));
+        return read.structuredContent;
+      };
+      const { items: listed } = await ok(
+        "architecture/plan-list?view=all&limit=1000",
+      );
+      const shown = new Map(listed.map((r) => [r.id, r.status]));
+      for (const query of ["", "planned"]) {
+        const { items } = await agent({ section: "records", query, limit: 50 });
+        const read = items.filter((e) => shown.has(e.id));
+        assert.ok(read.some((e) => e.status === "planned"));
+        for (const { id, status } of read)
+          assert.equal(status, shown.get(id), id);
+      }
+      const { entity } = await agent({ section: "record", id: "plan:N1" });
+      assert.equal(entity.status, "planned");
       for (const [offset, limit] of [
         [0, 40],
         [40, 50],
@@ -3245,12 +3278,16 @@ test("a planning record shows its requirement links to code and their state afte
       await designLockWaited(root, (w) => w.queued + w.polling === 1);
       await writeFile(startDocument, "Edited while Studio started\n");
       await designLockWaited(root, (w) => w.queued + w.polling === 2);
+      const startUp = vouchedChecks(app.service.root);
       const read = loadDesignTextForRead(app.service.root);
       startLock.exec("ROLLBACK");
       startLock.close();
       await read;
+      // One that began after it. How many is not said: telling the screens of
+      // the start-up load reads the head, which checks too if it comes before
+      // the watch has handled the notice.
+      assert.ok(vouchedChecks(app.service.root) > startUp);
       await app.designLoaded;
-      assert.equal(vouchedChecks(app.service.root), 2);
       while (app.design.loading) await app.design.loading;
       try {
         const titleOf = async () => {

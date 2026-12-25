@@ -229,7 +229,7 @@ export async function planItemDetail(
         ? (new Map(
             codeItemStatuses(snapshot.records, code, [record], entryOf),
           ).get(id) ?? record.status)
-        : [...shownStates(store.db, snapshot, code, [record])][0]![1],
+        : [...shownStates(store.db, snapshot, code, [record])][0]![1].state,
       note: record.detail,
       acceptance: record.acceptance,
       ...(record.previousDecision

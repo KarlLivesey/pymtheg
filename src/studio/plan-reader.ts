@@ -27,6 +27,7 @@ import {
 import { hasCodeLinkTable } from "../architecture/store-records.js";
 import type { PlanList } from "../shared/plan-list.js";
 import { storagePath } from "../storage/local.js";
+import type { WorkIssue } from "../architecture/work.js";
 import { StudioError } from "./errors.js";
 import {
   createPlanStanding,
@@ -39,7 +40,11 @@ import {
   open as openArchitecture,
   type ArchitectureAccess,
 } from "./service-architecture-access.js";
-import { planList, type PlanListAsk } from "./service-plan-list.js";
+import {
+  planList,
+  recordIssues,
+  type PlanListAsk,
+} from "./service-plan-list.js";
 import type { StudioService } from "./service.js";
 
 /** What Home shows of the plan: its version, and its records by state. */
@@ -49,10 +54,13 @@ export interface PlanStands extends PlanProgress {
 export interface PlanAnswers {
   list: PlanList | null;
   progress: PlanStands;
+  issues: WorkIssue[];
 }
 export type PlanAsk =
   | { what: "list"; ask: PlanListAsk }
-  | { what: "progress"; listed: number };
+  | { what: "progress"; listed: number }
+  /** Everything the checks say about one record. */
+  | { what: "issues"; id: string; revision?: string | undefined };
 
 /** A plan opened to be read. */
 export interface OpenPlan {
@@ -89,12 +97,9 @@ export function answerPlan(
     const { standing, architecture } = plan;
     keepRequestSnapshot(root, standing.store);
     return withStanding(standing, signal, async () => {
-      if (asked.what === "list")
-        return planList(
-          { architecture, sources: service.sources, standing },
-          asked.ask,
-          signal,
-        );
+      const source = { architecture, sources: service.sources, standing };
+      if (asked.what === "list") return planList(source, asked.ask, signal);
+      if (asked.what === "issues") return recordIssues(source, asked, signal);
       return {
         ...(await planProgress(
           { root, storedGraph: true, designLoaded: true, signal },

@@ -25,6 +25,8 @@ import {
 import { hasCodeLinkTable } from "../architecture/store-records.js";
 import type { ArchitectureStore } from "../architecture/store.js";
 import type { WorkIssue } from "../architecture/work.js";
+import { sqlitePrimaryCode } from "../storage/sqlite-errors.js";
+import { StudioError } from "./errors.js";
 import {
   codeAttentionKey,
   codeChecks,
@@ -85,6 +87,8 @@ export function createPlanStanding(
      CREATE INDEX temp.stood_order ON stood_entries (version, position, item);
      CREATE TEMP TABLE stood_links (id TEXT PRIMARY KEY, body TEXT, removed INTEGER) WITHOUT ROWID;
      CREATE TEMP TABLE trouble (id TEXT PRIMARY KEY, brief TEXT NOT NULL, more INTEGER NOT NULL) WITHOUT ROWID;
+     CREATE TEMP TABLE code_issues (place INTEGER PRIMARY KEY, id TEXT NOT NULL, issue TEXT NOT NULL);
+     CREATE INDEX temp.code_issues_id ON code_issues (id);
      CREATE TEMP TABLE ordered (place INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, waits_for TEXT, waits INTEGER NOT NULL);`,
   );
   return {
@@ -136,6 +140,11 @@ export async function withStanding<T>(
       standing.files = files;
       return value;
     } catch (error) {
+      if (sqlitePrimaryCode(error) === 13)
+        throw new StudioError(
+          507,
+          "There is no room for the temporary files the plan is read with. Free space where temporary files are kept, then try again.",
+        );
       // What fails in the middle of a save is read again, too.
       if (!(error instanceof PlanMoved) && standing.same?.() !== false)
         throw error;
@@ -214,7 +223,7 @@ async function judge(standing: PlanStanding, signal: AbortSignal) {
     const keep = db.prepare(
       "INSERT INTO temp.standing VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, state = excluded.state",
     );
-    for (const [{ id, kind }, state] of shownStates(
+    for (const [{ id, kind }, { state }] of shownStates(
       db,
       plan,
       code,
@@ -412,7 +421,11 @@ export async function checkStanding(standing: PlanStanding, first: boolean) {
     failed = error instanceof Error ? error.message : String(error);
   }
   const { db } = store;
-  db.exec("DELETE FROM temp.trouble");
+  db.exec("DELETE FROM temp.trouble; DELETE FROM temp.code_issues");
+  const keepIssue = db.prepare(
+    "INSERT INTO temp.code_issues VALUES (NULL, ?, ?)",
+  );
+  for (const issue of issues) keepIssue.run(issue.id, JSON.stringify(issue));
   const keep = db.prepare("INSERT INTO temp.trouble VALUES (?, ?, ?)");
   const found = troubles(issues);
   const digest = createHash("sha256").update(failed ?? "");
@@ -429,6 +442,13 @@ export async function checkStanding(standing: PlanStanding, first: boolean) {
     ...(failed ? { failed } : {}),
   };
 }
+/** What the code says is wrong with one record, in full. */
+export const codeIssuesOf = (standing: PlanStanding, id: string) =>
+  standing.store.db
+    .prepare("SELECT issue FROM temp.code_issues WHERE id = ? ORDER BY place")
+    .all(id)
+    .map((row) => JSON.parse(String(row.issue)) as WorkIssue);
+
 /** What is wrong with each record, each thing once. */
 function troubles(issues: readonly WorkIssue[]) {
   const found = new Map<string, Set<string>>();

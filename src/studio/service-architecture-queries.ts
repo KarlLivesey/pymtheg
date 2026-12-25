@@ -154,11 +154,13 @@ function* sourceLinkedPlans(
   store: ArchitectureStore,
   index: ArchitectureView,
   records: PlanningRecords,
+  only?: string,
 ) {
   // Only the edges to a source and the records they come from are made.
   const linked = new Set<string>();
   for (const e of index.edgesWithTargetPrefix("source:"))
-    if (e.from.startsWith("plan:")) linked.add(e.from);
+    if (e.from.startsWith("plan:") && (only ?? e.from) === e.from)
+      linked.add(e.from);
   if (!linked.size) return;
   const documents = new Map<string, ReturnType<typeof planSchema.parse>>();
   // The linked records by their IDs; every planning record when one of
@@ -483,6 +485,8 @@ export async function architectureWorkIssues(
   designLoaded = false,
   origin?: "authored" | "imported",
   report?: (progress: string) => void,
+  /** Only what is wrong with this record, given what the code checks found. */
+  one?: { record: string; code: readonly WorkIssue[] },
 ): Promise<{ key: string; issues: Iterable<WorkItem> }> {
   const store = await architectureAccess.open(architecture),
     index = store ? await readStoreRowsView(store, revision) : undefined;
@@ -491,6 +495,7 @@ export async function architectureWorkIssues(
   signal.throwIfAborted();
   report?.("Finding evidence and links to check…");
   const records = planningRecordsFor(store, index);
+  const asked = one && (records.get(one.record) ?? index.entity(one.record));
   const provenance = index.documents.some((d) => d.path === sourceRegistryPath)
     ? [readStoreDocument(store, index.id, sourceRegistryPath)]
     : [];
@@ -499,7 +504,11 @@ export async function architectureWorkIssues(
   const history = await evidenceHistory(
     store,
     architecture,
-    evidenceTargets(index, records, provenance),
+    evidenceTargets(
+      index,
+      one ? { ...records, naming: () => (asked?.planning ? [asked] : []) } : records,
+      provenance,
+    ),
     signal,
     report,
   );
@@ -511,7 +520,8 @@ export async function architectureWorkIssues(
   // rather than one each.
   if (current && !designLoaded) await loadDesignTextForRead(architecture.root);
   // Only the page's revision's: none when a save landed since it was read.
-  const answers = current
+  const answers =
+    current && (!one || asked?.kind === "question")
     ? await planQuestionAnswers({
         root: architecture.root,
         storedGraph: true,
@@ -523,7 +533,12 @@ export async function architectureWorkIssues(
   const later: WorkIssue[] = [];
   const native = authoredDocuments(index, provenance, records);
   const sourcePlans = [];
-  for (const { entity, record } of sourceLinkedPlans(store, index, records))
+  for (const { entity, record } of sourceLinkedPlans(
+    store,
+    index,
+    records,
+    one?.record,
+  ))
     sourcePlans.push({
       entity,
       record,
@@ -537,7 +552,11 @@ export async function architectureWorkIssues(
   // Linked code and drift describe today's code: only for the current version.
   const readsCode = index.id === storeActiveRevisionId(store);
   if (readsCode)
-    later.push(...(await keptCodeAttention(architecture.root, store, current)));
+    later.push(
+      ...(one
+        ? one.code
+        : await keptCodeAttention(architecture.root, store, current)),
+    );
   return {
     // Everything the issues are made from beyond the revision's own text:
     // two reads with one key give the same issues, so a later page of one
@@ -557,7 +576,15 @@ export async function architectureWorkIssues(
       .digest("hex")
       .slice(0, 32),
     issues: (function* () {
-      yield* workIssues(index, history, provenance, records, answers, origin);
+      yield* workIssues(
+        index,
+        history,
+        provenance,
+        records,
+        answers,
+        origin,
+        one?.record,
+      );
       for (const issue of later)
         if (!origin || issue.origin === origin) yield issue;
     })(),
