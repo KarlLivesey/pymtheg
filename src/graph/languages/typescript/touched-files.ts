@@ -249,7 +249,7 @@ export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
         }
     }
     if (fileName === edited)
-      for (const name of changed.passedOn) mark(name, true);
+      for (const [name, sure] of changed.passedOn) mark(name, sure);
     return news;
   }
 

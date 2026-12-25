@@ -207,15 +207,15 @@ export interface Changed {
   /** Of its declarations and imports; whether a type is among each. */
   readonly inside: ReadonlyMap<string, boolean>;
   /** That it hands on beside those: from other modules (`EVERY_NAME`: by
-   * `export *`), or that it exports no more. */
-  readonly passedOn: ReadonlySet<string>;
+   * `export *`), or that it exports no more; whether a type is among each. */
+  readonly passedOn: ReadonlyMap<string, boolean>;
 }
 export function changedNames(
   before: ts.SourceFile,
   now: ts.SourceFile,
 ): Changed {
   const inside = new Map<string, boolean>();
-  const passedOn = new Set<string>();
+  const passedOn = new Map<string, boolean>();
   const [old, fresh] = [before, now].map(versions) as [Version, Version];
   for (const kind of ["declared", "imported"] as const)
     for (const name of new Set([...old[kind].keys(), ...fresh[kind].keys()]))
@@ -228,10 +228,12 @@ export function changedNames(
     ...old.passedOn.keys(),
     ...fresh.passedOn.keys(),
   ]))
-    if (old.passedOn.get(name) !== fresh.passedOn.get(name)) passedOn.add(name);
+    if (old.passedOn.get(name) !== fresh.passedOn.get(name))
+      passedOn.set(name, true);
   // One it no longer exports, or no longer has, was read by others.
   for (const name of old.exported)
-    if (!fresh.exported.has(name)) passedOn.add(name);
+    if (!fresh.exported.has(name) && !passedOn.has(name))
+      passedOn.set(name, old.types.has(name));
   // A statement that declares nothing can narrow, or assign, any of them.
   if (old.rest !== fresh.rest)
     for (const name of [...old.declared.keys(), ...fresh.declared.keys()])
