@@ -152,13 +152,18 @@ async function recordList(
   { architecture }: PlanListSource,
   { ask, store, current, stateOf, group }: Reading,
 ): Promise<Listed> {
-  const page = (await architectureRecordsPage(architecture, ask.revision, {}, {
-    ...ask,
-    group,
-    sections: false,
-    ...(current ? { kept: { table: "temp.standing", of: stateOf } } : {}),
-    ...(ask.view === "built" ? { states: doneStatuses } : {}),
-  }))!;
+  const page = (await architectureRecordsPage(
+    architecture,
+    ask.revision,
+    {},
+    {
+      ...ask,
+      group,
+      sections: false,
+      ...(current ? { kept: { table: "temp.standing", of: stateOf } } : {}),
+      ...(ask.view === "built" ? { states: doneStatuses } : {}),
+    },
+  ))!;
   const wrong = current
     ? troublesOf(store.db, page.items)
     : new Map<string, RowTrouble>();
@@ -341,8 +346,7 @@ function kept(
       const id = String(row.id);
       const record = found.get(id) ?? view.entity(id);
       if (!record) continue;
-      const text =
-        `${id} ${record.name} ${record.summary}`.toLowerCase();
+      const text = `${id} ${record.name} ${record.summary}`.toLowerCase();
       const state = stateOf(id.slice(5)) ?? record.status;
       if (
         (ask.kind && record.kind !== ask.kind) ||

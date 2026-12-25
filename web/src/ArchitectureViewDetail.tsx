@@ -118,7 +118,9 @@ export function ArchitectureViewDetail({
   // from the previous revision, even if the refresh failed or was cancelled.
   const readAt = detail?.revision ?? openedDocument?.revision;
   const stale = readAt !== undefined && readAt !== index.id;
-  const displayStatus = detail ? (rowStatus ?? state ?? detail.entity.status) : "";
+  const displayStatus = detail
+    ? (rowStatus ?? state ?? detail.entity.status)
+    : "";
   return (
     <div
       className="architecture-detail"

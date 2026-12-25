@@ -28,14 +28,14 @@ export function forView(filters: PlanFilters): PlanFilters {
 
 export const filtersAt = (address: Address): PlanFilters =>
   forView({
-  view: planListViews.find((view) => view === address.show) ?? "all",
-  query: address.q ?? "",
-  kind: address.kind ?? "",
-  state: address.state ?? "",
-  owner: address.owner ?? "",
-  group: address.group ?? "",
-  conflicts: address.conflicts === "1",
-  withoutCheck: address.without === "check",
+    view: planListViews.find((view) => view === address.show) ?? "all",
+    query: address.q ?? "",
+    kind: address.kind ?? "",
+    state: address.state ?? "",
+    owner: address.owner ?? "",
+    group: address.group ?? "",
+    conflicts: address.conflicts === "1",
+    withoutCheck: address.without === "check",
   });
 
 export const addressOf = (filters: PlanFilters): Partial<Address> => ({

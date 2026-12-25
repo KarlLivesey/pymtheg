@@ -25,7 +25,11 @@ import {
 import { hasCodeLinkTable } from "../architecture/store-records.js";
 import type { ArchitectureStore } from "../architecture/store.js";
 import type { WorkIssue } from "../architecture/work.js";
-import { codeAttentionKey, codeChecks, codeStateKey } from "./code-attention.js";
+import {
+  codeAttentionKey,
+  codeChecks,
+  codeStateKey,
+} from "./code-attention.js";
 
 /** What the states were judged from. */
 interface Judged {
@@ -114,7 +118,11 @@ export async function withStanding<T>(
     const last = attempt === attempts;
     try {
       if (!files || files !== standing.files || !standing.judged)
-        await judge(standing, signal, last ? undefined : () => saved() === before);
+        await judge(
+          standing,
+          signal,
+          last ? undefined : () => saved() === before,
+        );
       const value = await use();
       if (!last && saved() !== before) continue;
       standing.files = files;
@@ -266,7 +274,8 @@ function touchedSince(
  * the entries are remembered as they are now. */
 function changedEntries(db: Database, first: boolean): Set<string> {
   if (!hasPlanVersionTables(db)) return new Set();
-  const columns = "version, item, position, grp, state, reason, baseline, links";
+  const columns =
+    "version, item, position, grp, state, reason, baseline, links";
   return changedRows(
     db,
     "plan_version_entries",
@@ -308,16 +317,16 @@ function changedRows(
   const changed = new Set<string>();
   // Those that are new or another now, then those there were.
   if (!first)
-  for (const [from, against] of [
-    [table, stood],
-    [stood, table],
-  ])
-    for (const row of db
-      .prepare(
-        `SELECT ${named} AS name FROM ${from} AS a WHERE NOT EXISTS (SELECT 1 FROM ${against} AS b WHERE ${same} AND NOT (${other}))`,
-      )
-      .iterate())
-      changed.add(String(row.name));
+    for (const [from, against] of [
+      [table, stood],
+      [stood, table],
+    ])
+      for (const row of db
+        .prepare(
+          `SELECT ${named} AS name FROM ${from} AS a WHERE NOT EXISTS (SELECT 1 FROM ${against} AS b WHERE ${same} AND NOT (${other}))`,
+        )
+        .iterate())
+        changed.add(String(row.name));
   if (first || changed.size)
     db.exec(
       `DELETE FROM ${stood}; INSERT INTO ${stood} (${columns}) SELECT ${columns} FROM ${table}`,
@@ -362,7 +371,9 @@ export async function orderStanding(
     () => version.get()!.data_version === before,
     (plan, code, pause) => {
       db.exec("DELETE FROM temp.ordered");
-      const keep = db.prepare("INSERT INTO temp.ordered VALUES (NULL, ?, ?, ?)");
+      const keep = db.prepare(
+        "INSERT INTO temp.ordered VALUES (NULL, ?, ?, ?)",
+      );
       const work = openWork(db, plan, code, {
         // The entries as they were just read, from the copy of them.
         entries: (open) => copiedEntries(db, open),

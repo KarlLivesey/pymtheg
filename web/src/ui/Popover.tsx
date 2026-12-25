@@ -79,7 +79,10 @@ export function Popover({
         <div
           ref={panel}
           id={id}
-          className="popover-panel" role="group" aria-label={name}>
+          className="popover-panel"
+          role="group"
+          aria-label={name}
+        >
           {children}
         </div>
       )}

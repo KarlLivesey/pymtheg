@@ -259,14 +259,7 @@ export function* openWork(
 ): Generator<{ item: string; waitsFor: string | null; waits: number }> {
   const open = table.openVersion(db);
   if (!open) return;
-  const { sequence, waits } = readOrder(
-    db,
-    plan,
-    code,
-    open.id,
-    {},
-    reading,
-  );
+  const { sequence, waits } = readOrder(db, plan, code, open.id, {}, reading);
   for (const item of sequence) {
     const on = waits.get(item)!;
     yield {

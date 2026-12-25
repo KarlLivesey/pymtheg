@@ -121,7 +121,7 @@ export async function studioOverviewProgress(
   signal?: AbortSignal,
 ): Promise<StudioOverviewProgress> {
   const errors: Record<string, string> = {};
-  const { active, options } = await checked(service, errors, signal);
+  const { active } = await checked(service, errors, signal);
   const architecture = active
     ? await part(errors, "documents", () =>
         studio.architectureOverview(service, undefined, true),

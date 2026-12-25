@@ -59,7 +59,10 @@ export interface OpenPlan {
   standing: PlanStanding;
   architecture: ArchitectureAccess;
 }
-export type PlanSource = Pick<StudioService, "root" | "architecture" | "sources">;
+export type PlanSource = Pick<
+  StudioService,
+  "root" | "architecture" | "sources"
+>;
 
 /** Answers `asked` with the plan open in `held`, opened again when another
  * file has taken its place. */

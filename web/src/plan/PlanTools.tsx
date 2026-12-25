@@ -123,21 +123,21 @@ export function PlanTools({
           <option value="document">Documents</option>
         </select>
         {viewFilters[view].state && (
-        <select
-          aria-label="Record status"
-          value={state}
-          onChange={(event) => onFilter({ state: event.target.value })}
-        >
-          <option value="">All statuses</option>
-          {state && !offer.statuses.includes(state) && (
-            <option value={state}>{shownState(state).word}</option>
-          )}
-          {[...offer.statuses].sort().map((name) => (
-            <option key={name} value={name}>
-              {shownState(name).word}
-            </option>
-          ))}
-        </select>
+          <select
+            aria-label="Record status"
+            value={state}
+            onChange={(event) => onFilter({ state: event.target.value })}
+          >
+            <option value="">All statuses</option>
+            {state && !offer.statuses.includes(state) && (
+              <option value={state}>{shownState(state).word}</option>
+            )}
+            {[...offer.statuses].sort().map((name) => (
+              <option key={name} value={name}>
+                {shownState(name).word}
+              </option>
+            ))}
+          </select>
         )}
         {(offer.groups.length > 0 || group) && (
           <select

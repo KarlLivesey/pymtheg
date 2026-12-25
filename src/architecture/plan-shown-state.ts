@@ -15,7 +15,12 @@ import type { CodeLinkOptions } from "./code-links-types.js";
 import type { PlanCode } from "./plan-code.js";
 import { statusSettled } from "./plan-progress.js";
 import { withPlan } from "./plan-snapshot.js";
-import { codeKinds, keptCodeStatuses, statusJudge, statusKinds } from "./plan-status.js";
+import {
+  codeKinds,
+  keptCodeStatuses,
+  statusJudge,
+  statusKinds,
+} from "./plan-status.js";
 import * as table from "./plan-versions-table.js";
 import { statusChangedSince } from "./plan-rows.js";
 import type { PlanVersionEntry } from "./plan-versions.js";
@@ -86,9 +91,7 @@ export function* shownStates<T extends Judged>(
           ? inOpenVersion(r, inVersion.progress(r.id))
           : r.status === "superseded" || statusSettled.has(r.kind)
             ? r.status
-            : (byCode.status(r) ??
-              endOf(r, ended.get(r.id)) ??
-              r.status),
+            : (byCode.status(r) ?? endOf(r, ended.get(r.id)) ?? r.status),
       ];
   }
 }

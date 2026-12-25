@@ -97,21 +97,21 @@ export async function codeAttentionKey(
   root: string,
   store: ArchitectureStore,
 ): Promise<string | null> {
-      codeAttentionHooks.keyed++;
-      const source = registeredSource(root);
-      if (!source?.settled || !(await source.settled())) return null;
-      // Read from the request's own connection, held from here to the end of
-      // the key: another request may have refreshed the reader and closed
-      // it meanwhile, and then the store this answer was asked of is gone
-      // (a miss, nothing kept).
-      if (store.closed) return null;
-      const state = storeStateKey(root, store);
-      // Without the code links' mark, a link written since would not show.
-      const mark = codeLinkMark(store.db);
-      const graph = publishedGraph(root);
-      return state && graph && mark !== null
-        ? [state, graph, mark, source.notices()].join("\u0000")
-        : null;
+  codeAttentionHooks.keyed++;
+  const source = registeredSource(root);
+  if (!source?.settled || !(await source.settled())) return null;
+  // Read from the request's own connection, held from here to the end of
+  // the key: another request may have refreshed the reader and closed
+  // it meanwhile, and then the store this answer was asked of is gone
+  // (a miss, nothing kept).
+  if (store.closed) return null;
+  const state = storeStateKey(root, store);
+  // Without the code links' mark, a link written since would not show.
+  const mark = codeLinkMark(store.db);
+  const graph = publishedGraph(root);
+  return state && graph && mark !== null
+    ? [state, graph, mark, source.notices()].join("\u0000")
+    : null;
 }
 /** The code index's published state, read small: the store file's state
  * (`fileStatKey`) before and after the sequence each publication advances
