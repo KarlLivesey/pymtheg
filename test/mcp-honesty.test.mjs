@@ -373,6 +373,7 @@ test("near matches: a selector that selects nothing suggests, never selects; a R
         ["c.Cache.Size", "c/c.go:7:1"],
         ["item.Item", "web/item.ts:1:1"],
         ["web/list.Item.put", "web/list/index.ts:1:21"],
+        ["list.index.Item", "web/list/index.ts:1:1"],
         ["Maker::make", "src/conn/http1.rs:2:14", "src/conn/http2.rs:2:14"],
       ]) {
         const { items } = await ask(query);

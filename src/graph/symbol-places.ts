@@ -29,21 +29,25 @@ export const endsWith = (have: readonly string[], wanted: readonly string[]) =>
   have.length >= wanted.length &&
   wanted.every((part, i) => have[have.length - wanted.length + i] === part);
 
-/** What a path names a file by: Rust and TypeScript name a folder for its
+/** What a path can name a file by: Rust and TypeScript name a folder for its
  * `mod.rs` or index file, and Go names no files. */
-function fileParts({ module, file }: GraphSymbol): string[] {
+function filePaths({ module, file }: GraphSymbol): string[][] {
   const folders = file.split("/");
   const stem = folders.pop()!.replace(/(?:\.d)?\.[^.]+$/, "");
-  if (module === "go") return folders;
-  if (module === "typescript")
-    return stem === "index" ? folders : [...folders, ...stem.split(".")];
+  if (module === "go") return [folders];
+  if (module === "typescript") {
+    const named = [...folders, ...stem.split(".")];
+    return stem === "index" ? [folders, named] : [named];
+  }
   // Cargo's source folder is no module, and a package's `-` is a `_` in code.
   const modules = /^(?:mod|lib|main)$/.test(stem)
     ? folders
     : [...folders, stem];
-  return modules
-    .filter((part) => part !== "src")
-    .map((part) => part.replaceAll("-", "_"));
+  return [
+    modules
+      .filter((part) => part !== "src")
+      .map((part) => part.replaceAll("-", "_")),
+  ];
 }
 
 /**
@@ -77,7 +81,8 @@ export function placedSymbols(
     .namedSymbols(store, wanted.at(-1)!, 10001, under)
     .filter((symbol) => {
       const own = pathParts(symbol.identity);
-      if (endsWith([...fileParts(symbol), ...own], wanted)) return true;
+      if (filePaths(symbol).some((path) => endsWith([...path, ...own], wanted)))
+        return true;
       if (symbol.module !== "go" || wanted.length !== own.length + 1)
         return false;
       const name = packageOf(symbol.file);
