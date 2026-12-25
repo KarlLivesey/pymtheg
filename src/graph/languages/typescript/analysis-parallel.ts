@@ -171,9 +171,12 @@ const HEADROOM = 1.25;
  * held at most 100 MiB more.
  */
 export const OUTSIDE_HEAP_MB = 256;
-/** The heap with which nearly every program gets by: on webpack a worker had
- * up to 1.3 GB in use, and took no longer with this than with 8 GB. */
-const USUAL_HEAP_MB = 2560;
+/** The heap a worker starts with, or more where there is more: enough for most
+ * checkouts (prettier and trpc lose none with it, but with 0.9 GB). */
+const FIRST_HEAP_MB = 1280;
+/** The heap after one was lost with that: on webpack a worker had up to 1.3 GB
+ * in use, and took no longer with this than with 8 GB. */
+const LARGER_HEAP_MB = 2560;
 /** A worker process as the coordinator follows it. */
 interface Running {
   child: ChildWorker;
@@ -308,7 +311,8 @@ export async function runAnalysisInWorkers(
   /**
    * The heap a worker may grow to, at least twice the model's (this thread
    * built the same model: its heap in use is that and more): an equal part
-   * of what is free, so together they never hold more than is. What they do
+   * of what is free, or the first heap, for fewer workers (`fits`). So
+   * together they never hold more than is free. What they do
    * hold is measured after each group, and past the budget the newest stops
    * (`shrink`), where one that reaches its cap is lost with its groups. Those
    * are retried by one that runs alone once the others have finished
@@ -321,7 +325,13 @@ export async function runAnalysisInWorkers(
       ANALYSIS_HEAP_MB,
       Math.floor(atMost / parts / MIB) - OUTSIDE_HEAP_MB,
     );
-  let cap = small ? least : Math.max(least, heapOf(workers));
+  let cap = small
+    ? least
+    : Math.max(
+        least,
+        heapOf(workers),
+        Math.min(FIRST_HEAP_MB, heapOf(Math.min(2, workers))),
+      );
   /** What one is counted with until it has been measured: its share of the
    * budget. */
   const share = Math.min(
@@ -484,7 +494,7 @@ export async function runAnalysisInWorkers(
    * left to one that runs alone.
    */
   const stepUp = () => {
-    const larger = Math.min(USUAL_HEAP_MB, heapOf(1));
+    const larger = Math.min(LARGER_HEAP_MB, heapOf(1));
     if (larger <= cap) return;
     count("analyze.typescript.workersLarger");
     cap = larger;
