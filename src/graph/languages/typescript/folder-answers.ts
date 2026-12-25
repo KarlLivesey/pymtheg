@@ -29,8 +29,22 @@ type Program = CompilerProgram & {
   };
 };
 
-const moduleAt = (found: Module | undefined) =>
-  found?.resolvedModule?.resolvedFileName ?? "";
+/** All of an answer that a link can show: beside the file, what is noted of
+ * the way it was found, an entry that is not built. */
+const moduleAt = (
+  found: Module | undefined,
+  notes: ReturnType<ProjectModel["unbuiltEntries"]>,
+) => {
+  const module = found?.resolvedModule;
+  return module
+    ? JSON.stringify([
+        module.resolvedFileName,
+        !!module.isExternalLibraryImport,
+        !!module.resolvedUsingTsExtension,
+        notes?.get(module) ?? null,
+      ])
+    : "";
+};
 const typesAt = (found: TypePackage | undefined) => {
   const { resolvedFileName, primary } =
     found?.resolvedTypeReferenceDirective ?? {};
@@ -87,6 +101,7 @@ export type KnownAnswers = Map<string, Map<string, string>>;
  * it holds for the project, is the project's own. */
 export function verified(
   program: ts.Program,
+  programHost: ts.CompilerHost,
   model: ProjectModel,
   group: ProjectGroup,
   files: readonly ts.SourceFile[],
@@ -186,8 +201,12 @@ export function verified(
                     file,
                     undefined,
                   )[0],
+                  model.unbuiltEntries(host),
                 ),
-              moduleAt(compiler.getResolvedModuleFromModuleSpecifier(name)),
+              moduleAt(
+                compiler.getResolvedModuleFromModuleSpecifier(name),
+                model.unbuiltEntries(programHost),
+              ),
             ),
         ) &&
         file.typeReferenceDirectives.every((name) =>

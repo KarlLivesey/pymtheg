@@ -257,6 +257,8 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
   // `asks.ts` has the second of each pair made first.
   const kinds =
     'import { text } from "./text";\nexport function kinds(\n  either: string[] | Promise<string>,\n  mapped: { [K in "first" | "second"]: () => void },\n  giving: { give(): string[] | Promise<string> },\n): void {\n  text(either);\n  text(mapped);\n  text(giving);\n}\n';
+  const choice =
+    'import { run, runs } from "./run.js";\nimport { twinA, twinB } from "./twins";\nexport function choice(q: boolean): void {\n  run(q ? twinB : twinA);\n}\nclass Sure {\n  start() {}\n}\nexport function either(value: Sure | typeof twinA): void {\n  runs(value);\n  for (const each of [twinB, twinA]) runs(each);\n}\n';
   const followed = [];
   await equalAfterEdits(
     {
@@ -282,6 +284,12 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
       "src/asks.ts":
         'export function asks(p: Promise<string>, a: string[], k: "second"): void {\n  p.then(() => k.trim());\n  a.push("b");\n}\n',
       "src/kinds.ts": kinds,
+      "src/twins.ts":
+        "export const twinA = { start() {} };\nexport const twinB = { start() {} };\n",
+      "src/afirst.ts": 'import { twinB } from "./twins";\ntwinB.start();\n',
+      "src/run.js":
+        "export function run(plugin) {\n  plugin.start();\n}\nexport function runs(plugin) {\n  plugin.start();\n}\n",
+      "src/choice.ts": choice,
       "src/text.ts": "export function text(v: any) {\n  v.trim();\n}\n",
       "src/order/left.ts": kind("Left"),
       "src/order/right.ts": kind("Right"),
@@ -401,6 +409,24 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
         name: "a comment where a union and a mapped type are handed over",
         edit: { "src/kinds.ts": kinds + "// edit\n" },
         scoped: true,
+      },
+      {
+        name: "a comment where one of two literals alike is handed over",
+        edit: { "src/choice.ts": choice + "// edit\n" },
+        scoped: true,
+        check: (store) => {
+          const calls = graphStore
+            .linksForFile(store, "src/run.js")
+            .filter(({ targetName }) => targetName.endsWith(".start"));
+          // Which twin a value is that is not followed is not said.
+          assert.deepEqual(
+            calls.map(({ data }) => data.targets.map(({ key }) => key)),
+            [
+              ["method:twinA.start", "method:twinB.start"],
+              ["method:Sure.start"],
+            ],
+          );
+        },
       },
       // Each alias names the one before it twice: the work grows by the
       // levels, not by doubling.
@@ -844,6 +870,8 @@ test("TypeScript re-index equals cold: edits inside functions of a file that pro
       },
       include: [".", "../common"],
     });
+  const manifest = (x) =>
+    JSON.stringify({ name: "root", type: "module", exports: { "./x": x } });
   const common = (body) =>
     `export async function give() {\n  ${body}\n}\nexport function apart() {\n  void 0;\n}\n`;
   const use =
@@ -862,11 +890,7 @@ test("TypeScript re-index equals cold: edits inside functions of a file that pro
     );
   await equalAfterEdits(
     {
-      "package.json": JSON.stringify({
-        name: "root",
-        type: "module",
-        exports: { "./x": "./out/x.js" },
-      }),
+      "package.json": manifest("./out/x.js"),
       "p/tsconfig.json": options("../srca"),
       "q/tsconfig.json": options("../srcb"),
       "p/use.ts": use,
@@ -892,6 +916,20 @@ test("TypeScript re-index equals cold: edits inside functions of a file that pro
         edit: edit("return { go() {} };"),
         check: (store) =>
           assert.deepEqual(targets(store), ["common/f.ts", "common/f.ts"]),
+      },
+      // The package's own name leads both to one file, then each to its own.
+      { name: "its own name", edit: edit(own) },
+      {
+        name: "a name that leads to one source",
+        edit: { "package.json": manifest("./srca/x.ts") },
+        check: (store) =>
+          assert.deepEqual(targets(store), ["srca/x.ts", "srca/x.ts"]),
+      },
+      {
+        name: "and to an output of two again",
+        edit: { "package.json": manifest("./out/x.js") },
+        check: (store) =>
+          assert.deepEqual(targets(store), ["srca/x.ts", "srcb/x.ts"]),
       },
     ],
     typescriptModule(),
