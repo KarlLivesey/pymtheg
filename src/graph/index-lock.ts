@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 // One index of a project at a time: whoever indexes (a command, auto-sync's
 // daemon, an MCP server) holds a lock beside the graph for as long as that
-// takes. The others leave it its store and wait for what it makes; a query asked
-// during a first index answers from what that has published. Where the file system has no locks they take the store from
-// each other, as a release without this lock does (commands-retry.ts).
+// takes. The others leave it its store and wait for what it makes; a query
+// asked during a first index answers from what that has published. Where the
+// file system has no locks they take the store from each other, as a release
+// without this lock does (commands-retry.ts).
 import { setTimeout as pause } from "node:timers/promises";
 import { tryLock, type RunLock } from "../storage/process-lock.js";
 import * as graphStore from "./store.js";

@@ -480,7 +480,9 @@ export function createGraphView(response: GraphResponse): GraphView {
     },
     ...(response.partial ? { partial: response.partial } : {}),
     ...(response.syntaxOnly ? { syntaxOnly: true } : {}),
-    counts: response.counts,
+    counts: response.syntaxOnly
+      ? { ...response.counts, unresolved: undefined, library: undefined }
+      : response.counts,
     failedFileCount: response.failedFiles.length,
     staleFileCount: response.staleFiles.length,
     warnings: response.warnings.map((w) => w.code),
@@ -510,8 +512,11 @@ function nextSteps(response: GraphResponse): string[] {
     steps.push(
       "Repair the named failed files: answers touching them are incomplete.",
     );
-  if (response.syntaxOnly) steps.push(syntaxOnly(response)!);
-  if (response.partial)
+  if (response.syntaxOnly)
+    steps.push(
+      `${syntaxOnly(response)!} code_graph status says when it has (summary.sync.autoSync gives the reason when none can run).`,
+    );
+  else if (response.partial)
     steps.push(
       `Partial: ${response.partial.indexedFiles} of ${response.partial.totalFiles} files indexed, and no index has completed. Ask again once code_graph status reports the index complete (summary.sync.autoSync gives the reason when none can run); until then a missing symbol, caller or link is not absent.`,
     );
