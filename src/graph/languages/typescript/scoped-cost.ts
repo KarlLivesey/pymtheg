@@ -17,9 +17,10 @@ const COMPARISON_PER_MILLION = 1.26;
 /** Describing types, for each million that the compiler makes for it by
  * putting arguments in (`getInstantiationCount`): 10 to 40, by their kind. */
 const DESCRIBING_PER_MILLION = 30;
-/** No description is worth more of them. The most that one of 7,252 files of
- * redux-toolkit, react-hook-form, trpc, vite and astro takes: 309,331. */
-const MOST_INSTANTIATIONS = 400_000;
+/** No description is worth more of them. The most that one of 7,488 files of
+ * redux-toolkit, react-hook-form, trpc, vite and astro takes is 630,384; those
+ * that need more had no end at two million either. */
+const MOST_INSTANTIATIONS = 700_000;
 /** Analysing everything, for each million characters of the project: the least
  * of what react-hook-form, vite, trpc and astro took (79 to 180). */
 const WHOLE_PER_MILLION = 75;
