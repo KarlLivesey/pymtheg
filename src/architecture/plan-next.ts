@@ -256,7 +256,7 @@ function readOrder(
 }
 
 /** How many of the records another waits for are told by name. */
-const waitsTold = 20;
+const waitsTold = 5;
 /** The open version's outstanding work in the order `planBuildOrder` gives
  * it, each with what it waits for: none of it is kept here. */
 export function* openWork(
