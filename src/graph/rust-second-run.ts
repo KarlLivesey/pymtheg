@@ -14,7 +14,7 @@ import type {
   ToolchainState,
 } from "./command-toolchain.js";
 import type { SecondRunFacts } from "./languages/rust/toolchain-second-run.js";
-import { enoughAfter } from "./languages/rust/toolchain-nested.js";
+import { enoughAfter, enoughNow } from "./usable-memory.js";
 import * as graphStore from "./store.js";
 
 /** Fewer links than this do not make a second run worth its cost. */
@@ -107,14 +107,26 @@ export function nestedRunView(
     `${folders(count)} below the root ${count === 1 ? "has a package" : "have packages"} that the root's do not hold: ${answered} answered`,
   ];
   const free = input.usableBytes?.() ?? 0;
-  const again = failed.some(
-    ({ had }) => had !== undefined && free >= enoughAfter(had),
-  );
+  // Where the fault lies outside, a few passes are enough to know it stays.
+  const again =
+    input.ended === undefined &&
+    failed.some(
+      ({ had }) => had !== undefined && (had === 0 || enoughNow(had, free)),
+    );
   if (failed.length) {
     const { dir, reason, had } = failed[0]!;
-    parts.push(
-      `${failed.length} gave no answer (${dir}: ${reason}${had === undefined ? "" : had === 0 ? "; it is tried again" : `; it is tried again once ${gigabytes(enoughAfter(had))} are free`})`,
-    );
+    const enough = had && enoughAfter(had);
+    const next =
+      had === undefined
+        ? ""
+        : input.ended !== undefined
+          ? `; ${input.ended}, and is not tried again until the Rust code or its tools change, or after \`graph index --full\``
+          : enough
+            ? `; it is tried again once ${gigabytes(enough)} are free`
+            : had
+              ? "; it needs more memory than this machine has free"
+              : "; it is tried again";
+    parts.push(`${failed.length} gave no answer (${dir}: ${reason}${next})`);
   }
   if (small) parts.push(`${small} too small for a run`);
   if (!waiting.length && again && input.setting !== false)
@@ -123,7 +135,9 @@ export function nestedRunView(
     return {
       ready: false,
       // Memory is looked at now and then.
-      short: failed.some(({ had }) => had !== undefined),
+      short:
+        input.ended === undefined &&
+        failed.some(({ had }) => had !== undefined && !!enoughAfter(had)),
       note: `${parts.join(", ")}.`,
     };
   const links = waiting.reduce((sum, each) => sum + each.links, 0);
@@ -278,7 +292,9 @@ export function secondRunEnded(
   return (
     tries.reason ??
     (tries.begun >= TRIES[run]
-      ? `it was broken off ${run === "nested" ? "three times" : "twice"}`
+      ? run === "nested"
+        ? "it was tried three times"
+        : "it was broken off twice"
       : undefined)
   );
 }

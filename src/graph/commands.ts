@@ -3,6 +3,7 @@
 // current, indexes when it is not, and answers from one store snapshot.
 import { identity } from "../shared/identity.js";
 import { lstat, realpath } from "node:fs/promises";
+import { join } from "node:path";
 import {
   fingerprint,
   publishedFingerprint,
@@ -20,6 +21,7 @@ import {
 import { discoverLanguages, type LanguageRegistry } from "./registry.js";
 import { openSqliteGraphStore, SqliteGraphStore } from "./store.js";
 import type { IndexReport } from "./indexer.js";
+import { sweepStaleRuns } from "./languages/rust/toolchain-run-folder.js";
 import { sessionRegistry, type IndexSession } from "./session.js";
 import { stage, stageSync } from "./work.js";
 import { type CapturedPath, type StaleFile } from "./command-snapshot.js";
@@ -581,6 +583,9 @@ async function executeGraphOnce(
       // A toolchain runs outside this process, between checkpoints.
       toolchainCall: (call) => moduleCall(call),
     };
+    // Also where nothing changed, and so no run comes to it.
+    if (request.command === "index" && settings.toolchains.rust !== undefined)
+      await sweepStaleRuns(join(route.toolchainDirectory, "rust"));
     let verified: VerifiedCompletion | null = null;
     if (
       verifyFirst &&

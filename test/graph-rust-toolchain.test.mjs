@@ -33,8 +33,12 @@ import {
   keptMessage,
   toolMessage,
 } from "../dist/graph/tool-message.js";
+import { macroUses } from "../dist/graph/languages/rust/macro-uses.js";
 import { graphWork } from "../dist/graph/work.js";
-import { trustFile } from "../dist/project/local-trust.js";
+import {
+  toolchainWorkDirectory,
+  trustFile,
+} from "../dist/project/local-trust.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { graphConfig, graphToolchains } from "../dist/shared/config.js";
 import {
@@ -56,7 +60,8 @@ import {
   sym,
   writeProject,
 } from "./rust-toolchain-harness.ts";
-import { secondRunView } from "../dist/graph/rust-second-run.js";
+import { nestedRunView, secondRunView } from "../dist/graph/rust-second-run.js";
+import { enoughAfter } from "../dist/graph/usable-memory.js";
 import * as graphView from "../dist/mcp/graph-view.js";
 
 // Each test has its own project, tools and Cargo cache, passed to the index
@@ -1001,6 +1006,32 @@ test("a module behind a non-default feature: by itself its links name the featur
     // Only memory is worth another look.
     assert.equal(view(peak(11)).short, true);
     assert.equal(view({}).short, false);
+    // Clearly more than was free, or no amount where that is never free.
+    assert.deepEqual(
+      [4, 7, 7.2].map((had) => enoughAfter(had, 8)),
+      [5, undefined, undefined],
+    );
+    // What stands in the way of a folder below the root from outside is tried
+    // again, but not for ever.
+    const below = (had, more = {}) => {
+      const failed = [{ dir: "a", reason: "no", had }];
+      const nested = { answered: 1, waiting: [], failed, small: 0 };
+      const { ready, short, note } = nestedRunView(
+        { ...off.state, nested },
+        { usableBytes: () => 1, leftFree: 2e9, running: false, ...more },
+      );
+      return [ready, short, /\(a: no; (.*?)[,)]/.exec(note)[1]];
+    };
+    const ended = "it was tried three times";
+    assert.deepEqual(
+      [below(0), below(0, { ended }), below(8e8), below(1e18)],
+      [
+        [true, false, "it is tried again"],
+        [false, false, ended],
+        [false, true, "it is tried again once 1.0 GB are free"],
+        [false, false, "it needs more memory than this machine has free"],
+      ],
+    );
     const crashed = { files: 1, state: "unavailable", reason: "it crashed" };
     assert.match(
       secondRunView({ ...off.state, allFeatures: crashed }, {}).note,
@@ -1115,6 +1146,16 @@ test("graph answers report the Rust route's state beside Go's", async () => {
       response.toolchain.rust.reason,
       /none\/rust-analyzer does not exist$/,
     );
+    // A run that was killed left its copy of the project: an index with
+    // nothing to do removes it, and keeps the rest.
+    const warm = join(
+      toolchainWorkDirectory(realpathSync(project)),
+      "rust",
+      `warm-${"0".repeat(32)}`,
+    );
+    mkdirSync(join(warm, "project", "src"), { recursive: true });
+    await executeGraph({ command: "index", root: project });
+    assert.deepEqual(readdirSync(warm), []);
   });
 });
 
@@ -1250,13 +1291,71 @@ test("builds: the work of what can take another's place grows with what is asked
           use("crate::h::*"),
         ],
       })),
+      // In a function, over what the module has in every build; the function's
+      // own condition is none.
+      ...[[], [one]].map((conditions) => (use) => ({
+        items: [["c.f", { kind: "function", scope: "c", conditions }]],
+        uses: [use("a::S"), use("crate::b::*", [one], "c::f")],
+      })),
       // In a macro call, whatever is brought there under another name.
       ...["S", "Other"].map((name) => (use) => ({
         uses: [use("crate::b::*")],
         macros: [{ scope: "c", name, path: "crate::a::S", conditions: [not] }],
       })),
     ].map(written),
-    [true, false, true, true, true, true, false, true, false],
+    [true, false, true, true, true, true, false, true, false, true, false],
+  );
+
+  // What a function of a macro call uses, or a text there says, is not used
+  // around the call.
+  const call = (text) =>
+    macroUses([
+      {
+        path: "a.rs",
+        text,
+        result: {
+          symbols: [],
+          links: [
+            { kind: "macros", targetName: "m", range: { start: 0, end: 1 } },
+          ],
+        },
+      },
+    ])["a.rs"]?.map(({ name }) => name);
+  const inside = `#[cfg(${one})] use a::S;`;
+  assert.deepEqual(
+    [
+      call(`m! { ${inside} }`),
+      call(`m! { fn f() { ${inside} } mod n { ${inside} } }`),
+      call(`m! { /* ${inside} */ g("; use a::S;"); }`),
+      // Two conditions, and texts that hold a quote, a bracket or a comment.
+      call(`m! { ${inside} #[cfg(not(${one}))] use b::S; }`),
+      call(
+        `m! { ${inside} #[doc = "t"] fn f<'a>() { ('"', '{'); } ${inside} }`,
+      ),
+      call(
+        `m! { r#"a " { b"# /* a /* " */ } */ g("a \\" // {") // "\n ${inside} }`,
+      ),
+    ],
+    [["S"], undefined, undefined, ["S", "S"], ["S", "S"], ["S"]],
+  );
+  // A type of the language is itself where the path says it.
+  const { symbol, facts } = project();
+  for (const [id, type, condition] of [
+    ["f", "u128", one],
+    ["g", "u64", not],
+  ])
+    symbol(id, "function", "make", { type, conditions: [condition] });
+  const bytes = { unit: "core", symbol: "num::u128::from_le_bytes" };
+  const primitives = exchanges(facts, new Map(), true);
+  const place = { swaps: () => true, decides: () => false };
+  assert.deepEqual(
+    ["u128", undefined].map((head) =>
+      exchanged(
+        ...[primitives, place, "src/lib.rs", undefined, bytes],
+        ...["from_le_bytes", undefined, true, head],
+      ),
+    ),
+    [false, true],
   );
 
   // `size` functions with two versions, each leading to the same types: a

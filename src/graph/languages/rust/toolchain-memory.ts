@@ -9,7 +9,7 @@
  */
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { enoughAfter, memoryWatch, usableMemory } from "../../usable-memory.js";
+import { enoughAfter, enoughNow, memoryWatch } from "../../usable-memory.js";
 import type { Unavailable } from "./toolchain-install.js";
 
 interface Shortage {
@@ -33,9 +33,7 @@ function saidOf({ reason, had }: Shortage): string {
 export function heldBack(workDir: string): string | undefined {
   try {
     const kept = JSON.parse(readFileSync(fileIn(workDir), "utf8")) as Shortage;
-    return usableMemory() >= (enoughAfter(kept.had) ?? Infinity)
-      ? undefined
-      : saidOf(kept);
+    return enoughNow(kept.had) ? undefined : saidOf(kept);
   } catch {
     // None is kept.
     return undefined;

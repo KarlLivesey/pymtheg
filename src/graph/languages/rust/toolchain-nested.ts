@@ -22,7 +22,7 @@ import type { OpenLibrary, RunRoute } from "./toolchain-route.js";
 import { removeRun } from "./toolchain-run-folder.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { JoinOutcome } from "./toolchain-join.js";
-import { usableMemory } from "../../usable-memory.js";
+import { enoughNow } from "../../usable-memory.js";
 import { openBeside, otherFeatures } from "./toolchain-beside.js";
 import type { NestedFolder } from "./toolchain-cache.js";
 import { fileConditions } from "./toolchain-feature-gates.js";
@@ -143,8 +143,6 @@ interface Tries {
   /** One is at work, or was when its process ended. */
   running?: true;
 }
-/** What has to be free before a run that ran out of memory is tried again. */
-export const enoughAfter = (had: number) => 1.25 * had;
 const TRIES = 2;
 /** The least time that one process of a run may take: a hang backstop. */
 const LEAST_LIMIT_MS = 30 * 60_000;
@@ -166,7 +164,7 @@ const gaveUp = (tries: Tries | undefined, key: string | undefined) =>
   key !== undefined &&
   tries?.key === key &&
   (tries.broken === 0 || tries.broken >= TRIES) &&
-  !(tries.had !== undefined && usableMemory() >= enoughAfter(tries.had))
+  !(tries.had !== undefined && enoughNow(tries.had))
     ? tries.reason
     : undefined;
 
@@ -191,6 +189,18 @@ export function settleNested(
       keepTries(cache, { ...rest, broken: rest.broken - 1 });
     else keepTries(cache, undefined);
   }
+}
+
+/** Every folder may be tried again, as if none had been. */
+export function forgetTries(workDir: string): void {
+  const all = join(workDir, "rust-roots");
+  if (!existsSync(all)) return;
+  for (const name of readdirSync(all))
+    try {
+      keepTries(join(all, name, "rust"), undefined);
+    } catch {
+      // A folder without the right to write says so when it is next tried.
+    }
 }
 
 /** Adds what the join of a folder's run gave: no other run has its files. */
