@@ -8,10 +8,10 @@
  * to what it is read from, up to the first place that writes a type: an
  * annotation, a declared result, a cast, a class that `new` names. A function
  * without a declared result is gone through where it has one `return` and
- * nothing can be put in its place. The
- * member that the compiler names stands if that written type declares it,
- * itself or through the types that it names. One that only a type argument
- * brings in was inferred, and can stand for another of its shape (C-41).
+ * nothing can be put in its place. The member that the compiler names stands
+ * if that written type declares it, itself or through the types that it
+ * names. One that only a type argument brings in was inferred, and can stand
+ * for another of its shape (C-41).
  *
  * The property of an object that code puts together, or the field of a class,
  * can be given another value later. It counts only where a written type stands at its end: whatever is
@@ -159,8 +159,6 @@ export function receiverOrigins(checker: ts.TypeChecker) {
       return ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const
         ? ofValue(declaration.initializer, steps)
         : undefined;
-    if (ts.isGetAccessorDeclaration(declaration))
-      return ofValue(onlyReturn(declaration), steps);
     if (ts.isExportAssignment(declaration))
       return ofValue(declaration.expression, steps);
     if (ts.isBindingElement(declaration)) return ofTaken(declaration, steps);
@@ -168,14 +166,18 @@ export function receiverOrigins(checker: ts.TypeChecker) {
       ts.isPropertyAssignment(declaration) ||
       ts.isPropertyDeclaration(declaration)
         ? ofValue(declaration.initializer, steps)
-        : ts.isShorthandPropertyAssignment(declaration)
-          ? ofDeclaration(
-              valueOf(
-                behind(checker.getShorthandAssignmentValueSymbol(declaration)),
-              ),
-              steps,
-            )
-          : undefined;
+        : ts.isGetAccessorDeclaration(declaration)
+          ? ofValue(onlyReturn(declaration), steps)
+          : ts.isShorthandPropertyAssignment(declaration)
+            ? ofDeclaration(
+                valueOf(
+                  behind(
+                    checker.getShorthandAssignmentValueSymbol(declaration),
+                  ),
+                ),
+                steps,
+              )
+            : undefined;
     return put && ts.isTypeNode(put) ? put : undefined;
   }
 
