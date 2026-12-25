@@ -5,13 +5,17 @@
   height: 100dvh;
 }
 /* Two rows, 88 px together, then the view. */
+/* What floats at the bottom stands above a notice. */
+:root:has(.notice) {
+  --bar-below: 40px;
+}
 .stage {
   display: grid;
   grid-template:
     "where where" 48px
     "tools tools" auto
-    "notices notices" auto
-    "side main" minmax(0, 1fr) / auto minmax(0, 1fr);
+    "side main" minmax(0, 1fr)
+    "notices notices" auto / auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
 }
@@ -87,18 +91,44 @@
   padding-left: var(--space-3);
   border-left: 1px solid var(--line);
 }
+.tools label {
+  margin: 0;
+}
 /* Everything in the row has the height of a control in a bar. */
 .tools :is(.button, select, input:not([type="checkbox"], [type="radio"])) {
   min-height: var(--control-bar);
   height: var(--control-bar);
   padding-block: 0;
 }
+/* One width, whatever comes beside it: nothing one can press moves while
+   the view is still being read. */
 .tools .search {
+  flex: none;
+  width: 200px;
+}
+.tools .design-search {
   flex: 0 1 240px;
-  min-width: 140px;
+  min-width: 120px;
+}
+.tools .mode-switch {
+  min-height: 0;
+  height: var(--control-bar);
+  padding-block: 0;
+}
+.tools .code-graph-query {
+  flex-wrap: nowrap;
+}
+.tools .code-graph-search {
+  flex: 0 1 420px;
+  min-width: 0;
+  width: auto;
 }
 .tools select {
   width: 150px;
+}
+/* The count beside them gives way, not they. */
+.tools-filter > select {
+  flex: none;
 }
 .where .code-graph-crumbs {
   margin: 0;
@@ -135,8 +165,15 @@
   border-radius: 50%;
 }
 /* As wide whatever the run says, so that nothing moves as it works. */
+.where-end {
+  --run-mark: 240px;
+}
+/* Its place is kept beside a Cancel that comes before it. */
+.where-end:not(:has(.run-mark)) .run-slot:has(.button) {
+  margin-right: calc(var(--run-mark) + var(--space-2));
+}
 .run-mark .button {
-  width: 240px;
+  width: var(--run-mark);
   overflow: hidden;
   text-align: right;
   text-overflow: ellipsis;
@@ -156,16 +193,48 @@
   text-overflow: ellipsis;
 }
 @media (max-width: 1100px) {
-  .run-mark .button {
-    width: 180px;
+  .where-end {
+    --run-mark: 180px;
+  }
+  /* The editor's tools stay in one row on a small laptop. */
+  .tools .run-controls,
+  .tools .behaviour-controls {
+    gap: var(--space-1);
+  }
+  .tools .behaviour-controls {
+    padding-left: var(--space-1);
+    border-left: 0;
+  }
+  .tools .behaviour-controls select {
+    width: 104px;
+  }
+  .tools .mode-switch {
+    padding-inline: 0;
+  }
+}
+/* Between a phone and a laptop the tools may take a second line. */
+@media (max-width: 900px) {
+  .tools {
+    flex-wrap: wrap;
   }
 }
 /* A phone scrolls the page; the first row and the places stay. */
 @media (max-width: 700px) {
-  /* What covers the bottom of the page. */
+  /* What covers the bottom of the page: the places, and a notice on them. */
   :root {
-    --bar-below: calc(52px + env(safe-area-inset-bottom));
-    scroll-padding: 56px 0 64px;
+    --places: calc(52px + env(safe-area-inset-bottom));
+    --bar-below: var(--places);
+    scroll-padding: 56px 0 var(--bar-below);
+  }
+  :root:has(.notice) {
+    --bar-below: calc(var(--places) + 76px);
+  }
+  .notice-line {
+    position: fixed;
+    inset: auto 0 var(--places);
+    z-index: 14;
+    max-height: 50dvh;
+    overflow: auto;
   }
   .app-shell {
     display: block;
@@ -182,7 +251,6 @@
     grid-template:
       "where" 48px
       "tools" auto
-      "notices" auto
       "side" auto
       "main" auto / minmax(0, 1fr);
   }
@@ -200,24 +268,75 @@
   .tools > div {
     flex-wrap: wrap;
   }
-  .tools-views,
-  .tools-filter {
+  .tools-views {
     flex: 1 1 auto;
+  }
+  /* A line of its own, also while it is still empty. */
+  .architecture-mode .tools-filter {
+    flex: 1 1 100%;
+  }
+  .tools .code-graph-query .search {
+    min-width: 0;
+  }
+  .tools .design-search {
+    flex: 1 1 140px;
   }
   .tools .search {
     flex: 1 1 140px;
   }
+  .tools .filter-place {
+    flex: 1 1 100%;
+    height: var(--control-bar);
+  }
   /* Heard, not shown: the list itself is all there is to see here. */
+  .tools {
+    position: relative;
+  }
   .tools .count {
     position: absolute;
+    left: 0;
     clip-path: inset(50%);
   }
   .tools-views:not(:empty) + .tools-filter:not(:empty) {
     padding-left: 0;
     border-left: 0;
   }
-  .run-mark .button {
-    width: 116px;
+  .where-end {
+    --run-mark: 116px;
+  }
+  .tools-end {
+    margin-left: auto;
+  }
+  /* The editor has the most tools: how one works and the menu, then what
+     one runs. They come in parts, so their place is kept. */
+  .app-shell:not(.architecture-mode) .tools {
+    min-height: 108px;
+    align-content: flex-start;
+  }
+  .app-shell:not(.architecture-mode) .tools-filter {
+    padding-left: 0;
+  }
+  .tools-actions:has(.run-controls) {
+    order: 1;
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+  .tools .run-controls {
+    justify-content: flex-start;
+    gap: var(--space-1);
+  }
+  .tools .behaviour-controls {
+    display: contents;
+  }
+  .app-shell:not(.architecture-mode) .tools-views {
+    flex: none;
+  }
+  .where .button.stop {
+    min-width: 88px;
+    padding-inline: var(--space-1);
+  }
+  .where .file-save-state {
+    flex: 0 1 auto;
   }
 }
 
@@ -251,7 +370,7 @@
 @media (max-width: 700px) {
   .sidebar {
     width: auto;
-    max-height: 240px;
+    height: 200px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
@@ -264,18 +383,4 @@
 }
 .architecture-overview {
   order: 1;
-}
-/* Stacked, the views of the analysis stay above the source: what the check
-   finds makes the source longer, and nothing one can press may move. */
-@media (max-width: 920px) {
-  .analysis-pane {
-    display: contents;
-  }
-  .analysis-pane > .tabs {
-    order: -1;
-  }
-  .work-area {
-    display: flex;
-    flex-direction: column;
-  }
 }

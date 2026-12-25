@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import * as studio from "../dist/studio/service.js";
-import { openHistory, openImport } from "./studio-places.ts";
+import { openHistory, openImport, openList } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-arch-import-"));
 let app, browser, context;
@@ -55,6 +55,7 @@ try {
   await page
     .getByRole("button", { name: "Save reviewed import", exact: true })
     .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(
     page.locator(".architecture-row").filter({ hasText: "service.run" }),
   ).toBeVisible();
@@ -450,7 +451,7 @@ try {
   // Each reload restores what was open when it started: one still restoring
   // a record (its record lookup held) does not close a document opened
   // meanwhile, which the next reload restores.
-  await page.getByRole("button", { name: "List", exact: true }).click();
+  await openList(page);
   await page
     .getByRole("button", { name: /^Total/ })
     .first()
@@ -474,6 +475,7 @@ try {
   await lookupSent;
   await openHistory(page);
   await expect(page.getByLabel("Stored revision")).toHaveValue(await headNow());
+  await page.getByRole("button", { name: "List", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Edit planning record" }),
   ).toBeDisabled();

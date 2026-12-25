@@ -98,7 +98,7 @@ test(
           "fn main() {",
           'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(use_alt)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_some() {\n        println!("cargo:rustc-cfg=use_alt");\n    }\n    // In neither run: only `fast` without the others.\n    println!("cargo:rustc-check-cfg=cfg(native)");\n    if env::var_os("CARGO_FEATURE_FAST").is_some() && env::var_os("CARGO_FEATURE_OTHER").is_none() {\n        println!("cargo:rustc-cfg=native");\n    }\n    // In both runs, but not with `other` alone.\n    println!("cargo:rustc-check-cfg=cfg(bundled)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_none() || env::var_os("CARGO_FEATURE_THIRD").is_some() {\n        println!("cargo:rustc-cfg=bundled");\n    }',
         ),
-        "app/src/fast.rs": `fn told(left: Option<crate::Left>) {\n    tell!("{}", 1);\n    left.map(|two| two.value());\n}\nfn fixed() {\n    let three = Default::default();\n    fix!(three);\n    three.value();\n}\nfn renamed() {\n    use crate::Wide as _;\n    let four = 1;\n    crate::named::say!(four);\n    four.wide();\n}\nmod nested {\n    use crate::Wide as _;\n    macro_rules! print { ($s:tt, $e:expr) => { crate::narrow(&$e) }; }\n    #[cfg(feature = "other")]\n    macro_rules! show { ($($a:tt)*) => {}; }\n    #[cfg(not(feature = "other"))]\n    macro_rules! show { ($($a:tt)*) => {{ print!($($a)*); }}; }\n    fn shown() {\n        let five = 1;\n        show!("{}", five);\n        five.wide();\n    }\n}\nfn kept(left: Option<crate::Left>) {\n    left.map(|one| one.value());\n}\npub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    crate::bundled();\n    platform::held().value();\n    platform::choose();\n    use platform::Width as _;\n    platform::frame().2.width();\n    platform::sized().width();\n    platform::packet().data.width();\n    platform::Takes::takes(&platform::frame(), platform::held());\n}\nfn through(table: &platform::Table) {\n    use platform::Width as _;\n    table.keys().width();\n}\n// One each: what is in doubt in a function is so for all of it.\nfn turned() {\n    platform::turned().0.value();\n}\nfn counted() {\n    platform::counted().0.value();\n}\nfn left_out_0() {\n    platform::given().0.transport.value();\n}\nfn left_out_1() {\n    platform::plain().0.transport.value();\n}\nfn left_out_2() {\n    platform::bare().transport.value();\n}\nfn left_out_3() {\n    platform::alias().0.transport.value();\n}\nfn left_out_4() {\n    use platform::Shown as _;\n    platform::lent().0.shown();\n}\nfn left_out_5() {\n    platform::pooled().0.all[0].value();\n}\nfn left_out_6() {\n    platform::keyed().0.hasher().value();\n}\nfn alike_0() {\n    platform::tried().ok().unwrap().value();\n}\nfn alike_1() {\n    platform::sent().ok().unwrap().value();\n}\nfn alike_2() {\n    platform::hashed().into_iter().last().unwrap().value();\n}\nfn alike_3() {\n    platform::shared().unwrap().value();\n}\nfn literal() {\n    use platform::Width as _;\n    #[cfg(feature = "other")]\n    let v = 1u8;\n    #[cfg(not(feature = "other"))]\n    let v = 1u16;\n    v.width();\n}\nfn called() {\n    use platform::Width as _;\n    crate::word().width();\n    crate::word().leading_zeros();\n}\nfn patterned() {\n    use platform::Width as _;\n    #[cfg(feature = "other")]\n    let (p, _) = (1u8, 0);\n    #[cfg(not(feature = "other"))]\n    let p = 1u16;\n    p.width();\n    crate::single();\n}\nfn boxed() {\n    platform::client().backend.value();\n}\n#[cfg(test)]\nfn tested() {\n    platform::on_windows();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\n`,
+        "app/src/fast.rs": `fn told(left: Option<crate::Left>) {\n    tell!("{}", 1);\n    left.map(|two| two.value());\n}\nfn fixed() {\n    let three = Default::default();\n    fix!(three);\n    three.value();\n}\nfn renamed() {\n    use crate::Wide as _;\n    let four = 1;\n    crate::named::say!(four);\n    four.wide();\n}\nmod nested {\n    use crate::Wide as _;\n    macro_rules! print { ($s:tt, $e:expr) => { crate::narrow(&$e) }; }\n    #[cfg(feature = "other")]\n    macro_rules! show { ($($a:tt)*) => {}; }\n    #[cfg(not(feature = "other"))]\n    macro_rules! show { ($($a:tt)*) => {{ print!($($a)*); }}; }\n    fn shown() {\n        let five = 1;\n        show!("{}", five);\n        five.wide();\n    }\n}\nfn kept(left: Option<crate::Left>) {\n    left.map(|one| one.value());\n}\npub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    crate::bundled();\n    platform::held().value();\n    platform::choose();\n    use platform::Width as _;\n    platform::frame().2.width();\n    platform::sized().width();\n    platform::packet().data.width();\n    platform::Takes::takes(&platform::frame(), platform::held());\n}\nfn through(table: &platform::Table) {\n    use platform::Width as _;\n    table.keys().width();\n}\n// One each: what is in doubt in a function is so for all of it.\nfn turned() {\n    platform::turned().0.value();\n}\nfn counted() {\n    platform::counted().0.value();\n}\nfn left_out_0() {\n    platform::given().0.transport.value();\n}\nfn left_out_1() {\n    platform::plain().0.transport.value();\n}\nfn left_out_2() {\n    platform::bare().transport.value();\n}\nfn left_out_3() {\n    platform::alias().0.transport.value();\n}\nfn left_out_4() {\n    use platform::Shown as _;\n    platform::lent().0.shown();\n}\nfn left_out_5() {\n    platform::pooled().0.all[0].value();\n}\nfn left_out_6() {\n    platform::keyed().0.hasher().value();\n}\nfn alike_0() {\n    platform::tried().ok().unwrap().value();\n}\nfn alike_1() {\n    platform::sent().ok().unwrap().value();\n}\nfn alike_2() {\n    platform::hashed().into_iter().last().unwrap().value();\n}\nfn alike_3() {\n    platform::shared().unwrap().value();\n}\nfn literal() {\n    use platform::Width as _;\n    #[cfg(feature = "other")]\n    let v = 1u8;\n    #[cfg(not(feature = "other"))]\n    let v = 1u16;\n    v.width();\n}\nfn called() {\n    use platform::Width as _;\n    crate::word().width();\n    crate::word().leading_zeros();\n}\nfn patterned() {\n    use platform::Width as _;\n    #[cfg(feature = "other")]\n    let (p, _) = (1u8, 0);\n    #[cfg(not(feature = "other"))]\n    let p = 1u16;\n    p.width();\n    crate::single();\n}\nfn turning() {\n    <crate::steps::Turned>::default();\n}\nfn boxed() {\n    platform::client().backend.value();\n}\n#[cfg(test)]\nfn tested() {\n    platform::on_windows();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\n`,
         "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}platform = { package = "platform-core", path = "../platform" }\n\n[features]\nfast = []\nother = ["platform/alt"]\nthird = []\n\n[dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["mock"] }\n\n[target.'cfg(not(target_family = "unix"))'.dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["win"] }\n`,
         "Cargo.toml":
           '[workspace]\nmembers = ["app", "macros", "platform"]\nresolver = "2"\n',
@@ -117,6 +117,38 @@ test(
           "    fn next(&mut self) -> Option<u8> {",
           "        None",
           "    }",
+          "}",
+          // The type's own impl, where the source alone sees the trait's.
+          "pub struct Gen<T>(T);",
+          "impl<T> Iterator for Gen<T> {",
+          "    type Item = u8;",
+          "    fn next(&mut self) -> Option<u8> {",
+          "        None",
+          "    }",
+          "}",
+          // A derive's method, for a type only rust-analyzer tells; and a type
+          // that is another by feature, which `fast.rs` asks for.
+          "#[derive(Clone)]",
+          "pub struct Kept<T>(T);",
+          "pub fn keeps(all: &[Kept<u8>]) {",
+          "    all.iter().map(|each| each.clone()).count();",
+          "}",
+          "#[cfg(test)]",
+          "mod checks {",
+          "    #[derive(Clone)]",
+          "    struct Own<T>(T);",
+          "    fn owns(all: &[Own<u8>]) {",
+          "        all.iter().map(|own| own.clone()).count();",
+          "    }",
+          "}",
+          '#[cfg(feature = "other")]',
+          "#[derive(Default)]",
+          "pub struct Turned(u8);",
+          '#[cfg(not(feature = "other"))]',
+          "#[derive(Default)]",
+          "pub struct Turned;",
+          "pub fn drive(them: &mut Gen<u8>) {",
+          "    them.next();",
           "}",
           "pub fn walk(steps: &mut dyn Iterator<Item = u8>) {",
           "    Some(1).map(|_| steps.next());",
@@ -242,6 +274,7 @@ test(
           ["crate::word().width", undefined],
           ["crate::word", "word"],
           ["crate::word", "word"],
+          ["<crate::steps::Turned>::default", undefined],
           ["left.map", undefined],
           ["left.map", undefined],
           // Two versions of a type that both hold it beside another.
@@ -349,6 +382,24 @@ test(
       assert.deepEqual(calls(dump, "client.backend.value"), [undefined]);
       // A type of the language is not that field's in code without a feature.
       assert.deepEqual(calls(dump, "n.encode"), ["impl Encode for u8::encode"]);
+      assert.equal(
+        dump.links.find((l) => l.targetName === "them.next").targetSymbol
+          ?.identity,
+        "impl<T> Iterator for Gen<T>::next",
+      );
+      const derived = (of, name) => {
+        const link = of.links.find((l) => l.targetName === name);
+        const { derivedFor } = link.data.toolchainLibrary ?? {};
+        return [link.libraries?.[0]?.symbol, derivedFor];
+      };
+      const clone = "clone::Clone::clone";
+      assert.deepEqual(derived(dump, "each.clone"), [clone, "Kept"]);
+      // Also as a file is parsed, before it is stored.
+      assert.deepEqual(derived(dump, "own.clone"), [clone, "checks::Own"]);
+      assert.deepEqual(derived(every, "<crate::steps::Turned>::default"), [
+        undefined,
+        undefined,
+      ]);
       assert.deepEqual(calls(dump, "fetch"), [undefined]);
       assert.deepEqual(
         dump.links

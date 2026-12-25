@@ -311,7 +311,9 @@ export async function linkCommand(
       ];
       if (result.impactIncomplete) {
         text.push(
-          "Impact may be incomplete (bounds, candidate or unresolved calls)." +
+          (result.impactWithheld
+            ? "The impact is not known yet."
+            : "Impact may be incomplete (bounds, candidate or unresolved calls).") +
             (result.impactNotes.length
               ? " " + result.impactNotes.join(" ")
               : ""),
@@ -326,7 +328,8 @@ export async function linkCommand(
           );
       }
       text.push(...graphLines(result.graph));
-      out = { exitCode: 0, data: result, text };
+      // As a graph query whose answer is withheld.
+      out = { exitCode: result.impactWithheld ? 2 : 0, data: result, text };
     } else if (sub === "unlinked") {
       arity(0);
       const limit = number("--limit");

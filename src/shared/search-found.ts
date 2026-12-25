@@ -38,6 +38,8 @@ export interface FoundCode {
   name: string;
   kind: string;
   file: string;
+  /** What was typed is its name with the path to it. */
+  exact?: true;
   /** What its note says, when only that matched. */
   text?: string;
 }

@@ -82,7 +82,7 @@ try {
   // The design graph holds the design files' declarations as a group,
   // drawn with their dependencies; one opens in the design editor.
   await openMap(page);
-  const design = page.getByRole("region", { name: "Design graph" });
+  const design = page.locator(".stage");
   const designList = design.locator(".code-graph-list");
   await designList.getByRole("button", { name: /^Design files/ }).click();
   await design.getByRole("button", { name: "Show its records" }).click();
@@ -93,9 +93,7 @@ try {
     fullPage: true,
   });
   await designList.getByRole("button", { name: /^save/ }).click();
-  await design
-    .getByRole("button", { name: "Open in the design editor" })
-    .click();
+  await design.getByRole("button", { name: "Open in Designs" }).click();
   await expect(page.locator(".where")).toContainText("library.pym");
   console.log(
     "Human workflow: understand mismatch, inspect declaration, correct unsaved source, recheck, and find real MCP configuration passed.",

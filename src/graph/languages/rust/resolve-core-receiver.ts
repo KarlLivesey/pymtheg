@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Core and standard library methods on receivers the checkout cannot type. */
-import type { GraphLink, LibraryTarget } from "../../types.js";
+import type { GraphLink, GraphSymbol, LibraryTarget } from "../../types.js";
 import { coreMethodName, primitiveReceiver } from "./core-methods.js";
 import { preludePath } from "./library-std.js";
 import { splitArguments } from "./resolve-arguments.js";
@@ -204,7 +204,11 @@ export function coreMethodFor(
   st: RustResolver,
   l: GraphLink,
   d: Data,
-): LibraryTarget | "core-method-owner-version-unverified" | undefined {
+):
+  | LibraryTarget
+  | GraphSymbol
+  | "core-method-owner-version-unverified"
+  | undefined {
   const name = str(d.method);
   const literal = str(d.receiverLiteralType);
   const written = str(d.receiverType);
@@ -278,6 +282,8 @@ export function coreMethodFor(
   ) {
     if (targets.some((t) => !t?.available))
       return "core-method-owner-version-unverified";
+    if (first.own && targets.every((t) => t?.own === first.own))
+      return first.own;
     return {
       ecosystem: "rust-std",
       unit: first.unit,

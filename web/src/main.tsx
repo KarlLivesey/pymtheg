@@ -590,7 +590,7 @@ function App() {
     setKeysOpen(false);
     setPreferencesOpen(false);
   };
-  useDialogFocus(openDialogs, closeDialogs);
+  const goOnFromDialog = useDialogFocus(openDialogs, closeDialogs);
   // Back and Forward leave a dialog as Escape does: its form is kept.
   const leaveDialogs = useEffectEvent(() => {
     if (modalOpen) closeDialogs();
@@ -739,7 +739,7 @@ function App() {
                 Trust this repository?
               </Button>
             )}
-            {connectionMessage && !connected && (
+            {project && !connected && (
               <span className="connection">Offline</span>
             )}
             <RunMark
@@ -909,12 +909,14 @@ function App() {
           <div hidden={shown !== "records"}>
             <ShownSlots shown={shown === "records"}>
               <ArchitectureWorkspace
-                ask={ask}
+                ask={places.due}
                 visible={shown === "records"}
                 onShown={places.onShown}
                 onOpenMap={places.openMap}
                 onGraphEditorClosed={places.graphEditorClosed}
-                onReturnToDesign={places.design ? places.openMap : undefined}
+                onReturnToDesign={
+                  places.design ? places.returnToMap : undefined
+                }
                 onRecordEdited={places.recordEdited}
                 onOpenCode={(file, id, opener) =>
                   places.openCodeFrom({ file, id }, opener)
@@ -955,7 +957,7 @@ function App() {
                 ]}
               />
             </Slot>
-            {file && (
+            {(file || !project) && (
               <WorkspaceToolbar
                 file={file}
                 modalOpen={modalOpen}
@@ -1208,7 +1210,10 @@ function App() {
           onError={setError}
           onNotice={setNotice}
           onSaved={source.acknowledgeSave}
-          onUseDisk={source.takeDiskVersion}
+          onUseDisk={(...taken) => {
+            goOnFromDialog();
+            return source.takeDiskVersion(...taken);
+          }}
           onEdit={
             !frozen && file === diskConflict.path ? editDifference : undefined
           }

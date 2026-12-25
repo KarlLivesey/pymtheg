@@ -17,9 +17,10 @@ try {
     headless: true,
     executablePath: browserExecutable(),
   });
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: { width: 1500, height: 1050 },
   });
+  const page = await context.newPage();
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("button", { name: "New record", exact: true }).click();
@@ -104,7 +105,7 @@ try {
   const steps = () => page.evaluate(() => history.length);
   await row("Second record").click();
   await expect(opened("Second record")).toBeVisible();
-  assert.match(page.url(), /#view=plan&record=plan:R2$/);
+  await expect(page).toHaveURL(/#view=plan&record=plan:R2$/);
   await page.keyboard.press("g");
   await page.keyboard.press("h");
   await expect(
@@ -176,6 +177,32 @@ try {
   await everything.fill("second record");
   await expect(line("First record")).toBeVisible();
   await expect(chosen).toContainText("Second record");
+  // Enter opens the line shown as chosen, at once; before there is one it
+  // waits for a match, and none never begins a new record.
+  let letGo;
+  const held = new Promise((r) => (letGo = r));
+  await page.route("**/api/search?*q=Nothing*", async (route) => {
+    await held;
+    await route.continue().catch(() => {});
+  });
+  await everything.fill("Nothing here");
+  await page.keyboard.press("Enter");
+  await expect(found).toContainText("Still searching in records");
+  await expect(found).not.toContainText("Nothing matches");
+  letGo();
+  await expect(chosen).toHaveText(/New record “Nothing here”/);
+  await expect(page.getByLabel("Short title")).toHaveCount(0);
+  await page.unroute("**/api/search?*q=Nothing*");
+  // A kind that does not answer is named, and asked again by the keyboard.
+  await page.route("**/api/search?in=records*", (route) =>
+    route.fulfill({ status: 503, json: { error: "Busy." } }),
+  );
+  await everything.fill("Nothing at all");
+  await expect(chosen).toHaveText(/Try again: no answer for records/);
+  await expect(found).not.toContainText("Nothing matches");
+  await page.unroute("**/api/search?in=records*");
+  await page.keyboard.press("Enter");
+  await expect(found).toContainText("Nothing matches “Nothing at all”");
   // An ID, whole, is first; Enter opens it as a step that Back takes back.
   await everything.fill("R2");
   await expect(chosen).toContainText("Second record");
@@ -219,11 +246,11 @@ try {
   };
   await shown(
     "view=design-graph",
-    page.getByRole("region", { name: "Design graph" }),
+    page.getByRole("region", { name: "Design graph", exact: true }),
   );
   await shown(
     "view=code-graph",
-    page.getByRole("region", { name: "Code graph" }),
+    page.getByRole("region", { name: "Code graph", exact: true }),
   );
   await shown(
     "view=overview",
@@ -232,7 +259,7 @@ try {
   await shown("view=architecture&record=plan:R1", opened("First record"));
   // A link opens its record in a new tab; the session token stays out of
   // the address and of every step back.
-  const linked = await page.context().newPage();
+  const linked = await context.newPage();
   await linked.goto(app.url + "&view=plan&record=plan:R2");
   await expect(
     linked.getByRole("heading", { level: 2, name: "Second record" }),

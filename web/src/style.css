@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 .theme-picker {
   display: grid;
   align-items: center;
@@ -114,8 +115,10 @@
    the explorer's). */
 .current-file-name {
   margin: 0;
+  overflow: hidden;
   font-size: inherit;
   font-weight: 600;
+  text-overflow: ellipsis;
 }
 /* The behaviour controls, apart from the design check. */
 .behaviour-controls {
@@ -2797,13 +2800,11 @@
   gap: var(--space-4);
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }
 .source-link-choice p {
   margin: var(--space-1) 0 0;
   color: var(--ink-2);
-}
-.source-link-choice code {
-  overflow-wrap: anywhere;
 }
 .source-plan-card {
   margin: var(--space-4) 0;
@@ -3828,6 +3829,10 @@
   align-items: center;
   font-size: var(--text-body);
 }
+/* A choice stands under its name, not beside another's. */
+.code-graph-legend label[for] {
+  flex: 1 1 100%;
+}
 .code-graph-legend .swatch {
   display: inline-block;
   width: 22px;
@@ -4306,4 +4311,22 @@ div.overview-skeleton.overview-headline {
 }
 .overview-line .overview-warn {
   color: var(--lichen);
+}
+/* Stacked, the views of the analysis stay above the source: what the check
+   finds makes the source longer, and nothing one can press may move. */
+@media (max-width: 920px) {
+  .analysis-pane {
+    display: contents;
+  }
+  .analysis-pane > .tabs {
+    order: -1;
+  }
+  .work-area {
+    display: flex;
+    flex-direction: column;
+  }
+  .work-area > *,
+  .analysis-pane > * {
+    flex: none;
+  }
 }

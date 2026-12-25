@@ -157,5 +157,12 @@ export function useGraphPlace(
       selected,
     }));
   }
-  return { ...current, setSelected, setLevel };
+  return {
+    ...current,
+    setSelected,
+    setLevel,
+    /** Before going in from a node: Back comes back to it. */
+    goingInto: (id: string) =>
+      onShown(codeAddress({ level: current.level, selected: id })),
+  };
 }

@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: MIT
 import { useSyncExternalStore } from "react";
 
-// Below this the filters of the records do not fit in the row of tools.
-const narrow = window.matchMedia("(max-width: 1280px)");
-function subscribe(notify: () => void) {
-  narrow.addEventListener("change", notify);
-  return () => narrow.removeEventListener("change", notify);
+/** Follows a width of the window. */
+function widthBelow(most: number) {
+  const query = window.matchMedia(`(max-width: ${most}px)`);
+  const subscribe = (notify: () => void) => {
+    query.addEventListener("change", notify);
+    return () => query.removeEventListener("change", notify);
+  };
+  return () => useSyncExternalStore(subscribe, () => query.matches);
 }
 
-export function useCompactArchitecture() {
-  return useSyncExternalStore(subscribe, () => narrow.matches);
-}
+/** Below this the filters of the records do not fit in the row of tools. */
+export const useCompactArchitecture = widthBelow(1280);
+/** One column, the places at the bottom. */
+export const usePhone = widthBelow(700);

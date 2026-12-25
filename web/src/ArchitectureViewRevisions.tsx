@@ -105,6 +105,9 @@ export function ArchitectureViewRevisions({
   setDetail: (detail: Detail | null) => void;
   setDocument: (document: OpenedDocument | null) => void;
 }) {
+  const failed = (e: unknown) => {
+    if (!(e instanceof Error && e.name === "AbortError")) setError(String(e));
+  };
   return (
     <>
       {picker && (
@@ -117,10 +120,7 @@ export function ArchitectureViewRevisions({
               onChange={(e) => {
                 setDetail(null);
                 setDocument(null);
-                void load(e.target.value).catch((e: unknown) => {
-                  if (!(e instanceof Error && e.name === "AbortError"))
-                    setError(String(e));
-                });
+                void load(e.target.value).catch(failed);
               }}
             >
               {revisions.map((r) => (
@@ -143,11 +143,7 @@ export function ArchitectureViewRevisions({
             <button
               type="button"
               className="button secondary"
-              onClick={() =>
-                void loadOlderRevisions().catch((e: unknown) =>
-                  setError(String(e)),
-                )
-              }
+              onClick={() => void loadOlderRevisions().catch(failed)}
             >
               Show older revisions ({revisions.length} of{" "}
               {revisionSummary.revisionTotal} listed)
@@ -199,7 +195,7 @@ export function ArchitectureViewRevisions({
                 onClick={() =>
                   void api("architecture/restore", { revision: index.id })
                     .then(() => load())
-                    .catch((e) => setError(String(e)))
+                    .catch(failed)
                 }
               >
                 Restore this version (saved as a new version; history is kept)
@@ -236,9 +232,7 @@ export function ArchitectureViewRevisions({
               bar
               key={branch.id}
               onClick={() =>
-                void load(branch.id)
-                  .then(showHistory)
-                  .catch((e) => setError(String(e)))
+                void load(branch.id).then(showHistory).catch(failed)
               }
             >
               Review {branch.label}
@@ -287,7 +281,7 @@ export function ArchitectureViewRevisions({
                     : {}),
                 })
                   .then(() => load(displayedBranch.id))
-                  .catch((e) => setError(String(e)));
+                  .catch(failed);
               }}
             >
               I reviewed this branch; keep the current design
@@ -337,7 +331,7 @@ export function ArchitectureViewRevisions({
                           : {}),
                       })
                         .then(() => load(displayedBranch.id))
-                        .catch((e) => setError(String(e)))
+                        .catch(failed)
                     }
                   >
                     Withdraw this review
@@ -358,7 +352,7 @@ export function ArchitectureViewRevisions({
                     .then((raw) =>
                       setBranchAudit(acknowledgementPageSchema.parse(raw)),
                     )
-                    .catch((e) => setError(String(e)))
+                    .catch(failed)
                 }
               >
                 Next review page
@@ -390,9 +384,7 @@ export function ArchitectureViewRevisions({
             <Button
               key={version.id}
               onClick={() =>
-                void load(version.id)
-                  .then(showHistory)
-                  .catch((e) => setError(String(e)))
+                void load(version.id).then(showHistory).catch(failed)
               }
             >
               {version.label}

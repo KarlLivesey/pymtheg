@@ -183,16 +183,6 @@ export function ArchitectureViewBrowser({
               Clear filters
             </button>
           )}
-                  <Count
-                    shown={entities.length}
-                    total={records.total}
-                    what={records.total === 1 ? "record" : "records"}
-                  />
-                ))}
-              {pending &&
-                (records ? " · Loading more…" : "Searching design records…")}
-            </p>
-          ) : (
             <p className="muted count" role="status">
               {documentCount !== undefined &&
                 (query && documentCount === 0 ? (

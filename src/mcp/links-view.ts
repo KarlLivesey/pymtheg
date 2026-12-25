@@ -55,6 +55,8 @@ export interface LinkSummary {
     warnings: string[];
   } | null;
   impactIncomplete: boolean;
+  /** No callers to give yet: ask again (RequirementsForResult). */
+  impactWithheld: boolean;
   impactNotes: string[];
   notFollowedCount: number;
   sourceTruncated: boolean;
@@ -98,6 +100,7 @@ interface LinkResult {
   orphaned?: string[];
   graph?: GraphSummary | null;
   impactIncomplete?: boolean;
+  impactWithheld?: boolean;
   impactNotes?: string[];
   notFollowed?: NotFollowedCaller[];
   notFollowedCount?: number;
@@ -255,6 +258,7 @@ export function makeLinkView(
         }
       : null,
     impactIncomplete: result.impactIncomplete ?? false,
+    impactWithheld: result.impactWithheld ?? false,
     impactNotes: (result.impactNotes ?? []).map((s) => preview(s)).slice(0, 20),
     notFollowedCount: result.notFollowedCount ?? 0,
     sourceTruncated: result.symbolsTruncated ?? false,

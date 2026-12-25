@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // C-43: the toolchain route's answers, decided against the source-only ones.
+import type { DerivedFor } from "./toolchain-derives.js";
 import { isScopeNeutralMacro } from "./macro-rules-tokens.js";
 import { addToGroup } from "../../../shared/groups.js";
 import { compare } from "../../identity.js";
@@ -127,6 +128,17 @@ function withheldInHeader(self: Joined, joined: Joined, decided: Joined) {
     : "withheld:header-differs";
 }
 
+/** Whether a method is what an impl of a library's trait has for it. */
+function implementsMethod(
+  method: SymbolFact | undefined,
+  { symbol }: { symbol?: string | undefined },
+): boolean {
+  const impl = /\bimpl\b.*?([A-Za-z_]\w*)(?:<[^]*>)? for [^]*::(\w+)$/.exec(
+    method?.identity ?? "",
+  );
+  return !!impl && !!symbol?.endsWith(`${impl[1]}::${impl[2]}`);
+}
+
 /**
  * C-43: decide each link the strict join answered. An answer is definite for
  * the configuration it records (D17, clarified): it decides every link that
@@ -215,7 +227,10 @@ export function decideToolchain(
     file: string,
     id: string,
   ) => {
-    const { tcl, tcTrace, ...rest } = data;
+    const { tcl: offered, tcTrace, ...rest } = data;
+    const { derivedFor, ...tcl } = offered as Record<string, Json> & {
+      derivedFor?: DerivedFor;
+    };
     // A complete list of cfg-conditional checkout targets cannot contain an
     // external library item. Mirror the checkout outside-candidate-set gate.
     if (outsideListed(rest)) {
@@ -270,8 +285,8 @@ export function decideToolchain(
         l,
         rest,
         tcTrace,
-        undefined,
-        tcl as unknown as { unit: string; symbol: string },
+        derivedFor?.id,
+        offered as unknown as Asked[5],
       )
     ) {
       bump("library:withheld:differs-by-build");
@@ -279,7 +294,7 @@ export function decideToolchain(
         ...l,
         data: {
           ...rest,
-          ...mayBe(id, rest, { library: tcl! }),
+          ...mayBe(id, rest, { library: tcl }),
           toolchainOutcome: "library:withheld:differs-by-build",
         },
       };
@@ -312,6 +327,8 @@ export function decideToolchain(
         ...rest,
         toolchainLibrary: {
           library: tcl,
+          // The project's type whose derive writes the method.
+          ...(derivedFor ? { derivedFor: derivedFor.identity } : {}),
           ...dispatched(tcTrace),
           // The path the code writes, beside the declaring path the key uses.
           written: l.targetName,
@@ -371,7 +388,14 @@ export function decideToolchain(
     rest: Record<string, Json>,
     trace: Json | undefined,
     target: string | undefined,
-    library?: { unit: string; symbol: string } | undefined,
+    library?:
+      | {
+          unit: string;
+          symbol: string;
+          /** The type whose derive writes the method: it is asked about too. */
+          derivedFor?: DerivedFor;
+        }
+      | undefined,
   ];
   const isSecond = ([file, , , trace]: Asked) =>
     !!(
@@ -393,6 +417,9 @@ export function decideToolchain(
   const differsAlone = (...asked: Asked): boolean => {
     const [file, link, rest, trace, target, library] = asked;
     const second = isSecond(asked);
+    // A derive's type is asked for another in its place only: a condition it
+    // has holds wherever the code that names it is.
+    const item = library?.derivedFor ? undefined : target;
     const module = modules.get(file) ?? [];
     // The builds Cargo makes for this run are asked first, by themselves.
     if (
@@ -404,7 +431,7 @@ export function decideToolchain(
         rest,
         module,
         trace,
-        target,
+        item,
       )
     )
       return true;
@@ -438,7 +465,7 @@ export function decideToolchain(
       !ways ||
       ways.some(
         (at) =>
-          turns(at) || differsAt(checkout, at, file, link, rest, trace, target),
+          turns(at) || differsAt(checkout, at, file, link, rest, trace, item),
       )
     );
   };
@@ -458,6 +485,7 @@ export function decideToolchain(
   const pickedByType = (asked: Asked) => !!asked[2].method || ofTrait(asked);
   const ofTrait = ([, , , trace, target, library]: Asked) =>
     !!(trace as { dispatch?: true } | undefined)?.dispatch ||
+    !!library?.derivedFor ||
     /<.* as /.test(library?.symbol ?? "") ||
     / for /.test(checkout.symbolFact.get(target ?? "")?.identity ?? "");
   const buildDiffers = (...asked: Asked): boolean => {
@@ -546,7 +574,12 @@ export function decideToolchain(
         typeof tc === "string"
           ? [ask(tc)]
           : tcl
-            ? [ask(undefined, tcl as unknown as Asked[5])]
+            ? [
+                ask(
+                  (tcl as { derivedFor?: DerivedFor }).derivedFor?.id,
+                  tcl as unknown as Asked[5],
+                ),
+              ]
             : // One without an answer can still name what some builds lack.
               (known
                 ? [known]
@@ -710,7 +743,7 @@ export function decideToolchain(
                 ...(r?.candidateIds ?? []),
               ],
             );
-      let from: "definite" | "candidates" | "unresolved";
+      let from: "definite" | "candidates" | "library" | "unresolved";
       if (r?.targetId) {
         if (r.targetId !== target) {
           if (disagreements.length >= 4 * DISAGREEMENT_LIMIT)
@@ -726,8 +759,12 @@ export function decideToolchain(
           return kept("kept:source-only-differs");
         }
         from = "definite";
-      } else if (r?.library) return kept("kept:source-only-library");
-      else if (r?.candidateIds) {
+      } else if (r?.library) {
+        // The trait's method the source found, where this is the type's own.
+        if (!implementsMethod(checkout.symbolFact.get(target), r.library))
+          return kept("kept:source-only-library");
+        from = "library";
+      } else if (r?.candidateIds) {
         if (!r.candidateIds.includes(target))
           return kept("kept:outside-candidate-set");
         if (r.libraries?.length) return kept("kept:library-candidates");

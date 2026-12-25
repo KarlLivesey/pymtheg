@@ -12,7 +12,11 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
-import { maxSearchLength } from "../../../src/shared/search-match";
+import {
+  matchedLetters,
+  matchPassage,
+  maxSearchLength,
+} from "../../../src/shared/search-match";
 import {
   readAddress,
   writeAddress,
@@ -37,6 +41,7 @@ const kinds: readonly (readonly [id: RowKind | "", title: string])[] = [
   ["code", "Code"],
   ["commands", "Commands"],
 ];
+const retry = "Try again:";
 const titleOf = (kind: RowKind | "") =>
   kinds.find(([id]) => id === kind)![1].toLowerCase();
 /** The kind a word begins to name, when it can be no other. */
@@ -199,11 +204,18 @@ function SearchPanel({
     recentRows(readAddress(location.hash) ?? { view: "home" }),
   );
   const commands = studioCommands(place, act);
-  const { typed, list, failed, index, type, again, move, choose, enter } =
+  const { typed, list, failed, slow, index, type, again, move, choose, enter } =
     useFoundList({
       own: [...designs, ...commands.all],
       start: () => [...recent, ...commands.here],
-      lead(query, more, none) {
+      lead(query, more, none, silent) {
+        if (silent.length)
+          return [
+            commandRow(
+              `${retry} no answer for ${silent.map(titleOf).join(" and ")}`,
+              () => {},
+            ),
+          ];
         const all = (name: string, view: "plan" | "documents") => ({
           ...commandRow(`${name} with “${query}”`, () => {}),
           opens: { address: { view, q: query } },
@@ -217,7 +229,8 @@ function SearchPanel({
                 : []),
             ];
       },
-      onOpen: onDone,
+      onOpen: (row) =>
+        row.leads && row.name.startsWith(retry) ? again() : onDone(row),
     });
   const { query, only } = typed;
   const { rows, chosen, waiting, words } = list;
@@ -247,7 +260,7 @@ function SearchPanel({
 
   function change(text: string) {
     // "code: pay" looks in code only.
-    const [, word, rest] = /^\s*(\w+):\s*(.*)$/.exec(text) ?? [];
+    const [, word, rest] = /^\s*(\w+):(?!:)(?=.)\s*(.*)$/.exec(text) ?? [];
     const named = word && kindNamed(word.toLowerCase());
     type(named ? { query: rest!, only: named } : { query: text, only });
   }
@@ -307,14 +320,16 @@ function SearchPanel({
       rows.filter((row) => row.kind === "commands"),
     ],
   ];
-  const found = rows.filter(
-    (row) => row.kind !== "commands" || "run" in row.opens,
-  ).length;
-  const nothing =
-    words.length > 0 &&
-    !waiting.length &&
-    rows.length < 2 &&
-    !!rows[0]?.name.startsWith("New record “");
+  const matches = rows.filter((row) => !row.leads).length;
+  const done = words.length > 0 && !waiting.length;
+  const nothing = done && !matches && !failed.length;
+  // Said while it lasts: what is not known yet must not look like nothing.
+  const asking =
+    slow && waiting.length > 0
+      ? `Still searching in ${waiting.map(titleOf).join(" and ")}…`
+      : done && failed.length
+        ? `No answer for ${failed.map(titleOf).join(" and ")}${matches ? "" : "; nothing found in the others"}.`
+        : "";
   const said = nothing
     ? `Nothing ${only ? `in ${titleOf(only)} ` : ""}matches “${query.trim()}”.`
     : !rows.length
@@ -401,17 +416,9 @@ function SearchPanel({
               )}
         </div>
       )}
-      {(aboutCode || failed.length > 0) && (
-        <p className="search-note" role="status">
-          {failed.length > 0 && (
-            <>
-              No answer for {failed.map(titleOf).join(" and ")}.{" "}
-              <button type="button" className="text-link" onClick={again}>
-                Try again
-              </button>{" "}
-            </>
-          )}
-          {aboutCode}
+      {(aboutCode || asking) && (
+        <p className="search-note">
+          {asking} {aboutCode}
         </p>
       )}
       <p className="search-hints" id={`${id}-keys`}>
@@ -426,11 +433,13 @@ function SearchPanel({
         </span>
       </p>
       <p className="sr-only" role="status">
-        {words.length > 0 && !waiting.length
-          ? nothing
-            ? said
-            : `${found} found`
-          : ""}
+        {asking
+          ? `${asking} ${matches ? `${matches} found so far` : ""}`
+          : done
+            ? nothing
+              ? said
+              : `${matches} found`
+            : ""}
       </p>
     </div>
   );
@@ -453,12 +462,15 @@ function Line({
   onPoint: () => void;
   onPick: () => void;
 }) {
-  const { kind, name, state, path = "", text, keys, word } = row;
+  const { kind, state, path = "", text, keys, word } = row;
+  // Of a long name the part that matches is shown.
+  const name =
+    row.name.length > 60 ? matchPassage(row.name, words, 200) : row.name;
   const where =
     state?.word ??
-    (kind === "code" && !("id" in row) && path.endsWith("/" + name)
-      ? path.slice(0, -name.length - 1)
-      : path === name
+    (kind === "code" && !("id" in row) && path.endsWith("/" + row.name)
+      ? path.slice(0, -row.name.length - 1)
+      : path === row.name
         ? ""
         : path);
   return (
@@ -487,7 +499,7 @@ function Line({
             <Marked text={row.id} words={words} />
           </code>
         )}
-        <span>
+        <span title={name === row.name ? undefined : row.name}>
           <Marked text={name} words={words} />
           {text && (
             <small>
@@ -513,13 +525,7 @@ function Line({
 /** `text` with what was typed made stronger. */
 function Marked({ text, words }: { text: string; words: readonly string[] }) {
   if (!words.length || !text) return text;
-  const lower = text.toLowerCase();
-  // Text whose small letters are longer is shown as it is.
-  if (lower.length !== text.length) return text;
-  const on = new Uint8Array(text.length);
-  for (const word of words)
-    for (let i = lower.indexOf(word); i >= 0; i = lower.indexOf(word, i + 1))
-      on.fill(1, i, i + word.length);
+  const on = matchedLetters(text, words);
   const pieces: { text: string; on: number }[] = [];
   for (let i = 0; i < text.length; i++) {
     const last = pieces.at(-1);

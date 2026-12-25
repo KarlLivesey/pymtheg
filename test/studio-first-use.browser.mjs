@@ -130,7 +130,7 @@ try {
   ).toBeVisible();
   // A module is a named group from the first save, before it has any parts.
   await openMap(page);
-  const graph = page.getByRole("region", { name: "Design graph" });
+  const graph = page.locator(".stage");
   await page.getByRole("button", { name: "Add module" }).click();
   const editor = page.getByRole("region", { name: "Planning record" });
   await editor.getByLabel("Short title").fill("Pricing");
@@ -148,7 +148,7 @@ try {
   await expect(
     graph.getByRole("heading", { name: "Pricing rules" }),
   ).toBeFocused();
-  await graph.getByRole("button", { name: "← Back" }).click();
+  await page.goBack();
   await expect(
     graph.getByRole("button", { name: "Open Pricing rules" }),
   ).toBeVisible();

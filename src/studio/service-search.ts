@@ -49,27 +49,55 @@ const byRank = (a: Ranked, b: Ranked) => a.rank - b.rank || a.length - b.length;
 const keepBest = <T extends Ranked>(best: T[], next: readonly T[]): T[] =>
   [...best, ...next].sort(byRank).slice(0, foundLimit + 1);
 
+/** Whether a plan's text is all ASCII, asked once for each revision. */
+const asciiPlans = new WeakMap<ArchitectureView, boolean>();
+function isAscii(store: ArchitectureStore, view: ArchitectureView) {
+  let ascii = asciiPlans.get(view);
+  if (ascii === undefined) {
+    const other = "length(search_pre) <> octet_length(search_pre)";
+    ascii = !store.db
+      .prepare(
+        `SELECT 1 FROM plan_records WHERE ${other} OR length(id) <> octet_length(id) OR length(title) <> octet_length(title) LIMIT 1`,
+      )
+      .get();
+    asciiPlans.set(view, ascii);
+  }
+  return ascii;
+}
+
 type RankedRow = Ranked & { document: string; position: number };
 
 /** Each row's rank as `matchRank` gives it: `search_pre` begins with the
  * lower-cased title. A word inside a title (`placeOrder`) counts as within
- * the name here; the page looks closer. */
-function rankRows(store: ArchitectureStore, words: readonly string[]) {
+ * the name here; the page looks closer. Text outside ASCII is put into the
+ * form that is compared, a call for each; a plan without any is read as it
+ * is (`ascii`). */
+function rankRows(
+  store: ArchitectureStore,
+  words: readonly string[],
+  ascii: boolean,
+) {
   const typed = words.join(" ");
-  const id = `CASE WHEN length(id) = octet_length(id) THEN lower(id) ELSE pym_lower(id) END`;
+  const plain = (text: string, lower = text) =>
+    ascii
+      ? lower
+      : `CASE WHEN length(${text}) = octet_length(${text}) THEN ${lower} ELSE pym_plain(${text}) END`;
+  // Several words can be an ID and its name; joining them costs each row.
+  const both = words.length > 1 ? "lid || ' ' || name" : "name";
   const each = (test: (word: string) => string) =>
     words.map((_, i) => test(`:w${i}`)).join(" AND ");
   const statement = store.db.prepare(
     `SELECT document, position, length(title) AS length, CASE
-        WHEN lid = :typed OR name = :typed THEN ${matchRanks.exact}
-        WHEN instr(lid, :typed) = 1 OR instr(name, :typed) = 1 THEN ${matchRanks.prefix}
+        WHEN lid = :typed OR name = :typed OR ${both} = :typed THEN ${matchRanks.exact}
+        WHEN instr(lid, :typed) = 1 OR instr(name, :typed) = 1 OR instr(${both}, :typed) = 1 THEN ${matchRanks.prefix}
         WHEN ${each((w) => `instr(' ' || lid || ' ' || name, ' ' || ${w})`)} THEN ${matchRanks.words}
         WHEN ${each((w) => `instr(lid || ' ' || name, ${w})`)} THEN ${matchRanks.name}
         ELSE ${matchRanks.text} END AS rank
-     FROM (SELECT rowid AS at, document, position, title, search_pre,
-        ${id} AS lid, substr(search_pre, 1, length(title)) AS name
+     FROM (SELECT rowid AS at, document, position, title,
+        ${plain("search_pre")} AS says, ${plain("id", "lower(id)")} AS lid,
+        ${plain("title", "substr(search_pre, 1, length(title))")} AS name
         FROM plan_records WHERE rowid > :after AND rowid <= :to AND kind <> 'owner')
-     WHERE ${each((w) => `(instr(search_pre, ${w}) OR instr(lid, ${w}))`)}
+     WHERE ${each((w) => `(instr(says, ${w}) OR instr(lid, ${w}))`)}
      ORDER BY rank, length, at LIMIT :limit`,
   );
   const values = Object.fromEntries(words.map((word, i) => ["w" + i, word]));
@@ -102,7 +130,9 @@ async function searchRows(
       : Number(db.prepare("SELECT max(rowid) AS n FROM plan_records").get()!.n),
   );
   if (last === undefined) return;
-  const read = rankRows(store, words);
+  const ascii = current(() => isAscii(store, view));
+  if (ascii === undefined) return;
+  const read = rankRows(store, words, ascii);
   let best: RankedRow[] = [];
   for (let after = 0; after < last; after += recordsAtOnce) {
     if (after) await breathe();

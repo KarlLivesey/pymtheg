@@ -47,7 +47,10 @@ try {
   );
   await page.goto(app.url + "&view=editor");
   await arrived;
-  const architecture = page.getByRole("link", { name: "Plan", exact: true });
+  const architecture = page.getByRole("link", {
+    name: "Documents",
+    exact: true,
+  });
   await architecture.click();
   await architecture.click();
   await expect(architecture).toHaveAttribute("aria-current", "page");
