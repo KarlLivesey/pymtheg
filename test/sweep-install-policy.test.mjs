@@ -161,76 +161,84 @@ test("a configured root must be a tracked, independent npm root", async () => {
   }
 });
 
-test("pnpm 12 gives each checkout its own store; earlier pnpm copies from the shared one", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "sweep-pnpm-store-"));
-  try {
-    const cache = join(scratch, "install-cache");
-    const checkout = async (name, manifest, lock) => {
-      const root = join(scratch, "work", name, "checkout");
-      await mkdir(root, { recursive: true });
-      await writeFile(join(root, "package.json"), json(manifest));
-      if (lock) await writeFile(join(root, "pnpm-lock.yaml"), lock);
-      return root;
-    };
-    const store = async (root) => {
-      const { args } = await installation(root, scratch);
-      return args[args.indexOf("--store-dir") + 1];
-    };
-    const lock9 = "lockfileVersion: '9.0'\n";
-    for (const declared of ["pnpm@12.0.0", "pnpm@12.25.1"]) {
-      const one = await checkout(
-        `one-${declared}`,
-        { packageManager: declared },
-        lock9,
+test(
+  "pnpm 12 gives each checkout its own store; earlier pnpm copies from the shared one",
+  {
+    skip:
+      `${process.platform}-${process.arch}` !== "linux-x64" &&
+      "the sweep's pinned pnpm 12.0.0 is a Linux x64 program",
+  },
+  async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "sweep-pnpm-store-"));
+    try {
+      const cache = join(scratch, "install-cache");
+      const checkout = async (name, manifest, lock) => {
+        const root = join(scratch, "work", name, "checkout");
+        await mkdir(root, { recursive: true });
+        await writeFile(join(root, "package.json"), json(manifest));
+        if (lock) await writeFile(join(root, "pnpm-lock.yaml"), lock);
+        return root;
+      };
+      const store = async (root) => {
+        const { args } = await installation(root, scratch);
+        return args[args.indexOf("--store-dir") + 1];
+      };
+      const lock9 = "lockfileVersion: '9.0'\n";
+      for (const declared of ["pnpm@12.0.0", "pnpm@12.25.1"]) {
+        const one = await checkout(
+          `one-${declared}`,
+          { packageManager: declared },
+          lock9,
+        );
+        const two = await checkout(
+          `two-${declared}`,
+          { packageManager: declared },
+          lock9,
+        );
+        const first = await store(one);
+        assert.ok(
+          first.startsWith(join(cache, "pnpm-checkout-stores") + "/"),
+          declared,
+        );
+        assert.notEqual(first, await store(two));
+        // The same checkout under another spelling of its path reuses its store.
+        const alias = join(scratch, `alias-${declared}`);
+        await symlink(one, alias);
+        assert.equal(await store(alias), first);
+      }
+      for (const manifest of [{}, { packageManager: "pnpm@11.20.0" }]) {
+        const one = await checkout(
+          `old-one-${manifest.packageManager}`,
+          manifest,
+          lock9,
+        );
+        const two = await checkout(
+          `old-two-${manifest.packageManager}`,
+          manifest,
+          lock9,
+        );
+        assert.equal(await store(one), join(cache, "pnpm"));
+        assert.equal(await store(two), join(cache, "pnpm"));
+      }
+      const git = await checkout(
+        "git",
+        { packageManager: "pnpm@12.0.0" },
+        "resolution: {tarball: git+https://example.invalid/project.git}\n",
       );
-      const two = await checkout(
-        `two-${declared}`,
-        { packageManager: declared },
-        lock9,
-      );
-      const first = await store(one);
-      assert.ok(
-        first.startsWith(join(cache, "pnpm-checkout-stores") + "/"),
-        declared,
-      );
-      assert.notEqual(first, await store(two));
-      // The same checkout under another spelling of its path reuses its store.
-      const alias = join(scratch, `alias-${declared}`);
-      await symlink(one, alias);
-      assert.equal(await store(alias), first);
+      assert.deepEqual(await installation(git, scratch), {
+        manager: "pnpm",
+        status: "unsupported",
+        reason: "git-dependency",
+      });
+      const missing = await checkout("missing", {
+        packageManager: "pnpm@12.0.0",
+      });
+      assert.deepEqual(await installation(missing, scratch), {
+        status: "unsupported",
+        reason: "missing-lockfile",
+      });
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
     }
-    for (const manifest of [{}, { packageManager: "pnpm@11.20.0" }]) {
-      const one = await checkout(
-        `old-one-${manifest.packageManager}`,
-        manifest,
-        lock9,
-      );
-      const two = await checkout(
-        `old-two-${manifest.packageManager}`,
-        manifest,
-        lock9,
-      );
-      assert.equal(await store(one), join(cache, "pnpm"));
-      assert.equal(await store(two), join(cache, "pnpm"));
-    }
-    const git = await checkout(
-      "git",
-      { packageManager: "pnpm@12.0.0" },
-      "resolution: {tarball: git+https://example.invalid/project.git}\n",
-    );
-    assert.deepEqual(await installation(git, scratch), {
-      manager: "pnpm",
-      status: "unsupported",
-      reason: "git-dependency",
-    });
-    const missing = await checkout("missing", {
-      packageManager: "pnpm@12.0.0",
-    });
-    assert.deepEqual(await installation(missing, scratch), {
-      status: "unsupported",
-      reason: "missing-lockfile",
-    });
-  } finally {
-    await rm(scratch, { recursive: true, force: true });
-  }
-});
+  },
+);

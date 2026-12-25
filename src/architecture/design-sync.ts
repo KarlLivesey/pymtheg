@@ -96,6 +96,7 @@ import {
   watchMark,
   verifying,
   vouchClock,
+  noticesSoFar,
   readVouch,
   renewalEnded,
   vouchLifetimeMs,
@@ -399,6 +400,7 @@ export async function designFilesReport(
 ): Promise<{ designFiles?: DesignFilesState }> {
   if (!(await storeExists(root))) return {};
   const watched = findProjectRoot(await realpath(root));
+  await noticesSoFar(watched);
   const store = await openArchitectureStore(root, { readOnly: true });
   try {
     // While the folder's watch vouches it unchanged since a full check found
@@ -1083,6 +1085,7 @@ export async function loadDesignTextForRead(
   if (holdsDesignLock(root)) return loadDesignText(root, writer, false, signal);
   // The folder's watch vouches it unchanged since a full check found the
   // store holding it (design-vouch.ts): no check to wait for.
+  await noticesSoFar(root);
   let vouch = readVouch(root);
   // Past twice the vouch's lifetime it is not taken without its renewal.
   if (vouch === "wait") {
