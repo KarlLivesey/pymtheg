@@ -211,7 +211,12 @@ let givingBack = 0;
 export function memoryWatch(
   usable: () => number = usableMemory,
   least = leastFree(),
-  goesOn: (free: number) => boolean = roomToSwap,
+  // Nor are they to depend on its swap file (leastFree).
+  goesOn: (
+    free: number,
+  ) => boolean = process.env.PYMTHEG_TEST_LEAST_FREE === undefined
+    ? roomToSwap
+    : () => false,
 ) {
   const had = usable();
   const short = new AbortController();
