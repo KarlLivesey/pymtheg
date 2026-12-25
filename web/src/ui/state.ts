@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+// Every state the server knows, as Studio shows it: one of seven marks, a
+// plain word and a tone. The words are said here and nowhere else.
+
+export type Mark =
+  | "proposed"
+  | "planned"
+  | "unchecked"
+  | "built"
+  | "accepted"
+  | "drifted"
+  | "dropped";
+
+export interface ShownState {
+  mark: Mark;
+  word: string;
+  /** Good, or worth a look; else quiet. */
+  tone: "good" | "look" | "";
+}
+
+const shown = (
+  mark: Mark,
+  word: string,
+  tone: ShownState["tone"] = "",
+): ShownState => ({ mark, word, tone });
+
+const states: Record<string, ShownState> = {
+  // A record's own status, or the one its linked code gives it.
+  proposed: shown("proposed", "proposed"),
+  "in-progress": shown("planned", "in progress"),
+  planned: shown("planned", "planned"),
+  built: shown("built", "built", "good"),
+  implemented: shown("built", "implemented", "good"),
+  accepted: shown("accepted", "accepted", "good"),
+  reviewed: shown("accepted", "reviewed", "good"),
+  superseded: shown("dropped", "superseded"),
+  unverified: shown("unchecked", "not checked", "look"),
+  // A section of an imported document: its text is kept, nothing is claimed.
+  "retained-unverified": shown("unchecked", "not checked"),
+  // A record in a version.
+  dropped: shown("dropped", "dropped"),
+  carried: shown("dropped", "carried to next"),
+  disabled: shown("proposed", "optional, left out"),
+  // A question, by its answer.
+  open: shown("planned", "open"),
+  answered: shown("accepted", "answered", "good"),
+  // A link from a record to code.
+  ok: shown("built", "unchanged", "good"),
+  changed: shown("drifted", "code changed", "look"),
+  moved: shown("drifted", "moved", "look"),
+  missing: shown("drifted", "not found", "look"),
+  ambiguous: shown("unchecked", "found in several places", "look"),
+  unverifiable: shown("unchecked", "cannot be checked", "look"),
+};
+
+/** A state as Studio shows it. One this Studio does not know is shown by its
+ * own name as not checked, never as something it may not be. */
+export function shownState(state: string): ShownState {
+  const name = state.replaceAll(/[_ ]/g, "-");
+  return (
+    (Object.hasOwn(states, name) && states[name]) ||
+    shown("unchecked", name.replaceAll("-", " "))
+  );
+}
+
+/** A record's state in a version: a question is open until it is answered. */
+export const shownItemState = (state: string, kind?: string): ShownState =>
+  shownState(
+    kind !== "question"
+      ? state
+      : state === "planned"
+        ? "open"
+        : state === "built" || state === "accepted"
+          ? "answered"
+          : state,
+  );

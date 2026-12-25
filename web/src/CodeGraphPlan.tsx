@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PlanDrift as DriftResult } from "../../src/architecture/plan-drift";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { api } from "./api";
-import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
+import { stateWord, type PlanStatus } from "./code-graph-plan";
 import { driftEvidence } from "./display";
 import { GraphReadError } from "./GraphReadError";
 import { useOneAction } from "./OneAction";
@@ -31,7 +31,7 @@ export function PlanProgress({
       </h2>
       <p>
         {progress.built} of {progress.total} built
-        {progress.unverified ? ` · ${progress.unverified} not verified` : ""}
+        {progress.unverified ? ` · ${progress.unverified} not checked` : ""}
         {progress.planned ? ` · ${progress.planned} still planned` : ""}
         {progress.dropped ? ` · ${progress.dropped} dropped` : ""}
         {progress.carried ? ` · ${progress.carried} carried` : ""}
@@ -71,7 +71,7 @@ export function PlanProgress({
 }
 
 export const itemStates = (items: PlanVersionItem[]) =>
-  items.map((i) => `${i.title || i.item} (${STATE_LABEL[i.state]})`).join("; ");
+  items.map((i) => `${i.title || i.item} (${stateWord(i.state)})`).join("; ");
 
 interface Drift {
   compared: number;

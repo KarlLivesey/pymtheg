@@ -68,7 +68,11 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
             (diskConflict ? ", summary" : ""),
         ) ?? [],
       );
-    focusable()[0]?.focus();
+    // The way out is the first control, but not the first one wanted.
+    (
+      focusable().find((control) => !control.closest(".modal-head")) ??
+      focusable()[0]
+    )?.focus();
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape") escape();
       if (event.key === "Tab") {

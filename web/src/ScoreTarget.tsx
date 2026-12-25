@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useState } from "react";
 import type { GateDefinition } from "./ReviewGateForm";
+import { Button } from "./ui/Button";
 
 export function ImportedCopy({ busy }: { busy: boolean }) {
   return (
@@ -37,7 +38,7 @@ export function ScoreTarget({
   const [started, setStarted] = useState<ScoringGate | null>(null);
   if (started === null)
     return available ? (
-      <button
+      <Button
         disabled={busy}
         onClick={() =>
           setStarted({
@@ -49,7 +50,7 @@ export function ScoreTarget({
         }
       >
         Score
-      </button>
+      </Button>
     ) : null;
   const changed =
     !available ||
@@ -124,12 +125,12 @@ export function ScoreTarget({
         Evidence <input name="evidence" maxLength={10000} disabled={busy} />
       </label>{" "}
       {sourceChanged && <ImportedCopy busy={busy} />}
-      <button type="submit" disabled={busy || changed}>
+      <Button type="submit" disabled={busy || changed}>
         Save scores
-      </button>{" "}
-      <button type="button" disabled={busy} onClick={close}>
+      </Button>{" "}
+      <Button type="button" disabled={busy} onClick={close}>
         Cancel
-      </button>
+      </Button>
     </form>
   );
 }

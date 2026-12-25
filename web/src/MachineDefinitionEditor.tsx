@@ -6,6 +6,7 @@ import {
   MachineEventuallySection,
   MachineTimeSection,
 } from "./MachineTimeSections";
+import { Button } from "./ui/Button";
 
 function nextName(names: string[], base: string) {
   if (!names.includes(base)) return base;
@@ -197,7 +198,7 @@ export function MachineDefinitionEditor({
                 />
               </label>
             </div>
-            <button
+            <Button
               type="button"
               disabled={value.states.length === 1}
               onClick={() =>
@@ -211,11 +212,11 @@ export function MachineDefinitionEditor({
               }
             >
               Remove state {index + 1}
-            </button>
+            </Button>
           </fieldset>
         ))}
       </div>
-      <button
+      <Button
         type="button"
         data-machine-focus="add-state"
         disabled={value.states.length >= 20}
@@ -242,7 +243,7 @@ export function MachineDefinitionEditor({
         }
       >
         Add state
-      </button>
+      </Button>
       <MachineTimeSection
         value={value}
         onChange={onChange}
@@ -424,7 +425,7 @@ export function MachineDefinitionEditor({
                     }
                   />
                 </label>
-                <button
+                <Button
                   type="button"
                   onClick={() =>
                     change(
@@ -446,10 +447,10 @@ export function MachineDefinitionEditor({
                   }
                 >
                   Remove event {index + 1} change {updateIndex + 1}
-                </button>
+                </Button>
               </div>
             ))}
-            <button
+            <Button
               type="button"
               disabled={event.updates.length >= 20}
               onClick={() =>
@@ -470,8 +471,8 @@ export function MachineDefinitionEditor({
               }
             >
               Add change to event {index + 1}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               onClick={() =>
                 change(
@@ -484,11 +485,11 @@ export function MachineDefinitionEditor({
               }
             >
               Remove event {index + 1}
-            </button>
+            </Button>
           </fieldset>
         ))}
       </div>
-      <button
+      <Button
         type="button"
         data-machine-focus="add-event"
         disabled={value.events.length >= 20}
@@ -513,7 +514,7 @@ export function MachineDefinitionEditor({
         }
       >
         Add event
-      </button>
+      </Button>
       <h3>3. What must always hold?</h3>
       <p>
         A safety rule is checked in every reached state. For example,{" "}
@@ -575,7 +576,7 @@ export function MachineDefinitionEditor({
                 }
               />
             </label>
-            <button
+            <Button
               type="button"
               onClick={() =>
                 change(
@@ -588,11 +589,11 @@ export function MachineDefinitionEditor({
               }
             >
               Remove safety rule {index + 1}
-            </button>
+            </Button>
           </fieldset>
         ))}
       </div>
-      <button
+      <Button
         type="button"
         data-machine-focus="add-rule"
         disabled={value.invariants.length >= 20}
@@ -616,7 +617,7 @@ export function MachineDefinitionEditor({
         }
       >
         Add safety rule
-      </button>
+      </Button>
       <MachineEventuallySection
         value={value}
         onChange={onChange}

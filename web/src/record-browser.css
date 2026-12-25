@@ -2,27 +2,24 @@
 /* Record summaries stay with the title in both list layouts. */
 .architecture-row .record-description strong {
   color: var(--ink);
-  font-size: var(--font-body);
+  font-size: var(--text-body);
 }
 .record-key {
   display: inline-block;
   max-width: 100%;
   padding: 0 0.35em;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--accent);
-  background: var(--surface-subtle);
-  font:
-    500 var(--font-caption) / 1.35 ui-monospace,
-    Consolas,
-    monospace;
+  border: 1px solid var(--line);
+  border-radius: var(--corner);
+  color: var(--action);
+  background: var(--surface-2);
+  font: 400 var(--text-caption) / 1.45 var(--mono);
   overflow-wrap: anywhere;
 }
 .plan-identity {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: var(--space-1) var(--space-3);
   overflow-wrap: anywhere;
 }
 .plan-identity .record-key {
@@ -34,12 +31,15 @@
 .plan-identity input {
   max-width: 100%;
 }
-.architecture-row .record-fields span {
+.architecture-row .record-fields .state-mark {
+  display: inline-flex;
+}
+.architecture-row .record-fields > span {
   display: inline;
   color: inherit;
 }
-.record-reader .architecture-detail > .badge {
-  margin-inline-end: 12px;
+.record-reader .architecture-detail > .record-state {
+  margin-inline-end: var(--space-3);
 }
 .record-columns {
   display: none;
@@ -53,30 +53,30 @@
   .record-index .architecture-row {
     display: grid;
     grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
-    gap: 14px;
+    gap: var(--space-3);
     align-items: center;
-    padding: 12px 16px;
-    font-size: var(--font-caption);
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-body);
   }
   .record-index .record-columns {
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: 8px 8px 0 0;
-    color: var(--ink-muted);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--corner-panel) var(--corner-panel) 0 0;
+    color: var(--ink-2);
     font-weight: 600;
   }
   .architecture-browser.record-index
     .architecture-list
     .architecture-rows:not(:empty) {
     padding: 0;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-top: 0;
-    border-radius: 0 0 8px 8px;
-    margin-bottom: 8px;
+    border-radius: 0 0 var(--corner-panel) var(--corner-panel);
+    margin-bottom: var(--space-2);
   }
   .record-index .architecture-row {
     border: none;
-    border-bottom: 1px solid var(--divider);
+    border-bottom: 1px solid var(--line);
     border-radius: 0;
     margin: 0;
     outline-offset: -3px;
@@ -93,16 +93,12 @@
   }
   .record-index .record-fields .record-status {
     justify-self: start;
-    padding: 2px 9px;
-    border-radius: 5px;
-    color: var(--ink-muted);
-    background: var(--canvas);
   }
 
   /* Put Back immediately before the reader in keyboard and visual order. */
   .architecture-browser.record-reader {
     grid-template-rows: auto minmax(0, 1fr);
-    row-gap: 8px;
+    row-gap: var(--space-2);
   }
   .record-reader .architecture-owners,
   .record-reader .architecture-list {
@@ -131,10 +127,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 2px;
+  gap: var(--space-1);
   margin-block: var(--space-1);
-  font-size: var(--font-caption);
-  color: var(--ink-muted);
+  font-size: var(--text-body);
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 .owner-range button {
@@ -142,10 +138,10 @@
   min-width: 28px;
   height: 30px;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--accent);
-  font-size: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner);
+  color: var(--action);
+  font-size: var(--text-title);
   line-height: 1;
 }
 .architecture-owners > button:hover {
@@ -167,10 +163,10 @@
 }
 .planning-evidence strong,
 .planning-evidence .answer-label {
-  color: var(--accent);
+  color: var(--action);
 }
 .planning-evidence:hover,
 .planning-evidence:focus-visible {
-  border-color: var(--accent);
+  border-color: var(--action);
   background: var(--selection);
 }

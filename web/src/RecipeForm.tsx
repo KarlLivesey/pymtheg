@@ -22,6 +22,7 @@ import type {
   InterfaceType,
   InterfaceContext,
 } from "../../src/studio/interface-builder";
+import { Button } from "./ui/Button";
 function definedTypes(values: InterfaceType[]) {
   const names = new Map<string, { name: string; kind: "record" | "choice" }>();
   const pending = [...values];
@@ -167,14 +168,14 @@ export function RecipeFields({
           ["output", "2. Return value"],
           ["effects", "3. Effects (optional)"],
         ].map(([step, label]) => (
-          <button
+          <Button
             key={step}
             type="button"
             aria-pressed={part === step}
             onClick={() => setPart(step!)}
           >
             {label}
-          </button>
+          </Button>
         ))}
       </nav>
       <div hidden={part !== "inputs"}>
@@ -354,7 +355,7 @@ export function RecipeFields({
                 }
               />
             </label>
-            <button
+            <Button
               type="button"
               onClick={() =>
                 update((current) => ({
@@ -364,7 +365,7 @@ export function RecipeFields({
               }
             >
               Remove effect {index + 1}
-            </button>
+            </Button>
           </div>
         ))}
         <button
@@ -460,7 +461,7 @@ export function RecipeForm({
             .finally(() => setBusy(false));
         }}
       >
-        <span className="eyebrow">START WITH A SMALL DESIGN</span>
+        <span className="eyebrow">Start with a small design</span>
         <h2 id="new-title">What would you like to work out?</h2>
         <p>
           Choose a starting point. Change the decisions below; Pymtheg writes
@@ -513,9 +514,9 @@ export function RecipeForm({
               Existing project types could not be loaded.{" "}
               {typeCatalogue.message}
             </p>
-            <button type="button" onClick={onReloadTypes}>
+            <Button type="button" onClick={onReloadTypes}>
               Recheck project types
-            </button>
+            </Button>
           </div>
         )}
         <RecipeFields

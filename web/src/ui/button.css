@@ -1,0 +1,121 @@
+/* SPDX-License-Identifier: MIT */
+.button {
+  min-height: var(--control);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.button.in-bar {
+  min-height: var(--control-bar);
+  padding-block: 0;
+}
+.button.primary {
+  background: var(--action);
+  color: var(--on-action);
+}
+.button.primary:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--action-hover);
+}
+.button.secondary {
+  background: var(--surface);
+  border-color: var(--line);
+}
+.button.quiet {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.button:not(.primary):hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--surface-2);
+  border-color: var(--line-control);
+  color: var(--ink);
+}
+.button.quiet:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--canvas);
+  border-color: transparent;
+}
+.button[aria-pressed="true"],
+.button[aria-expanded="true"]:not(.primary) {
+  background: var(--selection);
+  color: var(--action);
+}
+/* Pressed: it gives way, not only a colour. */
+:is(.button, .icon-button, .text-link):active:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+  transform: translateY(1px);
+}
+:is(.button, .icon-button, .text-link):is(:disabled, [aria-disabled="true"]) {
+  cursor: default;
+  opacity: 0.55;
+}
+.button.stop {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: var(--danger-line);
+  /* As wide as "Cancelling…", so that pressing it moves nothing. */
+  min-width: 112px;
+}
+.button.stop:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.button.stop-place {
+  visibility: hidden;
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-bar);
+  height: var(--control-bar);
+  padding: 0;
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--ink-2);
+  font-size: var(--text-lead);
+  line-height: 1;
+}
+.icon-button:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+/* An action or a way to somewhere, inside text or a list. */
+.text-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--action);
+  text-align: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+/* Alone in a list it has the height of a target, not of a line. */
+:where(li, td, summary) > .text-link,
+.text-link:is(.comparison-action),
+.view-intro > .text-link {
+  min-height: 24px;
+}
+.text-link:hover:not(:disabled, [aria-disabled="true"]) {
+  text-decoration-color: currentColor;
+}
+@media (forced-colors: active) {
+  :is(.button, .icon-button) {
+    border: 1px solid ButtonText;
+  }
+  :is(.button, .icon-button, .text-link):is(:disabled, [aria-disabled="true"]) {
+    color: GrayText;
+    opacity: 1;
+  }
+}

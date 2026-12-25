@@ -65,7 +65,7 @@ export function RecipeCoach({
   return (
     <section className="recipe-coach" aria-label="Guided design">
       <div className="coach-heading">
-        <span className="eyebrow">YOUR NEXT STEP</span>
+        <span className="eyebrow">Your next step</span>
         <strong>{recipe.title}</strong>
       </div>
       {!current ? (

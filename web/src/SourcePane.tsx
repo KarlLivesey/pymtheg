@@ -282,7 +282,7 @@ export function SourcePane({
       </div>
       {editorMode === "text" && (
         <div className="pane-heading">
-          <span>SPECIFICATION</span>
+          <span>Specification</span>
           <div className="navigation-actions">
             <button
               className="text-link"

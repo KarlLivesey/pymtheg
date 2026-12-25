@@ -185,7 +185,7 @@ try {
     page.getByRole("region", { name: "Design graph", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Overview", exact: true }).click();
-  await versionTile.getByRole("button", { name: /^Planned/ }).click();
+  await versionTile.getByRole("button", { name: /^planned/ }).click();
   await expect(
     page.getByRole("region", { name: "Plan versions" }),
   ).toBeVisible();
@@ -233,7 +233,7 @@ try {
   await expect(panel.getByRole("alert")).toHaveCount(0);
   const items = panel.getByRole("table", { name: "Planned records" });
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
-    "start in app.ts (ok)",
+    "start in app.ts unchanged",
   );
   // Linked before it was planned: to build until that code changes, and
   // the row says why.
@@ -254,6 +254,13 @@ try {
   await expect(items.getByRole("row", { name: /R1 Start/ })).toBeInViewport({
     ratio: 1,
   });
+  // On a phone a record's name has most of the width, in a row that still
+  // reads as one of the table.
+  await page.setViewportSize({ width: 390, height: 800 });
+  const name = items.getByRole("cell", { name: /^R2 Total/ });
+  await expect
+    .poll(async () => (await name.boundingBox()).width > 200)
+    .toBe(true);
   // The link checks below use the record list and detail side by side.
   await page.setViewportSize({ width: 1280, height: 800 });
   // Drift: total calls start, and the plan has no R2–R1 connection.
@@ -309,10 +316,73 @@ try {
     await form.getByLabel("Reason").fill(reason);
     await form.getByRole("button", { name: action }).click();
   };
+  // What was just done can be taken back, the last first, and the keyboard
+  // goes on with the next record.
+  const progress = panel.getByLabel("Version progress");
+  const recordLink = (id) => items.locator(`button[data-record="${id}"]`);
+  await mark(/R1 Start/, "Drop", "start is fixed at one");
+  await expect(recordLink("R2")).toBeFocused();
+  await mark(/R2 Total/, "Drop", "not wanted");
+  await expect(progress).toHaveText("0 of 2 built, 2 dropped");
+  await expect(recordLink("R1")).toBeFocused();
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(progress).toHaveText("0 of 2 built, 1 dropped, 1 to build");
+  await expect(page.getByText("Dropped R1", { exact: true })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(progress).toHaveText("0 of 2 built, 2 to build");
+  await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+  // The line goes along to another screen. Its button works there, the
+  // keyboard does not: nothing changes that is not on the screen.
   await mark(/R2 Total/, "Carry", "needs the totals API");
-  await expect(panel.getByLabel("Version progress")).toHaveText(
-    "0 of 2 built, 1 carried, 1 to build",
+  await expect(progress).toHaveText("0 of 2 built, 1 carried, 1 to build");
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  const carried = page.getByText("Carried to next: R2", { exact: true });
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(carried).toBeVisible();
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(carried).toHaveCount(0);
+  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await expect(progress).toHaveText("0 of 2 built, 2 to build");
+  // A reason comes back with the state it belongs to.
+  await mark(/R2 Total/, "Carry", "needs the totals API");
+  const total = items.getByRole("row", { name: /R2 Total/ });
+  await total.getByRole("button", { name: "Plan again" }).click();
+  await expect(progress).toHaveText("0 of 2 built, 2 to build");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(total).toContainText("carried to next (needs the totals API)");
+  // Without a connection it is not lost: it can be tried again.
+  await total.getByRole("button", { name: "Plan again" }).click();
+  await expect(progress).toHaveText("0 of 2 built, 2 to build");
+  const changesPath = "**/api/plan-versions";
+  await page.route(changesPath, (route) =>
+    route.request().method() === "POST" ? route.abort() : route.continue(),
   );
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(
+    page.getByText("Planned again: R2. Not taken back: no connection."),
+  ).toBeVisible();
+  await page.unroute(changesPath);
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(total).toContainText("carried to next (needs the totals API)");
+  // Ten seconds later, by the browser's own clock, it is over.
+  const later = await context.newPage();
+  await later.clock.install();
+  await later.goto(app.url);
+  await later.getByRole("button", { name: "Open plan versions" }).click();
+  const start1 = later.getByRole("row", { name: /R1 Start/ });
+  await start1.getByRole("button", { name: /^Actions for/ }).click();
+  await start1.getByRole("menuitem", { name: /^Disable/ }).click();
+  const leftOut = later.getByText("Left out R1", { exact: true });
+  await expect(leftOut).toBeVisible();
+  await later.clock.fastForward(8_000);
+  await expect(leftOut).toBeVisible();
+  await later.clock.fastForward(2_500);
+  await expect(leftOut).toHaveCount(0);
+  await later.keyboard.press("ControlOrMeta+z");
+  await start1.getByRole("button", { name: "Select" }).click();
+  await expect(later.getByText("Selected R1", { exact: true })).toBeVisible();
+  await later.close();
+  await expect(progress).toHaveText("0 of 2 built, 1 carried, 1 to build");
   const remaining = panel.getByLabel("Show only records to build");
   await jump.press("Enter");
   await expect(remaining).toBeFocused();
@@ -334,7 +404,7 @@ try {
     "0 of 2 built, 1 dropped, 1 carried",
   );
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
-    "Dropped (start is fixed at one)",
+    "dropped (start is fixed at one)",
   );
   const finish = panel.getByRole("form", { name: "Finish version" });
   await finish.getByRole("button", { name: "Finish and start next" }).click();
@@ -342,7 +412,7 @@ try {
     panel.getByRole("heading", { name: "Version v2 (open)" }),
   ).toBeVisible();
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
-    "To build",
+    "planned",
   );
   // A change sent for v1 from a page that still showed it open is refused,
   // and v2 (open now) keeps R2 to build.
@@ -385,7 +455,7 @@ try {
   });
   assert.equal(staleAdd.status, 409, await staleAdd.text());
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
-    "To build",
+    "planned",
   );
   // R1, dropped from v1, is an existing record: add it to v2 from here.
   const add = panel.getByRole("form", { name: "Add records to this version" });
@@ -397,7 +467,7 @@ try {
   await add.getByRole("button", { name: "Add to v2" }).click();
   await expect(
     items.getByRole("row", { name: /R1 Start \[core\]/ }),
-  ).toContainText("To build");
+  ).toContainText("planned");
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 2 to build",
   );
@@ -529,9 +599,7 @@ try {
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
   await expect(linked).toContainText("No code is linked to this record yet.");
   await suggested.getByRole("button", { name: "Link start" }).click();
-  await expect(linked).toContainText(
-    "start (function) in app.ts:1 — unchanged",
-  );
+  await expect(linked).toContainText("start (function) in app.ts:1 unchanged");
   await expect(suggested).toHaveCount(0);
   // Code planned at one place and written at another is still proposed,
   // with the reason.
@@ -611,7 +679,7 @@ try {
   await expect(items.locator("tbody tr")).toHaveText([/R1 Start/]);
   await panel.getByRole("button", { name: "Next records" }).press("Enter");
   await expect(items.locator("tbody tr")).toHaveText([
-    /R2 Total.*Carried to next \(needs the totals API\)/,
+    /R2 Total.*carried to next \(needs the totals API\)/,
   ]);
   await expect(items).toBeFocused();
   await panel.getByRole("button", { name: "Previous records" }).press("Enter");

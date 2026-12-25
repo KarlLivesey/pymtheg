@@ -10,6 +10,7 @@ import type {
   PlanLevelRequest,
 } from "../../src/studio/code-graph-plan";
 import type { Level, LevelData } from "./code-graph-draw";
+import { shownState } from "./ui/state";
 
 /** The plan answer for the level being shown. */
 export type PlanStatus = PlanLevel;
@@ -111,12 +112,6 @@ export function planOverlay(
   };
 }
 
-export const STATE_LABEL: Record<PlanVersionItem["state"], string> = {
-  planned: "planned, not built",
-  built: "built",
-  accepted: "accepted by the design, no code",
-  unverified: "linked, not verified",
-  dropped: "dropped",
-  carried: "carried to the next version",
-  disabled: "optional, disabled for this version",
-};
+/** A planned item's state, in the words used everywhere. */
+export const stateWord = (state: PlanVersionItem["state"]) =>
+  shownState(state).word;
