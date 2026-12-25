@@ -61,8 +61,16 @@ const mentioned = (text: string) =>
         [],
     );
 
-/** The names a build's scripts gave, by their output and Cargo's errors. */
-async function namesGiven(target: string, stderr: string): Promise<string[]> {
+/**
+ * The names a build's scripts gave, by their output and Cargo's errors. A
+ * word that is in a value the build was given is not one: it would be kept.
+ */
+async function namesGiven(
+  target: string,
+  stderr: string,
+  passed: Record<string, string>,
+): Promise<string[]> {
+  const values = Object.values(passed).map((value) => value.toUpperCase());
   const { outputs } = await cargoArtifacts(target);
   const names: string[] = [];
   for (const { output } of outputs)
@@ -70,7 +78,13 @@ async function namesGiven(target: string, stderr: string): Promise<string[]> {
   const [, ...failed] = stderr.split(
     /^error: failed to run custom build command for /m,
   );
-  for (const text of failed) names.push(...announced(text), ...mentioned(text));
+  for (const text of failed)
+    names.push(
+      ...announced(text),
+      ...mentioned(text).filter(
+        (word) => !values.some((value) => value.includes(word)),
+      ),
+    );
   return names;
 }
 
@@ -115,12 +129,12 @@ export async function withScriptVariables<T extends { stderr: string }>(
   if (Array.isArray(kept)) take(kept);
   let passed = setNow();
   let built = await build(passed);
-  take(await namesGiven(place.target, built.stderr));
+  take(await namesGiven(place.target, built.stderr, passed));
   const wanted = setNow();
   if (Object.keys(wanted).length > Object.keys(passed).length) {
     passed = wanted;
     built = await build(passed);
-    take(await namesGiven(place.target, built.stderr));
+    take(await namesGiven(place.target, built.stderr, passed));
   }
   // Names only: a value is kept nowhere but in this process.
   await writeFile(file, JSON.stringify(Object.keys(setNow())), { mode: 0o600 });
