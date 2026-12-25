@@ -46,6 +46,7 @@ import {
   emptySnapshot,
   stopWaiting,
   waitForSource,
+  waitingCaughtUp,
   type WaitingSync,
 } from "./graph-sync-waiting.js";
 
@@ -122,7 +123,7 @@ export async function graphSyncStatus(
     const { started, startEnded, sync: running } = sync.waiting;
     if (running) return graphSyncStatus(running, { shown });
     if (!started) {
-      if (!shown) await noticedSoFar(sync.waiting);
+      if (!shown) await waitingCaughtUp(sync.waiting);
       if (sync.waiting.started) return graphSyncStatus(sync, { shown });
       return { mode: "watching", pending: false };
     }

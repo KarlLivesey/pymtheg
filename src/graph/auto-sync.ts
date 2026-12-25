@@ -199,12 +199,12 @@ export function startAutoSync(
 }
 
 /** Settles once every edit made before the call has been noticed, so that
- * what is said of pending changes holds for them (`caughtUp`). */
-export const noticedSoFar = async (
-  sync: Pick<AutoSync, "watch">,
-): Promise<void> => {
-  if (sync.watch) await caughtUp(sync.watch);
-};
+ * what is said of pending changes holds for them (`caughtUp`). Where that
+ * cannot be told the whole tree counts as changed. */
+export async function noticedSoFar(sync: AutoSync): Promise<void> {
+  if (sync.watch && !(await caughtUp(sync.watch)) && !sync.closed)
+    notice(sync, "");
+}
 
 export function stopAutoSync(sync: AutoSync): void {
   sync.closed = true;
@@ -455,7 +455,8 @@ async function captureWatched(
   sync: AutoSync,
   signal: AbortSignal,
 ): Promise<InventorySnapshot> {
-  await noticedSoFar(sync);
+  // Not a notice, which would start the next sync, and that one the next.
+  if (sync.watch && !(await caughtUp(sync.watch))) askRewalk(sync.inventory);
   const snapshot = await captureLive(sync.inventory, signal);
   const { filter } = sync.inventory;
   if (sync.watch && filter !== sync.filterCompared) {
