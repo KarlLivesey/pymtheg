@@ -181,22 +181,25 @@ export function PlanRecords({
     <div
       ref={box}
       style={{ "--inspector": `${width}px` } as CSSProperties}
+      className={`architecture-browser plan-records ${selected === undefined ? "record-index" : "record-reader"}`}
       onKeyDown={(event) => {
-        // Out of the open record, back to its line.
+        // Out of the open record.
+        const at = event.target as Element;
         if (
           event.key !== "Escape" ||
           event.defaultPrevented ||
-          !(event.target as Element).closest(".architecture-detail")
+          !at.closest(".architecture-detail, .architecture-back") ||
+          at.closest("input, textarea, select, dialog, [role=dialog]")
         )
           return;
+        event.preventDefault();
+        // Beside the list to its line, from where Escape closes it.
         const line = box.current?.querySelector<HTMLElement>(
           ".plan-row[aria-current]",
         );
-        if (!line?.getClientRects().length) return;
-        event.preventDefault();
-        line.focus();
+        if (line?.getClientRects().length) line.focus();
+        else onClose();
       }}
-      className={`architecture-browser plan-records ${selected === undefined ? "record-index" : "record-reader"}`}
     >
       <PlanTools
         filters={filters}

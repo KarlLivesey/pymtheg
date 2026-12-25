@@ -72,7 +72,9 @@ export function PlanTools({
             title={
               past && !pastViews.includes(id)
                 ? `What was ${id} in an earlier version of the plan is not kept.`
-                : undefined
+                : id === "next"
+                  ? "What can start comes first, in the version’s order; then the rest, each after what it waits for."
+                  : undefined
             }
             onClick={() => onFilter({ view: id, withoutCheck: false })}
           >

@@ -155,7 +155,13 @@ export function ArchitectureViewEmpty({
           </p>
         </>
       ) : (
-        <p>No records or documents yet.</p>
+        <>
+          <p>No records or documents yet.</p>
+          <p>
+            Start with <strong>New record</strong>, or bring what you have with{" "}
+            <strong>Import documents</strong>.
+          </p>
+        </>
       )}
     </div>
   );

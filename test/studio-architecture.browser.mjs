@@ -86,9 +86,9 @@ try {
   // Editing is the record's main action: the view's one primary button.
   await expect(
     page.locator(".architecture-workspace .button.primary:visible"),
-  ).toHaveText(["Edit planning record"]);
+  ).toHaveAccessibleName("Edit planning record");
   await expect(page.locator(".architecture-detail")).toContainText(
-    "No supporting evidence recorded.",
+    /Not said yet: [^.]*evidence/,
   );
   await mkdir(browserEvidence("product-audit"), { recursive: true });
   await page.screenshot({

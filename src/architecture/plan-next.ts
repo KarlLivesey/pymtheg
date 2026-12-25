@@ -256,13 +256,24 @@ export function* openWork(
   plan: PlanReading,
   code: PlanCode,
   reading: Pieces,
-): Generator<{ item: string; waitsFor: string | null; waits: number }> {
+): Generator<{
+  item: string;
+  waitsFor: string | null;
+  waits: number;
+  /** How many wait for it. */
+  awaited: number;
+}> {
   const open = table.openVersion(db);
   if (!open) return;
   const { sequence, waits } = readOrder(db, plan, code, open.id, {}, reading);
+  const awaited = new Map<string, number>();
+  for (const on of waits.values())
+    for (const item of on.keys())
+      awaited.set(item, (awaited.get(item) ?? 0) + 1);
   for (const item of sequence) {
     const on = waits.get(item)!;
     yield {
+      awaited: awaited.get(item) ?? 0,
       item,
       waitsFor: on.keys().next().value ?? null,
       waits: on.size,

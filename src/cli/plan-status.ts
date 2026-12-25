@@ -23,7 +23,7 @@ import {
 
 function itemText(i: PlanVersionItem) {
   return (
-    `  ${i.state.toUpperCase().padEnd(10)} ${i.item} ${i.title}${i.group ? ` [${i.group}]` : ""}${i.reason ? ` (${i.reason})` : ""}${i.unchangedSincePlanned ? " (linked code unchanged since planned: built once it changes)" : ""}` +
+    `  ${(i.status ?? i.state).toUpperCase().padEnd(10)} ${i.item} ${i.title}${i.group ? ` [${i.group}]` : ""}${i.reason ? ` (${i.reason})` : ""}${i.unchangedSincePlanned ? " (linked code unchanged since planned: built once it changes)" : ""}` +
     i.links
       .map((l) => `\n    -> ${l.identity} ${l.path} (${l.state})`)
       .join("") +

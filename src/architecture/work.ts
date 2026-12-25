@@ -213,10 +213,20 @@ export function* workIssues(
    * is not read) a satisfier counts by a settling status only. */
   answers?: ReadonlyMap<string, readonly string[]>,
   only?: WorkIssue["origin"],
+  /** Only this record's, without walking the others. */
+  record?: string,
 ): Generator<WorkItem> {
   if (!only) {
     for (const one of ["authored", "imported"] as const)
-      yield* workIssues(source, history, documents, records, answers, one);
+      yield* workIssues(
+        source,
+        history,
+        documents,
+        records,
+        answers,
+        one,
+        record,
+      );
     return;
   }
   const origin: WorkIssue["origin"] = only;
@@ -289,6 +299,12 @@ export function* workIssues(
   // compares every record's links.
   const summaryOf = (path: string) =>
     forkTargets.size ? undefined : records.workSummary?.(path);
+  if (record !== undefined) {
+    const entity = records.get(record) ?? view.entity(record);
+    if (entity?.planning && originOf(entity.document) === origin)
+      for (const one of walked([entity])) yield* issuesOf(one);
+    return;
+  }
   let held: (WorkListing | FrozenEntity)[] = [];
   for (const item of workInIndexOrder(
     view,

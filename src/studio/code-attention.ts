@@ -199,7 +199,7 @@ export async function codeChecks(
     unplanned = drift?.unplanned ?? [];
   const without = briefsOf(missing, (rows) =>
     rows.length === 1
-      ? `does not ${(verbs[rows[0]!.kind] ?? "uses").slice(0, -1)} ${named(rows[0]!.to)}`
+      ? unseen(rows[0]!.kind, named(rows[0]!.to))
       : `${rows.length} planned links not in the code`,
   );
   const unnamed = briefsOf(unplanned, (rows) => {
@@ -244,6 +244,12 @@ const verbs: Record<string, string> = {
   implements: "implements",
   tests: "tests",
 };
+/** A planned connection that the code does not show. */
+function unseen(kind: string, to: string) {
+  if (kind === "part-of") return `not seen in ${to}’s code`;
+  const verb = kind === "depends-on" ? "uses" : verbs[kind];
+  return verb ? `does not ${verb.slice(0, -1)} ${to}` : `not seen with ${to}`;
+}
 /** What is wrong with each record's rows, in a few words for all of them. */
 function briefsOf<T extends { from: string }>(
   rows: readonly T[],

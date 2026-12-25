@@ -109,12 +109,12 @@ async function withShownStatus(
 ) {
   if (!records.length) return records;
   const bare = (id: string) => id.replace(/^plan:/, "");
-  const states = await planShownStates(
+  const { states } = await planShownStates(
     { root: service.root, storedGraph: true, signal },
     records.map(({ id }) => bare(id)),
   );
   return records.map((record) => ({
     ...record,
-    status: states.get(bare(record.id)) ?? record.status,
+    status: states.get(bare(record.id))?.state ?? record.status,
   }));
 }

@@ -4,6 +4,7 @@ import { ReadStatus } from "./ReadStatus";
 import { AttachmentsPanel } from "./AttachmentsPanel";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
+import type { ShownState } from "../../src/architecture/plan-shown-state";
 import type { ArchitectureIndex } from "../../src/architecture/schema";
 import { useDocumentSearch } from "./useDocumentSearch";
 import { useRecordNavigation } from "./useRecordNavigation";
@@ -17,17 +18,19 @@ export function useShownState(
   id: string | undefined,
   /** Counts changes of the plan or its code: it is read again. */
   changes: number,
-): string | undefined {
+): ShownState | undefined {
   const asked = id?.startsWith("plan:")
     ? new URLSearchParams({ ...(revision ? { revision } : {}), id }).toString()
     : undefined;
-  const [read, setRead] = useState<{ asked: string; state?: string }>();
+  const [read, setRead] = useState<{ asked: string; state?: ShownState }>();
   useEffect(() => {
     if (!asked) return;
     const request = new AbortController();
     api("architecture/code-status?" + asked, undefined, request.signal)
       .then((value) => {
-        const [state] = Object.values((value ?? {}) as Record<string, string>);
+        const [state] = Object.values(
+          (value ?? {}) as Record<string, ShownState>,
+        );
         if (!request.signal.aborted)
           setRead({ asked, ...(state ? { state } : {}) });
       })

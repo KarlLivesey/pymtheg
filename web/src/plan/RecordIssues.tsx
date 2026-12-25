@@ -11,12 +11,15 @@ export function RecordIssues({
   revision,
   changes,
   onOpenCopy,
+  linksBelow = false,
 }: {
   id: string;
   revision: string;
   changes: number;
   /** Opens the other of two copies that differ. */
   onOpenCopy: (record: string) => void;
+  /** Its linked code follows, saying what is wrong with it itself. */
+  linksBelow?: boolean;
 }) {
   const key = `${revision} ${id} ${changes}`;
   const [read, setRead] = useState<{
@@ -59,8 +62,10 @@ export function RecordIssues({
         </button>
       </p>
     );
-  if (!read?.issues?.length) return null;
-  const { issues } = read;
+  const issues = read?.issues?.filter(
+    ({ kind }) => !linksBelow || kind !== "linked-code",
+  );
+  if (!issues?.length) return null;
   return (
     <section className="record-issues" aria-label="What needs attention">
       <h3>What needs attention</h3>

@@ -588,7 +588,11 @@ export function ArchitectureView({
       edit: planning || editing ? "1" : "",
     },
     apply: (address, first) => void showAddress(address, first).catch(failed),
-    onShown,
+    onShown: (address) => {
+      const along = following.current;
+      following.current = false;
+      onShown(address, undefined, along);
+    },
   });
   const openError = opening?.error;
   const openTarget = opening?.target;
@@ -599,7 +603,11 @@ export function ArchitectureView({
     graphRequest?.action === "edit" ? graphRequest.focus : undefined;
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
   return (
-    <section className="architecture-workspace" aria-busy={overviewPending}>
+    <section
+      className="architecture-workspace"
+      aria-busy={overviewPending}
+      data-form={planning || editing ? "" : undefined}
+    >
       {!graphForm && (
         <ArchitectureViewHeader
           index={index}

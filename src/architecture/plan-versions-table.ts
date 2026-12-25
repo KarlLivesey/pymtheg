@@ -7,6 +7,7 @@
  * holds every version or entry: reads are pages or cursors, and a write
  * touches the rows it changes, in one transaction with one recorded change
  * per version it touches, so there is no count limit. */
+import { beforeDesignCommit } from "./design-look.js";
 import { beginImmediate, rolledBack } from "../storage/write-lock.js";
 import { createHash, type Hash } from "node:crypto";
 import type { DatabaseSync as Database, StatementSync } from "node:sqlite";
@@ -59,6 +60,19 @@ const toVersion = (r: Row): PlanVersion => ({
   status: r.status === "finished" ? "finished" : "open",
   startedFrom: String(r.started_from),
 });
+/** Where a finished entry keeps `endedAs`: under this key of its baseline, in
+ * the table and in the version's files. Releases up to 0.9.14 refuse a design
+ * with a field they do not know, and one person's upgrade must not lock out
+ * the others; a baseline they read, leave alone in a finished entry, and write
+ * back. Its other keys are link IDs, which are UUIDs. */
+const endedKey = "status";
+const storedBaseline = ({ baseline, endedAs }: PlanVersionEntry) =>
+  baseline || endedAs !== undefined
+    ? JSON.stringify({
+        ...baseline,
+        ...(endedAs === undefined ? {} : { [endedKey]: endedAs }),
+      })
+    : null;
 /** An entry from its row's columns, in `entryColumns` order. */
 function entryOf(
   item: unknown,
@@ -74,8 +88,15 @@ function entryOf(
     state: String(state) as PlanVersionEntry["state"],
   };
   if (typeof reason === "string" && reason) entry.reason = reason;
-  if (typeof baseline === "string")
-    entry.baseline = JSON.parse(baseline) as Record<string, string>;
+  if (typeof baseline === "string") {
+    const { [endedKey]: endedAs, ...held } = JSON.parse(baseline) as Record<
+      string,
+      string
+    >;
+    if (Object.keys(held).length || endedAs === undefined)
+      entry.baseline = held;
+    if (endedAs !== undefined) entry.endedAs = endedAs;
+  }
   if (typeof links === "string") entry.links = JSON.parse(links) as string[];
   return entry;
 }
@@ -155,22 +176,30 @@ export function entriesOf(
     ).map(([item, row]) => [item, toEntry(row)]),
   );
 }
+export interface VersionEnd {
+  state: string;
+  version: string;
+  endedAs?: string | undefined;
+}
 /** How the last finished version each item was in ended for it. */
 export function lastEnds(
   db: Database,
   items: readonly string[],
-): Map<string, { state: string; version: string }> {
+): Map<string, VersionEnd> {
   const ended =
     "JOIN plan_versions AS v ON v.id = e.version WHERE v.status = 'finished' AND e.state <> 'carried'";
   return new Map(
     rowsOf(
       db,
-      `SELECT e.item, e.state, e.version FROM json_each(?) AS j CROSS JOIN plan_version_entries AS e ON e.item = j.value ${ended} ORDER BY v.ordinal`,
-      `SELECT e.item, e.state, e.version FROM plan_version_entries AS e ${ended} AND e.item = ? ORDER BY v.ordinal`,
+      `SELECT e.* FROM json_each(?) AS j CROSS JOIN plan_version_entries AS e ON e.item = j.value ${ended} ORDER BY v.ordinal`,
+      `SELECT e.* FROM plan_version_entries AS e ${ended} AND e.item = ? ORDER BY v.ordinal`,
       items,
     ).map(([item, row]) => [
       item,
-      { state: String(row.state), version: String(row.version) },
+      {
+        version: String(row.version),
+        ...(({ state, endedAs }) => ({ state, endedAs }))(toEntry(row)),
+      },
     ]),
   );
 }
@@ -368,6 +397,7 @@ function write<T>(store: ArchitectureStore, change: (w: Write) => T): T {
   beginImmediate(store.db);
   try {
     const result = writeIn({ db: store.db, recorded: store.recorded }, change);
+    beforeDesignCommit(store.db);
     store.db.exec("COMMIT");
     return result;
   } catch (error) {
@@ -415,7 +445,7 @@ function putEntry(w: Write, version: string, entry: PlanVersionEntry) {
     entry.group,
     entry.state,
     entry.reason ?? null,
-    entry.baseline ? JSON.stringify(entry.baseline) : null,
+    storedBaseline(entry),
     entry.links ? JSON.stringify(entry.links) : null,
   );
   touch(w, version, entry);
@@ -707,6 +737,8 @@ export function finishVersion(
    * carried (into `next`) or dropped, with the reason, in the same change.
    * Without it the finish is refused while any is left. */
   rest?: { state: "carried" | "dropped"; reason?: string },
+  /** A record's own status, for the kinds that show how the version ended. */
+  statusOf: (item: string) => string | undefined = () => undefined,
 ): PlanVersion {
   return write(store, (w) => {
     const db = w.db;
@@ -765,7 +797,9 @@ export function finishVersion(
     );
     touch(w, open.id);
     const started = insertVersion(w, next);
-    for (const entry of versionEntries(db, open.id))
+    for (const entry of versionEntries(db, open.id)) {
+      const endedAs = statusOf(entry.item);
+      const own = endedAs === undefined ? {} : { endedAs };
       if (entry.state === "planned") {
         // The outcome as progress judged it: built by code, accepted by
         // the design, or dropped (a superseded record).
@@ -780,9 +814,14 @@ export function finishVersion(
           ...(state === "built"
             ? { links: linksOf(entry.item).map((l) => l.id) }
             : {}),
+          ...own,
         });
-      } else if (entry.state === "carried")
-        planInto(w, started.id, [entry], linksOf);
+      } else {
+        if (endedAs !== undefined) putEntry(w, open.id, { ...entry, ...own });
+        if (entry.state === "carried")
+          planInto(w, started.id, [entry], linksOf);
+      }
+    }
     return started;
   });
 }

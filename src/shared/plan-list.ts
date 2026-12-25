@@ -30,7 +30,7 @@ export interface RowTrouble {
   more: number;
   /** Its code and the plan have come apart. */
   drift?: true;
-  /** Only waiting: nothing is wrong with it. */
+  /** Only waiting, or waited for: nothing is wrong with it. */
   waits?: true;
 }
 export interface PlanListRow {

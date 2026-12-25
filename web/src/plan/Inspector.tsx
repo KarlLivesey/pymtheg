@@ -22,7 +22,8 @@ import { RecordCodeLinks } from "../RecordCodeLinks";
 import { RecordTitle } from "../RecordTitle";
 import { RemovePlanRecord } from "../RemovePlanRecord";
 import { Button } from "../ui/Button";
-import { drifted, shownItemState } from "../ui/state";
+import { drifted, shownItemState, shownState } from "../ui/state";
+import { whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
 import { RecordIssues } from "./RecordIssues";
 import "./inspector.css";
@@ -34,6 +35,7 @@ export function Inspector({
   detail,
   status,
   drift,
+  endedIn,
   revision,
   byId,
   impactCount,
@@ -51,6 +53,8 @@ export function Inspector({
   /** Its state as the list shows it. */
   status: string;
   drift: boolean;
+  /** The finished version its state comes from, if one does. */
+  endedIn: string | undefined;
   /** The revision shown; null when the record was read from another. */
   revision: string;
   byId: Map<string, ArchitectureEntity>;
@@ -109,6 +113,7 @@ export function Inspector({
         />
         <Button
           bar
+          look="primary"
           aria-label="Edit planning record"
           disabled={blocked}
           onClick={onEdit}
@@ -135,9 +140,7 @@ export function Inspector({
           <small className="eyebrow">
             {status === entity.status
               ? "as recorded"
-              : question
-                ? "by its answers"
-                : "by its code and version"}
+              : `${whyShown(entity.kind, status, endedIn)} Saved as “${shownState(entity.status).word}”.`}
           </small>
         </dd>
         {owned && (
@@ -158,6 +161,12 @@ export function Inspector({
         revision={revision}
         changes={changes}
         onOpenCopy={onOpenCopy}
+        linksBelow
+      />
+      <RecordCodeLinks
+        onOpenCode={onOpenCode}
+        record={entity.id}
+        changes={changes}
       />
       {entity.kind === "decision" && object(data.previousDecision) && (
         <p className="message notice-message">
@@ -172,11 +181,6 @@ export function Inspector({
           <p>{acceptance}</p>
         </>
       )}
-      <RecordCodeLinks
-        onOpenCode={onOpenCode}
-        record={entity.id}
-        changes={changes}
-      />
       {(evidence || incoming.length > 0 || question) && (
         <PlanningEvidence
           detail={detail}

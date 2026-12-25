@@ -38,7 +38,6 @@ import { designFocus } from "./design-focus.js";
 import { designRecordPage } from "./design-graph.js";
 import { recordPickerPage } from "./service-record-picker.js";
 import { askPlan } from "./plan-reader.js";
-import { recordIssues } from "./service-plan-list.js";
 import { planShownStates } from "../architecture/plan-shown-state.js";
 import {
   pastViews,
@@ -51,11 +50,7 @@ import {
   studioOverviewChecks,
   studioOverviewProgress,
 } from "./service-overview.js";
-import {
-  entitiesById,
-  resolveTarget,
-  revisionView,
-} from "./service-revision-index.js";
+import { entitiesById, resolveTarget } from "./service-revision-index.js";
 
 const planId = (key: string) =>
   key.startsWith("plan:") && key.length > 5 && key.length <= 125;
@@ -408,10 +403,13 @@ export async function architectureReadRoutes({
     url.pathname === "/api/architecture/record-issues"
   )
     return send(
-      await recordIssues(
+      await askPlan(
         service,
-        url.searchParams.get("revision") || undefined,
-        url.searchParams.get("id") ?? "",
+        {
+          what: "issues",
+          revision: url.searchParams.get("revision") || undefined,
+          id: url.searchParams.get("id") ?? "",
+        },
         abortOnClose(res).signal,
       ),
     );
@@ -432,10 +430,12 @@ export async function architectureReadRoutes({
     return send(
       head && (!revision || revision === head)
         ? Object.fromEntries(
-            await planShownStates(
-              { root: service.root, ...options },
-              ids.map((id) => id.replace(/^plan:/, "")),
-            ),
+            (
+              await planShownStates(
+                { root: service.root, ...options },
+                ids.map((id) => id.replace(/^plan:/, "")),
+              )
+            ).states,
           )
         : {},
     );

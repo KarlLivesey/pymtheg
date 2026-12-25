@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Project one plan reading and its code links into version progress and
  * paged status rows. planVersionStatus opens a snapshot for standalone reads. */
+import { stateInVersion } from "./plan-shown-state.js";
 import { createHash } from "node:crypto";
 import { hash } from "../shared/identity.js";
 import { proposeLink, type LinkProposal } from "./code-links-planned.js";
@@ -45,7 +46,11 @@ export interface PlanVersionItem {
    * the native plan. */
   document?: string;
   group: string;
+  /** What the version counts it as. */
   state: EntryProgressState;
+  /** How the record is shown everywhere, where that is another word: a
+   * question is open, a decision proposed, work in progress. */
+  status?: string;
   reason?: string;
   /** Only all its live parts build it, not its own code links. */
   requires?: "parts";
@@ -199,6 +204,7 @@ export function itemRow(
     : current;
   const record = records.record(entry.item);
   const document = record && records.documentOf(entry.item);
+  const status = record ? stateInVersion(record, state) : state;
   return {
     item: entry.item,
     record: "plan:" + entry.item,
@@ -208,6 +214,7 @@ export function itemRow(
     ...(document && !records.nativeDocuments.has(document) ? { document } : {}),
     group: entry.group,
     state,
+    ...(status !== state ? { status } : {}),
     ...(entry.reason ? { reason: entry.reason } : {}),
     ...(record?.requires ? { requires: record.requires } : {}),
     ...(entry.state

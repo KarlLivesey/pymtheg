@@ -53,6 +53,12 @@
 }
 /* A little narrower the open record lies over the right part of the list. */
 @media (min-width: 701px) and (max-width: 1100px) {
+  /* Not over a form: that has the page while it is open. */
+  .architecture-workspace[data-form]
+    > .plan-records
+    > :is(.architecture-detail, .architecture-back) {
+    display: none;
+  }
   .architecture-browser.plan-records {
     position: relative;
     flex: 1;

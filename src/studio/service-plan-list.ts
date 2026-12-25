@@ -21,10 +21,15 @@ import {
   type ArchitectureStore,
 } from "../architecture/store.js";
 import { chunks, type ArchitectureView } from "../architecture/view.js";
-import type { WorkIssue, WorkItem } from "../architecture/work.js";
+import {
+  everyIssue,
+  type WorkIssue,
+  type WorkItem,
+} from "../architecture/work.js";
 import { StudioError } from "./errors.js";
 import {
   checkStanding,
+  codeIssuesOf,
   orderStanding,
   standingOf,
   type PlanStanding,
@@ -34,7 +39,6 @@ import { architectureRecordsPage } from "./service-architecture-records.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { revisionView } from "./service-revision-index.js";
-import type { StudioService } from "./service.js";
 
 export interface PlanListAsk {
   view: PlanListView;
@@ -236,10 +240,7 @@ function troublesOf(db: Database, rows: readonly { id: string }[]) {
         "SELECT id, brief, more, drift FROM temp.trouble WHERE id IN (SELECT value FROM json_each(?))",
       )
       .all(JSON.stringify(rows.map(({ id }) => id)))
-      .map((row): [string, RowTrouble] => [
-        String(row.id),
-        troubleOf(row),
-      ]),
+      .map((row): [string, RowTrouble] => [String(row.id), troubleOf(row)]),
   );
 }
 
@@ -399,13 +400,13 @@ function nextList(reading: Reading): Listed {
   const listed = rowsOf(reading, found);
   const wrong = troublesOf(db, listed.items);
   const waits = db.prepare(
-    "SELECT waits_for, waits FROM temp.ordered WHERE id = ?",
+    "SELECT waits_for, waits, awaited FROM temp.ordered WHERE id = ?",
   );
   return {
     ...listed,
     ready: found.ready,
     items: listed.items.map((row) => {
-      const { waits_for, waits: n } = waits.get(row.id)!;
+      const { waits_for, waits: n, awaited } = waits.get(row.id)!;
       const trouble: RowTrouble | undefined =
         wrong.get(row.id) ??
         (n
@@ -414,7 +415,13 @@ function nextList(reading: Reading): Listed {
               more: Number(n) - 1,
               waits: true,
             }
-          : undefined);
+          : awaited
+            ? {
+                brief: `${Number(awaited)} ${awaited === 1 ? "waits" : "wait"} for it`,
+                more: 0,
+                waits: true,
+              }
+            : undefined);
       return { ...row, ...(trouble ? { trouble } : {}) };
     }),
   };
@@ -529,24 +536,29 @@ function attentionList(reading: Reading): Listed {
   };
 }
 
-/** Everything the checks say about one record, in full. */
+/** Everything the checks say about one record, in full: what the code says of
+ * it from what was found for the list, its own gaps from it alone. */
 export async function recordIssues(
-  service: StudioService,
-  revision: string | undefined,
-  id: string,
+  { architecture, sources, standing }: PlanListSource,
+  { id, revision }: { id: string; revision?: string | undefined },
   signal: AbortSignal,
 ): Promise<WorkIssue[]> {
-  const read = await revisionView(service.architecture, revision);
+  const read = await revisionView(architecture, revision);
   if (!read?.view.entity(id)) throw new StudioError(404, "Record not found");
+  const { view, store } = read;
+  const current = storeActiveRevisionId(store) === view.id;
+  if (current) await checkStanding(standing, false);
   const { issues } = await architectureWorkIssues(
-    service.architecture,
-    service.sources,
-    read.view.id,
+    architecture,
+    sources,
+    view.id,
     signal,
+    true,
+    undefined,
+    undefined,
+    { record: id, code: current ? codeIssuesOf(standing, id) : [] },
   );
-  const found: WorkIssue[] = [];
-  for (const item of issues)
-    for (const issue of "block" in item ? item.issues() : [item])
-      if (issue.id === id) found.push(issue);
-  return found.sort((a, b) => rankOf.get(a.kind)! - rankOf.get(b.kind)!);
+  return [...everyIssue(issues)]
+    .filter((issue) => issue.id === id)
+    .sort((a, b) => rankOf.get(a.kind)! - rankOf.get(b.kind)!);
 }

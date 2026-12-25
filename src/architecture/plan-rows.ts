@@ -260,7 +260,7 @@ export function readFresh<T>(db: Database, read: (fresh: boolean) => T): T {
   try {
     return read(planRowsFresh(db));
   } finally {
-    db.exec("COMMIT");
+    if (db.isTransaction) db.exec("COMMIT");
   }
 }
 

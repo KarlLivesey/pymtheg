@@ -119,12 +119,15 @@ try {
   await expect(row("Second record")).toBeFocused();
   await page.goForward();
   await expect(opened("Second record")).toBeVisible();
+  // Back at once: a last word of the record does not take the list's place.
   await page.goBack();
   await expect(opened("Second record")).toHaveCount(0);
+  await expect(page).toHaveURL(/#view=plan$/);
   // With a record open the list leads: it follows the arrow keys, as one
   // step for Back. Enter goes into it, Escape out of it and then closes it.
   await row("First record").click();
   await expect(opened("First record")).toBeVisible();
+  await expect(page).toHaveURL(/record=plan:R1$/);
   const along = await steps();
   await page.keyboard.press("ArrowDown");
   await expect(opened("Second record")).toBeVisible();
@@ -251,14 +254,19 @@ try {
       },
     });
   });
-  await page.route("**/api/search?in=documents*", (route) =>
-    route.fulfill({
-      json: {
-        items: [{ path: "notes.md", name: "Q9 in a note", text: "" }],
-        more: false,
-      },
-    }),
-  );
+  // The documents answer when asked to: before Enter, or after it.
+  let documentsAnswer = Promise.resolve();
+  await page.route("**/api/search?in=documents*", async (route) => {
+    await documentsAnswer;
+    await route
+      .fulfill({
+        json: {
+          items: [{ path: "notes.md", name: "Q9 in a note", text: "" }],
+          more: false,
+        },
+      })
+      .catch(() => {});
+  });
   // The page's clock stands still: how long an answer takes counts below.
   await page.clock.install();
   await page.clock.pauseAt(new Date("2100-01-01"));
@@ -280,8 +288,11 @@ try {
     await route.abort().catch(() => {});
   });
   await page.keyboard.press("Control+k");
+  let documents;
+  documentsAnswer = new Promise((r) => (documents = r));
   await everything.fill("in a note");
   await page.keyboard.press("Enter");
+  documents();
   await expect(line("Q9 in a note notes.md")).toBeVisible();
   await expect(found).toBeVisible();
   await page.clock.runFor(1500);

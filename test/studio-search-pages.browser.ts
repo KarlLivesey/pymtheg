@@ -434,6 +434,45 @@ try {
   await expect(line("Design 50")).toBeInViewport();
   await page.reload();
   await expect(line("Design 50")).toBeInViewport();
+  // Where a record takes the place of the list, every way back puts its line
+  // where it was, and the focus on it.
+  for (const width of [390, 1024]) {
+    await page.setViewportSize({ width, height: 844 });
+    const chosen = line("Design 60");
+    await page
+      .getByRole("list", { name: "Design records" })
+      .evaluate((list) => {
+        const top = 60 * list.firstElementChild!.getBoundingClientRect().height;
+        for (const by of [document.querySelector("main")!, window])
+          by.scrollTo({ top });
+      });
+    await chosen.focus();
+    const top = async () => (await chosen.boundingBox())!.y;
+    const before = await top();
+    for (const way of ["button", "Back", "Escape"]) {
+      await chosen.click();
+      await expect(back).toBeVisible();
+      // On a phone it takes the list's place; on a tablet it lies over it.
+      await expect(rows.first()).toBeVisible({ visible: width > 700 });
+      if (way === "button") await back.click();
+      else if (way === "Back") await page.goBack();
+      else {
+        await back.focus();
+        await page.keyboard.press("Escape");
+        // Beside its line it goes there first, and is closed from it.
+        if (width > 700) {
+          await expect(chosen).toBeFocused();
+          await page.keyboard.press("Escape");
+        }
+      }
+      await expect(back).toHaveCount(0);
+      await expect(chosen).toBeFocused();
+      assert.ok(
+        Math.abs((await top()) - before) < 1.5,
+        `${way} at ${width}: ${before}, now ${await top()}`,
+      );
+    }
+  }
   await page.setViewportSize({ width: 1440, height: 1000 });
   // Rows that cannot be read are not made up for with another filter's, and
   // the reason stands where one sees it.

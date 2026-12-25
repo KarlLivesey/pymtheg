@@ -16,6 +16,7 @@ import { lookupEntity } from "./useEntityLookup";
 import { RecordTitle } from "./RecordTitle";
 import { proseSummary, TextBody } from "./TextGist";
 import { statusFromCode } from "../../src/architecture/plan-status";
+import { whyShown } from "./plan/why-shown";
 import { useShownState } from "./ArchitectureViewBrowser";
 import {
   object,
@@ -26,7 +27,7 @@ import {
 } from "./ArchitectureViewData";
 import { Button } from "./ui/Button";
 import { StateMark } from "./ui/StateMark";
-import { shownState } from "./ui/state";
+import { shownItemState, shownState } from "./ui/state";
 
 /**
  * The selected design record with its contract, connections and possible
@@ -115,7 +116,7 @@ export function ArchitectureViewDetail({
   const readAt = detail?.revision ?? openedDocument?.revision;
   const stale = readAt !== undefined && readAt !== index.id;
   const displayStatus = detail
-    ? (rowStatus ?? state ?? detail.entity.status)
+    ? (rowStatus ?? state?.state ?? detail.entity.status)
     : "";
   const openCopy = (id: string) =>
     void lookupEntity(index.id, id).then(
@@ -142,6 +143,7 @@ export function ArchitectureViewDetail({
           detail={detail}
           status={displayStatus}
           drift={drifted}
+          endedIn={state?.endedIn}
           revision={index.id}
           byId={byId}
           impactCount={impactCount}
@@ -187,6 +189,15 @@ export function ArchitectureViewDetail({
           <p className="record-state">
             <StateMark state={shownState(displayStatus)} />
           </p>
+          {displayStatus !== detail.entity.status &&
+            detail.entity.id.startsWith("plan:") && (
+              <p className="muted">
+                Its own status, “{shownState(detail.entity.status).word}”, is
+                saved. It shows “
+                {shownItemState(displayStatus, detail.entity.kind).word}”{" "}
+                {whyShown(detail.entity.kind, displayStatus, state?.endedIn)}
+              </p>
+            )}
           <RecordIssues
             id={detail.entity.id}
             revision={index.id}

@@ -16,6 +16,7 @@ import { drifted, shownItemState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { ReadStatus } from "../ReadStatus";
 import { proseSummary, TextGist } from "../TextGist";
+import { placed } from "../useScrollMemory";
 import { keepPlace, placeLeft, placeShown } from "./list-place";
 import {
   lineOf,
@@ -85,26 +86,26 @@ export function PlanList({
   };
   // Where the page was left when it was loaded again.
   const [left] = useState(() => placeLeft(filters));
-  const placed = useRef(!left);
+  const settled = useRef(!left);
   // The line Tab comes to.
   const [at, setAt] = useState<Spot>({ index: left?.at ?? 0 });
   const active = lineFor(at);
   // The line follows its record, so that its neighbour is known if it goes.
   if (at.index !== active && at.id !== undefined && row(active)?.id === at.id)
     setAt({ index: active, id: at.id });
-  const { from, to, reveal, begin } = useRowsInView(
+  const { from, to, reveal, begin, note, comeBack } = useRowsInView(
     list,
     total,
     height,
     (from, to, top) => {
-      if (!own || !placed.current) return;
+      if (!own || !settled.current) return;
       listing.see(from, to);
       keepPlace(filters, top, active);
     },
   );
   const arrivePlace = useEffectEvent(() => {
-    if (left && !placed.current) begin(left.top);
-    placed.current = true;
+    if (left && !settled.current) begin(left.top);
+    settled.current = true;
     placeShown();
   });
   useLayoutEffect(() => {
@@ -169,6 +170,7 @@ export function PlanList({
     if (document.activeElement !== search.current || !first) return;
     go(0);
     if (submitted !== "Enter" || !first.exact) return;
+    note();
     opened.current = { index: 0, id: first.id };
     onOpen(first.id, first.name);
   });
@@ -177,14 +179,31 @@ export function PlanList({
     if (answered) answer();
   }, [answered]);
 
-  // Closing a record gives the focus back to its line.
+  // Closing a record, however, gives the focus back to its line, or to the one
+  // in its place; where the record had taken the place of the list, that line
+  // is at the height it was.
+  const away = useRef(false);
+  const last = useRef<string | undefined>(undefined);
   const back = useEffectEvent(() => {
     if (!wentBack()) return;
-    if (opened.current === null) search.current?.focus();
-    else go(lineFor(opened.current));
+    // Opened by an address, not by its line: its line all the same.
+    const at = last.current && shown && lineOf(shown, last.current);
+    const was =
+      opened.current ?? (typeof at === "number" ? { index: at } : null);
+    opened.current = null;
+    const line = was && lineFor(was);
+    if (away.current) {
+      comeBack(was?.index ?? 0, line ?? 0);
+      window.dispatchEvent(new Event(placed));
+    }
+    if (line === null) search.current?.focus();
+    else go(line);
   });
   useLayoutEffect(() => {
     if (selected === undefined) back();
+    last.current = selected;
+    away.current =
+      selected !== undefined && !list.current?.getClientRects().length;
   }, [selected]);
 
   function key(event: KeyboardEvent) {
@@ -237,6 +256,7 @@ export function PlanList({
             }}
             onClick={() => {
               clearTimeout(resting.current);
+              note();
               opened.current = { index, id: record.id };
               if (selected === record.id) return onEnter();
               onOpen(record.id, record.name);

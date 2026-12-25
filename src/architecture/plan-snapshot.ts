@@ -116,7 +116,8 @@ export function readPlanAt<T>(
   try {
     return use(headPlan(store));
   } finally {
-    db.exec("COMMIT");
+    // SQLite ends it itself when a read fails for want of space.
+    if (db.isTransaction) db.exec("COMMIT");
   }
 }
 

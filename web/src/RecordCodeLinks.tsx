@@ -245,7 +245,14 @@ export function RecordCodeLinks({
   const proposal = links?.proposal;
   const proposedId = proposal?.status === "proposed" ? proposal.ref : null;
   return (
-    <section aria-labelledby="record-code-links">
+    <section
+      aria-labelledby="record-code-links"
+      className={
+        links?.links.some((link) => link.state !== "ok" || link.recordChanged)
+          ? "record-issues"
+          : undefined
+      }
+    >
       <h3 id="record-code-links" ref={heading} tabIndex={-1}>
         Linked code
       </h3>
