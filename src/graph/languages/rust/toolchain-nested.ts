@@ -12,6 +12,7 @@ import { join, posix } from "node:path";
 import type { GraphFile } from "../../types.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { JoinOutcome } from "./toolchain-join.js";
+import type { NestedFolder } from "./toolchain-cache.js";
 import { rootManifests, rootWorkDir } from "./toolchain-roots.js";
 
 /** Fewer links than this do not make a run worth its minutes. */
@@ -82,6 +83,16 @@ export function nestedPackages(
         (a.package.dir < b.package.dir ? -1 : 1),
     );
 }
+
+/** The Cargo configurations of the checkout that a folder in it reads too. */
+export const configsAbove = ({ dir, files }: NestedFolder): string[] =>
+  files
+    .filter(({ path }) => {
+      const [, at] = /^(.*?)\/?\.cargo\/config(?:\.toml)?$/.exec(path) ?? [];
+      return at !== undefined && at !== dir && inside(dir, at);
+    })
+    .map(({ path, text }) => `${path}\0${text}`)
+    .sort();
 
 export const worthARun = ({ links }: NestedPackage) => links >= WORTH_A_RUN;
 

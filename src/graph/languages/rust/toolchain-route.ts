@@ -12,6 +12,7 @@ import {
   hasKept,
   nestedBuilds,
   nestedPackages,
+  configsAbove,
   noteFailedRun,
   worthARun,
   type NestedState,
@@ -28,6 +29,7 @@ import type {
   ToolchainRequest,
 } from "../../types.js";
 import { contentHash } from "../../identity.js";
+import { hashParts } from "../../../shared/identity.js";
 import type { LibraryImpls } from "./library-impls.js";
 import type { JoinOutcome } from "./toolchain-join.js";
 import type { MacroItems } from "./toolchain-macro-items.js";
@@ -313,6 +315,7 @@ async function route(
     prepared,
     request.signal,
   );
+  if (sub?.nested) base.key = hashParts(base.key, ...configsAbove(sub.nested));
   // The verified cache load reports its key and retains its exact bytes.
   known.key = base.key;
   const run = await runAnalyzer(

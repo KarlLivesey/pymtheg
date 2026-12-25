@@ -225,6 +225,13 @@ test(
           "",
         ].join("\n"),
       });
+      // A package that the workspace does not count as its own, without a lock,
+      // that names the workspace's crate by its path.
+      writeProject(project, {
+        "app/samples/Cargo.toml":
+          '[package]\nname = "samples"\nversion = "0.1.0"\nedition = "2021"\n\n[workspace]\n\n[dependencies]\nown = { package = "app", path = ".." }\n',
+        "app/samples/src/main.rs": `fn inner() {}\nfn main() {\n    let made = own::word();\n    Some(made).unwrap();\n    own::util::helper();\n${"    inner();\n".repeat(200)}}\n`,
+      });
       const before = treeContents(project);
       const dump = await index(project, root, {
         environment,
@@ -243,6 +250,33 @@ test(
       const { peakBytes, ...others } = dump.state.secondRun;
       assert.deepEqual(others, {});
       if (process.platform !== "win32") assert.ok(peakBytes > 5e7);
+      // Its run waits for the background's, and is then kept: the root's
+      // own symbols, the library's and its own answer.
+      assert.deepEqual(
+        dump.state.nested.waiting.map(({ dir }) => dir),
+        ["app/samples"],
+      );
+      const nested = { environment, store: "nested.sqlite" };
+      const sample = (of) =>
+        ["own::util::helper", "Some(made).unwrap", "inner"].map((name) => {
+          const link = of.links.find((l) => l.targetName === name);
+          return (
+            link.targetSymbol?.file ?? link.libraries?.[0]?.symbol ?? null
+          );
+        });
+      const leads = [
+        "app/src/util.rs",
+        "option::Option::unwrap",
+        "app/samples/src/main.rs",
+      ];
+      const ran = await index(project, root, { ...nested, rustNested: true });
+      assert.deepEqual(ran.state.nested, {
+        ...{ answered: 1, waiting: [], failed: [], small: 0 },
+      });
+      assert.deepEqual(sample(ran), leads);
+      assert.deepEqual(treeContents(project), before);
+      const kept = await index(project, root, nested);
+      assert.deepEqual([kept.state.nested.answered, sample(kept)], [1, leads]);
       // With every feature on, a file reads the other of two calls of one
       // name than the one that is kept: no answer, not the kept one.
       const every = await index(project, root, {
@@ -418,7 +452,10 @@ test(
           .filter((l) => {
             const from = l.data?.toolchain?.configuration ?? "";
             return (
-              from.includes("default features,") && !/switches this/.test(from)
+              from.includes("default features,") &&
+              !/switches this/.test(from) &&
+              // Its answers are kept only now.
+              !l.file.startsWith("app/samples/")
             );
           })
           .map((l) => [
