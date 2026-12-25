@@ -92,7 +92,11 @@ export function useRowsInView(
       capture: true,
       passive: true,
     });
+    // Left before the next frame: seen as it is, ahead of who stores it.
+    const leaving = () => look();
+    window.addEventListener("pagehide", leaving, { capture: true });
     return () => {
+      window.removeEventListener("pagehide", leaving, { capture: true });
       cancelAnimationFrame(frame);
       size.disconnect();
       document.removeEventListener("scroll", later, { capture: true });
