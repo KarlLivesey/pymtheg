@@ -3,6 +3,7 @@
  * C-43: the rebuildable folder's cached indexes. Metadata is accepted only
  * together with the exact SCIP bytes it describes, read with bounded memory.
  */
+import type { RunWatch } from "./toolchain-memory.js";
 import type { RunLock } from "../../../storage/process-lock.js";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -92,6 +93,9 @@ export interface RunControls {
   /** See `ToolchainRequest`. */
   scriptsSince?: number;
   inBackground?: boolean;
+  automatic?: boolean;
+  /** Follows the machine's memory while the run is made. */
+  watch?: RunWatch;
 }
 
 /**
