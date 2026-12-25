@@ -4,7 +4,17 @@
  * leaves the rest. */
 import { loadDesignTextForRead } from "../architecture/design-sync.js";
 import { recentSaves } from "../architecture/recent-saves.js";
-import { storeRevisionPage } from "../architecture/store.js";
+import { planRowsFresh } from "../architecture/plan-rows.js";
+import {
+  hasPlanVersionTables,
+  openVersion,
+} from "../architecture/plan-versions-table.js";
+import { reviewGateFolder } from "../architecture/review-gate.js";
+import {
+  storeDocumentPaths,
+  storeRevisionPage,
+  type ArchitectureStore,
+} from "../architecture/store.js";
 import type { StudioOverview } from "./overview-protocol.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import * as studio from "./service.js";
@@ -28,6 +38,21 @@ async function part<T>(
     return null;
   }
 }
+
+/** The open version of a plan that has no revision yet. */
+async function openedVersion(service: studio.StudioService) {
+  const store = await architectureAccess
+    .open(service.architecture)
+    .catch(() => null);
+  if (!store || !hasPlanVersionTables(store.db)) return null;
+  const open = openVersion(store.db);
+  return open && { id: open.id, title: open.title };
+}
+
+/** Told from the plan's rows; with none of today's, taken for granted. */
+const storeHasRecords = ({ db }: ArchitectureStore) =>
+  !planRowsFresh(db) ||
+  !!db.prepare("SELECT 1 FROM plan_records LIMIT 1").get();
 
 export async function studioOverview(
   service: studio.StudioService,
@@ -63,5 +88,27 @@ async function readOverview(
           : null;
       })
     : null;
-  return { available: !!active, revision: active, history, errors };
+  const holds = active
+    ? await part(errors, "records", async () => {
+        const store = await architectureAccess.open(service.architecture);
+        return (
+          store && {
+            records: storeHasRecords(store),
+            reviews: storeDocumentPaths(store, active).some((path) =>
+              path.startsWith(reviewGateFolder),
+            ),
+          }
+        );
+      })
+    : null;
+  return {
+    available: !!active,
+    revision: active,
+    // Not known: as with records, whose list then says what is wrong.
+    records: holds?.records ?? true,
+    emptyVersion: active ? null : await openedVersion(service),
+    reviews: holds?.reviews ?? false,
+    history,
+    errors,
+  };
 }

@@ -100,6 +100,9 @@ function Said({
   );
 }
 
+/** A name in a sentence; the whole of it is in the record. */
+const short = (name: string) =>
+  name.length > 80 ? name.slice(0, 79).trimEnd() + "…" : name;
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 function Named({
@@ -119,7 +122,7 @@ function Named({
             <strong>{shownRecordId("plan:" + id)}</strong>
           ) : (
             <RecordLink id={"plan:" + id} className="text-link" onOpen={onOpen}>
-              {title || id}
+              {short(title || id)}
             </RecordLink>
           )}
         </Fragment>

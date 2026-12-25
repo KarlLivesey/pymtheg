@@ -27,7 +27,10 @@ import {
   hasPlanVersionTables,
   toEntry,
 } from "../architecture/plan-versions-table.js";
-import { hasCodeLinkTable } from "../architecture/store-records.js";
+import {
+  hasCodeLinkTable,
+  linkedRecordCount,
+} from "../architecture/store-records.js";
 import type { ArchitectureStore } from "../architecture/store.js";
 import type { WorkIssue } from "../architecture/work.js";
 import { sqlitePrimaryCode } from "../storage/sqlite-errors.js";
@@ -81,6 +84,8 @@ export interface PlanStanding {
         state: string | null;
         at: number;
         found: string;
+        /** The records with code they were compared with. */
+        compared: number;
         failed?: string;
       }
     | undefined;
@@ -442,6 +447,7 @@ export async function checkStanding(standing: PlanStanding, first: boolean) {
     state: failed ? null : state,
     at: performance.now(),
     found: digest.digest("hex"),
+    compared: linkedRecordCount(db),
     ...(failed ? { failed } : {}),
   };
 }

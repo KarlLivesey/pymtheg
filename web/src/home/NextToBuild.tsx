@@ -34,28 +34,37 @@ export function firstSentence(text: string): string {
 export function NextToBuild({
   list,
   acceptance,
+  noRecords,
   onOpen,
   onAll,
   onVersion,
+  onDocuments,
   onRetry,
 }: {
   list: Read<PlanList>;
   /** When the first record is done, as it says itself: "" says nothing,
    * undefined is not known. */
   acceptance: string | undefined;
+  /** The plan holds documents only. */
+  noRecords: boolean;
   onOpen: (record: string) => void;
   onAll: () => void;
-  onVersion: () => void;
+  onVersion: (toForm: boolean) => void;
+  onDocuments: () => void;
   onRetry: () => void;
 }) {
   const version = list.value?.version;
   const [first, ...rest] = list.value?.items ?? [];
   return (
-    <section className="home-next" aria-labelledby="home-next-title">
+    <section
+      className="home-next"
+      aria-labelledby="home-next-title"
+      tabIndex={-1}
+    >
       <header>
         <h2 id="home-next-title">Next to build</h2>
         {version?.open && version.total > 0 && (
-          <VersionProgress version={version} onOpen={onVersion} />
+          <VersionProgress version={version} onOpen={() => onVersion(false)} />
         )}
       </header>
       {!list.value ? (
@@ -89,7 +98,12 @@ export function NextToBuild({
           </button>
         </>
       ) : (
-        <NoneLeft version={version} onVersion={onVersion} />
+        <NoneLeft
+          version={version}
+          noRecords={noRecords}
+          onVersion={onVersion}
+          onDocuments={onDocuments}
+        />
       )}
     </section>
   );
@@ -148,44 +162,114 @@ function First({
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** Home of a version that was opened before there was any record. */
+export const EmptyVersion = ({
+  version: { id, title },
+  onPlan,
+}: {
+  version: { id: string; title: string };
+  onPlan: () => void;
+}) => (
+  <section className="home-next" aria-labelledby="home-next-title">
+    <header>
+      <h2 id="home-next-title">Next to build</h2>
+      <span className="home-quiet">{title || id}</span>
+    </header>
+    <div className="home-none">
+      <h3>{nothingPlanned[0]}</h3>
+      <p>{nothingPlanned[1]}</p>
+      <Button look="primary" onClick={onPlan}>
+        {nothingPlanned[2]}
+      </Button>
+    </div>
+  </section>
+);
+const nothingPlanned: [string, string, string] = [
+  "Nothing is planned in this version yet",
+  "Plan the records that come first.",
+  "Plan records",
+];
+
 /** No record is left to build: what there is to do instead. */
 function NoneLeft({
   version,
+  noRecords,
   onVersion,
+  onDocuments,
 }: {
   version: PlanListVersion | undefined;
-  onVersion: () => void;
+  noRecords: boolean;
+  onVersion: (toForm: boolean) => void;
+  onDocuments: () => void;
 }) {
-  const [title, say, act] = !version
-    ? [
-        "No version is open",
-        "A version says what is built now, and in which order.",
-        "Start a version",
-      ]
-    : !version.open
-      ? [
-          "No version is open",
-          `${version.title || version.id} is finished. The next says what is built now.`,
-          "Start the next version",
-        ]
-      : version.total
-        ? [
-            "Everything in this version is built",
-            "Finish it, and start the next with what is still to come.",
-            "Finish the version",
-          ]
-        : [
-            "Nothing is planned in this version yet",
-            "Plan the records that come first.",
-            "Plan records",
-          ];
+  const [title, say, act] = nextStep(version, noRecords);
   return (
     <div className="home-none">
       <h3>{title}</h3>
       <p>{say}</p>
-      <Button look="primary" onClick={onVersion}>
+      <Button
+        look="primary"
+        onClick={() => (noRecords ? onDocuments() : onVersion(true))}
+      >
         {act}
       </Button>
     </div>
   );
+}
+
+function nextStep(
+  version: PlanListVersion | undefined,
+  noRecords: boolean,
+): [title: string, say: string, act: string] {
+  if (noRecords)
+    return [
+      "There is no record yet",
+      "A document’s headings can become the records to build from.",
+      "Plan records from a document",
+    ];
+  if (!version)
+    return [
+      "No version is open",
+      "A version is what you build next, and in which order.",
+      "Start a version",
+    ];
+  if (!version.open)
+    return [
+      "No version is open",
+      `${version.title || version.id} is finished. The next is what you build now.`,
+      "Start the next version",
+    ];
+  if (version.total)
+    return [
+      "Everything in this version is built",
+      "Finish it, and start the next with what is still to come.",
+      "Finish the version",
+    ];
+  const gone = goneFrom(version);
+  return gone
+    ? [
+        "Nothing is left in this version",
+        `${gone} Finish it, and start the next.`,
+        "Finish the version",
+      ]
+    : nothingPlanned;
+}
+
+/** Where the records of a version went that has none left: "All 2 records were
+ * carried to the next version." */
+function goneFrom({ dropped, carried, leftOut }: PlanListVersion): string {
+  const ways = [
+    [carried, "carried to the next version"],
+    [dropped, "dropped"],
+    [leftOut, "left out"],
+  ] as const;
+  const some = ways.filter(([n]) => n > 0);
+  if (!some.length) return "";
+  if (some.length === 1) {
+    const [n, way] = some[0]!;
+    return n === 1
+      ? `Its one record was ${way}.`
+      : `All ${n.toLocaleString("en")} records were ${way}.`;
+  }
+  return `Of its records ${some.map(([n, way]) => `${n.toLocaleString("en")} ${n === 1 ? "was" : "were"} ${way}`).join(", ")}.`;
 }

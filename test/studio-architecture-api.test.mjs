@@ -3306,7 +3306,17 @@ test("a planning record shows its requirement links to code and their state afte
     assert.deepEqual(
       [shownVersion, afterDrop.map((r) => [r.id, r.trouble?.brief])],
       [
-        { id: "v1", title: "", open: true, total: 1, done: 0, unchecked: 0 },
+        {
+          id: "v1",
+          title: "",
+          open: true,
+          total: 1,
+          done: 0,
+          unchecked: 0,
+          dropped: 1,
+          carried: 0,
+          leftOut: 0,
+        },
         [["plan:N1", "waits for N2"]],
       ],
     );

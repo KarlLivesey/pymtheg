@@ -152,7 +152,21 @@ export async function codeAttention(
   return (await codeChecks(root, designLoaded)).issues;
 }
 
-/** The code checks' issues, and whether every part was read: drift that
+/** Code that is gone, then what the code does unplanned or lacks, then what
+ * changed. */
+function byWeight(issues: WorkIssue[], unplanned: ReadonlySet<WorkIssue>) {
+  const weight = (issue: WorkIssue) =>
+    issue.brief === briefWords.missing
+      ? 0
+      : unplanned.has(issue)
+        ? 1
+        : issue.kind === "plan-drift"
+          ? 2
+          : 3;
+  return issues.sort((a, b) => weight(a) - weight(b));
+}
+
+/** The code checks' issues, the worst first, and whether every part was read: drift that
  * failed (other than for a project with no plan) leaves it incomplete. */
 export async function codeChecks(
   root: string,
@@ -219,15 +233,19 @@ export async function codeChecks(
       origin: "authored",
       target: d.to,
     });
-  for (const d of unplanned)
-    issues.push({
+  const besides = new Set<WorkIssue>();
+  for (const d of unplanned) {
+    const issue: WorkIssue = {
       id: d.from,
       kind: "plan-drift",
       brief: unnamed.get(d.from)!,
       message: `The code connects ${named(d.from)} to ${named(d.to)}${d.kinds.length ? ` (${d.kinds.join(", ")})` : ""}, which the plan does not.`,
       origin: "authored",
       target: d.to,
-    });
+    };
+    besides.add(issue);
+    issues.push(issue);
+  }
   // Drift is read one page at a time (a hang backstop): when the page holds
   // fewer than there are, each listed gap says how many there are in all.
   const listed = (drift?.missing.length ?? 0) + (drift?.unplanned.length ?? 0);
@@ -235,7 +253,7 @@ export async function codeChecks(
   if (total > listed)
     for (const issue of issues)
       if (issue.kind === "plan-drift") issue.kindTotal = total;
-  return { issues, complete };
+  return { issues: byWeight(issues, besides), complete };
 }
 
 /** How a connection is said of the record it goes from. */

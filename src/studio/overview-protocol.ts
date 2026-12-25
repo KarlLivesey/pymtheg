@@ -9,6 +9,11 @@ export interface StudioOverview {
   /** Whether the project has a stored design (an architecture revision). */
   available: boolean;
   revision: string | null;
+  /** Whether it holds a planning record, and a design review. */
+  records: boolean;
+  /** The version that is open though nothing was ever saved in the plan. */
+  emptyVersion: { id: string; title: string } | null;
+  reviews: boolean;
   history: {
     total: number;
     /** The latest saves: who made each, when, and what it changed. */

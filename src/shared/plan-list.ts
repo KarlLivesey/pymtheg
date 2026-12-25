@@ -33,6 +33,11 @@ export interface PlanListVersion {
   done: number;
   /** With code that could not be checked. */
   unchecked: number;
+  /** What is in it no longer. */
+  dropped: number;
+  carried: number;
+  /** Optional ones left out of it. */
+  leftOut: number;
 }
 
 /** What is wrong with a record, or what it waits for. */
@@ -88,4 +93,6 @@ export interface PlanList {
   /** Attention: records that do not say when they are done, which are not
    * among them. */
   withoutCheck?: number;
+  /** Attention: how many records have code they were compared with. */
+  compared?: number;
 }

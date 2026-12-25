@@ -140,7 +140,7 @@ try {
   await page.getByRole("link", { name: /^Pymtheg, .*: Home$/ }).click();
   await page
     .getByRole("region", { name: "Next to build" })
-    .getByRole("button", { name: "Start a version" })
+    .getByRole("button", { name: "Plan records from a document" })
     .click();
   await expect(
     page.getByText(/This is an earlier version of the plan/),

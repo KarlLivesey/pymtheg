@@ -2,6 +2,16 @@
 // In the place of a part of Home that is awaited or could not be read.
 import { Button } from "../ui/Button";
 
+/** Once what was asked for stands in its place, the focus stays with the part
+ * it was in. */
+function keepFocus(node: HTMLElement | null) {
+  const part = node?.closest("section");
+  return () => {
+    if (node?.contains(document.activeElement))
+      part?.focus({ preventScroll: true });
+  };
+}
+
 export function NotRead({
   error,
   rows,
@@ -20,7 +30,7 @@ export function NotRead({
       </div>
     );
   return (
-    <div className="home-failed">
+    <div className="home-failed" ref={keepFocus}>
       <p>Not read: {error}</p>
       <Button bar onClick={onRetry}>
         Try again

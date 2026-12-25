@@ -6,9 +6,10 @@ import { useState } from "react";
 import type { PlanList } from "../../../src/shared/plan-list";
 import type { StudioOverview } from "../../../src/studio/overview-protocol";
 import type { ViewRequest } from "../usePlaces";
+import type { DesignTrouble } from "./design-troubles";
 import { FirstSteps } from "./FirstSteps";
 import { NeedsAttention } from "./NeedsAttention";
-import { NextToBuild } from "./NextToBuild";
+import { EmptyVersion, NextToBuild } from "./NextToBuild";
 import { NotRead } from "./NotRead";
 import { Since } from "./Since";
 import { useRead } from "./useRead";
@@ -20,6 +21,9 @@ const wrongShown = 3;
 
 export function Home({
   changes,
+  designs,
+  onDesign,
+  onCodeRead,
   onRecord,
   onPlan,
   onFirstRecord,
@@ -28,8 +32,16 @@ export function Home({
 }: {
   /** Another number whenever the plan or its code changed. */
   changes: number;
+  /** The designs whose last check found something. */
+  designs: readonly DesignTrouble[];
+  onDesign: (trouble: DesignTrouble) => void;
+  onCodeRead: (completedRevision?: number) => void;
   onRecord: (id: string) => void;
-  onPlan: (view: string, filter?: ViewRequest["filter"]) => void;
+  onPlan: (
+    view: string,
+    filter?: ViewRequest["filter"],
+    toForm?: boolean,
+  ) => void;
   onFirstRecord: () => void;
   /** Present when the folder is not a Pymtheg project yet. */
   onSetup?: (() => void) | undefined;
@@ -40,7 +52,7 @@ export function Home({
   const overview = useRead<StudioOverview>("overview", round);
   const data = overview.value;
   // Asked for once it is known that there is a plan.
-  const planned = data?.available ? true : null;
+  const planned = data?.available || overview.error ? true : null;
   const next = useRead<PlanList>(
     planned && `architecture/plan-list?view=next&offset=0&limit=${nextShown}`,
     round,
@@ -58,9 +70,22 @@ export function Home({
     round,
   );
   const acceptance = record.value?.data?.acceptance;
+  const reviews = useRead<{ gates: { accepted: number; targets: number }[] }>(
+    data?.reviews ? "plan-versions/reviews" : null,
+    round,
+  );
   const retry = () => setAgain((n) => n + 1);
   const failed =
     overview.error || data?.errors.design || data?.errors.architecture;
+  if (data && !data.available && !failed && data.emptyVersion)
+    return (
+      <section className="home" aria-label="Home" tabIndex={-1}>
+        <EmptyVersion
+          version={data.emptyVersion}
+          onPlan={() => onPlan("versions", undefined, true)}
+        />
+      </section>
+    );
   if (data && !data.available && !failed)
     return (
       <FirstSteps
@@ -70,14 +95,14 @@ export function Home({
         onRecord={onFirstRecord}
       />
     );
-  if (failed && !data?.available)
+  if (failed && data && !data.available)
     return (
-      <section className="home-unread" aria-label="Home">
+      <section className="home-unread" aria-label="Home" tabIndex={-1}>
         <NotRead error={failed} rows={0} onRetry={retry} />
       </section>
     );
   return (
-    <section className="home" aria-label="Home">
+    <section className="home" aria-label="Home" tabIndex={-1}>
       {failed && <NotRead error={failed} rows={0} onRetry={retry} />}
       <NextToBuild
         list={next}
@@ -90,12 +115,23 @@ export function Home({
         }
         onOpen={onRecord}
         onAll={() => onPlan("next")}
-        onVersion={() => onPlan("versions")}
+        noRecords={data?.records === false}
+        onVersion={(toForm) => onPlan("versions", undefined, toForm)}
+        onDocuments={() => onPlan("documents")}
         onRetry={retry}
       />
       <div className="home-beside">
         <NeedsAttention
           list={wrong}
+          designs={designs}
+          openReviews={
+            reviews.value?.gates.filter((g) => g.accepted < g.targets).length ??
+            0
+          }
+          reviewsError={reviews.error}
+          onDesign={onDesign}
+          onReviews={() => onPlan("versions")}
+          onCodeRead={onCodeRead}
           onOpen={onRecord}
           onAll={() => onPlan("attention")}
           onWithoutCheck={() => onPlan("attention", { withoutCheck: true })}

@@ -92,7 +92,10 @@ const briefs: [kind: WorkIssue["kind"], brief: string][] = [
   ["open-question", "not answered"],
   ["missing-criteria", "does not say when it is done"],
 ];
-const rankOf = new Map(briefs.map(([kind], i) => [kind, i]));
+// What the code says comes worst first by itself (`codeChecks`).
+const rankOf = new Map(
+  briefs.map(([kind], i) => [kind, kind === "plan-drift" ? 0 : i]),
+);
 const briefOf = (issue: WorkIssue) =>
   issue.brief ?? briefs[rankOf.get(issue.kind)!]![1];
 
@@ -140,6 +143,7 @@ export async function planList(
     listed = {
       ...attentionList(reading),
       withoutCheck: standing.wrong!.withoutCheck,
+      ...(current ? { compared: standing.checked?.compared ?? 0 } : {}),
     };
   } else listed = await recordList(source, reading);
   const { failed, found } = standing.checked ?? {};
@@ -429,7 +433,8 @@ function versionOf({
   if (!hasPlanVersionTables(db)) return {};
   const open = openVersion(db);
   if (open) {
-    const { total, dropped, carried, built, accepted, unverified } = progress;
+    const { total, dropped, carried, disabled, built, accepted, unverified } =
+      progress;
     return {
       version: {
         id: open.id,
@@ -438,6 +443,9 @@ function versionOf({
         total: total - dropped - carried,
         done: built + accepted,
         unchecked: unverified,
+        dropped,
+        carried,
+        leftOut: disabled,
       },
     };
   }
@@ -455,6 +463,9 @@ function versionOf({
           total: 0,
           done: 0,
           unchecked: 0,
+          dropped: 0,
+          carried: 0,
+          leftOut: 0,
         },
       }
     : {};
