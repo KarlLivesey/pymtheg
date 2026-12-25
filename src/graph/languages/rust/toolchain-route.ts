@@ -492,7 +492,7 @@ async function route(
           request,
           projectId,
           {
-            ...{ root, files, contextFiles, rust, indexed, workDir },
+            ...{ root, files, contextFiles, rust, items, indexed, workDir },
             ...{ builds: run.builds, configuration },
             analyzerMs: run.analyzerMs ?? run.elapsedMs,
           },

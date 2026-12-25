@@ -256,7 +256,7 @@ test(
         ...nestedPackage(
           "app/samples",
           'own = { package = "app", path = "..", features = ["other"] }',
-          "    let made = own::word();\n    Some(made).unwrap();\n    own::util::helper();\n    own::by_other();\n    own::flagged();\n    let choice = own::steps::Choice;\n    choice.mode();\n    own::steps::imp::serve();\n    shared::both();\n",
+          "    let made = own::word();\n    Some(made).unwrap();\n    own::util::helper();\n    own::by_other();\n    own::flagged();\n    let choice = own::steps::Choice;\n    choice.mode();\n    own::steps::imp::serve();\n    own::made::get();\n    shared::both();\n",
         ),
         ...nestedPackage(
           "app/strangers",
@@ -317,6 +317,8 @@ test(
           "own::steps::imp::serve",
           // By a flag that the build script sets there.
           "own::flagged",
+          // Written by a macro.
+          "own::made::get",
         ].map((name) => {
           const { targetSymbol: to, libraries } = link(of, name, "app/samples");
           return to
@@ -332,6 +334,7 @@ test(
         ["app/src/steps.rs", other],
         ["app/src/steps.rs", other],
         ["app/src/lib.rs", "use_alt"],
+        ["app/src/made.rs"],
       ];
       const ran = await index(project, root, { ...nested, rustNested: true });
       const { answered, waiting, failed } = ran.state.nested;

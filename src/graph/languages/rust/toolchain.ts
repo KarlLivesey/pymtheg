@@ -734,8 +734,7 @@ export async function runAnalyzer(
         ?.split(sep)
         .join("/");
     if (nested && warmLock)
-      nested.copy.fit =
-        copyState(copy, join(project, "Cargo.lock")) === before;
+      nested.copy.fit = copyState(copy, join(project, "Cargo.lock")) === before;
     mark("gaps");
     const scriptGaps: ScriptGap[] = [];
     for (const name of missing?.scripts ?? []) {

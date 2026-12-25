@@ -16,7 +16,7 @@ import {
 } from "node:fs";
 import { join, posix } from "node:path";
 import type { ContextFile, GraphFile, ToolchainRequest } from "../../types.js";
-import type { MacroItems } from "./toolchain-macro-items.js";
+import { withMacroItems, type MacroItems } from "./toolchain-macro-items.js";
 import type { RustProbe } from "./toolchain-install.js";
 import type { OpenLibrary, RunRoute } from "./toolchain-route.js";
 import { removeRun } from "./toolchain-run-folder.js";
@@ -252,6 +252,8 @@ export async function nestedAnswers(
     files: readonly GraphFile[];
     contextFiles: readonly ContextFile[];
     rust: readonly GraphFile[];
+    /** What the root's run found that macros write, by file. */
+    items: ReadonlyMap<string, MacroItems>;
     builds: readonly PackageBuilds[];
     /** The files that the root's run has read, whose answers are its own. */
     indexed: ReadonlySet<string>;
@@ -296,6 +298,9 @@ export async function nestedAnswers(
   };
   const others = folders.map(({ package: { dir } }) => dir);
   const conditions = fileConditions(checkout.rust, contexts);
+  const withItems = checkout.rust.map((file) =>
+    withMacroItems(file, checkout.items),
+  );
   const configurations: { configuration: string; files: string[] }[] = [];
   const homes = new Map<string, string>();
   // One that was broken off comes last: it does not keep the others waiting.
@@ -303,131 +308,135 @@ export async function nestedAnswers(
     triesIn(cacheOf(request.workDir, dir))?.broken ? 1 : 0;
   folders.sort((a, b) => lastOf(a.package.dir) - lastOf(b.package.dir));
   const look = async (folder: NestedPackage, own: readonly GraphFile[]) => {
-      const { dir } = folder;
-      request.signal?.throwIfAborted();
-      if (!worthARun(folder)) {
-        state.small++;
-        return;
-      }
-      if (!request.rustNested && !hasKept(request.workDir, dir)) {
+    const { dir } = folder;
+    request.signal?.throwIfAborted();
+    if (!worthARun(folder)) {
+      state.small++;
+      return;
+    }
+    if (!request.rustNested && !hasKept(request.workDir, dir)) {
+      state.waiting.push(folder);
+      return;
+    }
+    const once = async (cacheOnly: boolean) => {
+      let part: RootPart | undefined;
+      let pending: string | undefined;
+      let failure: { reason: string; key?: string } | undefined;
+      const sub = rootRequest(request, dir, (note) => {
+        const { status, reason, key } = note as Record<string, unknown>;
+        if (status === "unavailable")
+          failure = {
+            reason: String(reason),
+            ...(typeof key === "string" ? { key } : {}),
+          };
+      });
+      const { rustRefresh: _refresh, ...plain } = sub;
+      void _refresh;
+      const paths = new Set(own.map((file) => file.path));
+      await route(
+        plain,
+        projectId,
+        underRoot(
+          files.filter((file) => paths.has(file.path)),
+          dir,
+        ),
+        underRoot(contextFiles, dir),
+        openLibrary,
+        {},
+        {
+          cacheOnly,
+          onPending: (key) => (pending = key),
+          probe: undefined,
+          onProbe: () => {},
+          collect: (collected) => (part = collected),
+          nested: {
+            ...nested,
+            dir,
+            others: others.filter((other) => other !== dir),
+          },
+        },
+      );
+      return { part, pending, failure } as {
+        part?: RootPart;
+        pending?: string;
+        failure?: { reason: string; key?: string };
+      };
+    };
+    let result = await once(true);
+    const cache = cacheOf(request.workDir, dir);
+    const tries = triesIn(cache);
+    const before = gaveUp(tries, result.pending);
+    if (result.pending && before === undefined && request.rustNested) {
+      const { pending: key } = result;
+      const broken = tries?.key === key ? tries.broken : 0;
+      if (broken && request.rustNested === "others") {
         state.waiting.push(folder);
         return;
       }
-      const once = async (cacheOnly: boolean) => {
-        let part: RootPart | undefined;
-        let pending: string | undefined;
-        let failure: { reason: string; key?: string } | undefined;
-        const sub = rootRequest(request, dir, (note) => {
-          const { status, reason, key } = note as Record<string, unknown>;
-          if (status === "unavailable")
-            failure = {
-              reason: String(reason),
-              ...(typeof key === "string" ? { key } : {}),
-            };
-        });
-        const { rustRefresh: _refresh, ...plain } = sub;
-        void _refresh;
-        const paths = new Set(own.map((file) => file.path));
-        await route(
-          plain,
+      const begun = { key, broken: broken + 1 };
+      keepTries(cache, {
+        ...begun,
+        reason: "it was broken off twice",
+        running: true,
+      });
+      result = await once(false);
+      const reason = result.part?.partial[0] ?? result.failure?.reason;
+      // One of its processes was killed, by the system for its memory say,
+      // or for its time.
+      const killed =
+        reason !== undefined && /\bended by SIG|\btimed_out\b/.test(reason);
+      keepTries(
+        cache,
+        reason === undefined
+          ? undefined
+          : { ...begun, reason, ...(killed ? {} : { broken: 0 }) },
+      );
+      if (killed && begun.broken < TRIES) result = { pending: key };
+    }
+    const { part, pending, failure } = result;
+    if (part && !part.partial.length) {
+      const crates = (part.builds ?? []).map((pkg) => ({
+        ...pkg,
+        folder: posix.join(dir, pkg.folder).replace(/^\.$/, ""),
+      }));
+      const other = otherFeatures(builds, crates);
+      const configuration = `${checkout.configuration}, as ${dir} is built${other ? ` (${other})` : ""}`;
+      configurations.push({
+        configuration,
+        files: own.map(({ path }) => path),
+      });
+      for (const { path } of own) homes.set(path, dir);
+      const joint = joinRoots(
+        projectId,
+        [dir],
+        [{ ...part, dir, covers: [dir] }],
+        [],
+        own,
+        await openLibrary((part.probe as unknown as RustProbe).sysroot),
+        openBeside(
           projectId,
-          underRoot(
-            files.filter((file) => paths.has(file.path)),
-            dir,
-          ),
-          underRoot(contextFiles, dir),
-          openLibrary,
-          {},
           {
-            cacheOnly,
-            onPending: (key) => (pending = key),
-            probe: undefined,
-            onProbe: () => {},
-            collect: (collected) => (part = collected),
-            nested: {
-              ...nested,
-              dir,
-              others: others.filter((other) => other !== dir),
-            },
+            builds,
+            files: withItems,
+            conditions,
+            declared: joined.declared,
           },
-        );
-        return { part, pending, failure } as {
-          part?: RootPart;
-          pending?: string;
-          failure?: { reason: string; key?: string };
-        };
-      };
-      let result = await once(true);
-      const cache = cacheOf(request.workDir, dir);
-      const tries = triesIn(cache);
-      const before = gaveUp(tries, result.pending);
-      if (result.pending && before === undefined && request.rustNested) {
-        const { pending: key } = result;
-        const broken = tries?.key === key ? tries.broken : 0;
-        if (broken && request.rustNested === "others") {
-          state.waiting.push(folder);
-          return;
-        }
-        const begun = { key, broken: broken + 1 };
-        keepTries(cache, {
-          ...begun,
-          reason: "it was broken off twice",
-          running: true,
-        });
-        result = await once(false);
-        const reason = result.part?.partial[0] ?? result.failure?.reason;
-        // One of its processes was killed, by the system for its memory say,
-        // or for its time.
-        const killed = reason !== undefined && /\bended by SIG|\btimed_out\b/.test(reason);
-        keepTries(
-          cache,
-          reason === undefined
-            ? undefined
-            : { ...begun, reason, ...(killed ? {} : { broken: 0 }) },
-        );
-        if (killed && begun.broken < TRIES) result = { pending: key };
-      }
-      const { part, pending, failure } = result;
-      if (part && !part.partial.length) {
-        const crates = (part.builds ?? []).map((pkg) => ({
-          ...pkg,
-          folder: posix.join(dir, pkg.folder).replace(/^\.$/, ""),
-        }));
-        const other = otherFeatures(builds, crates);
-        const configuration = `${checkout.configuration}, as ${dir} is built${other ? ` (${other})` : ""}`;
-        configurations.push({ configuration, files: own.map(({ path }) => path) });
-        for (const { path } of own) homes.set(path, dir);
-        const joint = joinRoots(
-          projectId,
-          [dir],
-          [{ ...part, dir, covers: [dir] }],
-          [],
-          own,
-          await openLibrary((part.probe as unknown as RustProbe).sysroot),
-          openBeside(
-            projectId,
-            {
-              builds,
-              files: checkout.rust,
-              conditions,
-              declared: joined.declared,
-            },
-            crates,
-          ),
-        );
-        addAnswers(joined, joint.answers);
-        for (const [path, each] of joint.items) items.set(path, each);
-        found.push(...nestedBuilds(dir, part.builds ?? []));
-        state.answered++;
-      } else if (pending && before === undefined) state.waiting.push(folder);
-      else
-        state.failed.push({
-          dir,
-          reason: before ?? part?.partial[0] ?? failure?.reason ?? "no answer",
-          ...(before !== undefined && tries?.had !== undefined
-            ? { had: tries.had }
-            : {}),
-        });
+          crates,
+        ),
+      );
+      addAnswers(joined, joint.answers);
+      for (const [path, each] of joint.items) items.set(path, each);
+      found.push(...nestedBuilds(dir, part.builds ?? []));
+      state.answered++;
+    } else if (pending && before === undefined) state.waiting.push(folder);
+    else
+      state.failed.push({
+        dir,
+        reason: before ?? part?.partial[0] ?? failure?.reason ?? "no answer",
+        ...(before !== undefined && tries?.had !== undefined
+          ? { had: tries.had }
+          : {}),
+      });
   };
   try {
     for (const { package: folder, files: own } of folders)
