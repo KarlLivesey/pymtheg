@@ -425,9 +425,10 @@ const alikeProjects = (apart) => {
       name,
       type: "module",
       exports: { ".": `./${to}/index.js` },
+      imports: { "#own": `./${to}/index.js` },
     }),
     [`${name}/${from}/index.ts`]: "export function self(): void {}\n",
-    [`${name}/${from}/use.ts`]: `import { self } from "${name}";\nself();\n`,
+    [`${name}/${from}/use.ts`]: `import { self } from "${name}";\nimport { self as inner } from "#own";\nself();\ninner();\n`,
   });
   const kit = (name, options) => ({
     [`${name}/tsconfig.json`]: config({
@@ -651,6 +652,8 @@ test("projects of the same settings share a program where nothing tells them apa
         ["adds/use.ts", "added"],
         ["own-a/src/use.ts", "self"],
         ["own-b/lib/use.ts", "self"],
+        ["own-a/src/use.ts", "inner"],
+        ["own-b/lib/use.ts", "inner"],
         ["alias-a/src/use.ts", "dep"],
         ["alias-b/src/use.ts", "dep"],
         ["way-a/src/use.ts", "dep"],
@@ -676,6 +679,8 @@ test("projects of the same settings share a program where nothing tells them apa
     null,
     "script/names.ts#marker",
     'adds/more.ts#"../shared/model".Model.added',
+    "own-a/src/index.ts#self",
+    "own-b/lib/index.ts#self",
     "own-a/src/index.ts#self",
     "own-b/lib/index.ts#self",
     "alias-a/src/dep.ts#dep",
@@ -913,6 +918,96 @@ ${after}`;
     } finally {
       sharingTesting.withoutGuess = false;
     }
+  }
+  // Two that write to places of their own and only load a file that imports
+  // its own package: that leads both to one place, so they are one program.
+  const loading = (name) => ({
+    [`${name}/tsconfig.json`]: settings({
+      module: "nodenext",
+      outDir: `../written/${name}`,
+    }),
+    [`${name}/use.ts`]:
+      'import { self, inner } from "../kit/src/use.js";\nself();\ninner();\n',
+  });
+  const programs = statistics.programs;
+  await project(
+    {
+      "kit/package.json": JSON.stringify({
+        name: "kit",
+        type: "module",
+        exports: { ".": "./src/index.ts" },
+        imports: { "#own": "./src/index.ts" },
+      }),
+      "kit/src/index.ts": "export function self(): void {}\n",
+      "kit/src/use.ts":
+        'export { self } from "kit";\nexport { self as inner } from "#own";\n',
+      "kit/tsconfig.json": settings({ module: "nodenext", target: "es2019" }),
+      ...loading("a"),
+      ...loading("b"),
+    },
+    (graph) =>
+      assert.deepEqual(
+        ["a", "b"].flatMap((name) =>
+          ["self", "inner"].map((call) =>
+            graph.target(graph.link(`${name}/use.ts`, call, "calls")),
+          ),
+        ),
+        Array(4).fill("kit/src/index.ts#self"),
+      ),
+  );
+  assert.equal(statistics.programs - programs, 2);
+  // One file by two ways: the project's own output settings lead a name to
+  // it, or what is known of an entry not built, which the link says. In
+  // either order each project keeps what is said of its own.
+  for (const build of ["kit/tsconfig.json", "kit/src/tsconfig.json"]) {
+    const up = build === "kit/tsconfig.json" ? "." : "..";
+    await project(
+      {
+        "kit/package.json": JSON.stringify({
+          name: "kit",
+          type: "module",
+          exports: { ".": "./dist/index.js" },
+        }),
+        [build]: JSON.stringify({
+          compilerOptions: {
+            module: "nodenext",
+            types: [],
+            lib: ["es5"],
+            rootDir: `${up}/src`,
+            outDir: `${up}/dist`,
+            declaration: true,
+          },
+          include: [`${up}/src`],
+        }),
+        "kit/test/tsconfig.json": JSON.stringify({
+          compilerOptions: {
+            module: "nodenext",
+            types: [],
+            lib: ["es5"],
+            noEmit: true,
+          },
+          include: ["."],
+        }),
+        "kit/src/index.ts": "export function self(): void {}\n",
+        "kit/src/use.ts":
+          'import { self } from "kit";\nexport function go(): void {\n  self();\n}\n',
+        "kit/test/t.ts":
+          'import { self } from "kit";\nimport { go } from "../src/use.js";\nself();\ngo();\n',
+      },
+      (graph) => {
+        const calls = ["kit/src/use.ts", "kit/test/t.ts"].map((file) =>
+          graph.link(file, "self", "calls"),
+        );
+        assert.deepEqual(
+          calls.map((call) => [graph.target(call), call.data.assumes]),
+          [
+            ["kit/src/index.ts#self", undefined],
+            ["kit/src/index.ts#self", ["ts-unbuilt-entry-is-compiler-emit"]],
+          ],
+          build,
+        );
+      },
+    );
   }
   // An installed folder without a package.json belongs to the checkout's
   // package: its output leads each project to its own source.
