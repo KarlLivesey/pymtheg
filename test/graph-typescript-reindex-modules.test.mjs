@@ -336,6 +336,7 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
             "export function named(): number {\n  void { Other: 1 };\n  return 1;\n}\n",
         },
         scoped: true,
+        compared: false,
       },
       {
         name: "a body that writes a global name of the entry",

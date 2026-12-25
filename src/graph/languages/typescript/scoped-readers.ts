@@ -138,7 +138,7 @@ export const PROGRAM_READERS: Record<
     reads: "each file's free require and module names",
     feeds: "the bundler assumption's labels",
     declines:
-      "the edited file is renamed for the compiler, or what the assumption reaches changes",
+      "other names of the edited file are renamed for the compiler, or what the assumption reaches changes",
   },
   "fresh-names": {
     where: "extract-context.ts namedPrograms and extractionState",

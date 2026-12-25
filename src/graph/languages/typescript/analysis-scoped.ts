@@ -12,6 +12,7 @@ import type {
 import { dropTouching } from "./added-types.js";
 import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
 import { assumedReaches, reachText, sameNames } from "./assumption-reach.js";
+import { namesRecorded } from "./reaching-names.js";
 import { compilerLimited } from "./stored-summary.js";
 import { freshNames } from "./rename.js";
 import {
@@ -206,10 +207,8 @@ export function scopedCandidate(attempt: ScopedAttempt):
       /** `dependents` for a second attempt, where the first finds that the
        * edit changed what they read after all (`OTHERS_READ_IT`). */
       otherwise?: { scanned: boolean };
-      /** Whether no program that loads the file can read it otherwise;
-       * `unassumed`: whether none of them rests on an assumption, which
-       * reaches a file by a name it writes, in a body too. */
-      contained?: (unassumed: () => boolean) => boolean;
+      /** Whether no program that loads the file can read it otherwise. */
+      contained?: () => boolean;
     }
   | undefined {
   const { context, files, hooks, firstIndex, declined, quiet } = attempt;
@@ -264,11 +263,6 @@ export function scopedCandidate(attempt: ScopedAttempt):
   const outside = unstandable.map((file) => file.path);
   if (
     !stored(previous.result) ||
-    // The edited file itself was not renamed for the compiler (rename.ts).
-    (previous.result.data as { renamedForCompiler?: unknown })
-      .renamedForCompiler !== undefined ||
-    (previous.result.data as { dynamicScopeOccurrences?: unknown })
-      .dynamicScopeOccurrences !== undefined ||
     // Without the loading programs' check, nothing outside is allowed.
     (outside.length > 0 && hooks.trustSurface) ||
     // A program's refusal at its source budget depends on what else it
@@ -409,12 +403,17 @@ export function scopedCandidate(attempt: ScopedAttempt):
     // Where the checker tells other files something else after all.
     ...(!dependents && { otherwise: { scanned: false } }),
     // Only positions moved, or no other file can read what changed.
-    contained: (unassumed) =>
+    // An assumption can reach a file by a name it writes, in a body too.
+    contained: () =>
       !dependents &&
       outside.length === 0 &&
       (sameSyntax() ||
         (containedEdit(previousSource, currentSource) &&
-          (sameNames(previousSource, currentSource) || unassumed()))),
+          sameNames(
+            previousSource,
+            currentSource,
+            namesRecorded(previous, files),
+          ))),
   };
 }
 /**
@@ -494,6 +493,20 @@ const PROCESSES = 4;
 const MANY_FILES = 200;
 /** Why an attempt is not made: it could cost more than analysing all files. */
 const TOO_MUCH = "more work than a full analysis";
+/** What a file's record says of the programs that load it, which an edit that
+ * is not analysed in full leaves as it is. */
+function ofItsPrograms({ data }: ParseResult): { [key: string]: Json } {
+  const { loadedBy, reachingNames, reachingLists, failedFilesDigest } =
+    data as {
+      [key: string]: Json | undefined;
+    };
+  return {
+    loadedBy: loadedBy!,
+    ...(reachingNames && { reachingNames }),
+    ...(reachingLists && { reachingLists }),
+    ...(failedFilesDigest && { failedFilesDigest }),
+  };
+}
 /** The source text, in characters, of the files the program `name` loads. */
 function loadedCharacters(files: readonly GraphFile[], name: string): number {
   let characters = 0;
@@ -519,7 +532,7 @@ export function scopedAnalysis(
   outside: readonly string[] = [],
   walkers: ReadonlySet<string> = new Set(),
   dependents?: { scanned: boolean },
-  contained: (unassumed: () => boolean) => boolean = () => false,
+  contained: () => boolean = () => false,
 ): ScopedAnalysis | undefined {
   const { files, hooks, declined, quiet, buildModel, run } = attempt;
   const model = buildModel();
@@ -543,7 +556,6 @@ export function scopedAnalysis(
       return declined("a retried failure");
     again.push({ path: old.path, result });
   }
-  if (model.renames.has(path)) return declined("renamed for the compiler");
   // Fresh names come from every text: the old text must give the same.
   const fresh = freshNames(
     files.map((file) => (file.path === path ? previous.text : file.text)),
@@ -552,6 +564,21 @@ export function scopedAnalysis(
     return declined("fresh names");
   if (model.statedOtherwise(path, previous.text))
     return declined("what a build config states");
+  // The compiler reads another text than the file's where names are renamed:
+  // the same names must be, for the surfaces of the file's own texts to say
+  // what it reads.
+  const renamedBefore = model.renamesOf(path, previous.text);
+  const text = files.find((file) => file.path === path)!.text;
+  const renamedNow = model.renamesOf(path, text);
+  if (renamedBefore.error ?? renamedNow.error)
+    return declined("renamed for the compiler");
+  if (renamedBefore.order !== renamedNow.order)
+    return declined("other names renamed for the compiler");
+  /** The model as it was with the file's previous text. */
+  const earlierModel = {
+    ...model,
+    renames: new Map(model.renames).set(path, renamedBefore),
+  };
   const owners = model.groups.filter((group) =>
     group.roots.includes(toVirtual(path)),
   );
@@ -571,8 +598,7 @@ export function scopedAnalysis(
     !hooks.trustSurface &&
     loaders.length > FEW_PROGRAMS &&
     PROCESSES * loaders.length * FILES_PER_PROGRAM > files.length &&
-    // `unassumed` below asks the programs of the file's own projects alone.
-    !contained(() => loaders.length === owners.length)
+    !contained()
   )
     return declined(TOO_MUCH);
   /** Whether a program knows the edited file by another name than its own:
@@ -592,6 +618,10 @@ export function scopedAnalysis(
   if (dependents) {
     const virtual = toVirtual(path);
     const known = new Set(files.map((file) => file.path));
+    // Files that are not in the graph (a package's declarations that import
+    // the edited file by a link) hold nothing to analyse again. Who sees the
+    // edited file through them is among the dependents.
+    const others = new Set<string>();
     for (const group of loaders as ProjectGroup[]) {
       const host = model.host(group);
       const program = ts.createProgram({
@@ -614,16 +644,13 @@ export function scopedAnalysis(
       const seeing = dependentFiles(program, new Set([virtual]), true);
       if (!seeing) return declined("a dependent declares beyond itself");
       for (const other of seeing)
-        if (other !== path) {
-          if (!known.has(other)) return declined("a dependent outside");
-          also.add(other);
-        }
+        if (other !== path) (known.has(other) ? also : others).add(other);
     }
     const names = new Set(loadedBy);
     // A receiver walk in a file that cannot see the edited one still reads
     // it, or a file whose types follow it, where a program-wide scan finds a
     // write or a use there: extracted again too.
-    const seeing = new Set(also).add(path);
+    const seeing = new Set([...also, ...others, path]);
     for (const file of files)
       if (
         !seeing.has(file.path) &&
@@ -668,20 +695,13 @@ export function scopedAnalysis(
     const before = storedAt.get(walker);
     if (!again || !before || !complete(again.result))
       return declined("a walker's analysis");
-    const data = before.data as {
-      loadedBy: string[];
-      failedFilesDigest?: string;
-    };
     walked.push({
       path: walker,
       result: {
         ...again.result,
         data: {
           ...(again.result.data as { [key: string]: Json }),
-          loadedBy: data.loadedBy,
-          ...(data.failedFilesDigest === undefined
-            ? {}
-            : { failedFilesDigest: data.failedFilesDigest }),
+          ...ofItsPrograms(before),
         },
       },
     });
@@ -736,7 +756,7 @@ export function scopedAnalysis(
         // The host caches what it parsed, so the other files are the
         // same objects (never a program's project-reference redirect).
         name === virtual
-          ? parsedWithinLimit(name, previous.text, version, true)
+          ? parsedWithinLimit(name, renamedBefore.text, version, true)
           : host.getSourceFile(name, version, onError, create),
     };
     const before = ts.createProgram({
@@ -778,23 +798,18 @@ export function scopedAnalysis(
     // Which files the program's assumptions reach decides their links'
     // labels (assumption-reach.ts), and the edit can add an import.
     const reaches = assumedReaches(now, host, model);
-    if (reachText(reaches) !== reachText(assumedReaches(before, host, model)))
+    if (
+      reachText(reaches) !==
+      reachText(assumedReaches(before, host, earlierModel))
+    )
       return "what an assumption reaches";
     return undefined;
   };
   // An edit no loading program can read otherwise (scoped-contained.ts), in
   // programs that stay within their source budget: with the same imports they
   // load the same files, and nothing is left to compare.
-  const unassumed = () =>
-    (loaders as ProjectGroup[]).every((group) => {
-      const session = scope.sessions.get(group);
-      return (
-        !!session &&
-        !assumedReaches(session.program, session.host, model).length
-      );
-    });
   const unread =
-    contained(unassumed) &&
+    contained() &&
     loadedBy.every(
       (name) => loadedCharacters(files, name) <= model.programCharacters,
     );
@@ -879,14 +894,11 @@ export function scopedAnalysis(
     if (!next) return declined(DECLARATIONS_MOVED);
     if (next !== file.result) moved.push({ path: file.path, result: next });
   }
-  const digest = (previous.result.data as { failedFilesDigest?: string })
-    .failedFilesDigest;
   const result: ParseResult = {
     ...item.result,
     data: {
       ...(item.result.data as { [key: string]: Json }),
-      loadedBy,
-      ...(digest === undefined ? {} : { failedFilesDigest: digest }),
+      ...ofItsPrograms(previous.result),
     },
   };
   statistics.scoped++;
