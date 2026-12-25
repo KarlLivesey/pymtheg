@@ -5,6 +5,7 @@
 // would hide; the foot is one menu there.
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { places, writeAddress, type Place } from "./address";
+import { keepPreference, savedPreference } from "./preferences";
 import { IconButton } from "./ui/IconButton";
 import { Menu } from "./ui/Menu";
 import { placeKeys } from "./useStudioKeys";
@@ -43,15 +44,8 @@ export const placeNames: Record<Place, string> = {
   code: "Code",
 };
 
-const foldedKey = "pymtheg.rail";
-const readFolded = () => {
-  try {
-    return localStorage.getItem(foldedKey);
-  } catch {
-    // Storage refused: it follows the width of the window.
-    return null;
-  }
-};
+/** Unset, it follows the width of the window. */
+const readFolded = () => savedPreference("rail") ?? null;
 const narrow = window.matchMedia("(max-width: 1200px)");
 const onWidth = (notify: () => void) => {
   narrow.addEventListener("change", notify);
@@ -135,11 +129,7 @@ export function Rail({
           onClick={() => {
             const next = folded ? "open" : "folded";
             setChosen(next);
-            try {
-              localStorage.setItem(foldedKey, next);
-            } catch {
-              // The choice still holds in this tab.
-            }
+            keepPreference("rail", next);
           }}
         >
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">

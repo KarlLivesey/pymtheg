@@ -371,6 +371,7 @@ try {
       .getByRole("button", { name, exact: true });
   await changePlanVersion({
     root,
+    source: "Test",
     action: "start",
     id: "v1",
     items: [1, 2, 3, 4, 5, 6, 7, 8].map(step),
@@ -381,10 +382,10 @@ try {
   await which("Next").click();
   await expect(rows).toHaveCount(8);
   await line("Step 6").focus();
-  await changePlanVersion({ root, action: "drop", item: "N2" });
+  await changePlanVersion({ root, source: "Test", action: "drop", item: "N2" });
   await expect(rows).toHaveCount(7);
   await expect(line("Step 6")).toBeFocused();
-  await changePlanVersion({ root, action: "drop", item: "N6" });
+  await changePlanVersion({ root, source: "Test", action: "drop", item: "N6" });
   await expect(rows).toHaveCount(6);
   await expect(line("Step 7")).toBeFocused();
   // Only filters that do something here are offered.
@@ -411,7 +412,7 @@ try {
     });
   });
   const again = page.waitForResponse("**/api/architecture/plan-list?*");
-  await changePlanVersion({ root, action: "drop", item: "N3" });
+  await changePlanVersion({ root, source: "Test", action: "drop", item: "N3" });
   await (await again).finished();
   await expect(line("Design 124")).toBeFocused();
   assert.equal(
@@ -424,6 +425,51 @@ try {
   await expect(line("Design 94")).toBeInViewport();
   await page.reload();
   await expect(line("Design 94")).toBeInViewport();
+  // A line pressed after Back opens while the plan is read again.
+  await line("Design 94").click();
+  await expect(back).toBeVisible();
+  let answer = () => {};
+  const waiting = new Promise<void>((resolve) => (answer = resolve));
+  const overview = /\/api\/architecture\?summary/;
+  await page.route(overview, async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  const reading = page.waitForRequest(overview);
+  await changePlanVersion({
+    root,
+    source: "test",
+    action: "plan",
+    items: [
+      { ...step(9), connections: [{ kind: "depends-on", to: "N1" }] },
+    ],
+  });
+  await reading;
+  await page.goBack();
+  await expect(back).toHaveCount(0);
+  await line("Design 93").click();
+  await expect(detail).toContainText("Design 93");
+  // It is read again too, as the plan now has it.
+  const read = page.waitForResponse("**/api/architecture/record?*");
+  answer();
+  await (await read).finished();
+  await page.unroute(overview);
+  await expect(detail).toContainText("Design 93");
+  await page.goBack();
+  await expect(line("Design 93")).toBeFocused();
+  // What waits says for what, and leads there.
+  await clear.click();
+  await which("Next").click();
+  await line("Step 9").click();
+  await expect(detail).toContainText("Waits for");
+  await detail.getByRole("button", { name: "N1 Step 1" }).first().click();
+  await expect(
+    detail.getByRole("heading", { name: "Step 1", exact: true }),
+  ).toBeVisible();
+  await expect(detail).not.toContainText("Waits for");
+  await back.click();
+  await which("All").click();
+  await showSections();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => scrollTo(0, 0));
   // The line itself, not whichever is drawn first while the width changes.

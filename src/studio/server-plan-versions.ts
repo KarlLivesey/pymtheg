@@ -2,6 +2,7 @@
 /** Plan versions in Studio: status and drift reads, and version changes.
  * Reads use the last code index (Studio never indexes on a click); the
  * answer names stale files so the page can say built-ness may be behind. */
+import { personInStudio } from "../architecture/recent-saves.js";
 import { z } from "zod";
 import { planDrift } from "../architecture/plan-drift.js";
 import { planBuildOrder } from "../architecture/plan-next.js";
@@ -231,7 +232,7 @@ export function planVersionRoutes(
         const write = {
           ...options,
           studio: service,
-          source: "Saved in Studio",
+          source: personInStudio,
         };
         if (parsed.data.op === "remove")
           return send(
@@ -281,6 +282,7 @@ export function planVersionRoutes(
               ? { expectedHash: parsed.data.expectedHash }
               : {}),
             studio: service,
+            source: personInStudio,
           }),
         );
       }
@@ -303,7 +305,12 @@ export function planVersionRoutes(
           }).filter(([, v]) => v !== undefined),
         ) as PlanVersionChange;
         return send(
-          await changePlanVersion({ ...options, ...change, studio: service }),
+          await changePlanVersion({
+            ...options,
+            ...change,
+            studio: service,
+            source: personInStudio,
+          }),
         );
       }
     } catch (error) {

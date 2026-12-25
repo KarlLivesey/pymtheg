@@ -9,10 +9,6 @@ import { registeredSource } from "../graph/live-inventory.js";
 import { startChildWorker, type ChildWorker } from "../graph/child-worker.js";
 import { loadDesignTextForRead } from "../architecture/design-sync.js";
 import {
-  planProgress,
-  type PlanProgress,
-} from "../architecture/plan-overview.js";
-import {
   keepRequestSnapshot,
   withOwnScope,
 } from "../architecture/request-scope.js";
@@ -25,13 +21,12 @@ import {
   type ArchitectureStore,
 } from "../architecture/store.js";
 import { hasCodeLinkTable } from "../architecture/store-records.js";
-import type { PlanList } from "../shared/plan-list.js";
+import type { PlanList, RecordWaits } from "../shared/plan-list.js";
 import { storagePath } from "../storage/local.js";
 import type { WorkIssue } from "../architecture/work.js";
 import { StudioError } from "./errors.js";
 import {
   createPlanStanding,
-  standingCounts,
   withStanding,
   type PlanStanding,
 } from "./plan-standing.js";
@@ -43,24 +38,22 @@ import {
 import {
   planList,
   recordIssues,
+  recordWaits,
   type PlanListAsk,
 } from "./service-plan-list.js";
 import type { StudioService } from "./service.js";
 
-/** What Home shows of the plan: its version, and its records by state. */
-export interface PlanStands extends PlanProgress {
-  records: { kind: string; status: string; count: number }[];
-}
 export interface PlanAnswers {
   list: PlanList | null;
-  progress: PlanStands;
   issues: WorkIssue[];
+  waits: RecordWaits;
 }
 export type PlanAsk =
   | { what: "list"; ask: PlanListAsk }
-  | { what: "progress"; listed: number }
   /** Everything the checks say about one record. */
-  | { what: "issues"; id: string; revision?: string | undefined };
+  | { what: "issues"; id: string; revision?: string | undefined }
+  /** What one record of the open version waits for. */
+  | { what: "waits"; id: string; revision?: string | undefined };
 
 /** A plan opened to be read. */
 export interface OpenPlan {
@@ -99,14 +92,9 @@ export function answerPlan(
     return withStanding(standing, signal, async () => {
       const source = { architecture, sources: service.sources, standing };
       if (asked.what === "list") return planList(source, asked.ask, signal);
-      if (asked.what === "issues") return recordIssues(source, asked, signal);
-      return {
-        ...(await planProgress(
-          { root, storedGraph: true, designLoaded: true, signal },
-          asked.listed,
-        )),
-        records: standingCounts(standing),
-      };
+      return asked.what === "waits"
+        ? recordWaits(source, asked, signal)
+        : recordIssues(source, asked, signal);
     });
   }, signal);
 }

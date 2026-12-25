@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { test } from "node:test";
 import {
   appendFile,
@@ -25,7 +26,13 @@ import {
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import * as graphStore from "../dist/graph/store.js";
-import { macMemory } from "../dist/graph/usable-memory.js";
+import {
+  groupLimits,
+  macMemory,
+  memoryWatch,
+  roomToSwap,
+} from "../dist/graph/usable-memory.js";
+import { enoughFor } from "../dist/graph/languages/rust/toolchain-memory.js";
 import { storeRows } from "../scripts/reindex/dump.ts";
 
 async function project(run) {
@@ -134,6 +141,82 @@ async function overlapping(source) {
     const most = 2 ** 40;
     assert.ok(mac(most, 0, 0, 1) > totalmem());
     assert.ok(mac(most, 0, 0, "") <= totalmem());
+    // A container's limit, in both versions of control groups: files that
+    // are only cached there are not in use.
+    const [limit, stat] = [1e6, "active_file 200\ninactive_file 100\n"];
+    const v2 = "/sys/fs/cgroup/a";
+    const v1 = "/sys/fs/cgroup/memory/a";
+    for (const files of [
+      {
+        "/proc/self/cgroup": "0::/a\n",
+        [`${v2}/memory.max`]: `${limit}\n`,
+        [`${v2}/memory.current`]: "900\n",
+        [`${v2}/memory.stat`]: stat,
+      },
+      {
+        "/proc/self/cgroup": "4:cpu:/b\n3:memory:/a\n0::/\n",
+        [`${v1}/memory.limit_in_bytes`]: `${limit}\n`,
+        [`${v1}/memory.usage_in_bytes`]: "900\n",
+        [`${v1}/memory.stat`]: stat.replace(/^/gm, "total_"),
+      },
+    ])
+      assert.deepEqual(
+        groupLimits((path) => files[path] ?? assert.fail(path)),
+        [{ limit, used: 600 }],
+      );
+    // Over a swap file it goes on, while a tenth of that is left, and of what
+    // a container may use of it.
+    const swap = (left, more = {}, size = 4e6) =>
+      roomToSwap(
+        0,
+        (path) =>
+          ({
+            "/proc/meminfo": `SwapTotal: ${size} kB\nSwapFree: ${left} kB\n`,
+            ...more,
+          })[path] ?? "",
+        "linux",
+      );
+    const share = (used) => ({
+      "/proc/self/cgroup": "0::/a\n",
+      [`${v2}/memory.swap.max`]: "3000000000\n",
+      [`${v2}/memory.swap.current`]: `${used}\n`,
+    });
+    assert.deepEqual(
+      [
+        ...[swap(1e6), swap(3e5), swap(0, {}, 0)],
+        ...[swap(2e6, share(1e9)), swap(2e6, share(2.8e9))],
+        ...[roomToSwap(1e8, undefined, "darwin")],
+        ...[roomToSwap(0, undefined, "darwin")],
+      ],
+      [true, false, false, true, false, true, false],
+    );
+    // A run is ended while there is room for all else, the last of two that
+    // began. One that a server makes by itself waits for what it needs, or
+    // for no amount.
+    let left = 3;
+    const noSwap = () => false;
+    const first = memoryWatch(() => left, 1, noSwap);
+    const watch = memoryWatch(() => left, 1, noSwap);
+    const stopped = once(watch.signal, "abort");
+    left = 0.5;
+    await stopped;
+    left = 3;
+    assert.equal(first.end(), undefined);
+    assert.deepEqual([watch.had, watch.end()], [3, 0.5]);
+    assert.deepEqual(
+      [
+        // Another program took the memory, or had it before, or had it twice;
+        // it used up all there is; cargo was at work.
+        { had: 8, took: 0.5 },
+        { had: 4, took: 1.8 },
+        { had: 4, took: 3.2 },
+        { had: 4, took: 3.2, times: 2 },
+        { had: 9, took: 7.2 },
+        { had: 4 },
+        { had: 0.5 },
+      ].map((short) => enoughFor(short, 10, 1)),
+      [2, 4, 4, 7.4, undefined, 4, 1.25],
+    );
     // Rust's analysis is held until TypeScript's has ended: progress then
     // names Rust's again, and the thread still awaits a module's promise.
     process.env.PYMTHEG_TEST_OVERLAP_HEAPS = "8";

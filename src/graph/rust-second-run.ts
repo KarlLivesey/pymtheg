@@ -14,7 +14,6 @@ import type {
   ToolchainState,
 } from "./command-toolchain.js";
 import type { SecondRunFacts } from "./languages/rust/toolchain-second-run.js";
-import { enoughAfter, enoughNow } from "./languages/rust/toolchain-nested.js";
 import * as graphStore from "./store.js";
 
 /** Fewer links than this do not make a second run worth its cost. */
@@ -106,40 +105,24 @@ export function nestedRunView(
   const parts = [
     `${folders(count)} below the root ${count === 1 ? "has a package" : "have packages"} that the root's do not hold: ${answered} answered`,
   ];
-  const free = input.usableBytes?.() ?? 0;
   // Where the fault lies outside, a few passes are enough to know it stays.
   const again =
-    input.ended === undefined &&
-    failed.some(
-      ({ had }) => had !== undefined && (had === 0 || enoughNow(had, free)),
-    );
+    input.ended === undefined && failed.some(({ had }) => had === 0);
   if (failed.length) {
     const { dir, reason, had } = failed[0]!;
-    const enough = had && enoughAfter(had);
     const next =
       had === undefined
         ? ""
-        : input.ended !== undefined
-          ? `; ${input.ended}, and is not tried again until the Rust code or its tools change, or after \`graph index --full\``
-          : enough
-            ? `; it is tried again once ${gigabytes(enough)} are free`
-            : had
-              ? "; it needs more memory than this machine has free"
-              : "; it is tried again";
+        : had === 0 && input.ended === undefined
+          ? "; it is tried again"
+          : `; ${input.ended === undefined ? "it" : `${input.ended}, and`} is not tried again until the Rust code or its tools change, or after \`graph index --full\``;
     parts.push(`${failed.length} gave no answer (${dir}: ${reason}${next})`);
   }
   if (small) parts.push(`${small} too small for a run`);
   if (!waiting.length && again && input.setting !== false)
     return { ready: true, short: false, note: `${parts.join(", ")}.` };
   if (!waiting.length)
-    return {
-      ready: false,
-      // Memory is looked at now and then.
-      short:
-        input.ended === undefined &&
-        failed.some(({ had }) => had !== undefined && !!enoughAfter(had)),
-      note: `${parts.join(", ")}.`,
-    };
+    return { ready: false, short: false, note: `${parts.join(", ")}.` };
   const links = waiting.reduce((sum, each) => sum + each.links, 0);
   parts.push(`${waiting.length} not looked at yet, with ${links} links`);
   const off = input.setting === false;

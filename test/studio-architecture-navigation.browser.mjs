@@ -458,8 +458,8 @@ try {
   await expect(page).toHaveURL(/#view=plan&record=plan:R1&edit=1$/);
   await link("Home").click();
   await page
-    .getByRole("main")
-    .getByRole("button", { name: /^R2\b/ })
+    .getByRole("region", { name: "Last changes" })
+    .getByRole("link", { name: "Second record" })
     .first()
     .click();
   await expect(form).toHaveValue("First record");
@@ -478,7 +478,7 @@ try {
   // Anywhere, in any order: the address, the heading, the rail, the title
   // and what is shown speak of the same place.
   const content = {
-    Home: page.getByText("Findings and checks", { exact: true }),
+    Home: page.getByRole("heading", { name: "Needs attention", exact: true }),
     Plan: page.getByRole("group", { name: "Views of the plan" }),
     Documents: page.getByLabel("Paths only"),
     Designs: page.getByRole("navigation", { name: "Design files" }),
@@ -554,6 +554,19 @@ try {
     alone.getByRole("heading", { level: 1, name: "Plan" }),
   ).toBeVisible();
   await expect(alone).toHaveURL(/\/#view=plan$/);
+  // The theme chosen in the other tab is this one's from its first picture.
+  await expect(alone.locator("html")).toHaveAttribute("data-theme", "dark");
+  // An address that names no session leaves the tab the one it has. That of
+  // another start of Studio is told of, and does not stay in the address.
+  await alone.goto(new URL(app.url).origin + "/?again#token=");
+  await expect(
+    alone.getByRole("heading", { level: 1, name: "Plan" }),
+  ).toBeVisible();
+  await alone.evaluate(() => (location.hash = "#token=another"));
+  await expect(
+    alone.getByText(/^Studio is open under a new address\./),
+  ).toBeVisible();
+  assert.ok(!alone.url().includes("token"), alone.url());
   console.log(
     "Architecture navigation: unfinished form and pending save survive editor/planner switches using a held request handshake; Back, Forward, addresses, filter and keys.",
   );

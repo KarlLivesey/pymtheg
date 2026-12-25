@@ -61,7 +61,6 @@ import {
   writeProject,
 } from "./rust-toolchain-harness.ts";
 import { nestedRunView, secondRunView } from "../dist/graph/rust-second-run.js";
-import { enoughAfter } from "../dist/graph/languages/rust/toolchain-nested.js";
 import * as graphView from "../dist/mcp/graph-view.js";
 
 // Each test has its own project, tools and Cargo cache, passed to the index
@@ -1006,11 +1005,6 @@ test("a module behind a non-default feature: by itself its links name the featur
     // Only memory is worth another look.
     assert.equal(view(peak(11)).short, true);
     assert.equal(view({}).short, false);
-    // Clearly more than was free, or no amount where that is never free.
-    assert.deepEqual(
-      [4, 7, 7.2].map((had) => enoughAfter(had, 8)),
-      [5, undefined, undefined],
-    );
     // What stands in the way of a folder below the root from outside is tried
     // again, but not for ever.
     const below = (had, more = {}) => {
@@ -1024,12 +1018,15 @@ test("a module behind a non-default feature: by itself its links name the featur
     };
     const ended = "it was tried three times";
     assert.deepEqual(
-      [below(0), below(0, { ended }), below(8e8), below(1e18)],
+      [below(0), below(0, { ended }), below(8e8)],
       [
         [true, false, "it is tried again"],
         [false, false, ended],
-        [false, true, "it is tried again once 1.0 GB are free"],
-        [false, false, "it needs more memory than this machine has free"],
+        [
+          false,
+          false,
+          "it is not tried again until the Rust code or its tools change",
+        ],
       ],
     );
     const crashed = { files: 1, state: "unavailable", reason: "it crashed" };

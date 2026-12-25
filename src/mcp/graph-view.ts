@@ -550,6 +550,7 @@ function toolchainSummary(state: ToolchainModuleState) {
     "go",
     "version",
     "configuration",
+    "gapNote",
     "secondRunNote",
     "nestedNote",
     "upgradedLinks",

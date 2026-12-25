@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Studio's HTTP architecture API: results and actionable errors.
 import test from "node:test";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -14,12 +16,14 @@ import {
 import {
   chmod,
   cp,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
   realpath,
   rename,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -33,11 +37,17 @@ import { storagePath } from "../dist/storage/local.js";
 import { startStudio } from "../dist/studio/server.js";
 import { HistoryArchiveTooLarge } from "../dist/architecture/history.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import {
+  personInStudio,
+  recentSaves,
+} from "../dist/architecture/recent-saves.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import * as studio from "../dist/studio/service.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
   closeArchitectureStore,
+  exportStoreHistory,
+  importStoreHistory,
   openArchitectureStore,
   readStoreDocument,
   saveStoreCheckpoint,
@@ -94,6 +104,10 @@ async function withStudio(run, prepare = async () => {}) {
     await rm(root, { recursive: true, force: true });
   }
 }
+/** One turn of the event loop, while another process or a watch is at work.
+ * How many it takes depends on the machine, so they are not counted: a wait
+ * that never ends is ended by the test run's own limit. */
+const turn = () => new Promise((resolve) => setImmediate(resolve));
 /** A write to one Studio, its answer as it came. */
 const post = (app, path, data) =>
   fetch(new URL("/api/" + path, app.url), {
@@ -684,19 +698,14 @@ test("invalid requests, missing content and busy stores return actionable errors
         join(dirname(storagePath(copy, "planning")), "design.lock"),
       );
       designLock.exec("PRAGMA busy_timeout = 0");
-      // A hang backstop, not a time limit: polls, failing with what they saw.
-      for (let polls = 0; ; polls++) {
-        assert.ok(
-          polls < 1_000_000,
-          `the start-up child never held the design lock (exit ${load.child.exitCode}, signal ${load.child.signalCode})`,
-        );
+      for (;;) {
+        await turn();
         try {
           designLock.exec("BEGIN IMMEDIATE");
           designLock.exec("ROLLBACK");
         } catch {
           break;
         }
-        await new Promise((resolve) => setImmediate(resolve));
       }
       designLock.close();
       load.child.kill("SIGKILL");
@@ -732,13 +741,9 @@ test("invalid requests, missing content and busy stores return actionable errors
       join(dirname(storagePath(root, "planning")), "design.lock"),
     );
     designLock.exec("PRAGMA busy_timeout = 0");
-    // A hang backstop, not a time limit: polls, failing with what they saw.
-    let reload = "";
-    for (let polls = 0; ; polls++) {
-      assert.ok(
-        polls < 100000,
-        `no reload child holding the design lock (children: ${reload || "none"}; noticed ${app.design.noticed}, handled ${app.design.handled})`,
-      );
+    let reload;
+    for (;;) {
+      await turn();
       reload = spawnSync(
         "pgrep",
         ["-P", String(process.pid), "-f", "design-load-child"],
@@ -751,7 +756,6 @@ test("invalid requests, missing content and busy stores return actionable errors
         } catch {
           break;
         }
-      await new Promise((resolve) => setImmediate(resolve));
     }
     designLock.close();
     process.kill(Number(reload.split("\n")[0]), "SIGKILL");
@@ -759,16 +763,7 @@ test("invalid requests, missing content and busy stores return actionable errors
     // the store.
     store.exec("ROLLBACK");
     store.close();
-    for (let polls = 0; app.design.loading; polls++) {
-      assert.ok(
-        polls < 1_000_000,
-        `the watch's load did not end (noticed ${app.design.noticed}, handled ${app.design.handled})`,
-      );
-      await Promise.race([
-        app.design.loading,
-        new Promise((resolve) => setImmediate(resolve)),
-      ]);
-    }
+    while (app.design.loading) await app.design.loading;
     assert.notEqual(app.design.outcome, "refused");
     assert.equal(app.design.handled, handled);
     assert.ok(app.design.noticed > handled);
@@ -794,19 +789,7 @@ test("invalid requests, missing content and busy stores return actionable errors
     const { designLoadsForked } = await import(
       "../dist/studio/design-load-process.js"
     );
-    const settled = async (what) => {
-      for (let polls = 0; app.design.loading; polls++) {
-        assert.ok(
-          polls < 1_000_000,
-          `${what}: the watch's load did not end (noticed ${app.design.noticed}, handled ${app.design.handled})`,
-        );
-        await Promise.race([
-          app.design.loading,
-          new Promise((resolve) => setImmediate(resolve)),
-        ]);
-      }
-    };
-    await settled("before the burst");
+    while (app.design.loading) await app.design.loading;
     const planning = [];
     const listening = new AbortController();
     const events = await fetch(new URL("/api/events", app.url), {
@@ -834,15 +817,9 @@ test("invalid requests, missing content and busy stores return actionable errors
         join(root, ".pymtheg/design/documents", `many-${i}.md`),
         `# Many ${i}\n`,
       );
-    for (let polls = 0; app.design.loads === loads; polls++) {
-      assert.ok(polls < 1_000_000, "the watch did not load the burst");
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    await settled("the burst");
-    for (let polls = 0; !planning.length; polls++) {
-      assert.ok(polls < 1_000_000, "the burst's load was not announced");
-      await new Promise((resolve) => setImmediate(resolve));
-    }
+    while (app.design.loads === loads) await turn();
+    while (app.design.loading) await app.design.loading;
+    while (!planning.length) await turn();
     listening.abort();
     assert.deepEqual(
       {
@@ -1664,6 +1641,193 @@ test("a planning record shows its requirement links to code and their state afte
     // A burst of edits ends with the last one loaded.
     for (let i = 1; i <= 20; i++) await retitle(`Totals ${i}`);
     await storeHolds(async () => (await storedTitle("R1")) === "Totals 20");
+    // The latest saves say who made them and which records they changed, each
+    // as many as the store keeps for it.
+    {
+      const { items } = (await ok("overview")).history;
+      assert.deepEqual(
+        [items[0].by, items[0].records],
+        [
+          "files",
+          {
+            total: 1,
+            counts: { changed: 1 },
+            first: [{ id: "R1", title: "Totals 20", change: "changed" }],
+          },
+        ],
+      );
+      const store = new DatabaseSync(storagePath(root, "planning"), {
+        readOnly: true,
+      });
+      const kept = store.prepare(
+        "SELECT count(*) AS n FROM plan_record_history WHERE checkpoint = ?",
+      );
+      assert.deepEqual(
+        items.map(({ records }) => records.total),
+        items.map(({ id }) => kept.get(id).n),
+      );
+      store.close();
+    }
+    // Someone was last here when the visit before this one ended: half an
+    // hour away begins another, a reload does not.
+    {
+      const { absenceMs, here, visitAt } = await import(
+        "../dist/studio/visit.js"
+      );
+      const first = visitAt(null, 1000);
+      const reload = visitAt(first, 1000 + absenceMs - 1);
+      const back = visitAt(reload, reload.seen + absenceMs);
+      assert.deepEqual(
+        [first.before, reload.before, back.before],
+        [null, null, reload.seen],
+      );
+      assert.equal(visitAt(back, back.seen + 1).before, reload.seen);
+      // Kept with the checkout, so another start of Studio knows it.
+      const away = await mkdtemp(join(tmpdir(), "pym-visit-"));
+      await initializeWorkspace(away);
+      const seen = absenceMs,
+        now = 3 * absenceMs;
+      const file = storagePath(away, "visit");
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, JSON.stringify({ seen, before: null }));
+      assert.equal(here(away, now), new Date(seen).toISOString());
+      assert.deepEqual(JSON.parse(await readFile(file, "utf8")), {
+        seen: now,
+        before: seen,
+      });
+      // How Studio looks is the person's choice, for every project and every
+      // start: the page comes with it.
+      const page = async () => {
+        const text = await (await fetch(new URL("/", app.url))).text();
+        return /<html[^>]*>/.exec(text)[0];
+      };
+      assert.equal(await page(), '<html lang="en">');
+      const choose = (chosen) => post(app, "preferences", chosen);
+      await Promise.all([
+        choose({ theme: "dark" }),
+        choose({ rail: "folded" }),
+      ]);
+      assert.equal((await choose({ theme: '"><script>' })).status, 400);
+      const chosen = await page();
+      assert.ok(chosen.includes('data-theme="dark"'), chosen);
+      assert.ok(chosen.includes('data-rail="folded"'), chosen);
+      // Settings kept elsewhere and linked here stay a link.
+      const settings = join(process.env.PYMTHEG_CONFIG_HOME, "studio.json"),
+        elsewhere = join(away, "studio.json");
+      await rename(settings, elsewhere);
+      await symlink(elsewhere, settings);
+      await choose({ rail: "open" });
+      assert.ok((await lstat(settings)).isSymbolicLink());
+      assert.equal(JSON.parse(await readFile(elsewhere, "utf8")).rail, "open");
+      await rm(elsewhere);
+      await choose({ rail: "folded" });
+      assert.equal(
+        JSON.parse(await readFile(elsewhere, "utf8")).rail,
+        "folded",
+      );
+      await rm(settings);
+      // A clock set right by a little forgets no visit.
+      assert.equal(visitAt(back, back.seen - 2000).before, reload.seen);
+      // Who saved is said by the one that saves; "studio" only by Studio's
+      // own page, never by default or of a history from another checkout.
+      const pym = (...args) => {
+        const { status, stdout, stderr } = spawnSync(
+          process.execPath,
+          [
+            fileURLToPath(new URL("../dist/cli/main.js", import.meta.url)),
+            ...args,
+            "--root",
+            away,
+          ],
+          { encoding: "utf8" },
+        );
+        assert.equal(status, 0, stdout + stderr);
+      };
+      const latestOf = async (at) => {
+        const planning = await openArchitectureStore(at, { readOnly: true });
+        const saves = recentSaves(planning.db, 20, 2);
+        closeArchitectureStore(planning);
+        return saves;
+      };
+      const said = async () => {
+        const [{ by, records }] = await latestOf(away);
+        return [by, records.counts, records.first[0].title];
+      };
+      const add = (count, name, source) =>
+        changePlanVersion({
+          root: away,
+          noSync: true,
+          action: "plan",
+          source,
+          items: Array.from({ length: count }, (_, i) => ({
+            item: name + i,
+            title: `${name} ${i}`,
+            kind: "requirement",
+          })),
+        });
+      await changePlanVersion({
+        root: away,
+        noSync: true,
+        action: "start",
+        id: "v1",
+      });
+      await add(10, "Old", personInStudio);
+      assert.deepEqual(await said(), ["studio", { added: 10 }, "Old 0"]);
+      // The plan goes from one document into pages: no old record changed.
+      await add(1500, "New");
+      assert.deepEqual(await said(), [null, { added: 1500 }, "New 0"]);
+      // Each kind of change is named, however many there are of another.
+      await changePlanVersion({
+        root: away,
+        noSync: true,
+        action: "plan",
+        items: ["Old0", "Old1", "Next0", "Next1", "Next2"].map((item) => ({
+          item,
+          title: `${item} now`,
+          kind: "requirement",
+        })),
+      });
+      const [{ records: mixed }] = await latestOf(away);
+      assert.deepEqual(
+        [mixed.counts, mixed.first.map(({ id }) => id).toSorted()],
+        [{ added: 3, changed: 2 }, ["Next0", "Next1", "Old0", "Old1"]],
+      );
+      pym("link", "requirement", "Q2", "--title", "Asked");
+      assert.deepEqual(await said(), ["command", { added: 1 }, "Asked"]);
+      pym("plan", "remove", "Q2");
+      assert.deepEqual(await said(), ["command", { removed: 1 }, null]);
+      const agent = new Client({ name: "saves", version: "1.0" });
+      await agent.connect(
+        new StdioClientTransport({
+          command: process.execPath,
+          args: [
+            fileURLToPath(new URL("../dist/cli/main.js", import.meta.url)),
+            "mcp",
+            away,
+          ],
+          stderr: "ignore",
+        }),
+      );
+      await agent.callTool({
+        name: "requirement_links",
+        arguments: { action: "requirement", id: "Q3", title: "By an agent" },
+      });
+      await agent.close();
+      assert.deepEqual(await said(), ["agent", { added: 1 }, "By an agent"]);
+      const colleague = await mkdtemp(join(tmpdir(), "pym-imported-"));
+      await initializeWorkspace(colleague);
+      const theirs = await openArchitectureStore(away, { readOnly: true }),
+        ours = await openArchitectureStore(colleague);
+      await importStoreHistory(ours, exportStoreHistory(theirs), null);
+      closeArchitectureStore(theirs);
+      closeArchitectureStore(ours);
+      assert.deepEqual(
+        [...new Set((await latestOf(colleague)).map(({ by }) => by))],
+        [null],
+      );
+      await rm(colleague, { recursive: true, force: true });
+      await rm(away, { recursive: true, force: true });
+    }
     // The first read after an edit holds it, however late its notice comes.
     for (let i = 0; i < 10; i++) {
       await ok("overview");
@@ -1901,6 +2065,14 @@ test("a planning record shows its requirement links to code and their state afte
         await ok("overview");
         assert.deepEqual([checks(), reads() > vouchedFor], [checked + 1, true]);
         assert.equal(await storedTitle("R1"), "Saved in Studio");
+        const { items, since } = (await ok("overview")).history;
+        const [latest] = items;
+        // Nobody was here before this visit.
+        assert.equal(since, null);
+        assert.deepEqual(
+          [latest.by, latest.records.first[0].title],
+          ["studio", "Saved in Studio"],
+        );
         await renewalEnded(app.service.root);
         now = 2 * vouchLifetimeMs - 1;
         await ok("overview");
@@ -3028,11 +3200,13 @@ test("a planning record shows its requirement links to code and their state afte
     );
     // The statuses read above are kept for this project while it is open.
     assert.equal(keptProjects(), 1);
-    // The Overview counts each record by the status Records shows, so a
-    // count and the filter it opens agree: an accepted function with no
-    // code is planned, a superseded one stays superseded. The counts kept
-    // from this read are not reused once the saves below land.
-    const countsBefore = (await ok("overview/progress")).records;
+    // An accepted function with no code is planned, a superseded one stays
+    // superseded. What was judged before is not reused once the saves below
+    // land.
+    const stateOf = async (id) =>
+      (await ok("architecture/plan-list?view=all&query=" + id)).items[0]
+        ?.status;
+    assert.equal(await stateOf("F3"), undefined);
     for (const [id, title, status] of [
       ["F2", "later", "accepted"],
       ["F3", "older", "superseded"],
@@ -3042,57 +3216,9 @@ test("a planning record shows its requirement links to code and their state afte
         label: "Plan " + title,
         item: { ...newPlanItem(id), kind: "function", title, status },
       });
-    // A component is used by each record that depends on it once, however
-    // many times one names it.
-    for (const item of [
-      { ...newPlanItem("C1"), kind: "component", title: "Store" },
-      {
-        ...newPlanItem("C2"),
-        kind: "component",
-        title: "Checkout",
-        links: [
-          { kind: "depends-on", target: "plan:C1" },
-          { kind: "depends-on", target: "plan:C1" },
-        ],
-      },
-    ])
-      await ok("architecture/plan", {
-        revision: (await ok("architecture")).index.id,
-        label: "Plan " + item.title,
-        item,
-      });
-    const components = (await ok("overview")).components.items;
     assert.deepEqual(
-      components.map((c) => [c.item, c.usedBy, c.dependsOn]),
-      [
-        ["C1", 1, []],
-        ["C2", 0, ["Store"]],
-      ],
-    );
-    const shownFunctions = {};
-    for (const r of (await ok("architecture/records-page?kind=function")).items)
-      shownFunctions[r.status] = (shownFunctions[r.status] ?? 0) + 1;
-    const overview = await ok("overview/progress");
-    const counted = (keep) =>
-      Object.fromEntries(
-        overview.records.filter((r) => keep(r)).map((r) => [r.status, r.count]),
-      );
-    assert.deepEqual(
-      counted((r) => r.kind === "function"),
-      shownFunctions,
-    );
-    assert.equal(shownFunctions.superseded, 1);
-    assert.equal(
-      countsBefore.find(
-        (r) => r.kind === "function" && r.status === "superseded",
-      ),
-      undefined,
-    );
-    assert.equal(
-      overview.records
-        .filter((r) => r.status === "planned")
-        .reduce((n, r) => n + r.count, 0),
-      (await ok("architecture/records-page?state=planned")).total,
+      [await stateOf("F2"), await stateOf("F3")],
+      ["planned", "superseded"],
     );
     // Next to build in the order Plan versions gives: N1 waits for N2.
     await changePlanVersion({
@@ -3109,14 +3235,6 @@ test("a planning record shows its requirement links to code and their state afte
         { item: "N2", title: "second planned", kind: "function" },
       ],
     });
-    assert.deepEqual(
-      (await ok("overview/progress")).version.toBuild.map((i) => [
-        i.item,
-        i.ready,
-      ]),
-      (await ok("plan-versions/next")).items.map((i) => [i.item, i.ready]),
-    );
-    assert.equal((await ok("overview/progress")).version.toBuild[0].item, "N2");
     const readyWork = await ok("plan-versions/next?readiness=ready");
     const waitingWork = await ok("plan-versions/next?readiness=waiting");
     assert.deepEqual(
@@ -3146,27 +3264,38 @@ test("a planning record shows its requirement links to code and their state afte
       ["plan:N1", "waits for N2"],
     ]);
     assert.deepEqual(await nextRows("first"), [["plan:N1", "waits for N2"]]);
+    // The record says it too, by name.
+    const waitsOf = (id) => ok("architecture/record-waits?id=plan:" + id);
+    assert.deepEqual(await waitsOf("N1"), {
+      records: [{ id: "plan:N2", name: "second planned" }],
+      total: 1,
+    });
+    assert.deepEqual(await waitsOf("N2"), { records: [], total: 0 });
     // Progress and what to build next are one reading of the entries: a
     // dropped entry leaves both together. N1 still needs N2.
     await changePlanVersion({ root, action: "drop", item: "N2" });
-    const dropped = (await ok("overview/progress")).version;
+    const { version: shownVersion, items: afterDrop } = await ok(
+      "architecture/plan-list?view=next",
+    );
     assert.deepEqual(
-      [dropped.progress.planned, dropped.toBuildTotal, dropped.toBuild],
+      [shownVersion, afterDrop.map((r) => [r.id, r.trouble?.brief])],
       [
-        1,
-        1,
-        [
-          {
-            item: "N1",
-            title: "first planned",
-            state: "planned",
-            ready: false,
-          },
-        ],
+        {
+          id: "v1",
+          title: "",
+          open: true,
+          total: 1,
+          done: 0,
+          unchecked: 0,
+          dropped: 1,
+          carried: 0,
+          leftOut: 0,
+        },
+        [["plan:N1", "waits for N2"]],
       ],
     );
     const [waiting] = (await ok("plan-versions/next")).items;
-    assert.equal(waiting.ready, dropped.toBuild[0].ready);
+    assert.equal(waiting.ready, false);
     assert.deepEqual(waiting.waitsFor, [
       {
         item: "N2",
@@ -3328,7 +3457,6 @@ test("a planning record shows its requirement links to code and their state afte
     }
     assert.ok(whole.length > 100, String(whole.length));
     const { InMemoryTransport } = await import("@modelcontextprotocol/server");
-    const { Client } = await import("@modelcontextprotocol/client");
     const { createAgentServer } = await import("../dist/mcp/server.js");
     const { createAgentWorkspace } = await import("../dist/mcp/workspace.js");
     const server = createAgentServer(createAgentWorkspace(root)),

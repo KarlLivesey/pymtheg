@@ -123,9 +123,8 @@ export type EventControls = {
 export function useEvidenceSettings(
   runId: string | undefined,
   results: AnalysisResult[] | undefined,
-  initialFilter: string,
 ) {
-  const settings = useResultListSettings(runId, initialFilter);
+  const settings = useResultListSettings(runId);
   const [events, setEvents] = useState(
     () => new WeakMap<AnalysisResult, EventControls>(),
   );
@@ -353,16 +352,6 @@ export function useAnalysisSelection(
     setFindingFile(null);
     setTracedOnly(false);
   }
-  // Evidence owns its filters while the editor is open. Only seed them
-  // for the visit that starts from the pending count on Overview.
-  const [pendingRun, setPendingRun] = useState<string>();
-  if (pendingRun && (!editorOpen || pendingRun !== runId))
-    setPendingRun(undefined);
-  function openOverviewResults(view: "findings" | "evidence") {
-    if (view === "findings") resetFindingFilters();
-    else setPendingRun(runId);
-    selectTab(view, true);
-  }
   function openTrace(propertyId: string, owner = runId) {
     setTrace({ runId: owner, propertyId });
     setTraceIndex(0);
@@ -381,8 +370,6 @@ export function useAnalysisSelection(
     setTab,
     selectTab,
     resetFindingFilters,
-    openOverviewResults,
-    initialEvidenceFilter: pendingRun ? "unresolved" : "all",
     openTrace,
     compareWith,
     query,

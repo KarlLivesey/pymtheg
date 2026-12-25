@@ -182,6 +182,8 @@ export interface Pieces {
   entries: (version: string) => Iterable<PlanVersionEntry>;
   /** Called between two chunks of it. */
   pause: () => void;
+  /** Told how each entry stands. */
+  judged: (state: EntryProgressState) => void;
 }
 
 function readOrder(
@@ -190,7 +192,7 @@ function readOrder(
   code: PlanCode,
   version: string,
   input: PlanNextInput,
-  { entries: entriesOf, pause }: Partial<Pieces> = {},
+  { entries: entriesOf, pause, judged }: Partial<Pieces> = {},
 ) {
   const scope = buildScope();
   // Entries are judged a chunk at a time, their records, satisfiers,
@@ -222,6 +224,7 @@ function readOrder(
     for (const entry of chunk) {
       const state = judge.state(entry.item);
       scope.collect(entry, state);
+      judged?.(state);
       if (!matches || (state !== "planned" && state !== "unverified")) continue;
       const facts = reads.records.record(entry.item);
       if (
@@ -252,6 +255,8 @@ function readOrder(
   return { ...result, matches, orderDigest: digest?.digest("hex") };
 }
 
+/** How many of the records another waits for are told by name. */
+const waitsTold = 20;
 /** The open version's outstanding work in the order `planBuildOrder` gives
  * it, each with what it waits for: none of it is kept here. */
 export function* openWork(
@@ -261,7 +266,8 @@ export function* openWork(
   reading: Pieces,
 ): Generator<{
   item: string;
-  waitsFor: string | null;
+  /** The first of them. */
+  waitsFor: string[];
   waits: number;
   /** How many wait for it. */
   awaited: number;
@@ -278,7 +284,7 @@ export function* openWork(
     yield {
       awaited: awaited.get(item) ?? 0,
       item,
-      waitsFor: on.keys().next().value ?? null,
+      waitsFor: [...on.keys()].slice(0, waitsTold),
       waits: on.size,
     };
   }

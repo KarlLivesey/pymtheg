@@ -22,12 +22,12 @@ import type { OpenLibrary, RunRoute } from "./toolchain-route.js";
 import { removeRun } from "./toolchain-run-folder.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { JoinOutcome } from "./toolchain-join.js";
-import { usableMemory, wholeMemory } from "../../usable-memory.js";
 import { openBeside, otherFeatures } from "./toolchain-beside.js";
 import type { NestedFolder } from "./toolchain-cache.js";
 import { fileConditions } from "./toolchain-feature-gates.js";
 import { openListing } from "./toolchain-nested-key.js";
 import {
+  endedFromOutside,
   joinRoots,
   rootManifests,
   rootRequest,
@@ -50,9 +50,9 @@ export interface NestedState {
   answered: number;
   /** The next background run makes these, the first one first. */
   waiting: NestedPackage[];
-  /** Not tried again until what it reads changes; one that ran out of memory
-   * also once more is free than `had`, in bytes, when it began. With 0 there
-   * it is tried again in any case: the fault lay outside the project. */
+  /** Not tried again until what it reads changes. `had`: one that ran short of
+   * memory twice, and what was free when the last began, in bytes; with 0 the
+   * fault lay outside the project, and it is tried a few times more. */
   failed: { dir: string; reason: string; had?: number }[];
   /** Folders with too little in them for a run. */
   small: number;
@@ -143,22 +143,6 @@ interface Tries {
   /** One is at work, or was when its process ended. */
   running?: true;
 }
-/** The share of the machine that can be free: the system needs the rest. */
-const FREE_AT_MOST = 0.9;
-/**
- * What has to be free before a run that ran out of memory is tried again:
- * clearly more than it had. Undefined where so much is never free here.
- */
-export function enoughAfter(
-  had: number,
-  whole = wholeMemory(),
-): number | undefined {
-  const enough = 1.25 * had;
-  return enough <= FREE_AT_MOST * whole ? enough : undefined;
-}
-/** Whether as much is free now. */
-export const enoughNow = (had: number, free = usableMemory()): boolean =>
-  free >= (enoughAfter(had) ?? Infinity);
 const TRIES = 2;
 /** The least time that one process of a run may take: a hang backstop. */
 const LEAST_LIMIT_MS = 30 * 60_000;
@@ -179,8 +163,7 @@ function keepTries(cache: string, tries: Tries | undefined): void {
 const gaveUp = (tries: Tries | undefined, key: string | undefined) =>
   key !== undefined &&
   tries?.key === key &&
-  (tries.broken === 0 || tries.broken >= TRIES) &&
-  !(tries.had !== undefined && enoughNow(tries.had))
+  (tries.broken === 0 || tries.broken >= TRIES)
     ? tries.reason
     : undefined;
 
@@ -409,8 +392,7 @@ export async function nestedAnswers(
       const reason = result.part?.partial[0] ?? result.failure?.reason;
       // One of its processes was killed, by the system for its memory say,
       // or for its time.
-      const killed =
-        reason !== undefined && /\bended by SIG|\btimed_out\b/.test(reason);
+      const killed = reason !== undefined && endedFromOutside(reason);
       keepTries(
         cache,
         reason === undefined

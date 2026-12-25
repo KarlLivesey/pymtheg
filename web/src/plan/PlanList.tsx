@@ -274,7 +274,7 @@ export function PlanList({
     );
   }
   return (
-    <div className="plan-list" data-place="list" aria-busy={!own && !error}>
+    <div className="plan-list" aria-busy={!own && !error}>
       {error && (
         <ReadStatus
           label={

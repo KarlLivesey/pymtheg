@@ -170,6 +170,7 @@ export async function linkCommand(
         ...common,
         id: positional[0]!,
         title: values.get("--title")!,
+        source: "Saved by pymtheg link",
         ...(values.has("--text") ? { text: values.get("--text")! } : {}),
         ...(kind ? { kind } : {}),
       });

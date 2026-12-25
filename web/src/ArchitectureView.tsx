@@ -7,12 +7,14 @@ import {
   Activity,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
 } from "react";
 import { lookupEntity, useEntityLookup } from "./useEntityLookup";
 import { useChanged } from "./useChanged";
+import { toTop } from "./useScrollMemory";
 import { useArchitectureDraft } from "./useArchitectureDraft";
 import { shownRecordId } from "./display";
 import { PlanEditor } from "./PlanEditor";
@@ -367,33 +369,42 @@ export function ArchitectureView({
     record: string | undefined;
     document: typeof openedDocument;
   } | null>(null);
+  const openNow = useEffectEvent(() => ({
+    record: detail?.entity.id,
+    document: openedDocument,
+    opening: !!opening,
+  }));
   const reloadFromStore = useEffectEvent(() => {
-    const generation = ++reloads.current,
-      current = () => generation === reloads.current;
-    const open = { record: detail?.entity.id, document: openedDocument };
-    const { record, document } =
-      !open.record && !open.document && restoring.current
-        ? restoring.current
-        : open;
-    restoring.current = { record, document };
+    const generation = ++reloads.current;
+    const atStart = openNow();
+    if (atStart.record || atStart.document || !restoring.current)
+      restoring.current = atStart;
     void refreshLatest()
       .then(async (loaded) => {
-        if (!loaded || !current()) return;
-        if (
-          record &&
-          loaded.index &&
-          (await lookupEntity(loaded.index.id, record))
-        )
-          return current() ? inspect(record, loaded.index) : undefined;
-        if (!current()) return;
-        if (document && loaded.index)
-          return openDocument(document.path, document.fragment, loaded.index);
+        if (!loaded) return;
+        // Someone may have opened another since, or be opening one.
+        const { target, index: at } = loaded;
+        if (target?.kind === "record")
+          return inspect(target.id, at, target.label);
+        if (target) return openDocument(target.path, target.fragment, at);
+        const now = openNow();
+        const { record, document } =
+          now.record || now.document ? now : (restoring.current ?? now);
+        const since = reloads.current;
+        const goneOn = () => since !== reloads.current || openNow().opening;
+        if (record && at) {
+          const kept = await lookupEntity(at.id, record);
+          if (goneOn()) return;
+          if (kept) return inspect(record, at);
+        }
+        if (document && at)
+          return openDocument(document.path, document.fragment, at);
         setDetail(null);
         setDocument(null);
       })
       .catch(failed)
       .finally(() => {
-        if (current()) restoring.current = null;
+        if (generation === reloads.current) restoring.current = null;
       });
   });
   useEffect(() => {
@@ -557,7 +568,7 @@ export function ArchitectureView({
         at !== index
       )
         await openDocument(to.doc, to.at, at);
-    } else if (detail || openedDocument) {
+    } else if (detail || openedDocument || opening) {
       returning.current = true;
       closeSelection();
     }
@@ -599,6 +610,9 @@ export function ArchitectureView({
       onShown(address, undefined, along);
     },
   });
+  // Each part of this place starts at its top.
+  const workspace = useRef<HTMLElement>(null);
+  useLayoutEffect(() => toTop(workspace.current?.closest("main")), [view]);
   const openError = opening?.error;
   const openTarget = opening?.target;
   const openName =
@@ -609,6 +623,7 @@ export function ArchitectureView({
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
   return (
     <section
+      ref={workspace}
       className="architecture-workspace"
       aria-busy={overviewPending}
       data-form={planning || editing ? "" : undefined}
@@ -1001,6 +1016,7 @@ export function ArchitectureView({
               onOpenCode={onOpenCode}
               changes={planningChange.count}
               changedAt={planningChange.at}
+              toForm={openView?.toForm ? openView.count : 0}
               onChanged={() => {
                 void load().catch(failed);
               }}

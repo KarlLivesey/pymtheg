@@ -192,15 +192,23 @@ export async function runCommandIndex(
           const rust = baseline?.toolchain?.rust;
           const state =
             rust?.state ?? graphStore.baselineRustToolchainState(currentStore);
-          // An index makes a second pass that waits; anything else leaves it.
+          // An index makes a second pass that waits, and a run for a folder
+          // whose last one failed; anything else leaves them.
           const second =
             request.command === "index" &&
             !request.rustSourceFirst &&
-            (rust?.allFeatures?.state === "pending" || !!request.rustSecondRun);
+            (rust?.allFeatures?.state === "pending" ||
+              !!rust?.roots?.some(({ again }) => again) ||
+              !!request.rustSecondRun);
           if (state === "used" && !second)
             rustRefresh =
               rust?.key && rust.rustProbe && rust.key !== invalidatedRustKey
-                ? { mode: "check", key: rust.key, probe: rust.rustProbe }
+                ? {
+                    mode: "check",
+                    key: rust.key,
+                    probe: rust.rustProbe,
+                    ...(rust.roots ? { roots: rust.roots } : {}),
+                  }
                 : undefined;
           // Nothing to check against: a stale route, or one whose key went
           // with the completion that a stopped run took away. An index goes
@@ -284,6 +292,7 @@ export async function runCommandIndex(
         ? {}
         : { scriptsSince: request.scriptsSince }),
       ...(request.rustSecondRun ? { inBackground: true } : {}),
+      ...(request.rustAutomatic ? { automatic: true } : {}),
       ...(request.rustSecondRun === "nested" ? { rustNested: true } : {}),
       ...(request.rustSecondRun === "nested-others"
         ? { rustNested: "others" }

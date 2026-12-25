@@ -12,7 +12,7 @@ import {
   withoutExtensionText,
 } from "../graph/languages/typescript/import-extension.js";
 import { graphWaits, sayWaiting } from "./waiting.js";
-import { rustRouteWaits } from "../graph/rust-route-waits.js";
+import { firstPassWaits, rustRouteWaits } from "../graph/rust-route-waits.js";
 import {
   endWithStarter,
   ONE_RUST_PASS,
@@ -118,6 +118,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
     lines.push(
       `  Code behind features: ${second.state}${second.reason ? ` (${second.reason})` : ""}`,
     );
+  if (rust?.state === "used" && rust.gapNote) lines.push(`  ${rust.gapNote}`);
   if (rust?.secondRunNote) lines.push(`  ${rust.secondRunNote}`);
   if (rust?.nestedNote) lines.push(`  ${rust.nestedNote}`);
   // C-109: the declared compiler inputs the route verified and used.
@@ -517,7 +518,11 @@ async function sourceFirstIndex(
   if (request.full) request = { ...request, scriptsSince: Date.now() };
   const first = await run({ ...request, rustSourceFirst: true }, settle);
   // Every file was read again: what follows is for Rust's toolchain alone.
-  request = { ...request, full: false };
+  request = {
+    ...request,
+    full: false,
+    ...(process.env[ONE_RUST_PASS] ? { rustAutomatic: true } : {}),
+  };
   if (!pending(first) || signal.aborted) return first;
   // The turn of passes: one that a server started has it already.
   const background = !!process.env[ONE_RUST_PASS];
@@ -531,7 +536,7 @@ async function sourceFirstIndex(
       );
   try {
     let response = first;
-    if (first.toolchain?.rust?.state === "stale") {
+    if (firstPassWaits(first.toolchain?.rust)) {
       process.stderr.write(
         "graph rust toolchain: source-only Rust links are ready; running cargo and rust-analyzer to upgrade them\n",
       );

@@ -57,6 +57,13 @@
   display: flex;
   align-items: center;
 }
+.inspector-facts dd.inspector-waits {
+  flex-direction: column;
+  align-items: start;
+}
+.inspector-waits .text-link {
+  text-align: left;
+}
 .inspector-facts .record-state {
   margin: 0;
 }

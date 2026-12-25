@@ -330,6 +330,8 @@ export interface ToolchainRequest {
   scriptsSince?: number;
   /** Nobody waits for the run: its tools stand back for other work. */
   inBackground?: boolean;
+  /** A server makes the run by itself: not after one that ran out of memory. */
+  automatic?: boolean;
   /** Runs those packages below the root that wait (toolchain-nested.ts);
    * "others": but for one whose run was broken off. */
   rustNested?: true | "others";
@@ -351,6 +353,8 @@ export interface ToolchainRequest {
         mode: "check";
         key: string;
         probe: import("./languages/rust/toolchain.js").RustProbe;
+        /** The folders that had no answers, and why: said until they are run. */
+        roots?: import("./command-toolchain.js").RootWithoutAnswers[];
       }
     | { mode: "defer" }
     | { mode: "source-first" };

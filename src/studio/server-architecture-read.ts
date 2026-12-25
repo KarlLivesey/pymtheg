@@ -45,11 +45,7 @@ import {
   viewFilters,
   type PlanListView,
 } from "../shared/plan-list.js";
-import {
-  studioOverview,
-  studioOverviewChecks,
-  studioOverviewProgress,
-} from "./service-overview.js";
+import { studioOverview } from "./service-overview.js";
 import { entitiesById, resolveTarget } from "./service-revision-index.js";
 
 const planId = (key: string) =>
@@ -219,18 +215,8 @@ export async function architectureReadRoutes({
         Number(url.searchParams.get("limit") ?? 20),
       ),
     );
-  if (req.method === "GET" && url.pathname === "/api/overview/checks") {
-    const cancel = abortOnClose(res);
-    return sendCheck({ req, res, send }, (report) =>
-      studioOverviewChecks(service, cancel.signal, report),
-    );
-  }
   if (req.method === "GET" && url.pathname === "/api/overview")
     return send(await studioOverview(service, abortOnClose(res).signal));
-  if (req.method === "GET" && url.pathname === "/api/overview/progress")
-    return send(
-      await studioOverviewProgress(service, abortOnClose(res).signal),
-    );
   if (req.method === "GET" && url.pathname === "/api/architecture/work") {
     // One page of the issues (of one origin, when asked), with every
     // kind's count: the list is never sent whole.
@@ -400,13 +386,14 @@ export async function architectureReadRoutes({
   }
   if (
     req.method === "GET" &&
-    url.pathname === "/api/architecture/record-issues"
+    (url.pathname === "/api/architecture/record-issues" ||
+      url.pathname === "/api/architecture/record-waits")
   )
     return send(
       await askPlan(
         service,
         {
-          what: "issues",
+          what: url.pathname.endsWith("-waits") ? "waits" : "issues",
           revision: url.searchParams.get("revision") || undefined,
           id: url.searchParams.get("id") ?? "",
         },

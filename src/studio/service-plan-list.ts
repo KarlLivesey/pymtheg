@@ -10,9 +10,13 @@ import type {
   PlanListRow,
   PlanListView,
   RowTrouble,
+  RecordWaits,
 } from "../shared/plan-list.js";
 import { hash } from "../shared/identity.js";
-import { openVersion } from "../architecture/plan-versions-table.js";
+import {
+  hasPlanVersionTables,
+  openVersion,
+} from "../architecture/plan-versions-table.js";
 import { planningRecordsFor } from "../architecture/plan-entities.js";
 import { inGroup } from "../architecture/plan-search-rows.js";
 import { planRowsFresh } from "../architecture/plan-rows.js";
@@ -89,7 +93,10 @@ const briefs: [kind: WorkIssue["kind"], brief: string][] = [
   ["open-question", "not answered"],
   ["missing-criteria", "does not say when it is done"],
 ];
-const rankOf = new Map(briefs.map(([kind], i) => [kind, i]));
+// What the code says comes worst first by itself (`codeChecks`).
+const rankOf = new Map(
+  briefs.map(([kind], i) => [kind, kind === "plan-drift" ? 0 : i]),
+);
 const briefOf = (issue: WorkIssue) =>
   issue.brief ?? briefs[rankOf.get(issue.kind)!]![1];
 
@@ -131,12 +138,13 @@ export async function planList(
   let listed: Listed, attention: string | undefined;
   if (ask.view === "next") {
     await orderStanding(standing, signal);
-    listed = nextList(reading);
+    listed = { ...nextList(reading), ...versionOf(standing) };
   } else if (ask.view === "attention") {
     attention = await findWrong(source, reading, signal);
     listed = {
       ...attentionList(reading),
       withoutCheck: standing.wrong!.withoutCheck,
+      ...(current ? { compared: standing.checked?.compared ?? 0 } : {}),
     };
   } else listed = await recordList(source, reading);
   const { failed, found } = standing.checked ?? {};
@@ -150,6 +158,7 @@ export async function planList(
     groups: groupsOf(db),
     items: withGroups(db, listed.items),
     ...(current && failed ? { unread: failed } : {}),
+    ...(current && !standing.codeRead ? { noCode: true } : {}),
   };
 }
 
@@ -400,7 +409,7 @@ function nextList(reading: Reading): Listed {
   const listed = rowsOf(reading, found);
   const wrong = troublesOf(db, listed.items);
   const waits = db.prepare(
-    "SELECT waits_for, waits, awaited FROM temp.ordered WHERE id = ?",
+    "SELECT waits_for ->> 0 AS waits_for, waits, awaited FROM temp.ordered WHERE id = ?",
   );
   return {
     ...listed,
@@ -425,6 +434,53 @@ function nextList(reading: Reading): Listed {
       return { ...row, ...(trouble ? { trouble } : {}) };
     }),
   };
+}
+
+/** The version whose work is listed, with its progress as it was judged for
+ * the order; the last one, when none is open. */
+function versionOf({
+  store: { db },
+  progress,
+}: PlanStanding): Pick<PlanList, "version"> {
+  if (!hasPlanVersionTables(db)) return {};
+  const open = openVersion(db);
+  if (open) {
+    const { total, dropped, carried, disabled, built, accepted, unverified } =
+      progress;
+    return {
+      version: {
+        id: open.id,
+        title: open.title,
+        open: true,
+        total: total - dropped - carried,
+        done: built + accepted,
+        unchecked: unverified,
+        dropped,
+        carried,
+        leftOut: disabled,
+      },
+    };
+  }
+  const last = db
+    .prepare(
+      "SELECT id, title FROM plan_versions ORDER BY ordinal DESC LIMIT 1",
+    )
+    .get();
+  return last
+    ? {
+        version: {
+          id: String(last.id),
+          title: String(last.title),
+          open: false,
+          total: 0,
+          done: 0,
+          unchecked: 0,
+          dropped: 0,
+          carried: 0,
+          leftOut: 0,
+        },
+      }
+    : {};
 }
 
 const check = "missing-criteria";
@@ -561,4 +617,29 @@ export async function recordIssues(
   return [...everyIssue(issues)]
     .filter((issue) => issue.id === id)
     .sort((a, b) => rankOf.get(a.kind)! - rankOf.get(b.kind)!);
+}
+
+/** What a record waits for in the open version; nothing for one that is not
+ * outstanding there, or in an earlier plan. */
+export async function recordWaits(
+  { architecture, standing }: PlanListSource,
+  { id, revision }: { id: string; revision?: string | undefined },
+  signal: AbortSignal,
+): Promise<RecordWaits> {
+  const read = await revisionView(architecture, revision);
+  const none = { records: [], total: 0 };
+  if (!read || storeActiveRevisionId(read.store) !== read.view.id) return none;
+  await orderStanding(standing, signal);
+  const row = read.store.db
+    .prepare("SELECT waits_for, waits FROM temp.ordered WHERE id = ?")
+    .get(id);
+  if (!row) return none;
+  const names = JSON.parse(String(row.waits_for)) as string[];
+  return {
+    records: names.map((item) => {
+      const other = "plan:" + item;
+      return { id: other, name: read.view.entity(other)?.name ?? "" };
+    }),
+    total: Number(row.waits),
+  };
 }

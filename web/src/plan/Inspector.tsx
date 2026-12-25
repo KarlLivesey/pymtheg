@@ -16,7 +16,9 @@ import type { OpenCode } from "../CodeLinkActions";
 import { CopyId } from "../CopyId";
 import { shownRecordId } from "../display";
 import { FunctionDesignSummary } from "../FunctionDesign";
-import { ago } from "../Overview";
+import type { RecordWaits } from "../../../src/shared/plan-list";
+import { useRead } from "../home/useRead";
+import { ago } from "../ago";
 import { PlanningEvidence } from "../PlanningEvidence";
 import { PlanStructureSummary } from "../PlanStructureFields";
 import { RecordCodeLinks } from "../RecordCodeLinks";
@@ -84,6 +86,14 @@ export function Inspector({
   const question = entity.kind === "question";
   const state = shownItemState(status, entity.kind);
   const native = entity.document === "architecture/plan.json";
+  // Asked only where the list may have it among what is next.
+  const waits = useRead<RecordWaits>(
+    entity.id.startsWith("plan:") && !entity.conflictOf
+      ? "architecture/record-waits?" +
+          new URLSearchParams({ revision, id: entity.id }).toString()
+      : null,
+    changes,
+  ).value;
   const missing: string[] = [
     ...(entity.summary ? [] : ["what it is"]),
     ...(acceptance ? [] : ["when it is done"]),
@@ -140,6 +150,26 @@ export function Inspector({
           </span>
           <small className="eyebrow">{whyShown(entity, status, shown)}</small>
         </dd>
+        {!!waits?.total && (
+          <>
+            <dt>Waits for</dt>
+            <dd className="inspector-waits">
+              {waits.records.map((other) => (
+                <button
+                  key={other.id}
+                  type="button"
+                  className="text-link"
+                  onClick={() => void inspect(other.id)}
+                >
+                  <code>{shownRecordId(other.id)}</code> {other.name}
+                </button>
+              ))}
+              {waits.total > waits.records.length && (
+                <span>and {waits.total - waits.records.length} more</span>
+              )}
+            </dd>
+          </>
+        )}
         {owned && (
           <>
             <dt>Owner</dt>

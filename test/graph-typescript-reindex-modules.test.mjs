@@ -123,10 +123,8 @@ const SHAPES = [
     name: "a workspace package with an unbuilt declared entry",
     file: "packages/lib/src/index.ts",
     include: ["src", "packages"],
-    visibleScoped: false,
-    // The program assumes the entry is the compiler's emit. A body edit of
-    // its source is scoped when no walk read it: the program without the
-    // route sees the same declarations.
+    // The program assumes the entry is the compiler's emit: its importers see
+    // the source, and an edit there, as those of any file do.
     files: {
       "package.json": JSON.stringify({
         name: "fixture",
@@ -152,11 +150,10 @@ const SHAPES = [
   {
     name: "a program with a free require (the bundler assumption)",
     file: "src/f.ts",
-    visibleScoped: false,
     files: {
       "src/f.ts": 'export function f(): string {\n  return "";\n}\n' + TOUCH,
       // An ES module's free require is read as the loader only under a
-      // bundler's assumption: its program has a neutral differential.
+      // bundler's assumption.
       "src/g.js":
         'import { f } from "./f";\nconst m = require("./m");\nf().toUpperCase();\nm.run();\n',
       "src/m.ts": "export function run() {}\n",
@@ -233,10 +230,8 @@ test("TypeScript re-index equals cold: an edited body a receiver walk reads, and
 // With preserveSymlinks, a workspace file read through its checkout path and
 // through node_modules is two files to the compiler (another module format,
 // another package scope): `#choice` resolves to the import target in one and
-// the require target in the other. The program without the assumed entry
-// must not reuse the other one's parse: the edit changes what the edited
-// function returns there, so it is not scoped. Nor is an edit of a body that
-// comes to write a global name of the assumed entry: its importer's links are
+// the require target in the other. An edit of a body that comes to write a
+// global name of the assumed entry is not scoped: its importer's links are
 // labelled then (assumption-reach.ts).
 test("TypeScript re-index equals cold: a workspace file under two names with preserveSymlinks", () => {
   const edited =
@@ -346,7 +341,7 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
             "true",
           ),
         },
-        scoped: false,
+        scoped: true,
       },
       {
         name: "a body that writes another name",
@@ -431,8 +426,14 @@ test("TypeScript re-index equals cold: a broken config elsewhere, retried on eve
   // trpc's Nuxt examples: a config extends a generated file that is missing,
   // so the files it governs fail, and the core retries them every time. So
   // it does a JavaScript file with TypeScript-only syntax, whose failure
-  // reads the compiler options.
+  // reads the compiler options, and a file the compiler throws on.
   const f = "export function f(): string {\n  return 'f';\n}\n" + TOUCH;
+  const THROWN_ON = 'enum E { A = E["B"] }\n';
+  const enums =
+    '/// <reference path="../throws/a.ts" />\n/// <reference path="../throws/b.ts" />\n';
+  const seen = (name) =>
+    `${enums}export function k(): { E: typeof ${name} } {\n  return { E: ${name} };\n}\n`;
+  let exhausted = false;
   await equalAfterEdits(
     {
       "tsconfig.json": tsconfig(),
@@ -442,10 +443,22 @@ test("TypeScript re-index equals cold: a broken config elsewhere, retried on eve
       }),
       "examples/app.ts": "export const app = 1;\n",
       "loose/bad.js": "namespace Bad {\n  export const x = 1;\n}\n",
+      "throws/tsconfig.json": tsconfig(["."]),
+      "throws/a.ts": THROWN_ON,
+      "throws/b.ts": "enum E { B = 1 }\nenum F { A = 1 }\n",
+      "seen/tsconfig.json": tsconfig(["."]),
+      "seen/k.ts": seen("E"),
+      "src/once.ts": "export const once = 1;\n",
       "src/f.ts": f,
       "src/g.ts": 'import { f } from "./f";\nf().toUpperCase();\n',
     },
     [
+      {
+        name: "a file on which the stack ran out once",
+        edit: {},
+        scoped: false,
+        reused: false,
+      },
       {
         name: "a body-only edit beside the broken config",
         edit: {
@@ -485,8 +498,84 @@ test("TypeScript re-index equals cold: a broken config elsewhere, retried on eve
         edit: { "loose/bad.js": "export const x = 1;\n" },
         scoped: false,
       },
+      {
+        name: "files the compiler throws on, one through another project",
+        edit: {
+          "throws/c.ts": `${enums}const v = { x: E.A };\nv.x.toFixed();\n`,
+          "through/tsconfig.json": tsconfig(["."]),
+          "through/c.ts":
+            'import { k } from "../seen/k";\nconst v = { x: k().E.A };\nv.x.toFixed();\n',
+        },
+        scoped: false,
+        check(store) {
+          for (const path of ["throws/c.ts", "through/c.ts"])
+            assert.match(
+              graphStore.getFile(store, path).result.diagnostics[0].message,
+              /^The TypeScript compiler failed .*Debug Failure/,
+            );
+        },
+      },
+      {
+        name: "a body-only edit beside those",
+        edit: {
+          "src/f.ts": f.replace("  return 0;", "  void 0;\n  return 0;"),
+        },
+        scoped: true,
+      },
+      {
+        name: "a re-index with no edit, with those",
+        edit: {},
+        scoped: false,
+        reused: true,
+      },
+      {
+        name: "a program that asks for one of them",
+        edit: { "src/f.ts": '/// <reference path="../throws/c.ts" />\n' + f },
+        scoped: false,
+      },
+      {
+        name: "that program without it",
+        edit: { "src/f.ts": f },
+        scoped: false,
+      },
+      {
+        name: "what one reads through a file that only it imports",
+        edit: { "seen/k.ts": seen("F") },
+        scoped: false,
+        check: (store) =>
+          assert.equal(
+            graphStore.getFile(store, "through/c.ts").result.status,
+            "clean",
+          ),
+      },
+      {
+        name: "another file of its project, so that it no longer throws",
+        edit: { "throws/a.ts": "enum E { A = 2 }\n" },
+        scoped: false,
+      },
+      {
+        name: "it throws again",
+        edit: { "throws/a.ts": THROWN_ON },
+        scoped: false,
+      },
+      {
+        name: "its project no longer takes that file",
+        edit: { "throws/tsconfig.json": tsconfig(["c.ts", "b.ts"]) },
+        scoped: false,
+      },
+      {
+        name: "the file removed",
+        edit: { "throws/c.ts": null },
+        scoped: false,
+      },
     ],
-    typescriptModule(),
+    typescriptModule({
+      syntaxFault(path) {
+        if (path !== "src/once.ts" || exhausted) return;
+        exhausted = true;
+        throw RangeError("Maximum call stack size exceeded");
+      },
+    }),
   );
 });
 
@@ -611,15 +700,15 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       declined: ["a comparison without an end"],
     },
     {
-      name: "a project that rests on an assumption",
-      file: "p8/loader.js",
-      edit: 'export {};\nvoid require("./use");\n',
+      name: "a file that sees it and declares a global",
+      file: "p8/wide.ts",
+      edit: 'import "../lib/f";\ndeclare global {\n  var wide: number;\n}\n',
       declined: ["no previous facts"],
     },
     {
       name: "where the full analysis goes on in it",
       edit: f("void 2;\n  "),
-      declined: ["a loading program's assumption"],
+      declined: ["a dependent declares beyond itself"],
       handedOn: 1,
     },
     {
@@ -628,7 +717,7 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       group: "p0/tsconfig.json",
       hangs: "1",
       edit: f("void 2;\n  ", "1"),
-      declined: ["a loading program's assumption"],
+      declined: ["a dependent declares beyond itself"],
       handedOn: 1,
     },
     {
