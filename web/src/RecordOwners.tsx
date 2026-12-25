@@ -2,6 +2,7 @@
 import { isComposing } from "./search-keys";
 import { useMemo, useState } from "react";
 import { useChanged } from "./useChanged";
+import { IconButton } from "./ui/IconButton";
 
 const pageSize = 12;
 
@@ -61,23 +62,23 @@ export function RecordOwners({
       />
       <div className="owner-range">
         {matches.length > pageSize && (
-          <button
-            aria-label="Previous owners"
+          <IconButton
+            label="Previous owners"
             disabled={!offset}
             onClick={() => setOffset(offset - pageSize)}
           >
             ‹
-          </button>
+          </IconButton>
         )}
         <span role="status">{range}</span>
         {matches.length > pageSize && (
-          <button
-            aria-label="Next owners"
+          <IconButton
+            label="Next owners"
             disabled={end === matches.length}
             onClick={() => setOffset(end)}
           >
             ›
-          </button>
+          </IconButton>
         )}
       </div>
     </div>

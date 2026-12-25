@@ -9,6 +9,7 @@ import {
   type ImportResult,
 } from "./report-files";
 import type { ImportMessage } from "./report-worker";
+import { Button } from "./ui/Button";
 
 type ImportJob = { reader: FileReader; worker?: Worker; previous: boolean };
 
@@ -170,15 +171,18 @@ export function useReportImport(
       role={error ? "alert" : "status"}
     >
       <span>{text}</span>
-      <button onClick={dismiss}>{reading ? "Cancel import" : "Dismiss"}</button>
+      <Button bar onClick={dismiss}>
+        {reading ? "Cancel import" : "Dismiss"}
+      </Button>
       {!reading && (
-        <button
+        <Button
+          bar
           onClick={() =>
             (previous ? previousInput : reportInput).current?.click()
           }
         >
           {interrupted ? "Choose report again" : "Choose another report"}
-        </button>
+        </Button>
       )}
     </div>
   ) : null;

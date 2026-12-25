@@ -8,6 +8,7 @@ import type { SymbolView } from "../../src/studio/protocol";
 import { short } from "./app-helpers";
 import { AnalysisList } from "./AnalysisList";
 import { DependencyMap, type DependencyGraph } from "./DependencyMap";
+import { Empty } from "./ui/Empty";
 
 export function Structure({
   symbols,
@@ -165,14 +166,13 @@ export function Structure({
         )}
       </AnalysisList>
       {!filtered.length && (
-        <div className="empty-state">
-          <h2>No components in this view</h2>
+        <Empty title="No components in this view">
           <p>
             {symbols.length
               ? "Try a different component name or kind."
               : "Run a local check to load the typed structure of this file."}
           </p>
-        </div>
+        </Empty>
       )}
     </>
   );

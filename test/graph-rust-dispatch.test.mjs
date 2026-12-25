@@ -523,6 +523,16 @@ test("first probes alone prove dot calls; trait and cfg choices never close", as
   );
   own.one("h.clone", "impl Clone for H::clone");
   own.one("h.next", "impl Iterator for H::next");
+  // Through a pointer that `self` is, that has the method too.
+  const held = await graph(
+    lib(
+      `use std::sync::Arc;struct H;impl Clone for H{fn clone(&self)->H{H}}impl H{fn a(self:&Arc<Self>){self.clone();}}`,
+    ),
+  );
+  assert.equal(
+    held.library("calls", "self.clone")[0]?.symbol,
+    "clone::Clone::clone",
+  );
   assert.deepEqual(
     ["h.count", "d.clone"].map((n) => own.library("calls", n)[0]?.symbol),
     ["iter::Iterator::count", "clone::Clone::clone"],

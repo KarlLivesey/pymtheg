@@ -491,6 +491,11 @@ serial(
             return { child, done };
           };
           const lib = join(project, "src/lib.rs");
+          await cli("link", "requirement", "R0", "--title", "Early").done;
+          const early = await cli("link", "add", "R0", "caller", "--no-sync")
+            .done;
+          assert.equal(early.code, 1);
+          assert.match(early.out, /^Not indexed yet: run pymtheg graph index/);
           const pass = cli("graph", "index", "--json");
           await ready(tools.ready, pass.done);
           appendFileSync(lib, "pub fn edited_now() {}\n");
@@ -557,14 +562,18 @@ serial(
           const added = await adds.done;
           assert.equal(added.code, 0, added.out + added.said);
           const touched = ["link", "touched", "edited_now"];
-          const impact = JSON.parse(
-            (await cli(...touched, "--impact", "--no-sync", "--json").done).out,
-          );
-          assert.equal(impact.impactIncomplete, true);
-          assert.match(
-            impact.impactNotes.join(),
-            /Rust toolchain links are stale/,
-          );
+          const byFile = ["link", "touched", "--file", "src/lib.rs"];
+          for (const args of [touched, byFile]) {
+            const { code, out } = await cli(
+              ...[...args, "--impact", "--no-sync", "--json"],
+            ).done;
+            const impact = JSON.parse(out);
+            assert.deepEqual([code, impact.impactIncomplete], [2, true]);
+            assert.match(
+              impact.impactNotes.join(),
+              /Rust toolchain links are stale/,
+            );
+          }
           // A wait for another's design write is said, and ends on Ctrl-C.
           await withDesignLock(project, async () => {
             const waits = cli("link", "add", "R1", "caller");

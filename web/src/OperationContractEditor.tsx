@@ -20,6 +20,7 @@ import {
   readSourceEditPreview,
   type SourceEditPreview,
 } from "../../src/studio/interface-data";
+import { Button } from "./ui/Button";
 
 export function OperationContractEditor(props: {
   file: string;
@@ -230,7 +231,8 @@ export function OperationContractEditor(props: {
             <pre>{baseline.declarationText}</pre>
             <h4>Current source</h4>
             <pre>{current.declarationText}</pre>
-            <button
+            <Button
+              bar
               onClick={() => {
                 focus.current = "[data-preview-operation]";
                 const rules = { ...edit };
@@ -239,8 +241,9 @@ export function OperationContractEditor(props: {
               }}
             >
               Keep my rule edits against current source
-            </button>
-            <button
+            </Button>
+            <Button
+              bar
               onClick={() => {
                 focus.current = "[data-preview-operation]";
                 if (current.definition)
@@ -254,7 +257,7 @@ export function OperationContractEditor(props: {
               }}
             >
               Use current {subject} rules
-            </button>
+            </Button>
           </section>
         )}
         {current && (
@@ -354,7 +357,7 @@ export function OperationContractEditor(props: {
                     <option value="upper">At most this much</option>
                   </select>
                 </label>
-                <button
+                <Button
                   onClick={() => {
                     focus.current =
                       edit.costs.length > 1
@@ -377,10 +380,10 @@ export function OperationContractEditor(props: {
                   }}
                 >
                   Remove work summary {i + 1}
-                </button>
+                </Button>
               </div>
             ))}
-            <button
+            <Button
               disabled={edit.costs.length >= 20}
               data-add-work=""
               onClick={() => {
@@ -403,7 +406,7 @@ export function OperationContractEditor(props: {
               }}
             >
               Add work summary
-            </button>
+            </Button>
           </fieldset>
         )}
         {preview && (

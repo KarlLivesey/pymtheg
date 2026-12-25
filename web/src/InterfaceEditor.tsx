@@ -19,6 +19,7 @@ import {
   type InterfaceBaseline,
   type SourceEditPreview,
 } from "../../src/studio/interface-data";
+import { Button } from "./ui/Button";
 export function InterfaceEditor({
   description,
   projectRoot,
@@ -135,7 +136,7 @@ export function InterfaceEditor({
         aria-modal="true"
         aria-labelledby="interface-title"
       >
-        <span className="eyebrow">EDIT THE CHECKED INTERFACE</span>
+        <span className="eyebrow">Edit the checked interface</span>
         <h2 id="interface-title">Inputs and output for {description.name}</h2>
         <p>
           Change this component's contract. Its written body, cancellation path
@@ -216,9 +217,9 @@ export function InterfaceEditor({
                   {typeErrors[type.symbolId] ? (
                     <p role="alert">
                       {typeErrors[type.symbolId]}{" "}
-                      <button onClick={() => void openType(type.symbolId)}>
+                      <Button onClick={() => void openType(type.symbolId)}>
                         Retry loading type
-                      </button>
+                      </Button>
                     </p>
                   ) : definitions[type.symbolId]?.definition ? (
                     <InterfaceTypeEditor
@@ -263,9 +264,9 @@ export function InterfaceEditor({
             </details>
           ))}
           {typeLimit < filteredTypes.length && (
-            <button onClick={() => setTypeLimit((n) => n + 20)}>
+            <Button onClick={() => setTypeLimit((n) => n + 20)}>
               Show 20 more types
-            </button>
+            </Button>
           )}
         </details>
         {error && <p role="alert">{error}</p>}

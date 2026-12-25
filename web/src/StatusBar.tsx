@@ -7,6 +7,7 @@ import { reportStatus } from "../../src/reporting/status";
 import type { StudioRun } from "../../src/studio/protocol";
 import type { useRunCancellation } from "./WorkspaceToolbar";
 import { runKind, runProgress, snapshotLabel } from "./app-helpers";
+import { Button } from "./ui/Button";
 
 const runNames = {
   check: "Check",
@@ -57,20 +58,27 @@ export function BackgroundRun({
         {active ? runProgress(active) : (outcome ?? run.status)}
       </span>
       {cancellation ? (
-        <button
+        <Button
+          bar
           ref={cancelButton}
           onClick={cancellation.cancel}
           aria-disabled={cancellation.pending}
         >
           {cancellation.pending ? "Cancelling…" : "Cancel design run"}
-        </button>
+        </Button>
       ) : (
         <>
-          <button onClick={() => onOpen(run, "findings")}>Inspect run</button>
+          <Button bar onClick={() => onOpen(run, "findings")}>
+            Inspect run
+          </Button>
           {run.report && (
-            <button onClick={() => onOpen(run, "compare")}>Compare run</button>
+            <Button bar onClick={() => onOpen(run, "compare")}>
+              Compare run
+            </Button>
           )}
-          <button onClick={() => setSeen(undefined)}>Dismiss run status</button>
+          <Button bar onClick={() => setSeen(undefined)}>
+            Dismiss run status
+          </Button>
         </>
       )}
     </div>

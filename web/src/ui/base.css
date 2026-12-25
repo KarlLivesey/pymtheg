@@ -1,0 +1,130 @@
+/* SPDX-License-Identifier: MIT */
+/* What every element looks like before a component says otherwise. All of it
+   has no specificity (:where), so any class wins over it. */
+@import "./fonts.css";
+* {
+  box-sizing: border-box;
+}
+:where(body) {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font: 400 var(--text-body) / 1.45 var(--sans);
+  font-variant-numeric: tabular-nums;
+  font-synthesis: none;
+}
+:where(h1, h2, h3, h4, h5, h6, b, strong, th, dt, legend) {
+  font-weight: 600;
+}
+:where(h1, h2, h3, h4, h5, h6) {
+  line-height: 1.25;
+}
+:where(h1, h2) {
+  font-size: var(--text-title);
+}
+:where(h3) {
+  font-size: var(--text-lead);
+}
+:where(h4, h5, h6) {
+  font-size: var(--text-body);
+}
+:where(code, pre, kbd, samp) {
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+}
+:where(small) {
+  font-size: var(--text-caption);
+}
+:where(kbd) {
+  color: var(--ink-2);
+}
+:where(a) {
+  color: inherit;
+}
+:where(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+}
+:where(button, summary, select) {
+  cursor: pointer;
+}
+:where(summary) {
+  min-height: 24px;
+}
+:where(input, select, textarea) {
+  accent-color: var(--action);
+}
+/* Every field: one height, one edge that can be seen (3 to 1). */
+:where(
+  select,
+  textarea,
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"])
+) {
+  min-height: var(--control);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line-control);
+  border-radius: var(--corner);
+  background-color: var(--surface);
+  color: var(--ink);
+}
+:where(input, textarea)::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+:where(input, select, textarea):disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+/* Everything the keyboard can reach shows where it is. */
+:where(button, input, select, textarea, a, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+/* A finger needs 44 px: the label around a box counts with it. */
+@media (pointer: coarse) {
+  :where(input[type="checkbox"], input[type="radio"]) {
+    width: 24px;
+    height: 24px;
+  }
+  :where(
+    label:has(input[type="checkbox"], input[type="radio"]),
+    summary,
+    .file-row,
+    .menu-list [role="menuitem"]
+  ) {
+    min-height: 44px;
+  }
+  :where(label:has(input[type="checkbox"], input[type="radio"])) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+}
+/* Colours ease under the pointer and a press, never by themselves: a state
+   that changes, and leaving, show at once. */
+:is(.button, .icon-button, .tab, .segmented button, button.row):is(
+  :hover,
+  :active
+) {
+  transition:
+    background-color var(--quick),
+    border-color var(--quick),
+    color var(--quick);
+}
+/* A change of the theme is one step (theme.ts). */
+.at-once,
+.at-once *,
+.at-once ::before,
+.at-once ::after {
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

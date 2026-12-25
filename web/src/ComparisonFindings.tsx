@@ -16,6 +16,7 @@ import { relativePath } from "./app-helpers";
 import { narrowingSearch } from "./narrowing-search";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 import type { useComparisonSettings } from "./useAnalysisSelection";
+import { Button } from "./ui/Button";
 
 const severityLabels = { error: "Error", warning: "Warning", info: "Info" };
 
@@ -268,12 +269,12 @@ function FindingRows({
         return (
           <div className="comparison-finding" key={i}>
             {location.available ? (
-              <button
+              <Button
                 data-comparison-source={`finding:${side}:${i}:${code}:${location.label}`}
                 onClick={() => onInspect(run, span)}
               >
                 {content}
-              </button>
+              </Button>
             ) : (
               content
             )}

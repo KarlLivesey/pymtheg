@@ -6,6 +6,7 @@ import type {
   importConflictSchema,
   importResolutionSchema,
 } from "../../src/architecture/schema";
+import { Button } from "./ui/Button";
 type Conflict = z.infer<typeof importConflictSchema>;
 type Resolution = z.infer<typeof importResolutionSchema>;
 function Version({
@@ -38,7 +39,7 @@ function VersionText({ text, side }: { text: string | null; side: string }) {
         </p>
       )}
       {text !== null && (
-        <button
+        <Button
           type="button"
           onClick={() => {
             const url = URL.createObjectURL(
@@ -52,7 +53,7 @@ function VersionText({ text, side }: { text: string | null; side: string }) {
           }}
         >
           Download full {side} version
-        </button>
+        </Button>
       )}
     </>
   );

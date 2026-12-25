@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { NewDeclaration } from "../../src/studio/declaration-data";
+import { Button } from "./ui/Button";
 
 type Operation = Extract<NewDeclaration, { kind: "operation" }>;
 
@@ -74,7 +75,7 @@ export function DeclarationEditorWork({
               <option value="upper">At most this much</option>
             </select>
           </label>
-          <button
+          <Button
             type="button"
             onClick={() =>
               change({
@@ -84,10 +85,10 @@ export function DeclarationEditorWork({
             }
           >
             Remove work summary {i + 1}
-          </button>
+          </Button>
         </div>
       ))}
-      <button
+      <Button
         type="button"
         disabled={declaration.costs.length >= 20}
         onClick={() =>
@@ -101,7 +102,7 @@ export function DeclarationEditorWork({
         }
       >
         Add work summary
-      </button>
+      </Button>
       <label>
         <input
           type="checkbox"
