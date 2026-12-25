@@ -47,22 +47,6 @@ const isTypeDeclaration = (node: ts.Node): node is TypeDeclaration =>
   ts.isInterfaceDeclaration(node) ||
   ts.isClassLike(node);
 
-/** Whether the constructor of a field's class gives it a value too, which it
- * may do where the field is `readonly`. */
-function isSetInConstructor(field: ts.PropertyDeclaration): boolean {
-  const name = field.name.getText();
-  const visit = (node: ts.Node): boolean =>
-    (ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      ts.isPropertyAccessExpression(node.left) &&
-      node.left.expression.kind === ts.SyntaxKind.ThisKeyword &&
-      node.left.name.text === name) ||
-    !!ts.forEachChild(node, visit);
-  return field.parent.members.some(
-    (member) => ts.isConstructorDeclaration(member) && visit(member),
-  );
-}
-
 /** Whether a property has the type of a value that code put there, and not
  * one that is written. */
 const isInferred = (declaration: ts.Declaration): boolean =>
@@ -246,8 +230,8 @@ export function receiverOrigins(checker: ts.TypeChecker) {
 
   /** The function that an expression is, where no other value can be in the
    * name it is called through: a function by its declaration, a class's
-   * method, a constant or a `readonly` field that was given such a function,
-   * or what a call of one gives. */
+   * method, a constant that was given such a function, or what a call of one
+   * gives. */
   function fixedFunction(
     called: ts.Expression,
     steps: number,
@@ -271,16 +255,10 @@ export function receiverOrigins(checker: ts.TypeChecker) {
     if (ts.isFunctionDeclaration(declaration)) return declaration;
     if (ts.isMethodDeclaration(declaration))
       return ts.isClassLike(declaration.parent) ? declaration : undefined;
-    const isFixed = ts.isVariableDeclaration(declaration)
-      ? !!(ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const)
-      : ts.isPropertyDeclaration(declaration) &&
-        !!(
-          ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Readonly
-        ) &&
-        !isSetInConstructor(declaration);
-    const { initializer } = declaration as ts.VariableDeclaration;
-    return isFixed && initializer
-      ? fixedFunction(initializer, steps)
+    return ts.isVariableDeclaration(declaration) &&
+      declaration.initializer &&
+      ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const
+      ? fixedFunction(declaration.initializer, steps)
       : undefined;
   }
 

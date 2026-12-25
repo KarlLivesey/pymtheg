@@ -124,6 +124,11 @@ export function checkedResolution(state: ExtractionState) {
     let installedType = false;
     let verifyObjectProducers = false;
     const declarations: ts.Declaration[] = [];
+    /** What the compiler names in a call that stays open, if all of it can be
+     * listed: a part would pass for the whole. Possible only: it can have
+     * dropped another of the same shape. */
+    const compilerNames = () =>
+      external || local || libraryFacts?.size ? [] : [...facts.values()];
     const usableLocalCall = (
       anchor: ts.Node,
       declaration: ts.Declaration,
@@ -495,8 +500,14 @@ export function checkedResolution(state: ExtractionState) {
           (ts.isObjectLiteralExpression(declaration.parent) ||
             ts.isTypeLiteralNode(declaration.parent) ||
             ts.isClassLike(declaration.parent));
-        if (!declarations.length || declarations.some(needsProducer))
-          return { targets: [], reason: "receiver-unverified", receiver };
+        if (!declarations.length || declarations.some(needsProducer)) {
+          visit(found.symbol, 0);
+          return {
+            targets: compilerNames(),
+            reason: "receiver-unverified",
+            receiver,
+          };
+        }
         receiverStatistics.keptOther++;
         visit(found.symbol, 0);
       } else if (verdict) {
@@ -587,7 +598,7 @@ export function checkedResolution(state: ExtractionState) {
       }
       if (!verified || local)
         return {
-          targets: [],
+          targets: compilerNames(),
           reason:
             members && members.length > 1
               ? "multiple-object-producers"
