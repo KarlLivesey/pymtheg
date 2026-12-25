@@ -219,8 +219,8 @@ export interface RequirementsForResult {
   /** Impact traversal hit a bound, or unresolved calls exist (callers may be missing). */
   impactIncomplete: boolean;
   impactNotes: string[];
-  /** The graph gave no callers at all: another process has files or links to
-   * publish. */
+  /** The graph has no callers to give yet: another process has files or links
+   * to publish, or the first index runs. */
   impactWithheld: boolean;
   /** Possible (unresolved) callers not followed; first 20. */
   notFollowed: NotFollowedCaller[];
@@ -254,8 +254,8 @@ export async function requirementsFor(
       impactIncomplete = true;
       if (!impactNotes.includes(message)) impactNotes.push(message);
     };
-    const withheld = ({ data, warnings }: GraphResponse) => {
-      if (data || !input.impact) return;
+    const withheld = ({ data, syntaxOnly, warnings }: GraphResponse) => {
+      if ((data && !syntaxOnly) || !input.impact) return;
       impactIncomplete = impactWithheld = true;
       for (const w of warnings) if (w.incomplete) note(w.message);
     };

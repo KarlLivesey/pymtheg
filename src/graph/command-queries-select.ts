@@ -5,10 +5,12 @@ import { lineOffset, lineRange, type Located } from "./command-locations.js";
 import type { GraphSymbol } from "./types.js";
 import type { QueryView } from "./command-queries-view.js";
 import * as graphStore from "./store.js";
+import { endsWith, pathParts, placedSymbols } from "./symbol-places.js";
 
 /** Symbols a selector names: a symbol id, a name or recorded identity, a
- * `Type::method` path or a Go `T.M` method (below), or a
- * `path:line[:column]` place, innermost declarations first. */
+ * `Type::method` path or a Go `T.M` method (below), a name with the path to
+ * it (symbol-places.ts), or a `path:line[:column]` place, innermost
+ * declarations first. */
 export function selectSymbols(
   store: SqliteGraphStore,
   { locations, located, symbol }: QueryView,
@@ -27,6 +29,8 @@ export function selectSymbols(
   if (pathed.length) return pathed.map(located);
   const methods = receiverMethods(store, input, limit);
   if (methods.length) return methods.map(located);
+  const placed = placedSymbols(store, input, limit, under);
+  if (placed.length) return placed.map(located);
   const match = /^(.*?):(\d+)(?::(\d+))?$/.exec(input);
   if (!match) return [];
   const path = match[1]!,
@@ -194,30 +198,11 @@ export function nearMatches(
   input: string,
 ): (GraphSymbol & Located)[] {
   if (!canSuggestSelector(input)) return [];
-  const parts = (value: string) => {
-    let text = value.trim();
-    for (let before = ""; before !== text; ) {
-      before = text;
-      text = text.replace(/<[^<>]*>|\[[^[\]]*\]/g, "");
-    }
-    return text
-      .replace(/^impl\s+/, "")
-      .replace(/^.*\s+for\s+/, "")
-      .replace(/[()*&\s]/g, "")
-      .split(/::|\./)
-      .filter(Boolean);
-  };
-  const wanted = parts(input);
+  const wanted = pathParts(input);
   const name = wanted.at(-1);
   if (!name) return [];
   const named = graphStore.namedSymbols(store, name, 1000);
-  const tail = named.filter((s) => {
-    const have = parts(s.identity);
-    return (
-      have.length >= wanted.length &&
-      wanted.every((part, i) => have[have.length - wanted.length + i] === part)
-    );
-  });
+  const tail = named.filter((s) => endsWith(pathParts(s.identity), wanted));
   const suggested = tail.length
     ? tail
     : named.length

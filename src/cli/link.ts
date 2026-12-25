@@ -311,7 +311,9 @@ export async function linkCommand(
       ];
       if (result.impactIncomplete) {
         text.push(
-          "Impact may be incomplete (bounds, candidate or unresolved calls)." +
+          (result.impactWithheld
+            ? "The impact is not known yet."
+            : "Impact may be incomplete (bounds, candidate or unresolved calls).") +
             (result.impactNotes.length
               ? " " + result.impactNotes.join(" ")
               : ""),
