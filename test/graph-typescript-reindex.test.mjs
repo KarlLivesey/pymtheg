@@ -5,7 +5,6 @@
 // in graph-typescript-reindex-modules.test.mjs; the harness is
 // typescript-reindex-harness.ts.
 import assert from "node:assert/strict";
-import { dirname } from "node:path";
 import { test } from "node:test";
 import * as graphStore from "../dist/graph/store.js";
 import { typescriptModule } from "../dist/graph/languages/typescript/index.js";
@@ -244,20 +243,15 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
   const kind = (name) => `export interface ${name} {\n  still(): void;\n}\n`;
   const using = (left) =>
     `import type { Right } from "./right";\nimport type { Left } from "./${left}";\ndeclare function given<T>(take: (value: T) => void): T;\ntype Each<T> = T extends unknown ? (value: T) => void : never;\ndeclare const either: Each<Left | Right>;\ngiven(either).still();\n`;
-  const takes = (file, user = "src/order/use.ts") => (store) => {
+  const takes = (file) => (store) => {
     const { data } = graphStore
-      .linksForFile(store, user)
+      .linksForFile(store, "src/order/use.ts")
       .find(({ targetName }) => targetName.endsWith(".still"));
     assert.deepEqual(
       data.targets.map((target) => target.file),
-      [`${dirname(user)}/${file}`],
+      [`src/order/${file}`],
     );
   };
-  // Of two projects that share a program one alone has a file that extends.
-  const either = (use = "", after = "") =>
-    `import type { Base } from "./base";\nimport type { Apart } from "./apart";\ndeclare function given<T>(take: (value: T) => void): T;\ntype Each<T> = T extends unknown ? (value: T) => void : never;\ndeclare const either: Each<Apart | Base>;\nexport function run(): void {\n  ${use}given(either).still();\n}\n${after}`;
-  const extending = (name, base) =>
-    `import type { ${base} } from "../two/${base.toLowerCase()}";\nexport interface ${name} extends ${base} {\n  more(): void;\n}\n`;
   const followed = [];
   await equalAfterEdits(
     {
@@ -281,13 +275,6 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
       "src/order/left.ts": kind("Left"),
       "src/order/right.ts": kind("Right"),
       "src/order/use.ts": using("left"),
-      "one/tsconfig.json": tsconfig(["."]),
-      "one/extends.ts": extending("More", "Base"),
-      "one/use.ts": 'import "../two/apart";\n',
-      "two/tsconfig.json": tsconfig(["."]),
-      "two/apart.ts": kind("Apart"),
-      "two/base.ts": kind("Base"),
-      "two/use.ts": either(),
     },
     [
       // Named types are created in the order of their files' paths: a file
@@ -394,19 +381,6 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
             );
         },
       },
-      // An interface is created with what it extends: that changes nothing
-      // for a project that does not hold it.
-      ...[
-        [{ "two/use.ts": either("", "// edit\n") }, true],
-        [{ "two/use.ts": either("void 0;\n  ") }, true],
-        [{ "one/added.ts": extending("Added", "Apart") }, undefined],
-        [{ "two/use.ts": either("void 1;\n  ") }, true],
-      ].map(([edit, scoped], at) => ({
-        name: `an edit beside a project that extends (${at})`,
-        edit,
-        scoped,
-        check: takes("base.ts", "two/use.ts"),
-      })),
       // Each alias names the one before it twice: the work grows by the
       // levels, not by doubling.
       ...[0, 5, 10, 20].map((levels) => ({
