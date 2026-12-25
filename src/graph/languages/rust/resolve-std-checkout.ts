@@ -88,8 +88,11 @@ export function checkoutTraitAt(
     self,
     inputs: sole.item.params,
     generics: sole.item.generics,
-    own: byReference
-      ? undefined
-      : soleWrittenMethod(st, type, sole.symbol, loc),
+    // `self: Arc<Self>` is held in a way not known here: the pointer can
+    // have a method of the name itself.
+    own:
+      byReference || borrow === "unknown"
+        ? undefined
+        : soleWrittenMethod(st, type, sole.symbol, loc),
   };
 }
