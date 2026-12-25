@@ -643,6 +643,8 @@ test("Node expected but left out of the program: its installed declarations say 
       "Math.max(1, 2);",
       'new Error("x");',
       'console.log("x");',
+      "declare const either: Console | Record<string, any>;",
+      'either.log("x");',
       "",
     ].join("\n"),
     ...typesPackage(
@@ -668,6 +670,11 @@ test("Node expected but left out of the program: its installed declarations say 
       knownCallers(data),
       "Possible: Console.prototype.log (dom), which the compiler names. It may be something else too.",
     );
+    // Of two types, one answers with whatever the record holds: a part of the
+    // answer is not shown for the whole.
+    const half = linkAt(store, "either.log");
+    assert.equal(half.resolution, "unresolved");
+    assert.equal(knownCallers(half.data), undefined);
   });
   // The extra types are installed only in the nested package. Its inferred
   // script sees both installations, while the root still lacks one.

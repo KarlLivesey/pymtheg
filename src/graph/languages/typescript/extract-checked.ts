@@ -549,7 +549,7 @@ export function checkedResolution(state: ExtractionState) {
       !external &&
       !local &&
       !installedType &&
-      libraryFacts?.size &&
+      (libraryFacts?.size || incomplete.size) &&
       receiver &&
       !found.flowed &&
       found.name !== undefined &&
