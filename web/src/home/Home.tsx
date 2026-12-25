@@ -4,8 +4,9 @@
 // there; one that cannot be read says why, and the others stay.
 import { useState } from "react";
 import type { PlanList } from "../../../src/shared/plan-list";
+import type { DesignKnown } from "../../../src/studio/protocol";
 import type { StudioOverview } from "../../../src/studio/overview-protocol";
-import type { ViewRequest } from "../usePlaces";
+import type { ViewPart, ViewRequest } from "../usePlaces";
 import { FirstSteps } from "./FirstSteps";
 import { NeedsAttention } from "./NeedsAttention";
 import { EmptyVersion, NextToBuild } from "./NextToBuild";
@@ -20,6 +21,9 @@ const wrongShown = 3;
 
 export function Home({
   changes,
+  designs,
+  onDesign,
+  onDesigns,
   onCodeRead,
   onRecord,
   onPlan,
@@ -29,13 +33,13 @@ export function Home({
 }: {
   /** Another number whenever the plan or its code changed. */
   changes: number;
+  /** What the last checks found in the designs. */
+  designs: readonly DesignKnown[];
+  onDesign: (design: DesignKnown) => void;
+  onDesigns: () => void;
   onCodeRead: (completedRevision?: number) => void;
   onRecord: (id: string) => void;
-  onPlan: (
-    view: string,
-    filter?: ViewRequest["filter"],
-    toForm?: boolean,
-  ) => void;
+  onPlan: (view: string, filter?: ViewRequest["filter"], at?: ViewPart) => void;
   onFirstRecord: () => void;
   /** Present when the folder is not a Pymtheg project yet. */
   onSetup?: (() => void) | undefined;
@@ -76,7 +80,7 @@ export function Home({
       <section className="home" aria-label="Home" tabIndex={-1}>
         <EmptyVersion
           version={data.emptyVersion}
-          onPlan={() => onPlan("versions", undefined, true)}
+          onPlan={() => onPlan("versions", undefined, "form")}
         />
       </section>
     );
@@ -110,19 +114,24 @@ export function Home({
         onOpen={onRecord}
         onAll={() => onPlan("next")}
         noRecords={data?.records === false}
-        onVersion={(toForm) => onPlan("versions", undefined, toForm)}
+        onVersion={(inForm) =>
+          onPlan("versions", undefined, inForm ? "form" : undefined)
+        }
         onDocuments={() => onPlan("documents")}
         onRetry={retry}
       />
       <div className="home-beside">
         <NeedsAttention
           list={wrong}
+          designs={designs}
+          onDesign={onDesign}
+          onDesigns={onDesigns}
           openReviews={
             reviews.value?.gates.filter((g) => g.accepted < g.targets).length ??
             0
           }
           reviewsError={reviews.error}
-          onReviews={() => onPlan("versions")}
+          onReviews={() => onPlan("versions", undefined, "reviews")}
           onCodeRead={onCodeRead}
           onOpen={onRecord}
           onAll={() => onPlan("attention")}

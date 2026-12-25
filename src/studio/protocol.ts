@@ -65,6 +65,24 @@ export function withoutRunBuffers(run: StudioRun): StudioRun {
   return { ...run, request: { ...run.request, buffers: {} } };
 }
 
+/** A design something is to be told of, by the last check of each kind. */
+export interface DesignKnown {
+  file: string;
+  /** What the checks found in the file as it is. */
+  findings: number;
+  /** Their questions that are still without an answer. */
+  unsettled: number;
+  /** The kinds of check whose result is of an earlier text. */
+  changed: ("check" | "simulate" | "verify")[];
+  /** The run that says so, where it is still kept whole. */
+  run: string | null;
+}
+export interface DesignsKnown {
+  designs: DesignKnown[];
+  /** The files each kept run read that are another now. */
+  changed: Record<string, string[]>;
+}
+
 export interface ProjectView {
   workspace?: import("../shared/workspace.js").WorkspaceIdentity | null;
   /** D22: the trust that applies on this machine, for an initialised project. */
@@ -79,6 +97,8 @@ export interface ProjectView {
   architectureAvailable?: boolean;
   files: StudioFile[];
   runs: StudioRun[];
+  /** What the last checks found (design-known.ts). */
+  known: DesignsKnown;
   defaultFile: string | null;
   config: import("../shared/config.js").ProjectConfig;
   configHash: string | null;
@@ -87,6 +107,8 @@ export interface ProjectView {
 export type StudioEvent =
   | { kind: "run"; run: StudioRun }
   | { kind: "saved"; file: StudioFile }
+  /** A check ended, or a file one read was changed by whomever. */
+  | { kind: "designs"; known: DesignsKnown }
   | { kind: "recovery"; revision: number; owner: string | null }
   /** The planning store changed; `revision` is its head revision. From
    * the design folder's watch, what its load found (`designFiles`): a

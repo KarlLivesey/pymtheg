@@ -309,9 +309,18 @@ function App() {
     !!current &&
     (current.request.clientId !== clientId ||
       current.request.revision !== revision);
+  const changedNow = project?.known.changed;
   const evidence = useMemo(
-    () => runContext(current, root, buffers, clientId, historical),
-    [current, root, buffers, clientId, historical],
+    () =>
+      runContext(
+        current,
+        root,
+        buffers,
+        clientId,
+        historical,
+        current ? changedNow?.[current.id] : undefined,
+      ),
+    [current, root, buffers, clientId, historical, changedNow],
   );
   const active = runs.find((r) => r.status === "running");
   // A different tab can start a run while this one keeps its selected report.
@@ -863,6 +872,16 @@ function App() {
             onConnect={() => setConnectHelp(true)}
             onRecord={(id) => places.requestRecord({ id })}
             onPlan={places.openRecords}
+            designs={project?.known.designs ?? []}
+            onDesign={({ file, run }) => {
+              const kept = runs.find(({ id }) => id === run);
+              if (kept) inspectRun(kept, "findings");
+              else {
+                places.openDesigns();
+                void openFile(file);
+              }
+            }}
+            onDesigns={() => places.openDesigns()}
             onCodeRead={observeCode}
             onFirstRecord={() =>
               places.requestRecord({ action: "add", title: "" })

@@ -37,6 +37,8 @@ const shownAt = ({ view, show }: Address): Shown =>
       ? "map"
       : view;
 
+export type ViewPart = "form" | "reviews";
+
 /** A view of the records place another screen asks for. */
 export interface ViewRequest {
   view: string;
@@ -44,8 +46,8 @@ export interface ViewRequest {
   filter?:
     | { kind?: string; state?: string; withoutCheck?: boolean }
     | undefined;
-  /** Go on in its form (that of the next version). */
-  toForm?: boolean | undefined;
+  /** Where in it to go on: the form of the next version, or the reviews. */
+  at?: ViewPart | undefined;
   count: number;
 }
 
@@ -100,7 +102,7 @@ export function usePlaces() {
   function openRecords(
     view: string,
     filter?: ViewRequest["filter"],
-    toForm?: boolean,
+    at?: ViewPart,
   ) {
     show(
       "records",
@@ -114,7 +116,7 @@ export function usePlaces() {
     setOpenView((old) => ({
       view,
       filter,
-      toForm,
+      at,
       count: (old?.count ?? 0) + 1,
     }));
   }
