@@ -513,6 +513,8 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
       },
     ]),
   );
+  const over = (both, alone = "[text]") =>
+    `export function both(text: string): string[];\nexport function both(text: any) {\n  return ${both};\n}\nexport function other(text: string): string[];\nexport const between = 1;\nexport function alone(text: any) {\n  return ${alone};\n}\nexport function other(text: any) {\n  return text;\n}\n`;
   // In many programs it is compared as long as that is half the work of
   // analysing everything, by the source they load: so in react-hook-form's
   // 138 and in a small project's few, and not in astro's 619.
@@ -567,6 +569,9 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
       "src/seen.ts": seen,
       "src/shadow.ts": shadow("process", "0", "0"),
       "src/json.ts": 'export const value = JSON.parse("{}");\n',
+      "src/over.ts": over("[text]"),
+      "src/calls.ts":
+        'import { alone, both } from "./over";\nboth("a").map(String);\nalone("a").map(String);\n',
       "src/sees.ts":
         'import { Box, one } from "./seen";\ndeclare const box: Box;\nbox.item.a();\none.a();\nbox.size();\n',
     },
@@ -584,6 +589,19 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
         },
         scoped: true,
         compared: false,
+      },
+      {
+        name: "what the body behind an overload gives, which no caller sees",
+        edit: { "src/over.ts": over("[text, 1]") },
+        scoped: true,
+        extracted: 1,
+        compared: false,
+      },
+      {
+        name: "what one behind another name gives",
+        edit: { "src/over.ts": over("[text, 1]", "[1]") },
+        scoped: true,
+        compared: true,
       },
       {
         name: "what a constructor's local gives a member",

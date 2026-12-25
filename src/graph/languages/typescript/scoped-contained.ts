@@ -10,14 +10,15 @@ type Body = ts.FunctionLikeDeclaration & { body: ts.Block };
 /**
  * A function whose callers read nothing of its body: its return type is
  * written, so neither that type nor a type predicate is inferred from it, or
- * it gives nothing back. Not a function called where it is written, whose
+ * it gives nothing back, or they see its overloads instead. Not a function called where it is written, whose
  * body the compiler joins to the flow around it.
  */
 function closed(node: ts.Node): node is Body {
   if (!ts.isFunctionLike(node)) return false;
   const { body } = node as { body?: ts.Node };
   if (!body || !ts.isBlock(body)) return false;
-  if (!node.type && !givesNothing(node as Body)) return false;
+  if (!node.type && !givesNothing(node as Body) && !implementsOverloads(node))
+    return false;
   let outer: ts.Node = node;
   while (ts.isParenthesizedExpression(outer.parent)) outer = outer.parent;
   // Any use as a callee's part (`(() => {})()`, `(function () {}).call(x)`).
@@ -28,6 +29,44 @@ function closed(node: ts.Node): node is Body {
       ts.isPropertyAccessExpression(outer.parent) ||
       ts.isElementAccessExpression(outer.parent)) &&
     outer.parent.expression === outer
+  );
+}
+
+const APART =
+  ts.ModifierFlags.Static |
+  ts.ModifierFlags.Export |
+  ts.ModifierFlags.Default |
+  ts.ModifierFlags.Ambient;
+/**
+ * Whether a function or method of a class implements overloads. Callers see
+ * those alone: where a body directly follows a declaration of the same symbol,
+ * the compiler leaves its signature out (`getSignaturesOfSymbol`), so nobody
+ * reads what it infers for it.
+ */
+export function implementsOverloads(node: ts.Node): boolean {
+  const { parent } = node;
+  const isMethod = ts.isMethodDeclaration(node) && ts.isClassLike(parent);
+  if (!(isMethod || ts.isFunctionDeclaration(node)) || !node.body) return false;
+  if (node.flags & ts.NodeFlags.JavaScriptFile) return false;
+  const beside: readonly ts.Node[] | undefined = isMethod
+    ? (parent as ts.ClassLikeDeclaration).members
+    : (parent as ts.BlockLike).statements;
+  const before = beside?.[beside.indexOf(node) - 1];
+  // Two names or modifiers that differ can be two symbols.
+  const named = (name: ts.Node | undefined) =>
+    name && (ts.isIdentifier(name) || ts.isPrivateIdentifier(name))
+      ? name.text
+      : undefined;
+  return (
+    before?.kind === node.kind &&
+    before.end === node.pos &&
+    !(before as typeof node).body &&
+    named(node.name) !== undefined &&
+    named((before as typeof node).name) === named(node.name) &&
+    ((ts.getCombinedModifierFlags(before as typeof node) ^
+      ts.getCombinedModifierFlags(node)) &
+      APART) ===
+      0
   );
 }
 

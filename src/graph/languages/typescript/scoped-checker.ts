@@ -2,6 +2,7 @@
 import ts from "typescript";
 import { mergedOverloads } from "./merged-overloads.js";
 import { statistics } from "./module-claims.js";
+import { implementsOverloads } from "./scoped-contained.js";
 import { surfaceTesting } from "./scoped-readers.js";
 import { typeIdentities, Undescribed } from "./type-identity.js";
 
@@ -66,7 +67,7 @@ export function checkerSurface(
     step();
     if (ts.isFunctionLike(node)) {
       const signature = checker.getSignatureFromDeclaration(node);
-      if (signature && !annotated(node))
+      if (signature && !annotated(node) && !implementsOverloads(node))
         out.push(
           `${ts.SyntaxKind[node.kind]} ${signatureFacts(signature)}${order(node)}`,
         );
