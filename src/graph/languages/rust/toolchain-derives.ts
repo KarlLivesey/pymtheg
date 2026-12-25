@@ -16,8 +16,11 @@ export interface DerivedMethod {
   /** The trait's method, by its path in `core`. */
   symbol: string;
   /** The type that has the derive. */
-  type: string;
+  type: DerivedFor;
 }
+/** A type of the project whose derive writes a method: its graph id and
+ * identity. */
+export type DerivedFor = { id: string; identity: string };
 
 const STANDARD = new Set(["core", "alloc", "std"]);
 
@@ -52,13 +55,14 @@ export function openDerives(
     if (!name || !file || defCount.get(key) !== 1) return undefined;
     if (duplicateDocuments.has(file.path)) return undefined;
     const text = texts.get(file.path)!;
-    const type = file.result.symbols.find(
+    const index = file.result.symbols.findIndex(
       ({ name: own, kind, range }) =>
         own === name &&
         ["struct", "enum", "union"].includes(kind) &&
         textByte(text, range.start) <= def.s &&
         def.e <= textByte(text, range.end),
     );
+    const type = file.result.symbols[index];
     const derives = file.result.links.filter((link) => {
       const { libraryMacroFlavor, conditions } = (link.data ?? {}) as {
         libraryMacroFlavor?: string;
@@ -87,7 +91,13 @@ export function openDerives(
         return STANDARD.has(macro.crate) && macro.path.at(-1) === trait;
       });
     return standard
-      ? { symbol: `${home}::${trait}::${method}`, type: type!.identity ?? name }
+      ? {
+          symbol: `${home}::${trait}::${method}`,
+          type: {
+            id: file.symbolIds[index]!,
+            identity: type!.identity ?? name,
+          },
+        }
       : undefined;
   };
 

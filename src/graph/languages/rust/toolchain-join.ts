@@ -61,7 +61,7 @@ import {
   textSlice,
   textUnit,
 } from "./toolchain-join-text.js";
-import { openDerives } from "./toolchain-derives.js";
+import { openDerives, type DerivedFor } from "./toolchain-derives.js";
 import type { KeptNames } from "./toolchain-expansions.js";
 import { namesImpl, selfTypes } from "./toolchain-self-type.js";
 import {
@@ -189,7 +189,7 @@ export interface LibraryKey {
   /** The version SCIP names (the resolved one for a dependency; a URL for std). */
   scipVersion: string;
   /** The project's type whose derive writes the method that is called. */
-  derivedFor?: string;
+  derivedFor?: DerivedFor;
 }
 
 /** Each name's byte offset, with the written attributes that kept it. */
