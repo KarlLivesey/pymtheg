@@ -86,6 +86,7 @@ export interface Other { (name: string): void }
 export type Handler = (event: string) => void;
 export type Outer = (n: number) => (event: string) => void;
 export declare function each(rows: number[]): Row;
+export declare function table(text: TemplateStringsArray): Row;
 export declare function handler(): (Handler & { off: true }) | undefined;
 export declare const outer: Outer;
 export declare function either(): Row | Handler;
@@ -112,6 +113,7 @@ api.unstable()();
 api.generator()();
 api.branches(true)();
 api.each([1])("a");
+api.table`x`("a");
 api.handler()?.("e");
 api.outer(1)("e");
 api.either()("e");
@@ -149,6 +151,7 @@ api.wrap(api.flag ? api.row : api.other)("e");`,
       // The named type that the first call is written to give.
       for (const [call, type] of [
         ["api.each([1])", "Row"],
+        ["api.table`x`", "Row"],
         ["api.handler()", "Handler"],
       ])
         assert.equal(
