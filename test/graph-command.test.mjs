@@ -27,11 +27,11 @@ import {
 } from "../dist/graph/index.js";
 import * as graphStore from "../dist/graph/store.js";
 import {
-  enoughAfter,
   groupLimits,
   macMemory,
   memoryWatch,
 } from "../dist/graph/usable-memory.js";
+import { enoughFor } from "../dist/graph/languages/rust/toolchain-memory.js";
 import { storeRows } from "../scripts/reindex/dump.ts";
 
 async function project(run) {
@@ -164,7 +164,7 @@ async function overlapping(source) {
         [{ limit, used: 600 }],
       );
     // A run is ended while there is room for all else, the last of two that
-    // began. One that a server makes by itself waits for clearly more, or
+    // began. One that a server makes by itself waits for what it needs, or
     // for no amount.
     let left = 3;
     const first = memoryWatch(() => left, 1);
@@ -176,8 +176,14 @@ async function overlapping(source) {
     assert.equal(first.end(), undefined);
     assert.deepEqual([watch.had, watch.end()], [3, 0.5]);
     assert.deepEqual(
-      [4, 7].map((had) => enoughAfter(had, 8)),
-      [5, undefined],
+      [
+        // Another program took the memory; it did itself; cargo was at work.
+        { had: 8, took: 0.5 },
+        { had: 4, took: 1.8 },
+        { had: 4, took: 3.2 },
+        { had: 4 },
+      ].map((short) => enoughFor(short, 1)),
+      [2, 4, undefined, 4],
     );
     // Rust's analysis is held until TypeScript's has ended: progress then
     // names Rust's again, and the thread still awaits a module's promise.

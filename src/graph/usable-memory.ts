@@ -158,14 +158,17 @@ export function enoughAfter(
 export const enoughNow = (had: number, free = usableMemory()): boolean =>
   free >= (enoughAfter(had) ?? Infinity);
 
-/** What stays free while a program that can take any amount works: a
- * twentieth of what there is, and 1 GB at least, which it takes in less than
- * a second. With less, a machine is busy with its swap file, or ends
- * programs of its own choice. */
-const leastFree = (): number =>
+/**
+ * What stays free while a program that can take any amount works: a tenth of
+ * what there is, but 256 MB at least and 2 GB at most. With less, a machine is
+ * busy with its swap file, or ends programs of its own choice. rust-analyzer
+ * was seen to take 129 MB in the time of a look, 500 MB in half a second.
+ */
+export const leastFree = (): number =>
   // Tests are not to depend on what else the machine does.
   Number(
-    process.env.PYMTHEG_TEST_LEAST_FREE ?? Math.max(1e9, wholeMemory() / 20),
+    process.env.PYMTHEG_TEST_LEAST_FREE ??
+      Math.min(2e9, Math.max(256e6, wholeMemory() / 10)),
   );
 
 /** The watches at work in this process, the last one begun at the end. */
@@ -185,25 +188,33 @@ export function memoryWatch(
   const had = usable();
   const short = new AbortController();
   let left: number | undefined;
-  const timer = setInterval(
-    () => {
-      if (watches.at(-1) !== short || performance.now() < givingBack) return;
-      const free = usable();
-      if (free >= least) return;
-      left = free;
-      givingBack = performance.now() + 500;
-      leave();
-      short.abort();
-    },
-    // macOS is asked by commands of its own, less often.
-    process.platform === "darwin" ? 500 : 100,
-  );
-  timer.unref();
+  let timer: ReturnType<typeof setTimeout>;
+  /** The next look: seldom while much is free, and on macOS, which is asked
+   * by commands of its own. */
+  const wait = (free: number) => {
+    const seldom = free > 4 * least || process.platform === "darwin";
+    timer = setTimeout(look, seldom ? 500 : 100);
+    timer.unref();
+  };
+  const look = () => {
+    const free = usable();
+    if (
+      free >= least ||
+      watches.at(-1) !== short ||
+      performance.now() < givingBack
+    )
+      return wait(free);
+    left = free;
+    givingBack = performance.now() + 500;
+    leave();
+    short.abort();
+  };
   const leave = () => {
-    clearInterval(timer);
+    clearTimeout(timer);
     const at = watches.indexOf(short);
     if (at >= 0) watches.splice(at, 1);
   };
+  wait(had);
   watches.push(short);
   return {
     /** What was free when it began. */

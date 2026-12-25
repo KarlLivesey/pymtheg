@@ -475,5 +475,39 @@ written!(Plain);
     settings(false);
     assert.equal((await query()).toolchain, undefined);
     assert.deepEqual(rows(), bare);
+    // Two folders with a manifest each: one whose run was stopped for memory
+    // says so, and the next index runs it again though nothing has changed.
+    const folders = join(work, "folders");
+    const crate = (name, code) => {
+      mkdirSync(join(folders, name, "src"), { recursive: true });
+      writeFileSync(
+        join(folders, name, "Cargo.toml"),
+        `${pkg(name)}[workspace]\n`,
+      );
+      writeFileSync(join(folders, name, "src", "lib.rs"), code);
+    };
+    const code = "pub fn a() {}\npub fn b() {\n    a();\n}\n";
+    crate("one", code);
+    crate("two", code);
+    await initializeWorkspace(folders, undefined, { trust: "trusted" });
+    const both = async () => {
+      const { rust } = (await executeGraph({ command: "index", root: folders }))
+        .toolchain;
+      const without = (rust.roots ?? []).map((each) => each.root);
+      return [rust.state, without, rust.gapNote, rust.reason];
+    };
+    assert.deepEqual(await both(), ["used", [], undefined, undefined]);
+    crate("two", `${code}// edited\n`);
+    process.env.PYMTHEG_TEST_LEAST_FREE = `${2 ** 60}`;
+    try {
+      // An edit: the links from the source first, then the runs.
+      assert.equal((await both())[0], "stale");
+      const [state, without, note] = await both();
+      assert.deepEqual([state, without], ["used", ["two"]]);
+      assert.match(note, /^1 folder has .* two: \S+ was stopped before this/);
+    } finally {
+      process.env.PYMTHEG_TEST_LEAST_FREE = "0";
+    }
+    assert.deepEqual(await both(), ["used", [], undefined, undefined]);
   },
 );

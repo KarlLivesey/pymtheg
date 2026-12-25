@@ -9,20 +9,35 @@
  */
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { enoughAfter, enoughNow, memoryWatch } from "../../usable-memory.js";
+import { leastFree, memoryWatch, usableMemory } from "../../usable-memory.js";
 import type { Unavailable } from "./toolchain-install.js";
 
 interface Shortage {
   reason: string;
   /** What was free when the run began, in bytes. */
   had: number;
+  /** The most that rust-analyzer held of it, if it was at work. */
+  took?: number;
 }
 const fileIn = (workDir: string) => join(workDir, "memory.json");
 const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
-function saidOf({ reason, had }: Shortage): string {
-  const enough = enoughAfter(had);
-  return `${reason}. Links from the source are there. ${
+/**
+ * What has to be free for one more run that nobody asks for: twice what the
+ * last one held, but never more than it had, as another program may have taken
+ * the rest. Undefined where it held nearly all of that itself.
+ */
+export function enoughFor(
+  { had, took }: Pick<Shortage, "had" | "took">,
+  reserve = leastFree(),
+): number | undefined {
+  if (took === undefined) return had;
+  return took >= 0.75 * had ? undefined : Math.min(had, 2 * took + reserve);
+}
+
+function saidOf(short: Shortage): string {
+  const enough = enoughFor(short);
+  return `${short.reason}. Links from the source are there. ${
     enough === undefined
       ? "It needs more memory than this machine has free"
       : `It is tried again by itself once ${gigabytes(enough)} are free`
@@ -33,7 +48,9 @@ function saidOf({ reason, had }: Shortage): string {
 export function heldBack(workDir: string): string | undefined {
   try {
     const kept = JSON.parse(readFileSync(fileIn(workDir), "utf8")) as Shortage;
-    return enoughNow(kept.had) ? undefined : saidOf(kept);
+    return usableMemory() >= (enoughFor(kept) ?? Infinity)
+      ? undefined
+      : saidOf(kept);
   } catch {
     // None is kept.
     return undefined;
@@ -62,6 +79,7 @@ export function runWatch(workDir: string) {
       const shortage = {
         reason: `${tool} was stopped before this machine ran out of memory: ${gigabytes(left!)} were left${peak === undefined ? "" : ` and it had taken ${gigabytes(peak)}`}`,
         had: memory.had,
+        ...(peak === undefined ? {} : { took: peak }),
       };
       try {
         writeFileSync(fileIn(workDir), JSON.stringify(shortage), {

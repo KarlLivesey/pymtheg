@@ -297,8 +297,16 @@ export function joinRoots(
         : {}),
       roots: roots
         .filter((dir) => !usable.has(dir))
-        .slice(0, 20)
-        .map((dir) => ({ root: dir, reason: why.get(dir) ?? "no index" })),
+        .map((dir) => ({
+          root: dir,
+          reason: why.get(dir) ?? "no index",
+          // One that got as far as its key would not fail for its files.
+          ...(failed.some((each) => each.dir === dir && each.key !== undefined)
+            ? { again: true }
+            : {}),
+        }))
+        .sort((a, b) => Number("again" in b) - Number("again" in a))
+        .slice(0, 20),
       withheld: Object.keys(withheld).length,
       join: answers.counts as unknown as Json,
     },
