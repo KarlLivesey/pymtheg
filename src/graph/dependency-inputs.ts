@@ -251,32 +251,33 @@ function pathLocation(
   const parent = posix.dirname(path);
   const directory =
     parent === "." ? "" : pathLocation(paths, parent, hops)?.path;
+  // Nothing is under a folder that is absent. That is kept of the folder, not
+  // of each path: each project looks for every package under its own.
+  if (directory === undefined) return undefined;
   let location: { path: string; stat: BigIntStats } | undefined;
-  if (directory !== undefined) {
-    const name = posix.join(directory, posix.basename(path));
-    try {
-      const stat = lstatSync(join(paths.root, name), { bigint: true });
-      if (stat.isSymbolicLink()) {
-        const destination = relative(
-          paths.root,
-          resolve(paths.root, directory, readlinkSync(join(paths.root, name))),
-        )
-          .split(sep)
-          .join("/");
-        // Check the destination before probing any of its components. pnpm's
-        // normal .pnpm links end inside the project. Its CAS hard links need
-        // no access to the shared store path.
-        if (destination === "")
-          location = {
-            path: "",
-            stat: lstatSync(paths.root, { bigint: true }),
-          };
-        else if (!isAbsolute(destination))
-          location = pathLocation(paths, destination, hops + 1);
-      } else location = { path: name, stat };
-    } catch {
-      // Missing and inaccessible inputs are absent from this snapshot.
-    }
+  const name = posix.join(directory, posix.basename(path));
+  try {
+    const stat = lstatSync(join(paths.root, name), { bigint: true });
+    if (stat.isSymbolicLink()) {
+      const destination = relative(
+        paths.root,
+        resolve(paths.root, directory, readlinkSync(join(paths.root, name))),
+      )
+        .split(sep)
+        .join("/");
+      // Check the destination before probing any of its components. pnpm's
+      // normal .pnpm links end inside the project. Its CAS hard links need
+      // no access to the shared store path.
+      if (destination === "")
+        location = {
+          path: "",
+          stat: lstatSync(paths.root, { bigint: true }),
+        };
+      else if (!isAbsolute(destination))
+        location = pathLocation(paths, destination, hops + 1);
+    } else location = { path: name, stat };
+  } catch {
+    // Missing and inaccessible inputs are absent from this snapshot.
   }
   paths.locations.set(path, location ?? null);
   return location;
