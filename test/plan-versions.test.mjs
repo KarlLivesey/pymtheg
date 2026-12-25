@@ -785,13 +785,16 @@ test("plan versions: built comes from code links; finish needs every item built,
     // it could be that connection: `sink.flush()` cannot reach `start`,
     // `host.start(1)` can, and the reason names it. That one caller is known
     // to hand over another `start` rules this one out for none: `sink` may be it.
+    // `held.run()` shows `One.run` as possible only: that builds nothing.
     await writeFile(
       join(root, "ts", "report.ts"),
-      "declare const sink: any;\nexport function report() { sink.flush(); }\nexport function relay(host: any) { host.start(1); }\nclass Known { start(n: number) { void n; } }\nrelay(new Known());\nrelay(sink);\n",
+      "declare const sink: any;\nexport function report() { sink.flush(); }\nexport function relay(host: any) { host.start(1); }\nclass Known { start(n: number) { void n; } }\nrelay(new Known());\nrelay(sink);\nclass One { run() {} }\nclass Two { run() {} }\nfunction same<T>(x: T) { return x; }\nexport function asks(pick: boolean) { const held = same(pick ? new One() : new Two()); held.run(); }\n",
     );
     for (const [id, selector] of [
       ["R8", "report"],
       ["R9", "relay"],
+      ["R10", "asks"],
+      ["R11", "One.run"],
     ]) {
       await createRequirement({ ...options, id, title: id });
       await createCodeLink({ ...options, record: id, selector });
@@ -799,10 +802,11 @@ test("plan versions: built comes from code links; finish needs every item built,
     await changePlanVersion({
       ...options,
       action: "plan",
-      items: ["R8", "R9"].map((item) => ({
-        item,
-        connections: [{ kind: "calls", to: "R1" }],
-      })),
+      items: [
+        ["R8", "R1"],
+        ["R9", "R1"],
+        ["R10", "R11"],
+      ].map(([item, to]) => ({ item, connections: [{ kind: "calls", to }] })),
     });
     const gaps = await planDrift(options);
     assert.deepEqual(
@@ -822,6 +826,11 @@ test("plan versions: built comes from code links; finish needs every item built,
             "plan:R9",
             "plan:R1",
             "an unresolved calls to host.start in ts/report.ts",
+          ],
+          [
+            "plan:R10",
+            "plan:R11",
+            "an unresolved calls to held.run in ts/report.ts",
           ],
         ],
       ],
