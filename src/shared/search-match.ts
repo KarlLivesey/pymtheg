@@ -27,19 +27,37 @@ export const matchRanks = {
 } as const;
 
 export const maxSearchLength = 256;
+/** More words than this no longer tell things apart. */
+const mostWords = 12;
+
+const plainLetters = new Map<string, string>();
+/** Letters outside ASCII as they are compared. A text has few different ones:
+ * each is worked out once. */
+function plainLetter(letters: string): string {
+  let plain = plainLetters.get(letters);
+  if (plain === undefined) {
+    plain = letters
+      .normalize("NFKD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .replaceAll("ß", "ss");
+    if (letters.length <= 4 && plainLetters.size < 5000)
+      plainLetters.set(letters, plain);
+  }
+  return plain;
+}
 
 /** Text as it is compared: small letters, without accents, in one Unicode
  * form. */
 export const plainText = (text: string): string =>
-  /^[\0-\x7f]*$/.test(text)
-    ? text.toLowerCase()
-    : text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+  text.toLowerCase().replace(/[^\0-\x7f]+/g, plainLetter);
 
 /** The words typed; a record's ID may be given in full. */
 export const searchWords = (query: string): string[] =>
   plainText(query.trim().replace(/^plan:/i, ""))
     .split(/\s+/)
-    .filter(Boolean);
+    .filter(Boolean)
+    .slice(0, mostWords);
 
 const letter = /[\p{L}\p{N}]/u;
 /** Whether `word` begins a word of `name` (`plain` as compared): after a

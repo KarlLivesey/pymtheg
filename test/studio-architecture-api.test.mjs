@@ -2183,7 +2183,7 @@ test("a planning record shows its requirement links to code and their state afte
     );
     const hit = declarations.find((h) => h.name === "total");
     // A name with its path, as the list shows it, in either spelling.
-    for (const typed of ["total.total", "total::total"])
+    for (const typed of ["total.total", "total::total", "total total"])
       assert.equal(
         (await ok("search?in=code&q=" + encodeURIComponent(typed))).items.find(
           (h) => h.exact,

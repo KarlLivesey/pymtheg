@@ -307,21 +307,40 @@ const FILES_RANKED = 500,
   FILES_FOUND = 10;
 
 /** Declarations by a name with its path (`de::Deserializer`,
- * `QuoteLine.sku`), as graph commands find them; else, while it is still
- * being typed or in other letters, those whose shown name holds it. */
-function placedHits(store: SqliteGraphStore, text: string): SearchHit[] {
-  const own = /(?:\.|::)([^.:]*)$/.exec(text)?.[1];
-  if (own === undefined || /\s/.test(text)) return [];
+ * `QuoteLine.sku`, `QuoteLine sku`), as graph commands find them; with
+ * nothing after the last dot, what has that name and what it holds; else,
+ * while it is still being typed or in other letters, those whose shown name
+ * holds it. */
+function placedHits(store: SqliteGraphStore, typed: string): SearchHit[] {
+  const text = typed.replace(/\s+/g, ".");
+  const [, holder = "", own] = /^(.*?)(?:\.|::)([^.:]*)$/.exec(text) ?? [];
+  if (own === undefined) return [];
+  const hit = (s: GraphSymbol): SearchHit => ({
+    node: { type: "symbol", id: s.id },
+    name: shownName(s),
+    kind: s.kind,
+    file: s.file,
+    placed: true,
+  });
+  if (!own) {
+    const holders = selectSymbols(
+      store,
+      queryView(store, FILES_FOUND),
+      holder,
+      FILES_FOUND,
+    ).slice(0, FILES_FOUND);
+    return holders.flatMap((s) => [
+      hit(s),
+      ...graphStore
+        .findSymbols(store, { file: s.file })
+        .filter(({ identity }) => identity.startsWith(s.identity + "."))
+        .slice(0, SEARCH_LIMIT)
+        .map(hit),
+    ]);
+  }
   const placed = placedSymbols(store, text, FILES_FOUND);
-  if (placed.length)
-    return placed.slice(0, FILES_FOUND).map((s) => ({
-      node: { type: "symbol", id: s.id },
-      name: shownName(s),
-      kind: s.kind,
-      file: s.file,
-      placed: true,
-    }));
-  if (!own) return [];
+  if (placed.length) return placed.slice(0, FILES_FOUND).map(hit);
+  if (/\s/.test(typed)) return [];
   const dotted = (name: string) => plainText(name).replaceAll("::", ".");
   return [...matchingNames(store, own, "").values()].filter(({ name }) =>
     dotted(name).includes(dotted(text)),
