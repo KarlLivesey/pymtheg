@@ -82,7 +82,7 @@ test("user-declared new and make called with values resolve to the declarations"
     "fixed/usernew/usernew.go:method:(*T).Close",
   );
   const makes = links.filter(
-    (link) => link.kind === "calls" && link.at === "make",
+    (link) => /^(local-)?calls$/.test(link.kind) && link.at === "make",
   );
   assert.equal(makes.length, 2);
   // In source order: package-level make(1, 2) is the package's func; inside
@@ -271,7 +271,10 @@ test("Go indexes long generated code and retains its links", async () => {
   assert.ok(joined);
   assert.deepEqual(
     parsed.links
-      .filter((link) => link.kind === "calls" && link.sourceKey === joined.key)
+      .filter(
+        (link) =>
+          /^(local-)?calls$/.test(link.kind) && link.sourceKey === joined.key,
+      )
       .map((link) => source.slice(link.range.start, link.range.end)),
     ["first", "second"],
   );

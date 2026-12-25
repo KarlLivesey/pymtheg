@@ -179,7 +179,7 @@ export const links = [
   {"file":"geom/util.go","kind":"calls","targetName":"make","source":{"name":"Map","kind":"function"},"target":null,"at":"make","libraries":[{"ecosystem":"go-std","unit":"builtin","symbol":"make","evidence":"declared-builtin"}]},
   {"file":"geom/util.go","kind":"calls","targetName":"len","source":{"name":"Map","kind":"function"},"target":null,"at":"len","libraries":[{"ecosystem":"go-std","unit":"builtin","symbol":"len","evidence":"declared-builtin"}]},
   {"file":"geom/util.go","kind":"calls","targetName":"append","source":{"name":"Map","kind":"function"},"target":null,"at":"append","range":{"start":426,"end":432},"libraries":[{"ecosystem":"go-std","unit":"builtin","symbol":"append","evidence":"declared-builtin"}]},
-  {"file":"geom/util.go","kind":"calls","targetName":"f","source":{"name":"Map","kind":"function"},"target":null,"at":"f","range":{"start":438,"end":439}},
+  {"file":"geom/util.go","kind":"local-calls","targetName":"f","source":{"name":"Map","kind":"function"},"target":null,"at":"f","range":{"start":438,"end":439}},
   {"file":"geom/util.go","kind":"contains","targetName":"Stack","source":{"name":"util.go","kind":"file"},"target":{"file":"geom/util.go","name":"Stack","kind":"struct"},"at":"Stack[T any] struct {\n\titems []T\n}"},
   {"file":"geom/util.go","kind":"contains","targetName":"Stack.items","source":{"name":"Stack","kind":"struct"},"target":{"file":"geom/util.go","name":"items","kind":"field"},"at":"items []T"},
   {"file":"geom/util.go","kind":"contains","targetName":"(*Stack).Push","source":{"name":"util.go","kind":"file"},"target":{"file":"geom/util.go","name":"Push","kind":"method"},"at":"func (s *Stack[T]) Push(v T) { s.items = append(s.items, v) }"},

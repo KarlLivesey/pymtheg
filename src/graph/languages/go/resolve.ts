@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { LOCAL_CALLS } from "../../link-kinds.js";
 import { posix } from "node:path";
 import type {
   AddedLink,
@@ -508,7 +509,7 @@ export function finishGoResolver(
       if (member === "not-downloaded")
         r.open.set(link.id, ["dependency-not-downloaded"]);
       else r.libraryMembers.add(link.id);
-    else if (link.kind === "calls") {
+    else if (link.kind === "calls" || link.kind === LOCAL_CALLS) {
       const reason = unresolvedReason(r, link);
       if (reason === "library-member-unproven") r.libraryMembers.add(link.id);
       else if (isOpenReason(reason)) r.open.set(link.id, [reason]);

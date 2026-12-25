@@ -57,7 +57,9 @@ function linkLine(link: Row, direction: "caller" | "callee"): string {
   const at = `${text(link.file)}:${text(link.line)}`;
   return direction === "caller"
     ? `  - ${at} in ${place(link.source)} [${text(link.certainty)}]`
-    : `  - ${at} → ${target(link)} [${text(link.certainty)}]`;
+    : link.local
+      ? `  - ${at} → ${text(record(link.local).name)} (a ${text(record(link.local).through)})`
+      : `  - ${at} → ${target(link)} [${text(link.certainty)}]`;
 }
 
 /** Project links before library ones, each in source order. */
