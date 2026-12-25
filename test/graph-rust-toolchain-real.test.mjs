@@ -126,6 +126,22 @@ test(
           "        None",
           "    }",
           "}",
+          // A derive's method, for a type only rust-analyzer tells; one whose
+          // type is another by feature.
+          "#[derive(Clone)]",
+          "pub struct Kept<T>(T);",
+          "pub fn keeps(all: &[Kept<u8>]) {",
+          "    all.iter().map(|each| each.clone()).count();",
+          "}",
+          '#[cfg(feature = "other")]',
+          "#[derive(Default)]",
+          "pub struct Turned(u8);",
+          '#[cfg(not(feature = "other"))]',
+          "#[derive(Default)]",
+          "pub struct Turned;",
+          "pub fn turns() {",
+          "    <Turned>::default();",
+          "}",
           "pub fn drive(them: &mut Gen<u8>) {",
           "    them.next();",
           "}",
@@ -364,6 +380,19 @@ test(
         dump.links.find((l) => l.targetName === "them.next").targetSymbol
           ?.identity,
         "impl<T> Iterator for Gen<T>::next",
+      );
+      const derived = ["each.clone", "<Turned>::default"].map((name) =>
+        dump.links.find((l) => l.targetName === name),
+      );
+      assert.deepEqual(
+        derived.map(({ libraries: [to] = [], data }) => [
+          to?.symbol,
+          data.toolchainLibrary?.derivedFor,
+        ]),
+        [
+          ["clone::Clone::clone", "Kept"],
+          [undefined, undefined],
+        ],
       );
       assert.deepEqual(calls(dump, "fetch"), [undefined]);
       assert.deepEqual(

@@ -507,6 +507,18 @@ const TWO_PRODUCERS = {
     "class One { run() {} }\nclass Two { run() {} }\nfunction same<T>(x: T) { return x; }\nsame(pick ? new One() : new Two()).run();",
   "a class's field that a method gives, written later":
     "class One { run() {} }\nclass Two { run() {} }\nclass Held { h = new One(); of() { return this.h; } set() { this.h = new Two(); } }\nnew Held().of().run();",
+  "a function in a variable, replaced":
+    "class One { run() {} }\nclass Two extends One { override run() {} }\nlet make = () => new One();\nmake = () => new Two();\nmake().run();",
+  "a function in a class's field, replaced":
+    "class One { run() {} }\nclass Two { run() {} }\nclass App { make = () => new One(); }\nconst app = new App();\napp.make = () => new Two();\napp.make().run();",
+  "a function in an object, replaced":
+    "class One { run() {} }\nclass Two { run() {} }\nconst api = { make: () => new One() };\napi.make = () => new Two();\napi.make().run();",
+  "an inferred field of a class that names its type elsewhere":
+    "class One { run() {} }\nclass Two { run() {} }\nclass Held { a = { h: new One() }; put(x: One) { void x; } swap() { this.a.h = new Two(); } }\ndeclare const held: Held;\nheld.a.h.run();",
+  "an inferred getter of a class that names its type elsewhere":
+    "class One { run() {} }\nclass Two { run() {} }\nclass Held { a = { h: new One() }; get b() { return this.a; } put(x: One) { void x; } swap() { this.a.h = new Two(); } }\ndeclare const held: Held;\nheld.b.h.run();",
+  "an object's type beside one that names the class":
+    "class One { run() {} }\nclass Two { run() {} }\nconst state = { a: { h: new One() } };\ndeclare const held: typeof state & { other?: One };\nstate.a.h = new Two();\nheld.a.h.run();",
   "a conditional": "(pick ? a : b).run();",
   "for-of": "const list = [a, b];\nfor (const x of list) x.run();",
   "a reassigned let": "let x = a;\nif (pick) x = b;\nx.run();",
