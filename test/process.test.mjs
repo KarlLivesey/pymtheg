@@ -7,10 +7,11 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { createServer } from "node:net";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { until } from "./until.ts";
+import { guardGroup } from "../dist/backends/process-guard.js";
 import { runProcess as productionRunProcess } from "../dist/backends/process.js";
 import { atomicWrite } from "../dist/reporting/publish.js";
 const opts = { cwd: process.cwd(), timeoutMs: 2000 };
@@ -171,6 +172,16 @@ test("exiting leader cannot leave a child holding output pipes", async () => {
     server.close();
     assert.ok(polls > 0, "the guard did not end the tool of a killed starter");
   }
+  // One that is stopped does not hold the run whose tool has ended.
+  const dir = await mkdtemp(join(tmpdir(), "pym-guard-"));
+  const stopped = join(dir, "stopped");
+  await writeFile(stopped, "#!/bin/sh\nkill -STOP $$\n", { mode: 0o755 });
+  let gone = false;
+  void guardGroup(process.pid, stopped)().then(() => (gone = true));
+  let polls = 6_000;
+  await until(() => gone || !polls--);
+  assert.ok(gone, "a stopped guard held the run");
+  await rm(dir, { recursive: true, force: true });
 });
 
 test("output limits are explicit failures", async () => {

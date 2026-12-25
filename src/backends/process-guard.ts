@@ -5,7 +5,7 @@
  * in a group of its own holds one end of a pipe; the system closes the other
  * end with its owner, however that ends. Node opens that end for this
  * process alone: nothing else it starts has it. After an orderly end the
- * shell is told so and touches nothing.
+ * shell is killed: there is nothing left to watch.
  *
  * The system can give a process's number to another one later. So the shell
  * notes when the group's first process began, and ends the group only while
@@ -30,8 +30,8 @@ const BEGAN =
 const SCRIPT = `trap '' HUP INT TERM
 began() { ${BEGAN}; }
 first=$(began "$1")
-read -r told
-[ -z "$told" ] && [ "$first" ] && [ "$(began "$1")" = "$first" ] &&
+read -r _
+[ "$first" ] && [ "$(began "$1")" = "$first" ] &&
   kill -KILL "-$1"`;
 
 /** Watches the group `leader` leads. What it returns ends the watch, and is
@@ -58,7 +58,13 @@ export function guardGroup(
   (guard.stdin as { unref?: () => void }).unref?.();
   return () => {
     guard.ref();
-    guard.stdin.end("ended\n");
+    // Hard, as one that was stopped does nothing else; with its last `ps`.
+    if (guard.pid && guard.exitCode === null && guard.signalCode === null)
+      try {
+        process.kill(-guard.pid, "SIGKILL");
+      } catch {
+        guard.kill("SIGKILL");
+      }
     return gone;
   };
 }
