@@ -51,8 +51,6 @@ function writeProgress(progress: GraphProgress) {
 /** Frontier rows and observed links a path that found no route prints. */
 const shownFrontiers = 10;
 
-/** Fewer links than this do not make a second toolchain run worth naming. */
-const WORTH_A_RUN = 200;
 /** Text for a person. Verbose adds offsets, symbol refs and stored link details (all in --json). */
 export function formatGraph(response: GraphResponse, verbose = false): string {
   const symbolLine = (symbol: DisplaySymbol) => symbolText(symbol, verbose);
@@ -108,11 +106,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
     lines.push(
       `  Code behind features: ${second.state}${second.reason ? ` (${second.reason})` : ""}`,
     );
-  const gated = rust?.featureGated;
-  if (gated && gated.links >= WORTH_A_RUN)
-    lines.push(
-      `  ${gated.links} links are in code behind features that are off; "rustAllFeatures": true under graph has a second run look at them`,
-    );
+  if (rust?.secondRunNote) lines.push(`  ${rust.secondRunNote}`);
   // C-109: the declared compiler inputs the route verified and used.
   const declared = rust?.inputs as { gitlinks?: unknown[] } | undefined;
   if (declared)

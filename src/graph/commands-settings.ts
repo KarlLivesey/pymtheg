@@ -31,8 +31,8 @@ import {
 export interface CommandSettings {
   toolchains: Record<string, boolean | string>;
   rustManifest: string | undefined;
-  /** `graph.rustAllFeatures`: the opt-in all-features pass. */
-  rustAllFeatures: boolean;
+  /** `graph.rustAllFeatures`: the all-features pass; absent is no answer. */
+  rustAllFeatures: boolean | undefined;
   /** C-109: this machine's declared Rust compiler inputs. */
   rustInputs: RustInputs | undefined;
   /** The digest of the settings file that named the Rust manifest. */
@@ -62,7 +62,7 @@ export async function loadCommandSettings(
 ): Promise<CommandSettings> {
   let toolchains: Record<string, boolean | string> = {};
   let rustManifest: string | undefined;
-  let rustAllFeatures = false;
+  let rustAllFeatures: boolean | undefined;
   let rustInputs: RustInputs | undefined;
   let rustSettingsHash: string | null = null;
   let settingsError: string | null = null;
@@ -80,7 +80,7 @@ export async function loadCommandSettings(
     effectiveTrust = trustState(config, local);
     toolchains = graphToolchains(config, local);
     rustInputs = localRustInputs(config, local);
-    rustAllFeatures = config.graph?.rustAllFeatures === true;
+    rustAllFeatures = config.graph?.rustAllFeatures;
     ignoredPaths = committedToolPaths(config);
     // Trust permits routes; only captured source activates them. Filter
     // before tool checks and checkpoint settings so absent languages do

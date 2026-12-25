@@ -22,6 +22,8 @@ import { leavesOut, leftOutLine } from "./left-out.js";
 import type { LanguageRegistry } from "./registry.js";
 import * as graphStore from "./store.js";
 import type { SqliteGraphStore } from "./store.js";
+import { secondRunNote } from "./rust-second-run.js";
+import { usableMemory } from "./usable-memory.js";
 import { textPage } from "../shared/text-pages.js";
 import { trustAnswerHow } from "../project/trust.js";
 import { stageSync } from "./work.js";
@@ -195,6 +197,11 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     });
   }
   pushUnfinishedScripts(response);
+  const rust = response.toolchain?.rust;
+  if (rust && (request.command === "index" || request.command === "status")) {
+    const note = secondRunNote(rust, settings.rustAllFeatures, usableMemory);
+    if (note !== undefined) rust.secondRunNote = note;
+  }
   if (request.command === "status" && toolchains.rust !== undefined) {
     // The lock a background index holds while it works (rust-upgrade.ts).
     const lock = storagePath(input.root, "rustUpgrade");

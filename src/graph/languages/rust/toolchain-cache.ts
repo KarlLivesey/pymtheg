@@ -21,6 +21,7 @@ import type { Expansions } from "./toolchain-expansions.js";
 import type { InactiveRanges } from "./toolchain-inactive.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
+import type { SecondRunFacts } from "./toolchain-second-run.js";
 import {
   variablesNow,
   type Environment,
@@ -173,6 +174,7 @@ interface CacheRecord {
   inactive?: InactiveRanges;
   expansions?: Expansions;
   builds?: PackageBuilds[];
+  secondRun?: SecondRunFacts;
   target: string;
   cfgFlags?: string[];
   inputs?: ResolvedInputs;

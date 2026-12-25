@@ -190,6 +190,7 @@ if (a[0] === "rustc" && a.includes("--print")) { console.log(["debug_assertions"
 if (a[0] === "tree" && b.tree && !(b.devTreeOnly && !a.some((x) => x.includes("dev")))) { console.log(b.tree); process.exit(0); }
 if (a[0] === "metadata") {
   fs.writeFileSync(path.join(__dirname, "cargo-args.json"), JSON.stringify(a));
+  if (b.refusesAll && a.includes("--all-features")) { console.error(b.refusesAll); process.exit(101); }
   if (b.metadataSays) { console.error(b.metadataSays); process.exit(101); }
   if (!b.metadata) { console.error("error: failed to get \`dep\` as a dependency (offline)"); process.exit(101); }
   console.log(JSON.stringify(b.metadata).replaceAll("@ROOT@", process.cwd()));
