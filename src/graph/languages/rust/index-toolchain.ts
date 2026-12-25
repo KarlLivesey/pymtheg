@@ -127,6 +127,17 @@ function withheldInHeader(self: Joined, joined: Joined, decided: Joined) {
     : "withheld:header-differs";
 }
 
+/** Whether a method is what an impl of a library's trait has for it. */
+function implementsMethod(
+  method: SymbolFact | undefined,
+  { symbol }: { symbol?: string | undefined },
+): boolean {
+  const impl = /\bimpl\b.*?([A-Za-z_]\w*)(?:<[^]*>)? for [^]*::(\w+)$/.exec(
+    method?.identity ?? "",
+  );
+  return !!impl && !!symbol?.endsWith(`${impl[1]}::${impl[2]}`);
+}
+
 /**
  * C-43: decide each link the strict join answered. An answer is definite for
  * the configuration it records (D17, clarified): it decides every link that
@@ -726,8 +737,12 @@ export function decideToolchain(
           return kept("kept:source-only-differs");
         }
         from = "definite";
-      } else if (r?.library) return kept("kept:source-only-library");
-      else if (r?.candidateIds) {
+      } else if (r?.library) {
+        // The trait's method the source found, where this is the type's own.
+        if (!implementsMethod(checkout.symbolFact.get(target), r.library))
+          return kept("kept:source-only-library");
+        from = "unresolved";
+      } else if (r?.candidateIds) {
         if (!r.candidateIds.includes(target))
           return kept("kept:outside-candidate-set");
         if (r.libraries?.length) return kept("kept:library-candidates");

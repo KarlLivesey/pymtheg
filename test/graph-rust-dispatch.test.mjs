@@ -514,6 +514,19 @@ test("first probes alone prove dot calls; trait and cfg choices never close", as
   bound.one("t.b", "B::b");
   bound.unknown("t.l");
   bound.unknown("t.o");
+  // A type's own written impl is what a method call on it reaches; what the
+  // impl leaves to the trait, or a derive writes, is the trait's.
+  const own = await graph(
+    lib(
+      `pub struct H;impl Clone for H{fn clone(&self)->H{H}}impl Iterator for H{type Item=u8;fn next(&mut self)->Option<u8>{None}}#[derive(Clone)]pub struct D;fn c(h:&mut H,d:&D){h.clone();h.next();h.count();d.clone();}`,
+    ),
+  );
+  own.one("h.clone", "impl Clone for H::clone");
+  own.one("h.next", "impl Iterator for H::next");
+  assert.deepEqual(
+    ["h.count", "d.clone"].map((n) => own.library("calls", n)[0]?.symbol),
+    ["iter::Iterator::count", "clone::Clone::clone"],
+  );
   // The same for std bound traits, beside a checkout `clone` in scope.
   const std = await graph(
     lib(

@@ -5,8 +5,8 @@
  * then the traits in scope, at the receiver's steps and then its deref
  * targets'. With no inherent method of the name on a checkout type without
  * `Deref`, and one std trait in scope as the only source of the name,
- * every candidate is that trait's item: the call links to the trait method,
- * and the type's implementation is a separate fact.
+ * every candidate is that trait's item: the call links to the type's own
+ * written method if that is the only one it can be, else to the trait's.
  */
 import { data, str, withoutLifetimes } from "./resolve-common.js";
 import { clearReceiverScope } from "./resolve-core-receiver.js";
@@ -14,6 +14,7 @@ import { find } from "./resolve-find.js";
 import { itemPresence } from "./resolve-lazy.js";
 import { expandType } from "./resolve-lookup-path.js";
 import type { RustResolver } from "./resolve-state.js";
+import { soleWrittenMethod } from "./resolve-std-paths.js";
 import {
   type Site,
   soleStdTraitItem,
@@ -71,6 +72,8 @@ export function checkoutTraitAt(
   const sole = soleStdTraitItem(st, name, arity, loc, site);
   if (!sole) return;
   const self = withoutLifetimes(ref.text);
+  // `self` by value through a reference can be the reference's own.
+  const byReference = sole.item.receiver === "owned" && borrow !== "owned";
   return {
     symbol: sole.symbol,
     unit: sole.unit,
@@ -78,13 +81,15 @@ export function checkoutTraitAt(
     // Associated types come from the checkout's impl, which the table does
     // not hold; a by-value item through a reference may have it as `Self`.
     returns:
-      (sole.item.receiver === "owned" && borrow !== "owned") ||
-      /<Self as /.test(sole.item.returns)
+      byReference || /<Self as /.test(sole.item.returns)
         ? "?"
         : sole.item.returns,
     params: new Map(),
     self,
     inputs: sole.item.params,
     generics: sole.item.generics,
+    own: byReference
+      ? undefined
+      : soleWrittenMethod(st, type, sole.symbol, loc),
   };
 }
