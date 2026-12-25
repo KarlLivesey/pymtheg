@@ -431,7 +431,7 @@ test("TypeScript re-index equals cold: a broken config elsewhere, retried on eve
   // trpc's Nuxt examples: a config extends a generated file that is missing,
   // so the files it governs fail, and the core retries them every time. So
   // it does a JavaScript file with TypeScript-only syntax, whose failure
-  // reads the compiler options.
+  // reads the compiler options, and a file the compiler throws on.
   const f = "export function f(): string {\n  return 'f';\n}\n" + TOUCH;
   await equalAfterEdits(
     {
@@ -442,6 +442,11 @@ test("TypeScript re-index equals cold: a broken config elsewhere, retried on eve
       }),
       "examples/app.ts": "export const app = 1;\n",
       "loose/bad.js": "namespace Bad {\n  export const x = 1;\n}\n",
+      "throws/tsconfig.json": tsconfig(["."]),
+      "throws/a.ts": 'enum E { A = E["B"] }\n',
+      "throws/b.ts": "enum E { B = 1 }\n",
+      "throws/c.ts":
+        '/// <reference path="a.ts" />\n/// <reference path="b.ts" />\nconst v = { x: E.A };\nv.x.toFixed();\n',
       "src/f.ts": f,
       "src/g.ts": 'import { f } from "./f";\nf().toUpperCase();\n',
     },
@@ -483,6 +488,36 @@ test("TypeScript re-index equals cold: a broken config elsewhere, retried on eve
       {
         name: "the failed JavaScript file repaired",
         edit: { "loose/bad.js": "export const x = 1;\n" },
+        scoped: false,
+      },
+      {
+        name: "a program that asks for the file the compiler throws on",
+        edit: { "src/f.ts": '/// <reference path="../throws/c.ts" />\n' + f },
+        scoped: false,
+      },
+      {
+        name: "that program without it",
+        edit: { "src/f.ts": f },
+        scoped: false,
+      },
+      {
+        name: "another file of its project, so that it no longer throws",
+        edit: { "throws/a.ts": "enum E { A = 2 }\n" },
+        scoped: false,
+      },
+      {
+        name: "it throws again",
+        edit: { "throws/a.ts": 'enum E { A = E["B"] }\n' },
+        scoped: false,
+      },
+      {
+        name: "its project no longer takes that file",
+        edit: { "throws/tsconfig.json": tsconfig(["c.ts", "b.ts"]) },
+        scoped: false,
+      },
+      {
+        name: "the file removed",
+        edit: { "throws/c.ts": null },
         scoped: false,
       },
     ],

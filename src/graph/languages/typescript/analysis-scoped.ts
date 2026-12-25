@@ -48,6 +48,7 @@ import { reproducedJavaScriptFailure } from "./syntax-retry.js";
 import { receiverStatistics } from "./receiver-arms-walk.js";
 import {
   type AnalyzeContext,
+  COMPILER_FAILURE,
   groupName,
   MODULE_VERSION,
   resultProgram,
@@ -469,7 +470,10 @@ export function retriedOnly(
   const again: AnalyzedFile[] = [];
   for (const old of retried) {
     const { result } = old;
-    if (invalid(result) && reproducedJavaScriptFailure(old)) {
+    if (
+      compilerThrew(old) ||
+      (invalid(result) && reproducedJavaScriptFailure(old))
+    ) {
       again.push({ path: old.path, result });
       continue;
     }
@@ -490,6 +494,19 @@ export function retriedOnly(
     resolutionFiles: again.map((entry) => entry.path),
   };
 }
+/**
+ * The message of a stored failure that is the compiler's own: it threw while
+ * it analysed the file. What it threw on is in the programs of the projects
+ * that own the file, so it throws again there and nowhere else, as long as
+ * nothing they load changes.
+ */
+const compilerThrew = ({ result }: GraphFile): string | undefined => {
+  const message = result.diagnostics[0]?.message;
+  return message?.startsWith(COMPILER_FAILURE) &&
+    JSON.stringify(result) === JSON.stringify(failed(message))
+    ? message
+    : undefined;
+};
 const DECLARATIONS_MOVED = "declarations moved";
 const ASSUMPTION = "a loading program's assumption";
 /** Why an attempt was declined that another with `dependents` may not be. */
@@ -541,9 +558,26 @@ export async function scopedAnalysis(
   // config or manifest gives (the full analysis's first results), or
   // TypeScript-only syntax in a JavaScript file, which its own text gives.
   // Such a file is left out of every program from the start, as the full
-  // analysis leaves it out once its program has reported it.
+  // analysis leaves it out once its program has reported it. So is one the
+  // compiler threw on in projects that do not load the edited file; where a
+  // program that does asks for it, this analysis is given up (`quiet`).
+  const loadedBy = (previous.result.data as { loadedBy: string[] }).loadedBy;
   const again: AnalyzedFile[] = [];
   for (const old of retried) {
+    const threw = compilerThrew(old);
+    if (threw) {
+      const root = toVirtual(old.path);
+      if (
+        model.groups.some(
+          (group) =>
+            group.roots.includes(root) && loadedBy.includes(groupName(group)),
+        )
+      )
+        return declined("a retried failure");
+      model.parseFailures.set(old.path, threw);
+      again.push({ path: old.path, result: old.result });
+      continue;
+    }
     const syntax = invalid(old.result) && reproducedJavaScriptFailure(old);
     if (syntax && model.failSyntax(old.path, syntax)) {
       again.push({ path: old.path, result: old.result });
@@ -580,7 +614,6 @@ export async function scopedAnalysis(
   const byName = new Map<string, ProjectGroup | null>();
   for (const group of model.groups)
     byName.set(groupName(group), byName.has(groupName(group)) ? null : group);
-  const loadedBy = (previous.result.data as { loadedBy: string[] }).loadedBy;
   const loaders = loadedBy.map((name) => byName.get(name));
   if (
     owners.some((owner) => !loadedBy.includes(groupName(owner))) ||
