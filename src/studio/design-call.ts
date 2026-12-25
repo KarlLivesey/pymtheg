@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { personInStudio } from "../architecture/recent-saves.js";
 import { z } from "zod";
 import { isFunctionKind } from "../architecture/function-design.js";
 import { architectureDetail } from "../architecture/model.js";
@@ -79,6 +80,7 @@ export async function changeDesignCall(
       originalId: item.id,
       requireCurrent: true,
     },
+    personInStudio,
   );
   return { id: saved.id };
 }

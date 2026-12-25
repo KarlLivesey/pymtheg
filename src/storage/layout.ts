@@ -31,6 +31,8 @@ export const layout = {
   /** Every MCP run's results, by run ID (mcp/run-history.ts): local and
    * kept, not rebuildable. */
   verification: ".pymtheg/shared/verification.sqlite",
+  /** When someone last had Studio open on this checkout (studio/visit.ts). */
+  visit: ".pymtheg/rebuildable/last-visit.json",
   /** Where this machine's import sources outside the project are: import
    * source ID → real path, never shared (architecture/import-locations.ts). */
   importLocations: ".pymtheg/rebuildable/import-locations.json",

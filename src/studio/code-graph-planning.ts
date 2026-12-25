@@ -5,6 +5,7 @@
 // note and connections are edited as Studio's planning form edits a record
 // (savePlanItem). The design documents and the MCP design tools see the same
 // records; nothing here is a second model.
+import { personInStudio } from "../architecture/recent-saves.js";
 import { z } from "zod";
 import { nextRecordId } from "../architecture/planning.js";
 import {
@@ -160,6 +161,7 @@ export async function planHere(
     ? await changePlanVersion({
         root,
         storedGraph: true,
+        source: personInStudio,
         signal,
         action: "plan",
         items: [item],
@@ -167,6 +169,7 @@ export async function planHere(
     : await changePlanVersion({
         root,
         storedGraph: true,
+        source: personInStudio,
         signal,
         action: "start",
         // Versions are paged; their total numbers the next one.
@@ -238,6 +241,7 @@ export async function editPlanned(
     `Edit planned ${record.kind} ${record.id} from the code graph`,
     signal,
     { document: pages[0]!, originalId: record.id },
+    personInStudio,
   );
   return { item: record.id };
 }
@@ -278,7 +282,7 @@ export async function applyDriftChange(
   const input = {
     root: service.root,
     studio: service,
-    source: "Studio",
+    source: personInStudio,
     signal,
   };
   const { root, snapshot } = await planToChange(input);
