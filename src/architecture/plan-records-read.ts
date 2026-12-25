@@ -66,6 +66,8 @@ export interface PlanRecords {
   plannedFrom(ids: readonly string[]): Iterable<PlannedConnection>;
   /** Every record, one at a time, in plan order. */
   all(): Iterable<PlanItem>;
+  /** `all`, of each only what its state is judged from. */
+  facts(): Iterable<Pick<PlanItem, "id" | "kind" | "status">>;
   /** Every record of one of `kinds`, one at a time, in plan order. */
   ofKinds(kinds: ReadonlySet<string>): Iterable<PlanItem>;
   /** How many records (as `all` gives them) there are of each kind and
@@ -292,6 +294,11 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
   const every = db.prepare(
     `SELECT r.body FROM plan_records AS r WHERE ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")}`,
   );
+  const everyFact = byColumns((columns) =>
+    db.prepare(
+      `SELECT r.id, r.kind, ${columns ? "r.status" : "json_extract(r.body, '$.status')"} AS status FROM plan_records AS r WHERE ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")}`,
+    ),
+  );
   const ofKinds = db.prepare(
     `SELECT r.body FROM plan_records AS r WHERE r.kind IN (SELECT value FROM json_each(?)) AND ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")}`,
   );
@@ -319,6 +326,14 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
     all: function* () {
       for (const r of every.iterate())
         yield JSON.parse(String(r.body)) as PlanItem;
+    },
+    facts: function* () {
+      for (const r of factsRead((columns) => everyFact(columns)).iterate())
+        yield {
+          id: String(r.id),
+          kind: r.kind as PlanItem["kind"],
+          status: r.status as PlanItem["status"],
+        };
     },
     ofKinds: function* (kinds) {
       for (const r of ofKinds.iterate(JSON.stringify([...kinds])))
@@ -600,6 +615,7 @@ function fromItems(
     // The native plan's records only (the fallback reads the native plan).
     nativeDocuments: new Set([nativePlanPath]),
     all: () => items,
+    facts: () => items,
     ofKinds: (kinds) => items.filter((i) => kinds.has(i.kind)),
     kindStatusCounts: () => {
       const counts = new Map<string, number>();

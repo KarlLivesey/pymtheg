@@ -13,7 +13,7 @@ import { maxSearchLength } from "../shared/search-match.js";
 import type { SearchHit } from "./code-graph-detail.js";
 import { readCodeGraph, type CodeGraphJobs } from "./code-graph-jobs.js";
 import { StudioError } from "./errors.js";
-import { headCodeStatuses } from "./server-architecture-read.js";
+import { planShownStates } from "../architecture/plan-shown-state.js";
 import { abortOnClose, type StudioRoute } from "./server-http.js";
 import type { StudioService } from "./service.js";
 import {
@@ -101,22 +101,20 @@ export function searchRoutes(
   };
 }
 
-/** Each record's status as the lists show it: from its code, if it has any. */
+/** Each record's state as the plan's list shows it. */
 async function withShownStatus(
   service: StudioService,
   records: FoundRecord[],
   signal: AbortSignal,
 ) {
   if (!records.length) return records;
-  const statuses = await headCodeStatuses(service, undefined, {
-    noSync: true,
-    signal,
-  });
-  return records.map((record) => {
-    const id = record.id.replace(/^plan:/, "");
-    return {
-      ...record,
-      status: Object.hasOwn(statuses, id) ? statuses[id]! : record.status,
-    };
-  });
+  const bare = (id: string) => id.replace(/^plan:/, "");
+  const { states } = await planShownStates(
+    { root: service.root, storedGraph: true, signal },
+    records.map(({ id }) => bare(id)),
+  );
+  return records.map((record) => ({
+    ...record,
+    status: states.get(bare(record.id))?.state ?? record.status,
+  }));
 }

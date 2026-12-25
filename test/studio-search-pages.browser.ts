@@ -2,11 +2,13 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
+import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import * as studio from "../dist/studio/service.js";
 import { interceptFirst } from "./browser-intercept.ts";
 import { openList } from "./studio-places.ts";
@@ -58,7 +60,7 @@ try {
   // Fail each results page once. Retry must preserve the query and any rows.
   const failed = new Set<string>();
   await page.route(
-    "**/api/architecture/{records,search}-page?*",
+    "**/api/architecture/{plan-list,search-page}?*",
     async (route) => {
       const { pathname, searchParams } = new URL(route.request().url());
       const documents = pathname.endsWith("/search-page");
@@ -82,20 +84,36 @@ try {
     name: "Search architecture",
     exact: true,
   });
+  const filters = page.getByRole("button", { name: /^Filters/ }),
+    count = page.locator(".tools .count");
+  const showSections = async () => {
+    await filters.click();
+    await page.getByLabel("Record type").selectOption("heading");
+    await page.keyboard.press("Escape");
+  };
+  await showSections();
   await search.fill("Design");
   const rows = page
     .getByRole("list", { name: "Design records" })
     .getByRole("listitem");
-  const alert = page.locator(".architecture-list").getByRole("alert");
-  const retry = alert.getByRole("button", { name: "Retry loading records" });
+  const alert = page
+    .locator(":is(.architecture-list, .plan-list)")
+    .getByRole("alert");
+  const retry = alert.getByRole("button", {
+    name: "Try again to load records",
+  });
   await expect(alert).toContainText("Records unavailable.");
   await retry.click();
-  await expect(rows).toHaveCount(100);
-  await page.getByRole("button", { name: "Show next 100 records" }).click();
+  // The list is as long as it will be; only lines near what is in view are
+  // drawn, and the next page is read when one comes to it.
+  await expect(count).toHaveText("125 records");
+  await expect(rows.first()).toHaveAttribute("aria-setsize", "125");
+  assert.ok((await rows.count()) < 60);
+  await search.press("ArrowDown");
+  await expect(rows.first().getByRole("button")).toBeFocused();
+  await page.keyboard.press("End");
   await expect(alert).toContainText("Couldn’t load more design records.");
-  await expect(rows).toHaveCount(100);
   await retry.click();
-  await expect(rows).toHaveCount(125);
   await expect(rows.last()).toContainText("Design 124");
   await expect(search).toHaveValue("Design");
   await expect(alert).toHaveCount(0);
@@ -114,6 +132,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   try {
     await search.press("ArrowDown");
+    await expect(rows.first().getByRole("button")).toBeFocused();
     await page.keyboard.press("End");
     await expect(lastRecord).toBeFocused();
     const started = page.waitForRequest(recordPath);
@@ -146,21 +165,21 @@ try {
     name: "← Back to records",
     exact: true,
   });
-  await expect(back).toBeFocused();
+  // Beside the list the focus stays on the line.
+  await expect(lastRecord).toBeFocused();
   await back.press("Enter");
   await expect(lastRecord).toBeFocused();
   await expect(lastRecord).toBeInViewport();
-  await expect(rows).toHaveCount(125);
+  await expect(count).toHaveText("125 records");
   await expect(search).toHaveValue("Design");
 
   // On a phone the owner picker travels with the filters, above the rows.
   await page.setViewportSize({ width: 390, height: 844 });
-  const filters = page.getByRole("button", { name: /^Filters/ });
   await filters.press("Enter");
   await page.getByLabel("Record owner").selectOption("documents");
   await filters.press("Enter");
-  await expect(filters).toContainText("Filters (1)");
-  await expect(rows).toHaveCount(100);
+  await expect(filters).toHaveText(/^Filters \(2\)/);
+  await expect(rows.first()).toHaveAttribute("aria-setsize", "125");
   const clear = page.getByRole("button", { name: "Clear filters" });
   await clear.click();
   await expect(search).toBeFocused();
@@ -181,19 +200,17 @@ try {
   await expect(rows).toHaveCount(15);
   await page.getByLabel("Record owner").selectOption("Team 14");
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText(/Payment 14 f14.*Team 14/);
+  await expect(rows.first()).toContainText(/f14.*Payment 14.*Team 14/);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  // Resizing replaces the phone picker. Wait for the desktop field before
-  // typing so the input cannot go to the picker being unmounted.
-  const owners = page.getByRole("button", { name: /^(All owners|Owner: )/ });
-  await owners.click();
+  // The same menu at any width, with what was typed in it.
   const desktopOwner = page
-    .getByRole("group", { name: "Owner", exact: true })
+    .getByRole("group", { name: "Filters", exact: true })
     .getByRole("searchbox", { name: "Find an owner" });
   await expect(desktopOwner).toHaveValue("TEAM 14");
   await desktopOwner.fill("team 7");
   await desktopOwner.press("Enter");
-  await expect(rows.first()).toContainText(/Payment 7 f7.*Team 7/);
+  await expect(rows.first()).toContainText(/f7.*Payment 7.*Team 7/);
+  await page.keyboard.press("Escape");
   await search.press("Enter");
   await expect(rows.first().getByRole("button")).toBeFocused();
   await page.keyboard.press("Enter");
@@ -222,11 +239,12 @@ try {
   await expect(search).toHaveValue("Payment");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Team 7");
-  await owners.click();
+  await filters.click();
   await desktopOwner.fill("team");
   await clear.click();
-  await owners.click();
+  await filters.click();
   await expect(desktopOwner).toHaveValue("");
+  await page.keyboard.press("Escape");
 
   // Enter before the first page arrives still opens the exact ID, ahead
   // of mentions. Back returns to that result with the query intact.
@@ -246,23 +264,23 @@ try {
       resume();
     }
   };
-  await submitEarly("**/api/architecture/records-page?*query=B13", "B13");
-  await expect(back).toBeFocused();
+  await submitEarly("**/api/architecture/plan-list?*query=B13", "B13");
+  await expect(back).toBeVisible();
   await expect(page.locator(".architecture-detail h2").first()).toHaveText(
     "Dispatch",
   );
   await back.press("Enter");
   await expect(search).toHaveValue("B13");
   await expect(rows.first().getByRole("button")).toBeFocused();
-  await expect(rows.first()).toContainText("Dispatch B13");
+  await expect(rows.first()).toContainText(/B13.*Dispatch/);
   // Down focuses an exact match without opening it.
   await submitEarly(
-    "**/api/architecture/records-page?*query=B1",
+    "**/api/architecture/plan-list?*query=B1",
     "B1",
     "ArrowDown",
   );
   await expect(rows.first().getByRole("button")).toBeFocused();
-  await expect(rows.first()).toContainText("Receive B1");
+  await expect(rows.first()).toContainText(/B1.*Receive/);
   await rows.first().getByRole("button").click();
   await expect(page.locator(".architecture-detail h2").first()).toHaveText(
     "Receive",
@@ -282,8 +300,7 @@ try {
     .getByRole("button", { name: "Browse all imported sections" })
     .click();
   await expect(search).toHaveValue("");
-  const count = page.locator(".tools .count");
-  await expect(count).toHaveText("Showing 100 of 125 records");
+  await expect(count).toHaveText("125 records");
   await documentsTab.click();
   await expect(search).toHaveValue("doc124");
   await expect(count).toHaveText("Showing 1 of 1 document");
@@ -332,6 +349,156 @@ try {
   await expect(detail.locator("mark")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(detail.locator("mark")).toHaveText("SEARCHNEEDLE");
+  // A new record is not of the document that was open.
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox").fill("New record");
+  await expect(page.locator("[role=option][aria-selected=true]")).toHaveText(
+    /^New record/,
+  );
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Short title")).toBeVisible();
+  await expect(page).toHaveURL(/#view=plan&(?!.*doc=).*edit=1$/);
+  await page.goBack();
+  await expect(detail).toContainText("Searchneedle 124");
+  // The plan's list while the plan changes under it: the focus stays with its
+  // record, and goes to the one in its place when that is gone.
+  const step = (n: number) => ({ item: `N${n}`, title: `Step ${n}` });
+  const line = (text: string) =>
+    rows.filter({ hasText: text }).getByRole("button");
+  const which = (name: string) =>
+    page
+      .getByRole("group", { name: "Which records" })
+      .getByRole("button", { name, exact: true });
+  await changePlanVersion({
+    root,
+    action: "start",
+    id: "v1",
+    items: [1, 2, 3, 4, 5, 6, 7, 8].map(step),
+  });
+  await openList(page);
+  await back.click();
+  await clear.click();
+  await which("Next").click();
+  await expect(rows).toHaveCount(8);
+  await line("Step 6").focus();
+  await changePlanVersion({ root, action: "drop", item: "N2" });
+  await expect(rows).toHaveCount(7);
+  await expect(line("Step 6")).toBeFocused();
+  await changePlanVersion({ root, action: "drop", item: "N6" });
+  await expect(rows).toHaveCount(6);
+  await expect(line("Step 7")).toBeFocused();
+  // Only filters that do something here are offered.
+  await filters.click();
+  await expect(page.getByLabel("Record group")).toHaveCount(0);
+  await expect(page.getByLabel("Record type")).toBeVisible();
+  await expect(page.getByLabel("Record status")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // Far down, the rows stay until the new ones are there.
+  await which("All").click();
+  await showSections();
+  await expect(count).toHaveText("125 records");
+  await rows.first().getByRole("button").focus();
+  await page.keyboard.press("End");
+  await expect(line("Design 124")).toBeFocused();
+  await page.evaluate(() => {
+    const seen = window as unknown as { blank: number };
+    seen.blank = 0;
+    new MutationObserver(() => {
+      if (!document.querySelector(".plan-list button.plan-row")) seen.blank++;
+    }).observe(document.querySelector(".plan-list")!, {
+      childList: true,
+      subtree: true,
+    });
+  });
+  const again = page.waitForResponse("**/api/architecture/plan-list?*");
+  await changePlanVersion({ root, action: "drop", item: "N3" });
+  await (await again).finished();
+  await expect(line("Design 124")).toBeFocused();
+  assert.equal(
+    await page.evaluate(() => (window as unknown as { blank: number }).blank),
+    0,
+  );
+  // A reload opens the list where it was left.
+  for (let i = 0; i < 3; i++) await page.keyboard.press("PageUp");
+  await expect(line("Design 94")).toBeFocused();
+  await expect(line("Design 94")).toBeInViewport();
+  await page.reload();
+  await expect(line("Design 94")).toBeInViewport();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => scrollTo(0, 0));
+  // The line itself, not whichever is drawn first while the width changes.
+  await page
+    .locator(".plan-row", { has: page.getByTitle("Design 0", { exact: true }) })
+    .focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.press("PageDown");
+  await expect(line("Design 50")).toBeInViewport();
+  await page.reload();
+  await expect(line("Design 50")).toBeInViewport();
+  // Where a record takes the place of the list, every way back puts its line
+  // where it was, and the focus on it.
+  for (const width of [390, 1024]) {
+    await page.setViewportSize({ width, height: 844 });
+    const chosen = line("Design 60");
+    // A person's own scrolling: until then the page keeps its place.
+    await page.mouse.move(200, 400);
+    await page.mouse.wheel(0, 40);
+    await page
+      .getByRole("list", { name: "Design records" })
+      .evaluate((list) => {
+        const top = 60 * list.firstElementChild!.getBoundingClientRect().height;
+        for (const by of [document.querySelector("main")!, window])
+          by.scrollTo({ top });
+      });
+    await chosen.focus();
+    const top = async () => (await chosen.boundingBox())!.y;
+    const before = await top();
+    for (const way of ["button", "Back", "Escape"]) {
+      await chosen.click();
+      await expect(back).toBeVisible();
+      await expect(rows.first()).toBeHidden();
+      if (way === "button") await back.click();
+      else if (way === "Back") await page.goBack();
+      else {
+        await back.focus();
+        await page.keyboard.press("Escape");
+      }
+      await expect(chosen).toBeFocused();
+      assert.ok(
+        Math.abs((await top()) - before) < 1.5,
+        `${way} at ${width}: ${before}, now ${await top()}`,
+      );
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  // Rows that cannot be read are not made up for with another filter's, and
+  // the reason stands where one sees it.
+  const lists = "**/api/architecture/plan-list?*";
+  await page.route(lists, (route) => route.abort());
+  await which("Built").click();
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  await expect(rows).toHaveCount(0);
+  await page.unroute(lists);
+  await alert.getByRole("button", { name: /^Try again/ }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByText("No record matches these filters")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).first().click();
+  // Neither the tools nor their menu are wider than the window.
+  for (const width of [320, 390, 600, 680, 900, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await filters.click();
+    const panel = await page
+      .getByRole("group", { name: "Filters", exact: true })
+      .boundingBox();
+    assert.ok(
+      panel && panel.x >= 0 && panel.x + panel.width <= width,
+      `Filters at ${width}: ${JSON.stringify(panel)}`,
+    );
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      width,
+    );
+    await page.keyboard.press("Escape");
+  }
   await page.screenshot({
     path: browserEvidence("product-audit/search-last-page.png"),
     fullPage: true,

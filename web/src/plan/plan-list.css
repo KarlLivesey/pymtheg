@@ -1,0 +1,276 @@
+/* SPDX-License-Identifier: MIT */
+/* A list is a list: lines on one surface, no cards. The heights are those
+   of useRowsInView.ts. */
+.plan-list {
+  container: plan-list / inline-size;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  scroll-padding: 4px;
+}
+/* The list fills its place; the open record stands beside it. */
+.architecture-workspace:has(> .plan-records) {
+  flex: 1;
+  padding: 0;
+  background: var(--surface);
+}
+.architecture-browser.plan-records {
+  background: var(--surface);
+  margin: 0;
+  gap: 0;
+}
+.main-workspace > div:not([hidden]):has(.plan-records) {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+@media (min-width: 1101px) {
+  .main-workspace > div:not([hidden]):has(.plan-records) {
+    flex: 1;
+  }
+}
+.architecture-workspace:has(> .plan-records) > .notice {
+  margin-inline: var(--space-4);
+}
+@media (min-width: 1101px) {
+  .architecture-browser.plan-records {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .architecture-browser.plan-records.record-reader {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1.2fr) minmax(340px, 1fr);
+  }
+  .plan-records.record-reader > .plan-list {
+    grid-row: 1 / 3;
+    border-right: 1px solid var(--line);
+  }
+  .plan-records > .architecture-back {
+    grid-area: 1 / 2;
+    margin: var(--space-3) var(--space-6) 0;
+  }
+  .plan-records.record-reader > .architecture-detail {
+    grid-area: 2 / 2;
+    border: 0;
+    border-radius: 0;
+    padding: var(--space-4) var(--space-6);
+  }
+}
+@media (max-width: 1100px) {
+  .plan-records:has(.architecture-back) > .plan-list {
+    display: none;
+  }
+  .plan-records > .architecture-back {
+    margin: var(--space-3) var(--space-4) 0;
+  }
+  .plan-records {
+    background: var(--surface);
+  }
+  .plan-records > .architecture-detail {
+    border: 0;
+    border-radius: 0;
+    padding: var(--space-4);
+  }
+}
+.plan-list > ul {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-list > ul[data-old="text"] {
+  opacity: 0.6;
+}
+/* Rows of another filter are not shown as this one's. */
+.plan-list > ul[data-old="other"] {
+  visibility: hidden;
+}
+.plan-list > .read-status {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: var(--space-2) var(--space-4);
+}
+.plan-list li {
+  position: absolute;
+  inset-inline: 0;
+}
+.plan-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 100%;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: none;
+  text-align: left;
+  white-space: nowrap;
+}
+.plan-row:hover {
+  background: var(--surface-2);
+}
+.plan-row[aria-current] {
+  background: var(--selection);
+}
+.plan-row:active {
+  background: var(--selection);
+}
+.plan-row:focus-visible {
+  outline-offset: -2px;
+}
+.plan-row > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plan-row > .state-mark {
+  flex: none;
+}
+.plan-row-id {
+  flex: none;
+  min-width: 40px;
+  max-width: 12ch;
+  color: var(--ink-2);
+}
+.plan-row-name {
+  flex: 1;
+  min-width: 0;
+}
+.plan-row-name small {
+  margin-left: var(--space-2);
+  color: var(--ink-2);
+}
+:is(.plan-row-trouble, .plan-row-group, .plan-row-owner, .plan-row-state) {
+  flex: none;
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+.plan-row-trouble {
+  width: 12.5rem;
+  color: var(--lichen);
+}
+.plan-row-trouble.waits {
+  color: var(--ink-2);
+}
+.plan-row-group {
+  width: 7.5rem;
+}
+.plan-row-owner {
+  width: 6.25rem;
+}
+.plan-row-state {
+  width: 5.5rem;
+}
+/* Beside an open record what it is called has the room. */
+@container plan-list (max-width: 47.5rem) {
+  .plan-row-group,
+  .plan-row-owner {
+    display: none;
+  }
+}
+@container plan-list (max-width: 37.5rem) {
+  .plan-row-trouble {
+    width: 10.5rem;
+  }
+}
+/* Its place is kept while it is read. */
+.plan-row.coming::before {
+  content: "";
+  width: 40%;
+  height: 8px;
+  border-radius: var(--corner);
+  background: var(--surface-2);
+}
+.plan-list-more {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--ink-2);
+}
+.plan-counts {
+  margin-left: var(--space-1);
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.record-issues {
+  margin: var(--space-4) 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--corner);
+  background: var(--lichen-bg);
+}
+.record-issues h3 {
+  margin: 0 0 var(--space-1);
+  color: var(--lichen);
+}
+.record-issues ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-4);
+}
+@media (max-width: 700px) {
+  .plan-row-gist {
+    display: none;
+  }
+  .plan-list {
+    overflow: visible;
+  }
+  /* Three rows: the views with what can be done, which records, the filter. */
+  .tools:has(.plan-which) .tools-actions {
+    order: 1;
+  }
+  .tools:has(.plan-which) .tools-filter {
+    order: 2;
+    flex-basis: 100%;
+  }
+  .tools .plan-which {
+    flex-basis: 100%;
+  }
+  .plan-which button {
+    flex: 1;
+  }
+  .tools:has(.plan-which) .search {
+    flex: 1;
+  }
+  .tools .segmented button {
+    padding-inline: var(--space-2);
+  }
+  .plan-row-group {
+    display: none;
+  }
+  /* Two lines: what it is called, then how it stands. */
+  .plan-row {
+    display: grid;
+    grid-template-columns: 14px fit-content(12ch) minmax(6ch, 1fr) fit-content(
+        55%
+      );
+    align-content: center;
+    gap: 0 var(--space-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .plan-row > .state-mark {
+    grid-row: 1 / 3;
+  }
+  .plan-row-name {
+    grid-column: 3 / -1;
+  }
+  .plan-row-name:nth-child(2) {
+    grid-column: 2 / -1;
+  }
+  .plan-row-state {
+    grid-area: 2 / 2 / 3 / 4;
+    width: auto;
+  }
+  .plan-row-trouble {
+    grid-area: 2 / 4;
+    width: auto;
+  }
+  .plan-row-owner {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .plan-row[aria-current] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

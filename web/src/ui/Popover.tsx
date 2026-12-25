@@ -2,7 +2,14 @@
 // A button that opens a small panel of settings below it, for what is set
 // now and then. It stays open while it is used; Escape or a click outside
 // closes it.
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Button } from "./Button";
 import "./popover.css";
 
@@ -21,6 +28,23 @@ export function Popover({
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
+  // Below its button, but wholly in the window.
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const { current } = panel;
+      if (!current) return;
+      current.style.left = "0px";
+      const { left, right } = current.getBoundingClientRect();
+      const over = right - (document.documentElement.clientWidth - 8);
+      if (over > 0)
+        current.style.left = `${-Math.min(over, Math.max(0, left - 8))}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {
@@ -52,7 +76,13 @@ export function Popover({
         {label} <span aria-hidden="true">▾</span>
       </Button>
       {open && (
-        <div id={id} className="popover-panel" role="group" aria-label={name}>
+        <div
+          ref={panel}
+          id={id}
+          className="popover-panel"
+          role="group"
+          aria-label={name}
+        >
           {children}
         </div>
       )}
