@@ -655,7 +655,9 @@ configuration**: a route answer makes
 no claim about other features, targets or cfgs, and each carries
 `selection: "seen"` or `"none-seen"`. Code only a non-default feature
 compiles gets no route answer, and its links say which feature
-(`featureGate`); the report says how many there are, from 200 on.
+(`featureGate`); from 200 on, `index` and `status` say how many there are and
+how much memory a second run for them needs (`secondRunNote`), unless
+`"rustAllFeatures": false` is set.
 `"rustAllFeatures": true` under `graph` has `graph index` run
 again with every feature on, once the default answers are stored, for that
 code and for names the default index skipped. That runs the build scripts and

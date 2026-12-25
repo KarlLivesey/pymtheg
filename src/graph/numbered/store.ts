@@ -28,6 +28,7 @@ import {
 } from "../store-run-state.js";
 import type { ContextFile, HeldLinks } from "../types.js";
 import type { Decided } from "./decided-files.js";
+import { CLEAN_MARK } from "./old-messages.js";
 import {
   addFactKeys,
   byPublicId,
@@ -228,6 +229,7 @@ function createOnce(db: DatabaseSync, projectId: string | undefined): void {
       db.prepare(
         "INSERT INTO graph_meta VALUES ('schema',?),('project',?)",
       ).run(NUMBERED_SCHEMA, projectId ?? randomUUID());
+      db.exec(CLEAN_MARK);
     }
     db.exec("COMMIT");
   } catch (error) {

@@ -26,6 +26,7 @@ import {
   toolInsideCheckout,
   toolOnPath,
 } from "../../../project/local-trust.js";
+import { toolMessage } from "../../tool-message.js";
 import { string } from "./cargo-manifest.js";
 import { readToml, table } from "./toml.js";
 
@@ -422,8 +423,6 @@ function cargoError(stderr: string, dir: string, error: Error): string {
     .map((line) => line.trim().replaceAll(dir, "."))
     .filter(Boolean);
   const start = lines.findIndex((line) => line.startsWith("error"));
-  const text = (start < 0 ? lines.slice(-2) : lines.slice(start, start + 4))
-    .join(" ")
-    .slice(0, 400);
-  return text || error.message;
+  const said = start < 0 ? lines.slice(-2) : lines.slice(start, start + 4);
+  return toolMessage(said.join(" ") || error.message, undefined, 400);
 }
