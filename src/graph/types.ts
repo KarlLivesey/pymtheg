@@ -353,6 +353,8 @@ export interface ToolchainRequest {
         mode: "check";
         key: string;
         probe: import("./languages/rust/toolchain.js").RustProbe;
+        /** The folders that had no answers, and why: said until they are run. */
+        roots?: import("./command-toolchain.js").RootWithoutAnswers[];
       }
     | { mode: "defer" }
     | { mode: "source-first" };

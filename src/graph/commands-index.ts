@@ -203,7 +203,12 @@ export async function runCommandIndex(
           if (state === "used" && !second)
             rustRefresh =
               rust?.key && rust.rustProbe && rust.key !== invalidatedRustKey
-                ? { mode: "check", key: rust.key, probe: rust.rustProbe }
+                ? {
+                    mode: "check",
+                    key: rust.key,
+                    probe: rust.rustProbe,
+                    ...(rust.roots ? { roots: rust.roots } : {}),
+                  }
                 : undefined;
           // Nothing to check against: a stale route, or one whose key went
           // with the completion that a stopped run took away. An index goes

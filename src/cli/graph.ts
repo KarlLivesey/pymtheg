@@ -12,7 +12,7 @@ import {
   withoutExtensionText,
 } from "../graph/languages/typescript/import-extension.js";
 import { graphWaits, sayWaiting } from "./waiting.js";
-import { rustRouteWaits } from "../graph/rust-route-waits.js";
+import { firstPassWaits, rustRouteWaits } from "../graph/rust-route-waits.js";
 import {
   endWithStarter,
   ONE_RUST_PASS,
@@ -536,7 +536,7 @@ async function sourceFirstIndex(
       );
   try {
     let response = first;
-    if (first.toolchain?.rust?.state === "stale") {
+    if (firstPassWaits(first.toolchain?.rust)) {
       process.stderr.write(
         "graph rust toolchain: source-only Rust links are ready; running cargo and rust-analyzer to upgrade them\n",
       );

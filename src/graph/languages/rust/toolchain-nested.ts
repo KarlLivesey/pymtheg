@@ -27,6 +27,7 @@ import type { NestedFolder } from "./toolchain-cache.js";
 import { fileConditions } from "./toolchain-feature-gates.js";
 import { openListing } from "./toolchain-nested-key.js";
 import {
+  endedFromOutside,
   joinRoots,
   rootManifests,
   rootRequest,
@@ -391,8 +392,7 @@ export async function nestedAnswers(
       const reason = result.part?.partial[0] ?? result.failure?.reason;
       // One of its processes was killed, by the system for its memory say,
       // or for its time.
-      const killed =
-        reason !== undefined && /\bended by SIG|\btimed_out\b/.test(reason);
+      const killed = reason !== undefined && endedFromOutside(reason);
       keepTries(
         cache,
         reason === undefined

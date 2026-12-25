@@ -216,14 +216,17 @@ async function overlapping(source) {
     assert.equal(goesOn(0)[0], false);
     assert.deepEqual(
       [
-        // Another program took the memory; it did itself; cargo was at work.
+        // Another program took the memory, or had it before; it used up what
+        // it had twice, or all there is; cargo was at work.
         { had: 8, took: 0.5 },
         { had: 4, took: 1.8 },
         { had: 4, took: 3.2 },
+        { had: 4, took: 3.2, times: 2 },
+        { had: 9, took: 7.2 },
         { had: 4 },
         { had: 0.5 },
-      ].map((short) => enoughFor(short, 1)),
-      [2, 4, undefined, 4, 1.25],
+      ].map((short) => enoughFor(short, 10, 1)),
+      [2, 4, 4, undefined, undefined, 4, 1.25],
     );
     // Rust's analysis is held until TypeScript's has ended: progress then
     // names Rust's again, and the thread still awaits a module's promise.

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 import "./isolated-config.ts";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { channel } from "node:diagnostics_channel";
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { executeGraph } from "../dist/graph/commands.js";
 import {
   boundedRecord,
@@ -18,6 +20,7 @@ import { initializeWorkspace } from "../dist/project/workspace.js";
 import { storagePath } from "../dist/storage/local.js";
 import * as graphStore from "../dist/graph/store.js";
 
+const cli = fileURLToPath(new URL("../dist/cli/main.js", import.meta.url));
 const haveTools = ["cargo", "rust-analyzer"].every((tool) =>
   (process.env.PATH ?? "")
     .split(delimiter)
@@ -490,24 +493,31 @@ written!(Plain);
     crate("one", code);
     crate("two", code);
     await initializeWorkspace(folders, undefined, { trust: "trusted" });
-    const both = async () => {
-      const { rust } = (await executeGraph({ command: "index", root: folders }))
-        .toolchain;
-      const without = (rust.roots ?? []).map((each) => each.root);
-      return [rust.state, without, rust.gapNote, rust.reason];
+    // As a person runs it: the command makes its passes one after the other.
+    const command = (args, leastFree = "0") =>
+      spawnSync(process.execPath, [cli, "graph", ...args], {
+        cwd: folders,
+        encoding: "utf8",
+        env: { ...process.env, PYMTHEG_TEST_LEAST_FREE: leastFree },
+      }).stdout;
+    const after = (args, leastFree) => {
+      command(args, leastFree);
+      const { rust } = JSON.parse(command(["status", "--json"])).toolchain;
+      return [
+        rust.state,
+        (rust.roots ?? []).map(({ root, again }) => [root, again]),
+        rust.gapNote,
+      ];
     };
-    assert.deepEqual(await both(), ["used", [], undefined, undefined]);
+    const whole = ["used", [], undefined];
+    assert.deepEqual(after(["index"]), whole);
     crate("two", `${code}// edited\n`);
-    process.env.PYMTHEG_TEST_LEAST_FREE = `${2 ** 60}`;
-    try {
-      // An edit: the links from the source first, then the runs.
-      assert.equal((await both())[0], "stale");
-      const [state, without, note] = await both();
-      assert.deepEqual([state, without], ["used", ["two"]]);
-      assert.match(note, /^1 folder has .* two: \S+ was stopped before this/);
-    } finally {
-      process.env.PYMTHEG_TEST_LEAST_FREE = "0";
-    }
-    assert.deepEqual(await both(), ["used", [], undefined, undefined]);
+    const short = after(["index"], `${2 ** 60}`);
+    assert.deepEqual(short.slice(0, 2), ["used", [["two", true]]]);
+    assert.match(short[2], /^1 folder has .* two: \S+ was stopped before this/);
+    // A query after an edit elsewhere runs nothing, and the reason stays.
+    writeFileSync(join(folders, "note.go"), "package note\n");
+    assert.deepEqual(after(["search", "helper"]), short);
+    assert.deepEqual(after(["index"]), whole);
   },
 );

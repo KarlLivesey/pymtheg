@@ -221,7 +221,6 @@ export async function verifiedCompletion(
     rustRouteWaits(rust) &&
     Object.values(answers ?? {}).every((answer) => answer === "no");
   if (toolchains.go !== undefined && !go?.key) return null;
-  if (rust?.roots?.some(({ again }) => again)) return null;
   if (request.rustSecondRun === true && !rust?.allFeatures) return null;
   if (
     typeof request.rustSecondRun === "string" &&
@@ -234,6 +233,7 @@ export async function verifiedCompletion(
     !rustLater &&
     !(
       (rust?.state === "used" &&
+        !rust.roots?.some(({ again }) => again) &&
         rust.key &&
         rust.rustProbe &&
         rust.cacheIdentity &&
