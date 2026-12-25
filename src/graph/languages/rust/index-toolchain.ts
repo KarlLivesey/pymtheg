@@ -350,6 +350,7 @@ export function decideToolchain(
     byPath,
     resolutions,
     moduleChain,
+    toolchain.macroUses,
   );
   const fileOf = new Map(updated.map((f, i) => [f.path, i]));
   const moduleOf = (path: string) => {

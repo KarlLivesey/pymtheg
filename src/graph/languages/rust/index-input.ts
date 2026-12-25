@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The Rust phases' inputs: the analysis pass's starting facts, the resolve
 // phase's records, and the link data both read.
+import type { MacroUse } from "./macro-uses.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { ContextFile, FactsText, GraphFile, Json } from "../../types.js";
 import { crates, type Crate } from "./cargo.js";
@@ -54,6 +55,8 @@ export type RustAnalysisInput = {
     configurations?: Record<string, string>;
     /** The conditions of the files the default pass has off as a whole. */
     fileConditions?: Record<string, string[]>;
+    /** Per file, the `use` declarations written in macros. */
+    macroUses?: Record<string, MacroUse[]>;
     /** Why links that wait for a feature have no answer. */
     whyOff?: string;
   };

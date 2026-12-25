@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Design B: the checkout facts the selection label reads, gathered once per
 // toolchain decision from the analyzed files (see index-selection.ts).
+import type { MacroUse } from "./macro-uses.js";
 import { LOCAL_CALLS } from "../../link-kinds.js";
 import type { MacroProfile } from "./macro-rules.js";
 import { onlyShows } from "./macro-rules-tokens.js";
@@ -57,6 +58,8 @@ export type SymbolFact = {
   /** The attribute macros over the item, as written. */
   opaqueAttributes: string[];
   gatedFields: string[];
+  /** The traits it derives, in any build. */
+  derives: string[];
   /** Named fields (not cfg-gated): name and declared type text. */
   fieldTypes: Map<string, string>;
 };
@@ -105,6 +108,8 @@ export interface SelectionFacts {
    * their conditions (a selected import is one the site does not imply).
    */
   importsByFile: Map<string, FileImport[]>;
+  /** The same for those written in macros, each with every condition there. */
+  macroUses: Readonly<Record<string, readonly MacroUse[]>>;
   selectedImportNames: Map<string, string[][]>;
   selectedImportsByTarget: Map<string, SelectedImport[]>;
   /**
@@ -201,6 +206,17 @@ function symbolFacts(
 ) {
   const { identityOf, placeOf, symbolFact } = selection;
   updated.forEach((f, i) => {
+    const derived = new Map<string | null | undefined, string[]>();
+    for (const { sourceKey, targetName, data } of byPath.get(f.path)?.result
+      .links ?? [])
+      if (
+        (data as { libraryMacroFlavor?: string } | undefined)
+          ?.libraryMacroFlavor === "derive"
+      )
+        derived.set(sourceKey, [
+          ...(derived.get(sourceKey) ?? []),
+          lastSegment(targetName),
+        ]);
     byPath.get(f.path)?.result.symbols.forEach((symbol, j) => {
       const id = facts[i]!.symbols[j]!.id;
       const data = (symbol.data ?? {}) as Record<string, Json>;
@@ -277,6 +293,7 @@ function symbolFacts(
           String,
         ),
         gatedFields: ((data.gatedFields ?? []) as Json[]).map(String),
+        derives: derived.get(symbol.key) ?? [],
         fieldTypes: new Map(
           ((data.fields ?? []) as Json[]).flatMap((x) =>
             Array.isArray(x) &&
@@ -549,6 +566,7 @@ export function selectionFacts(
   byPath: ByPath,
   resolutions: Map<string, LinkResolution>,
   moduleChain: ReadonlyMap<string, string[]>,
+  macroUses: SelectionFacts["macroUses"] = {},
 ): SelectionFacts {
   const selection: SelectionFacts = {
     opaqueSelects: true,
@@ -559,6 +577,7 @@ export function selectionFacts(
     members: new Map(),
     derefImpls: new Map(),
     importsByFile: new Map(),
+    macroUses,
     selectedImportNames: new Map(),
     selectedImportsByTarget: new Map(),
     selectedGlobsByModule: new Map(),

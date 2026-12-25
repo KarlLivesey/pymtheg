@@ -92,8 +92,48 @@ export function meanings(
       ?.some(
         ({ file, scope }) => file === at.file && inScopeChain(scope, at.scope),
       );
+  let homes: Map<string, SymbolFact> | undefined;
+  /** The module that a path of `self`, `super` and `crate` alone names. */
+  const moduleBy = (path: readonly string[], { file, scope }: Site): Node => {
+    if (!homes) {
+      homes = new Map();
+      for (const fact of free)
+        for (const each of fact.files) homes.set(each, fact);
+    }
+    // The modules written around it in its file; a function is none.
+    let around: SymbolFact[] = [];
+    const enter = (at: string, within: string) => {
+      around = [];
+      let outer = "";
+      for (const name of within ? within.split("::") : []) {
+        const module = bySite
+          .get(`${at}\0${outer}`)
+          ?.find((fact) => fact.kind === "module" && fact.name === name);
+        if (!module) break;
+        around.push(module);
+        outer = outer ? `${outer}::${name}` : name;
+      }
+    };
+    let here = file;
+    const up = () => {
+      if (around.pop()) return true;
+      const home = homes!.get(here);
+      if (!home || home.file === here) return false;
+      here = home.file;
+      enter(here, home.scope);
+      return true;
+    };
+    enter(here, scope);
+    for (const each of path) {
+      if (each === "super") up();
+      if (each === "crate") for (let i = 0; i < 99 && up(); i++);
+    }
+    return around.at(-1)?.id ?? `@${here}`;
+  };
   /** What a written path can mean. */
   const meant = (path: readonly string[], at: Site, use = false): Node[] => {
+    if (use && path.every((each) => /^(?:self|super|crate)$/.test(each)))
+      return [moduleBy(path, at)];
     const known = selection.written
       .get(at.file)
       ?.get(path.join("::"))
@@ -257,6 +297,69 @@ export function meanings(
   };
 
   const inside = new Map<Node, Map<string, Node[]>>();
+  /** Where the items of a module stand: a file of its own can be two. */
+  const sitesOf = (node: Node): Site[] => {
+    const fact = symbolFact.get(node);
+    if (fact?.identity === "$crate") return [{ file: fact.file, scope: "" }];
+    if (node.startsWith("@")) return [{ file: node.slice(1), scope: "" }];
+    if (fact?.kind !== "module") return [];
+    if (fact.files.length)
+      return fact.files.map((file) => ({ file, scope: "" }));
+    const scope = [fact.scope, fact.name].filter(Boolean).join("::");
+    return [{ file: fact.file, scope }];
+  };
+  /** What a name is in a module, each with the conditions written there. */
+  const versions = (
+    node: Node,
+    name: string,
+    depth = DEPTH,
+  ): { nodes: Node[]; conditions: string[] }[] => {
+    const sites = sitesOf(node);
+    const out = sites.flatMap((at) => [
+      ...(bySite.get(`${at.file}\0${at.scope}`) ?? [])
+        .filter((fact) => fact.name === name)
+        .map(({ id, conditions }) => ({ nodes: [id], conditions })),
+      ...(importsByFile.get(at.file) ?? [])
+        .filter(
+          (use) => use.scope === at.scope && !use.glob && use.name === name,
+        )
+        .map((use) => ({
+          nodes: brought(use, at),
+          conditions: use.conditions,
+        })),
+    ]);
+    // Without conditions it hides what a glob there brings.
+    if (depth > 0 && out.every(({ conditions }) => conditions.length))
+      for (const at of sites)
+        for (const use of importsByFile.get(at.file) ?? [])
+          if (use.scope === at.scope && use.glob)
+            for (const module of globbed(use, at))
+              if (contents(module).has(name))
+                out.push(
+                  ...versions(module, name, depth - 1).map((each) => ({
+                    nodes: each.nodes,
+                    conditions: [...use.conditions, ...each.conditions],
+                  })),
+                );
+    return out.length
+      ? out
+      : [{ nodes: contents(node).get(name) ?? [], conditions: [] }];
+  };
+  /** What a path names that no link has: from module to module, else by name. */
+  const walked = (path: readonly string[], at: Site): Node[] => {
+    const start = path.findIndex((each) => !/^(?:self|super|crate)$/.test(each));
+    if (start < 0) return meant(path, at, true);
+    const folder = start ? undefined : crates.get(path[0]!);
+    let nodes: Node[] =
+      folder === undefined
+        ? [moduleBy(start ? path.slice(0, start) : ["self"], at)]
+        : [`#${folder}`];
+    for (const name of path.slice(folder === undefined ? start : 1))
+      nodes = nodes.flatMap((node) => contents(node).get(name) ?? []);
+    return nodes.length ? nodes : meant(path, at, true);
+  };
+  const globbed = ({ path }: { path: string }, at: Site): Node[] =>
+    meant(path.replace(/::\*$/, "").split("::"), at, true);
   const contents = (node: Node): Map<string, Node[]> => {
     const known = inside.get(node);
     if (known) return known;
@@ -270,34 +373,20 @@ export function meanings(
           add(out, use.name, ...brought(use, at));
       for (const use of importsByFile.get(at.file) ?? [])
         if (use.scope === at.scope && use.glob)
-          for (const module of meant(
-            use.path.replace(/::\*$/, "").split("::"),
-            at,
-            true,
-          ))
+          for (const module of globbed(use, at))
             for (const [name, nodes] of contents(module))
               if (!out.has(name)) out.set(name, nodes);
     };
-    const fact = symbolFact.get(node);
-    if (fact?.identity === "$crate") take({ file: fact.file, scope: "" });
-    else if (node.startsWith("@")) take({ file: node.slice(1), scope: "" });
-    else if (node.startsWith("#")) {
+    if (node.startsWith("#")) {
       const folder = node.slice(1);
       for (const each of free)
         if (!folder || each.file.startsWith(`${folder}/`))
           add(out, each.name, each.id);
-    } else if (fact?.kind === "module") {
-      for (const file of fact.files) take({ file, scope: "" });
-      if (!fact.files.length)
-        take({
-          file: fact.file,
-          scope: [fact.scope, fact.name].filter(Boolean).join("::"),
-        });
-    }
+    } else sitesOf(node).forEach(take);
     return out;
   };
   return {
     ...{ meant, brought, whole, typed },
-    ...{ members, methods, traits, found, contents },
+    ...{ members, methods, traits, found, contents, versions, globbed, walked },
   };
 }
