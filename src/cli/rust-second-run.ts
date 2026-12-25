@@ -27,11 +27,9 @@ export async function secondRustRun(
   request: GraphRequest,
   signal: AbortSignal,
   usableBytes: () => number = usableMemory,
+  runGraph = runGraphInWorker,
 ): Promise<GraphResponse> {
-  const status = await runGraphInWorker(
-    { ...request, command: "status" },
-    { signal },
-  );
+  const status = await runGraph(statusOf(request), { signal });
   if (status.staleFiles.length) return status;
   const after = await furtherRun(
     "features",
@@ -39,9 +37,24 @@ export async function secondRustRun(
     request,
     signal,
     usableBytes,
+    runGraph,
   );
-  return await furtherRun("nested", after, request, signal, usableBytes);
+  return await furtherRun(
+    "nested",
+    after,
+    request,
+    signal,
+    usableBytes,
+    runGraph,
+  );
 }
+
+/** What is there, asked by the process that makes these runs. */
+const statusOf = (request: GraphRequest): GraphRequest => ({
+  ...request,
+  command: "status",
+  rustSecondRun: true,
+});
 
 const readyFor = (run: FurtherRun, { toolchain }: GraphResponse) =>
   run === "features"
@@ -54,6 +67,7 @@ async function furtherRun(
   request: GraphRequest,
   signal: AbortSignal,
   usableBytes: () => number,
+  runGraph: typeof runGraphInWorker,
   others = false,
 ): Promise<GraphResponse> {
   const rust = status.toolchain?.rust;
@@ -85,7 +99,7 @@ async function furtherRun(
   try {
     for (let first = true; ; first = false) {
       takeBack = beginSecondRun(root, run, key);
-      const response = await runGraphInWorker(
+      const response = await runGraph(
         {
           ...request,
           command: "index",
@@ -129,14 +143,22 @@ async function furtherRun(
     if (signal.aborted && publishedRust(root)) takeBack?.();
     const short =
       signal.aborted || low === undefined ? undefined : { reason: low, had };
-    // A folder that ran out of memory counts by itself (toolchain-nested.ts),
-    // and the others go on without it.
-    if (run === "nested") settleNested(toolchainWorkDirectory(root), short);
+    // A folder that ran out of memory counts by itself (toolchain-nested.ts).
+    const stopped =
+      run === "nested" && settleNested(toolchainWorkDirectory(root), short);
     if (!short) throw error;
     if (run === "nested") {
       takeBack?.();
       clearInterval(watch);
-      return await furtherRun(run, status, request, signal, usableBytes, true);
+      // As it is now, with what is waited for. The others go on without that
+      // folder once there is room; where none was at work, none would be.
+      const now = await runGraph(statusOf(request), { signal });
+      return stopped && usableBytes() >= memoryLeftFree()
+        ? await furtherRun(
+            ...([run, now, request, signal, usableBytes, runGraph] as const),
+            true,
+          )
+        : now;
     }
     keepSecondRunTries(root, run, { key, begun: 0, reason: short.reason });
     return status;
