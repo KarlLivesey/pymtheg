@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Shared records beside checkpoints: the active pointer, the recovery draft and code links. */
+import { beforeDesignCommit } from "./design-look.js";
 import { beginImmediate, rolledBack } from "../storage/write-lock.js";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { sharedProjectPath } from "../storage/paths.js";
@@ -476,6 +477,7 @@ export function writeCodeLinks(
   beginImmediate(db);
   try {
     const written = writeCodeLinksIn(db, recorded, changes);
+    beforeDesignCommit(db);
     db.exec("COMMIT");
     return written;
   } catch (error) {
