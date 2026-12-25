@@ -89,14 +89,22 @@ export async function body(
     throw new StudioError(400, errorMessage(error));
   }
 }
-// Cancels long work when the client disconnects before the response ends.
+const requests = new WeakMap<ServerResponse, AbortController>();
+/** Cancels a request's long work when the client disconnects before the
+ * response ends, or Studio closes (`cancelRequest`). */
 export function abortOnClose(res: ServerResponse): AbortController {
+  const known = requests.get(res);
+  if (known) return known;
   const abort = new AbortController();
+  requests.set(res, abort);
   res.on("close", () => {
     if (!res.writableEnded) abort.abort();
   });
   return abort;
 }
+/** Cancels it while the client can still be told so (`sendError`). */
+export const cancelRequest = (res: ServerResponse): void =>
+  abortOnClose(res).abort();
 /** A browser can ask for progress followed by one result. Existing JSON
  * callers keep the same response body and HTTP status. */
 export async function sendCheck(
@@ -124,6 +132,12 @@ export function sendError(res: ServerResponse, error: unknown): void {
   if (error instanceof StudioError || error instanceof ArchitectureConflict) {
     status = error.status;
     message = errorMessage(error);
+  } else if (
+    requests.get(res)?.signal.aborted &&
+    (error as Error | undefined)?.name === "AbortError"
+  ) {
+    status = 409;
+    message = "Request cancelled: Studio is closing";
   } else if (error instanceof HistoryLimitError) {
     status = 507;
     message = errorMessage(error);

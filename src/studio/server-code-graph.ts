@@ -189,11 +189,13 @@ export function codeGraphRoutes(
     // A refused plan change (another writer saved first) is a conflict.
     if (req.method === "POST" && url.pathname === "/api/code-graph/plan-here")
       return send(
-        await planHere(service, planHereInput(await body(req))).catch(
-          (error: unknown) => {
-            throw planVersionStudioError(error);
-          },
-        ),
+        await planHere(
+          service,
+          planHereInput(await body(req)),
+          abortOnClose(res).signal,
+        ).catch((error: unknown) => {
+          throw planVersionStudioError(error);
+        }),
       );
     if (req.method === "POST" && url.pathname === "/api/code-graph/plan-edit")
       return send(
@@ -208,11 +210,13 @@ export function codeGraphRoutes(
     // The plan change drift offered, as the user confirmed it.
     if (req.method === "POST" && url.pathname === "/api/code-graph/drift-fix")
       return send(
-        await applyDriftChange(service, await body(req)).catch(
-          (error: unknown) => {
-            throw planVersionStudioError(error);
-          },
-        ),
+        await applyDriftChange(
+          service,
+          await body(req),
+          abortOnClose(res).signal,
+        ).catch((error: unknown) => {
+          throw planVersionStudioError(error);
+        }),
       );
     if (
       req.method === "POST" &&
