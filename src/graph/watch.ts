@@ -22,7 +22,7 @@ import {
   statfs,
   writeFile,
 } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { layout } from "../storage/layout.js";
 import { walkEntry, type SourceFilter } from "./source-filter.js";
 
@@ -37,6 +37,12 @@ export interface ProjectWatch {
   readonly root: string;
   /** The rules a notice's path is judged by (they change with the settings). */
   filter: SourceFilter | undefined;
+  /** One watch covers the whole tree: everywhere but on Linux. */
+  readonly recursive: boolean;
+  /** The folder that watch is set on, `root` or one above it, and where
+   * marks are written, below it: this path followed by `.<pid>.<number>`. */
+  readonly top: string;
+  readonly markAt: string;
   /** Per watched folder ("" is the root), on Linux; one entry elsewhere. */
   readonly watchers: Map<string, FSWatcher>;
   readonly changed: (path: string) => void;
@@ -55,14 +61,17 @@ export interface ProjectWatch {
    * began may have watched what the check could not rely on. */
   walking: number;
   walksEnded: number;
-  /** Linux: watching again after an overflow (`relookAfterOverflow`), one
-   * at a time; another asked meanwhile runs once it ends. */
+  /** Looking again after events were lost (`relookAfterLoss`), one at a
+   * time; another asked meanwhile runs once it ends. */
   relooking: Promise<void> | undefined;
   relookAgain: boolean;
   /** Where its events come late (`caughtUp`): the marks written whose event
    * is awaited, by path; the last one under way, and the one after it, which
    * those that ask meanwhile share. */
   readonly marks: Map<string, (came: boolean) => void>;
+  /** Set until the watch holds, where events come late: those of changes made
+   * before it was set still arrive, and are none of its own. */
+  setting: boolean;
   marking: Promise<boolean> | undefined;
   nextMark: Promise<boolean> | undefined;
 }
@@ -88,7 +97,11 @@ export async function watchProject(
   filter: SourceFilter | undefined,
   changed: (path: string) => void,
   failed: (reason: string) => void,
-  { everything = false }: { everything?: boolean } = {},
+  {
+    everything = false,
+    top = root,
+    markAt = join(root, layout.watchMark),
+  }: { everything?: boolean; top?: string; markAt?: string } = {},
 ): Promise<ProjectWatch | { unavailable: string }> {
   try {
     const kind = unreliable.get(Number((await statfs(root)).type));
@@ -102,6 +115,9 @@ export async function watchProject(
   const state: ProjectWatch = {
     root,
     filter,
+    recursive: process.platform !== "linux",
+    top,
+    markAt,
     watchers: new Map(),
     changed,
     failed,
@@ -113,6 +129,7 @@ export async function watchProject(
     relooking: undefined,
     relookAgain: false,
     marks: new Map(),
+    setting: false,
     marking: undefined,
     nextMark: undefined,
   };
@@ -120,12 +137,21 @@ export async function watchProject(
     if (process.platform === "linux")
       await walking(state, () => watchTree(state, "", false));
     else {
+      state.setting = true;
       watchRecursive(state);
-      await clearMarks(root);
     }
     // A walk of every folder has no rules to follow, so none to watch; and
     // a settings folder inside it is one of its own (`watchers` by path).
     if (!everything) watchSettings(state);
+    if (state.recursive) {
+      sharing.add(state);
+      streamRebuilt(state);
+      await clearMarks(markAt);
+      const told = await mark(state, true);
+      state.setting = false;
+      // Not known which came before: the tree is noticed whole.
+      if (!told && !state.closed) state.changed("");
+    }
   } catch (error) {
     closeWatch(state);
     return { unavailable: await refusal(error) };
@@ -143,7 +169,7 @@ export async function watchProject(
  * descriptor is -1, which libuv finds no watcher for and drops as stale. An
  * overflow leaves the queue full, so the read after it delivers about the
  * limit: a read of half of it or more is taken as one, and every watch of
- * the thread is set again and notices its root (`relookAfterOverflow`).
+ * the thread is set again and notices its root (`relookAfterLoss`).
  */
 const live = new Set<ProjectWatch>();
 let delivered = 0;
@@ -159,6 +185,17 @@ function counted(): void {
     if (read >= overflowAt) for (const state of [...live]) relook(state);
   });
 }
+/**
+ * macOS: Node gathers all watches of a thread in one stream of events, made
+ * anew whenever one is opened or closed (libuv's fsevents.c), and what changes
+ * meanwhile is told to none of them. So each other watch looks again. Called
+ * for every watch opened or closed, those of single folders too.
+ */
+const sharing = new Set<ProjectWatch>();
+export function streamRebuilt(by?: ProjectWatch): void {
+  for (const state of [...sharing])
+    if (state !== by && !state.setting) relook(state);
+}
 /** The kernel's inotify queue limit (its default when it cannot be read). */
 function queueLimit(): number {
   try {
@@ -170,7 +207,7 @@ function queueLimit(): number {
     return 16_384;
   }
 }
-/** Watches `state` again after events were lost (`relookAfterOverflow`):
+/** Watches `state` again after events were lost (`relookAfterLoss`):
  * one at a time, another asked meanwhile run once it ends. */
 function relook(state: ProjectWatch): void {
   if (state.closed) return;
@@ -181,7 +218,7 @@ function relook(state: ProjectWatch): void {
   state.relooking = (async () => {
     do {
       state.relookAgain = false;
-      await relookAfterOverflow(state);
+      await relookAfterLoss(state);
     } while (state.relookAgain && !state.closed);
   })().finally(() => {
     state.relooking = undefined;
@@ -191,8 +228,14 @@ function relook(state: ProjectWatch): void {
  * meanwhile among them), then the root noticed, so what the watch's owner
  * holds of the tree is read again whole. A watch closed meanwhile stops:
  * its walk opens nothing once it is closed. */
-async function relookAfterOverflow(state: ProjectWatch): Promise<void> {
+async function relookAfterLoss(state: ProjectWatch): Promise<void> {
   if (state.closed) return;
+  if (state.recursive) {
+    // The one watch goes on once its stream is there again.
+    await mark(state, true);
+    if (!state.closed) state.changed("");
+    return;
+  }
   for (const watcher of state.watchers.values()) watcher.close();
   state.watchers.clear();
   state.identities.clear();
@@ -215,6 +258,9 @@ export const watchHolds = (state: ProjectWatch): boolean =>
 
 /** The longest a mark's event is waited for: a hang backstop. */
 const markLimitMs = 10_000;
+/** After this long without it another mark is written: the first one's event
+ * can be lost (`streamRebuilt`). */
+const markAgainMs = 250;
 let marksMade = 0;
 
 /**
@@ -224,9 +270,11 @@ let marksMade = 0;
  * events and delivers them later (macOS after some 50 ms), in the order of the
  * changes. So a file of our own is written in the tree, and its event awaited.
  */
-export function caughtUp(state: ProjectWatch): Promise<boolean> {
-  if (process.platform === "linux")
+export async function caughtUp(state: ProjectWatch): Promise<boolean> {
+  if (!state.recursive)
     return new Promise((resolve) => setImmediate(() => resolve(true)));
+  // What was lost is noticed as its end.
+  while (state.relooking) await state.relooking;
   // One that is under way may have been written before this change was made.
   return (state.nextMark ??= (state.marking ?? Promise.resolve(true)).then(
     () => {
@@ -238,35 +286,49 @@ export function caughtUp(state: ProjectWatch): Promise<boolean> {
   ));
 }
 
-async function mark(state: ProjectWatch): Promise<boolean> {
+/**
+ * Writes marks until the event of one comes; false when none does, or, unless
+ * `any` will do, when it is a later one's: events come in order, so the first
+ * one's is lost, and others may be with it.
+ */
+async function mark(state: ProjectWatch, any = false): Promise<boolean> {
   if (state.closed) return false;
-  // A name of its own each time: events of one file can come as one.
-  const path = `${layout.watchMark}.${process.pid}.${++marksMade}`;
-  const file = join(state.root, path);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const came = new Promise<boolean>((resolve) => {
-      state.marks.set(path, resolve);
-      timer = setTimeout(() => resolve(false), markLimitMs);
-    });
+  const written: string[] = [];
+  let again: ReturnType<typeof setInterval> | undefined;
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  const write = async (came: (first: boolean) => void) => {
+    // A name of its own each time: events of one file can come as one.
+    const file = `${state.markAt}.${process.pid}.${++marksMade}`;
+    const first = !written.length;
+    written.push(file);
+    state.marks.set(pathIn(state.top, file), (seen) => came(seen && first));
     // Only the last folder is made, which a project with nothing indexed may
     // not have yet: a project deleted meanwhile stays deleted.
     await mkdir(dirname(file), { mode: 0o700 }).catch(() => {});
     await writeFile(file, "");
-    return await came;
+  };
+  try {
+    return await new Promise<boolean>((resolve, reject) => {
+      const came = (first: boolean) => resolve(!state.closed && (any || first));
+      again = setInterval(() => void write(came).catch(reject), markAgainMs);
+      limit = setTimeout(() => resolve(false), markLimitMs);
+      write(came).catch(reject);
+    });
   } catch {
     return false;
   } finally {
-    clearTimeout(timer);
-    state.marks.delete(path);
-    await rm(file, { force: true }).catch(() => {});
+    clearInterval(again);
+    clearTimeout(limit);
+    for (const file of written) {
+      state.marks.delete(pathIn(state.top, file));
+      await rm(file, { force: true }).catch(() => {});
+    }
   }
 }
 
 /** Removes the marks a process that ended meanwhile left. One another process
  * is waiting for may go too: its event comes all the same. */
-async function clearMarks(root: string): Promise<void> {
-  const mark = join(root, layout.watchMark);
+async function clearMarks(mark: string): Promise<void> {
   for (const name of await readdir(dirname(mark)).catch(() => []))
     if (name.startsWith(`${basename(mark)}.`))
       await rm(join(dirname(mark), name), { force: true }).catch(() => {});
@@ -274,11 +336,12 @@ async function clearMarks(root: string): Promise<void> {
 
 export function closeWatch(state: ProjectWatch): void {
   state.closed = true;
-  for (const seen of state.marks.values()) seen(false);
+  for (const seen of [...state.marks.values()]) seen(false);
   live.delete(state);
   for (const watcher of state.watchers.values()) watcher.close();
   state.watchers.clear();
   state.identities.clear();
+  if (sharing.delete(state)) streamRebuilt();
 }
 
 /** Why a watch could not be set, in words a user can act on. */
@@ -464,18 +527,24 @@ function unwatchFolder(state: ProjectWatch, path: string): void {
     }
 }
 
+const pathIn = (folder: string, path: string) =>
+  relative(folder, path).split(sep).join("/");
+
 /** Elsewhere: one recursive watch, dropping paths the walk would not take. */
 function watchRecursive(state: ProjectWatch): void {
   const before = folderIdentity(state.root);
-  const watcher = watch(state.root, { recursive: true }, (_event, name) => {
+  const inside = state.top === state.root ? "" : pathIn(state.top, state.root);
+  const watcher = watch(state.top, { recursive: true }, (_event, name) => {
     if (state.closed) return;
     if (name === null) {
-      state.changed("");
+      if (!state.setting) state.changed("");
       return;
     }
-    const path = String(name).split("\\").join("/");
-    const seen = state.marks.get(path);
+    const full = String(name).split("\\").join("/");
+    const seen = state.marks.get(full);
     if (seen) return seen(true);
+    if (state.setting || (inside && !full.startsWith(`${inside}/`))) return;
+    const path = inside ? full.slice(inside.length + 1) : full;
     if (state.everything || walked(state.filter, path)) state.changed(path);
   });
   watcher.on("error", (error) => fail(state, error));

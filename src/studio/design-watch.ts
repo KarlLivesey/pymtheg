@@ -28,8 +28,15 @@ import {
   forkDesignLoad,
   runDesignLoad,
 } from "./design-load-process.js";
-import { closeWatch, watchProject, type ProjectWatch } from "../graph/watch.js";
-import { designFolder } from "../storage/layout.js";
+import {
+  caughtUp,
+  closeWatch,
+  streamRebuilt,
+  watchProject,
+  type ProjectWatch,
+} from "../graph/watch.js";
+import { designFolder, layout } from "../storage/layout.js";
+import { untilAborted } from "../architecture/design-lock.js";
 import { ownNotice } from "../architecture/design-vouch.js";
 import { holdPlanningForLoad, type PlanningWatch } from "./planning-watch.js";
 
@@ -134,7 +141,9 @@ export async function armDesignWatch(design: DesignWatch): Promise<void> {
     design.parent.on("error", () => {
       design.parent?.close();
       design.parent = null;
+      streamRebuilt();
     });
+    streamRebuilt();
     // A folder replaced after its watch was set and before the parent's
     // was is caught here.
     void rearm(design);
@@ -212,7 +221,13 @@ export function startDesignWatch(
         design.watch = null;
         design.unavailable = reason;
       },
-      { everything: true },
+      // One watch of the whole tree is set above it: its marks are not
+      // written among the design files.
+      {
+        everything: true,
+        top: dirname(top),
+        markAt: join(design.root, layout.watchMark),
+      },
     );
     if ("unavailable" in watch) {
       design.unavailable = watch.unavailable;
@@ -255,9 +270,9 @@ function noticed(design: DesignWatch, path?: string): void {
   design.loading = (async () => {
     let upTo: number;
     do {
-      // The notices already queued (an edit of many files arrives as many)
-      // are counted first: one turn of the event loop, not a delay.
-      await new Promise((resolve) => setImmediate(resolve));
+      // The notices of what is written already (an edit of many files
+      // arrives as many) are counted first.
+      await designCaughtUp(design);
       upTo = design.noticed;
       if (design.closed) break;
       // More files changed than a contained edit takes, each named: only a
@@ -302,8 +317,8 @@ async function load(design: DesignWatch, whole: boolean): Promise<boolean> {
   } finally {
     // Announces the store change the load made, if any; once Studio is
     // closing, nothing is announced and close does not wait for it.
-    if (design.closed) void settle();
-    else await settle();
+    const settled = settle();
+    if (!design.closed) await untilClosed(design, settled);
   }
   if (design.closed || !ended) return ended;
   const before = design.outcome;
@@ -311,9 +326,20 @@ async function load(design: DesignWatch, whole: boolean): Promise<boolean> {
   // The store change was announced as the hold on the planning watch ended.
   const told = design.planning?.seen !== stored;
   if (outcome === "refused" || before === "refused" || !told)
-    await design.announce(outcome);
+    await untilClosed(design, design.announce(outcome));
   return true;
 }
+/** An announcement's end, or Studio's closing: what announces reads the
+ * design, and may wait for its lock as long as another process holds it. */
+const untilClosed = (design: DesignWatch, announced: Promise<void>) =>
+  untilAborted(announced, design.abort.signal).catch(() => {});
+
+/** Settles once every change made to the folder before the call has been
+ * noticed; false when that cannot be told. */
+export const designCaughtUp = (design: DesignWatch): Promise<boolean> =>
+  design.watch
+    ? caughtUp(design.watch)
+    : new Promise((resolve) => setImmediate(() => resolve(false)));
 
 /** Stops watching; resolves once a load under way has ended (one waiting
  * for the design lock stops waiting). */
@@ -322,8 +348,11 @@ export async function stopDesignWatch(design: DesignWatch): Promise<void> {
   design.abort.abort();
   if (design.watch) closeWatch(design.watch);
   design.watch = null;
-  design.parent?.close();
-  design.parent = null;
+  if (design.parent) {
+    design.parent.close();
+    design.parent = null;
+    streamRebuilt();
+  }
   design.unavailable = "Studio closed";
   await design.starting;
   await design.loading;
@@ -350,6 +379,7 @@ export const designSeen = (design: DesignWatch) =>
   design.watch &&
   !design.watch.closed &&
   !design.starting &&
+  !design.watch.relooking &&
   design.watch.walking === 0
     ? {
         notices: design.noticed + design.watch.walksEnded,
