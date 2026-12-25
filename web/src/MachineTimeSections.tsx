@@ -3,6 +3,7 @@
 // The source writer (src/studio/machine-authoring.ts) checks every value.
 import type { MachineDefinition } from "../../src/studio/machine-data";
 import { MachineForEach } from "./MachineCopies";
+import { Button } from "./ui/Button";
 
 type Props = {
   value: MachineDefinition;
@@ -106,7 +107,7 @@ export function MachineTimeSection({ value, onChange, change }: Props) {
                 />
               </label>
             ))}
-            <button
+            <Button
               type="button"
               onClick={() =>
                 setTimers(
@@ -116,11 +117,11 @@ export function MachineTimeSection({ value, onChange, change }: Props) {
               }
             >
               Remove timer {index + 1}
-            </button>
+            </Button>
           </fieldset>
         ))}
       </div>
-      <button
+      <Button
         type="button"
         data-machine-focus="add-timer"
         disabled={timers.length >= 10}
@@ -135,7 +136,7 @@ export function MachineTimeSection({ value, onChange, change }: Props) {
         }
       >
         Add timer
-      </button>
+      </Button>
     </>
   );
 }
@@ -199,7 +200,7 @@ export function MachineEventuallySection({
                 onChange={(e) => edit(index, { expression: e.target.value })}
               />
             </label>
-            <button
+            <Button
               type="button"
               onClick={() =>
                 setRules(
@@ -209,11 +210,11 @@ export function MachineEventuallySection({
               }
             >
               Remove eventually rule {index + 1}
-            </button>
+            </Button>
           </fieldset>
         ))}
       </div>
-      <button
+      <Button
         type="button"
         data-machine-focus="add-eventually"
         disabled={rules.length >= 20}
@@ -228,7 +229,7 @@ export function MachineEventuallySection({
         }
       >
         Add eventually rule
-      </button>
+      </Button>
     </>
   );
 }

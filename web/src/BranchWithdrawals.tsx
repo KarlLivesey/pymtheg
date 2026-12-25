@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { withdrawalPageSchema } from "../../src/architecture/acknowledgements";
 import type { z } from "zod";
 import { api } from "./api";
+import { Button } from "./ui/Button";
 export function BranchWithdrawals({
   id,
   count,
@@ -75,14 +76,14 @@ export function BranchWithdrawals({
           ))}
           <div>
             {offset > 0 && (
-              <button onClick={() => setOffset(Math.max(0, offset - 20))}>
+              <Button onClick={() => setOffset(Math.max(0, offset - 20))}>
                 Previous explanations
-              </button>
+              </Button>
             )}
             {page.nextOffset !== null && (
-              <button onClick={() => setOffset(page.nextOffset!)}>
+              <Button onClick={() => setOffset(page.nextOffset!)}>
                 Next explanations
-              </button>
+              </Button>
             )}
           </div>
         </>

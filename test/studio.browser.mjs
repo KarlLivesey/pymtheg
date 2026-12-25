@@ -183,7 +183,7 @@ try {
   const gotIt = guideDialog.getByRole("button", { name: "Got it" });
   await expect(gotIt).toBeInViewport({ ratio: 1 });
   const hidden = await guideDialog.evaluate((dialog) => {
-    const body = dialog.querySelector(".guide-body");
+    const body = dialog.querySelector(".modal-body");
     body.scrollTop = body.scrollHeight;
     const last = dialog.querySelector(".guide-notes li:last-child");
     const bar = dialog.querySelector(".modal-actions");

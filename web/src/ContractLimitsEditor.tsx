@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useLayoutEffect, useRef } from "react";
 import type { OperationContract } from "../../src/studio/operation-data";
+import { Button } from "./ui/Button";
 export function ContractLimitsEditor({
   value,
   inputs,
@@ -94,7 +95,7 @@ export function ContractLimitsEditor({
                     }}
                   />
                 </label>
-                <button
+                <Button
                   type="button"
                   aria-label={`Remove ${bounds ? "bound" : "budget"} ${i + 1}`}
                   onClick={() => {
@@ -117,10 +118,10 @@ export function ContractLimitsEditor({
                   }}
                 >
                   Remove
-                </button>
+                </Button>
               </div>
             ))}
-            <button
+            <Button
               type="button"
               data-add-limit={kind}
               disabled={rows.length >= 20}
@@ -145,7 +146,7 @@ export function ContractLimitsEditor({
               }}
             >
               Add {bounds ? "input bound" : "work budget"}
-            </button>
+            </Button>
           </fieldset>
         );
       })}

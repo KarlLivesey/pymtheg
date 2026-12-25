@@ -1,34 +1,47 @@
 /* SPDX-License-Identifier: MIT */
-/* Native controls and Studio use the same scheme. Without an override,
-   the browser follows system changes, including while a document is open. */
+/* Every colour, size, space, corner, shadow and duration of Studio, named by
+   its role. No other stylesheet states a colour of its own. Native controls
+   follow the same scheme; without a choice in the theme picker the browser
+   follows the system, also while a document is open. */
 :root {
   color-scheme: light dark;
-  --canvas: light-dark(#eef3f5, #10181f);
-  --surface: light-dark(#fff, #19252e);
-  --surface-subtle: light-dark(#f6f9fa, #152029);
-  --surface-raised: light-dark(#e8eff2, #253541);
-  --border: light-dark(#cbd9df, #384c59);
-  --divider: light-dark(#e0e9ec, #2b3d49);
-  --line-strong: light-dark(#637e8c, #849eae);
-  --ink: light-dark(#203540, #edf4f7);
-  --ink-muted: light-dark(#48616e, #b5c8d3);
-  --scrim: light-dark(#10232c77, #050a10ad);
 
-  --accent: light-dark(#006b60, #65dec7);
-  --selection: light-dark(#def4ef, #173e3d);
-  --accent-border: light-dark(#469589, #49a997);
-  --action: light-dark(#067466, #61d9c1);
-  --action-hover: light-dark(#005e54, #8de9d6);
-  --on-action: light-dark(#fff, #082c29);
+  /* The rail and the lines that float: dark in both themes. */
+  --rail: light-dark(#2b3047, #161824);
+  --rail-on: light-dark(#3c4362, #2a2e44);
+  --rail-line: light-dark(#8288a2, #7d84a3);
+  --rail-ink: #c6cbe0;
+  --rail-ink-strong: #ffffff;
+  --rail-action: #7fe3cf;
+  --rail-lichen: #f0c36b;
+  --brand: #45cbb3;
+  --on-brand: #16202c;
 
-  --danger: light-dark(#ab243a, #ff9eaa);
-  --danger-bg: light-dark(#ffedef, #46242e);
-  --danger-border: light-dark(#e8bac1, #84434f);
-  --warning: light-dark(#795000, #ffd189);
-  --warning-bg: light-dark(#fff4da, #40321d);
-  --warning-border: light-dark(#e7c788, #876735);
-  --success: light-dark(#196440, #8adeaa);
-  --success-bg: light-dark(#e4f5eb, #1a392d);
+  /* What everything lies on, and what is written there. */
+  --canvas: light-dark(#eef0f5, #1c1f2d);
+  --surface: light-dark(#ffffff, #242838);
+  --surface-2: light-dark(#f6f7fa, #2c3145);
+  --line: light-dark(#d9dde8, #3a4058);
+  --line-control: light-dark(#8288a2, #7d84a3);
+  --ink: light-dark(#23273a, #e9ebf3);
+  --ink-2: light-dark(#555c78, #aeb4ca);
+  --scrim: light-dark(#23273a80, #0b0c14b3);
+
+  /* What can be done, and what is chosen. */
+  --action: light-dark(#0a6b61, #63d3bd);
+  --action-hover: light-dark(#075249, #8ae3d1);
+  --on-action: light-dark(#ffffff, #0d2b28);
+  --selection: light-dark(#e0f1ee, #21403f);
+
+  /* What it means. Lichen: look here, not checked, drifted. */
+  --lichen: light-dark(#8a5a00, #f0c36b);
+  --lichen-bg: light-dark(#fbf1d8, #3d3420);
+  --lichen-line: light-dark(#e3cd96, #6f5c30);
+  --built: light-dark(#1d6b45, #7fd6a4);
+  --built-bg: light-dark(#e4f3ea, #203c34);
+  --danger: light-dark(#a8283c, #ff9ba8);
+  --danger-bg: light-dark(#fcebed, #46242e);
+  --danger-line: light-dark(#e6b9c0, #84434f);
   --info: light-dark(#205d91, #90caff);
   --info-bg: light-dark(#e6f2fc, #20364d);
 
@@ -38,6 +51,37 @@
   --indigo: light-dark(#4754a8, #aebaff);
   --magenta: light-dark(#943677, #ffa4de);
   --ochre: light-dark(#91490f, #ffb673);
+
+  /* Type: 12, 13, 14, 16, 20 and 26 px at the browser's usual text size. */
+  --sans: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  --text-small: 0.75rem;
+  --text-caption: 0.8125rem;
+  --text-body: 0.875rem;
+  --text-lead: 1rem;
+  --text-title: 1.25rem;
+  --text-display: 1.625rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Corners: controls, and panels with dialogs. */
+  --corner: 4px;
+  --corner-panel: 8px;
+  /* Only what floats above the page. */
+  --shadow: 0 8px 24px light-dark(#14182d33, #00000073);
+
+  /* Heights: a control, a control in a bar, a row in a list. */
+  --control: 32px;
+  --control-bar: 28px;
+  --row: 36px;
+
+  --quick: 120ms ease-out;
+  --calm: 180ms ease-out;
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -45,22 +89,10 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 }
-:where(input, select, textarea) {
-  color: var(--ink);
-  background-color: var(--surface);
-  accent-color: var(--accent);
-}
-:where(input, textarea)::placeholder {
-  color: var(--ink-muted);
-  opacity: 1;
-}
-:where(
-  .overview,
-  .architecture-workspace,
-  .summary-strip,
-  .data-table,
-  .statusbar,
-  .badge
-) {
-  font-variant-numeric: tabular-nums;
+@media (pointer: coarse) {
+  :root {
+    --control: 44px;
+    --control-bar: 44px;
+    --row: 44px;
+  }
 }

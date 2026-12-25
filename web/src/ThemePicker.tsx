@@ -1,23 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { useLayoutEffect, useState } from "react";
-
-const key = "pymtheg.theme";
-
-function savedTheme() {
-  try {
-    const value = localStorage.getItem(key);
-    if (value === "light" || value === "dark") return value;
-  } catch {
-    // Storage can be disabled in a private browser.
-  }
-  return "system";
-}
+import { useState } from "react";
+import { chooseTheme, savedTheme, type Theme } from "./theme";
 
 export function ThemePicker() {
-  const [theme, setTheme] = useState<string>(savedTheme);
-  useLayoutEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
+  const [theme, setTheme] = useState(savedTheme);
   return (
     <label className="theme-picker" title="Colour theme">
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
@@ -28,13 +14,9 @@ export function ThemePicker() {
         aria-label="Colour theme"
         value={theme}
         onChange={(event) => {
-          const value = event.currentTarget.value;
+          const value = event.currentTarget.value as Theme;
           setTheme(value);
-          try {
-            localStorage.setItem(key, value);
-          } catch {
-            // The choice still works in this tab.
-          }
+          chooseTheme(value);
         }}
       >
         <option value="system">System</option>

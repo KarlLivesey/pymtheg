@@ -12,6 +12,7 @@ import type {
   ArchitectureIndex,
 } from "../../src/architecture/schema";
 import type { Detail, OpenedDocument } from "./ArchitectureViewData";
+import { Button } from "./ui/Button";
 
 type Revision = import("zod").infer<typeof listedRevisionSchema>;
 type Branch = import("zod").infer<typeof branchSchema>;
@@ -224,7 +225,8 @@ export function ArchitectureViewRevisions({
             design.
           </p>
           {otherBranches.map((branch) => (
-            <button
+            <Button
+              bar
               key={branch.id}
               onClick={() =>
                 void load(branch.id).catch((e) => setError(String(e)))
@@ -232,7 +234,7 @@ export function ArchitectureViewRevisions({
             >
               Review {branch.label}
               {branch.lineage === "unknown" ? " (earlier lineage unknown)" : ""}
-            </button>
+            </Button>
           ))}
         </section>
       )}
@@ -335,7 +337,8 @@ export function ArchitectureViewRevisions({
               </article>
             ))}
             {branchAudit?.nextOffset != null && (
-              <button
+              <Button
+                bar
                 onClick={() =>
                   void api(
                     "architecture/review-history?revision=" +
@@ -350,7 +353,7 @@ export function ArchitectureViewRevisions({
                 }
               >
                 Next review page
-              </button>
+              </Button>
             )}
             {branchAudit && (
               <p>
@@ -375,14 +378,14 @@ export function ArchitectureViewRevisions({
             not classified as separate branches.
           </p>
           {unknownHistory.map((version) => (
-            <button
+            <Button
               key={version.id}
               onClick={() =>
                 void load(version.id).catch((e) => setError(String(e)))
               }
             >
               {version.label}
-            </button>
+            </Button>
           ))}
         </details>
       )}

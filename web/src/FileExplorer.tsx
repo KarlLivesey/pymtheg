@@ -12,6 +12,8 @@ import {
 import type { ProjectView } from "../../src/studio/protocol";
 import { basename } from "./app-helpers";
 import { narrowingSearch } from "./narrowing-search";
+import { Button } from "./ui/Button";
+import { IconButton } from "./ui/IconButton";
 
 const fileOrder = new Intl.Collator("en", { numeric: true });
 
@@ -187,13 +189,9 @@ export function FileExplorer({
             {project?.files.length === 1 ? "file" : "files"}
           </span>
         </div>
-        <button
-          aria-label="New design file"
-          title="New design file"
-          onClick={onNewDesign}
-        >
+        <IconButton label="New design file" onClick={onNewDesign}>
           +
-        </button>
+        </IconButton>
       </div>
       <div
         className="file-list"
@@ -249,7 +247,7 @@ export function FileExplorer({
           </div>
         ))}
         {nextFile && (
-          <button
+          <Button
             onClick={(event) => {
               pageFocus.current =
                 event.detail === 0 ? nextFile.path : undefined;
@@ -257,7 +255,7 @@ export function FileExplorer({
             }}
           >
             Show 200 more files
-          </button>
+          </Button>
         )}
       </div>
     </aside>

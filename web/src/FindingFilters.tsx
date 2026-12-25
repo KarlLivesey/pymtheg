@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { Finding } from "../../src/shared/identity";
+import { Segmented } from "./ui/Segmented";
 
 export function selectFindings(
   rows: Finding[],
@@ -29,18 +30,12 @@ export function FindingSeverityFilter({
   onChange: (severity: string) => void;
 }) {
   return (
-    <div className="segments" role="group" aria-label="Finding severity">
-      {Object.entries(filters).map(([severity, label]) => (
-        <button
-          key={severity}
-          className={value === severity ? "active" : ""}
-          aria-pressed={value === severity}
-          onClick={() => onChange(severity)}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      label="Finding severity"
+      options={Object.entries(filters)}
+      value={value}
+      onChange={onChange}
+    />
   );
 }
 

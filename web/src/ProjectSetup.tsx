@@ -11,6 +11,8 @@ import { ImportConflicts } from "./ImportConflicts";
 import { ImportPaths } from "./ImportPaths";
 import type { z } from "zod";
 import type { importResolutionSchema } from "../../src/architecture/schema";
+import { Dialog } from "./ui/Dialog";
+import { Field } from "./ui/Field";
 
 function SetupPaths({ title, paths }: { title: string; paths: string[] }) {
   if (!paths.length) return null;
@@ -81,219 +83,13 @@ export function ProjectSetup({
   }
   const docs = result?.documentation;
   return (
-    <div className="modal-backdrop">
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="project-setup-title"
-        className="modal"
-        onKeyDown={(event) => {
-          if (busy && event.key === "Escape") event.stopPropagation();
-        }}
-      >
-        <h2 id="project-setup-title">Set up this project</h2>
-        <p>
-          Start empty or bring in design documents; your code and plans are
-          kept.
-        </p>
-        <p>Project identity and design files can be committed.</p>
-        <p>
-          Planning history stays local; Architecture → Export all history saves
-          a file to share.
-        </p>
-        <label>
-          Project name
-          <input
-            className="text-input"
-            autoFocus
-            value={projectName}
-            maxLength={160}
-            disabled={busy || !!workspace || !!result}
-            onChange={(event) => setProjectName(event.target.value)}
-          />
-        </label>
-        {ask && !result && (
-          <fieldset className="trust-question">
-            <legend>Do you trust this repository?</legend>
-            <label>
-              <input
-                type="radio"
-                name="trust"
-                checked={trust === "trusted"}
-                disabled={busy}
-                onChange={() => setTrust("trusted")}
-              />{" "}
-              Trusted: the languages' official tools may run on it, which runs
-              its build scripts and macros as building it would.
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="trust"
-                checked={trust === "source-only"}
-                disabled={busy}
-                onChange={() => setTrust("source-only")}
-              />{" "}
-              Source only: Pymtheg runs none of the repository's code (no build
-              scripts, macros or tests) and no Git on it; as your download
-              answer allows, a package tool may fetch its declared dependencies
-              into your package cache from a copy of the manifests.
-            </label>
-          </fieldset>
-        )}
-        {result?.trust && result.trust !== "unanswered" && (
-          <p>
-            {result.trust === "trusted"
-              ? "Trusted: the languages' official tools may run on this project."
-              : "Source only: none of the repository's code or Git runs on it; its declared dependencies may be fetched into your package cache, as your download answer allows."}{" "}
-            Kept for this checkout in your own Pymtheg configuration, never in
-            the repository; run pymtheg trust --revoke to answer again.
-          </p>
-        )}
-        {!result && (
-          <button
-            className="button primary"
-            disabled={busy || !projectName.trim()}
-            onClick={() => void run(false)}
-          >
-            {busy
-              ? "Preparing project…"
-              : workspace
-                ? "Review project setup"
-                : "Create project workspace"}
-          </button>
-        )}
-        {error && <p role="alert">{error}</p>}
-        {docs && (
-          <section
-            aria-label="Existing documentation"
-            key={docs.previewToken ?? docs.revision}
-          >
-            {docs.status === "none" ? (
-              <p>
-                Your workspace is ready. There are no existing design documents
-                to import; start with a requirement or a component.
-              </p>
-            ) : docs.status === "unavailable" ? (
-              <p>
-                Workspace ready. Documentation could not be previewed:{" "}
-                {docs.message}
-              </p>
-            ) : (
-              <>
-                <p>
-                  {docs.total === 0 ? (
-                    "No upstream design documents remain. Review the changes below."
-                  ) : (
-                    <>
-                      {docs.total} existing{" "}
-                      {docs.total === 1 ? "document" : "documents"}
-                      {docs.status === "imported"
-                        ? " imported into this project"
-                        : docs.status === "unchanged"
-                          ? ` already ${docs.total === 1 ? "matches" : "match"} the saved architecture`
-                          : " found; nothing imported yet"}
-                      .
-                    </>
-                  )}
-                </p>
-                {docs.changes && (
-                  <section aria-label="Documentation changes">
-                    <p>
-                      {docs.status === "imported"
-                        ? `${docs.changes.added.length} added, ${docs.changes.changed.length} changed, ${docs.changes.removed.length} removed.`
-                        : `Importing would add ${docs.changes.added.length}, change ${docs.changes.changed.length} and remove ${docs.changes.removed.length}.`}
-                    </p>
-                    <SetupPaths
-                      title={docs.status === "imported" ? "Added" : "Would add"}
-                      paths={docs.changes.added}
-                    />
-                    <SetupPaths
-                      title={
-                        docs.status === "imported" ? "Changed" : "Would change"
-                      }
-                      paths={docs.changes.changed}
-                    />
-                    <SetupPaths
-                      title={
-                        docs.status === "imported" ? "Removed" : "Would remove"
-                      }
-                      paths={docs.changes.removed}
-                    />
-                  </section>
-                )}
-                {docs.files && (
-                  <SetupPaths title="Discovered documents" paths={docs.files} />
-                )}
-                {docs.filesTruncated && (
-                  <p>Showing the first {docs.files?.length} document paths.</p>
-                )}
-                {docs.warnings?.map((warning, i) => (
-                  <p key={i}>{warning}</p>
-                ))}
-                {docs.previewToken &&
-                  docs.review?.capacity &&
-                  capacitySummary(docs.review.capacity).map((line) => (
-                    <p key={line}>{line}</p>
-                  ))}
-                {!!docs.review?.conflicts.length && (
-                  <ImportConflicts
-                    key={docs.previewToken}
-                    conflicts={docs.review.conflicts}
-                    busy={busy}
-                    onReview={(choices) => void run(false, choices)}
-                  />
-                )}
-                {!!docs.review?.newlyBrokenAuthoredLinks.length && (
-                  <section aria-label="Planning links affected by setup">
-                    <h3>This import breaks planning links</h3>
-                    <ul>
-                      {docs.review.newlyBrokenAuthoredLinks.map((link, i) => (
-                        <li key={i}>
-                          {link.name}: {link.target}
-                        </li>
-                      ))}
-                    </ul>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={allowBrokenLinks}
-                        onChange={(e) => setAllowBrokenLinks(e.target.checked)}
-                      />
-                      Keep the old revisions and import with these unresolved
-                      links
-                    </label>
-                  </section>
-                )}
-                {(docs.status === "preview" ||
-                  docs.status === "needs_review") &&
-                  !docs.review?.capacity?.blockedBy &&
-                  !docs.review?.conflicts.length && (
-                    <button
-                      className="button primary"
-                      disabled={
-                        busy ||
-                        (!!docs.review?.newlyBrokenAuthoredLinks.length &&
-                          !allowBrokenLinks)
-                      }
-                      onClick={() => void run(true)}
-                    >
-                      {busy
-                        ? "Importing documents…"
-                        : docs.total === 0
-                          ? "Apply document removals"
-                          : `Import ${docs.total} ${docs.total === 1 ? "document" : "documents"}`}
-                    </button>
-                  )}
-                <p>
-                  Imported text is retained in full. Importing does not verify
-                  its claims.
-                </p>
-              </>
-            )}
-          </section>
-        )}
-        <div className="modal-actions">
+    <Dialog
+      title="Set up this project"
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      actions={
+        <>
           <button
             className="button secondary"
             disabled={busy}
@@ -301,8 +97,207 @@ export function ProjectSetup({
           >
             {result ? "Continue designing" : "Close"}
           </button>
-        </div>
-      </section>
-    </div>
+        </>
+      }
+    >
+      <p>
+        Start empty or bring in design documents; your code and plans are kept.
+      </p>
+      <p>Project identity and design files can be committed.</p>
+      <p>
+        Planning history stays local; Architecture → Export all history saves a
+        file to share.
+      </p>
+      <Field label="Project name">
+        <input
+          className="text-input"
+          autoFocus
+          value={projectName}
+          maxLength={160}
+          disabled={busy || !!workspace || !!result}
+          onChange={(event) => setProjectName(event.target.value)}
+        />
+      </Field>
+      {ask && !result && (
+        <fieldset className="trust-question">
+          <legend>Do you trust this repository?</legend>
+          <label>
+            <input
+              type="radio"
+              name="trust"
+              checked={trust === "trusted"}
+              disabled={busy}
+              onChange={() => setTrust("trusted")}
+            />{" "}
+            Trusted: the languages' official tools may run on it, which runs its
+            build scripts and macros as building it would.
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="trust"
+              checked={trust === "source-only"}
+              disabled={busy}
+              onChange={() => setTrust("source-only")}
+            />{" "}
+            Source only: Pymtheg runs none of the repository's code (no build
+            scripts, macros or tests) and no Git on it; as your download answer
+            allows, a package tool may fetch its declared dependencies into your
+            package cache from a copy of the manifests.
+          </label>
+        </fieldset>
+      )}
+      {result?.trust && result.trust !== "unanswered" && (
+        <p>
+          {result.trust === "trusted"
+            ? "Trusted: the languages' official tools may run on this project."
+            : "Source only: none of the repository's code or Git runs on it; its declared dependencies may be fetched into your package cache, as your download answer allows."}{" "}
+          Kept for this checkout in your own Pymtheg configuration, never in the
+          repository; run pymtheg trust --revoke to answer again.
+        </p>
+      )}
+      {!result && (
+        <button
+          className="button primary"
+          disabled={busy || !projectName.trim()}
+          onClick={() => void run(false)}
+        >
+          {busy
+            ? "Preparing project…"
+            : workspace
+              ? "Review project setup"
+              : "Create project workspace"}
+        </button>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {docs && (
+        <section
+          aria-label="Existing documentation"
+          key={docs.previewToken ?? docs.revision}
+        >
+          {docs.status === "none" ? (
+            <p>
+              Your workspace is ready. There are no existing design documents to
+              import; start with a requirement or a component.
+            </p>
+          ) : docs.status === "unavailable" ? (
+            <p>
+              Workspace ready. Documentation could not be previewed:{" "}
+              {docs.message}
+            </p>
+          ) : (
+            <>
+              <p>
+                {docs.total === 0 ? (
+                  "No upstream design documents remain. Review the changes below."
+                ) : (
+                  <>
+                    {docs.total} existing{" "}
+                    {docs.total === 1 ? "document" : "documents"}
+                    {docs.status === "imported"
+                      ? " imported into this project"
+                      : docs.status === "unchanged"
+                        ? ` already ${docs.total === 1 ? "matches" : "match"} the saved architecture`
+                        : " found; nothing imported yet"}
+                    .
+                  </>
+                )}
+              </p>
+              {docs.changes && (
+                <section aria-label="Documentation changes">
+                  <p>
+                    {docs.status === "imported"
+                      ? `${docs.changes.added.length} added, ${docs.changes.changed.length} changed, ${docs.changes.removed.length} removed.`
+                      : `Importing would add ${docs.changes.added.length}, change ${docs.changes.changed.length} and remove ${docs.changes.removed.length}.`}
+                  </p>
+                  <SetupPaths
+                    title={docs.status === "imported" ? "Added" : "Would add"}
+                    paths={docs.changes.added}
+                  />
+                  <SetupPaths
+                    title={
+                      docs.status === "imported" ? "Changed" : "Would change"
+                    }
+                    paths={docs.changes.changed}
+                  />
+                  <SetupPaths
+                    title={
+                      docs.status === "imported" ? "Removed" : "Would remove"
+                    }
+                    paths={docs.changes.removed}
+                  />
+                </section>
+              )}
+              {docs.files && (
+                <SetupPaths title="Discovered documents" paths={docs.files} />
+              )}
+              {docs.filesTruncated && (
+                <p>Showing the first {docs.files?.length} document paths.</p>
+              )}
+              {docs.warnings?.map((warning, i) => (
+                <p key={i}>{warning}</p>
+              ))}
+              {docs.previewToken &&
+                docs.review?.capacity &&
+                capacitySummary(docs.review.capacity).map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+              {!!docs.review?.conflicts.length && (
+                <ImportConflicts
+                  key={docs.previewToken}
+                  conflicts={docs.review.conflicts}
+                  busy={busy}
+                  onReview={(choices) => void run(false, choices)}
+                />
+              )}
+              {!!docs.review?.newlyBrokenAuthoredLinks.length && (
+                <section aria-label="Planning links affected by setup">
+                  <h3>This import breaks planning links</h3>
+                  <ul>
+                    {docs.review.newlyBrokenAuthoredLinks.map((link, i) => (
+                      <li key={i}>
+                        {link.name}: {link.target}
+                      </li>
+                    ))}
+                  </ul>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={allowBrokenLinks}
+                      onChange={(e) => setAllowBrokenLinks(e.target.checked)}
+                    />
+                    Keep the old revisions and import with these unresolved
+                    links
+                  </label>
+                </section>
+              )}
+              {(docs.status === "preview" || docs.status === "needs_review") &&
+                !docs.review?.capacity?.blockedBy &&
+                !docs.review?.conflicts.length && (
+                  <button
+                    className="button primary"
+                    disabled={
+                      busy ||
+                      (!!docs.review?.newlyBrokenAuthoredLinks.length &&
+                        !allowBrokenLinks)
+                    }
+                    onClick={() => void run(true)}
+                  >
+                    {busy
+                      ? "Importing documents…"
+                      : docs.total === 0
+                        ? "Apply document removals"
+                        : `Import ${docs.total} ${docs.total === 1 ? "document" : "documents"}`}
+                  </button>
+                )}
+              <p>
+                Imported text is retained in full. Importing does not verify its
+                claims.
+              </p>
+            </>
+          )}
+        </section>
+      )}
+    </Dialog>
   );
 }

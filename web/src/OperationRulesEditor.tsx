@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useLayoutEffect, useRef } from "react";
+import { Button } from "./ui/Button";
 type Rules = {
   requires?: string[] | undefined;
   ensures?: string[] | undefined;
@@ -80,7 +81,7 @@ export function OperationRulesEditor<T extends Rules>({
                     }
                   />
                 </label>
-                <button
+                <Button
                   type="button"
                   onClick={() => {
                     focus.current =
@@ -104,10 +105,10 @@ export function OperationRulesEditor<T extends Rules>({
                   }}
                 >
                   Remove {label.toLowerCase()} {index + 1}
-                </button>
+                </Button>
               </div>
             ))}
-            <button
+            <Button
               type="button"
               disabled={rules.length >= 20}
               data-add-rule={kind}
@@ -128,7 +129,7 @@ export function OperationRulesEditor<T extends Rules>({
               }}
             >
               Add {label.toLowerCase()}
-            </button>
+            </Button>
           </fieldset>
         );
       })}

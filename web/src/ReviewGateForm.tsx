@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { RecordPicker } from "./RecordPicker";
 import { readReviewList, reviewListText } from "./review-list";
 import { isComposing } from "./search-keys";
+import { Button } from "./ui/Button";
 
 /** A gate's definition as `define` takes it (plan_versions review). */
 export interface GateDefinition {
@@ -213,23 +214,23 @@ export function ReviewGateForm({
               />
             </label>{" "}
             {criteria.length > 1 && (
-              <button
+              <Button
                 type="button"
                 onClick={() => setCriteria(criteria.filter((_, j) => j !== i))}
               >
                 Remove criterion
-              </button>
+              </Button>
             )}
           </div>
         ))}
-        <button
+        <Button
           type="button"
           onClick={() =>
             setCriteria([...criteria, { id: "", title: "", max: "5" }])
           }
         >
           Add criterion
-        </button>
+        </Button>
       </fieldset>
       <label>
         Points a target needs{" "}

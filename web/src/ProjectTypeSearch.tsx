@@ -6,6 +6,7 @@ import {
   declarationTypeItemSchema,
 } from "../../src/studio/declaration-type-protocol";
 import type { z } from "zod";
+import { Button } from "./ui/Button";
 type Item = z.infer<typeof declarationTypeItemSchema>;
 export const ProjectTypeContext = createContext<{
   file: string;
@@ -115,20 +116,20 @@ export function ProjectTypeSearch({
         />
       </label>
       <div className="version-pages">
-        <button
+        <Button
           type="button"
           disabled={busy || !context.runId}
           onClick={() => void search()}
         >
           Search project types
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           disabled={busy || !context.runId}
           onClick={() => void search(0, true)}
         >
           Refresh type sources
-        </button>
+        </Button>
       </div>
       {busy && <p role="status">Reading type definitions…</p>}
       {error && <p role="alert">{error}</p>}
@@ -150,7 +151,7 @@ export function ProjectTypeSearch({
           <ul>
             {page.items.map((item, i) => (
               <li key={item.symbolId + ":" + i}>
-                <button
+                <Button
                   type="button"
                   disabled={item.status !== "candidate"}
                   onClick={() => {
@@ -163,7 +164,7 @@ export function ProjectTypeSearch({
                   }}
                 >
                   Use {item.name} from {item.file}
-                </button>
+                </Button>
                 {item.status !== "candidate" && (
                   <span>
                     {" "}
@@ -178,26 +179,26 @@ export function ProjectTypeSearch({
             ))}
           </ul>
           <div className="version-pages">
-            <button
+            <Button
               type="button"
               disabled={busy || page.offset === 0}
               onClick={() => void search(Math.max(0, page.offset - 20))}
             >
               Previous types
-            </button>
+            </Button>
             <span>
               {page.items.length
                 ? `${page.offset + 1}–${page.offset + page.items.length}`
                 : "0"}{" "}
               of {page.total}
             </span>
-            <button
+            <Button
               type="button"
               disabled={busy || page.nextOffset === null}
               onClick={() => void search(page.nextOffset!)}
             >
               More types
-            </button>
+            </Button>
           </div>
         </>
       )}

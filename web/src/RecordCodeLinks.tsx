@@ -12,18 +12,12 @@ import { LinkedCodeDifference } from "./LinkedCodeDifference";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
 import { LinkCodeSearch } from "./LinkCodeSearch";
 import { IndexStatusError, ReindexCode, useCodeIndex } from "./ReindexCode";
+import { Button } from "./ui/Button";
+import { StateMark } from "./ui/StateMark";
+import { shownState } from "./ui/state";
 
 const errorMessage = (e: unknown) =>
   e instanceof Error ? e.message : String(e);
-
-const stateLabel: Record<string, string> = {
-  ok: "unchanged",
-  changed: "code changed",
-  moved: "moved",
-  ambiguous: "ambiguous",
-  missing: "not found",
-  unverifiable: "cannot be checked",
-};
 
 /** A planning record's requirement links to code (made with `pymtheg link` or MCP). */
 export function RecordCodeLinks({
@@ -285,14 +279,14 @@ export function RecordCodeLinks({
                 fallback={heading}
                 {...previewOf(`proposal ${proposedId}`)}
               >
-                <button
+                <Button
                   type="button"
                   onClick={() =>
                     void linkSymbol(proposedId, proposal.name ?? proposedId)
                   }
                 >
                   Link {proposal.kind} {proposal.name}
-                </button>
+                </Button>
               </CodeLinkActions>
             </div>
           ) : (
@@ -316,7 +310,7 @@ export function RecordCodeLinks({
                   {link.path}
                   {link.line ? ":" + link.line : ""}
                 </code>{" "}
-                — <strong>{stateLabel[link.state] ?? link.state}</strong>
+                <StateMark state={shownState(link.state)} />
                 {link.state !== "ok" && <> · {link.message}</>}
                 {link.recordChanged && (
                   <> · this record changed since the link was reviewed</>

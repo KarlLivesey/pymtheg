@@ -9,6 +9,7 @@ import {
   workPageSchema,
   type ArchitectureEntity,
 } from "../../src/architecture/schema";
+import { Button } from "./ui/Button";
 
 type WorkPage = z.infer<typeof workPageSchema>;
 /** What a page says of all the gaps of one kind. */
@@ -348,9 +349,9 @@ export function ArchitectureViewWork({
       })}
       {status(name) ??
         (origin.nextOffset !== null && (
-          <button onClick={() => more(name)}>
+          <Button onClick={() => more(name)}>
             Show more items ({origin.total - origin.items.length} remaining)
-          </button>
+          </Button>
         ))}
     </>
   );

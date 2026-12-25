@@ -18,6 +18,7 @@ import { narrowingSearch } from "./narrowing-search";
 import type { useResultListSettings } from "./useAnalysisSelection";
 import { useWorkSource } from "./useWorkSource";
 import { derivation, WorkDerivation } from "./WorkDerivation";
+import { Empty } from "./ui/Empty";
 
 function component(root: string | undefined, result: AnalysisResult) {
   return relativePath(root, propertyOwnerId(result.propertyId));
@@ -165,13 +166,12 @@ export function CostsView({
         }}
       </AnalysisList>
       {!costs.length && (
-        <div className="empty-state">
-          <h2>No work metric in this run</h2>
+        <Empty title="No work metric in this run">
           <p>
             Give abstract operations a cost such as{" "}
             <code>cost remote_calls exact 1</code> to see how calls compose.
           </p>
-        </div>
+        </Empty>
       )}
     </>
   );
