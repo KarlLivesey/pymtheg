@@ -11,7 +11,12 @@ export function ReadStatus({
 }: {
   label: string;
   failure?:
-    | { reason: string; retry: () => void; retryLabel: string }
+    | {
+        reason: string;
+        retry: () => void;
+        retryLabel: string;
+        retryWord?: string;
+      }
     | undefined;
   placement?: "top" | "bottom";
   onClose?: () => void;
@@ -36,7 +41,7 @@ export function ReadStatus({
           aria-label={failure.retryLabel}
           onClick={failure.retry}
         >
-          Retry
+          {failure.retryWord ?? "Retry"}
         </button>
       )}
       {onClose &&

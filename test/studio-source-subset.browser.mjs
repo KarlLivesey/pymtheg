@@ -54,7 +54,7 @@ try {
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page
-    .locator(".architecture-row")
+    .locator(".plan-row")
     .filter({ hasText: "Keep the historical component" })
     .click();
   await page

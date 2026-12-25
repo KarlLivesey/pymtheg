@@ -5,8 +5,7 @@
  * as it is read, a chunk at a time, so no read holds every record. */
 import type { CodeLinkOptions, CodeLinkState } from "./code-links-types.js";
 import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
-import { codeItemStatuses, codeKinds, statusKinds } from "./plan-status.js";
-import type { PlanCode } from "./plan-code.js";
+import { codeKinds } from "./plan-status.js";
 import type { PlanReading } from "./plan-version-shape.js";
 import { buildOrder, buildScope, type PlanNext } from "./plan-next.js";
 import {
@@ -201,81 +200,24 @@ export interface PlanProgress {
   /** The open version's first records to build, in build order, from the
    * same pass over its entries as `status`; null with no open version. */
   next: PlanNext | null;
-  /** Records of each kind and status, as Records shows each status, in
-   * kind then status order; null when they could not be read (`statusesError`). */
-  records: { kind: string; status: string; count: number }[] | null;
-  statusesError?: string;
 }
 
 /** The Overview's progress in one read of the plan: the version's status
  * and its build order from one pass over its entries (so they cannot pair
- * entries read at two moments), and records by the status Records shows. */
+ * entries read at two moments). */
 export async function planProgress(
   input: CodeLinkOptions,
   listed: number,
 ): Promise<PlanProgress> {
-  return withPlan({ ...input, orEmpty: true }, false, (store, _, code, root) =>
-    // The status, the build order, the counts and the revision that labels
-    // them, read in one state.
+  return withPlan({ ...input, orEmpty: true }, false, (store, _, code) =>
+    // The status, the build order and the revision that labels them, read in
+    // one state.
     readPlanAt(store, (plan) => {
       const scope = buildScope();
       const status = statusFrom(store, plan, code, { limit: 1 }, scope.collect);
       const open = status.version?.status === "open" ? status.version.id : null;
       const next = open ? buildOrder(plan, open, scope, 0, listed) : null;
-      try {
-        const stored = storedCounts(root, store, plan);
-        return { status, next, records: shownCounts(plan, code, stored) };
-      } catch (error) {
-        return {
-          status,
-          next,
-          records: null,
-          statusesError: error instanceof Error ? error.message : String(error),
-        };
-      }
+      return { status, next };
     }),
   );
-}
-
-/** Each record counted by the status Records shows (`codeItemStatuses`,
- * as `planCodeStatuses` gives it): a code item by its code, a question by
- * its answers, a built component as built; any other by its own. */
-function shownCounts(
-  plan: PlanReading,
-  code: PlanCode,
-  stored: KindStatusCounts,
-) {
-  const counts = new Map(
-    stored.map((r) => [JSON.stringify([r.kind, r.status]), r.count]),
-  );
-  const move = (kind: string, from: string, to: string) => {
-    const was = JSON.stringify([kind, from]),
-      now = JSON.stringify([kind, to]);
-    counts.set(was, (counts.get(was) ?? 0) - 1);
-    counts.set(now, (counts.get(now) ?? 0) + 1);
-  };
-  for (const chunk of chunks(plan.records.ofKinds(statusKinds))) {
-    const byId = new Map(chunk.map((item) => [item.id, item]));
-    for (const [id, shown] of codeItemStatuses(plan.records, code, chunk)) {
-      const item = byId.get(id);
-      if (item && item.status !== shown) move(item.kind, item.status, shown);
-    }
-  }
-  return [...counts]
-    .filter(([, count]) => count > 0)
-    .map(([key, count]) => {
-      const [kind, status] = JSON.parse(key) as [string, string];
-      return { kind, status, count };
-    })
-    .sort((a, b) =>
-      a.kind < b.kind
-        ? -1
-        : a.kind > b.kind
-          ? 1
-          : a.status < b.status
-            ? -1
-            : a.status > b.status
-              ? 1
-              : 0,
-    );
 }

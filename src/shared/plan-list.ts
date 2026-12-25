@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+// The list of the plan as Studio reads it: a page of one of its views, each
+// record as one row whichever view it stands in.
+
+/** Everything; what can be built now and what waits, in build order; what
+ * is wrong; what is done. */
+export const planListViews = ["all", "next", "attention", "built"] as const;
+export type PlanListView = (typeof planListViews)[number];
+
+/** The filters that do something in each view, beside the text, the kind, the
+ * owner and the group. */
+export const viewFilters: Record<
+  PlanListView,
+  { state?: true; conflicts?: true; withoutCheck?: true }
+> = {
+  all: { state: true, conflicts: true },
+  next: {},
+  attention: { state: true, withoutCheck: true },
+  built: { state: true, conflicts: true },
+};
+/** What an earlier version of the plan can be asked for: what was built or
+ * next then is not kept. */
+export const pastViews: readonly PlanListView[] = ["all", "attention"];
+
+/** What is wrong with a record, or what it waits for. */
+export interface RowTrouble {
+  /** The worst of it in a few words, for the row. */
+  brief: string;
+  /** How many other things there are. */
+  more: number;
+  /** Only waiting: nothing is wrong with it. */
+  waits?: true;
+}
+export interface PlanListRow {
+  id: string;
+  /** What its catalogue calls it, for a record that has no plan ID. */
+  key?: string;
+  name: string;
+  kind: string;
+  status: string;
+  owner: string;
+  /** Its group in the open version; empty for none. */
+  group: string;
+  document: string;
+  trouble?: RowTrouble;
+  conflictOf?: string;
+  /** How what it says begins. */
+  gist?: string;
+  /** The text uniquely names this record. */
+  exact?: true;
+}
+export interface PlanList {
+  revision: string;
+  /** What the rows were read from: pages with another do not go together. */
+  mark: string;
+  view: PlanListView;
+  total: number;
+  offset: number;
+  items: PlanListRow[];
+  nextOffset: number | null;
+  /** What the filters offer (all records only): owners by name, statuses in
+   * the plan's order. */
+  owners: [string, number][];
+  statuses: string[];
+  /** The open version's groups with their number of records. */
+  groups: [string, number][];
+  /** Why what the code says of the records is not known. */
+  unread?: string;
+  /** Next: how many of them wait for nothing. */
+  ready?: number;
+  /** Attention: records that do not say when they are done, which are not
+   * among them. */
+  withoutCheck?: number;
+}

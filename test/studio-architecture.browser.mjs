@@ -64,13 +64,15 @@ try {
   // many records there are of each.
   await expect(
     page.getByRole("group", { name: "Views of the plan" }).getByRole("button"),
-  ).toHaveText(["List", "Map", "Versions", "Needs attention"]);
+  ).toHaveText(["List", "Map", "Versions"]);
+  await page.getByRole("button", { name: /^Filters/ }).click();
   const kinds = page.getByLabel("Record type");
   await expect(kinds.locator('option[value="requirement"]')).toHaveText(
     "requirement (1)",
   );
   await kinds.selectOption("requirement");
   await page.getByLabel("Record status").selectOption("proposed");
+  await page.keyboard.press("Escape");
   // The records are a list, each record one item of it.
   await page
     .getByRole("list", { name: "Design records" })
@@ -174,9 +176,7 @@ try {
   ).toBeVisible();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(
-    page
-      .locator(".architecture-row")
-      .filter({ hasText: "Keep accepted writes" }),
+    page.locator(".plan-row").filter({ hasText: "Keep accepted writes" }),
   ).toBeVisible();
   // A record's place in the design: part of another, a planned location and
   // a code connection kind; the stored record shows them and its parent lists it.
@@ -206,10 +206,7 @@ try {
   await expect(form).toHaveCount(0);
   const openCartStore = async () => {
     await page.getByLabel("Search architecture").fill("Cart store");
-    await page
-      .locator(".architecture-row")
-      .filter({ hasText: "Cart store" })
-      .click();
+    await page.locator(".plan-row").filter({ hasText: "Cart store" }).click();
   };
   await openCartStore();
   const placed = page.getByRole("region", { name: "Place in the design" });

@@ -479,10 +479,7 @@ try {
     /Refund .*waits for Start/,
   ]);
   await page.getByRole("button", { name: "List", exact: true }).click();
-  await page
-    .getByRole("button", { name: /^Total/ })
-    .first()
-    .click();
+  await page.locator(".plan-row").filter({ hasText: "Total" }).first().click();
   const linked = page.getByRole("region", { name: "Linked code" });
   await expect(linked).toContainText("total (function)");
   await linked
@@ -500,7 +497,9 @@ try {
   await createCodeLink({ ...options, record: "R2", selector: "start" });
   await expect(linked).toContainText("start (function)");
   await createRequirement({ ...options, id: "R4", title: "Report" });
-  await expect(page.getByRole("button", { name: /^Report/ })).toBeVisible();
+  await expect(
+    page.locator(".plan-row").filter({ hasText: "Report" }),
+  ).toBeVisible();
   await expect(linked).toContainText("start (function)");
   // Removing a link asks first; keeping it changes nothing.
   await linked.getByRole("button", { name: "Remove link to start" }).click();
@@ -533,17 +532,19 @@ try {
     },
   );
   assert.equal(staleDelete.status, 409, await staleDelete.text());
-  await page.getByRole("button", { name: /^Report/ }).click();
+  await page.locator(".plan-row").filter({ hasText: "Report" }).click();
   await detail.getByRole("button", { name: "Delete planning record" }).click();
   await detail
     .getByRole("group", { name: "Delete R4?" })
     .getByRole("button", { name: "Delete", exact: true })
     .click();
   await expect(page.getByText("Deleted planning record R4")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Report/ })).toHaveCount(0);
+  await expect(
+    page.locator(".plan-row").filter({ hasText: "Report" }),
+  ).toHaveCount(0);
   // Candidate code is suggested with its reason, and linked only when chosen.
   await createRequirement({ ...options, id: "R5", title: "Start counting" });
-  await page.getByRole("button", { name: /^Start counting/ }).click();
+  await page.locator(".plan-row").filter({ hasText: "Start counting" }).click();
   const suggested = linked.getByRole("region", { name: "Candidate code" });
   const candidate = suggested.getByRole("listitem");
   await expect(candidate).toContainText("start (function) in app.ts:1");
@@ -605,7 +606,7 @@ try {
       },
     ],
   });
-  await page.getByRole("button", { name: /^Report totals/ }).click();
+  await page.locator(".plan-row").filter({ hasText: "Report totals" }).click();
   await expect(linked).toContainText(
     "Moved? Planned as total in lib.ts; the only total that can carry it is in app.ts.",
   );
@@ -726,7 +727,8 @@ try {
   else {
     await page.getByRole("button", { name: "List", exact: true }).click();
     await page
-      .getByRole("button", { name: /^Total/ })
+      .locator(".plan-row")
+      .filter({ hasText: "Total" })
       .first()
       .click();
     // The previous record can still show total as a candidate while
