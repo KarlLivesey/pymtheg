@@ -20,8 +20,10 @@ import { compare } from "../../identity.js";
  * Not covered: a type declared in several files, whose place is that of the
  * first one the program holds; interfaces that extend in a circle, or extend
  * one that does, which come last, by path alone; enums, as declaring one
- * evaluates its members; and types without a declared name, which are created
- * when first asked for.
+ * evaluates its members; types without a declared name, which are created
+ * when first asked for; and the interface of a constant that a module gives
+ * out by `export =`, where an import of all of it (`import * as`) asks for the
+ * constant's type.
  */
 export function declareNamedTypes(
   program: ts.Program,
@@ -44,7 +46,8 @@ function declareInOrder(
   files: readonly ts.SourceFile[],
   checker: ts.TypeChecker,
 ): void {
-  const extending = new Set<ts.Symbol>();
+  const seen = new Set<ts.Symbol>();
+  const extending: ts.Symbol[] = [];
   const visit = (node: ts.Node): void => {
     if (
       ts.isInterfaceDeclaration(node) ||
@@ -52,14 +55,15 @@ function declareInOrder(
       (ts.isTypeAliasDeclaration(node) && ts.isTypeLiteralNode(node.type))
     ) {
       const symbol = node.name && checker.getSymbolAtLocation(node.name);
-      if (!symbol) return;
-      if (createsBases(symbol)) extending.add(symbol);
+      if (!symbol || seen.has(symbol)) return;
+      seen.add(symbol);
+      if (createsBases(symbol)) extending.push(symbol);
       else checker.getDeclaredTypeOfSymbol(symbol);
     } else if (ts.isModuleDeclaration(node) || ts.isModuleBlock(node))
       ts.forEachChild(node, visit);
   };
   for (const file of files) file.statements.forEach(visit);
-  for (const symbol of basesFirst([...extending], checker))
+  for (const symbol of basesFirst(extending, checker))
     checker.getDeclaredTypeOfSymbol(symbol);
 }
 
