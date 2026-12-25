@@ -867,10 +867,18 @@ test("a module behind a non-default feature: by itself its links name the featur
         },
       }),
     );
+    const features = metadata();
     const tools = fakeToolchain(join(root, "tools"), {
       scip,
       scipAll,
-      metadata: metadata(),
+      metadata: {
+        ...features,
+        packages: features.packages.map((pkg) => ({
+          ...pkg,
+          features: { x: [] },
+        })),
+      },
+      refusesAll: `warning: virtual workspace\nerror: failed to download \`dep v1.0.0 (registry \`sparse+http://me:${LOGIN}@localhost/i/\`)\``,
       diagnostics:
         [3, 5]
           .map(
@@ -892,6 +900,14 @@ test("a module behind a non-default feature: by itself its links name the featur
       links: 0,
       setting: "graph.rustAllFeatures",
     });
+    assert.equal(
+      off.state.secondRun.refused,
+      "failed to download `dep v1.0.0 (registry `sparse+http://localhost/i/`)`",
+    );
+    writeFileSync(
+      join(root, "tools", "behaviour.json"),
+      JSON.stringify({ ...tools, refusesAll: undefined }),
+    );
     assert.equal(off.state.allFeatures, undefined);
     // From 200 links on, a person is told what a second run needs.
     const told = (setting, secondRun, links = 200) =>

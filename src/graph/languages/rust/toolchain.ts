@@ -660,7 +660,7 @@ export async function runAnalyzer(
     // Only code behind a feature that is not on by itself waits for one.
     const refused =
       !controls.allFeatures && !manifest && hasOtherFeatures(cargoRun.metadata)
-        ? await everyFeatureRefused(install.cargo, buildFor, options)
+        ? await everyFeatureRefused(install.cargo, buildFor, options, shorten)
         : undefined;
     const secondRun: SecondRunFacts = {
       ...(peakBytes === undefined ? {} : { peakBytes }),
