@@ -3,6 +3,7 @@
 // its starting revision, verifies reviewed source selections against a fresh
 // capture, records server-owned source and link baselines, and refuses a
 // planning-integrity regression.
+import { recordFormSource } from "../architecture/recent-saves.js";
 import { updateDecision } from "../architecture/decision-text.js";
 import { renameInGates } from "../architecture/review-gate.js";
 import { storedDocument } from "../architecture/stored-document.js";
@@ -529,7 +530,7 @@ export async function savePlanItem(
     const saved = await saveStorePreparedCheckpoint(
       store,
       label,
-      "Edited planning record",
+      recordFormSource,
       prepared.documents,
       prepared.save,
       headId,

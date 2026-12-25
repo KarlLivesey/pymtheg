@@ -613,7 +613,7 @@ export function Overview({
           <Pending error={overview.error} />
         ) : (
           <ul className="overview-list">
-            {data.history?.items.map((r) => (
+            {data.history?.items.slice(0, 5).map((r) => (
               <li key={r.id}>
                 <button
                   className="overview-link"
@@ -623,10 +623,7 @@ export function Overview({
                 >
                   {r.label}
                 </button>
-                <small>
-                  {" "}
-                  {r.source} · {ago(r.created)}
-                </small>
+                <small> {ago(r.created)}</small>
               </li>
             ))}
           </ul>

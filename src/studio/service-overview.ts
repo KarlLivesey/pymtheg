@@ -11,7 +11,11 @@ import { planOverview, planProgress } from "../architecture/plan-overview.js";
 import { reviewStatus } from "../architecture/review-gate-store.js";
 import type { OverviewSummary } from "../architecture/schema.js";
 import { reviewGateFolder } from "../architecture/review-gate.js";
-import { storeDocumentPaths } from "../architecture/store.js";
+import { recentSaves } from "../architecture/recent-saves.js";
+import {
+  storeDocumentPaths,
+  storeRevisionPage,
+} from "../architecture/store.js";
 import { workPage } from "../architecture/work-page.js";
 import type {
   StudioOverview,
@@ -23,6 +27,8 @@ import * as studio from "./service.js";
 
 /** Items each part lists; the rest are counted. */
 const listed = 5;
+/** The latest saves read for what changed since someone was here. */
+const savesListed = 20;
 
 async function part<T>(
   errors: Record<string, string>,
@@ -85,9 +91,15 @@ async function readOverview(
     ? await part(errors, "plan", () => planOverview(options, listed))
     : null;
   const history = active
-    ? await part(errors, "history", () =>
-        studio.architectureRevisionPage(service, 0, listed),
-      )
+    ? await part(errors, "history", async () => {
+        const store = await architectureAccess.open(service.architecture);
+        return store
+          ? {
+              total: storeRevisionPage(store, 0, 1).total,
+              items: recentSaves(store.db, savesListed, listed),
+            }
+          : null;
+      })
     : null;
   const answer: StudioOverview = {
     available: !!active,
@@ -100,15 +112,7 @@ async function readOverview(
       indexed: plan.indexed,
     },
     components: plan?.components ?? { total: 0, items: [] },
-    history: history && {
-      total: history.total,
-      items: history.items.map((r) => ({
-        id: r.id,
-        label: r.label,
-        created: r.created,
-        source: r.source,
-      })),
-    },
+    history,
     errors,
   };
   return answer;

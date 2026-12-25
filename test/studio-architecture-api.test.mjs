@@ -1664,6 +1664,32 @@ test("a planning record shows its requirement links to code and their state afte
     // A burst of edits ends with the last one loaded.
     for (let i = 1; i <= 20; i++) await retitle(`Totals ${i}`);
     await storeHolds(async () => (await storedTitle("R1")) === "Totals 20");
+    // The latest saves say who made them and which records they changed, each
+    // as many as the store keeps for it.
+    {
+      const { items } = (await ok("overview")).history;
+      assert.deepEqual(
+        [items[0].by, items[0].records],
+        [
+          "files",
+          {
+            total: 1,
+            first: [{ id: "R1", title: "Totals 20", change: "changed" }],
+          },
+        ],
+      );
+      const store = new DatabaseSync(storagePath(root, "planning"), {
+        readOnly: true,
+      });
+      const kept = store.prepare(
+        "SELECT count(*) AS n FROM plan_record_history WHERE checkpoint = ?",
+      );
+      assert.deepEqual(
+        items.map(({ records }) => records.total),
+        items.map(({ id }) => kept.get(id).n),
+      );
+      store.close();
+    }
     // The first read after an edit holds it, however late its notice comes.
     for (let i = 0; i < 10; i++) {
       await ok("overview");
@@ -1730,6 +1756,11 @@ test("a planning record shows its requirement links to code and their state afte
         await ok("overview");
         assert.deepEqual([checks(), reads() > vouchedFor], [checked + 1, true]);
         assert.equal(await storedTitle("R1"), "Saved in Studio");
+        const [latest] = (await ok("overview")).history.items;
+        assert.deepEqual(
+          [latest.by, latest.records.first[0].title],
+          ["studio", "Saved in Studio"],
+        );
         now = 2 * vouchLifetimeMs - 1;
         await ok("overview");
         assert.equal(checks(), checked + 2);
