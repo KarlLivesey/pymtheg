@@ -12,6 +12,6 @@ function widthBelow(most: number) {
 }
 
 /** Below this the filters of the records do not fit in the row of tools. */
-export const useCompactArchitecture = widthBelow(1280);
+export const useCompactArchitecture = widthBelow(1380);
 /** One column, the places at the bottom. */
 export const usePhone = widthBelow(700);

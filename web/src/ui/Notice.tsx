@@ -8,12 +8,15 @@ import { Button } from "./Button";
 import "./notice.css";
 
 export function Notice({
+  slot = "notices",
   level = "info",
   role,
   label,
   actions,
   children,
 }: {
+  /** Where it goes: with its view, beside the plan's map too, or anywhere. */
+  slot?: "notices" | "planNotice" | "anywhere" | undefined;
   /** Danger comes first, then what to look at, then what is good to know. */
   level?: "danger" | "look" | "info" | undefined;
   role?: "alert" | "status" | "region" | undefined;
@@ -23,7 +26,7 @@ export function Notice({
   children: ReactNode;
 }) {
   return (
-    <Slot name="notices">
+    <Slot name={slot}>
       <div
         className={`notice ${level}`}
         role={role ?? (label ? "region" : undefined)}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The two rows above every screen belong to the shell; what is in them
 // belongs to the view that is shown. A view puts it there through a slot.
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 /** `where` is the row that says where one is; the rest is the row of tools:
@@ -13,7 +13,9 @@ export type SlotName =
   | "filter"
   | "actions"
   | "end"
-  | "notices";
+  | "notices"
+  | "planNotice"
+  | "anywhere";
 export type SlotElements = Partial<Record<SlotName, HTMLElement | null>>;
 
 /** Null while the view is kept but not shown: its slots are empty then. */
@@ -30,14 +32,25 @@ export function Slot({
   return element ? createPortal(children, element) : null;
 }
 
-/** The slots for a view that stays while it is hidden: empty meanwhile. */
+/** The slots for a view that stays while it is hidden: empty meanwhile,
+ * but for what the plan says of itself in another of its views, and what
+ * has to be heard wherever one is. */
 export function ShownSlots({
   shown,
+  inPlan = false,
   children,
 }: {
   shown: boolean;
+  /** Another view of the plan is shown. */
+  inPlan?: boolean;
   children: ReactNode;
 }) {
   const slots = useContext(SlotsContext);
-  return <SlotsContext value={shown ? slots : null}>{children}</SlotsContext>;
+  const mine = useMemo<SlotElements>(() => {
+    const anywhere = slots?.notices ?? null;
+    return shown
+      ? { ...slots, anywhere, planNotice: anywhere }
+      : { anywhere, planNotice: inPlan ? anywhere : null };
+  }, [shown, inPlan, slots]);
+  return <SlotsContext value={mine}>{children}</SlotsContext>;
 }

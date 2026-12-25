@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { sessionToken } from "./session";
 import { workspaceSchema } from "../../src/shared/workspace";
 import { readRecipeFormDraft } from "../../src/studio/recipes";
 import { readInterfaceDraft } from "../../src/studio/interface-data";
@@ -147,19 +148,28 @@ export function project(value: unknown): ProjectView {
   projectConfig(value.config);
   return value as unknown as ProjectView;
 }
-/** The page's address as it was opened, read before `token` clears it. It can
- * hold the session token: only readAddress reads it, which leaves that out. */
-export const openingHash = location.hash;
-export function token(): string {
-  const value = new URLSearchParams(location.hash.slice(1)).get("token");
-  if (value) {
-    sessionStorage.setItem("pymtheg-session", value);
-    history.replaceState(null, "", location.pathname);
+/** What went wrong in the words it was said with: `String(error)` puts no
+ * "Error:" before them. */
+class SaidError extends Error {
+  override toString() {
+    return this.message;
   }
-  return value ?? sessionStorage.getItem("pymtheg-session") ?? "";
 }
-const session = token();
-export class ApiError extends Error {
+/** Studio was not reached: nothing is known of what it did. */
+export class NoAnswer extends SaidError {
+  constructor() {
+    super("Studio did not answer. Check that it is still running.");
+  }
+}
+async function reach(path: string, options: RequestInit) {
+  try {
+    return await fetch(path, options);
+  } catch (error) {
+    // The browser's own words for it differ and say less.
+    throw error instanceof TypeError ? new NoAnswer() : error;
+  }
+}
+export class ApiError extends SaidError {
   constructor(
     readonly status: number,
     message: string,
@@ -189,10 +199,10 @@ export async function apiJson(
   signal?: AbortSignal,
   progress?: (message: string) => void,
 ): Promise<unknown> {
-  const response = await fetch("/api/" + path, {
+  const response = await reach("/api/" + path, {
     method: post ? "POST" : "GET",
     headers: {
-      Authorization: "Bearer " + session,
+      Authorization: "Bearer " + sessionToken(),
       ...(path === "project" || path === "run"
         ? { [runBuffersHeader]: "omit" }
         : {}),
@@ -224,9 +234,11 @@ export async function apiJson(
   if (!response.ok)
     throw new ApiError(
       response.status,
-      record(value) && typeof value.error === "string"
-        ? value.error
-        : `Request failed (${response.status})`,
+      response.status === 401
+        ? "This Studio session has ended."
+        : record(value) && typeof value.error === "string"
+          ? value.error
+          : `Request failed (${response.status})`,
       record(value) &&
       (value.conflictKind === "architecture" ||
         value.conflictKind === "request")
@@ -240,12 +252,12 @@ export async function events(
   signal: AbortSignal,
   onConnected: () => Promise<void>,
 ): Promise<void> {
-  const response = await fetch("/api/events", {
+  const response = await reach("/api/events", {
     // Firefox can queue another tab's GET behind this never-ending one
     // before it sees the server's no-store response.
     cache: "no-store",
     headers: {
-      Authorization: "Bearer " + session,
+      Authorization: "Bearer " + sessionToken(),
       [runBuffersHeader]: "omit",
     },
     signal,

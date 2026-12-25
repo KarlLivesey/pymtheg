@@ -102,7 +102,7 @@ export function ArchitectureViewHeader({
           <Button
             bar
             look="primary"
-            disabled={locked || !draft.ready}
+            disabled={!!planningActionHelp}
             aria-describedby={
               planningActionHelp ? "planning-action-help" : undefined
             }

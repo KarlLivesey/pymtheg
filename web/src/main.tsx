@@ -55,7 +55,7 @@ import {
 } from "./run-navigation";
 import { ScenarioDialog } from "./ScenarioDialog";
 import { StatusBar } from "./StatusBar";
-import { RunMark } from "./RunMark";
+import { RunMark, type NotStarted } from "./RunMark";
 import { Shell } from "./Shell";
 import { ShownSlots, Slot } from "./Slots";
 import { Menu } from "./ui/Menu";
@@ -94,6 +94,8 @@ import {
 import "./style.css";
 import { Button } from "./ui/Button";
 import { Notice } from "./ui/Notice";
+import { sessionToken } from "./session";
+import { NoSession } from "./NoSession";
 import { UndoLine } from "./ui/UndoLine";
 
 function App() {
@@ -163,6 +165,8 @@ function App() {
   const lastRunRequest = useRef("");
   // Runs asked for: the first event can come before the reply that selects it.
   const [starting, setStarting] = useState(0);
+  /** The check that could not be started last, until another one is. */
+  const [notStarted, setNotStarted] = useState<NotStarted | null>(null);
   const setEntry = useCallback((name: string, file = "") => {
     setPreferred({ file, name });
   }, []);
@@ -307,6 +311,23 @@ function App() {
     () => runContext(current, root, buffers, clientId, historical),
     [current, root, buffers, clientId, historical],
   );
+  // Home tells of a check that has an outcome: a newer one that was
+  // replaced or cancelled says nothing of the design.
+  const finished =
+    current?.status === "completed"
+      ? current
+      : (runs.find((r) => r.status === "completed") ?? null);
+  const finishedEvidence =
+    finished === current
+      ? evidence
+      : runContext(
+          finished,
+          root,
+          buffers,
+          clientId,
+          finished?.request.clientId !== clientId ||
+            finished.request.revision !== revision,
+        );
   const active = runs.find((r) => r.status === "running");
   // A different tab can start a run while this one keeps its selected report.
   const otherRun =
@@ -353,6 +374,7 @@ function App() {
     setStarting((n) => n + 1);
     setError("");
     setNotice("");
+    setNotStarted(null);
     setFrozen(false);
     setRange(null);
     try {
@@ -381,7 +403,10 @@ function App() {
       setRuns((old) => mergeRun(old, created));
       return created;
     } catch (e) {
-      if (isLatest()) setError(String(e));
+      if (isLatest()) {
+        setError(String(e));
+        setNotStarted({ kind, file: target, reason: String(e) });
+      }
     } finally {
       setStarting((n) => n - 1);
     }
@@ -686,6 +711,10 @@ function App() {
               key={editorOpen ? "editor" : "background"}
               active={active}
               runs={runs}
+              // The editor says it over its text.
+              notStarted={editorOpen ? null : notStarted}
+              onSeen={() => setNotStarted(null)}
+              onDesigns={places.openDesigns}
               editor={
                 editorOpen
                   ? {
@@ -781,8 +810,8 @@ function App() {
           <Overview
             designFiles={project?.files.length ?? 0}
             symbols={symbols}
-            report={report}
-            evidence={evidence}
+            report={finished?.report ?? null}
+            evidence={finishedEvidence}
             onCheck={
               file && connected && !active
                 ? () => {
@@ -800,6 +829,7 @@ function App() {
             onConnect={() => setConnectHelp(true)}
             onOpen={(target: OverviewTarget) => {
               if (target.to === "editor") {
+                if (finished) setSelectedRun(finished.id);
                 if (target.view) selection.openOverviewResults(target.view);
                 places.openDesigns();
               } else if (target.to === "code-graph") places.openCode();
@@ -847,12 +877,17 @@ function App() {
         )}
         {places.visited && (
           <div hidden={shown !== "records"}>
-            <ShownSlots shown={shown === "records"}>
+            <ShownSlots
+              shown={shown === "records"}
+              inPlan={places.place === "plan"}
+            >
               <ArchitectureWorkspace
                 ask={places.due}
                 visible={shown === "records"}
                 onShown={places.onShown}
                 onOpenMap={places.openMap}
+                moves={places.moves}
+                onReturn={() => places.openRecords("records")}
                 onGraphEditorClosed={places.graphEditorClosed}
                 onReturnToDesign={
                   places.design ? places.returnToMap : undefined
@@ -1078,7 +1113,6 @@ function App() {
               current={current}
               active={active}
               previous={!!evidence?.warning}
-              revision={revision}
               recovery={recovery}
               hasUnsavedWork={hasUnsavedWork}
             />
@@ -1247,4 +1281,6 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const page = createRoot(document.getElementById("root")!);
+if (sessionToken()) page.render(<App />);
+else page.render(<NoSession onSession={() => page.render(<App />)} />);
