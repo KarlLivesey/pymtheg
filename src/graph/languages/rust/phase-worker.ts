@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 import "../../../shared/quiet-warnings.js";
-import { parentPort, workerData } from "node:worker_threads";
+import {
+  parentPort,
+  receiveMessageOnPort,
+  workerData,
+} from "node:worker_threads";
 import { rustPhases } from "./index.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
 import {
@@ -11,8 +15,10 @@ import {
   withoutDecisions,
   type ParsedLink,
 } from "./decision-groups.js";
-import type { AnalyzedFile } from "../../types.js";
+import type { AnalyzedFile, LinkDraft } from "../../types.js";
+import type { TakeFile } from "./index-by-turn.js";
 import type {
+  DecisionGroup,
   PartMessage,
   PhaseMessage,
   PhaseRequest,
@@ -29,8 +35,11 @@ const arrived = request.parts
       parentPort!.on("message", (message: PartMessage) => {
         if (message.kind === "end") return resolve();
         for (const [name, items] of Object.entries(message.part)) {
-          const list = (context[name] ??= []);
-          for (const item of items) list.push(item);
+          // Records come as text, decoded as it arrives: none of it is held.
+          const records = name === "records";
+          const list = (context[records ? "files" : name] ??= []);
+          for (const item of items)
+            list.push(records ? JSON.parse(item as string) : item);
         }
       });
     })
@@ -38,18 +47,59 @@ const arrived = request.parts
 await prepareDependencyParser();
 await arrived;
 const send = (message: PhaseMessage) => parentPort!.postMessage(message);
+/** One file's own links after the other, asked for a page at a time. */
+function ownLinks({ port, arrived }: NonNullable<PhaseRequest["own"]>) {
+  let page: string[] = [],
+    start = 0;
+  return (index: number) => {
+    if (index >= start + page.length) {
+      Atomics.store(arrived, 0, 0);
+      send({ kind: "own", from: index });
+      Atomics.wait(arrived, 0, 0);
+      const { message } = receiveMessageOnPort(port) as { message: string[] };
+      page = message;
+      start = index;
+    }
+    return JSON.parse(page[index - start]!) as LinkDraft[];
+  };
+}
+/** Hands files and their decisions back a page at a time. */
+function handBack() {
+  let files: AnalyzedFile[] = [],
+    groups: DecisionGroup[] = [],
+    turns = 0;
+  const flush = () => {
+    if (files.length) send({ kind: "files", files });
+    if (groups.length) send({ kind: "decisions", groups });
+    [files, groups, turns] = [[], [], 0];
+  };
+  const take: TakeFile = (file, path, { resolutions, links }) => {
+    if (file) files.push(file);
+    if (resolutions.length || links.length)
+      groups.push({ file: path, resolutions, links });
+    if (++turns === DECISION_PAGE) flush();
+  };
+  return { take, flush };
+}
 try {
+  const reportLinks = request.reportLinks
+    ? (done: number, total: number) => send({ kind: "links", done, total })
+    : undefined;
+  const back = handBack();
   const result =
-    request.phase === "analyze"
-      ? rustPhases.analyze(
+    request.phase === "analyzeByTurn"
+      ? rustPhases.analyzeByTurn(
           request.context,
-          request.reportLinks
-            ? (done, total) => send({ kind: "links", done, total })
-            : undefined,
+          ownLinks(request.own!),
+          back.take,
+          reportLinks,
         )
-      : request.phase === "analyzeScoped"
-        ? rustPhases.analyzeScoped(request.context)
-        : rustPhases.resolve(request.context);
+      : request.phase === "analyze"
+        ? rustPhases.analyze(request.context, reportLinks)
+        : request.phase === "analyzeScoped"
+          ? rustPhases.analyzeScoped(request.context)
+          : rustPhases.resolve(request.context);
+  back.flush();
   // A result whose files or decisions go back a page at a time: the
   // receiving thread never decodes them all at once.
   const files = (result as { files?: AnalyzedFile[] }).files;

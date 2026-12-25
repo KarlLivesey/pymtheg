@@ -433,6 +433,7 @@ export function inScope(
       st.activeMacroImports.pop();
       suffixes.pop();
       if (!suffixes.length) st.importExpansions.delete(expansionKey);
+      if (!st.importExpansions.size) st.importExpansions = new Map();
     }
   }
 

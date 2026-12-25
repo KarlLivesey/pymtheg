@@ -424,6 +424,9 @@ export function laterStepClear(
   return true;
 }
 
+export const symbolsById = (st: RustResolver) =>
+  new Map(st.symbols.map((s) => [s.id, s]));
+
 /**
  * A trait impl's method implements the trait's method of its name: once the
  * impl's `implements` link resolves to a checkout trait, each of its methods
@@ -433,13 +436,15 @@ export function laterStepClear(
 export function traitImplMethods(
   st: RustResolver,
   emit: (link: AddedLink) => void,
+  links: Iterable<GraphLink> = st.ctx.links,
+  byId: ReadonlyMap<string, GraphSymbol> = symbolsById(st),
 ): void {
-  const byId = new Map(st.symbols.map((s) => [s.id, s]));
   const targets = new Map<string, string>();
   for (const r of st.resolutions)
     if ("targetId" in r && r.targetId) targets.set(r.linkId, r.targetId);
-  for (const l of st.ctx.links) {
+  for (const l of links) {
     if (l.kind !== "implements" || !decided(st, l.file)) continue;
+    if (st.retriedImpls.has(l.id)) continue;
     const trait = byId.get(targets.get(l.id) ?? "");
     const impl = byId.get(l.sourceId ?? "");
     if (trait?.kind !== "trait" || impl?.kind !== "impl") continue;
@@ -693,14 +698,16 @@ export function libraryTraitImplMethods(
   st: RustResolver,
   resolutions: readonly LinkResolution[],
   emitLink: (link: AddedLink) => void,
+  links: Iterable<GraphLink> = st.ctx.links,
+  known?: ReadonlyMap<string, GraphSymbol>,
 ): void {
   const emit = keyed(emitLink);
   const libraries = new Map<string, LibraryTarget>();
   for (const r of resolutions)
     if ("library" in r && r.library?.symbol) libraries.set(r.linkId, r.library);
   if (!libraries.size) return;
-  const byId = new Map(st.symbols.map((s) => [s.id, s]));
-  for (const l of st.ctx.links) {
+  const byId = known ?? symbolsById(st);
+  for (const l of links) {
     const library = libraries.get(l.id);
     if (l.kind !== "implements" || !library || !decided(st, l.file)) continue;
     const impl = byId.get(l.sourceId ?? "");

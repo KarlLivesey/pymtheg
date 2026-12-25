@@ -215,6 +215,16 @@ pub fn widened() { #[cfg(feature = "runtime")] other(); helper(); }
 pub fn conditioned() { #[cfg(not(feature = "runtime"))] other(); helper(); }
 mod tested;
 mod selves;
+struct Kept(u32);
+impl Kept {
+    #[cfg(not(feature = "runtime"))]
+    fn itself(&self) -> &Kept { self }
+}
+async fn waits(held: Kept) -> Kept {
+    let again = held;
+    let held = again;
+    held
+}
 `;
     write(file, source);
     // A macro that fails where only tests are costs that file its answers.
@@ -328,6 +338,31 @@ written!(Plain);
     }
     const opaque = used.find(
       (l) => l.file === file && l.targetName === "value" && l.kind === "values",
+    );
+    // A parameter of an async fn is what its body names, up to a `let` of
+    // that name; `self` is its parameter under a condition too.
+    assert.deepEqual(
+      used
+        .filter(
+          (l) =>
+            l.file === file &&
+            l.kind === "values" &&
+            ["held", "again", "self"].includes(l.targetName),
+        )
+        .sort((a, b) => a.range.start - b.range.start)
+        .map((l) => [
+          l.targetName,
+          bare.find((b) => b.id === l.id).resolution,
+          l.resolution,
+          source.slice(l.data.localBinding?.start).split(/[;:)]/)[0],
+        ]),
+      // The name, without and with the toolchain, and what it is bound by.
+      [
+        ["self", "resolved", "resolved", "self"],
+        ["held", "unresolved", "resolved", "held"],
+        ["again", "unresolved", "resolved", "again = held"],
+        ["held", "unresolved", "resolved", "held = again"],
+      ],
     );
     // An attribute macro that gives a written name back once keeps its
     // answer; one that drops, copies or rebuilds the name does not, nor one

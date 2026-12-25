@@ -28,6 +28,7 @@ import { isDynamicImportCallee } from "./import-syntax.js";
 import { isLeftOut } from "./minified.js";
 import { walkedFile } from "./symbols-walk.js";
 import type { Json, ParseResult, SymbolDraft } from "../../types.js";
+import { declaredFromBody } from "./scoped-checker.js";
 import { surfaceTesting, type SurfacePart } from "./scoped-readers.js";
 
 export { checkerSurface, SURFACE_STEPS } from "./scoped-checker.js";
@@ -89,14 +90,10 @@ function bodiesWithin(node: ts.Node): ts.Block[] {
 
 /**
  * A node's tokens, comments left out (JSDoc kept), with the bodies of the
- * functions inside it (itself included) shown as `{}` unless `everything`.
+ * functions inside it (itself included) shown as `{}`.
  */
-function tokens(
-  node: ts.Node,
-  source: ts.SourceFile,
-  everything = false,
-): string {
-  const bodies = new Set<ts.Node>(everything ? [] : bodiesWithin(node));
+function tokens(node: ts.Node, source: ts.SourceFile): string {
+  const bodies = new Set<ts.Node>(bodiesWithin(node));
   const out: string[] = [];
   const visit = (child: ts.Node): void => {
     if (bodies.has(child)) {
@@ -118,6 +115,10 @@ function tokens(
   visit(node);
   return out.join(" ");
 }
+
+/** What an assignment declares: its left side, or a call's object and key. */
+const assignedTarget = (node: ts.Node): ts.Node =>
+  ts.isBinaryExpression(node) ? node.left : node;
 
 const declarationFile = (path: string) => /\.d\.[cm]?ts$/.test(path);
 
@@ -175,8 +176,10 @@ export function syntacticSurface(
  */
 const READ_BY_DEPENDENTS = new Set<SurfacePart>([
   "shallow",
+  "member",
+  "jsdoc",
+  "arguments",
   "left-out",
-  "all",
   "write",
   "assign",
   "reflect",
@@ -436,15 +439,27 @@ function surfaceParts(
     ts.forEachChild(source, each);
     add("left-out", bodies);
   }
-  // Outside function bodies: every token. In a JavaScript file every token
-  // and every JSDoc, bodies included: the binder declares members from
-  // statements inside bodies there (`this.x =`, expando and CommonJS
-  // assignments, `Object.defineProperty`, JSDoc tags), so any token change
-  // in a body is a change of what other files can read.
-  const javascript =
+  // Outside function bodies: every token. In a JavaScript file also what the
+  // binder declares outside a body from statements in it, every JSDoc there,
+  // and `arguments`, which gives a signature a rest parameter.
+  // For safety: the programs' comparison was found to see each of these too.
+  if (
     scriptKind(path) === ts.ScriptKind.JS ||
-    scriptKind(path) === ts.ScriptKind.JSX;
-  add(javascript ? "all" : "shallow", tokens(source, source, javascript));
+    scriptKind(path) === ts.ScriptKind.JSX
+  )
+    for (const body of bodiesWithin(source)) {
+      for (const node of declaredFromBody(body))
+        add("member", tokens(assignedTarget(node), source));
+      const visit = (node: ts.Node): void => {
+        for (const doc of ts.getJSDocCommentsAndTags(node))
+          if (ts.isJSDoc(doc)) add("jsdoc", doc.getText(source));
+        if (ts.isIdentifier(node) && node.text === "arguments")
+          add("arguments", "");
+        ts.forEachChild(node, visit);
+      };
+      visit(body);
+    }
+  add("shallow", tokens(source, source));
   return parts;
 }
 
