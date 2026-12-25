@@ -178,6 +178,8 @@ export function ArchitectureView({
     setVisibleCount(100);
   const [planTarget, setPlanTarget] = useState<PlanTarget | undefined>();
   const [graphRequest, setGraphRequest] = useState<RecordRequest>();
+  /** The last request of the map that was answered: opened, or dropped. */
+  const [graphAsk, setGraphAsk] = useState(0);
   const [planning, setPlanning] = useState(false),
     [planInitial, setPlanInitial] = useState<PlanItem | undefined>(),
     [planRecovered, setPlanRecovered] = useState(false);
@@ -270,6 +272,7 @@ export function ArchitectureView({
     request?: RecordRequest,
   ) {
     setGraphRequest(request);
+    if (request) setGraphAsk(request.count);
     setDraftBase(base);
     setPlanInitial(initial);
     setPlanRecovered(recovered);
@@ -443,7 +446,7 @@ export function ArchitectureView({
       openPlanEditor(revision, item, target, false, request);
     },
     setError,
-    (request) => setGraphRequest(request),
+    (request) => setGraphAsk(request.count),
   );
   const showAsked = useEffectEvent(() => {
     if (
@@ -553,7 +556,7 @@ export function ArchitectureView({
     if (next === "changes" && to.with && to.with !== baseline)
       compareWith(at.id, to.with);
   }
-  const graphDue = !!openRecord?.action && graphRequest !== openRecord;
+  const graphDue = !!openRecord?.action && openRecord.count !== graphAsk;
   const recordDue =
     !!openRecord && !openRecord.action && openRecord.count !== recordAsk;
   useArchitectureAddress({

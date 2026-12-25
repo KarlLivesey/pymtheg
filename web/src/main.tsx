@@ -94,7 +94,7 @@ import {
 import "./style.css";
 import { Button } from "./ui/Button";
 import { Notice } from "./ui/Notice";
-import { sessionToken } from "./session";
+import { session } from "./session";
 import { NoSession } from "./NoSession";
 import { UndoLine } from "./ui/UndoLine";
 
@@ -1282,5 +1282,4 @@ function App() {
   );
 }
 const page = createRoot(document.getElementById("root")!);
-if (sessionToken()) page.render(<App />);
-else page.render(<NoSession onSession={() => page.render(<App />)} />);
+page.render(session ? <App /> : <NoSession />);

@@ -40,7 +40,8 @@ export function useGraphEditor(
     target?: PlanTarget,
   ) => void,
   setError: (message: string) => void,
-  /** An open form takes precedence: the request is dropped. */
+  /** The request is dropped: an open form takes precedence, or what it asks
+   * for is not there. */
   onRefused: (request: RecordRequest) => void,
 ) {
   const handled = useRef(0);
@@ -100,6 +101,7 @@ export function useGraphEditor(
         // A later revision may reuse the same ID. Only a fresh request
         // should open it after this one has failed.
         handled.current = request.count;
+        refuse(request);
         setError(e instanceof Error ? e.message : String(e));
       });
     return () => controller.abort();
