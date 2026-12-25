@@ -18,6 +18,7 @@ import { json } from "../shared/identity.js";
 import { withoutRunBuffers, type StudioEvent } from "./protocol.js";
 import { StudioService, StudioError } from "./service.js";
 import {
+  abortOnClose,
   cancelRequest,
   omitRunBuffers,
   sendError,
@@ -142,8 +143,9 @@ export async function startStudio(options: {
     if (start.closing) return;
     // Closing ends its wait for the design lock, which another process may
     // hold for long: closing waits for a load, and a load for this.
-    const revision = await withReaderLeases(() =>
-      studio.architectureHead(service, start.design.abort.signal),
+    const revision = await withReaderLeases(
+      () => studio.architectureHead(service),
+      start.design.abort.signal,
     ).catch(() => null);
     if (start.closing) return;
     broadcast({ kind: "planning", revision, ...extra });
@@ -223,7 +225,7 @@ export async function startStudio(options: {
         const handled = await withReaderLeases(async () => {
           for (const handle of routes) if (await handle(route)) return true;
           return false;
-        });
+        }, abortOnClose(res).signal);
         if (handled) return;
         throw new StudioError(404, "Unknown API route");
       }
