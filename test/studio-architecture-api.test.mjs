@@ -1708,12 +1708,32 @@ test("a planning record shows its requirement links to code and their state afte
       // Kept with the checkout, so another start of Studio knows it.
       const away = await mkdtemp(join(tmpdir(), "pym-visit-"));
       await initializeWorkspace(away);
-      const seen = Date.now() - 2 * absenceMs;
+      const seen = absenceMs,
+        now = 3 * absenceMs;
       const file = storagePath(away, "visit");
       await mkdir(dirname(file), { recursive: true });
       await writeFile(file, JSON.stringify({ seen, before: null }));
-      assert.equal(here(away), new Date(seen).toISOString());
-      assert.ok(JSON.parse(await readFile(file, "utf8")).seen > seen);
+      assert.equal(here(away, now), new Date(seen).toISOString());
+      assert.deepEqual(JSON.parse(await readFile(file, "utf8")), {
+        seen: now,
+        before: seen,
+      });
+      // How Studio looks is the person's choice, for every project and every
+      // start: the page comes with it.
+      const page = async () => {
+        const text = await (await fetch(new URL("/", app.url))).text();
+        return /<html[^>]*>/.exec(text)[0];
+      };
+      assert.equal(await page(), '<html lang="en">');
+      const choose = (chosen) => post(app, "preferences", chosen);
+      await Promise.all([
+        choose({ theme: "dark" }),
+        choose({ rail: "folded" }),
+      ]);
+      assert.equal((await choose({ theme: '"><script>' })).status, 400);
+      const chosen = await page();
+      assert.ok(chosen.includes('data-theme="dark"'), chosen);
+      assert.ok(chosen.includes('data-rail="folded"'), chosen);
       await rm(away, { recursive: true, force: true });
     }
     // The first read after an edit holds it, however late its notice comes.

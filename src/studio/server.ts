@@ -47,6 +47,7 @@ import {
   forkDesignLoadOr,
 } from "./design-load-process.js";
 import { holdPlanning } from "./planning-watch.js";
+import { preferencesRoute, withPreferences } from "./preferences.js";
 import { withReaderLeases } from "./service-architecture-access.js";
 import { here, leave } from "./visit.js";
 import { stopCodeWatch, watchCode } from "./code-watch.js";
@@ -106,6 +107,7 @@ export async function startStudio(options: {
     : undefined;
   const index = codeIndex(root);
   const routes = [
+    preferencesRoute,
     designRoutes,
     implementationRoutes,
     planVersionRoutes(() => graphSyncStatus(sync)),
@@ -269,7 +271,9 @@ export async function startStudio(options: {
           } as Record<string, string>
         )[extname(path)] ?? "application/octet-stream",
       );
-      res.end(content);
+      res.end(
+        extname(path) === ".html" ? withPreferences(String(content)) : content,
+      );
     })().catch((error) =>
       announced().then(() => {
         sendError(res, error);

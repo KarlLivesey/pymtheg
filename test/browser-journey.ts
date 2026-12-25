@@ -3,13 +3,17 @@
 import { chromium, firefox, webkit } from "@playwright/test";
 import type { Page, Request } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { writeFileSync, renameSync, mkdirSync } from "node:fs";
+import { writeFileSync, renameSync, mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve, basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isBrowserJourney } from "../scripts/test/files.ts";
 const file = process.argv[2];
 if (!file || !isBrowserJourney(file))
   throw Error("Choose a repository browser journey.");
+// What a journey chooses for the look of Studio, and any trust answer, is its
+// own: not the next journey's, nor that of whoever runs it.
+process.env.PYMTHEG_CONFIG_HOME ??= mkdtempSync(join(tmpdir(), "pym-config-"));
 const root = process.env.PYM_BROWSER_EVIDENCE_DIR;
 interface PageState {
   url: string;
