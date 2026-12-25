@@ -417,26 +417,26 @@ const rust: LanguageModule = {
     let followed = false;
     const askRoute = (request: ToolchainRequest) =>
       rustRoute(
-          {
-            ...request,
-            note: (note) => {
-              followed ||=
-                (note as { status?: Json }).status === "stale" &&
-                request.rustRefresh?.mode !== "defer";
-              request.note(note);
-            },
+        {
+          ...request,
+          note: (note) => {
+            followed ||=
+              (note as { status?: Json }).status === "stale" &&
+              request.rustRefresh?.mode !== "defer";
+            request.note(note);
           },
-          projectId,
-          files,
-          contextFiles,
-          async (sysroot) => {
-            const sources = await sourcesFor(
-              (await resolvedContexts()).contexts,
-              checkout,
-            );
-            return openLibraryImpls(openDependencySources(sources), sysroot);
-          },
-        );
+        },
+        projectId,
+        files,
+        contextFiles,
+        async (sysroot) => {
+          const sources = await sourcesFor(
+            (await resolvedContexts()).contexts,
+            checkout,
+          );
+          return openLibraryImpls(openDependencySources(sources), sysroot);
+        },
+      );
     // Without a mode the toolchain's programs run where nothing is cached.
     const route =
       toolchain &&

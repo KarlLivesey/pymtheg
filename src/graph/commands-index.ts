@@ -213,9 +213,10 @@ export async function runCommandIndex(
           // or leaves it to a later index, so source answers come at once. A
           // pass whose files changed since does so too.
           rustRefresh ??=
-            request.rustSourceFirst || (request.rustPass === "over-source" && input.stale.length)
-            ? { mode: "source-first" }
-            : undefined;
+            request.rustSourceFirst ||
+            (request.rustPass === "over-source" && input.stale.length)
+              ? { mode: "source-first" }
+              : undefined;
           // As after a run that did not finish: nothing stored is taken for
           // unchanged.
           if (request.full || result === true) {
