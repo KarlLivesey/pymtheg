@@ -343,6 +343,38 @@ try {
   await expect(progress).toHaveText("0 of 2 built, 2 to build");
   await page.keyboard.press("ControlOrMeta+z");
   await expect(total).toContainText("carried to next (needs the totals API)");
+  // Without a connection it is not lost: it can be tried again.
+  await total.getByRole("button", { name: "Plan again" }).click();
+  await expect(progress).toHaveText("0 of 2 built, 2 to build");
+  const changesPath = "**/api/plan-versions";
+  await page.route(changesPath, (route) =>
+    route.request().method() === "POST" ? route.abort() : route.continue(),
+  );
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(
+    page.getByText("Planned again: R2. Not taken back: no connection."),
+  ).toBeVisible();
+  await page.unroute(changesPath);
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(total).toContainText("carried to next (needs the totals API)");
+  // Ten seconds later, by the browser's own clock, it is over.
+  const later = await context.newPage();
+  await later.clock.install();
+  await later.goto(app.url);
+  await later.getByRole("button", { name: "Open plan versions" }).click();
+  const start1 = later.getByRole("row", { name: /R1 Start/ });
+  await start1.getByRole("button", { name: /^Actions for/ }).click();
+  await start1.getByRole("menuitem", { name: /^Disable/ }).click();
+  const leftOut = later.getByText("Left out R1", { exact: true });
+  await expect(leftOut).toBeVisible();
+  await later.clock.fastForward(8_000);
+  await expect(leftOut).toBeVisible();
+  await later.clock.fastForward(2_500);
+  await expect(leftOut).toHaveCount(0);
+  await later.keyboard.press("ControlOrMeta+z");
+  await start1.getByRole("button", { name: "Select" }).click();
+  await expect(later.getByText("Selected R1", { exact: true })).toBeVisible();
+  await later.close();
   await expect(progress).toHaveText("0 of 2 built, 1 carried, 1 to build");
   const remaining = panel.getByLabel("Show only records to build");
   await jump.press("Enter");

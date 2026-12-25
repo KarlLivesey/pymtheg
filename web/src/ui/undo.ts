@@ -16,6 +16,8 @@ export interface Done {
 }
 export interface Told extends Done {
   id: number;
+  /** Why it is still there although someone took it back. */
+  trouble?: string;
   /** When the line lets go of it, on the clock of `performance.now()`. */
   until: number;
 }
@@ -33,6 +35,9 @@ function set(next: readonly Told[]) {
 }
 
 export const doneThings = () => told;
+/** Whether its time has passed. */
+export const isOver = (done: Told) =>
+  held === null && done.until <= performance.now();
 export function onDoneThings(listener: () => void) {
   listeners.add(listener);
   return () => {
@@ -52,9 +57,7 @@ export function forgetDone(id: number) {
 }
 /** Lets go of what has had its time. */
 export function forgetOld() {
-  const now = performance.now();
-  if (held === null && told.some((t) => t.until <= now))
-    set(told.filter((t) => t.until > now));
+  if (told.some(isOver)) set(told.filter((t) => !isOver(t)));
 }
 export function holdDone(hold: boolean) {
   const now = performance.now();
@@ -71,6 +74,13 @@ export async function takeBack(done: Told) {
   try {
     await done.undo?.();
   } catch (error) {
+    // Nothing came of it: it can be tried again, with its time renewed.
+    if (error instanceof TypeError) {
+      const until = (held ?? performance.now()) + shownFor;
+      const trouble = "Not taken back: no connection. Try again.";
+      set([...told, { ...done, trouble, until }]);
+      return;
+    }
     tellDone({
       text: `Not taken back: ${error instanceof Error ? error.message : String(error)}`,
       here: done.here,

@@ -9,6 +9,7 @@ import {
   forgetDone,
   forgetOld,
   holdDone,
+  isOver,
   onDoneThings,
   takeBack,
   type Told,
@@ -35,10 +36,15 @@ export function UndoLine({
     if (!box?.contains(document.activeElement) && !box?.matches(":hover"))
       holdDone(false);
     if (!last) return;
-    const timer = setTimeout(
-      forgetOld,
-      Math.max(0, last.until - performance.now()),
-    );
+    // A timer can come a little early, and the line may be held: looked at
+    // again for as long as something is left.
+    let timer: ReturnType<typeof setTimeout>;
+    const look = () => {
+      forgetOld();
+      if (doneThings().length)
+        timer = setTimeout(look, Math.max(100, last.until - performance.now()));
+    };
+    look();
     return () => clearTimeout(timer);
   }, [last]);
   useEffect(() => {
@@ -47,6 +53,7 @@ export function UndoLine({
       if (
         blocked ||
         !done?.undo ||
+        isOver(done) ||
         event.defaultPrevented ||
         event.key.toLowerCase() !== "z" ||
         !(event.ctrlKey || event.metaKey) ||
@@ -70,7 +77,7 @@ export function UndoLine({
       holdDone(false);
       done.focus?.();
       // Its place may not be on this screen.
-      if (!document.activeElement || document.activeElement === document.body)
+      if (line.current?.contains(document.activeElement))
         document.querySelector("main")?.focus({ preventScroll: true });
     }
   };
@@ -87,7 +94,11 @@ export function UndoLine({
     >
       {/* Always in the page, so that what comes into it is read out. */}
       <span role="status">
-        {last && <span key={last.id}>{last.text}</span>}
+        {last && (
+          <span key={`${last.id} ${last.trouble}`}>
+            {last.trouble ? `${last.text}. ${last.trouble}` : last.text}
+          </span>
+        )}
       </span>
       {last?.undo && (
         <button

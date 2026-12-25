@@ -48,11 +48,31 @@
 }
 @keyframes undo-line-in {
   from {
-    transform: translate(-50%, 8px);
+    translate: 0 8px;
   }
 }
 @media (forced-colors: active) {
   .undo-line {
     border: 1px solid CanvasText;
+  }
+}
+/* No keyboard, no keys. */
+@media (pointer: coarse) {
+  .undo-line kbd {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .undo-line {
+    right: var(--space-2);
+    bottom: var(--space-2);
+    left: var(--space-2);
+    max-width: none;
+    transform: none;
+  }
+  .undo-line > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 }
