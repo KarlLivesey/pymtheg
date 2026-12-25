@@ -122,7 +122,7 @@ export async function chooseSymbols(
       message: matches.length
         ? `Selector “${selector}” matches ${matches.length} symbols; choose one (a symbol: ID or path:line).`
         : !response.indexExists && !response.data
-          ? `Not indexed yet: run ${identity.cli} graph index. Nothing can be looked up in this project before.`
+          ? `Not indexed yet: run ${identity.cli} graph index (over MCP, code_graph with action index). Nothing can be looked up in this project before.`
           : `No symbol matches “${selector}”.${failedNote}${near.length ? ` Near matches (not selected): ${near.map((s) => `“${s.identity}” at ${s.file}${typeof s.line === "number" ? ":" + s.line : ""}`).join("; ")}.` : ""}`,
     };
   });
