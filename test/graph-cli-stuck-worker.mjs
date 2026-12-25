@@ -18,6 +18,7 @@
 // - "awaitchild": an async call that awaits a child process (with its
 //   grandchild, as above) and does not pass the abort signal to it, so only
 //   a kill of its process group ends the wait;
+// - "nothing": a promise that nothing settles and nothing keeps waiting for;
 // - with `workerData.folder` ("cleanup"): the module has an async project
 //   analysis instead, which creates that folder (as the Go toolchain route
 //   creates its run folder), then waits for its abort signal, removes the
@@ -47,6 +48,7 @@ const base = fixtureModule();
 const stuck = {
   ...base,
   parse(input) {
+    if (input.text.includes("nothing")) return new Promise(() => {});
     if (input.text.includes("awaitchild"))
       return (async () => {
         const child = runProcess(
@@ -108,10 +110,13 @@ const cleanup = {
     await null;
     Atomics.store(flag, 0, 1);
     Atomics.notify(flag, 0);
+    // Stands for the process it waits for: it keeps the thread.
+    const waits = setInterval(() => {}, 2 ** 30);
     return new Promise((_resolve, reject) =>
       context.signal.addEventListener(
         "abort",
         () => {
+          clearInterval(waits);
           rmSync(workerData.folder, { recursive: true, force: true });
           reject(context.signal.reason);
         },
