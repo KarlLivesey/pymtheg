@@ -53,9 +53,28 @@ function read(
     const data = link.data as { [key: string]: Json } | undefined;
     if (!data?.localParameter && !data?.localBinding) continue;
     link.kind = LOCAL_CALLS;
-    data.through = data.localParameter ? "parameter" : "local";
+    const { start } = (data.localParameter ?? { start: 0 }) as {
+      start: number;
+    };
+    data.through = data.localBinding
+      ? "local"
+      : isResult(text, start)
+        ? "result"
+        : "parameter";
   }
   return result;
+}
+
+/** Whether a name in a signature stands in its results: their list opens
+ * right after another one closes (`func F(n int) (stop func())`). */
+function isResult(text: string, at: number): boolean {
+  let open = at;
+  for (let depth = 0; open >= 0; open--) {
+    const c = text[open]!;
+    if (c === ")") depth++;
+    else if (c === "(" && depth-- === 0) break;
+  }
+  return /\)\s*$/.test(text.slice(Math.max(0, open - 200), Math.max(0, open)));
 }
 
 /**

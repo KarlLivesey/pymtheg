@@ -7,6 +7,7 @@
  * `embeds` or `receiver` link's range end equals the used identifier's end.
  * Helper offsets are bytes; graph ranges are UTF-16 code units.
  */
+import { LOCAL_CALLS } from "../../link-kinds.js";
 import type { Json, LinkDraft } from "../../types.js";
 
 /** Byte offset → UTF-16 offset, for one file's text. */
@@ -326,7 +327,8 @@ export function factFor(
   file: string,
   link: LinkDraft,
 ): ToolchainFact | undefined {
-  if (link.kind === "calls") return facts.calls.get(file)?.get(link.range.end);
+  if (link.kind === "calls" || link.kind === LOCAL_CALLS)
+    return facts.calls.get(file)?.get(link.range.end);
   if (link.kind === "imports")
     return facts.imports.get(file)?.get(link.range.end);
   if (JOINED_BY_USE.has(link.kind))
