@@ -104,6 +104,29 @@ function bodiesOf(facts: Iterable<SymbolFact>) {
   };
 }
 
+type Joined = AnalyzedFile["result"]["links"][number];
+/** What the join wrote on a link, until it is decided. */
+const joinedOf = (link: Joined) =>
+  (link.data ?? {}) as Record<string, Json> & {
+    tcTrace?: { header?: number };
+  };
+/** For `Self`, the link of the type in its impl's header (toolchain-join.ts). */
+const headerOf = (link: Joined) => joinedOf(link).tcTrace?.header;
+
+/**
+ * Why a `Self` has no answer although it has one by itself: the name in its
+ * impl's header, which every gate asked, has none, or another one.
+ */
+function withheldInHeader(self: Joined, joined: Joined, decided: Joined) {
+  const { toolchainOutcome: why } = joinedOf(decided);
+  if (typeof why === "string") return why;
+  const answer = ({ tc, tcl }: Record<string, Json>) =>
+    JSON.stringify([tc, tcl]);
+  return answer(joinedOf(self)) === answer(joinedOf(joined))
+    ? undefined
+    : "withheld:header-differs";
+}
+
 /**
  * C-43: decide each link the strict join answered. An answer is definite for
  * the configuration it records (D17, clarified): it decides every link that
@@ -512,7 +535,8 @@ export function decideToolchain(
       const known = resolutions.get(ids[i]!)?.targetId;
       const ask = (target?: string, library?: Asked[5]): Asked => [
         file,
-        link,
+        // `Self` differs as the name in its impl's header does.
+        links[headerOf(link) ?? i]!,
         rest,
         tcTrace,
         target,
@@ -564,7 +588,8 @@ export function decideToolchain(
       a.result.links,
       facts[i]!.links.map(({ id }) => id),
     );
-    a.result.links = a.result.links.map((l, j) => {
+    const asJoined = a.result.links;
+    const decide = (l: Asked[1], j: number): Asked[1] => {
       const data = (l.data ?? {}) as Record<string, Json>;
       const id = facts[i]!.links[j]!.id;
       if ("tcl" in data) return decideLibrary(l, data, f.path, id);
@@ -755,6 +780,32 @@ export function decideToolchain(
         ...(from === "definite" ? {} : { routeOff: { ...rest } }),
       };
       return { ...l, data: decided };
+    };
+    const first = asJoined.map((l, j) =>
+      headerOf(l) === undefined ? decide(l, j) : l,
+    );
+    // Every gate asks the name in an impl's header, and `Self` follows: it
+    // never has an answer that the header has not.
+    a.result.links = first.map((l, j) => {
+      const at = headerOf(asJoined[j]!);
+      if (at === undefined) return l;
+      const why = withheldInHeader(l, asJoined[at]!, first[at]!);
+      if (!why) return decide(l, j);
+      bump(why);
+      const { tc, tcl, tcTrace: _trace, ...rest } = joinedOf(l);
+      void _trace;
+      const answer =
+        typeof tc === "string" ? { target: tc } : { library: tcl! };
+      return {
+        ...l,
+        data: {
+          ...rest,
+          ...(why.endsWith("withheld:differs-by-build")
+            ? mayBe(facts[i]!.links[j]!.id, rest, answer)
+            : {}),
+          toolchainOutcome: why,
+        },
+      };
     });
   });
   return { counts, disagreements: firstByPosition(disagreements) };
