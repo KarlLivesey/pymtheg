@@ -62,18 +62,22 @@ try {
   const laptop = { width: 1024, height: 650 };
   context = await browser.newContext({ viewport: laptop });
   const page = await context.newPage();
-  // Studio opens on the Overview: the open version's progress and the
-  // design's links to code, each tile opening the view that holds it. A
-  // part that cannot be read says so in its card, with nothing older shown.
-  await page.route("**/api/overview/checks", (route) =>
+  // Studio opens on Home: what to build next, what is wrong and what changed,
+  // each read by itself. One that cannot be read says so in its place, with
+  // nothing older shown, and the others stay.
+  const wrongList = (url) =>
+    url.pathname === "/api/architecture/plan-list" &&
+    url.searchParams.get("view") === "attention";
+  const refused = "refused for this check";
+  await page.route(wrongList, (route) =>
     route.fulfill({
       status: 500,
       contentType: "application/json",
-      body: JSON.stringify({ error: "refused for this check" }),
+      body: JSON.stringify({ error: refused }),
     }),
   );
   // Studio serves its page while its start-up design load runs: with the
-  // design lock held elsewhere, the page and its Overview show, the design's
+  // design lock held elsewhere, the page and its Home show, the design's
   // parts waiting, and the design arrives once the lock is let go.
   await mkdir(join(root, ".pymtheg/design/documents"), { recursive: true });
   await writeFile(
@@ -88,11 +92,10 @@ try {
     join(dirname(storagePath(root, "planning")), "design.lock"),
   );
   lock.exec("BEGIN IMMEDIATE");
-  const overview = page.getByRole("region", { name: "Overview" });
-  const designCard = overview.getByRole("article", {
-    name: "Design",
-    exact: true,
-  });
+  const home = page.getByRole("region", { name: "Home", exact: true });
+  const next = home.getByRole("region", { name: "Next to build" });
+  const wrong = home.getByRole("region", { name: "Needs attention" });
+  const version = next.getByRole("button", { name: /\d done$/ });
   try {
     app = await startStudio({ path: root, autoSync: true });
     await designLockWaited(root, (waiting) => waiting.polling > 0);
@@ -100,92 +103,34 @@ try {
     await expect(
       page.getByRole("heading", { level: 1, name: "Home" }),
     ).toBeVisible();
-    await expect(
-      designCard.locator(".overview-skeleton").first(),
-    ).toBeVisible();
+    await expect(next.getByRole("status")).toBeVisible();
   } finally {
     lock.exec("ROLLBACK");
     lock.close();
   }
-  await expect(
-    designCard.getByRole("button", { name: /\d+ records/ }),
-  ).toBeVisible();
-  const versionTile = overview.getByRole("article", { name: "Plan version" });
-  await expect(versionTile.locator(".overview-headline")).toHaveText(
-    "0 of 2 done",
-  );
-  await expect(
-    overview.getByRole("article", { name: "Design to code" }),
-  ).toContainText("Links that hold2");
-  // A planning record is a "record" wherever Studio names it.
-  await expect(
-    overview.getByRole("article", { name: "Design to code" }),
-  ).toContainText("code records linked");
-  const findings = overview.getByRole("article", {
-    name: "Findings and checks",
-  });
-  await expect(findings).toContainText("Not read:");
-  await expect(findings.locator(".overview-skeleton")).toHaveCount(0);
-  await page.unroute("**/api/overview/checks");
-  await overview.getByRole("button", { name: "Retry overview checks" }).click();
-  await expect(findings).toContainText("need attention");
+  await expect(version).toHaveText(/0 of 2 done$/);
+  await expect(next.getByRole("link")).toHaveText([/R1\s*Start/, /R2\s*Total/]);
+  await expect(wrong).toContainText(`Not read: ${refused}`);
+  await expect(wrong.getByRole("status")).toHaveCount(0);
+  await page.unroute(wrongList);
+  await wrong.getByRole("button", { name: "Try again" }).click();
+  await expect(wrong).toContainText("records do not say when they are done");
+  await expect(wrong).toBeFocused();
   const audit = await new AxeBuilder({ page })
-    .include('[aria-label="Overview"]')
+    .include('[aria-label="Home"]')
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
     .analyze();
   assert.deepEqual(
     audit.violations.map((v) => v.id),
     [],
-    "The Overview passes the automated accessibility scan",
+    "Home passes the automated accessibility scan",
   );
-  // A part read with one piece failed shows only why for that piece: no
-  // zero count and no start action in its place.
-  const refused = "refused for this check";
-  // One matcher per part: unroute finds a route by the same matcher.
-  const overviewPart = (path) => (url) => url.pathname === path;
-  const countsPart = overviewPart("/api/overview"),
-    progressPart = overviewPart("/api/overview/progress");
-  const failPiece = (part, change) =>
-    page.route(part, async (route) => {
-      const response = await route.fetch();
-      const json = await response.json();
-      change(json);
-      await route.fulfill({ response, json });
-    });
-  await failPiece(countsPart, (part) => {
-    part.kinds = [];
-    part.code = null;
-    part.errors.plan = refused;
-  });
-  await failPiece(progressPart, (part) => {
-    part.version = null;
-    part.errors.version = refused;
-  });
-  await page.reload();
-  await expect(designCard).toContainText(`Not read: ${refused}`);
-  await expect(versionTile).toContainText(`Not read: ${refused}`);
-  await expect(
-    designCard.getByRole("button", { name: /records$/ }),
-  ).toHaveCount(0);
-  await expect(
-    versionTile.getByRole("button", { name: /^No (version|plan) yet/ }),
-  ).toHaveCount(0);
-  await page.unroute(countsPart);
-  await page.unroute(progressPart);
-  await page.reload();
-  await expect(versionTile.locator(".overview-headline")).toHaveText(
-    "0 of 2 done",
-  );
-  // Where components sit leads to the design graph.
-  await overview
-    .getByRole("article", { name: "Components" })
-    .getByRole("button", { name: "Open the map" })
+  await wrong
+    .getByRole("button", { name: /do not say when they are done$/ })
     .click();
-  await expect(
-    page.getByRole("region", { name: "Design graph", exact: true }),
-  ).toBeVisible();
+  await expect(page).toHaveURL(/show=attention.*without=check/);
   await page.getByRole("link", { name: "Home", exact: true }).click();
-  await versionTile.getByRole("button", { name: /^planned/ }).click();
+  await version.click();
   await expect(
     page.getByRole("region", { name: "Plan versions" }),
   ).toBeVisible();
@@ -362,7 +307,7 @@ try {
   const later = await context.newPage();
   await later.clock.install();
   await later.goto(app.url);
-  await later.getByRole("button", { name: "Open plan versions" }).click();
+  await later.getByRole("button", { name: /\d done$/ }).click();
   const start1 = later.getByRole("row", { name: /R1 Start/ });
   await start1.getByRole("button", { name: /^Actions for/ }).click();
   await start1.getByRole("menuitem", { name: /^Disable/ }).click();
@@ -676,36 +621,16 @@ try {
   await expect(remaining).toBeFocused();
   await expect(items.getByRole("button")).toHaveCount(0);
   await page.unroute(v1Read);
-  // A planning change reads the Overview again: the new counts never show
-  // beside the old progress; it waits as a placeholder for its own answer.
+  // Home follows a change of the plan made elsewhere, and says who made it.
   await page.getByRole("link", { name: "Home", exact: true }).click();
-  await expect(versionTile.locator(".overview-headline")).toHaveText(
-    / of \d+ done/,
-  );
-  const shownTotal = Number(
-    (
-      await designCard.getByRole("button", { name: /records$/ }).innerText()
-    ).match(/\d+/)[0],
-  );
-  let releaseProgress;
-  const progressHeld = new Promise((resolve) => (releaseProgress = resolve));
-  await page.route(progressPart, async (route) => {
-    await progressHeld;
-    await route.continue().catch(() => {});
+  await createRequirement({
+    ...options,
+    id: "R90",
+    title: "Refresh",
+    source: "Saved by pymtheg link",
   });
-  await createRequirement({ ...options, id: "R90", title: "Refresh" });
-  await expect(
-    designCard.getByRole("button", {
-      name: `${shownTotal + 1} records`,
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(versionTile.locator(".overview-headline")).toHaveCount(0);
-  await expect(versionTile.locator(".overview-skeleton").first()).toBeVisible();
-  releaseProgress();
-  await page.unroute(progressPart);
-  await expect(versionTile.locator(".overview-headline")).toHaveText(
-    / of \d+ done/,
+  await expect(home.locator(".since li").first()).toContainText(
+    "The command line added Refresh",
   );
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   // Auto-sync: an edit on disk reaches the open record's links with no click,

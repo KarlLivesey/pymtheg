@@ -22,6 +22,24 @@ export const viewFilters: Record<
  * next then is not kept. */
 export const pastViews: readonly PlanListView[] = ["all", "attention"];
 
+/** The open version and how far it is; the last one, once none is open. */
+export interface PlanListVersion {
+  id: string;
+  title: string;
+  open: boolean;
+  /** Its records, those dropped or carried to the next left out. */
+  total: number;
+  /** Built, or settled with no code. */
+  done: number;
+  /** With code that could not be checked. */
+  unchecked: number;
+  /** What is in it no longer. */
+  dropped: number;
+  carried: number;
+  /** Optional ones left out of it. */
+  leftOut: number;
+}
+
 /** What is wrong with a record, or what it waits for. */
 export interface RowTrouble {
   /** The worst of it in a few words, for the row. */
@@ -66,9 +84,15 @@ export interface PlanList {
   groups: [string, number][];
   /** Why what the code says of the records is not known. */
   unread?: string;
+  /** Whether the code was never read: what it says is not known. */
+  noCode?: true;
   /** Next: how many of them wait for nothing. */
   ready?: number;
+  /** Next: the version they are of; none before the first. */
+  version?: PlanListVersion;
   /** Attention: records that do not say when they are done, which are not
    * among them. */
   withoutCheck?: number;
+  /** Attention: how many records have code they were compared with. */
+  compared?: number;
 }

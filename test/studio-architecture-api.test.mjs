@@ -1752,6 +1752,12 @@ test("a planning record shows its requirement links to code and their state afte
       await choose({ rail: "open" });
       assert.ok((await lstat(settings)).isSymbolicLink());
       assert.equal(JSON.parse(await readFile(elsewhere, "utf8")).rail, "open");
+      await rm(elsewhere);
+      await choose({ rail: "folded" });
+      assert.equal(
+        JSON.parse(await readFile(elsewhere, "utf8")).rail,
+        "folded",
+      );
       await rm(settings);
       // A clock set right by a little forgets no visit.
       assert.equal(visitAt(back, back.seen - 2000).before, reload.seen);
@@ -3227,11 +3233,13 @@ test("a planning record shows its requirement links to code and their state afte
     );
     // The statuses read above are kept for this project while it is open.
     assert.equal(keptProjects(), 1);
-    // The Overview counts each record by the status Records shows, so a
-    // count and the filter it opens agree: an accepted function with no
-    // code is planned, a superseded one stays superseded. The counts kept
-    // from this read are not reused once the saves below land.
-    const countsBefore = (await ok("overview/progress")).records;
+    // An accepted function with no code is planned, a superseded one stays
+    // superseded. What was judged before is not reused once the saves below
+    // land.
+    const stateOf = async (id) =>
+      (await ok("architecture/plan-list?view=all&query=" + id)).items[0]
+        ?.status;
+    assert.equal(await stateOf("F3"), undefined);
     for (const [id, title, status] of [
       ["F2", "later", "accepted"],
       ["F3", "older", "superseded"],
@@ -3241,57 +3249,9 @@ test("a planning record shows its requirement links to code and their state afte
         label: "Plan " + title,
         item: { ...newPlanItem(id), kind: "function", title, status },
       });
-    // A component is used by each record that depends on it once, however
-    // many times one names it.
-    for (const item of [
-      { ...newPlanItem("C1"), kind: "component", title: "Store" },
-      {
-        ...newPlanItem("C2"),
-        kind: "component",
-        title: "Checkout",
-        links: [
-          { kind: "depends-on", target: "plan:C1" },
-          { kind: "depends-on", target: "plan:C1" },
-        ],
-      },
-    ])
-      await ok("architecture/plan", {
-        revision: (await ok("architecture")).index.id,
-        label: "Plan " + item.title,
-        item,
-      });
-    const components = (await ok("overview")).components.items;
     assert.deepEqual(
-      components.map((c) => [c.item, c.usedBy, c.dependsOn]),
-      [
-        ["C1", 1, []],
-        ["C2", 0, ["Store"]],
-      ],
-    );
-    const shownFunctions = {};
-    for (const r of (await ok("architecture/records-page?kind=function")).items)
-      shownFunctions[r.status] = (shownFunctions[r.status] ?? 0) + 1;
-    const overview = await ok("overview/progress");
-    const counted = (keep) =>
-      Object.fromEntries(
-        overview.records.filter((r) => keep(r)).map((r) => [r.status, r.count]),
-      );
-    assert.deepEqual(
-      counted((r) => r.kind === "function"),
-      shownFunctions,
-    );
-    assert.equal(shownFunctions.superseded, 1);
-    assert.equal(
-      countsBefore.find(
-        (r) => r.kind === "function" && r.status === "superseded",
-      ),
-      undefined,
-    );
-    assert.equal(
-      overview.records
-        .filter((r) => r.status === "planned")
-        .reduce((n, r) => n + r.count, 0),
-      (await ok("architecture/records-page?state=planned")).total,
+      [await stateOf("F2"), await stateOf("F3")],
+      ["planned", "superseded"],
     );
     // Next to build in the order Plan versions gives: N1 waits for N2.
     await changePlanVersion({
@@ -3308,14 +3268,6 @@ test("a planning record shows its requirement links to code and their state afte
         { item: "N2", title: "second planned", kind: "function" },
       ],
     });
-    assert.deepEqual(
-      (await ok("overview/progress")).version.toBuild.map((i) => [
-        i.item,
-        i.ready,
-      ]),
-      (await ok("plan-versions/next")).items.map((i) => [i.item, i.ready]),
-    );
-    assert.equal((await ok("overview/progress")).version.toBuild[0].item, "N2");
     const readyWork = await ok("plan-versions/next?readiness=ready");
     const waitingWork = await ok("plan-versions/next?readiness=waiting");
     assert.deepEqual(
@@ -3348,24 +3300,28 @@ test("a planning record shows its requirement links to code and their state afte
     // Progress and what to build next are one reading of the entries: a
     // dropped entry leaves both together. N1 still needs N2.
     await changePlanVersion({ root, action: "drop", item: "N2" });
-    const dropped = (await ok("overview/progress")).version;
+    const { version: shownVersion, items: afterDrop } = await ok(
+      "architecture/plan-list?view=next",
+    );
     assert.deepEqual(
-      [dropped.progress.planned, dropped.toBuildTotal, dropped.toBuild],
+      [shownVersion, afterDrop.map((r) => [r.id, r.trouble?.brief])],
       [
-        1,
-        1,
-        [
-          {
-            item: "N1",
-            title: "first planned",
-            state: "planned",
-            ready: false,
-          },
-        ],
+        {
+          id: "v1",
+          title: "",
+          open: true,
+          total: 1,
+          done: 0,
+          unchecked: 0,
+          dropped: 1,
+          carried: 0,
+          leftOut: 0,
+        },
+        [["plan:N1", "waits for N2"]],
       ],
     );
     const [waiting] = (await ok("plan-versions/next")).items;
-    assert.equal(waiting.ready, dropped.toBuild[0].ready);
+    assert.equal(waiting.ready, false);
     assert.deepEqual(waiting.waitsFor, [
       {
         item: "N2",
