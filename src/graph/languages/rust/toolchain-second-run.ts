@@ -35,7 +35,11 @@ export function watchPeak(pid: number): () => number | undefined {
       ? () => {
           try {
             const status = readFileSync(`/proc/${pid}/status`, "latin1");
-            seen(Number(/^VmHWM:\s+(\d+)/m.exec(status)?.[1]));
+            const now = (name: string) =>
+              Number(new RegExp(`^${name}:\\s+(\\d+)`, "m").exec(status)?.[1]);
+            seen(now("VmHWM"));
+            // What stands in a swap file it has taken as well.
+            seen(now("VmRSS") + now("VmSwap"));
           } catch {
             // It has ended.
           }
