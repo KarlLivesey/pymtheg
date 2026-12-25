@@ -21,6 +21,7 @@ import { Worker } from "node:worker_threads";
 import { spawn, spawnSync } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { DatabaseSync } from "node:sqlite";
+import { secondRustRun } from "../dist/cli/rust-second-run.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import {
   indexProject,
@@ -44,6 +45,7 @@ import {
   keepSecondRunTries,
   secondRunEnded,
 } from "../dist/graph/rust-second-run.js";
+import { toolchainWorkDirectory } from "../dist/project/local-trust.js";
 import { upgradeAfter, upgradeTurn } from "../dist/mcp/rust-upgrade.js";
 
 const worker = new URL(
@@ -129,7 +131,7 @@ process.stdin.on("data", () => { ended = true; if (stopping) process.exit(0); })
 process.on("SIGTERM", () => { stopping = true; if (ended) process.exit(0); });
 process.stdout.write("ready\\n");`;
 
-test("a cancel inside a module call ends the worker; the next job repairs the store", async () => {
+test("a cancel inside a module call ends the worker; the next job repairs the store", async (t) => {
   const { base, root, write } = tree(synFiles);
   const registry = languageRegistry([synthetic]);
   const { jobs, stopped } = jobsFor(root, "pause-module");
@@ -270,6 +272,41 @@ test("a cancel inside a module call ends the worker; the next job repairs the st
   assert.equal(child.signalCode, "SIGKILL");
   await closeSecondRun(second);
   assert.equal(second.run.child, undefined);
+  // Memory that runs short in a run for packages below the root, and stays so:
+  // one attempt, then the end. With room again the others are looked at, but
+  // not for ever where no folder was at work.
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const folder = join(toolchainWorkDirectory(root), "rust-roots/a/rust");
+  for (const recovers of [false, true]) {
+    let free = Infinity;
+    const asked = [];
+    const graph = async ({ command, rustSecondRun }, { signal, progress }) => {
+      asked.push(command === "status" ? command : rustSecondRun);
+      const rust = { key: "inputs", nestedReady: true };
+      if (command === "status") {
+        if (recovers) free = Infinity;
+        return { root, staleFiles: [], toolchain: { rust } };
+      }
+      if (asked.length === 2) {
+        mkdirSync(folder, { recursive: true });
+        const tries = { key: "folder", reason: "", broken: 1, running: true };
+        writeFileSync(join(folder, "failed.json"), JSON.stringify(tries));
+      }
+      progress({ phase: "analyze", module: "rust", done: 0, total: 1 });
+      free = 0;
+      t.mock.timers.tick(1000);
+      signal.throwIfAborted();
+    };
+    const { signal } = new AbortController();
+    await secondRustRun({ root }, signal, () => free, graph);
+    const once = ["status", "nested", "status"];
+    assert.deepEqual(
+      asked,
+      recovers ? [...once, "nested-others", "status"] : once,
+    );
+    const kept = JSON.parse(readFileSync(join(folder, "failed.json"), "utf8"));
+    assert.match(kept.reason, /^it was stopped with 0\.0 GB of memory left/);
+  }
   rmSync(base, { recursive: true, force: true });
 });
 

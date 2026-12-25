@@ -198,6 +198,8 @@ function placeNames(
 function placeExpansions(
   runs: readonly Run[],
   { pathOf, offset }: ReturnType<typeof placeNames>,
+  /** What the macros say that gave no expansion, each after its name. */
+  failed: readonly string[],
 ): Record<string, KeptNames[]> {
   // A file is expanded once per crate that holds it, and a name can pass
   // through several macros: every one of them must have kept it.
@@ -216,24 +218,33 @@ function placeExpansions(
       for (const name of kept) names.add(name.join());
     }
   for (const run of runs) {
-    const unproven = (run.awaits ?? []).flatMap(([attribute, names]) =>
-      names.filter((name) => !keptBy.get(attribute.join())?.has(name.join())),
+    const unproven = (run.awaits ?? []).flatMap(
+      ([attribute, names, helper]) => {
+        const kept = keptBy.get(attribute.join());
+        // Every macro that runs is recorded, so what never ran is a helper.
+        return !kept &&
+          helper &&
+          !failed.some((what) => what.startsWith(`${helper} `))
+          ? []
+          : names.filter((name) => !kept?.has(name.join()));
+      },
     );
     for (const name of [...run.lost, ...unproven]) {
       const at = offset(name);
       if (at !== undefined)
         byPath(lost, pathOf(name[0])!, () => new Set()).add(at);
     }
+    if (!run.attribute) continue;
     // An attribute a macro added is written nowhere.
-    const start =
-      run.attribute && run.attribute[4] >= FIRST_ROOT
-        ? offset(run.attribute)
-        : undefined;
-    if (!run.attribute || start === undefined) continue;
-    const path = pathOf(run.attribute[0])!;
+    const starts = [
+      ...(run.attribute[4] >= FIRST_ROOT ? [run.attribute] : []),
+      ...(run.taken ?? []),
+    ].flatMap((each) => offset(each) ?? []);
+    const path = pathOf(run.attribute[0]) ?? pathOf(run.taken?.[0]?.[0] ?? -1);
+    if (!starts.length || path === undefined) continue;
     const kept = new Set(
       run.kept.flatMap((name: WrittenName) => {
-        const at = name[0] === run.attribute![0] ? offset(name) : undefined;
+        const at = pathOf(name[0]) === path ? offset(name) : undefined;
         return at === undefined ? [] : [at];
       }),
     );
@@ -242,11 +253,13 @@ function placeExpansions(
       path,
       () => new Map<number, Set<number>>(),
     );
-    const earlier = known.get(start);
-    known.set(
-      start,
-      earlier ? new Set([...earlier].filter((at) => kept.has(at))) : kept,
-    );
+    for (const start of starts) {
+      const earlier = known.get(start);
+      known.set(
+        start,
+        earlier ? new Set([...earlier].filter((at) => kept.has(at))) : kept,
+      );
+    }
   }
   return Object.fromEntries(
     [...attributes].sort().map(([path, list]) => [
@@ -327,6 +340,10 @@ export async function recordedExpansions(
           }),
         }
       : {}),
-    files: placeExpansions(runs, places),
+    files: placeExpansions(
+      runs,
+      places,
+      failed.map((each) => each.failed),
+    ),
   };
 }
