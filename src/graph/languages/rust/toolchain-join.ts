@@ -225,6 +225,21 @@ type Header = {
   e: number;
 };
 
+/**
+ * Whether what is declared there is a parameter of this `async fn`. Its body
+ * is a block of its own to rust-analyzer: a parameter used in it is a second
+ * local, which it never defines, beside the one it defines at the parameter.
+ */
+const isAsyncParameter = (
+  file: JoinFile,
+  owner: JoinFile["result"]["symbols"][number] | undefined,
+  at: number,
+) =>
+  !!owner &&
+  (owner.data as { async?: boolean } | undefined)?.async === true &&
+  owner.range.start < at &&
+  !file.text.slice(owner.range.start, at).includes("{");
+
 /** What a file's sorted occurrences say of exactly these bytes. */
 function occurrencesAt(list: readonly Occurrence[], s: number, e: number) {
   let lo = 0;
@@ -372,12 +387,10 @@ export function joinScip(
             site.e !== link.range.end
           )
             return "none:local-reference-site";
-          const def = defs.get(best.key);
-          if (!def || def.path !== f.path || defCount.get(best.key) !== 1)
-            return "none:local-definition";
           const data = link.data as
             | {
                 localBinding?: { name: string; start: number; end: number };
+                stdFallbackLocalUnknown?: boolean;
                 typeParameter?: { name: string; start: number; end: number };
                 typeParameterNamespace?: string;
                 typeParameterOwner?: string;
@@ -392,6 +405,26 @@ export function joinScip(
               ? data.typeParameter
               : undefined;
           const anchor = binding ?? parameter;
+          ownerIndices ??= new Map(
+            f.result.symbols.map((symbol, i) => [symbol.key, i]),
+          );
+          const owned =
+            f.result.symbols[ownerIndices.get(link.sourceKey ?? "") ?? -1];
+          const moved =
+            binding &&
+            !defCount.has(best.key) &&
+            !data?.stdFallbackLocalUnknown &&
+            isAsyncParameter(f, owned, binding.start)
+              ? occurrencesAt(
+                  list,
+                  textByte(t, binding.start),
+                  textByte(t, binding.end),
+                )
+              : [];
+          const key = moved.length === 1 ? moved[0]!.key : best.key;
+          const def = defs.get(key);
+          if (!def || def.path !== f.path || defCount.get(key) !== 1)
+            return "none:local-definition";
           if (!anchor || data?.namespaceUnknown || (binding && parameter))
             return "none:local-anchor";
           const written = f.text.slice(site.s, site.e).replace(/^r#/, "");
@@ -410,9 +443,6 @@ export function joinScip(
           )
             return "none:local-anchor-mismatch";
           const ownerKey = binding ? link.sourceKey : data?.typeParameterOwner;
-          ownerIndices ??= new Map(
-            f.result.symbols.map((symbol, i) => [symbol.key, i]),
-          );
           const ownerIndex = ownerKey ? ownerIndices.get(ownerKey) : undefined;
           if (ownerIndex === undefined) return "none:local-owner";
           const owner = f.result.symbols[ownerIndex]!;

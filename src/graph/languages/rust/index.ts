@@ -35,7 +35,14 @@ import {
   type RustAnalysisInput,
   type RustRecord,
 } from "./index-input.js";
+import {
+  analyzeByTurn,
+  ownLinks,
+  sharedRecord,
+  type TakeFile,
+} from "./index-by-turn.js";
 import { rustPhases } from "./index-phases.js";
+import { rustDecisionOrder } from "./resolve.js";
 import { movedOffsets } from "./incremental.js";
 import { movedRecord, sameDecisions, storedDecisions } from "./moved-facts.js";
 import {
@@ -670,6 +677,67 @@ const rust: LanguageModule = {
       if (route) context.keptDecisions = path;
       else if (followed) context.keepDecisions = path;
     }
+    // With no pass after it that asks for all decisions at once, each file's
+    // are handed over at its turn. A worker beside another language's analysis
+    // would wait for this thread at each page: it takes all facts at once,
+    // which are no more than this thread holds as objects.
+    if (
+      paged &&
+      emit &&
+      emitDecisions &&
+      !decisionsFolder &&
+      (here || !input.atHand) &&
+      !rustDecisionOrder.permute
+    ) {
+      count("analyze.rust.byTurn");
+      const take: TakeFile = (file, path, decisions) => {
+        if (file) emit(file);
+        if (decisions.resolutions.length || decisions.links.length)
+          emitDecisions(path, decisions);
+      };
+      const { projectId, contextFiles, dependencySources } = context;
+      const project = {
+        projectId,
+        contextFiles,
+        ...(dependencySources ? { dependencySources } : {}),
+      };
+      const records = context.files;
+      const done = here
+        ? synchronousStretch(() =>
+            analyzeByTurn(
+              { ...project, files: records.map(sharedRecord) },
+              (index) => ownLinks(records[index]!),
+              take,
+              linkProgress,
+            ),
+          )
+        : await runRustPhase(
+            { phase: "analyzeByTurn", context: { ...project, files: [] } },
+            signal,
+            sharedPages(input),
+            {
+              linkProgress,
+              onFiles: (page) => {
+                for (const file of page as AnalyzedFile[]) emit(file);
+              },
+              onDecisions: groupsTo(emitDecisions),
+              ownLinks: async (from) =>
+                (
+                  await input.read(input.paths.slice(from, from + OWN_PAGE))
+                ).map((record) => JSON.stringify(ownLinks(record))),
+            },
+          );
+      count("analyze.rust.lookupCuts", done.cuts);
+      keepReads(kept, { resolution: true, ...done });
+      return {
+        files: [],
+        resolution: {
+          resolutions: [],
+          links: [],
+          missingLinkReason: "analysis-resolution-disagreement",
+        },
+      };
+    }
     const emitGroups = emitDecisions && groupsTo(emitDecisions);
     const inWorker = !!signal && !here;
     let output: ReturnType<typeof rustPhases.analyze>;
@@ -815,6 +883,19 @@ async function* factPages(input: AnalysisInput) {
   for (let start = 0; start < input.paths.length; start += FACT_PAGE)
     yield {
       facts: await input.readFacts(input.paths.slice(start, start + FACT_PAGE)),
+    };
+}
+
+/** Files whose own links are read and sent to the analysis worker at a time. */
+const OWN_PAGE = 32;
+/** The analysis input's records without the links only their file reads, as
+ * text, in path order. */
+async function* sharedPages(input: AnalysisInput) {
+  for (let start = 0; start < input.paths.length; start += OWN_PAGE)
+    yield {
+      records: (
+        await input.read(input.paths.slice(start, start + OWN_PAGE))
+      ).map((record) => JSON.stringify(sharedRecord(record))),
     };
 }
 

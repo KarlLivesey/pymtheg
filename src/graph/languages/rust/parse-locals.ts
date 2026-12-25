@@ -31,7 +31,7 @@ export function createLocalReferences(
   bindings: Bindings,
   macroAround: (at: Node, fn: Node) => boolean,
 ) {
-  const { attributesOn, conditionsOn } = attributes;
+  const { attributesOn } = attributes;
   /**
    * C-10: a reference whose head is a plain local binding or parameter of
    * the enclosing function. The reference targets that function, with the
@@ -65,7 +65,8 @@ export function createLocalReferences(
         p?.type === "self_parameter"
           ? p.namedChildren.find((c) => c.type === "self")
           : p && field(p, "pattern");
-      return token && !conditionsOn(p!).length
+      // What the function stands under holds for its uses too.
+      return token && !attributesOn(p!).length
         ? { node: token, data: { localBinding: { name, ...span(token) } } }
         : undefined;
     }
