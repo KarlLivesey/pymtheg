@@ -7,6 +7,7 @@ import type { Scenario } from "../../src/shared/config";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import { basename, object, runProgress } from "./app-helpers";
 import { api } from "./api";
+import { Button } from "./ui/Button";
 
 // Count only explicitly supplied whole input domains. Nested examples
 // and source-derived domains need the engine to determine their size.
@@ -192,13 +193,18 @@ export function WorkspaceToolbar({
           <span className="sr-only">{saveAnnouncement()}</span>
         </span>
         {frozen && <span className="badge snapshot">Text of the check</span>}
-        <button
-          className="button secondary"
+        <Button
           onClick={() => onSave()}
-          disabled={!dirty || frozen}
+          reason={
+            frozen
+              ? "This is the text of an earlier check."
+              : dirty
+                ? undefined
+                : "Nothing has changed since the last save."
+          }
         >
           Save
-        </button>
+        </Button>
       </div>
       <div
         ref={controls}

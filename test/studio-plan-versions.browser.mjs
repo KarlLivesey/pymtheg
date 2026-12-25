@@ -233,7 +233,7 @@ try {
   await expect(panel.getByRole("alert")).toHaveCount(0);
   const items = panel.getByRole("table", { name: "Planned records" });
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
-    "start in app.ts (ok)",
+    "start in app.ts unchanged",
   );
   // Linked before it was planned: to build until that code changes, and
   // the row says why.
@@ -309,26 +309,41 @@ try {
     await form.getByLabel("Reason").fill(reason);
     await form.getByRole("button", { name: action }).click();
   };
-  await mark(/R2 Total/, "Carry", "needs the totals API");
-  await expect(panel.getByLabel("Version progress")).toHaveText(
-    "0 of 2 built, 1 carried, 1 to build",
-  );
-  // What was just done can be taken back, by its button and by the keyboard.
-  await panel.getByRole("button", { name: /^Undo/ }).click();
-  await expect(panel.getByLabel("Version progress")).toHaveText(
-    "0 of 2 built, 2 to build",
-  );
-  await mark(/R2 Total/, "Carry", "needs the totals API");
-  await expect(panel.getByText("Carried to next: R2")).toBeVisible();
+  // What was just done can be taken back, the last first, and the keyboard
+  // goes on with the next record.
+  const progress = panel.getByLabel("Version progress");
+  const recordLink = (id) => items.locator(`button[data-record="${id}"]`);
+  await mark(/R1 Start/, "Drop", "start is fixed at one");
+  await expect(recordLink("R2")).toBeFocused();
+  await mark(/R2 Total/, "Drop", "not wanted");
+  await expect(progress).toHaveText("0 of 2 built, 2 dropped");
+  await expect(recordLink("R1")).toBeFocused();
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(progress).toHaveText("0 of 2 built, 1 dropped, 1 to build");
+  await expect(page.getByText("Dropped R1", { exact: true })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(panel.getByText("Carried to next: R2")).toHaveCount(0);
-  await expect(panel.getByLabel("Version progress")).toHaveText(
-    "0 of 2 built, 2 to build",
-  );
+  await expect(progress).toHaveText("0 of 2 built, 2 to build");
+  await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+  // The line goes along to another screen. Its button works there, the
+  // keyboard does not: nothing changes that is not on the screen.
   await mark(/R2 Total/, "Carry", "needs the totals API");
-  await expect(panel.getByLabel("Version progress")).toHaveText(
-    "0 of 2 built, 1 carried, 1 to build",
-  );
+  await expect(progress).toHaveText("0 of 2 built, 1 carried, 1 to build");
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  const carried = page.getByText("Carried to next: R2", { exact: true });
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(carried).toBeVisible();
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(carried).toHaveCount(0);
+  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await expect(progress).toHaveText("0 of 2 built, 2 to build");
+  // A reason comes back with the state it belongs to.
+  await mark(/R2 Total/, "Carry", "needs the totals API");
+  const total = items.getByRole("row", { name: /R2 Total/ });
+  await total.getByRole("button", { name: "Plan again" }).click();
+  await expect(progress).toHaveText("0 of 2 built, 2 to build");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(total).toContainText("carried to next (needs the totals API)");
+  await expect(progress).toHaveText("0 of 2 built, 1 carried, 1 to build");
   const remaining = panel.getByLabel("Show only records to build");
   await jump.press("Enter");
   await expect(remaining).toBeFocused();

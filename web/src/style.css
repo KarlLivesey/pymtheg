@@ -7,6 +7,7 @@
   min-height: 520px;
 }
 .topbar {
+  flex-wrap: wrap;
   min-height: 60px;
   grid-column: 1/-1;
   background: var(--rail);
@@ -33,7 +34,7 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 38px;
+  width: 2.375rem;
   aspect-ratio: 1;
   padding-top: var(--space-2);
   border-radius: var(--corner);
@@ -146,7 +147,6 @@
 /* The design editor's title, where every view keeps its own, on one line. */
 .editor-title {
   padding: var(--space-6) var(--space-2) var(--space-1) var(--space-4);
-  white-space: nowrap;
 }
 .workspace-name {
   display: flex;
@@ -241,6 +241,9 @@
 [aria-labelledby="record-code-links"] .text-link[aria-disabled="true"] {
   color: var(--ink-2);
   cursor: default;
+}
+.main-workspace:focus {
+  outline: none;
 }
 .main-workspace {
   display: flex;
@@ -1768,9 +1771,6 @@
   margin: 0 var(--space-3) var(--space-2);
   font-size: var(--text-body);
 }
-label.file-filter {
-  min-height: 32px;
-}
 .evidence-card h4 {
   font-size: var(--text-body);
   margin-bottom: var(--space-2);
@@ -2967,7 +2967,7 @@ label.file-filter {
     font-size: var(--text-lead);
   }
   .topbar .brand-mark {
-    width: 32px;
+    width: 2rem;
     font-size: var(--text-title);
   }
   .topbar .quiet-action kbd {
@@ -3392,6 +3392,7 @@ label.file-filter {
   color: var(--ink-2);
 }
 .visual-history {
+  flex-wrap: wrap;
   display: flex;
   gap: var(--space-2);
 }
@@ -3697,7 +3698,7 @@ label.file-filter {
     flex-shrink: 0;
   }
   .sidebar {
-    flex-direction: row;
+    flex-flow: row wrap;
     align-items: flex-start;
     padding: var(--space-2);
     border-bottom: 1px solid var(--line);

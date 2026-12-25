@@ -28,7 +28,6 @@ import { CodeIndexNotice } from "./ReindexCode";
 import { shownRecordId } from "./display";
 import { RecordPicker, type PickedRecord } from "./RecordPicker";
 import { Button } from "./ui/Button";
-import { Toast, type Done } from "./ui/Toast";
 
 interface Counts {
   total: number;
@@ -205,8 +204,24 @@ export function PlanVersionsPanel({
     if (saved) onChanged();
   };
 
-  // The last change to the version's scope, while it can be taken back.
-  const [done, setDone] = useState<Done | null>(null);
+  /** Takes back a change to a record's place in the version, also from
+   * another screen: a refusal is told by whoever asked. */
+  const takeBack: ChangeVersion = async (data) => {
+    let refused: unknown;
+    const saved = await whileWriting(versions.current, read, async () => {
+      try {
+        await api("plan-versions", data);
+        setSaves((n) => n + 1);
+        return true;
+      } catch (e) {
+        refused = e;
+        return false;
+      }
+    });
+    if (!saved) throw refused;
+    onChanged();
+  };
+
   const v = status?.version ?? null;
   // The version chosen last; until its read lands, no other version's
   // details are shown under its name.
@@ -339,7 +354,7 @@ export function PlanVersionsPanel({
               onOpenRecord={onOpenRecord}
               busy={busy}
               change={change}
-              onDone={setDone}
+              takeBack={takeBack}
               draft={marking}
               setDraft={setMarking}
             />
@@ -475,14 +490,6 @@ export function PlanVersionsPanel({
         <p role="status">Reading plan versions…</p>
       ) : null}
       {content}
-      {done && (
-        <Toast
-          key={done.text}
-          done={done}
-          onClose={() => setDone(null)}
-          returnTo={versionSelect}
-        />
-      )}
     </section>
   );
 }

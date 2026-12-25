@@ -62,6 +62,11 @@
   /* As wide as "Cancelling…", so that pressing it moves nothing. */
   min-width: 112px;
 }
+.button.stop:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+}
 .button.stop-place {
   visibility: hidden;
 }

@@ -377,7 +377,7 @@ export function Overview({
             <div
               className="overview-bar"
               role="img"
-              aria-label={`${version.progress.built} built, ${version.progress.accepted} accepted, ${version.progress.unverified} unverified, ${version.progress.planned} planned`}
+              aria-label={`${version.progress.built} built, ${version.progress.accepted} accepted, ${version.progress.unverified} not checked, ${version.progress.planned} planned`}
             >
               {(["built", "accepted", "unverified", "planned"] as const).map(
                 (state) =>

@@ -93,6 +93,7 @@ import {
 } from "./WorkspaceToolbar";
 import "./style.css";
 import { Button } from "./ui/Button";
+import { UndoLine } from "./ui/UndoLine";
 
 function App() {
   const [editorMode, setEditorMode] = useState<"text" | "blocks">("text");
@@ -741,7 +742,7 @@ function App() {
         onNewDesign={openNewDesign}
         onOpen={(path) => void openFile(path)}
       />
-      <main className="main-workspace" inert={modalOpen}>
+      <main className="main-workspace" inert={modalOpen} tabIndex={-1}>
         <BackgroundRun
           key={editorOpen ? "editor" : "background"}
           active={active}
@@ -1128,6 +1129,7 @@ function App() {
           </>
         )}
       </main>
+      <UndoLine blocked={modalOpen} />
       {connectHelp && (
         <AgentConnectionDialog
           agentConnection={project?.agentConnection}

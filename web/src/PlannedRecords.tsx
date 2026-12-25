@@ -10,7 +10,7 @@ import {
 import { Button } from "./ui/Button";
 import { StateMark } from "./ui/StateMark";
 import { shownItemState, shownState } from "./ui/state";
-import type { Done } from "./ui/Toast";
+import { tellDone } from "./ui/undo";
 
 /** Sends a change to the plan's versions; `done` gets the server's answer. */
 export type ChangeVersion = (
@@ -34,7 +34,7 @@ export function PlannedRecords({
   onOpenRecord,
   busy,
   change,
-  onDone,
+  takeBack,
   draft,
   setDraft,
 }: {
@@ -45,8 +45,8 @@ export function PlannedRecords({
   onOpenRecord: (item: string) => void;
   busy: boolean;
   change: ChangeVersion;
-  /** Told what was just done, with the way back. */
-  onDone: (done: Done) => void;
+  /** Sends the reverse of a change; it fails when that is refused. */
+  takeBack: ChangeVersion;
   draft: ScopeDraft | null;
   setDraft: (draft: ScopeDraft | null) => void;
 }) {
@@ -54,7 +54,10 @@ export function PlannedRecords({
   const records = useVersionItems(first, toBuildOnly, revision);
   const { page, offset } = records;
   const table = useRef<HTMLTableElement>(null);
+  /** The record that was opened from here: the focus comes back to it. */
   const returning = useRef<string | null>(null);
+  /** The record to go on with after a change. */
+  const goingOn = useRef<string | null>(null);
   function browse(start: number) {
     // The page button can become disabled. Focus the table now, so a later
     // response never pulls focus back from somewhere else.
@@ -68,28 +71,46 @@ export function PlannedRecords({
     (link ?? table.current)?.focus();
   }
   useLayoutEffect(() => {
-    if (page && returning.current) {
-      focusRecord(returning.current);
-      returning.current = null;
-    }
+    if (!page) return;
+    const next = goingOn.current;
+    goingOn.current = null;
+    const active = document.activeElement;
+    // Only for someone who still waits here.
+    if (
+      next &&
+      (!active || active === document.body || table.current?.contains(active))
+    )
+      focusRecord(next);
+    if (returning.current) focusRecord(returning.current);
+    returning.current = null;
   }, [page]);
 
-  /** Changes a record's place in the version, and offers the way back. The
-   * undo names the entry this change saved, so that a later change made
-   * elsewhere is refused, not overwritten. */
+  /** The row to go on with once this one is done: the next, at the end the
+   * one before. */
+  function neighbour(item: string) {
+    const items = page?.items ?? [];
+    const at = items.findIndex((i) => i.item === item);
+    return (items[at + 1] ?? items[at - 1])?.item ?? item;
+  }
+  /** Changes a record's place in the version, and offers the way back: the
+   * place it had, with its reason. The undo names the entry this change
+   * saved, so that a later change made elsewhere is refused, not lost. */
   function changeScope(
-    { item, entry }: { item: string; entry: string | undefined },
-    action: "drop" | "carry" | "disable" | "select",
+    { item, entry, state, reason: before }: VersionItem,
+    action: "drop" | "carry" | "disable" | "select" | "replan",
     said: string,
     reason = "",
     after = () => {},
   ) {
     const back =
-      action === "select"
-        ? "disable"
-        : action === "disable"
-          ? "select"
-          : "replan";
+      state === "dropped"
+        ? "drop"
+        : state === "carried"
+          ? "carry"
+          : state === "disabled"
+            ? "disable"
+            : "replan";
+    const next = neighbour(item);
     void change(
       {
         item,
@@ -100,25 +121,38 @@ export function PlannedRecords({
       },
       (answer) => {
         after();
-        const saved = (answer as { savedEntry: { outcome: { entry: string } } })
-          .savedEntry.outcome;
-        onDone({
+        // The row may go, or its button: the list is read again.
+        goingOn.current = next;
+        focusRecord(next);
+        const { version, savedEntry } = answer as {
+          version: { id: string };
+          savedEntry: { outcome: { entry: string } };
+        };
+        tellDone({
           text: `${said} ${shownRecordId(item)}`,
           undo: () =>
-            void change({ item, action: back, expectedEntry: saved.entry }),
+            takeBack({
+              item,
+              action: back,
+              expectedVersion: version.id,
+              expectedEntry: savedEntry.outcome.entry,
+              ...(before ? { reason: before } : {}),
+            }),
+          here: () => !!table.current?.getClientRects().length,
+          focus: () => focusRecord(item),
         });
       },
     );
   }
 
-  function actions({ item, entry, state }: VersionItem) {
-    const target = { item, expectedEntry: entry };
-    const disable = () => changeScope({ item, entry }, "disable", "Left out");
+  function actions(record: VersionItem) {
+    const { item, state } = record;
+    const disable = () => changeScope(record, "disable", "Left out");
     if (state === "disabled")
       return (
         <Button
           disabled={busy}
-          onClick={() => changeScope({ item, entry }, "select", "Selected")}
+          onClick={() => changeScope(record, "select", "Selected")}
         >
           Select
         </Button>
@@ -127,7 +161,7 @@ export function PlannedRecords({
       return (
         <Button
           disabled={busy}
-          onClick={() => void change({ ...target, action: "replan" })}
+          onClick={() => changeScope(record, "replan", "Planned again:")}
         >
           Plan again
         </Button>
@@ -166,7 +200,7 @@ export function PlannedRecords({
         onSubmit={(event) => {
           event.preventDefault();
           changeScope(
-            { item, entry },
+            record,
             draft.action,
             draft.action === "drop" ? "Dropped" : "Carried to next:",
             draft.reason.trim(),
@@ -304,7 +338,8 @@ export function PlannedRecords({
                 {i.links.length
                   ? i.links.map((l) => (
                       <div key={l.id}>
-                        <code>{l.identity}</code> in {l.path} ({l.state})
+                        <code>{l.identity}</code> in {l.path}{" "}
+                        <StateMark state={shownState(l.state)} />
                       </div>
                     ))
                   : i.builtThrough?.length

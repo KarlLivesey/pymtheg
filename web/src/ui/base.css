@@ -81,6 +81,26 @@
   outline: 2px solid var(--action);
   outline-offset: 2px;
 }
+/* A finger needs 44 px: the label around a box counts with it. */
+@media (pointer: coarse) {
+  :where(input[type="checkbox"], input[type="radio"]) {
+    width: 24px;
+    height: 24px;
+  }
+  :where(
+    label:has(input[type="checkbox"], input[type="radio"]),
+    summary,
+    .file-row,
+    .menu-list [role="menuitem"]
+  ) {
+    min-height: 44px;
+  }
+  :where(label:has(input[type="checkbox"], input[type="radio"])) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+}
 /* Colours ease under the pointer and a press, never by themselves: a state
    that changes, and leaving, show at once. */
 :is(.button, .icon-button, .tab, .segmented button, button.row):is(
