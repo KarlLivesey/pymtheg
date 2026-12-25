@@ -48,8 +48,11 @@ try {
   page.on("pageerror", (error) => console.error("PAGE ERROR", String(error)));
   console.log("Opening large workspace");
   await page.goto(app.url + "&view=editor");
-  await expect(page.locator(".current-file")).toContainText("main.pym");
-  await expect(page.locator(".connection")).toHaveText("Connected");
+  await expect(page.locator(".where")).toContainText("main.pym");
+  await expect(page.locator(".app-shell")).toHaveAttribute(
+    "data-connected",
+    "true",
+  );
   await expect
     .poll(async () => service.runs.some((r) => r.status === "completed"))
     .toBe(true);
@@ -84,7 +87,7 @@ try {
   await search.fill(lazy.path);
   await expect(page.locator(".file-row")).toHaveCount(2);
   await search.press("Enter");
-  await expect(page.locator(".current-file")).toContainText(lazy.path);
+  await expect(page.locator(".where")).toContainText(lazy.path);
   await page.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+End");
   await expect(page.locator(".cm-content")).toContainText("flow lazy");

@@ -40,7 +40,7 @@ try {
   });
   await page.goto(app.url + "&view=editor");
   await expect(
-    page.getByRole("heading", { name: "Architecture workspace", exact: true }),
+    page.getByRole("heading", { level: 1, name: "Plan", exact: true }),
   ).toBeVisible();
   await page
     .locator(".architecture-row")
@@ -174,7 +174,7 @@ try {
     await tab.goto(app.url + "&view=editor");
     await tab.reload();
     await expect(
-      tab.getByRole("heading", { name: "Architecture workspace", exact: true }),
+      tab.getByRole("heading", { level: 1, name: "Plan", exact: true }),
     ).toBeVisible();
     if (otherDraft)
       await expect(

@@ -15,7 +15,9 @@ export type RecordAction =
       kind: "module" | "component" | "function" | "method";
       focus?: "parent";
     }
-  | { action: "add-module" };
+  | { action: "add-module" }
+  /** A new record in its own form, not the map's. */
+  | { action: "add"; title: string };
 
 export type RecordRequest = RecordAction & { count: number };
 
@@ -40,22 +42,32 @@ export function useGraphEditor(
     target?: PlanTarget,
   ) => void,
   setError: (message: string) => void,
+  /** The request is dropped: an open form takes precedence, or what it asks
+   * for is not there. */
+  onRefused: (request: RecordRequest) => void,
 ) {
   const handled = useRef(0);
   const open = useEffectEvent(start);
+  const refuse = useEffectEvent(onRefused);
   useEffect(() => {
     if (!request?.action || handled.current === request.count) return;
     // An open form or recovered draft takes precedence. Closing it must
     // never launch an edit the user asked for earlier.
     if (blocked) {
       handled.current = request.count;
+      refuse(request);
       return;
     }
     if (revision === undefined) return;
     // An empty revision is the first save in a new project.
-    if (request.action === "add-module") {
+    if (request.action === "add-module" || request.action === "add") {
       handled.current = request.count;
-      open(request, revision, { ...newPlanItem(""), kind: "module" });
+      open(request, revision, {
+        ...newPlanItem(""),
+        ...(request.action === "add"
+          ? { title: request.title }
+          : { kind: "module" }),
+      });
       return;
     }
     const controller = new AbortController();
@@ -96,6 +108,7 @@ export function useGraphEditor(
         // A later revision may reuse the same ID. Only a fresh request
         // should open it after this one has failed.
         handled.current = request.count;
+        refuse(request);
         setError(e instanceof Error ? e.message : String(e));
       });
     return () => controller.abort();

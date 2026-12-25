@@ -9,6 +9,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
+import { openSetup } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-gui-setup-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -26,10 +27,7 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "Project", exact: true }).click();
-  await page
-    .getByRole("menuitem", { name: "Project setup", exact: true })
-    .click();
+  await openSetup(page);
   const dialog = page.getByRole("dialog", { name: "Set up this project" });
   await dialog
     .getByLabel("Project name", { exact: true })
@@ -69,36 +67,32 @@ try {
   await expect(page.locator(".project-title")).toHaveText(
     "NorthwindWarehouseBillingFulfilmentPlatformRedesign",
   );
-  // The Project menu's setup action returns focus to the menu's button.
-  const project = page.getByRole("button", { name: "Project", exact: true });
-  await project.focus();
-  await page.keyboard.press("Enter");
-  await expect(
-    page.getByRole("menuitem", { name: "Project setup", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("Enter");
+  // Opened from Settings by the keyboard, it returns the focus there.
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  await settings.press("Enter");
+  await page.getByRole("button", { name: "Project setup" }).press("Enter");
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await expect(project).toBeFocused();
-  await page
-    .getByRole("button", { name: "Documents and decisions", exact: true })
-    .click();
+  await expect(settings).toBeFocused();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page.getByRole("button", { name: /README.md/ }).click();
   await expect(page.locator("body")).toContainText(
     "Reviewed newer architecture.",
   );
-  // At narrow widths the menu's actions open whole inside the viewport,
-  // and a long project name leaves the design file list its width.
+  // At narrow widths the foot of the rail stays within reach, on a phone as
+  // a menu that opens whole inside the viewport, and a long project name
+  // leaves the design file list its width.
   for (const width of [850, 390]) {
     await page.setViewportSize({ width, height: 1000 });
-    await project.click();
-    for (const name of [
-      "Project setup",
-      "Import check report",
-      "Connect agent",
-    ]) {
-      const item = page.getByRole("menuitem", { name, exact: true });
+    const phone = width === 390;
+    if (phone)
+      await page.getByRole("button", { name: "Menu", exact: true }).click();
+    for (const name of ["Connect agent", "Settings", "Guide"]) {
+      const item = page.getByRole(phone ? "menuitem" : "button", {
+        name,
+        exact: true,
+      });
       await expect(item).toBeVisible();
       const box = await item.boundingBox();
       assert.ok(
@@ -106,7 +100,7 @@ try {
         `${name} is clipped at ${width}px: ${JSON.stringify(box)}`,
       );
     }
-    await page.keyboard.press("Escape");
+    if (phone) await page.keyboard.press("Escape");
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -115,9 +109,7 @@ try {
       `Project setup must not introduce horizontal page overflow at ${width}px`,
     );
   }
-  await page
-    .getByRole("button", { name: "Design editor", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Designs", exact: true }).click();
   const files = await page
     .getByRole("navigation", { name: "Design files" })
     .boundingBox();

@@ -43,9 +43,7 @@ try {
     if (request.url().includes("tracker.invalid")) remote.push(request.url());
   });
   await page.goto(app.url + "&view=editor");
-  await page
-    .getByRole("button", { name: "Documents and decisions", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page.getByRole("button", { name: /docs\/plan.md/ }).click();
   const reader = page.getByRole("region", {
     name: "Retained document",
@@ -89,6 +87,19 @@ try {
     reader.getByRole("heading", { name: "Unknown outcome", exact: true }),
   ).toBeFocused();
   await expect(reader).toContainText("Reconcile before retry.");
+  // The search over everything goes to a section, also in the open document.
+  const everything = page.getByRole("combobox", { name: "Search everything" });
+  for (const section of ["Retry", "Unknown outcome"]) {
+    await page.keyboard.press("Control+k");
+    await everything.fill(section);
+    await expect(
+      page.getByRole("option", { name: `${section} docs/retry.md section` }),
+    ).toHaveAttribute("aria-selected", "true");
+    await everything.press("Enter");
+    await expect(
+      reader.getByRole("heading", { name: section, exact: true }),
+    ).toBeFocused();
+  }
   const audit = await new AxeBuilder({ page })
     .include(".document-reader")
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])

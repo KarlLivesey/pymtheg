@@ -31,10 +31,10 @@ try {
     page.getByRole("button", { name: "Set up this project" }),
   ).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Open architecture workspace", exact: true })
+    .getByRole("button", { name: "Open the plan", exact: true })
     .click();
   await expect(
-    page.getByRole("button", { name: "Add planning record", exact: true }),
+    page.getByRole("button", { name: "New record", exact: true }),
   ).toBeVisible();
   await page.screenshot({
     path: browserEvidence("product-audit/init-empty-workspace.png"),
@@ -57,9 +57,7 @@ try {
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".project-title")).toHaveText("My next app");
   await expect(page.locator(".project-title")).toBeVisible();
-  await page
-    .getByRole("button", { name: "Documents and decisions", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page.getByRole("button", { name: /docs\/architecture.md/ }).click();
   await expect(page.locator("body")).toContainText(
     "Acknowledge writes after durable storage.",

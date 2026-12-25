@@ -29,10 +29,8 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   console.log("Opened initialized project");
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Add planning record", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "New record", exact: true }).click();
   console.log("Opened planning form");
   const form = page.getByRole("region", { name: "Planning record" });
   await form.getByLabel("Short title").fill("Charge every order once");
@@ -69,7 +67,7 @@ try {
   );
   await page.reload();
   console.log("Reloaded after changing referenced type");
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page
     .getByRole("button", { name: "Needs attention", exact: true })
     .click();
@@ -79,12 +77,8 @@ try {
   await expect(work).toContainText("pay.pym#Order changed");
   console.log("Found source drift in Needs attention");
   // The planning overview's categories are on the records view.
-  await page
-    .getByRole("button", { name: "Design records", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: /1 Requirement/, exact: true })
-    .click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await page.getByLabel("Record type").selectOption("requirement");
   await page
     .locator(".architecture-row")
     .filter({ hasText: "Charge every order once" })
@@ -140,12 +134,8 @@ try {
     "has changed since this plan reviewed it",
   );
   await expect(work).not.toContainText("Source contract");
-  await page
-    .getByRole("button", { name: "Design records", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: /1 Requirement/, exact: true })
-    .click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await page.getByLabel("Record type").selectOption("requirement");
   await page
     .locator(".architecture-row")
     .filter({ hasText: "Charge every order once" })

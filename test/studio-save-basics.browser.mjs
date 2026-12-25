@@ -46,8 +46,9 @@ try {
   await expect(page.locator(".statusbar")).toContainText("No unsaved draft");
   await waitForRecovery(app, (r) => r?.drafts?.length, 0);
   await blocks.getByLabel("Result", { exact: true }).fill("3");
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page
-    .getByRole("button", { name: "Revert to saved…", exact: true })
+    .getByRole("menuitem", { name: "Revert to saved…", exact: true })
     .click();
   const revert = page.getByRole("dialog", {
     name: "Discard unsaved changes?",
@@ -68,8 +69,9 @@ try {
     .getByRole("button", { name: "Keep my buffer", exact: true })
     .click();
   await expect(blocks.getByLabel("Result", { exact: true })).toHaveValue("3");
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page
-    .getByRole("button", { name: "Revert to saved…", exact: true })
+    .getByRole("menuitem", { name: "Revert to saved…", exact: true })
     .click();
   await revert
     .getByRole("button", {
@@ -94,8 +96,9 @@ try {
   const editor = page.locator(".cm-content");
   await editor.press("ControlOrMeta+a");
   await page.keyboard.insertText("flow calc() -> Nat { return 7; }\n");
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page
-    .getByRole("button", { name: "Revert to saved…", exact: true })
+    .getByRole("menuitem", { name: "Revert to saved…", exact: true })
     .click();
   await revert
     .getByRole("button", {

@@ -22,19 +22,15 @@ try {
     second = await context.newPage();
   for (const page of [first, second]) {
     await page.goto(app.url + "&view=editor");
-    await page
-      .getByRole("button", { name: "Architecture", exact: true })
-      .click();
+    await page.getByRole("link", { name: "Plan", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: "Add planning record", exact: true }),
+      page.getByRole("button", { name: "New record", exact: true }),
     ).toBeEnabled();
   }
   // Each tab keeps its own recovery draft: two tabs editing at once never
   // block each other, and the server keeps both drafts.
   const draft = async (page, title) => {
-    await page
-      .getByRole("button", { name: "Add planning record", exact: true })
-      .click();
+    await page.getByRole("button", { name: "New record", exact: true }).click();
     const saved = page.waitForResponse(
       (r) =>
         r.url().endsWith("/api/architecture/draft") &&
@@ -90,9 +86,7 @@ try {
   // A new tab works on without them and is offered one to take over.
   const third = await context.newPage();
   await third.goto(app.url + "&view=editor");
-  await third
-    .getByRole("button", { name: "Architecture", exact: true })
-    .click();
+  await third.getByRole("link", { name: "Plan", exact: true }).click();
   const offer = third.getByRole("region", { name: "Draft in another tab" });
   await offer
     .getByRole("button", { name: "Take over that draft", exact: true })

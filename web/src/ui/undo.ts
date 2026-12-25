@@ -2,6 +2,7 @@
 // What was just done and can be taken back, for all of Studio: a short list,
 // the last one first to go. Whoever does something tells it here
 // (`tellDone`); the one line that shows it is UndoLine.
+import { NoAnswer } from "../api";
 
 export interface Done {
   /** What was done, in words: "Dropped R6". */
@@ -75,7 +76,7 @@ export async function takeBack(done: Told) {
     await done.undo?.();
   } catch (error) {
     // Nothing came of it: it can be tried again, with its time renewed.
-    if (error instanceof TypeError) {
+    if (error instanceof NoAnswer) {
       const until = (held ?? performance.now()) + shownFor;
       const trouble = "Not taken back: no connection. Try again.";
       set([...told, { ...done, trouble, until }]);

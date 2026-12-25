@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
 import { interceptFirst } from "./browser-intercept.ts";
+import { openImport } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-import-review-ui-"));
 let app, browser;
@@ -41,9 +42,7 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page
-    .getByRole("button", { name: "Import documents", exact: true })
-    .click();
+  await openImport(page);
   await page.getByLabel("Import action").selectOption("spec");
   const files = page.getByLabel("Architecture files", { exact: true });
   const upstream = {
@@ -107,9 +106,7 @@ try {
     (await studio.architectureDocument(app.service, index.id, copy.path)).text,
     "Upstream decision",
   );
-  await page
-    .getByRole("button", { name: "Import documents", exact: true })
-    .click();
+  await openImport(page);
   await page.getByLabel("Import action").selectOption("spec");
   await files.setInputFiles(upstream);
   await page
@@ -121,9 +118,7 @@ try {
   await page
     .getByRole("button", { name: "Save reviewed import", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Import documents", exact: true })
-    .click();
+  await openImport(page);
   await files.setInputFiles({
     ...upstream,
     buffer: Buffer.from("Upstream revision 3"),

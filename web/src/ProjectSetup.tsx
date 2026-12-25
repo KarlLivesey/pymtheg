@@ -105,7 +105,7 @@ export function ProjectSetup({
       </p>
       <p>Project identity and design files can be committed.</p>
       <p>
-        Planning history stays local; Architecture → Export all history saves a
+        Planning history stays local; Plan → More → Export all history saves a
         file to share.
       </p>
       <Field label="Project name">

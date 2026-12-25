@@ -61,10 +61,8 @@ try {
   await page.getByRole("button", { name: /Check design/ }).click();
   await expect(page.getByText("T002", { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
-  await page.getByRole("button", { name: "Architecture", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Add planning record", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "New record", exact: true }).click();
   const form = page.getByRole("region", { name: "Planning record" });
   await form.getByLabel("Short title").fill("Keep one customer record");
   await form
@@ -99,21 +97,21 @@ try {
     "Planning form must not overflow narrow viewport",
   );
   const layout = await page.evaluate(() => {
-    const header = document.querySelector(".topbar").getBoundingClientRect();
-    const main = document.querySelector("main").getBoundingClientRect();
+    const header = document.querySelector(".where").getBoundingClientRect();
+    const tools = document.querySelector(".tools").getBoundingClientRect();
     return {
       headerBottom: header.bottom,
-      mainTop: main.top,
-      controls: [
-        ...document.querySelectorAll(".topbar button, .topbar .brand"),
-      ].map((element) => element.getBoundingClientRect().bottom),
+      toolsTop: tools.top,
+      controls: [...document.querySelectorAll(".where button, .where h1")].map(
+        (element) => element.getBoundingClientRect().bottom,
+      ),
     };
   });
   assert.ok(
     layout.controls.every((bottom) => bottom <= layout.headerBottom + 1),
     JSON.stringify(layout),
   );
-  assert.ok(layout.mainTop >= layout.headerBottom - 1, JSON.stringify(layout));
+  assert.ok(layout.toolsTop >= layout.headerBottom - 1, JSON.stringify(layout));
   await page.screenshot({
     path: browserEvidence("product-audit/cross-browser-" + name + ".png"),
     fullPage: true,

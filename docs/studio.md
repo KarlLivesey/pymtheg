@@ -8,7 +8,17 @@ cloud service or production adapters are required. `./pymtheg doctor` checks
 that the built-in checking engines, storage, the code graph languages and the
 Studio build work.
 
-The colour theme in the top bar follows your system by default. Choose
+The rail at the left leads to five places: **Home**, **Plan**, **Documents**,
+**Designs** and **Code**. It folds to its signs; on a phone it is a bar at the
+bottom. **Connect agent**, **Settings** and **Guide** are at its foot. The
+browser's Back and Forward go through everything you open, and a reload comes
+back to it. The address names what is shown; opened in a browser tab with no
+Studio session, it needs the private session URL first.
+
+Press G and then H, P, D, E or C for a place, / for the filter, and ? for the
+list of keys.
+
+The colour theme is in **Settings** and follows your system by default. Choose
 **Light** or **Dark** to override it. Your browser remembers this choice for
 the same Studio address and port when local storage is available.
 
@@ -17,33 +27,30 @@ automatically. Choose **Retry now** to reconnect sooner. If you restarted
 the server, open its new address in another tab and keep the old tab open
 until you have saved or copied your edits.
 
-Overview and the design editor show the selected run’s file and snapshot
+Home and Designs show the selected run’s file and snapshot
 size. **Previous run** marks earlier evidence. **Source changed** lists
 known changes to files in that snapshot. Choose **Check current source**
 to check the open design again. Files outside the snapshot may have
 problems of their own.
 
-In **Findings and checks** on Overview, choose the design finding count
+In **Findings and checks** on Home, choose the design finding count
 to see all findings for the selected run. Choose the pending check count
 to see only its unresolved checks in Evidence.
 
-If the editor shows a different file or run, **Active run** beside **Cancel**
-identifies the file being checked. If you’re viewing an earlier report, it
-stays open when you cancel. When another run finishes, **Inspect run**
-opens its result. **Compare run** uses the report you were reading as the
-baseline. **Dismiss run status** leaves the result in History.
+A check, simulation or verification that runs, or has just ended, stands as a
+small mark at the top right of every place, with its file and how it stands.
+Its menu has **Cancel design run** while it works. Afterwards **Inspect run**
+opens its snapshot and Findings, **Compare run** compares it with the report
+you were reading, or lets you choose or import one, and **Dismiss run status**
+leaves the result in History. In Designs the mark tells only of a run other
+than the one you are reading.
 
-While a check, simulation or verification runs, you can switch to Overview,
-Architecture or either graph. The file and current phase stay visible there.
-Choose **Cancel design run** to stop it without leaving that view.
-When the run ends, **Inspect run** opens its snapshot and Findings.
-If it has a report, choose **Compare run** to select a previous run or
-import a report to compare against it. **Dismiss run status** keeps you
-in the current view.
+Notices share one line at the lower edge, the most important first. **1 more**
+shows the others.
 
 ## First modelling session
 
-1. In an empty project, choose **Open architecture workspace** to start with a
+1. In an empty project, choose **Open the plan** to start with a
    requirement or decision, or **Start with a recipe** for a small checked design.
    With existing source, choose a file in the explorer. A file argument opens it
    first; project configuration can also set `defaultFile`.
@@ -200,7 +207,7 @@ state bounds still use Text.
 
 ## Explore a planned function
 
-In **Design graph**, choose **Add module** and give it a short title.
+In **Plan**, choose **Map**, then **Add module** and give it a short title.
 Saving opens the module with **Add function** ready. **All groups** returns
 to the page containing the group you opened and selects it.
 Select a group to see its incoming and outgoing links. **Within this group**
@@ -220,7 +227,7 @@ If a page fails to load, **Retry level** keeps your group, page and layout.
 On a module or component card, choose **Edit module** or **Edit component**
 to change its name or purpose. Saving returns to the same card.
 **Add function** fills in **Kind** and **Part of**.
-Saving opens the new function in the graph. **Back** returns to the module.
+Saving opens the new function in the graph. The browser's Back returns to the module.
 Its card shows the planned signature, path, symbol and **Done when**
 criteria when recorded.
 Choose **Edit function** or **Edit method** on its card to describe
@@ -230,18 +237,19 @@ page of links.
 Choose **Change parent** (or **Set parent**) to move a function or method.
 Search **Part of** by name or ID, choose the new parent and save.
 **Remove parent** makes it a top-level record.
-Use **Back to design graph** in Architecture to reopen the function with
+Use **Back to the map** in the list to reopen the function with
 its saved changes and keep your path through the module.
 Choose **Add call** on the caller, select a function or method by name or ID,
 then **Save call**. Follow **Called by** or **Calls** across modules.
 To undo a planned call, choose **Remove call** under **Calls** on the caller
 and confirm the destination. You can also remove a call by its stored ID
-when the destination is missing or ambiguous. **Back** retraces your steps.
+when the destination is missing or ambiguous. The browser's Back retraces
+your steps.
 Reloading the tab keeps your place in the graph and reads the latest design.
 
 ## See the code as a graph
 
-**Code graph** shows the project's last code index one level at a time, from
+**Code** shows the project's last code index one level at a time, from
 folders and files to the declarations in a file. When auto-sync is off or
 unavailable, choose **Re-index code** to build or refresh the graph. You can
 keep browsing an existing graph, cancel indexing or leave and return to see
@@ -312,20 +320,20 @@ links to all of several targets. Unresolved and library-only links are counted
 on each node. Select a node to see its links in and out, its documentation
 comment where its language records one, and a declaration's stored source.
 Choose **Plan something here**. Under **What it is**, choose any record kind
-available in Architecture, such as a component, field or question. Use **Done
+available in Plan, such as a component, field or question. Use **Done
 when** to describe how you will know the work is complete.
 Use **Older versions** and **Newer versions** to browse long histories.
-Choose a version under **As of** to show it on the graph.
+**Show** holds what the graph draws. Choose a version under **As of** there.
 Notes in finished versions are read-only. Choose **Switch to open version**
 to see the current text, then **Edit note, criteria or connection** in the
 record’s panel. To connect a new or existing item to one
 outside the current view, choose **Search all planning records**, pick a
 result by ID or title, then save the form. **How it connects** offers the
-same relationships as Architecture, including calls, imports and type uses.
+same relationships as Plan, including calls, imports and type uses.
 For a question, **Answered by** shows which records settled it in the
-selected version. Choose an answer to open its record in Architecture.
+selected version. Choose an answer to open its record in Plan.
 Where the previews leave out linked records, **Browse linked records** lists
-active links across versions. Choose a record to open it in Architecture.
+active links across versions. Choose a record to open it in Plan.
 To trace calls, choose **Start a call path here** on a declaration, then
 select a destination. The start stays above the graph while you browse.
 Choose **Clear start** there or **Start here instead** on another declaration.
@@ -625,7 +633,7 @@ additionally supports explicit trusted language-emitter plugins; see
 
 ## Keep the whole architecture
 
-Select **Architecture** in the header. **Add planning record** captures a
+Select **Plan** in the rail. **New record** captures a
 requirement, decision, risk, component, milestone, test or evidence note. Give it
 an owner, say how completion will be recognised, and link the parts it affects.
 Its status is a recorded claim; it is not automatically a checker proof.
@@ -638,7 +646,7 @@ record** and **Compare decision wording**. Review the changed fields, choose
 **Set status to accepted**, then **Save planning record** to confirm.
 Save any further wording edits before accepting them.
 
-In **Plan versions**, use **Older versions** and **Newer versions** to browse
+In **Plan**, under **Versions**, use **Older versions** and **Newer versions** to browse
 long histories. Choose a **Version** to see its records and progress.
 **Show only records to build** lists planned and unverified records across
 all pages. Progress still covers the whole version.
@@ -646,9 +654,9 @@ In the open version, **Next to build** shows the remaining work directly
 below version progress. When some records are ready and others are waiting,
 choose **Ready**, **Waiting** or **All** to filter the whole list. Use
 **Next** and **Previous** to browse the selected records.
-Choose a record's title to open it in **Design records**. You can also
+Choose a record's title to open it in the **List**. You can also
 open a record named after **waits for**, even if it appears on another page.
-Return to **Plan versions** to resume at the same build-order page with
+Return to **Versions** to resume at the same build-order page with
 your filter and unfinished forms. A new open version starts with empty
 version forms. **Jump to planned records** takes you to the table and
 its filter in any version. In the open version, choose an ID or title in
@@ -665,7 +673,7 @@ a particular target needs. Clear its points to use the gate default.
 Filter a gate with several targets by part of an ID
 or by status. Filtering keeps unfinished scores and decisions and leaves the
 gate totals unchanged. Choose a target ID to open its current record in
-**Design records**. Return to **Plan versions** to continue scoring.
+the **List**. Return to **Versions** to continue scoring.
 If a review document is missing, the gate lists its path. Restore the
 original content to count the scores again, or restore changed content
 and freeze a new round.
@@ -678,19 +686,19 @@ Use **Next drift page** and **Previous drift page** to browse up to 100
 results of each kind per page.
 Choose **Compare records** to read both current notes and their acceptance
 criteria without leaving the list. Choose **Open record** beside either note
-to see the current record in **Design records**.
+to see the current record in the **List**.
 For a connection missing from the plan, choose **Preview** to read the
 indexed declaration behind an example, copy its location or open it in
-**Code graph**.
+**Code**.
 
-**Import documents** retains selected text documents and unfamiliar fields.
+In **Documents**, **Import documents** retains selected text documents and unfamiliar fields.
 For a complete design folder, use `pymtheg import-architecture SOURCE --into
 PROJECT --name "Baseline"`; inspect the stored import inventory for exclusions.
 Documents stay attached to immutable revisions. Source files in the original
 folder are never edited by this import. Supported catalogues get a navigable
 index; unsupported or conflicting catalogues remain complete documents with
 visible index warnings. Search in Documents searches the content as well as names.
-In Design records, type an exact planning ID (case-sensitive) and press Enter
+In the plan's List, type an exact planning ID (case-sensitive) and press Enter
 to open it. A unique match comes first, ahead of mentions. For other searches
 and in Documents, ↓ or Enter focuses the first result.
 With a result focused, use ↑ and ↓ to move one row or Page Up and Page Down
@@ -750,7 +758,7 @@ In the preview, choose **Copy selector** for the exact symbol ID or
 **Copy excerpt** copies the displayed source without line numbers.
 To explore a declaration's file and calls, choose **Open in code graph**
 on a linked declaration or in a preview. Opening a preview does not create
-a link. Return to **Architecture** to continue with the same record.
+a link. The browser's Back returns to the same record.
 In **Link code**, search names and notes or check **Use a graph selector**
 to paste a copied symbol ID, qualified name or `path:line[:column]`.
 If there is no index yet, Studio keeps your search and runs it when the
@@ -878,7 +886,7 @@ through `pc-tools headless`; no GUI correctness assertion uses elapsed time.
 Back up the project before upgrading. The first writable open upgrades the
 planning database to format 11. Older Pymtheg versions cannot open it.
 
-In Architecture, choose **More → History space** to see retained bytes, both
+In Settings, or in Plan under **More**, choose **History space** to see retained bytes, both
 limits, reusable database space and available disk space. If a document save
 exceeds the hard limit, choose **Review history space** beside Save to check
 usage with your edit still open. **Refresh** reads the current settings and

@@ -44,10 +44,9 @@
 .record-columns {
   display: none;
 }
-
 @media (min-width: 1101px) {
   .architecture-browser.record-index {
-    grid-template-columns: 170px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
   .record-index .record-columns,
   .record-index .architecture-row {
@@ -94,27 +93,24 @@
   .record-index .record-fields .record-status {
     justify-self: start;
   }
-
   /* Put Back immediately before the reader in keyboard and visual order. */
   .architecture-browser.record-reader {
     grid-template-rows: auto minmax(0, 1fr);
     row-gap: var(--space-2);
   }
-  .record-reader .architecture-owners,
   .record-reader .architecture-list {
     grid-row: 1/-1;
   }
   .record-reader .architecture-back {
     display: block;
     justify-self: start;
-    grid-column: 3;
+    grid-column: 2;
   }
   .record-reader .architecture-detail {
-    grid-column: 3;
+    grid-column: 2;
     grid-row: 2;
   }
 }
-
 .owner-picker {
   display: grid;
   min-width: 0;
@@ -144,20 +140,6 @@
   font-size: var(--text-title);
   line-height: 1;
 }
-.architecture-owners > button:hover {
-  background: var(--selection);
-}
-.architecture-owners > button:not(:hover, :focus) .owner-name {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-.architecture-owners > button > span:last-child {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-
 .planning-evidence {
   overflow-wrap: anywhere;
 }

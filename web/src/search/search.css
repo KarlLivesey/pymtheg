@@ -1,0 +1,287 @@
+/* SPDX-License-Identifier: MIT */
+/* The field in the first row. */
+.where-search {
+  position: relative;
+}
+.search-open {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--control);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-control);
+  border-radius: var(--corner);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  text-align: left;
+}
+.search-open:hover {
+  background: var(--surface);
+  color: var(--ink);
+  transition: background-color var(--quick);
+}
+.search-open:active {
+  transform: translateY(1px);
+}
+.search-open span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.search-open, .search-field, .search-mark) svg:not([data-mark]) {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+/* It opens from the field, over the field's own place. */
+.where:has(.search-panel) {
+  z-index: 40;
+}
+.search-panel {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: min(720px, calc(100vw - 32px));
+  max-height: min(640px, calc(100dvh - 24px));
+  border-radius: var(--corner-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  outline: 1px solid var(--line);
+  transform-origin: top right;
+  animation: menu-in var(--quick);
+}
+.search-field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) 0 var(--space-4);
+  color: var(--ink-2);
+}
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--text-lead);
+}
+/* The field has the focus as long as the panel is open: its caret shows it,
+   and the panel's edge. */
+.search-field input:focus-visible {
+  outline: none;
+}
+.search-panel:focus-within {
+  outline-color: var(--action);
+}
+.search-close {
+  min-height: var(--control-bar);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--ink-2);
+}
+.search-close:hover {
+  background: var(--surface-2);
+}
+.search-close span {
+  position: absolute;
+  width: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.search-panel .segmented {
+  padding: 0 var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+.search-rows {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-1);
+}
+.search-group {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+.search-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) minmax(0, 200px) 88px;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--row);
+  padding: 0 var(--space-3);
+  border-radius: var(--corner);
+  cursor: pointer;
+}
+.search-row[aria-selected="true"] {
+  background: var(--selection);
+}
+.search-row:active {
+  transform: translateY(1px);
+}
+.search-mark {
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+}
+.search-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.search-name code {
+  flex: none;
+  color: var(--ink-2);
+}
+.search-name > span,
+.search-where,
+.search-word {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-name small {
+  margin-left: var(--space-2);
+  color: var(--ink-2);
+}
+.search-row mark {
+  background: none;
+  color: inherit;
+  font-weight: 600;
+}
+.search-row :is(small, .search-where) mark {
+  color: var(--ink);
+}
+.search-where,
+.search-word {
+  padding-top: 1px;
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+/* The end of a path says more than its beginning. */
+.search-where {
+  direction: rtl;
+  text-align: left;
+}
+.search-said,
+.search-note {
+  flex: none;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--ink-2);
+}
+.search-note {
+  padding-block: var(--space-2);
+  color: var(--lichen);
+}
+.search-hints {
+  display: flex;
+  flex: none;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+@media (forced-colors: active) {
+  .search-row[aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* A phone: a sign in the row, and the whole screen for the list. */
+@media (max-width: 700px) {
+  .where-search {
+    flex: none;
+    position: static;
+  }
+  .search-open {
+    justify-content: center;
+    width: 44px;
+    min-height: 44px;
+    border-color: transparent;
+    background: none;
+  }
+  .search-open span {
+    position: absolute;
+    width: 1px;
+    clip-path: inset(50%);
+  }
+  .search-open kbd,
+  .search-close kbd,
+  .search-hints {
+    display: none;
+  }
+  .search-panel {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    max-height: none;
+    border-radius: 0;
+    transform-origin: top;
+  }
+  .search-panel:focus-within {
+    outline: none;
+  }
+  :root:has(.search-panel) {
+    overflow: hidden;
+  }
+  .search-field {
+    padding-block: var(--space-1);
+  }
+  .search-close {
+    min-height: 44px;
+    color: var(--action);
+    font-weight: 600;
+  }
+  .search-close span {
+    position: static;
+    width: auto;
+    clip-path: none;
+  }
+  .search-panel .segmented {
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* The row goes on beyond the edge. */
+    padding-right: var(--space-8);
+    mask-image: linear-gradient(
+      to left,
+      transparent,
+      var(--ink) var(--space-8)
+    );
+  }
+  /* Two lines: what it is called, then where it is and what it is. */
+  .search-row {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    gap: 0 var(--space-3);
+    min-height: 56px;
+    align-content: center;
+  }
+  .search-mark {
+    grid-row: 1 / 3;
+  }
+  .search-name {
+    grid-column: 2 / 4;
+  }
+  .search-where {
+    grid-column: 2;
+  }
+  .search-where:has(bdi:empty) + .search-word {
+    grid-column: 2 / 4;
+    grid-row: 2;
+  }
+}

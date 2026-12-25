@@ -2,7 +2,13 @@
 // A button that opens a menu of actions: for what is used less often than a
 // button of its own deserves.
 import type React from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import "./menu.css";
 
 export interface MenuAction {
@@ -18,13 +24,15 @@ export interface MenuAction {
 export function Menu({
   label,
   ariaLabel,
+  title,
   disabled,
   className,
   items,
   buttonRef,
 }: {
-  label: string;
+  label: ReactNode;
   ariaLabel?: string;
+  title?: string;
   disabled?: boolean;
   /** The menu's button, for a caller that returns focus to it later. */
   buttonRef?: React.MutableRefObject<HTMLButtonElement | null> | undefined;
@@ -81,6 +89,7 @@ export function Menu({
         }}
         type="button"
         className={className}
+        title={title}
         aria-label={ariaLabel}
         disabled={disabled}
         aria-haspopup="menu"
@@ -93,7 +102,9 @@ export function Menu({
         <div
           ref={menu}
           role="menu"
-          aria-label={ariaLabel ?? label}
+          aria-label={
+            ariaLabel ?? (typeof label === "string" ? label : undefined)
+          }
           className="menu-list"
           onKeyDown={onKeyDown}
         >
