@@ -228,9 +228,7 @@ export function compareInWorkers(comparing: Comparing): {
     const never =
       comparison?.ends === false &&
       (!starting || comparison.group === "starting");
-    const left = never
-        ? 1000
-        : Math.max(milliseconds, times * slowest);
+    const left = never ? 1000 : Math.max(milliseconds, times * slowest);
     let timer: NodeJS.Timeout;
     const late = new Promise<boolean>((resolve) => {
       timer = setTimeout(() => resolve(true), left);
