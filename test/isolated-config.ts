@@ -54,6 +54,7 @@ for (const name of [
   "PYMTHEG_CONFIG_HOME",
   "PYMTHEG_CACHE_HOME",
   "PYMTHEG_TEST",
+  "PYMTHEG_TEST_LEAST_FREE",
   "PYMTHEG_AUTO_SYNC",
 ])
   if (!DEFAULT_INHERITED_ENV_VARS.includes(name))
