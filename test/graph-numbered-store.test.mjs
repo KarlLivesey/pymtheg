@@ -126,6 +126,14 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   assert.equal(run.isFinished(reader), false);
   child.kill("SIGKILL");
   await once(child, "exit");
+  // The run that lost the store says so, also where it reads what is gone.
+  const { heldLinks } = store;
+  const links = files[0].file.result.links;
+  Object.assign(store, { readsAnalysed: true, heldLinks: { at: () => links } });
+  assert.throws(() => reads.analysisLinks(store, files[0].file.module), {
+    name: "GraphIndexTakenOver",
+  });
+  Object.assign(store, { readsAnalysed: false, heldLinks });
   assert.throws(() => parsed.writeParsedFile(store, files[0].file), {
     name: "GraphIndexTakenOver",
   });

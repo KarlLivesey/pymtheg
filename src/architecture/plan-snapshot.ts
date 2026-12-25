@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Read the head plan and keep its revision, records and code links consistent. */
+import { syncedFirst } from "./code-links-graph.js";
 import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
 import { planningExists, projectRoot, withStore } from "./code-links-store.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
@@ -135,6 +136,12 @@ export async function withPlan<T>(
 ): Promise<T> {
   const root = await projectRoot(input.root);
   const orEmpty = input.orEmpty ?? false;
+  // A write's graph is brought up to date before it takes the design lock.
+  const read = write
+    ? (await planReadsCode(input))
+      ? await syncedFirst(root, input)
+      : { ...input, noSync: true }
+    : input;
   return withStore(
     root,
     write,
@@ -167,7 +174,7 @@ export async function withPlan<T>(
         ? redo
         : { value: use(store, now, code, root) };
     for (;;) {
-      // A write takes the store's write lock after the graph sync, waiting
+      // A write takes the store's write lock after the graph is read, waiting
       // for another writer without a deadline, and writes in that
       // transaction.
       try {
@@ -175,7 +182,7 @@ export async function withPlan<T>(
           root,
           store.db,
           (record) => plan.records.documentOf(record) !== undefined,
-          input,
+          read,
           // A read runs in one read transaction, the head plan read at its
           // start (`readPlanAt`): a save cannot land between its queries,
           // and the revision labels what it read. A write reads in its own.

@@ -470,6 +470,11 @@ kbd {
   background: var(--danger-bg);
   color: var(--danger);
   border-color: var(--danger-border);
+  /* As wide as "Cancelling…", so that pressing it moves nothing. */
+  min-width: 112px;
+}
+.button.stop-place {
+  visibility: hidden;
 }
 select {
   border: 1px solid var(--border);
