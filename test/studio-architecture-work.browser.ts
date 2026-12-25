@@ -9,8 +9,6 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
-import type { WorkIssue } from "../dist/architecture/work.js";
-import { workPage } from "../dist/architecture/work-page.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-work-ui-"));
 let app, browser;
@@ -21,9 +19,7 @@ function gate() {
   });
   return { wait, release };
 }
-const first = gate(),
-  reached = gate(),
-  later = gate();
+const first = gate();
 try {
   app = await startStudio({ path: root });
   const signal = new AbortController().signal,
@@ -91,169 +87,48 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1500, height: 1050 },
   });
-  const offsets: number[] = [];
   let attempts = 0;
-  // A list of gaps to answer a later read with, when set: each read is
-  // answered with the page of it the read asks for, as Studio pages.
-  let answerWith: WorkIssue[] | null = null;
-  // The origins read, in order.
-  const origins: string[] = [];
-  await page.route("**/api/architecture/work?*", async (route) => {
-    const asked = new URL(route.request().url()).searchParams;
-    origins.push(asked.get("origin")!);
-    if (answerWith) {
-      offsets.push(Number(asked.get("offset")));
-      if (offsets.length === 2) {
-        reached.release();
-        await later.wait;
-      } else if (offsets.length === 3) {
-        await route.fulfill({
-          status: 503,
-          json: { error: "Page unavailable" },
-        });
-        return;
-      }
-      await route.fulfill({
-        json: {
-          revision: asked.get("revision"),
-          origin: asked.get("origin"),
-          key: "answered",
-          ...workPage(
-            answerWith.filter((i) => i.origin === asked.get("origin")),
-            Number(asked.get("offset")),
-            Number(asked.get("limit")),
-          ),
-        },
-      });
-    } else if (++attempts === 1) {
-      await first.wait;
-      await route.fulfill({
-        status: 503,
-        contentType: "application/json",
-        body: JSON.stringify({ error: "Controlled unavailable" }),
-      });
-    } else await route.continue();
+  await page.route("**/api/architecture/plan-list?*", async (route) => {
+    if (
+      new URL(route.request().url()).searchParams.get("view") !== "attention" ||
+      ++attempts > 1
+    )
+      return route.continue();
+    await first.wait;
+    await route.fulfill({ status: 503, json: { error: "Not now" } });
   });
   await page.goto(app.url + "&view=editor");
-  await page
-    .getByRole("button", { name: "Needs attention", exact: true })
-    .click();
-  const work = page.getByRole("region", {
-    name: "Architecture work to review",
-  });
-  await expect(work.getByRole("status")).toContainText(
-    "Checking recorded planning gaps",
-  );
-  await expect(work).not.toContainText("No gaps found");
+  const rows = page.locator(".plan-row"),
+    list = page.locator(".plan-list"),
+    nothing = page.getByRole("heading", { name: "Nothing needs attention" });
+  await expect(rows.first()).toBeVisible();
+  await page.getByRole("button", { name: "Attention", exact: true }).click();
+  // Not known yet, or not to be had, is never shown as nothing.
+  await expect(list).toHaveAttribute("aria-busy", "true");
+  await expect(nothing).toHaveCount(0);
   first.release();
-  await expect(work.getByRole("alert")).toContainText(
-    "Could not check planning gaps",
-  );
-  await expect(work).not.toContainText("No gaps found");
-  await work
-    .getByRole("button", { name: "Retry planning checks", exact: true })
-    .click();
-  await expect(work).toContainText("Linked target “api” changed");
-  await expect(work).toContainText("API review");
-  // The imported gaps are read only when their list is opened.
-  assert.deepEqual([...new Set(origins)], ["authored"]);
-  await work.getByText("Imported records and mapping gaps").click();
-  // The count appears only after the imported page has arrived.
-  await expect(
-    work.locator("details.attention-imported summary"),
-  ).toContainText(/\(\d+\)/);
-  await expect(work.getByRole("status")).toHaveCount(0);
-  assert.deepEqual([...new Set(origins)], ["authored", "imported"]);
-  // Gaps of one kind are listed together, their shared advice said once.
-  const missing = work
-    .getByRole("region", { name: "Your planning work" })
-    .getByRole("region", { name: "Missing criteria" });
-  await expect(missing.getByRole("heading")).toHaveText("Missing criteria (2)");
-  await expect(
-    missing.getByText("Describe an observable acceptance check."),
-  ).toHaveCount(1);
-  await expect(missing.getByRole("listitem")).toHaveCount(2);
-  await expect(missing).toContainText("Keep orders");
-  await expect(missing).toContainText("Keep payments");
-  // A kind shares its advice only when every gap of it does, not just the
-  // shown page: 101 gaps, the last saying something else.
-  answerWith = Array.from({ length: 101 }, (_, i) => ({
-    id: "plan:API-review",
-    kind: "stale-evidence",
-    origin: "authored",
-    target: "function:api",
-    message: i < 100 ? "Review A." : "Review B.",
-  }));
-  await page.getByRole("button", { name: "List", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Needs attention", exact: true })
-    .click();
-  const stale = work
-    .getByRole("region", { name: "Your planning work" })
-    .getByRole("region", { name: "Stale evidence" });
-  await expect(stale.getByRole("heading")).toHaveText("Stale evidence (101)");
-  await expect(stale.locator(":scope > p")).toHaveCount(0);
-  await expect(stale.getByRole("listitem")).toHaveCount(100);
-  await expect(stale.getByRole("listitem").first()).toContainText("Review A.");
-  // Hold the next page until cancelled, fail it once on resume and retry it.
-  await work
-    .getByRole("region", { name: "Your planning work" })
-    .getByRole("button", { name: "Show more items (1 remaining)" })
-    .click();
-  await reached.wait;
-  await expect(work.getByRole("status")).toContainText(
-    "Checking recorded planning gaps",
-  );
-  await expect(work).not.toContainText("No gaps found");
-
-  const cancel = work.getByRole("button", { name: "Cancel planning checks" });
-  await expect(cancel).toBeVisible();
-  await cancel.click();
-  await expect(stale.getByRole("listitem")).toHaveCount(100);
-  const resume = work.getByRole("button", { name: "Resume planning checks" });
-  await expect(resume).toBeVisible();
-  later.release();
-  await resume.click();
-  await expect(work.getByRole("alert")).toContainText("Page unavailable");
-  await expect(stale.getByRole("listitem")).toHaveCount(100);
-  await work.getByRole("button", { name: "Retry planning checks" }).click();
-  await expect(stale.getByRole("listitem")).toHaveCount(101);
-  await expect(stale.getByRole("listitem").last()).toContainText("Review B.");
-  assert.deepEqual(offsets, [0, 100, 100, 100]);
-  // A kind the server lists only a page of (plan drift) counts all of it,
-  // in its group and in the list's heading, claims no shared advice, and
-  // says how many are listed and how many were not sent: 101 of 102 sent,
-  // 100 on the first page.
-  answerWith = Array.from({ length: 101 }, () => ({
-    id: "plan:API-review",
-    kind: "plan-drift",
-    origin: "authored",
-    target: "plan:R03",
-    message: "The plan says it, but the code does not show it.",
-    kindTotal: 102,
-  }));
-  await page.getByRole("button", { name: "List", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Needs attention", exact: true })
-    .click();
-  const drift = work
-    .getByRole("region", { name: "Your planning work" })
-    .getByRole("region", { name: "Plan drift" });
-  await expect(drift.getByRole("heading")).toHaveText("Plan drift (102)");
-  await expect(drift.locator(":scope > p")).toHaveText([
-    "100 of 102 listed here; 1 not read into this view.",
-  ]);
-  await expect(
-    work
-      .getByRole("region", { name: "Your planning work" })
-      .getByRole("heading", { level: 3 }),
-  ).toHaveText("Your planning work (102)");
-  answerWith = null;
-  await page.getByRole("button", { name: "List", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Needs attention", exact: true })
-    .click();
-  await expect(missing).toContainText("Keep payments");
+  await expect(list.getByRole("alert")).toContainText("Not now");
+  await expect(nothing).toHaveCount(0);
+  await list.getByRole("button", { name: "Try again to load records" }).click();
+  // One line for a record, with the worst that is wrong; all of it, in full,
+  // on the record.
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("API review");
+  await expect(rows).toContainText("evidence is out of date");
+  await rows.click();
+  const wrong = page.getByRole("region", { name: "What needs attention" });
+  await expect(wrong).toContainText("Linked target “api” changed");
+  // Records that do not say when they are done are counted, and shown when
+  // asked for, not mixed with what is wrong.
+  await expect(list).toContainText("2 records do not say when they are done.");
+  await list.getByRole("button", { name: "Show them" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Keep orders");
+  await expect(rows.last()).toContainText("Keep payments");
+  await rows.first().click();
+  await expect(wrong).toContainText("Describe an observable acceptance check.");
+  // The filter is part of the address.
+  await expect(page).toHaveURL(/show=attention&.*without=check/);
   await page.screenshot({
     path: browserEvidence("product-audit/planning-needs-attention.png"),
     fullPage: true,
@@ -296,11 +171,8 @@ try {
     .click();
   await expect(form).toHaveCount(0);
   // Follow the direct link back to the decision behind the requirement.
-  await page.getByRole("button", { name: "List", exact: true }).click();
-  await page
-    .locator(".architecture-row")
-    .filter({ hasText: "Keep orders" })
-    .click();
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.locator(".plan-row").filter({ hasText: "Keep orders" }).click();
   const source = page
     .getByRole("region", { name: "Direct planning links" })
     .getByRole("button", { name: /Track requirement/ });
@@ -375,7 +247,6 @@ try {
   );
 } finally {
   first.release();
-  later.release();
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });

@@ -14,10 +14,13 @@ import { DocumentReader } from "./DocumentReader";
 import { PlanFromDocument } from "./PlanFromDocument";
 import { PlanningEvidence } from "./PlanningEvidence";
 import { RecordCodeLinks } from "./RecordCodeLinks";
+import { RecordIssues } from "./plan/RecordIssues";
+import { lookupEntity } from "./useEntityLookup";
 import { RemovePlanRecord } from "./RemovePlanRecord";
 import { RecordTitle } from "./RecordTitle";
 import { proseSummary, TextBody } from "./TextGist";
-import { useCodeStatus } from "./ArchitectureViewBrowser";
+import { statusFromCode } from "../../src/architecture/plan-status";
+import { useShownState } from "./ArchitectureViewBrowser";
 import { PlanStructureSummary } from "./PlanStructureFields";
 import { FunctionDesignSummary } from "./FunctionDesign";
 import { functionDesignOf } from "../../src/architecture/function-design";
@@ -30,12 +33,25 @@ import {
 } from "./ArchitectureViewData";
 import { Button } from "./ui/Button";
 import { StateMark } from "./ui/StateMark";
-import { shownState } from "./ui/state";
+import { shownItemState, shownState } from "./ui/state";
 
 /**
  * The selected design record with its contract, connections and possible
  * impact, or the selected document.
  */
+/** Why a record shows another state than the status it has. */
+function whyShown(kind: string, state: string, endedIn: string | undefined) {
+  if (endedIn)
+    return `as ${endedIn} finished it. To work on it again, plan it in a new version.`;
+  if (kind === "question")
+    return state === "answered"
+      ? "as something accepted or built answers it."
+      : "until something accepted or built answers it.";
+  return statusFromCode(kind)
+    ? "from its linked code."
+    : "as the open version has it.";
+}
+
 export function ArchitectureViewDetail({
   rowStatus,
   onReturnToDesign,
@@ -94,7 +110,7 @@ export function ArchitectureViewDetail({
     createOnly: boolean,
   ) => void;
 }) {
-  const shown = useCodeStatus(index.id);
+  const state = useShownState(index.id, detail?.entity.id, planningChanges);
   const data = detail && object(detail.data) ? detail.data : {};
   const calls = detail?.edges ?? [];
   useEffect(() => {
@@ -115,10 +131,13 @@ export function ArchitectureViewDetail({
   // from the previous revision, even if the refresh failed or was cancelled.
   const readAt = detail?.revision ?? openedDocument?.revision;
   const stale = readAt !== undefined && readAt !== index.id;
-  const displayStatus = detail ? (rowStatus ?? shown(detail.entity)) : "";
+  const displayStatus = detail
+    ? (rowStatus ?? state?.state ?? detail.entity.status)
+    : "";
   return (
     <div
       className="architecture-detail"
+      data-place="detail"
       key={detail?.entity.id ?? openedDocument?.path}
     >
       {onReturnToDesign && (detail || openedDocument) && (
@@ -139,7 +158,9 @@ export function ArchitectureViewDetail({
               ? "Status as it was recorded"
               : detail.entity.kind === "question"
                 ? "Status from its answer"
-                : "Status from its linked code"}
+                : statusFromCode(detail.entity.kind)
+                  ? "Status from its linked code"
+                  : "Status from the plan’s versions"}
           </span>
           <h2>
             <RecordTitle record={detail.entity} />
@@ -159,6 +180,25 @@ export function ArchitectureViewDetail({
           <p className="record-state">
             <StateMark state={shownState(displayStatus)} />
           </p>
+          {displayStatus !== detail.entity.status &&
+            detail.entity.id.startsWith("plan:") && (
+              <p className="muted">
+                Its own status, “{shownState(detail.entity.status).word}”, is
+                saved. It shows “
+                {shownItemState(displayStatus, detail.entity.kind).word}”{" "}
+                {whyShown(detail.entity.kind, displayStatus, state?.endedIn)}
+              </p>
+            )}
+          <RecordIssues
+            id={detail.entity.id}
+            revision={index.id}
+            changes={planningChanges}
+            onOpenCopy={(id) =>
+              void lookupEntity(index.id, id).then(
+                (copy) => copy && openDocument(copy.document),
+              )
+            }
+          />
           {!detail.entity.id.startsWith("plan:") && (
             <>
               <button

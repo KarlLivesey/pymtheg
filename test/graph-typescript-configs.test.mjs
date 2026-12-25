@@ -357,15 +357,21 @@ test("several tsconfig projects in one repository each resolve by their own sett
   await project(withInstalled, async (graph) => {
     inOneThread = rows(graph);
   });
+  // The other of the two then ends too, and larger ones follow: at least one,
+  // and the one that runs alone.
   process.env.PYMTHEG_TEST_TS_OUT_OF_MEMORY_GROUP = "packages/a/tsconfig.json";
+  resetGraphWork();
   try {
     await project(withInstalled, async (graph) => {
       assert.deepEqual(rows(graph), inOneThread);
     });
+    const { counts } = graphWork;
+    assert.equal(counts["analyze.typescript.workersLarger"], 1);
+    assert.ok(counts["analyze.typescript.workers"] >= 4);
   } finally {
     delete process.env.PYMTHEG_TEST_TS_OUT_OF_MEMORY_GROUP;
   }
-  // A worker with the full heap killed on that project: it is retried
+  // A worker killed on that project: it is retried
   // alone, the same. Killed alone too, only that project's files fail (for
   // now); every other row stays.
   process.env.PYMTHEG_TEST_TS_CRASH_GROUP = "packages/a/tsconfig.json";

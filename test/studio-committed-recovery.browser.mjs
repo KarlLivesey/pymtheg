@@ -34,7 +34,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await page
-    .locator(".architecture-row")
+    .locator(".plan-row")
     .filter({ hasText: "Original decision" })
     .click();
   await page

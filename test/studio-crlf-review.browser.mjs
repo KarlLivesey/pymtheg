@@ -57,12 +57,11 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await page.getByLabel("Record type").selectOption("decision");
   await page.getByLabel("Record status").selectOption("accepted");
-  await page
-    .locator(".architecture-row")
-    .filter({ hasText: "Keep backups" })
-    .click();
+  await page.keyboard.press("Escape");
+  await page.locator(".plan-row").filter({ hasText: "Keep backups" }).click();
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })
     .click();
@@ -89,12 +88,11 @@ try {
     signal,
   );
   await page.reload();
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await page.getByLabel("Record type").selectOption("decision");
   await page.getByLabel("Record status").selectOption("accepted");
-  await page
-    .locator(".architecture-row")
-    .filter({ hasText: "Keep backups" })
-    .click();
+  await page.keyboard.press("Escape");
+  await page.locator(".plan-row").filter({ hasText: "Keep backups" }).click();
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })
     .click();
