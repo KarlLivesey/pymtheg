@@ -16,7 +16,9 @@
 // In a session (C-45), a scoped run's parses are kept for the next run
 // (`KeptParses`): the next edit of the file builds the same programs, and
 // reuses each file whose text and parse key are the same, so it parses and
-// binds only what changed. A full run neither records nor reuses them.
+// binds only what changed. A full run neither records nor reuses them; a
+// worker process that compared an edit before it goes on from the parses of
+// its last programs (`parsesAfter`).
 import { posix } from "node:path";
 import { getHeapStatistics } from "node:v8";
 import ts from "typescript";
@@ -90,6 +92,14 @@ export const sharedParses = (
   rebuilt: false,
   again: false,
 });
+
+/** Shared parses that begin with what another model of the same files had: the
+ * files of its last program, and those used last. */
+export const parsesAfter = (before: SharedParses): SharedParses => {
+  detachCurrent(before);
+  const { current, recent, recentCharacters } = before;
+  return { ...sharedParses(), current, recent, recentCharacters };
+};
 
 const keptKey = (key: string, name: string) => `${key}\0${name}`;
 
