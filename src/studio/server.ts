@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 import {
   graphSyncStatus,
-  handRustUpgrade,
   holdGraphSync,
   startGraphSync,
   stopGraphSync,
@@ -109,7 +108,6 @@ export async function startStudio(options: {
       index,
       () => graphSyncStatus(sync),
       () => holdGraphSync(sync),
-      (explicit) => handRustUpgrade(sync, explicit),
     ),
   ];
   const streams = new Map<ServerResponse, boolean>();

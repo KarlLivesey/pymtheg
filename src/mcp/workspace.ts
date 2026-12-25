@@ -11,7 +11,6 @@ import {
   type DesignWatch,
 } from "../studio/design-watch.js";
 import {
-  handRustUpgrade,
   startGraphSync as startSync,
   stopGraphSync,
   type GraphSync,
@@ -851,8 +850,6 @@ export async function waitForIdle(workspace: AgentWorkspace) {
  */
 export async function startGraphSync(workspace: AgentWorkspace): Promise<void> {
   if (workspace.sync) return;
-  workspace.graph.upgrade.handOver = (explicit) =>
-    handRustUpgrade(workspace.sync, explicit);
   const sync = await startSync(workspace.root);
   // Closed meanwhile: nothing keeps it.
   if (sync && workspace.shutdown.signal.aborted) await stopGraphSync(sync);

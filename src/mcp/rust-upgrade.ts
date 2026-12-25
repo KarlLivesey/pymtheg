@@ -9,11 +9,10 @@
  * not started again until the next explicit index. Closing the server stops
  * it: the CLI ends its toolchain processes on SIGTERM.
  *
- * With a shared daemon the run is the daemon's (`handOver`): there is one
- * for the project, and a server that ends does not throw it away. A server
- * whose daemon is gone starts one itself. Several such servers, or one of
- * another version beside the daemon, take turns (`upgradeTurn`): the first
- * makes the run, and those after it find its answers stored.
+ * Every server on a project and its auto-sync daemon find the same edit and
+ * start one each. They take turns (`upgradeTurn`): the first makes the run,
+ * and those after it find its answers stored. Each has the environment of
+ * its own starter, which build scripts can ask for.
  *
  * The run holds one end of a pipe from its starter (its stdin). The system
  * closes that when the starter ends in any way, also killed, and the run
@@ -31,8 +30,6 @@ export interface RustUpgrade {
   readonly root: string;
   readonly launch: (root: string) => ChildProcess;
   child: ChildProcess | undefined;
-  /** Asks the shared daemon to make the run; false when there is none. */
-  handOver: ((explicitIndex: boolean) => Promise<boolean>) | undefined;
   /** The last upgrade exited unsuccessfully. */
   failed: boolean;
   closed: boolean;
@@ -64,7 +61,6 @@ export function createRustUpgrade(
           },
         )),
     child: undefined,
-    handOver: undefined,
     failed: false,
     closed: false,
     exited: Promise.resolve(),
@@ -99,18 +95,13 @@ export function upgradeAfter(
   explicitIndex: boolean,
 ): void {
   if (explicitIndex) upgrade.failed = false;
-  if (rustState !== "stale" || upgrade.closed) return;
-  if (!upgrade.handOver) return startUpgrade(upgrade);
-  void upgrade.handOver(explicitIndex).then(
-    (taken) => {
-      if (!taken) startUpgrade(upgrade);
-    },
-    () => startUpgrade(upgrade),
-  );
-}
-
-function startUpgrade(upgrade: RustUpgrade): void {
-  if (upgrade.child || upgrade.failed || upgrade.closed) return;
+  if (
+    rustState !== "stale" ||
+    upgrade.child ||
+    upgrade.failed ||
+    upgrade.closed
+  )
+    return;
   const child = upgrade.launch(upgrade.root);
   upgrade.child = child;
   upgrade.exited = new Promise((resolve) => {
@@ -121,7 +112,8 @@ function startUpgrade(upgrade: RustUpgrade): void {
       resolve();
     };
     child.once("error", () => done(true));
-    child.once("exit", (code) => done(code !== 0));
+    // 2: it finished, with a file that does not parse, say.
+    child.once("exit", (code) => done(code !== 0 && code !== 2));
   });
   child.unref();
   // Held for as long as this process lives, without keeping it alive.

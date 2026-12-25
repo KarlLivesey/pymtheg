@@ -104,8 +104,6 @@ export function codeIndexRoutes(
   /** Holds auto-sync while the index runs (holdGraphSync). */
   hold: () => Promise<() => Promise<void>> = () =>
     Promise.resolve(() => Promise.resolve()),
-  /** Has the shared daemon make the Rust run (rust-upgrade.ts). */
-  handOver?: (explicit: boolean) => Promise<boolean>,
 ) {
   const handle = async ({ req, url, send }: StudioRoute): Promise<boolean> => {
     if (url.pathname === "/api/code-index/cancel") {
@@ -126,7 +124,6 @@ export function codeIndexRoutes(
       return send({ ...view(index.last), autoSync: await autoSync() });
     if (req.method !== "POST") throw new StudioError(405, "Use GET or POST");
     index.jobs ??= graphJobs.createGraphJobs(index.root);
-    index.jobs.upgrade.handOver = handOver;
     // One run at a time: a second click shows the run already going.
     if (!graphJobs.activeId(index.jobs)) {
       const release = await hold();

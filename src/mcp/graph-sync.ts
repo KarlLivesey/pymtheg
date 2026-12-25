@@ -33,7 +33,6 @@ import {
   daemonSource,
   daemonStatus,
   rootIdentity,
-  upgradeByDaemon,
   type DaemonClient,
 } from "./graph-daemon-client.js";
 import type { WorkerInventory } from "./graph-worker.js";
@@ -135,16 +134,6 @@ export async function graphSyncStatus(
       reason: "the shared graph daemon is not reachable",
     };
   }
-}
-
-/** Hands a pending Rust route to the shared daemon; false without one. */
-export async function handRustUpgrade(
-  sync: GraphSync | undefined,
-  explicit: boolean,
-): Promise<boolean> {
-  if (sync?.kind === "waiting")
-    return handRustUpgrade(sync.waiting.sync, explicit);
-  return sync?.kind === "daemon" && upgradeByDaemon(sync.client, explicit);
 }
 
 /**
