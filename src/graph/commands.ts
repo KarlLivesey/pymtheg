@@ -411,6 +411,7 @@ async function executeGraphOnce(
     !options.registry &&
     !options.session?.injectedRegistry;
   let store: SqliteGraphStore | null = null;
+  let oldMessages = false;
   if (exists)
     try {
       store = stageSync("command.sqliteOpen", () =>
@@ -705,10 +706,17 @@ async function executeGraphOnce(
       const total = response.sync.report.claimed;
       options.progress?.({ phase: "complete", done: total, total });
     }
+    // Any index or sync, also one that changed nothing.
+    oldMessages =
+      (shouldIndex || ["index", "sync"].includes(request.command)) &&
+      response.sync.complete &&
+      !!store &&
+      graphStore.holdsOldMessages(store);
     return response;
   } finally {
     stageSync("command.sqliteClose", () => {
       if (store) graphStore.close(store);
     });
+    if (oldMessages) graphStore.forgetOldMessages(path);
   }
 }
