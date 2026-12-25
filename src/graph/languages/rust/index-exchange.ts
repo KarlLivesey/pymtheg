@@ -128,7 +128,7 @@ export function exchanges(
     globbed,
     walked,
     brings,
-    moduleScope,
+    functionAt,
   } = meanings(selection, crates, behind);
 
   const { pairOf, of, holds } = openPairs((pair) => follow(pair));
@@ -216,12 +216,23 @@ export function exchanges(
   const groups = new Map<string, Version[]>();
   const keyOf = ({ file, scope }: Site, name: string, owner = "") =>
     [file, scope, owner, name].join("\0");
-  /** What a name is around the function that has another in some build. */
-  const outerOf = (at: Site, name: string): Version[] => {
-    const scope = moduleScope(at);
-    return scope === at.scope
-      ? []
-      : (groups.get(keyOf({ file: at.file, scope }, name)) ?? []);
+  /**
+   * What a function brings in some builds only hides what the name is around
+   * it. The conditions of the function itself hold wherever its code is.
+   */
+  const overOuter = (at: Site, name: string, versions: readonly Version[]) => {
+    const home = functionAt(at);
+    if (!home) return;
+    const own = versions.map(({ is, conditions }) => ({
+      ...{ is, file: at.file },
+      conditions: conditions.filter((each) => !home.conditions.includes(each)),
+    }));
+    const outer = groups.get(keyOf(home, name));
+    if (outer && own.every(({ conditions }) => conditions.length))
+      compare([
+        ...own,
+        ...outer.map(({ is, conditions, file }) => ({ is, conditions, file })),
+      ]);
   };
   const conditionsOf = (fact: SymbolFact) =>
     written([...fact.conditions, ...(moduleChain.get(fact.id) ?? [])]);
@@ -341,6 +352,7 @@ export function exchanges(
     }
     for (const [scope, versions] of globs) {
       const at = { file, scope };
+      const home = functionAt(at);
       if (versions.some(({ conditions }) => conditions.length))
         compare(versions);
       // A name of the module's own hides what a glob brings, where it is there.
@@ -359,12 +371,9 @@ export function exchanges(
             const hidden = known?.some(
               (each) => !each.conditions.length && !each.glob,
             );
-            if (
-              hidden ||
-              (!known &&
-                (times.get(name) ?? 0) < 2 &&
-                !(conditions.length && outerOf(at, name).length))
-            )
+            const inner =
+              home && conditions.length && groups.has(keyOf(home, name));
+            if (hidden || (!known && (times.get(name) ?? 0) < 2 && !inner))
               continue;
             for (const each of versionsIn(node, name, at)) {
               const brings: Version = {
@@ -379,24 +388,19 @@ export function exchanges(
           }
       for (const [name, each] of twice) {
         compare(each);
-        // What a function brings hides what is around it, also by a glob.
-        const beyond = outerOf(at, name);
-        if (beyond.length)
-          compare(
-            [...each, ...beyond].map(({ is, conditions }) => ({
-              ...{ is, conditions, file },
-            })),
-          );
+        overOuter(at, name, each);
       }
     }
   }
-  for (const [key, versions] of groups) {
+  for (const [key, versions] of [...groups]) {
     const [file, scope, owner, name] = key.split("\0");
-    const all =
-      scope && !owner && versions.every((each) => each.conditions.length)
-        ? [...versions, ...outerOf({ file: file!, scope }, name!)]
-        : versions;
-    if (all.length > 1) compare(all);
+    if (versions.length > 1) compare(versions);
+    if (
+      scope &&
+      !owner &&
+      versions.every(({ conditions }) => conditions.length)
+    )
+      overOuter({ file: file!, scope }, name!, versions);
   }
 
   const implOf = new Map<Node, string>();

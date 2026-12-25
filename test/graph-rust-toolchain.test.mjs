@@ -1292,17 +1292,19 @@ test("builds: the work of what can take another's place grows with what is asked
           use("crate::h::*"),
         ],
       })),
-      // In a function, over what the module has in every build.
-      (use) => ({
+      // In a function, over what the module has in every build; the function's
+      // own condition is none.
+      ...[[], [one]].map((conditions) => (use) => ({
+        items: [["c.f", { kind: "function", scope: "c", conditions }]],
         uses: [use("a::S"), use("crate::b::*", [one], "c::f")],
-      }),
+      })),
       // In a macro call, whatever is brought there under another name.
       ...["S", "Other"].map((name) => (use) => ({
         uses: [use("crate::b::*")],
         macros: [{ scope: "c", name, path: "crate::a::S", conditions: [not] }],
       })),
     ].map(written),
-    [true, false, true, true, true, true, false, true, true, false],
+    [true, false, true, true, true, true, false, true, false, true, false],
   );
 
   // What a function of a macro call uses, or a text there says, is not used

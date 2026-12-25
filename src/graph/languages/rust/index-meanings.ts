@@ -308,8 +308,14 @@ export function meanings(
     const scope = [fact.scope, fact.name].filter(Boolean).join("::");
     return [{ file: fact.file, scope }];
   };
-  /** The scope of the module a place is in: a function has one of its own. */
-  const moduleScope = (at: Site) => sitesOf(moduleBy(["self"], at))[0]!.scope;
+  /** The function of a module that a place is in, if it is in one. */
+  const functionAt = (at: Site): SymbolFact | undefined => {
+    const scope = sitesOf(moduleBy(["self"], at))[0]!.scope;
+    const [name] = at.scope.slice(scope && scope.length + 2).split("::");
+    return bySite
+      .get(`${at.file}\0${scope}`)
+      ?.find((fact) => fact.kind === "function" && fact.name === name);
+  };
   const placeOf = ({ file, scope }: Site) => `${file}\0${scope}`;
   const outer = new Map<string, Set<string>>();
   /** The module of a place and those around it, by where they stand. */
@@ -443,7 +449,7 @@ export function meanings(
       globbed,
       walked,
       brings,
-      moduleScope,
+      functionAt,
     },
   };
 }
