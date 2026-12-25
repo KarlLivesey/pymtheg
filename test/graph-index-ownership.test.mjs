@@ -26,6 +26,7 @@ import {
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
+import { requirementsFor } from "../dist/architecture/code-links.js";
 import * as graphStore from "../dist/graph/store.js";
 
 const child = new URL("graph-index-ownership-child.mjs", import.meta.url)
@@ -296,6 +297,14 @@ test(
       const early = await cli(root, "callers", "Hello");
       assert.equal(early.syntaxOnly, true);
       assert.equal(early.data.possibleCallers.length, 1);
+      // Which records an edit touches rests on callers that are not there yet.
+      const touched = await requirementsFor({
+        root,
+        symbol: "Hello",
+        impact: true,
+      });
+      assert.equal(touched.impactWithheld, true);
+      assert.match(touched.impactNotes.join(), /first index has not finished/);
       // It says that all is there only while that is so.
       const said = async () => {
         const { warnings, data } = await cli(root, "search", "Later");
