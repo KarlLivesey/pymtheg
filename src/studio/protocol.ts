@@ -54,7 +54,7 @@ export interface StudioRun {
   /** The files its file reaches through its imports, and those that each file
    * something was found in reaches. */
   reaches?: Record<string, string[]>;
-  /** Those of them that could not be read when it ran. */
+  /** Where it found nothing for an import. */
   absent?: string[];
   error: string | null;
   persistenceError?: string;
