@@ -182,8 +182,9 @@ async function overlapping(source) {
         { had: 4, took: 1.8 },
         { had: 4, took: 3.2 },
         { had: 4 },
+        { had: 0.5 },
       ].map((short) => enoughFor(short, 1)),
-      [2, 4, undefined, 4],
+      [2, 4, undefined, 4, 1.25],
     );
     // Rust's analysis is held until TypeScript's has ended: progress then
     // names Rust's again, and the thread still awaits a module's promise.

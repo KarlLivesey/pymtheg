@@ -31,8 +31,10 @@ export function enoughFor(
   { had, took }: Pick<Shortage, "had" | "took">,
   reserve = leastFree(),
 ): number | undefined {
-  if (took === undefined) return had;
-  return took >= 0.75 * had ? undefined : Math.min(had, 2 * took + reserve);
+  if (took !== undefined && took >= 0.75 * had) return undefined;
+  const enough = took === undefined ? had : Math.min(had, 2 * took + reserve);
+  // With less it would be stopped at once.
+  return Math.max(enough, 1.25 * reserve);
 }
 
 function saidOf(short: Shortage): string {
