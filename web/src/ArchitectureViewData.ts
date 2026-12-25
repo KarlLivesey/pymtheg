@@ -109,6 +109,9 @@ export interface OpenedDocument {
   fragment?: string;
   /** The revision `text` was read at (an overview read later may be newer). */
   revision: string;
+  /** The first one it was read at with this text: what is shown of it stays
+   * while others write. */
+  since: string;
 }
 
 type SelectionTarget =
@@ -363,7 +366,15 @@ export function useArchitectureOverview({
           ),
         );
         if (signal.aborted) return;
-        setDocument({ ...doc, fragment, revision });
+        setDocument((old) => ({
+          ...doc,
+          fragment,
+          revision,
+          since:
+            old?.path === doc.path && old.text === doc.text
+              ? old.since
+              : revision,
+        }));
         setDetail(null);
       }
       underWay.current = null;

@@ -2,7 +2,7 @@
 // The browser's history and Studio, both ways: what the browser asks for (at
 // the start, by Back and Forward, or an address typed) goes to the views as
 // an ask, and what the views show is reported back as the address.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useInsertionEffect, useRef, useState } from "react";
 import { isStep, readAddress, writeAddress, type Address } from "./address";
 import { openingHash } from "./session";
 
@@ -38,9 +38,6 @@ export interface Ask {
   count: number;
 }
 
-/** Said as one goes on from an entry, while it is still the shown one. */
-export const stepping = "pymtheg-stepping";
-
 /** One entry of the browser's history. */
 interface Entry {
   /** Its name, for where it was scrolled to. */
@@ -53,7 +50,6 @@ const entry = () => (history.state ?? {}) as Entry;
 export const entryKey = () => entry().key ?? "";
 /** Goes on to an entry of its own. */
 function step(url: string, more?: unknown) {
-  window.dispatchEvent(new Event(stepping));
   history.pushState(
     { key: crypto.randomUUID(), from: location.hash, more },
     "",
@@ -79,7 +75,8 @@ export function useAddress() {
   // The browser has asked and the views do not know yet: what they still say
   // is of the place before, and must not be written over the one asked for.
   const asking = useRef(false);
-  useLayoutEffect(() => {
+  // Before the views' layout effects: with this commit they know.
+  useInsertionEffect(() => {
     asking.current = false;
   }, [ask]);
   useEffect(() => {
@@ -137,7 +134,8 @@ export function useAddress() {
         }
       },
   );
-  /** What a view says it shows. */
+  /** What a view says it shows, in the commit that shows it: what scrolls
+   * after that belongs to the entry it has now (useScrollMemory). */
   const [said] = useState(
     () => (address: Address, more?: unknown, done?: boolean) => {
       if (!asking.current) report(address, more, done);

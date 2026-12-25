@@ -61,7 +61,7 @@ export function CatalogueCompare({
         if (!live) return;
         const found = (value as { revisions: string[] }).revisions;
         setOthers(found);
-        setOther(found[0] ?? "");
+        setOther((old) => (found.includes(old) ? old : (found[0] ?? "")));
       })
       .catch(() => live && setOthers([]));
     return () => {
