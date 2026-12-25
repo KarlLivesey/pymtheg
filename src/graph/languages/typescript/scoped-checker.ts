@@ -31,7 +31,7 @@ export function checkerSurface(
   const out: string[] = [];
   // The compiler's own count of the types it made by putting arguments in.
   const { getInstantiationCount: made } = checker as unknown as {
-    getInstantiationCount(): number;
+    getInstantiationCount: () => number;
   };
   const madeBefore = made();
   let left = SURFACE_STEPS;
