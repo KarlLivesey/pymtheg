@@ -683,8 +683,8 @@ test("build scripts: an unfinished one withholds only the answers in or through 
     // A path that is there, beside another in the same folder.
     [
       resolve("package.json"),
-      `no ${resolve("libfoo.so")} for ${resolve("package.json")}`,
-      `no ${resolve("libfoo.so")} for $V`,
+      `no /opt/libfoo.so for ${resolve("package.json")}`,
+      "no /opt/libfoo.so for $V",
     ],
     ["build", "cannot build it", "cannot $V it"],
     ["a b c d", "abcd", HOLDS_VALUE],

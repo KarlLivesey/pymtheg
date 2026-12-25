@@ -27,7 +27,6 @@ import {
   leftState,
   runSequence,
 } from "./run.js";
-import { forgetOldMessages } from "./schema.js";
 import { inOneWrite, type NumberedStore } from "./store.js";
 
 /** Begins a run, which writes nothing yet. It takes over at once from a run
@@ -150,10 +149,7 @@ export function completeGraphCommandState(
       });
     });
   }
-  if (published) {
-    keepDecoded(encoded, decoded);
-    forgetOldMessages(store.db);
-  }
+  if (published) keepDecoded(encoded, decoded);
   stopPoints.reached?.("published", store);
   return published;
 }
