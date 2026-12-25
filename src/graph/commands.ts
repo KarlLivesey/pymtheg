@@ -638,8 +638,11 @@ async function executeGraphOnce(
               phase: "waiting",
               done: 0,
               total: 0,
-              message:
-                "another index of this project is running; this one waits for it, then does what is left",
+              message: `another index of this project is running; ${
+                query
+                  ? "this query waits for it (--no-sync answers at once from what is stored)"
+                  : "this one waits for it, then does what is left"
+              }`,
             }),
           );
           if (turn === "answers") return await stored();
