@@ -520,51 +520,68 @@ test("TypeScript re-index equals cold: a project reference reads the edited file
 });
 
 // Nine projects load a file without a written return type: they are compared
-// in a process beside this one, whatever happens to that.
+// in a process beside this one, whatever happens to that, and a full analysis
+// goes on in it. Only the first is strict: it alone sees a `null` go, and
+// calls another overload then.
 test("TypeScript re-index equals cold: an edit compared in several processes", async () => {
   const f = (body, result = "flag ? text : null") =>
     `export function pick(flag: boolean, text: string) {\n  ${body}return ${result};\n}\n`;
+  const loose = JSON.stringify({
+    compilerOptions: { strict: false, allowJs: true },
+    include: ["."],
+  });
   const projects = Object.fromEntries(
     Array.from({ length: 9 }, (_, at) => [
-      [`p${at}/tsconfig.json`, tsconfig(["."])],
+      [`p${at}/tsconfig.json`, at ? loose : tsconfig(["."])],
       [
         `p${at}/use.ts`,
-        'import { pick } from "../lib/f";\nexport const got = pick(true, "a");\ngot?.trim();\n',
+        'import { pick } from "../lib/f";\ndeclare function see(x: string): { left(): void };\ndeclare function see(x: string | null): { right(): void };\nconst seen = see(pick(true, "a"));\nseen.left();\nseen.right();\n' +
+          // The largest is compared first, there.
+          (at ? "" : `// ${"-".repeat(500)}\n`),
       ],
     ]).flat(),
   );
   const { counts } = graphWork;
-  let before = 0;
-  const started = () => {
-    const now = counts["analyze.typescript.comparisonWorkers"] ?? 0;
-    const more = now - before;
-    before = now;
-    return more;
+  const before = {};
+  const more = (name) => {
+    const now = counts[`analyze.typescript.${name}`] ?? 0;
+    const added = now - (before[name] ?? 0);
+    before[name] = now;
+    return added;
   };
   const steps = [
-    { name: "there and here", edit: f("void 0;\n  "), scoped: true, extracted: 1 },
+    { name: "there and here", edit: f("void 0;\n  "), extracted: 1 },
     {
       name: "where it is killed on the first",
       group: "p0/tsconfig.json",
       edit: f("void 1;\n  "),
-      scoped: true,
       extracted: 1,
+    },
+    {
+      name: "where it is killed before it has any",
+      group: "starting",
+      edit: f("void 1;\n  ", "text"),
+      // Itself for the first attempt, then with the nine that see it.
+      extracted: 11,
     },
     {
       name: "where the first never ends",
       group: "p0/tsconfig.json",
       hangs: "1",
-      edit: f("void 2;\n  "),
-      scoped: false,
-      declined: "a comparison without an end",
+      edit: f("void 2;\n  ", "text"),
+      declined: ["a comparison without an end"],
     },
     {
-      // The file's own project is not strict: there it is a string before.
-      name: "where only the others see another type",
-      edit: f("void 2;\n  ", "text"),
-      scoped: true,
-      // Itself for the first attempt, then with the nine that see it.
-      extracted: 11,
+      name: "a project that rests on an assumption",
+      file: "p8/loader.js",
+      edit: 'export {};\nvoid require("./use");\n',
+      declined: ["no previous facts"],
+    },
+    {
+      name: "where the full analysis goes on in it",
+      edit: f("void 2;\n  "),
+      declined: ["a loading program's assumption"],
+      handedOn: 1,
     },
   ];
   const set = ({ group = "none", hangs = "" } = {}) => {
@@ -574,23 +591,19 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
   set(steps[0]);
   try {
     await equalAfterEdits(
-      {
-        ...projects,
-        "lib/tsconfig.json": JSON.stringify({
-          compilerOptions: { strict: false },
-          include: ["."],
-        }),
-        "lib/f.ts": f(""),
-      },
-      steps.map(({ name, edit, scoped, extracted, declined }, at) => ({
-        name,
-        edit: { "lib/f.ts": edit },
-        scoped,
-        extracted,
+      { ...projects, "lib/tsconfig.json": loose, "lib/f.ts": f("") },
+      steps.map((step, at) => ({
+        name: step.name,
+        edit: { [step.file ?? "lib/f.ts"]: step.edit },
+        scoped: !step.declined,
+        extracted: step.extracted,
         check: (_, report) => {
-          assert.ok(started() >= 1, `${name}: compared in this process alone`);
-          if (declined)
-            assert.deepEqual(report.analysisPaths[0].declined, [declined]);
+          assert.ok(
+            step.file || more("comparisonWorkers") >= 1,
+            `${step.name}: compared in this process alone`,
+          );
+          assert.equal(more("workersHandedOn"), step.handedOn ?? 0, step.name);
+          assert.deepEqual(report.analysisPaths[0].declined, step.declined);
           set(steps[at + 1]);
         },
       })),

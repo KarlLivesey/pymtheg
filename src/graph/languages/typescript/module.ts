@@ -151,6 +151,7 @@ import {
 } from "./analysis-common.js";
 import { failedDigest, invalidResult } from "./analysis-results.js";
 import { analysisWorkers, runAnalysisInWorkers } from "./analysis-parallel.js";
+import { endWorkers, type StartedWorker } from "./started-worker.js";
 import { runAnalysis } from "./analysis-run.js";
 import { rekeyKept, surfaceSource } from "./scoped.js";
 import { declaredIn } from "./symbols.js";
@@ -420,6 +421,9 @@ export function typescriptAnalysis(
       // model and programs in either case.
       const giveUp =
         context.dependencyInputs && heldInputs(context.dependencyInputs);
+      /** Worker processes that compared the edit, for the full analysis. */
+      const started: StartedWorker[] = [];
+      try {
       try {
         const attempt = {
           context,
@@ -434,6 +438,7 @@ export function typescriptAnalysis(
             Object.keys(hooks).length
               ? 0
               : analysisWorkers(model, files.length, context.reservedMemory),
+          started,
           ...(named ? { named } : {}),
         };
         const candidate = scopedCandidate(attempt);
@@ -520,7 +525,7 @@ export function typescriptAnalysis(
         context.notice,
       );
       if (workers && sink && !Object.keys(hooks).length)
-        return runAnalysisInWorkers(
+          return await runAnalysisInWorkers(
           inputsOf(),
           context.contextFiles,
           context.dependencyInputs,
@@ -529,8 +534,12 @@ export function typescriptAnalysis(
           workers,
           context.signal,
           context.reservedMemory,
+          started,
         );
       return run(model);
+      } finally {
+        endWorkers(started);
+      }
       function sinkOf() {
         const { emit, reviseEmitted } = context;
         return emit && reviseEmitted ? { emit, reviseEmitted } : undefined;

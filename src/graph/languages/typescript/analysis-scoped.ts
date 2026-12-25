@@ -21,6 +21,7 @@ import {
   type Comparison,
 } from "./scoped-compare.js";
 import { compareInWorkers } from "./scoped-workers.js";
+import type { StartedWorker } from "./started-worker.js";
 import { assumes, namesRecorded } from "./reaching-names.js";
 import {
   analysing,
@@ -77,6 +78,8 @@ export interface ScopedAttempt {
   readonly run: (model: ProjectModel, scope: Scope) => AnalyzedFile[];
   /** How many processes a full analysis would run; 0: this one. */
   readonly workers: (model: ProjectModel) => number;
+  /** Worker processes that run, for the next attempt or the full analysis. */
+  readonly started: StartedWorker[];
   /**
    * The files whose stored record names a path (light input: `files`
    * holds no links). Absent, every file in `files`.
@@ -659,11 +662,17 @@ export async function scopedAnalysis(
         also.add(file.path);
   }
   if (tooMuch(also)) return declined(TOO_MUCH);
+  let changedHere: string | undefined;
   const scope: Scope = {
     path,
     also,
     sessions: new Map(),
     broken: false,
+    // A type that changed shows in the file's own project.
+    goesOn() {
+      changedHere = dependents ? undefined : changeHere(false);
+      return !changedHere;
+    },
   };
   // Failures the programs below find (a syntax error, a compiler
   // exception) other than a quiet failed file: then no scoped result.
@@ -695,13 +704,12 @@ export async function scopedAnalysis(
   const toCompare = hooks.trustSurface || unread ? [] : inOrder;
   // Those of the projects analysed below start from their programs, here.
   const analysedRoots = new Set([path, ...also].map(toVirtual));
-  const here: ProjectGroup[] = [];
-  const elsewhere: ProjectGroup[] = [];
-  for (const group of toCompare)
-    (group.roots.some((root) => analysedRoots.has(root))
-      ? here
-      : elsewhere
-    ).push(group);
+  const here = new Set(
+    toCompare.filter(({ roots }) =>
+      roots.some((root) => analysedRoots.has(root)),
+    ),
+  );
+  const elsewhere = toCompare.filter((group) => !here.has(group));
   const sizeOf = (group: ProjectGroup) => loaded.get(groupName(group))!;
   elsewhere.sort((a, b) => sizeOf(b) - sizeOf(a));
   const workers = compareInWorkers({
@@ -711,35 +719,38 @@ export async function scopedAnalysis(
     dependencies: context.dependencyInputs,
     edit,
     groups: elsewhere,
+    cost: comparing(elsewhere.map(sizeOf)),
     workers: attempt.workers(model),
     reserved: context.reservedMemory ?? 0,
     signal: context.signal,
+    started: attempt.started,
     judge,
   });
   try {
     await workers.handed;
-    // A type that changed shows in the file's own project: before anything is
-    // done for the others, but that their processes start.
-    if (!dependents && (elsewhere.length || here.length > owners.length)) {
-      const changed = judge(compare(here.shift()!));
-      if (changed) return declined(changed);
-    }
     const result = analyseAgain();
     if (!result) return undefined;
-    for (const group of here) {
-      const changed = judge(compare(group));
-      if (changed) return declined(changed);
-    }
-    const changed = await workers.finish(compare);
+    const changed = changeHere(true) ?? (await workers.finish(compare));
     if (changed) return declined(changed);
     return finished(result);
   } finally {
-    workers.stop();
+    workers.release();
   }
 
+  /** Compares, of those left here, the ones already analysed; or `all`. */
+  function changeHere(all: boolean): string | undefined {
+    for (const group of here) {
+      if (!all && !scope.sessions.has(group)) continue;
+      here.delete(group);
+      const changed = judge(compare(group));
+      if (changed) return changed;
+    }
+    return undefined;
+  }
   /** The edited file and those that go along, analysed again. */
   function analyseAgain() {
     const analysed = run(model, scope);
+    if (changedHere) return declined(changedHere);
     const item = analysed.find((entry) => entry.path === path);
     if (
       scope.broken ||

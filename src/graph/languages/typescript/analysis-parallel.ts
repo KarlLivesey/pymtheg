@@ -16,7 +16,7 @@
 // (files that failed with syntax errors, installed declarations it read) is
 // merged before the results are finished.
 import { cpus } from "node:os";
-import { startChildWorker, type ChildWorker } from "../../child-worker.js";
+import type { ChildWorker } from "../../child-worker.js";
 import { usableMemory } from "../../usable-memory.js";
 import { count } from "../../work.js";
 import { GRAPH_HEAP_MB as ANALYSIS_HEAP_MB } from "../../worker-heap.js";
@@ -38,6 +38,12 @@ import type {
 } from "./analysis-worker.js";
 import type { ProjectModel } from "./project.js";
 import { projectRuns, SHARED_SOURCE } from "./shared-projects.js";
+import {
+  READY_AGAIN,
+  startWorker,
+  takeWorker,
+  type StartedWorker,
+} from "./started-worker.js";
 import { takeAdded, type Added } from "./worker-added.js";
 
 const MIB = 1024 * 1024;
@@ -117,7 +123,8 @@ export function testHooks(): Pick<WorkerInput, "outOfMemoryGroup" | "hang"> & {
   crash?: { group: string; alone: boolean };
   killStarting?: true;
   /** Of a comparison (scoped-workers.ts): the group on which its worker is
-   * killed, or never answers and is soon given up. */
+   * killed, or never answers and is soon given up; or every worker is killed
+   * before it is given one ("starting"). */
   comparison?: { group: string; ends: boolean };
 } {
   if (process.env.PYMTHEG_TEST !== "1") return {};
@@ -257,6 +264,9 @@ export async function runAnalysisInWorkers(
   workers: number,
   signal: AbortSignal | undefined,
   reserved = 0,
+  /** Workers that compared the edit before: they go on from what they have
+   * parsed. */
+  started: StartedWorker[] = [],
 ): Promise<AnalyzedFile[]> {
   const analysis = openAnalysis(inputs, model, undefined, sink);
   const arrive = inGroupOrder(analysis.run, !!sink);
@@ -470,33 +480,37 @@ export async function runAnalysisInWorkers(
         : alone
           ? heapFree()
           : cap;
+    const own = (!alone && takeWorker(started)) || startWorker(workerInput.root, limit);
     count("analyze.typescript.workers");
-    count("analyze.typescript.worker-heap-mb", limit);
+    count("analyze.typescript.worker-heap-mb", own.heap);
     const worker: Running = {
       id: alone ? 0 : children.length,
       alone,
       answered: false,
-      limit,
+      limit: own.heap,
       groups: [],
       ready: false,
-      rss: 0,
-      child: undefined!,
+      rss: own.rss,
+      child: own.child,
     };
-    worker.child = startChildWorker(
-      new URL("./analysis-worker.js", import.meta.url),
-      [workerInput.root ?? ""],
-      limit,
-      {
-        message: (message) => receive(worker, message as WorkerMessage),
-        exit: (code, signal) => ended(worker, code, signal),
-      },
-    );
+    own.listener = {
+      message: (message) => receive(worker, message),
+      exit: (code, signal) => ended(worker, code, signal),
+    };
     children.push(worker);
     running.add(worker);
     unmeasured.add(worker);
     starting++;
-    unfed.push(worker);
-    if (!feeding) feed();
+    if (own.fed) {
+      count("analyze.typescript.workersHandedOn");
+      own.child.send({ kind: "again" } satisfies CoordinatorMessage);
+      setTimeout(() => {
+        if (!worker.ready) own.child.kill();
+      }, READY_AGAIN).unref();
+    } else {
+      unfed.push(worker);
+      if (!feeding) feed();
+    }
     if (test.killStarting && worker.id === 1) worker.child.kill();
   };
   /**

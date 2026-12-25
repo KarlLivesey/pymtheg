@@ -4,7 +4,6 @@
 // builds the model of the same snapshot (analysis-worker.ts) and compares one
 // program after another, the largest first. This process compares too, the
 // smallest first, and does whatever a worker that ended leaves.
-import { startChildWorker, type ChildWorker } from "../../child-worker.js";
 import type { DependencyInputs } from "../../dependency-inputs.js";
 import type { ContextFile, GraphFile } from "../../types.js";
 import { count } from "../../work.js";
@@ -18,6 +17,11 @@ import {
 import type { CoordinatorMessage, WorkerMessage } from "./analysis-worker.js";
 import type { ProjectGroup, ProjectModel } from "./project.js";
 import type { ComparedEdit, Comparison } from "./scoped-compare.js";
+import {
+  startWorker,
+  takeWorker,
+  type StartedWorker,
+} from "./started-worker.js";
 import { takeAdded } from "./worker-added.js";
 
 const MIB = 1024 * 1024;
@@ -25,6 +29,9 @@ const MIB = 1024 * 1024;
  * reads the libraries first. With half of it the edits measured took as long,
  * for a fifth more work. */
 const LEAST_PROGRAMS = 8;
+/** And what they cost, at least, in thousand million instructions: a start is
+ * some three on a small project, and with the sources to parse 10 to 25. */
+const LEAST_COST = 8;
 /** How many programs a worker has before it, so that it does not wait for
  * this process, which is busy with a program of its own. */
 const AHEAD = 3;
@@ -46,15 +53,19 @@ export interface Comparing {
   readonly edit: ComparedEdit;
   /** Those to compare, the largest first. */
   readonly groups: readonly ProjectGroup[];
+  /** What comparing them costs, worked out beforehand (scoped-cost.ts). */
+  readonly cost: number;
   /** How many processes a full analysis would run. */
   readonly workers: number;
   readonly reserved: number;
   readonly signal: AbortSignal | undefined;
+  /** Workers of an attempt before this one; those of this one go there. */
+  readonly started: StartedWorker[];
   /** Why an edit is not scoped after this comparison, if it is not. */
   readonly judge: (found: Comparison) => string | undefined;
 }
 interface Worker {
-  readonly child: ChildWorker;
+  readonly started: StartedWorker;
   /** The groups it was handed and has not answered for. */
   readonly groups: Set<number>;
   /** How many messages to it are not yet written. */
@@ -63,32 +74,40 @@ interface Worker {
 
 /** How many processes of a full analysis's `workers` compare so many
  * programs in the memory there is, and the heap of each in MiB. */
-function processes({ workers, reserved, groups }: Comparing) {
+function processes({ workers, reserved, groups, cost }: Comparing) {
   const least = Math.ceil((2 * process.memoryUsage().heapUsed) / MIB);
   const budget = memoryBudget(reserved) / MIB;
   const many = Math.min(
     workers,
     Math.floor(groups.length / LEAST_PROGRAMS),
+    // Tests have small projects.
+    testHooks().comparison ? workers : Math.floor(cost / LEAST_COST),
     Math.floor(budget / (least + OUTSIDE_HEAP_MB)),
   );
   const heap = Math.floor(budget / Math.max(1, many)) - OUTSIDE_HEAP_MB;
   return { many, heap: Math.min(ANALYSIS_HEAP_MB, Math.max(least, heap)) };
 }
 
+/** Each time workers are asked to compare: a late answer to an earlier one
+ * does not count. */
+let rounds = 0;
+
 /**
  * Starts comparing in other processes. `handed` resolves once they have what
  * they need to go on while this one is busy; `finish` compares the rest with
  * `compare` beside them, and says why the edit is not scoped, if it is not:
- * the first reason found ends them all. `stop` ends them in any case.
+ * the first reason found stops them all. `release` lets go of them: into
+ * `started`, for whoever analyses next, or ended.
  */
 export function compareInWorkers(comparing: Comparing): {
   readonly handed: Promise<void>;
   finish(
     compare: (group: ProjectGroup) => Comparison,
   ): Promise<string | undefined>;
-  stop(): void;
+  release(): void;
 } {
-  const { model, edit, dependencies, signal, judge } = comparing;
+  const { model, edit, dependencies, signal, judge, started } = comparing;
+  const round = ++rounds;
   const indexes = new Map(model.groups.map((group, index) => [group, index]));
   const queue = comparing.groups.map((group) => indexes.get(group)!);
   /** Those without an answer yet, whoever has them. */
@@ -99,14 +118,21 @@ export function compareInWorkers(comparing: Comparing): {
   /** Called when something changed that `finish` or `handed` waits for. */
   let wake: () => void = () => {};
   const changed = () => new Promise<void>((resolve) => (wake = resolve));
-  const stop = () => {
-    for (const { child } of running) child.kill();
+  /** Nothing they still answer is heard. Unless one is lost in a comparison
+   * (`end`) they go on from here in the next analysis. */
+  const stop = (end = false) => {
+    for (const worker of running) {
+      worker.started.listener = undefined;
+      if (end) worker.started.child.kill();
+      else started.push(worker.started);
+    }
     running.clear();
     wake();
   };
+  const abort = () => stop(true);
   const send = (worker: Worker, message: CoordinatorMessage) => {
     worker.unsent++;
-    worker.child.send(message, () => {
+    worker.started.child.send(message, () => {
       worker.unsent--;
       wake();
     });
@@ -119,7 +145,7 @@ export function compareInWorkers(comparing: Comparing): {
     }
   };
   const received = (worker: Worker, message: WorkerMessage) => {
-    if (message.kind !== "compared" || !running.has(worker)) return;
+    if (message.kind !== "compared" || message.round !== round) return;
     worker.groups.delete(message.index);
     open.delete(message.index);
     const now = performance.now();
@@ -138,23 +164,19 @@ export function compareInWorkers(comparing: Comparing): {
     wake();
   };
   const start = (heap: number): Worker => {
-    count("analyze.typescript.comparisonWorkers");
-    const worker: Worker = {
-      groups: new Set(),
-      unsent: 0,
-      child: startChildWorker(
-        new URL("./analysis-worker.js", import.meta.url),
-        [dependencies?.paths.root ?? ""],
-        heap,
-        {
-          message: (message) => received(worker, message as WorkerMessage),
-          exit: () => {
-            // What it was on goes back, the first to be done again.
-            if (running.delete(worker)) queue.unshift(...worker.groups);
-            wake();
-          },
-        },
-      ),
+    let own = takeWorker(started);
+    if (!own) {
+      count("analyze.typescript.comparisonWorkers");
+      own = startWorker(dependencies?.paths.root, heap);
+    }
+    const worker: Worker = { started: own, groups: new Set(), unsent: 0 };
+    own.listener = {
+      message: (message) => received(worker, message),
+      exit: () => {
+        // What it was on goes back, the first to be done again.
+        if (running.delete(worker)) queue.unshift(...worker.groups);
+        wake();
+      },
     };
     running.add(worker);
     return worker;
@@ -166,6 +188,10 @@ export function compareInWorkers(comparing: Comparing): {
     const { many, heap } = processes(comparing);
     const workers: Worker[] = [];
     for (let at = 0; at < many; at++) workers.push(start(heap));
+    if (comparison?.group === "starting") {
+      for (const { started } of workers) started.child.kill();
+      while (running.size) await changed();
+    }
     const input = {
       files: comparing.files.map((file) => ({ ...file, result: undefined! })),
       contexts: [...comparing.contexts],
@@ -174,9 +200,11 @@ export function compareInWorkers(comparing: Comparing): {
       ...(comparison && { comparison }),
     };
     for (const worker of workers) {
-      send(worker, { kind: "input", input });
+      if (!worker.started.fed) send(worker, { kind: "input", input });
+      worker.started.fed = true;
       send(worker, {
         kind: "edit",
+        round,
         edit,
         syntaxFailures: [...model.syntaxFailures],
         parseFailures: [...model.parseFailures],
@@ -202,12 +230,12 @@ export function compareInWorkers(comparing: Comparing): {
     const spoke = changed().then(() => false);
     return Promise.race([spoke, late]).finally(() => clearTimeout(timer));
   };
-  signal?.addEventListener("abort", stop, { once: true });
+  signal?.addEventListener("abort", abort, { once: true });
   const handed = hand();
   return {
     handed,
-    stop() {
-      signal?.removeEventListener("abort", stop);
+    release() {
+      signal?.removeEventListener("abort", abort);
       stop();
     },
     async finish(compare) {
@@ -224,7 +252,10 @@ export function compareInWorkers(comparing: Comparing): {
         if (index !== undefined) {
           reason = judge(compare(model.groups[index]!));
           open.delete(index);
-        } else if (await silent()) return NO_ANSWER;
+        } else if (await silent()) {
+          stop(true);
+          return NO_ANSWER;
+        }
       }
     },
   };

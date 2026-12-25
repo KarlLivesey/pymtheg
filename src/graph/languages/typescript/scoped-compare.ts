@@ -145,6 +145,8 @@ export function programComparison(
           const old = surface(before);
           if (old === undefined || old !== surface(now)) return CHECKER_SURFACE;
         } catch {
+          // A file it was binding is not used again.
+          model.forgetParses();
           return "checker threw";
         }
       }

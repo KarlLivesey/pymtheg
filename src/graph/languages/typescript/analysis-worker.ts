@@ -16,7 +16,12 @@ import { groupName } from "./analysis-common.js";
 import { analyzeProjects, type GroupRun } from "./analysis-group.js";
 import type { GroupEvent } from "./analysis-order.js";
 import { libraryReader } from "./library.js";
-import { projectModel, type ModelShare, type ProjectGroup } from "./project.js";
+import {
+  projectModel,
+  type ModelShare,
+  type ProjectGroup,
+  type ProjectModel,
+} from "./project.js";
 import type { SyntaxFailure } from "./project-syntax.js";
 import {
   programComparison,
@@ -54,12 +59,17 @@ export type CoordinatorMessage =
   | { readonly kind: "groups"; readonly indexes: readonly number[] }
   | {
       readonly kind: "edit";
+      /** Which attempt it is of this worker's: its answers say so. */
+      readonly round: number;
       readonly edit: ComparedEdit;
       /** The files known not to parse, which programs load as absent. */
       readonly syntaxFailures: [string, SyntaxFailure][];
       readonly parseFailures: [string, string][];
     }
   | { readonly kind: "compare"; readonly index: number }
+  /** An edit was compared, and the analysis follows: as in a new worker, but
+   * with the parses there are. It says that it is ready once more. */
+  | { readonly kind: "again" }
   | { readonly kind: "stop" };
 
 export type WorkerMessage =
@@ -87,11 +97,13 @@ export type WorkerMessage =
     }
   | {
       readonly kind: "compared";
+      readonly round: number;
       readonly index: number;
       readonly comparison: Comparison;
       /** The files that could not be parsed in this worker so far, and why. */
       readonly failed: [string, string][];
       readonly added: Added;
+      readonly rss: number;
     }
   | { readonly kind: "done"; readonly added: Added };
 
@@ -103,7 +115,13 @@ process.once("message", (message: CoordinatorMessage) => {
   if (message.kind === "input") serve(message.input);
 });
 
-function serve(input: WorkerInput): void {
+/** What a worker analyses with. A second one begins with the parses of the
+ * first, `after`, and with nothing else of it. */
+function openRun(
+  input: WorkerInput,
+  events: GroupEvent[],
+  after?: ProjectModel,
+) {
   const dependencies =
     input.root === undefined
       ? undefined
@@ -116,12 +134,13 @@ function serve(input: WorkerInput): void {
     dependencies,
     undefined,
     input.shared,
+    undefined,
+    after && { after: after.parses },
   );
   const byPath = new Map(input.files.map((file) => [file.path, file]));
   const loadedBy = new Map<ProjectGroup, Set<string>>();
   const askedBy = new Map<ProjectGroup, ReadonlySet<string>>();
   const namedBy = new Map<ProjectGroup, ReachingNames>();
-  let events: GroupEvent[] = [];
   const run: GroupRun = {
     model,
     scope: undefined,
@@ -143,19 +162,28 @@ function serve(input: WorkerInput): void {
     askedBy,
     namedBy,
   };
+  return { model, run, added: addedSince(model, dependencies) };
+}
+
+function serve(input: WorkerInput): void {
+  /** What the group being analysed has delivered. */
+  const events: GroupEvent[] = [];
+  let { model, run, added } = openRun(input, events);
   /** The heap this worker holds now: its isolate's heap and external memory. */
   const heapNow = () => {
     const memory = process.memoryUsage();
     return memory.heapTotal + memory.external;
   };
-  const added = addedSince(model, dependencies);
   let largest = heapNow();
   let compare: ReturnType<typeof programComparison> | undefined;
-  /** Groups to compare; the first is being compared. */
+  let round = 0;
+  /** Groups to compare, and whether one is being compared. */
   const toCompare: number[] = [];
+  let comparing = false;
   const compareNext = () => {
-    const index = toCompare[0];
+    const index = comparing ? undefined : toCompare.shift();
     if (index === undefined) return;
+    comparing = true;
     const group = model.groups[index]!;
     if (groupName(group) === input.comparison?.group) {
       if (input.comparison.ends) process.kill(process.pid, "SIGKILL");
@@ -164,16 +192,19 @@ function serve(input: WorkerInput): void {
     send(
       {
         kind: "compared",
+        round,
         index,
         comparison: compare!(group),
         failed: [...model.parseFailures],
         added: added(),
+        rss: process.memoryUsage().rss,
       },
-      // The next once this one is written: it would wait here otherwise.
-      () => {
-        toCompare.shift();
-        compareNext();
-      },
+      // The next once this one is written, and what came meanwhile is read.
+      () =>
+        setImmediate(() => {
+          comparing = false;
+          compareNext();
+        }),
     );
   };
   process.on("message", (message: CoordinatorMessage) => {
@@ -187,14 +218,23 @@ function serve(input: WorkerInput): void {
       for (const [path, cause] of message.parseFailures)
         model.parseFailures.set(path, cause);
       compare = programComparison(model, message.edit);
+      round = message.round;
+      toCompare.length = 0;
     }
-    if (message.kind === "compare" && toCompare.push(message.index) === 1)
+    if (message.kind === "compare") {
+      toCompare.push(message.index);
       compareNext();
+    }
+    if (message.kind === "again") {
+      toCompare.length = 0;
+      ({ model, run, added } = openRun(input, events, model));
+      ready();
+    }
     if (message.kind !== "groups") return;
     const groups = message.indexes.map((index) => model.groups[index]!);
     const has = (name: string | undefined) =>
       groups.some((group) => groupName(group) === name);
-    events = [];
+    events.length = 0;
     if (has(input.hang?.group)) {
       // Says its pid, then stays busy as a long group would, so it cannot
       // see its channel close: only a kill ends it.
@@ -215,19 +255,23 @@ function serve(input: WorkerInput): void {
         rss: process.memoryUsage().rss,
         index: message.indexes[groups.indexOf(group)]!,
         name: groupName(group),
-        events,
-        loaded: loadedBy.has(group) ? [...loadedBy.get(group)!] : undefined,
-        asked: askedBy.has(group) ? [...askedBy.get(group)!] : undefined,
-        names: namedBy.get(group),
+        events: [...events],
+        loaded: run.loadedBy.has(group)
+          ? [...run.loadedBy.get(group)!] : undefined,
+        asked: run.askedBy.has(group)
+          ? [...run.askedBy.get(group)!] : undefined,
+        names: run.namedBy.get(group),
         added: added(),
       });
-      events = [];
-      loadedBy.delete(group);
-      askedBy.delete(group);
-      namedBy.delete(group);
+      events.length = 0;
+      run.loadedBy.delete(group);
+      run.askedBy.delete(group);
+      run.namedBy.delete(group);
     });
   });
-  send({ kind: "ready", heap: largest, rss: process.memoryUsage().rss });
+  const ready = () =>
+    send({ kind: "ready", heap: heapNow(), rss: process.memoryUsage().rss });
+  ready();
 }
 
 /** Tests only (`outOfMemoryGroup`): holds ever more memory until the heap
