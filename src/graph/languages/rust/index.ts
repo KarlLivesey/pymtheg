@@ -2,6 +2,7 @@
 import { resolve } from "node:path";
 import claims from "./claims.js";
 import type {
+  ToolchainRequest,
   AnalysisInput,
   AnalyzedFile,
   ContextFile,
@@ -406,15 +407,15 @@ const rust: LanguageModule = {
     // Whether a pass with the toolchain is to follow over these sources: a
     // sync that puts the route off has none.
     let followed = false;
-    const route = toolchain
-      ? await rustRoute(
+    const askRoute = (request: ToolchainRequest) =>
+      rustRoute(
           {
-            ...toolchain,
+            ...request,
             note: (note) => {
               followed ||=
                 (note as { status?: Json }).status === "stale" &&
-                toolchain.rustRefresh?.mode !== "defer";
-              toolchain.note(note);
+                request.rustRefresh?.mode !== "defer";
+              request.note(note);
             },
           },
           projectId,
@@ -427,8 +428,13 @@ const rust: LanguageModule = {
             );
             return openLibraryImpls(openDependencySources(sources), sysroot);
           },
-        )
-      : undefined;
+        );
+    // Without a mode the toolchain's programs run where nothing is cached.
+    const route =
+      toolchain &&
+      (await (toolchain.pass && !toolchain.rustRefresh
+        ? toolchain.pass(() => askRoute(toolchain))
+        : askRoute(toolchain)));
     if (route) files = files.map((file) => withMacroItems(file, route.items));
     const { contexts, resolutionChanged } = await resolvedContexts();
     // A changed manifest, lock or Cargo configuration, or a different Cargo

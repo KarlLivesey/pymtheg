@@ -6,6 +6,7 @@ import {
   type GraphRequest,
   type GraphResponse,
 } from "../graph/commands.js";
+import { graphWaits, sayWaiting } from "./waiting.js";
 import { rustRouteWaits } from "../graph/rust-route-waits.js";
 import {
   endWithStarter,
@@ -43,10 +44,9 @@ function symbolText(symbol: DisplaySymbol, verbose: boolean) {
   return `${quote(symbol.name)}${symbol.identity !== symbol.name ? " [" + symbol.identity + "]" : ""} (${symbol.kind}) ${locationText(symbol.file, symbol, verbose)}${verbose ? " " + symbol.id : ""}`;
 }
 function writeProgress(progress: GraphProgress) {
+  if (progress.message) return graphWaits("graph")(progress);
   process.stderr.write(
-    progress.message
-      ? `graph: ${progress.message}\n`
-      : `graph ${progress.phase}${progress.module ? " " + progress.module : ""}: ${progress.done}/${progress.total}${progress.path ? " " + quote(progress.path) : ""}\n`,
+    `graph ${progress.phase}${progress.module ? " " + progress.module : ""}: ${progress.done}/${progress.total}${progress.path ? " " + quote(progress.path) : ""}\n`,
   );
 }
 
@@ -491,21 +491,64 @@ async function sourceFirstIndex(
   // Every file was read again: what follows is for Rust's toolchain alone.
   request = { ...request, full: false };
   if (!pending(first) || signal.aborted) return first;
-  let response = first;
-  if (first.toolchain?.rust?.state === "stale") {
+  // The turn of passes: one that a server started has it already.
+  const background = !!process.env[ONE_RUST_PASS];
+  const turn = background
+    ? undefined
+    : await upgradeTurn(request.root ?? process.cwd(), signal, () =>
+        sayWaiting(
+          "graph",
+          "another run of cargo and rust-analyzer for this project is at work; this one waits for it",
+        ),
+      );
+  try {
+    let response = first;
+    if (first.toolchain?.rust?.state === "stale") {
+      process.stderr.write(
+        "graph rust toolchain: source-only Rust links are ready; running cargo and rust-analyzer to upgrade them\n",
+      );
+      response = await rustPass(first, request, run, signal);
+    }
+    if (
+      response.toolchain?.rust?.allFeatures?.state !== "pending" ||
+      signal.aborted ||
+      background
+    )
+      return response;
     process.stderr.write(
-      "graph rust toolchain: source-only Rust links are ready; running cargo and rust-analyzer to upgrade them\n",
+      "graph rust toolchain: links with default features are ready; running cargo and rust-analyzer again for code behind other features\n",
     );
-    response = afterRound(first, await run(request));
+    return await rustPass(response, request, run, signal);
+  } finally {
+    turn?.close();
   }
-  if (
-    response.toolchain?.rust?.allFeatures?.state !== "pending" ||
-    signal.aborted ||
-    process.env[ONE_RUST_PASS]
-  )
-    return response;
-  process.stderr.write(
-    "graph rust toolchain: links with default features are ready; running cargo and rust-analyzer again for code behind other features\n",
-  );
-  return afterRound(response, await run(request));
+}
+
+/** How often files that changed are published before the pass that waits for
+ * them is made whatever changes. */
+const SOURCE_ROUNDS = 5;
+/** The Rust route's pass, over links from source that are published: those of
+ * files that changed meanwhile are, each time, before it begins. */
+async function rustPass(
+  before: GraphResponse,
+  request: GraphRequest,
+  run: GraphRun,
+  signal: AbortSignal,
+): Promise<GraphResponse> {
+  let response = before;
+  for (let round = 1; ; round++) {
+    response = afterRound(
+      response,
+      await run({
+        ...request,
+        rustPass: round <= SOURCE_ROUNDS ? "over-source" : "at-once",
+      }),
+    );
+    if (
+      response.toolchain?.rust?.state !== "stale" ||
+      round > SOURCE_ROUNDS ||
+      signal.aborted
+    )
+      return response;
+  }
 }

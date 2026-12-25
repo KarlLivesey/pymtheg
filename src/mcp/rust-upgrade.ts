@@ -20,7 +20,6 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { fstatSync } from "node:fs";
-import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 /** Set for a `graph index` that makes the route's default pass only. */
@@ -68,24 +67,20 @@ export function createRustUpgrade(
 }
 
 /**
- * An upgrade process's turn, before it reads anything: settles once no other
- * one works on the project. The system owns the lock, so one that is killed
+ * A pass's turn, before it reads anything: settles once no other one works on
+ * the project. The system owns the lock, so one that is killed
  * ends its turn too. Where no lock can be made, nothing is waited for.
  */
 export async function upgradeTurn(
   start: string,
   signal: AbortSignal,
+  waiting?: () => void,
 ): Promise<{ close(): void } | undefined> {
-  const [{ tryLock }, { findProjectRoot, storagePath }] = await Promise.all([
-    import("../storage/process-lock.js"),
-    import("../storage/local.js"),
-  ]);
+  const [{ waitForLock }, { findProjectRoot, storagePath }] = await Promise.all(
+    [import("../storage/process-lock.js"), import("../storage/local.js")],
+  );
   const path = storagePath(findProjectRoot(start), "rustUpgrade", true);
-  for (;;) {
-    const lock = tryLock(path);
-    if (lock !== "held") return lock;
-    await sleep(250, undefined, { signal });
-  }
+  return waitForLock(path, signal, waiting);
 }
 
 /** After a graph job: start the upgrade when its answer left the route pending. */

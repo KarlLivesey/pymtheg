@@ -19,6 +19,7 @@ import {
   planningRecords,
   projectRoot,
   readLinks,
+  withCodeStore,
   withWriteStore,
 } from "./code-links-store.js";
 import {
@@ -194,10 +195,10 @@ export interface RefreshCodeLinkResult {
  * moved link: re-records fingerprint, path and hint. Same link ID. Missing and
  * unverifiable links are refused unless `to` names the symbol to relink to. */
 export async function refreshCodeLink(
-  input: RefreshCodeLinkInput,
+  given: RefreshCodeLinkInput,
 ): Promise<RefreshCodeLinkResult> {
-  const root = await projectRoot(input.root);
-  return withWriteStore(root, input, async (store) => {
+  const root = await projectRoot(given.root);
+  return withCodeStore(root, given, async (store, input) => {
     const link = findLink(readLinks(store), input.link);
     if (
       input.expectedTarget !== undefined &&

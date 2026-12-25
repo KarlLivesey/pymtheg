@@ -4,7 +4,7 @@ import "./isolated-config.ts";
 // reuse and re-runs, cancellation, the run limit, warm equals cold, and
 // declared inputs (C-109). No test asserts a time.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
   chmodSync,
   closeSync,
@@ -20,6 +20,7 @@ import {
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, test as nodeTest } from "node:test";
+import { withDesignLock } from "../dist/architecture/design-lock.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { openSqliteGraphStore } from "../dist/graph/index.js";
 import { setRunControls } from "../dist/graph/languages/rust/toolchain-route.js";
@@ -394,6 +395,61 @@ serial(
           graphStore.close(store);
         }
         assert.equal(readFileSync(tools.processCalls, "utf8"), before);
+      });
+      const beside = join(root, "beside");
+      mkdirSync(beside);
+      // Its rust-analyzer ends once this is there.
+      const go = join(beside, "go");
+      await withTrustedTools(beside, { until: go }, undefined, async (project, tools) => {
+        // While a pass runs, nothing waits for it: an edit is indexed, linked
+        // and answered; the pass, whose files changed, is made again.
+        const cli = (...args) => {
+          const child = spawn(
+            process.execPath,
+            ["dist/cli/main.js", ...args, "--root", project],
+            { stdio: ["ignore", "pipe", "pipe"] },
+          );
+          let [out, said] = ["", ""];
+          child.stdout.on("data", (data) => (out += data));
+          child.stderr.on("data", (data) => (said += data));
+          const done = new Promise((resolve) =>
+            child.once("close", (code) => resolve({ code, out, said })),
+          );
+          return { child, done };
+        };
+        const pass = cli("graph", "index", "--json");
+        await ready(tools.ready, pass.done);
+        writeFileSync(
+          join(project, "src/lib.rs"),
+          `${GATES["src/lib.rs"]}pub fn edited_now() {}\n`,
+        );
+        for (const args of [
+          ["link", "requirement", "R1", "--title", "Edited"],
+          ["link", "add", "R1", "edited_now"],
+          ["link", "list", "--no-sync"],
+          ["plan", "versions"],
+        ]) {
+          const { code, out, said } = await cli(...args).done;
+          assert.equal(code, 0, `${args.join(" ")}: ${out}${said}`);
+        }
+        assert.equal(pass.child.exitCode, null);
+        writeFileSync(go, "");
+        const passed = JSON.parse((await pass.done).out);
+        assert.equal(
+          passed.toolchain.rust.state,
+          "used",
+        );
+        assert.equal(passed.sync.complete, true);
+        assert.equal(JSON.parse((await cli("link", "check", "--json").done).out).passed, true);
+        // A wait for another's design write is said, and ends on Ctrl-C.
+        await withDesignLock(project, async () => {
+          const waits = cli("link", "add", "R1", "caller");
+          await new Promise((said) => waits.child.stderr.once("data", said));
+          waits.child.kill("SIGINT");
+          const { code, said } = await waits.done;
+          assert.equal(code, 130);
+          assert.match(said, /^link: another command is writing this project's design/);
+        });
       });
     });
   },
