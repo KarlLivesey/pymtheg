@@ -149,6 +149,14 @@ export async function sweepStaleRuns(workDir: string): Promise<number> {
   for (const name of names) {
     // A warm folder (toolchain.ts) stays until it has been unused a month.
     if (/^warm-[0-9a-f]{32}$/.test(name)) {
+      // Nothing to remove: its lock is left to a run that wants it.
+      const last = await stat(join(workDir, name)).catch(() => undefined);
+      if (
+        last &&
+        Date.now() - last.mtimeMs <= WARM_UNUSED_MS &&
+        !existsSync(join(workDir, name, "project"))
+      )
+        continue;
       const lock = lockRun(join(workDir, `${name}.lock`));
       if (!lock) continue; // in use
       try {
