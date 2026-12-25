@@ -67,6 +67,8 @@ export interface LibraryAnswer {
   symbol: string;
   version?: string;
   versionSource?: string;
+  /** The project's type whose derive writes the method that is called. */
+  derivedFor?: string;
 }
 
 export interface RouteAnswers {
@@ -579,6 +581,7 @@ function routeAnswers(
         locked.has(`${key.unit} ${key.scipVersion}`)
           ? { version: key.scipVersion, versionSource: lock }
           : {}),
+        ...(key.derivedFor === undefined ? {} : { derivedFor: key.derivedFor }),
       });
     libraryAnswers.set(path, out);
   }

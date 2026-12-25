@@ -61,6 +61,7 @@ import {
   textSlice,
   textUnit,
 } from "./toolchain-join-text.js";
+import { openDerives } from "./toolchain-derives.js";
 import type { KeptNames } from "./toolchain-expansions.js";
 import { namesImpl, selfTypes } from "./toolchain-self-type.js";
 import {
@@ -187,6 +188,8 @@ export interface LibraryKey {
   symbol: string;
   /** The version SCIP names (the resolved one for a dependency; a URL for std). */
   scipVersion: string;
+  /** The project's type whose derive writes the method that is called. */
+  derivedFor?: string;
 }
 
 /** Each name's byte offset, with the written attributes that kept it. */
@@ -280,6 +283,7 @@ export function joinScip(
       checkoutCrates.has(key));
   const { seen, duplicateDocuments } = scip;
   const symbols = symbolsByFile(files, texts);
+  const derived = openDerives(files, texts, scip);
   const tracer = createTraceRecorder(scip, texts, symbols, ambiguous);
   // ---- every parsed link
   const answers = new Map<string, Map<number, string>>();
@@ -290,6 +294,12 @@ export function joinScip(
     let group = answers.get(file);
     if (!group) answers.set(file, (group = new Map<number, string>()));
     group.set(index, id);
+  };
+  const offerLibrary = (file: string, index: number, key: LibraryKey) => {
+    let group = libraryAnswers.get(file);
+    if (!group)
+      libraryAnswers.set(file, (group = new Map<number, LibraryKey>()));
+    group.set(index, key);
   };
   const onModules = moduleAttributeNames(files);
   for (const f of files) {
@@ -492,8 +502,17 @@ export function joinScip(
         if (ambiguous(f.path, `${p.crate} ${p.version}`))
           return "none:ambiguous-package";
         if (!def) {
-          if (checkoutCrates.has(`${p.crate} ${p.version}`))
-            return "unapplied:generated";
+          if (checkoutCrates.has(`${p.crate} ${p.version}`)) {
+            const method = derived(best.symbol, p);
+            if (!method) return "unapplied:generated";
+            const { symbol, type: derivedFor } = method;
+            offerLibrary(f.path, index, {
+              ...{ ecosystem: "rust-std", unit: "core", symbol },
+              ...{ scipVersion: "", derivedFor },
+            });
+            trace(index, site.s, e);
+            return "library:derived";
+          }
           // The selected Cargo graph proved a dependency-free binary. An
           // unknown package or another version of the selected package is
           // no evidence of an external library.
@@ -523,10 +542,7 @@ export function joinScip(
             !(facts.libraryImpls && libraryStruct(facts.libraryImpls, p))
           )
             return "none:self-type";
-          let group = libraryAnswers.get(f.path);
-          if (!group)
-            libraryAnswers.set(f.path, (group = new Map<number, LibraryKey>()));
-          group.set(index, {
+          offerLibrary(f.path, index, {
             ecosystem: STD.has(p.crate) ? "rust-std" : "cargo",
             unit: p.crate,
             symbol,

@@ -226,7 +226,8 @@ export function decideToolchain(
     file: string,
     id: string,
   ) => {
-    const { tcl, tcTrace, ...rest } = data;
+    const { tcl: offered, tcTrace, ...rest } = data;
+    const { derivedFor, ...tcl } = offered as Record<string, Json>;
     // A complete list of cfg-conditional checkout targets cannot contain an
     // external library item. Mirror the checkout outside-candidate-set gate.
     if (outsideListed(rest)) {
@@ -290,7 +291,7 @@ export function decideToolchain(
         ...l,
         data: {
           ...rest,
-          ...mayBe(id, rest, { library: tcl! }),
+          ...mayBe(id, rest, { library: tcl }),
           toolchainOutcome: "library:withheld:differs-by-build",
         },
       };
@@ -323,6 +324,8 @@ export function decideToolchain(
         ...rest,
         toolchainLibrary: {
           library: tcl,
+          // The project's type whose derive writes the method.
+          ...(derivedFor === undefined ? {} : { derivedFor }),
           ...dispatched(tcTrace),
           // The path the code writes, beside the declaring path the key uses.
           written: l.targetName,
