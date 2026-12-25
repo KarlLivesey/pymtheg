@@ -198,17 +198,19 @@ export function readGraphProject(db: DatabaseSync): string {
     throw Error("Graph has no project identity; rebuild the index");
   return project;
 }
-const hasTable = (db: DatabaseSync, name: string) =>
+/** Whether a table, an index or a trigger has this name. */
+const has = (db: DatabaseSync, name: string) =>
   !!db.prepare("SELECT 1 FROM sqlite_master WHERE name=?").get(name);
-const isCreated = (db: DatabaseSync) => hasTable(db, "graph_meta");
+const isCreated = (db: DatabaseSync) => has(db, "graph_meta");
 const metaOf = (db: DatabaseSync, key: string) =>
   db.prepare("SELECT value FROM graph_meta WHERE key=?").get(key)?.value;
 /** Whether a graph lacks what this version adds to those of its schema. */
 const lacksFactKeys = (db: DatabaseSync) =>
   metaOf(db, "schema") === NUMBERED_SCHEMA &&
-  !hasTable(
-    db,
-    metaOf(db, "graph-finished") === undefined ? "fact_key" : "fact_key_file",
+  !(
+    has(db, "fact_key") &&
+    has(db, "fact_key_gone") &&
+    (metaOf(db, "graph-finished") === undefined || has(db, "fact_key_file"))
   );
 function createOnce(db: DatabaseSync, projectId: string | undefined): void {
   if (isCreated(db) && !lacksFactKeys(db)) return;

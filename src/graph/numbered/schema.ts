@@ -76,11 +76,12 @@ export function emptyGraph(db: DatabaseSync): void {
 }
 
 /** Adds the rows of `fact_key` to a graph an older version made, which has
- * none, inside the caller's transaction. That version opens such a graph
+ * none, or what keeps them, inside the caller's transaction. That version opens such a graph
  * still: it analyses every file again (module-version.ts), as this one does
  * after it, so rows that it did not keep are never read. */
 export function addFactKeys(db: DatabaseSync, finished: boolean): void {
   db.exec(`CREATE TABLE IF NOT EXISTS fact_key${factKeys};
+    DELETE FROM fact_key WHERE file NOT IN (SELECT id FROM file);
     ${factKeysGone}
     ${finished ? factKeyIndex : ""}`);
 }
@@ -106,7 +107,8 @@ export function indexSymbolIds(db: DatabaseSync): void {
  * removes it. */
 const factKeysGone = `CREATE TRIGGER IF NOT EXISTS fact_key_gone
   AFTER DELETE ON file BEGIN DELETE FROM fact_key WHERE file=old.id; END;`;
-const factKeyIndex = "CREATE INDEX fact_key_file ON fact_key(file);";
+const factKeyIndex =
+  "CREATE INDEX IF NOT EXISTS fact_key_file ON fact_key(file);";
 const finishedIndexes = `CREATE INDEX symbol_name ON symbol(name,kind);
   CREATE INDEX symbol_identity ON symbol(identity) WHERE identity IS NOT NULL;
   CREATE INDEX symbol_kind ON symbol(kind);

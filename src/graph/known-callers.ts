@@ -12,10 +12,9 @@ const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 /** The most targets the sentence names. */
 const NAMED = 8;
-const some = (names: readonly string[], more = 0) => {
-  const left = Math.max(0, names.length - NAMED) + more;
-  return `${names.slice(0, NAMED).join(", ")}${left ? ` and ${left} more` : ""}`;
-};
+/** A function that other code cannot call by the name it has in the graph: an
+ * unnamed default export, or one inside another. */
+const isUnnamed = (name: string) => name === "default" || name.includes("[");
 
 /** The sentence for a link's `data`; undefined where it names no callers. */
 export function knownCallers(data: unknown): string | undefined {
@@ -32,10 +31,13 @@ export function knownCallers(data: unknown): string | undefined {
     [text(file), text(symbol)].filter(Boolean).join("#"),
   );
   const shown = calls.length
-    ? ` (${some(calls, typeof more === "number" ? more : 0)})`
+    ? ` (${calls.join(", ")}${more ? " and more" : ""})`
     : "";
-  const functions = Array.isArray(of) ? of.map(text).join(" and ") : "";
-  return `Possible: ${some(known)}, by what the project shows${shown}. ${
+  const left = known.length - NAMED;
+  const targetsNamed = `${known.slice(0, NAMED).join(", ")}${left > 0 ? ` and ${left} more` : ""}`;
+  const names = Array.isArray(of) ? of.map(text) : [];
+  const functions = names.some(isUnnamed) ? "it" : names.join(" and ");
+  return `Possible: ${targetsNamed}, by what the project shows${shown}. ${
     functions
       ? `Other code may call ${functions} too.`
       : "It may be something else too."

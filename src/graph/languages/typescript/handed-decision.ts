@@ -9,6 +9,7 @@ import type {
   LinkResolution,
 } from "../../types.js";
 import type { Place } from "./handed-facts.js";
+import { MOST_CALLERS } from "./handed-solve.js";
 
 /** A symbol key's own name: `function:outer.inner~1` is `inner`. */
 const identityIn = (key: string) =>
@@ -20,8 +21,8 @@ interface Callers {
   of?: string[];
   /** Calls that hand the targets over: the first few. */
   from: Json[];
-  /** How many more of these there are. */
-  more?: number;
+  /** There are more of these. */
+  more?: true;
 }
 const placed = (file: string, symbol: string): { [key: string]: Json } => ({
   file,
@@ -43,12 +44,13 @@ export function asAnalysed(data: Json | undefined): Json | undefined {
 export interface Targets {
   places: Place[];
   libraries: LibraryTarget[];
+  /** The first calls that hand them over, one more than a link names. */
   from: string[];
   /** The keys of the functions whose parameter the value is. */
   of: string[];
 }
 /** How many callers a link names. */
-const NAMED = 8;
+const NAMED = MOST_CALLERS - 1;
 export function decision(
   one: Targets & { link: GraphLink; data: Json | undefined },
 ): LinkResolution {
@@ -59,7 +61,7 @@ export function decision(
     from: from
       .slice(0, NAMED)
       .map((text) => placed(...(JSON.parse(text) as [string, string]))),
-    ...(from.length > NAMED && { more: from.length - NAMED }),
+    ...(from.length > NAMED && { more: true as const }),
   };
   return {
     linkId: link.id,

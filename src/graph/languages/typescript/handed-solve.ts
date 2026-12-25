@@ -3,7 +3,8 @@
 // stored facts of the files (handed-facts.ts). Each is a set that only grows.
 // What is new in one is handed on, once, to the sets that rest on it: the
 // work grows with the facts and not with how often a set is asked, and its
-// end does not depend on the order the files come in.
+// end does not depend on the order the files come in. Who hands each over is
+// worked out after that (`nameCallers`).
 import type { StoredFacts } from "../../types.js";
 import { count } from "../../work.js";
 import {
@@ -17,6 +18,9 @@ import {
 
 /** The most kinds of value one place is followed for. */
 const MOST_KINDS = 64;
+/** The most callers kept of each kind a place holds: those a link names
+ * (handed-decision.ts), and one that says there are more. */
+export const MOST_CALLERS = 9;
 
 /** A file's facts as the join reads them. */
 interface Side extends HandedFacts {
@@ -33,10 +37,15 @@ export type Kind =
       method?: string;
     }
   | { place: Place };
-/** The calls that hand a kind over, and whether it is there without one. */
+/** How a kind comes to be in a place. */
 interface From {
-  calls: Set<string>;
+  /** It is there without a call. */
   written: boolean;
+  /** The first calls, in order, that hand it over; none until all is settled. */
+  calls: string[];
+  /** While the join goes round: the calls that hand it over at this place, and
+   * the places it goes on to from here. */
+  round?: { calls: Set<Iterable<string>>; to: Set<From> };
 }
 /** What a place can hold. */
 export interface Held {
@@ -137,30 +146,29 @@ export async function settle(
     state.held.kinds.clear();
     freshOf(state);
   }
-  /** `calls`: those that hand it over; none: it is written there. */
   function addKind(
     state: State,
     kind: Kind,
-    written = true,
-    ...calls: ReadonlySet<string>[]
-  ): void {
+    written: boolean,
+  ): From | undefined {
     const { held } = state;
-    if (held.beyond) return;
+    if (held.beyond) return undefined;
     const key = kindKey(kind, sideOf);
-    let known = held.kinds.get(key);
-    const isNew = !known;
+    const known = held.kinds.get(key);
     if (!known) {
-      if (held.kinds.size === MOST_KINDS) return goBeyond(state);
-      known = { kind, from: { calls: new Set(), written } };
-      held.kinds.set(key, known);
-    } else if (smaller(kind, known.kind)) known.kind = kind;
-    const { from } = known;
-    const before = from.calls.size;
-    for (const some of calls) for (const call of some) from.calls.add(call);
-    if (!isNew && from.calls.size === before && (from.written || !written))
-      return;
-    from.written ||= written;
-    freshOf(state).add(key);
+      if (held.kinds.size === MOST_KINDS) return void goBeyond(state);
+      const round = { calls: new Set<Iterable<string>>(), to: new Set<From>() };
+      const from: From = { written, calls: [], round };
+      held.kinds.set(key, { kind, from });
+      freshOf(state).add(key);
+      return from;
+    }
+    if (smaller(kind, known.kind)) known.kind = kind;
+    if (written && !known.from.written) {
+      known.from.written = true;
+      freshOf(state).add(key);
+    }
+    return known.from;
   }
   /** Hands part of what a node holds, or all of it, to one that rests on it. */
   function hand(held: Held, flow: Flow, kinds: Iterable<string>): void {
@@ -169,10 +177,14 @@ export async function settle(
     for (const key of kinds) {
       count("resolve.typescript.handedOn");
       const { kind, from } = held.kinds.get(key)!;
-      const add = (one: Kind) =>
-        calls && from.written
-          ? addKind(to, one, false, from.calls, calls)
-          : addKind(to, one, from.written, from.calls);
+      const add = (one: Kind) => {
+        const next = addKind(to, one, from.written && !calls);
+        if (!next?.round) return;
+        if (calls && from.written) next.round.calls.add(calls);
+        // One settled before says itself who hands it over.
+        if (from.round) from.round.to.add(next);
+        else next.round.calls.add(from.calls);
+      };
       if (!step) {
         add(kind);
         continue;
@@ -237,10 +249,10 @@ export async function settle(
     const at = (index: number): Node => ({ at: "value", file, index });
     switch (value[0]) {
       case "type":
-        addKind(state, { file, type: value[1] });
+        addKind(state, { file, type: value[1] }, true);
         break;
       case "function":
-        addKind(state, { place: [value[1], value[2]] });
+        addKind(state, { place: [value[1], value[2]] }, true);
         break;
       case "parameter":
         rest(state, {
@@ -336,7 +348,35 @@ export async function settle(
     await loadSayers(join, wanted.keys);
     unopened = closed;
   }
+  nameCallers([...states.values()].map(({ held }) => held));
   for (const [key, { held }] of states) join.done.set(key, held);
+}
+/** Gives each kind the first calls that hand it over. Each call in order goes
+ * as far as its value does, and stops where enough came before it: they also
+ * came to every place behind. So no way is gone more than MOST_CALLERS times. */
+function nameCallers(settled: readonly Held[]): void {
+  const all = settled.flatMap(({ kinds }) =>
+    [...kinds.values()].map(({ from }) => from),
+  );
+  const starts = new Map<string, From[]>();
+  for (const from of all)
+    for (const calls of from.round!.calls)
+      for (const call of calls) {
+        const list = starts.get(call);
+        if (list) list.push(from);
+        else starts.set(call, [from]);
+      }
+  for (const call of [...starts.keys()].sort()) {
+    const next = starts.get(call)!;
+    for (let from = next.pop(); from; from = next.pop()) {
+      if (from.calls.length === MOST_CALLERS || from.calls.at(-1) === call)
+        continue;
+      count("resolve.typescript.handedOn");
+      from.calls.push(call);
+      for (const to of from.round!.to) next.push(to);
+    }
+  }
+  for (const from of all) delete from.round;
 }
 /** What is to be loaded before a node's facts can be read. */
 interface Wanted {

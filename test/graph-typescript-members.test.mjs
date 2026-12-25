@@ -798,10 +798,16 @@ test("what every caller in the project hands over settles an untyped parameter",
     assert.equal(
       knownCallers({
         targets: names.map((name) => ({ file: "a.ts", key: `method:${name}` })),
-        callers: { of: ["run"], from: [{ file: "a.ts" }], more: 3 },
+        callers: { of: ["run"], from: [{ file: "a.ts" }], more: true },
       }),
-      "Possible: k0, k1, k2, k3, k4, k5, k6, k7 and 2 more, by what the project shows (a.ts and 3 more). Other code may call run too.",
+      "Possible: k0, k1, k2, k3, k4, k5, k6, k7 and 2 more, by what the project shows (a.ts and more). Other code may call run too.",
     );
+    // A name of the graph alone is no name to call it by.
+    for (const name of ["default", "outer.[local].inner"])
+      assert.match(
+        knownCallers({ callers: { of: [name], from: [{ file: "a.ts" }] } }),
+        /Other code may call it too\.$/,
+      );
     for (const [name, [, kinds, extension = "js"]] of Object.entries(own)) {
       const link = graph.link(`own/${name}.${extension}`, "start", "calls");
       const said = `${name} ${JSON.stringify(link.data)}`;

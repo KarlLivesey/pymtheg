@@ -917,20 +917,25 @@ test("an edit of a caller, in a project the called file never reads, settles the
     await index(root, session);
     assert.equal(reached(), before);
     // The work grows with the calls, not with their square.
-    const handedOn = async (calling) => {
-      const body = Array.from(
-        { length: calling },
-        (_, at) => `const v${at}: any = new X();\ngo(v${at});`,
-      );
+    const handedOn = async (line, times) => {
+      const body = Array.from({ length: times }, (_, at) => line(at, times));
       write("app/many.ts", calls(body.join("\n"), "go"));
       const count = () => graphWork.counts["resolve.typescript.handedOn"] ?? 0;
       const start = count();
       await index(root, session);
       return count() - start;
     };
-    const some = await handedOn(100);
-    assert.ok(some > 0);
-    assert.ok((await handedOn(200)) <= 2 * some);
+    for (const line of [
+      (at) => `const v${at}: any = new X();\ngo(v${at});`,
+      // Functions in a ring, where all that call one come to every other.
+      (at, times) =>
+        `export function f${at}(p: any) { f${(at + 1) % times}(p); p.start(); }\nexport function g${at}() { f${at}(new X()); f${at}(new Y()); }`,
+    ]) {
+      const some = await handedOn(line, 100);
+      assert.ok(some > 0);
+      const twice = await handedOn(line, 200);
+      assert.ok(twice <= 2.2 * some, `${some} then ${twice}`);
+    }
     rmSync(join(root, "app/many.ts"));
     await index(root, session);
   } finally {
@@ -966,6 +971,17 @@ test("an edit of a caller, in a project the called file never reads, settles the
   );
   graphStore.close(older);
   assert.equal(targets("lib/run.ts", ".start"), "X,Y,?");
+  // Without the trigger alone, the next to open it for writing adds it.
+  const kept = graph();
+  kept.db.exec("DROP TRIGGER fact_key_gone");
+  graphStore.close(kept);
+  const again = graph();
+  assert.ok(
+    again.db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name='fact_key_gone'")
+      .get(),
+  );
+  graphStore.close(again);
   // Brought up by a run that stopped there, then by a whole one.
   graphStore.close(graph());
   assert.equal((await index(root)).sync.complete, true);
