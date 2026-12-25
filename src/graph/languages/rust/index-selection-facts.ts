@@ -108,7 +108,7 @@ export interface SelectionFacts {
    * their conditions (a selected import is one the site does not imply).
    */
   importsByFile: Map<string, FileImport[]>;
-  /** The same for those written in macros, each with every condition there. */
+  /** The same for those written in macros, where a condition is over them. */
   macroUses: Readonly<Record<string, readonly MacroUse[]>>;
   selectedImportNames: Map<string, string[][]>;
   selectedImportsByTarget: Map<string, SelectedImport[]>;

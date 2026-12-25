@@ -306,19 +306,13 @@ export function exchanges(
           file,
         });
     }
-    // One in a macro is there with a condition written in it, or without.
     for (const { scope, name, path, conditions } of selection.macroUses[file] ??
       []) {
       const at = { file, scope };
-      const is = name === "*" ? leaf(walked(path.split("::"), at)) : undefined;
-      for (const each of conditions.flatMap((c) => [c, `not(${c})`]))
-        if (is) add(globs, scope, { is, conditions: [each], file });
-        else
-          add(groups, keyOf(at, name), {
-            is: whole(walked(path.split("::"), at)),
-            conditions: [each],
-            file,
-          });
+      const nodes = walked(path.split("::"), at);
+      if (name === "*")
+        add(globs, scope, { is: leaf(nodes), conditions, file });
+      else add(groups, keyOf(at, name), { is: whole(nodes), conditions, file });
     }
     for (const [scope, versions] of globs) {
       if (versions.some(({ conditions }) => conditions.length))
