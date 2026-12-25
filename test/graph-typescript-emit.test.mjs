@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import * as graphStore from "../dist/graph/store.js";
 import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { project, clean } from "./graph-typescript-fixture.ts";
 
@@ -258,6 +259,18 @@ test("a plain tsc build proves a declaration entry; without one a declared entry
         assert.notEqual(link.resolution, "unresolved", name);
         assert.deepEqual(link.data.assumes, assumes, name);
       }
+      // The names by which it reaches files stand once, whatever loads it.
+      const records = graphStore
+        .files(graph.store)
+        .map(({ result }) => result.data);
+      const lists = records.flatMap(({ reachingLists }) =>
+        Object.entries(reachingLists ?? {}),
+      );
+      assert.equal(lists.length, 1);
+      const [digest, names] = lists[0];
+      assert.deepEqual(names, ["From_unconfigured"]);
+      const held = records.filter((data) => data.reachingNames === digest);
+      assert.ok(held.length > 5, `${held.length} files`);
       // An output the manifest does not declare is not mapped.
       assert.equal(
         graph.link("use.ts", "other", "calls").resolution,

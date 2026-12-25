@@ -29,6 +29,7 @@ import { projectView } from "./project-view.js";
 import { dropTouching } from "./added-types.js";
 import { sharedProjects } from "./shared-projects.js";
 import { groupExtractor } from "./analysis-extract.js";
+import type { ReachingNames } from "./assumption-reach.js";
 import {
   assume,
   invalidResult,
@@ -62,6 +63,8 @@ export interface GroupRun {
   readonly loadedBy: Map<ProjectGroup, Set<string>>;
   /** The failed files each project's program asked for (C-38). */
   readonly askedBy: Map<ProjectGroup, ReadonlySet<string>>;
+  /** The names by which each project's assumptions reach files, if any. */
+  readonly namedBy: Map<ProjectGroup, ReachingNames>;
 }
 
 // Keep a finished group's program out of the next group's frame (C-52).
@@ -161,7 +164,7 @@ function extractGroup(
       );
     return;
   }
-  const { extractWith, unseen } = groupExtractor({
+  const { extractWith, unseen, reachingNames } = groupExtractor({
     checkInOrder,
     model,
     group,
@@ -231,6 +234,8 @@ function extractGroup(
     ),
   );
   askedBy.set(group, unseen);
+  const names = reachingNames(session);
+  if (names) run.namedBy.set(group, names);
   if (scope) {
     // Anything that makes this project's answers depend on the files
     // extracted with it: no scoped result.
@@ -361,6 +366,7 @@ function analyzeShared(
     for (const group of members) {
       run.loadedBy.delete(group);
       run.askedBy.delete(group);
+      run.namedBy.delete(group);
     }
     return false;
   }

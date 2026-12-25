@@ -232,7 +232,9 @@ function leftOut(node: ts.Node): ts.Node | undefined {
   return expando(node) ? (node as ts.BinaryExpression).right : undefined;
 }
 const labels = new WeakMap<ts.Node, ReadonlyMap<ts.Node, string>>();
-/** The children of a node by kind and name, those alike by their order. */
+/** The children of a node by kind and name, those alike by their order. A
+ * statement that declares a member (`this.x = …`) has the member's name: one
+ * added above it does not move it. */
 function labelsIn(parent: ts.Node): ReadonlyMap<ts.Node, string> {
   const known = labels.get(parent);
   if (known) return known;
@@ -247,7 +249,9 @@ function labelsIn(parent: ts.Node): ReadonlyMap<ts.Node, string> {
         ts.isStringLiteralLike(name) ||
         ts.isNumericLiteral(name))
         ? name.text
-        : undefined;
+        : ts.isExpressionStatement(child) && expando(child.expression)
+          ? (child.expression as ts.BinaryExpression).left.getText()
+          : undefined;
     const label = `${ts.SyntaxKind[child.kind]}${written === undefined ? "" : `:${JSON.stringify(written)}`}`;
     const order = alike.get(label) ?? 0;
     alike.set(label, order + 1);
@@ -268,6 +272,8 @@ function structural(node: ts.Node): boolean {
     ts.isTypeLiteralNode(node) ||
     ts.isFunctionExpression(node) ||
     ts.isFunctionDeclaration(node) ||
+    // JavaScript's `const all = {}`: the variable stands for the object.
+    ts.isVariableDeclaration(node) ||
     ts.isArrowFunction(node) ||
     ((ts.isPropertyAssignment(node) ||
       ts.isShorthandPropertyAssignment(node) ||
