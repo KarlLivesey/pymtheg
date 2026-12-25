@@ -15,7 +15,9 @@ export type RecordAction =
       kind: "module" | "component" | "function" | "method";
       focus?: "parent";
     }
-  | { action: "add-module" };
+  | { action: "add-module" }
+  /** A new record in its own form, not the map's. */
+  | { action: "add"; title: string };
 
 export type RecordRequest = RecordAction & { count: number };
 
@@ -53,9 +55,14 @@ export function useGraphEditor(
     }
     if (revision === undefined) return;
     // An empty revision is the first save in a new project.
-    if (request.action === "add-module") {
+    if (request.action === "add-module" || request.action === "add") {
       handled.current = request.count;
-      open(request, revision, { ...newPlanItem(""), kind: "module" });
+      open(request, revision, {
+        ...newPlanItem(""),
+        ...(request.action === "add"
+          ? { title: request.title }
+          : { kind: "module" }),
+      });
       return;
     }
     const controller = new AbortController();

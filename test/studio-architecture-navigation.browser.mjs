@@ -133,6 +133,79 @@ try {
   await page.reload();
   await expect(filter).toHaveValue("first");
   await expect(row("First record")).toBeVisible();
+  // The search over everything, by the keyboard alone.
+  const everything = page.getByRole("combobox", { name: "Search everything" }),
+    line = (name) => page.getByRole("option", { name }),
+    chosen = page.locator("[role=option][aria-selected=true]");
+  await filter.focus();
+  await page.keyboard.press("Control+k");
+  await expect(everything).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(filter).toBeFocused();
+  // The best line first; a line chosen stays when another kind answers late,
+  // and the answer to an earlier letter changes nothing.
+  let answerLate;
+  const late = new Promise((r) => (answerLate = r));
+  await page.route("**/api/search?in=documents*", async (route) => {
+    const { searchParams } = new URL(route.request().url());
+    if (!searchParams.get("q")) return route.continue();
+    await late;
+    const name = searchParams.get("q") === "record" ? "Record" : "Stale record";
+    await route
+      .fulfill({
+        json: { items: [{ path: "notes.md", name, text: "" }], more: false },
+      })
+      .catch(() => {});
+  });
+  await page.keyboard.press("Control+k");
+  await everything.fill("recor");
+  await everything.fill("record");
+  await expect(line("First record")).toBeVisible();
+  await expect(line("Second record")).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  const kept = await chosen.textContent(),
+    place = await chosen.boundingBox();
+  answerLate();
+  await expect(line("Record notes.md")).toBeVisible();
+  assert.equal(await chosen.textContent(), kept);
+  assert.deepEqual(await chosen.boundingBox(), place);
+  await expect(line("Stale record")).toHaveCount(0);
+  await page.unroute("**/api/search?in=documents*");
+  // An ID, whole, is first; Enter opens it as a step that Back takes back.
+  await everything.fill("R2");
+  await expect(chosen).toContainText("Second record");
+  const steps2 = await steps();
+  await page.keyboard.press("Enter");
+  await expect(opened("Second record")).toBeVisible();
+  assert.equal(await steps(), steps2 + 1);
+  await page.goBack();
+  await expect(opened("Second record")).toHaveCount(0);
+  // Tab looks in one kind, and nothing found offers a record of that name.
+  await page.keyboard.press("Control+k");
+  await expect(chosen).toContainText("Second record");
+  await page.keyboard.type("com");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("dark");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.keyboard.press("Control+k");
+  await everything.fill("Nowhere yet");
+  await expect(chosen).toHaveText(/New record “Nowhere yet”/);
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Short title")).toHaveValue("Nowhere yet");
+  // Opening something else leaves the form as a click does: kept as a draft.
+  await expect(
+    page.getByText("Draft saved for recovery", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await everything.fill("R1");
+  await page.keyboard.press("Enter");
+  await expect(opened("First record")).toBeVisible();
+  await expect(page.getByLabel("Short title")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Discard recovered draft", exact: true })
+    .click();
   // Addresses from before there were places lead to the right one.
   const shown = async (hash, seen) => {
     await page.evaluate((to) => {

@@ -32,6 +32,7 @@ import { architectureReadRoutes } from "./server-architecture-read.js";
 import { architectureWriteRoutes } from "./server-architecture-write.js";
 import { projectRoutes } from "./server-project.js";
 import { codeGraphRoutes } from "./server-code-graph.js";
+import { searchRoutes } from "./server-search.js";
 import {
   closeCodeIndex,
   codeIndex,
@@ -112,6 +113,11 @@ export async function startStudio(options: {
     projectRoutes(root),
     authoringRoutes,
     codeGraphRoutes(codeGraph, () => graphSyncStatus(sync, { shown: true })),
+    searchRoutes(
+      codeGraph,
+      () => graphSyncStatus(sync, { shown: true }),
+      () => !!index.last && !index.last.exited,
+    ),
     codeIndexRoutes(
       index,
       () => graphSyncStatus(sync, { shown: true }),

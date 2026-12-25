@@ -22,6 +22,7 @@ import {
   mapPosition,
   type DesignPosition,
 } from "./design-position";
+import { noteShown } from "./search/recent";
 import { useAddress, type Ask } from "./useAddress";
 import type { RecordAction, RecordRequest } from "./useGraphEditor";
 
@@ -130,6 +131,7 @@ export function usePlaces() {
   const onShown = (address: Address, more?: unknown) => {
     last.current[address.view] = address;
     setPlace(address.view);
+    noteShown(address);
     report(address, more);
   };
   const atHome = useEffectEvent(() => report({ view: "home" }));
@@ -149,7 +151,8 @@ export function usePlaces() {
 
   // Leaving while a save is in flight must not pull the user back.
   const activeRequest =
-    openRecord?.action && (shown !== "records" || !design)
+    openRecord?.action &&
+    (shown !== "records" || (openRecord.action !== "add" && !design))
       ? undefined
       : openRecord;
   const graphEditor = useRef<RecordRequest | undefined>(undefined);

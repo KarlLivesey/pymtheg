@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+// What the search over everything answers with, one kind at a time.
+
+/** The kinds the server searches; the page knows its own commands. */
+export const searchedKinds = [
+  "records",
+  "documents",
+  "designs",
+  "code",
+] as const;
+export type SearchedKind = (typeof searchedKinds)[number];
+
+export interface FoundRecord {
+  id: string;
+  name: string;
+  kind: string;
+  status: string;
+  text: string;
+}
+/** A document, or a section of one (`fragment`, as the reader names it). */
+export interface FoundDocument {
+  path: string;
+  name: string;
+  fragment?: string;
+  text: string;
+}
+/** A declaration of a design file. */
+export interface FoundDeclaration {
+  name: string;
+  kind: string;
+  file: string;
+  signature: string;
+  start: number;
+}
+/** A file, or a declaration in one (`id`). */
+export interface FoundCode {
+  id?: string;
+  name: string;
+  kind: string;
+  file: string;
+  /** What its note says, when only that matched. */
+  text?: string;
+}
+export interface Found<Item> {
+  items: Item[];
+  /** More match than are given. */
+  more: boolean;
+}
+export interface FoundInCode extends Found<FoundCode> {
+  /** Not indexed at all, being brought up to date, or current. */
+  index: "none" | "updating" | "current";
+}
+export interface FoundOf {
+  records: Found<FoundRecord>;
+  documents: Found<FoundDocument>;
+  designs: Found<FoundDeclaration>;
+  code: FoundInCode;
+}

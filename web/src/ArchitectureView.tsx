@@ -389,7 +389,7 @@ export function ArchitectureView({
   const blockedByEdit = editOpen || !!draft.restored;
   const shownNotice =
     openRecord?.action && busy && !blockedByEdit
-      ? `Opening the ${openRecord.action === "edit" ? openRecord.kind : openRecord.action === "add-module" ? "module" : "function"} editor after the design refreshes…`
+      ? `Opening the ${openRecord.action === "edit" ? openRecord.kind : openRecord.action === "add-module" ? "module" : openRecord.action === "add" ? "record" : "function"} editor after the design refreshes…`
       : notice;
   useGraphEditor(
     openRecord,
@@ -404,7 +404,13 @@ export function ArchitectureView({
     blockedByEdit,
     (request, revision, item, target) => {
       setNotice("");
-      openPlanEditor(revision, item, target, false, request);
+      openPlanEditor(
+        revision,
+        item,
+        target,
+        false,
+        request.action === "add" ? undefined : request,
+      );
     },
     setError,
   );
