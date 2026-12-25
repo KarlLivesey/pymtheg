@@ -23,9 +23,8 @@ const MOST_INSTANTIATIONS = 400_000;
 /** Analysing everything, for each million characters of the project: the least
  * of what react-hook-form, vite, trpc and astro took (79 to 180). */
 const WHOLE_PER_MILLION = 75;
-/** The comparisons may take this part of it: they run in one process, the
- * analysis in several, so on a machine with many processors more of them
- * would be less work and yet take longer. */
+/** The comparisons may take this part of it: that each of their processes
+ * (scoped-workers.ts) reads the sources again comes on top. */
 const PART = 1 / 2;
 /** Less than this is always worth it: any index takes some twenty. */
 const LITTLE = 5;
