@@ -882,7 +882,7 @@ test("TypeScript re-index equals cold: edits inside JavaScript functions", async
   // the file says of it. sees.ts reads types alone, uses.js calls.
   const lib = `import { fail } from "./fail";
 export class Tool {
-  constructor() { this.size = 1; /*0*/ }
+  constructor() { /*11*/ this.size = 1; /*0*/ }
   run(flag) { const text = "one"; void text; /*1*/ }
 }
 export function Old() { this.name = ""; const self = this; /*2*/ }
@@ -963,6 +963,12 @@ every.yes();
       { name: "a member of it", edit: at(10, 'every.one = "";') },
       { name: "what that gives", edit: at(8, 'if (named) return "";') },
       { name: "a comment", edit: at(6, "// note\n") },
+      { name: "all undone again", edit: { "src/lib.js": lib } },
+      {
+        name: "a statement above a member",
+        edit: at(11, "void 1;"),
+        extracted: 1,
+      },
       { name: "a member in a constructor", edit: at(0, "this.late = [1];") },
       { name: "of another type", edit: at(0, 'this.late = "";') },
       {
