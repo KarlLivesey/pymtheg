@@ -472,6 +472,7 @@ async function route(
         }
       : {}),
     ...(allFeatures ? { allFeatures } : {}),
+    ...(run.secondRun ? { secondRun: run.secondRun as Json } : {}),
     ...((gates.size || waiting.length) && !allFeatures
       ? {
           featureGated: {

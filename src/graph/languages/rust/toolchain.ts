@@ -89,6 +89,11 @@ import {
   type Expansions,
 } from "./toolchain-expansions.js";
 import { metadataOnlyMacros } from "./toolchain-macros.js";
+import {
+  everyFeatureRefused,
+  hasOtherFeatures,
+  type SecondRunFacts,
+} from "./toolchain-second-run.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
 import { shortened, whyUnfinished } from "./toolchain-script-messages.js";
 import { lacksVariables } from "./toolchain-script-variables.js";
@@ -147,6 +152,8 @@ export interface AnalyzerRun {
   expansions: Expansions;
   /** How Cargo builds each package, when the run built them itself. */
   builds?: PackageBuilds[];
+  /** What a second run would need (toolchain-second-run.ts). */
+  secondRun?: SecondRunFacts;
   /** The build target the run used: the host, or `[build] target`. */
   target: string;
   /**
@@ -266,6 +273,7 @@ export async function runAnalyzer(
           scriptGaps: record.scriptGaps ?? [],
           expansions: record.expansions ?? { files: {} },
           ...(record.builds ? { builds: record.builds } : {}),
+          ...(record.secondRun ? { secondRun: record.secondRun } : {}),
           target: record.target,
           cfgFlags: record.cfgFlags ?? [],
           facts: record.facts,
@@ -566,6 +574,7 @@ export async function runAnalyzer(
     const { scip, scipHash, missing, failures, inactive, elapsedMs } = indexed;
     const { withheld, expansions } = indexed;
     const builds = indexed.builds ? { builds: indexed.builds } : {};
+    const { peakBytes } = indexed;
     // Only an index made from our project file has its marked versions.
     const indexedFacts: CargoFacts =
       built && indexed.builds
@@ -640,6 +649,16 @@ export async function runAnalyzer(
         unavailable:
           "the Cargo cache changed for a resolved package during the Rust toolchain run",
       };
+    mark("secondRun");
+    // Only code behind a feature that is not on by itself waits for one.
+    const refused =
+      !controls.allFeatures && !manifest && hasOtherFeatures(cargoRun.metadata)
+        ? await everyFeatureRefused(install.cargo, buildFor, options)
+        : undefined;
+    const secondRun: SecondRunFacts = {
+      ...(peakBytes === undefined ? {} : { peakBytes }),
+      ...(refused === undefined ? {} : { refused }),
+    };
     mark("cacheState");
     if (
       (await crateCacheState(install.cargoHome, lockText, signal)) !==
@@ -707,6 +726,7 @@ export async function runAnalyzer(
           inactive,
           expansions,
           ...builds,
+          secondRun,
           target: buildFor,
           cfgFlags,
           inputs,
@@ -724,6 +744,7 @@ export async function runAnalyzer(
       scriptGaps,
       expansions,
       ...builds,
+      secondRun,
       target: buildFor,
       cfgFlags,
       facts: indexedFacts,
