@@ -85,5 +85,5 @@ export async function everyFeatureRefused(
   cancelled(result);
   return result.kind === "exited" && result.code === 0
     ? undefined
-    : firstLine(result);
+    : firstLine(result).replace(/^error: /, "");
 }
