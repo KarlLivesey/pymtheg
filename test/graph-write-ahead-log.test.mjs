@@ -13,8 +13,6 @@ import {
   writeFile,
   readFile,
   rm,
-  readdir,
-  readlink,
   truncate,
   stat,
   chmod,
@@ -25,7 +23,7 @@ import { DatabaseSync } from "node:sqlite";
 import { executeGraph } from "../dist/graph/commands.js";
 import { languageRegistry } from "../dist/graph/registry.js";
 import { openSqliteGraphStore } from "../dist/graph/store.js";
-import { writeAheadLogSafe } from "../dist/storage/local.js";
+import { openDatabase, writeAheadLogSafe } from "../dist/storage/local.js";
 import { fixtureFiles, fixtureModule } from "./graph-kill-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
 import { chooseJournal } from "../dist/graph/store-connection.js";
@@ -93,11 +91,17 @@ function killAt(root, point) {
     stdio: ["ignore", "pipe", "inherit"],
   });
   let out = "";
-  process_.stdout.on("data", (d) => (out += d));
-  return new Promise((resolve) =>
+  const open = new Promise((resolve) =>
+    process_.stdout.on("data", (d) => {
+      out += d;
+      resolve();
+    }),
+  );
+  const ended = new Promise((resolve) =>
     // "close", not "exit": the output is whole only once the pipe closes.
     process_.on("close", (code, signal) => resolve({ code, signal, out })),
   );
+  return Object.assign(ended, { open: Promise.race([open, ended]) });
 }
 
 for (const point of ["open", "file", "resolved", "complete"])
@@ -208,34 +212,12 @@ test("while a writer holds the write lock, readers keep reading and a second ind
       }
       await writeFile(join(root, "f0.x"), "def f0\ncall g1\n");
       const writer = killAt(root, "none");
-      const writerPid = () =>
-        readdir("/proc").then(async (entries) => {
-          for (const pid of entries)
-            if (
-              /^\d+$/.test(pid) &&
-              (await readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => ""))
-                .split("\0")
-                .includes(child)
-            )
-              return pid;
-        });
       // Readiness: the second writer has the locked database open.
-      const opened = async () => {
-        const pid = await writerPid();
-        if (!pid) return false;
-        for (const fd of await readdir(`/proc/${pid}/fd`).catch(() => []))
-          if (
-            (await readlink(`/proc/${pid}/fd/${fd}`).catch(() => "")) ===
-            graphPath(root)
-          )
-            return true;
-        return false;
-      };
-      while (!(await opened())) await new Promise((next) => setImmediate(next));
+      await writer.open;
       holder.stdin.write("go\n");
       const result = await writer;
       assert.equal(result.code, 0, result.out);
-      assert.equal(result.out, "not killed\n");
+      assert.equal(result.out, "open\nnot killed\n");
     } finally {
       graphStore.close(store);
     }
@@ -248,6 +230,34 @@ test("while a writer holds the write lock, readers keep reading and a second ind
 });
 
 test("a completed index is readable from a storage directory the reader cannot write", async () => {
+  // macOS: no connection that can make a checkpoint makes one with a plain
+  // sync, and a store kept in step with a cloud drive has no log.
+  if (process.platform === "darwin") {
+    const home = await mkdtemp(join(tmpdir(), "pymtheg-home-"));
+    const { HOME } = process.env;
+    try {
+      const at = async (name) => {
+        const path = join(home, "Library", name);
+        await mkdir(path, { recursive: true });
+        return path;
+      };
+      process.env.HOME = home;
+      assert.equal(
+        writeAheadLogSafe(await at("Mobile Documents/notes")),
+        false,
+      );
+      assert.equal(writeAheadLogSafe(await at("CloudStorage/drive")), false);
+      const own = await at("Mobile");
+      assert.equal(writeAheadLogSafe(own), wal);
+      const db = openDatabase(join(own, "a.sqlite"));
+      const set = db.prepare("PRAGMA checkpoint_fullfsync").get();
+      db.close();
+      assert.equal(set.checkpoint_fullfsync, 1);
+    } finally {
+      process.env.HOME = HOME;
+      await rm(home, { recursive: true, force: true });
+    }
+  }
   const root = await project();
   const directory = join(root, ".pymtheg/rebuildable");
   try {

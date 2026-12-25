@@ -5,7 +5,9 @@ import "./isolated-config.ts";
 // declared inputs (C-109). No test asserts a time.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import {
+  appendFileSync,
   chmodSync,
   closeSync,
   constants,
@@ -23,6 +25,7 @@ import { describe, test as nodeTest } from "node:test";
 import { withDesignLock } from "../dist/architecture/design-lock.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { openSqliteGraphStore } from "../dist/graph/index.js";
+import { upgradeTurn } from "../dist/mcp/rust-upgrade.js";
 import { setRunControls } from "../dist/graph/languages/rust/toolchain-route.js";
 import { graphWork } from "../dist/graph/work.js";
 import { toolchainWorkDirectory } from "../dist/project/local-trust.js";
@@ -235,12 +238,13 @@ serial(
   "source first: an uncached route leaves source-only answers pending, index runs it, and a cached index answers at once; removing all Rust source deactivates its route and never serves old toolchain facts (C-43)",
   async () => {
     await scratch(async (root) => {
-      await withTrustedTools(root, {}, undefined, async (project, tools) => {
+      const gated = (project) =>
         writeProject(project, {
           "src/lib.rs":
             GATES["src/lib.rs"] + '\n#[cfg(feature = "x")] mod x;\n',
           "src/x.rs": "pub fn extra() {}\n",
         });
+      await withTrustedTools(root, {}, gated, async (project, tools) => {
         const first = await executeGraph({
           command: "index",
           root: project,
@@ -351,6 +355,67 @@ serial(
         assert.equal(all.sync.report.indexed, all.counts.files);
         assert.equal(all.sync.report.unchanged, 0);
         assert.equal(runs(tools), 2);
+        // The run a server makes by itself, with nothing in the settings,
+        // stores the same links; until then, and never by an index, none.
+        const everyFeature = links();
+        writeFileSync(
+          join(project, ".pymtheg/settings.json"),
+          JSON.stringify({ version: 1, scenarios: {} }),
+        );
+        const kept = join(toolchainWorkDirectory(project), "rust");
+        for (const name of readdirSync(kept))
+          if (name.includes("-allfeatures"))
+            await rm(join(kept, name), { force: true });
+        const source = readFileSync(lib, "utf8");
+        for (const [asked, state, edit = ""] of [
+          [{}, undefined],
+          [{ rustSecondRun: true }, "used"],
+          [{}, "used"],
+          // Also one that analyses again has its answers, an edit does not,
+          // and with the edit taken back they are there again.
+          [{ full: true }, "used"],
+          [{ full: true }, undefined, "pub fn more() {}\n"],
+          [{ full: true }, "used"],
+        ]) {
+          writeFileSync(lib, source + edit);
+          let { toolchain } = await executeGraph({ ...request, ...asked });
+          // After an edit the toolchain's round follows, as the command makes it.
+          if (toolchain.rust.state === "stale")
+            ({ toolchain } = await executeGraph(request));
+          assert.equal(toolchain.rust.state, "used");
+          assert.equal(toolchain.rust.allFeatures?.state, state);
+        }
+        assert.deepEqual(links(), everyFeature);
+        // Killed hard while it writes, that run takes the completion with it:
+        // what is synced next makes the graph whole again.
+        const dist = (path) =>
+          JSON.stringify(new URL(`../dist/${path}`, import.meta.url).href);
+        const writing = spawn(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `import { executeGraph } from ${dist("graph/commands.js")};
+            import { stopPoints } from ${dist("graph/store.js")};
+            import { writeSync } from "node:fs";
+            stopPoints.reached = (point) => {
+              if (point !== "finish") return;
+              writeSync(1, "writing");
+              Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+            };
+            await executeGraph(${JSON.stringify({ ...request, full: true, rustSecondRun: true })});`,
+          ],
+          { stdio: ["ignore", "pipe", "inherit"] },
+        );
+        await once(writing.stdout, "data");
+        writing.kill("SIGKILL");
+        await once(writing, "close");
+        const status = { command: "status", root: project };
+        assert.equal((await executeGraph(status)).sync.complete, false);
+        await executeGraph({ ...request, command: "sync" });
+        await executeGraph(request);
+        assert.equal((await executeGraph(status)).sync.complete, true);
+        assert.deepEqual(links(), everyFeature);
         const before = readFileSync(tools.processCalls, "utf8");
         await rm(join(project, "src"), { recursive: true });
         // A Go-only checkout with Go explicitly off has no active route.
@@ -403,7 +468,7 @@ serial(
       await withTrustedTools(
         beside,
         { until: go },
-        undefined,
+        gated,
         async (project, tools) => {
           // While a pass runs, nothing waits for it: an edit is indexed, linked
           // and answered; the pass, whose files changed, is made again.
@@ -421,12 +486,10 @@ serial(
             );
             return { child, done };
           };
+          const lib = join(project, "src/lib.rs");
           const pass = cli("graph", "index", "--json");
           await ready(tools.ready, pass.done);
-          writeFileSync(
-            join(project, "src/lib.rs"),
-            `${GATES["src/lib.rs"]}pub fn edited_now() {}\n`,
-          );
+          appendFileSync(lib, "pub fn edited_now() {}\n");
           for (const args of [
             ["link", "requirement", "R1", "--title", "Edited"],
             ["link", "add", "R1", "edited_now"],
@@ -441,6 +504,40 @@ serial(
           const passed = JSON.parse((await pass.done).out);
           assert.equal(passed.toolchain.rust.state, "used");
           assert.equal(passed.sync.complete, true);
+          assert.equal(
+            JSON.parse((await cli("link", "check", "--json").done).out).passed,
+            true,
+          );
+          // Nor for the second run, which has the turn of passes: no query,
+          // no link and no edit; and what it publishes covers the edit.
+          await rm(go);
+          await rm(tools.ready);
+          const turn = await upgradeTurn(project, new AbortController().signal);
+          let ended = false;
+          const second = executeGraph({
+            command: "index",
+            root: project,
+            rustSecondRun: true,
+          }).finally(() => (ended = true));
+          await ready(tools.ready, second);
+          for (const args of [
+            ["graph", "search", "caller"],
+            ["link", "add", "R1", "caller"],
+            ["link", "add", "R1", "edited_again"],
+          ]) {
+            if (args[3] === "edited_again")
+              appendFileSync(lib, "pub fn edited_again() {}\n");
+            const { code, out, said } = await cli(...args).done;
+            assert.equal(code, 0, `${args.join(" ")}: ${out}${said}`);
+            assert.equal(ended, false);
+          }
+          writeFileSync(go, "");
+          // Its files have changed: that was the default run for the new ones.
+          const { toolchain, sync } = await second;
+          turn.close();
+          assert.equal(toolchain.rust.state, "used");
+          assert.equal(toolchain.rust.allFeatures, undefined);
+          assert.equal(sync.complete, true);
           assert.equal(
             JSON.parse((await cli("link", "check", "--json").done).out).passed,
             true,

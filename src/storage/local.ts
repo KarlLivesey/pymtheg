@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: MIT
 /** Local storage boundary. Feature stores own schemas, transactions and queries;
  * only this module chooses project locations and opens SQLite connections. */
-import { lstatSync, mkdirSync, statfsSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import {
+  lstatSync,
+  mkdirSync,
+  realpathSync,
+  statfsSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve, sep } from "node:path";
 import type { DatabaseSync, DatabaseSyncOptions } from "node:sqlite";
 /** Loaded at first use, after the CLI has filtered node:sqlite's ExperimentalWarning
  * (src/shared/quiet-warnings.ts); a static import would load it before any code runs. */
@@ -113,10 +120,16 @@ export function openDatabase(
   options?: DatabaseSyncOptions,
 ): DatabaseSync {
   if (isDatabaseFile(file)) validateDatabaseFiles(file);
-  return new (sqlite().DatabaseSync)(file, {
+  const db = new (sqlite().DatabaseSync)(file, {
     timeout: busyWaitMs,
     ...options,
   });
+  // macOS: a plain sync does not keep the drive from writing in another order,
+  // and a checkpoint relies on the log being there before the database. Set on
+  // every connection that can make one.
+  if (process.platform === "darwin" && !options?.readOnly)
+    db.exec("PRAGMA checkpoint_fullfsync=1");
+  return db;
 }
 /** Copy a consistent SQLite snapshot without loading it into memory. */
 export async function copyDatabase(
@@ -164,22 +177,48 @@ export function sqliteWalResetFixed(version: string | undefined): boolean {
   const firstFixed: Record<number, number> = { 51: 3, 50: 7, 44: 6 };
   return firstFixed[minor] !== undefined && patch >= firstFixed[minor];
 }
-/** Whether a database file in `directory` may use a write-ahead log: Linux
- * local filesystems only, with a SQLite that has the write-ahead-log reset
- * fix. Elsewhere (other systems, network filesystems, an unreadable
- * filesystem type, an older SQLite) the rollback journal is kept. */
-export function writeAheadLogSafe(
+/**
+ * Why a database file in `directory` may not use a write-ahead log, or
+ * undefined when it may: on a local disk (Linux's, listed above; APFS on
+ * macOS, but not where it is kept in step with a cloud drive), with a SQLite that has the write-ahead-log reset fix. Elsewhere the
+ * rollback journal is kept.
+ */
+export function writeAheadLogRefused(
   directory: string,
   sqliteVersion: string | undefined = process.versions.sqlite,
-): boolean {
-  if (process.platform !== "linux" || !sqliteWalResetFixed(sqliteVersion))
-    return false;
+): string | undefined {
+  if (!sqliteWalResetFixed(sqliteVersion))
+    return `SQLite ${sqliteVersion ?? "of an unknown version"} has a fault in its write-ahead log`;
   try {
-    return sharedMemoryFilesystems.has(statfsSync(directory).type);
+    if (process.platform === "darwin" && inSyncedFolder(directory))
+      return "the project is in a folder that macOS keeps in step with a cloud drive";
+    const { type } = statfsSync(directory);
+    if (
+      process.platform === "linux"
+        ? sharedMemoryFilesystems.has(type)
+        : // macOS numbers its filesystems as it loads them. The system's own
+          // disk is APFS (every macOS this Node.js runs on starts from one).
+          process.platform === "darwin" && type === statfsSync("/").type
+    )
+      return undefined;
   } catch {
-    return false;
+    // Not readable: taken as not safe.
   }
+  return "the project is not on a disk where a write-ahead log is known to be safe";
 }
+/** macOS keeps iCloud Drive and other providers' drives in these folders, on
+ * the system's own disk. (The desktop and the documents folder, which iCloud
+ * can keep too, are not told from others.) */
+function inSyncedFolder(directory: string): boolean {
+  const path = realpathSync.native(directory) + sep;
+  const library = join(realpathSync.native(homedir()), "Library");
+  return ["Mobile Documents", "CloudStorage"].some((name) =>
+    path.startsWith(join(library, name) + sep),
+  );
+}
+export const writeAheadLogSafe = (
+  ...where: Parameters<typeof writeAheadLogRefused>
+): boolean => writeAheadLogRefused(...where) === undefined;
 /**
  * Journal mode for one writable connection to a rebuildable database whose
  * trust comes from a completion record (the graph), chosen before its first
@@ -219,8 +258,9 @@ export function openWriteAheadLog(
   // store), 499 MiB on Vector (921 MiB) and 376 MiB on restic (130 MiB).
   // After a checkpoint the log is cut back to 64 MiB, so a long-lived
   // connection does not keep the largest log on disk. A completed run's
-  // record is committed with a full sync, which makes the log up to it
-  // durable whatever the threshold.
+  // record is committed with a full sync, which on Linux makes the log up to
+  // it durable whatever the threshold. On macOS the drive may still hold it
+  // unwritten: a power cut can lose a finished index, which is then made again.
   if (mode === "wal")
     db.exec(
       "PRAGMA synchronous=NORMAL; PRAGMA wal_autocheckpoint=100000; PRAGMA journal_size_limit=67108864",

@@ -163,7 +163,10 @@ export async function verifiedCompletion(
   reader: SqliteGraphStore,
   route: RouteInputs,
   contexts: CommandMetadata["contexts"],
-  request: Pick<GraphRequest, "dependencyAnswers" | "rustSourceFirst">,
+  request: Pick<
+    GraphRequest,
+    "dependencyAnswers" | "rustSourceFirst" | "rustSecondRun"
+  >,
   currentFingerprint: () => string,
 ): Promise<VerifiedCompletion | null> {
   const { root, registry, inventory, settings, signal } = route;
@@ -218,6 +221,7 @@ export async function verifiedCompletion(
     rustRouteWaits(rust) &&
     Object.values(answers ?? {}).every((answer) => answer === "no");
   if (toolchains.go !== undefined && !go?.key) return null;
+  if (request.rustSecondRun && !rust?.allFeatures) return null;
   if (
     toolchains.rust !== undefined &&
     !rustLater &&

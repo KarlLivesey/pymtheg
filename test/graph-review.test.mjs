@@ -291,7 +291,7 @@ test("A8: ordering is stable across locale environments", async (t) => {
     `import {openSqliteGraphStore,graphStorage,files,close,indexProject,languageRegistry} from ${JSON.stringify(graphUrl)};`,
     `import toy from ${JSON.stringify(toyUrl)};`,
     `const root = await mkdtemp(join(tmpdir(), "pymtheg-a8-"));`,
-    `for (const name of ["ä.toy","z.toy","a.toy","Z.toy"]) await writeFile(join(root, name), "def x\\n");`,
+    `for (const name of ["ä.toy","z.toy","a.toy","Y.toy"]) await writeFile(join(root, name), "def x\\n");`,
     `const store = openSqliteGraphStore(":memory:", "a8");`,
     `await indexProject(root, languageRegistry([toy]), graphStorage(store));`,
     `console.log(JSON.stringify({locale: new Intl.Collator().resolvedOptions().locale, files: files(store).map((f) => f.path)}));`,
@@ -312,7 +312,7 @@ test("A8: ordering is stable across locale environments", async (t) => {
         return sub.skip(
           `Node resolved ${out.locale} for ${locale}, so this run cannot show a locale-dependent order`,
         );
-      assert.deepEqual(out.files, ["Z.toy", "a.toy", "z.toy", "ä.toy"]);
+      assert.deepEqual(out.files, ["Y.toy", "a.toy", "z.toy", "ä.toy"]);
     });
 });
 

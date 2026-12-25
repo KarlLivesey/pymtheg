@@ -719,6 +719,10 @@ try {
       state: "cancelled",
       autoSync: { mode: "watching", pending: true, progress, notices },
     },
+    {
+      state: "none",
+      autoSync: { mode: "watching", pending: false, secondRun: true },
+    },
     { state: "error", error: "the graph worker ended", notices },
   ];
   let at = 0;
@@ -735,7 +739,10 @@ try {
   await expect(cancel).toHaveCount(0);
   for (const text of ["Parsing · 1 of 2 files", ...notices])
     await expect(told).toContainText(text);
+  // A second Rust run is told of here too, where nothing else is at work.
   at = 2;
+  await expect(told).toContainText("code behind features are being worked out");
+  at = 3;
   for (const text of ["did not finish: the graph worker ended", ...notices])
     await expect(told).toContainText(text);
   await page.unroute("**/api/code-index");

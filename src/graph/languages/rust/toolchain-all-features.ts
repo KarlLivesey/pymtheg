@@ -203,9 +203,14 @@ function fillMissingSites(
   }
 }
 
-/** The request's `scriptsSince`, for a run's controls. */
-export const retried = ({ scriptsSince }: ToolchainRequest) =>
-  scriptsSince === undefined ? {} : { scriptsSince };
+/** What a request says of its runs, for their controls. */
+export const asRequested = ({
+  scriptsSince,
+  inBackground,
+}: ToolchainRequest) => ({
+  ...(scriptsSince === undefined ? {} : { scriptsSince }),
+  ...(inBackground ? { inBackground } : {}),
+});
 
 /** The `degraded` report entries of a pass. */
 export const degraded = (run: AnalyzerRun) => [
@@ -261,7 +266,7 @@ export async function allFeaturesPass(
       args.workDir,
       args.base,
       request.signal,
-      { ...args.controls, ...retried(request), allFeatures: true },
+      { ...args.controls, ...asRequested(request), allFeatures: true },
       undefined,
       undefined,
       args.cacheOnly,

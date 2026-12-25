@@ -41,6 +41,7 @@ export {
   lastRustToolchainState,
   publishedCompletion,
   publishedCompletionSequence,
+  publishedToolchain,
   unfinishedIndexRun,
   verifiedCommandState,
 } from "./store-runs.js";
