@@ -3446,6 +3446,17 @@ test("the overview lists the newest revisions and pages older ones from the stor
       assert.equal(overview.revisionTotal, 101);
       assert.equal(overview.revisionNextOffset, 100);
       assert.equal(overview.revisions[0].label, "r100");
+      // A name typed without its accents is found before the many records that
+      // only say that word, more of them than an answer holds.
+      const search = (q) => ok("search?in=records&q=" + encodeURIComponent(q));
+      for (const [typed, name] of [
+        ["cafe", "Café"],
+        ["grosse", "Größe"],
+        ["resume", "Résumé"],
+      ])
+        assert.equal((await search(typed)).items[0]?.name, name);
+      // Without its accent this is two words, and this one letter four.
+      for (const typed of ["a¨b", "ﷺ", "a\0b"]) await search(typed);
       const older = await ok("architecture/revisions?offset=100&limit=100");
       assert.deepEqual(
         older.items.map((r) => r.label),
@@ -3537,7 +3548,18 @@ test("the overview lists the newest revisions and pages older ones from the stor
                     path: "architecture/plan.json",
                     text: JSON.stringify({
                       schema: "pymtheg.plan/v1",
-                      items: [{ ...newPlanItem("P1"), title: "Kept" }],
+                      items: [
+                        { ...newPlanItem("P1"), title: "Kept" },
+                        ...["Café", "Größe", "Résumé"].map((title, n) => ({
+                          ...newPlanItem("N" + n),
+                          title,
+                        })),
+                        ...Array.from({ length: 14 }, (_, n) => ({
+                          ...newPlanItem("T" + n),
+                          title: "Note " + n,
+                          detail: "In a cafe, with a grosse, to resume.",
+                        })),
+                      ],
                     }),
                   },
                 ]

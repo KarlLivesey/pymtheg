@@ -16,6 +16,7 @@ import {
   matchPassage,
   matchRank,
   matchRanks,
+  plainText,
   searchWords,
 } from "../shared/search-match.js";
 import { exactBody, readFresh } from "../architecture/plan-rows.js";
@@ -65,6 +66,8 @@ const keepBest = <T extends Ranked>(best: T[], next: readonly T[]): T[] =>
 
 type RankedRow = Ranked & { document: string; position: number };
 
+const place = (row: RankedRow) => `${row.position} ${row.document}`;
+
 /** What was typed as a plan may have it written, in small letters: with its
  * accents as one letter or as two, and without them. */
 function writtenForms(query: string): string[][] {
@@ -75,6 +78,9 @@ function writtenForms(query: string): string[][] {
     .toLowerCase()
     .split(/\s+/)
     .slice(0, plain.length);
+  // Taken apart into other words (`a¨b`), only those can be looked for.
+  if (!plain.every((word, i) => plainText(typed[i] ?? "") === word))
+    return [plain];
   const forms = [
     typed.map((word) => word.normalize("NFC")),
     typed.map((word) => word.normalize("NFD")),
@@ -86,14 +92,16 @@ function writtenForms(query: string): string[][] {
 /** Reads the best rows of a piece of the plan, ranked as `matchRank` ranks
  * them: `search_pre` begins with the lower-cased title. A word inside a
  * title (`placeOrder`) counts as within the name here; the page looks
- * closer. With `plain`, only rows with a letter outside ASCII, each put
- * into the form without accents, which costs a call for each; else the rows
- * as they are written, against every form. */
+ * closer. The rows as they are written, against every form; or only rows
+ * with a letter outside ASCII, each put into the form without accents, which
+ * costs a call for each: all they say, or their names alone. */
 function rankRows(
   store: ArchitectureStore,
   forms: readonly (readonly string[])[],
-  plain: boolean,
+  read: "written" | "plain" | "plain names",
 ) {
+  const plain = read !== "written",
+    says = read === "plain names" ? "title" : "search_pre";
   const count = forms[0]!.length;
   const among = (test: (value: string) => string, value: string) =>
     `(${forms.map((_, form) => test(`:${value}_${form}`)).join(" OR ")})`;
@@ -110,12 +118,12 @@ function rankRows(
         WHEN ${each((w) => `instr(' ' || lid || ' ' || name, ' ' || ${w})`)} THEN ${matchRanks.words}
         WHEN ${each((w) => `instr(lid || ' ' || name, ${w})`)} THEN ${matchRanks.name}
         ELSE ${matchRanks.text} END AS rank
-     FROM (SELECT *, ${plain ? "pym_plain(title)" : "substr(says, 1, length(title))"} AS name
+     FROM (SELECT *, ${read === "plain names" ? "says" : plain ? "pym_plain(title)" : "substr(says, 1, length(title))"} AS name
         FROM (SELECT rowid AS at, document, position, title,
-          ${plain ? "pym_plain(search_pre)" : "search_pre"} AS says,
+          ${plain ? `pym_plain(${says})` : says} AS says,
           ${plain ? "CASE WHEN length(id) = octet_length(id) THEN lower(id) ELSE pym_plain(id) END" : "lower(id)"} AS lid
           FROM plan_records WHERE rowid > :after AND rowid <= :to AND kind <> 'owner'
-          ${plain ? "AND (length(search_pre) <> octet_length(search_pre) OR length(id) <> octet_length(id))" : ""}
+          ${plain ? `AND (length(${says}) <> octet_length(${says}) OR length(id) <> octet_length(id))` : ""}
           LIMIT -1)
         WHERE ${each((w) => `instr(says, ${w}) OR instr(lid, ${w})`)} LIMIT -1)
      ORDER BY rank, length, at LIMIT :limit`,
@@ -174,23 +182,32 @@ async function searchRows(
   if (last === undefined) return;
   const rest = pauses(signal);
   let best: RankedRow[] = [];
-  // As it is written first. Only when that finds little are the rows with
-  // accents compared without them.
-  for (const plain of [false, true]) {
-    if (plain && best.length > foundLimit) break;
-    const read = rankRows(store, plain ? [words] : writtenForms(query), plain);
-    const known = new Set(best.map((row) => `${row.position} ${row.document}`));
+  const search = async (rows: ReturnType<typeof rankRows>) => {
     for (let after = 0; after < last; after += recordsAtOnce) {
       const pause = rest();
       if (pause) await pause;
-      const rows = current(() => read(after));
-      if (!rows) return;
+      const found = current(() => rows(after));
+      if (!found) return false;
+      // Found again without its accents, a record counts by the better.
+      const known = new Set(found.map(place));
       best = keepBest(
-        best,
-        rows.filter((row) => !known.has(`${row.position} ${row.document}`)),
+        best.filter((row) => {
+          if (!known.has(place(row))) return true;
+          const again = found.find((other) => place(other) === place(row))!;
+          again.rank = Math.min(again.rank, row.rank);
+          return false;
+        }),
+        found,
       );
     }
-  }
+    return true;
+  };
+  // As it is written first. Then the rows with accents without them: all they
+  // say when little was found, else their names, which come before what many
+  // others only say.
+  if (!(await search(rankRows(store, writtenForms(query), "written")))) return;
+  const more = best.length > foundLimit ? "plain names" : "plain";
+  if (!(await search(rankRows(store, [words], more)))) return;
   return current(() => {
     const body = db.prepare(
       `SELECT ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? AND position = ?`,
@@ -218,13 +235,18 @@ export async function searchRecords(
   signal: AbortSignal,
 ): Promise<Found<FoundRecord>> {
   const words = searchWords(query);
-  const read = await revisionView(access);
-  if (!read || !words.length) return { items: [], more: false };
-  signal.throwIfAborted();
-  const found =
-    read.view.nativeRows &&
-    (await inTurn(access, signal, () => searchRows(read, query, signal)));
-  if (found) return found;
+  if (!words.length) return { items: [], more: false };
+  // A save in the middle of it: the plan as it is now is asked again.
+  for (let attempt = 0, before = ""; attempt < 4; attempt++) {
+    const read = await revisionView(access);
+    if (!read) return { items: [], more: false };
+    if (!read.view.nativeRows || read.view.id === before) break;
+    before = read.view.id;
+    const found = await inTurn(access, signal, () =>
+      searchRows(read, query, signal),
+    );
+    if (found) return found;
+  }
   const page = await recordPickerPage(access, {
     query: words.join(" "),
     scope: "planning",
