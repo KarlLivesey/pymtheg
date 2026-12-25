@@ -11,7 +11,7 @@ import type {
 } from "../../types.js";
 import { dropTouching } from "./added-types.js";
 import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
-import { assumedReaches, sameNames } from "./assumption-reach.js";
+import { sameNames } from "./assumption-reach.js";
 import {
   CHECKER_SURFACE,
   namedOtherwise,
@@ -22,7 +22,7 @@ import {
 } from "./scoped-compare.js";
 import { compareInWorkers } from "./scoped-workers.js";
 import type { StartedWorker } from "./started-worker.js";
-import { assumes, namesRecorded } from "./reaching-names.js";
+import { namesRecorded } from "./reaching-names.js";
 import {
   analysing,
   comparing,
@@ -491,7 +491,6 @@ export function retriedOnly(
   };
 }
 const DECLARATIONS_MOVED = "declarations moved";
-const ASSUMPTION = "a loading program's assumption";
 /** Why an attempt was declined that another with `dependents` may not be. */
 export const OTHERS_READ_IT: ReadonlySet<string | undefined> = new Set([
   CHECKER_SURFACE,
@@ -532,8 +531,6 @@ export async function scopedAnalysis(
   contained: () => boolean = () => false,
 ): Promise<ScopedAnalysis | undefined> {
   const { context, files, hooks, declined, quiet, buildModel, run } = attempt;
-  // Known without a model: the dependents would be asked for in vain.
-  if (dependents && assumes(previous)) return declined(ASSUMPTION);
   const model = buildModel();
   if (model.omitted.size || model.failures.has(path))
     return declined("a failed config or project");
@@ -633,10 +630,6 @@ export async function scopedAnalysis(
         program.getTypeChecker();
         if (dropTouching(group, program)) return declined("type packages");
       }
-      // Without an assumption a program may resolve imports otherwise, so
-      // other files could see the edited file there.
-      if (assumedReaches(program, host, model).length)
-        return declined(ASSUMPTION);
       if (namedOtherwise(model, path, group, program))
         return declined(OTHER_NAME);
       const seeing = dependentFiles(program, new Set([virtual]), true);
