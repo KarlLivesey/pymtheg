@@ -30,7 +30,7 @@ import type { RecordAction, RecordRequest } from "./useGraphEditor";
  * the records view too, on its documents. */
 export type Shown = "home" | "records" | "map" | "designs" | "code";
 
-const shownAt = ({ view, show }: Address): Shown =>
+export const shownAt = ({ view, show }: Address): Shown =>
   view === "documents" || (view === "plan" && show !== "map")
     ? "records"
     : view === "plan"
@@ -164,7 +164,7 @@ export function usePlaces() {
     report(address, more, along);
   };
   const atHome = useEffectEvent(() => report({ view: "home" }));
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (shown === "home") atHome();
   }, [shown, ask.count]);
 

@@ -2,8 +2,15 @@
 // Back and Forward come back to where one was: how far the page and whatever
 // scrolls by itself inside it were scrolled, and which control had the focus,
 // for each entry of the browser's history.
-import { useEffect, useLayoutEffect, type RefObject } from "react";
-import { entryKey, stepping, type Ask } from "./useAddress";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  type RefObject,
+} from "react";
+import { readAddress } from "./address";
+import { entryKey, type Ask } from "./useAddress";
+import { shownAt } from "./usePlaces";
 
 const storeKey = "pymtheg-places";
 /** Said by a view that has put itself back in its place. */
@@ -77,22 +84,24 @@ function movedNow() {
 /** An entry is being put back in its place: until then that place counts, not
  * where its parts happen to be. */
 let holding: { scrolled: (part: Element) => boolean } | undefined;
-/** Where one was at the last press. What it leads to may take the view away
- * before the address follows, and what moves then is not the person. */
-let pressed: { key: string; spot: Spot } | undefined;
 
 export function useScrollMemory(
   main: RefObject<HTMLElement | null>,
   ask: Ask,
   shown: string,
 ) {
+  // An entry is left before its address is: a form asked for from the map.
+  const isHere = useEffectEvent(() => {
+    const address = readAddress(location.hash);
+    return !address || shownAt(address) === shown;
+  });
   // Written as it happens: once the address has changed it is too late.
   useEffect(() => {
     const element = main.current;
     if (!element) return;
     const keep = (control = spots[entryKey()]?.control ?? "") => {
       const key = entryKey();
-      if (!key) return;
+      if (!key || !isHere()) return;
       const at =
         holding && spots[key]
           ? spots[key].at
@@ -119,17 +128,14 @@ export function useScrollMemory(
       let at = target instanceof Element ? target : null;
       for (; at; at = at.parentElement) if (at.scrollTop) moved.add(at);
       keep();
-      const key = entryKey();
-      pressed = spots[key] && { key, spot: spots[key] };
     };
-    const step = () => {
-      if (pressed?.key === entryKey()) spots[pressed.key] = pressed.spot;
-      pressed = undefined;
-    };
-    const focused = () => {
-      const control = words(document.activeElement);
-      if (control) keep(control);
-    };
+    // A view that opens takes the focus before it says its address: the entry
+    // is the one there is once it has.
+    const focused = () =>
+      queueMicrotask(() => {
+        const control = words(document.activeElement);
+        if (control) keep(control);
+      });
     const save = () => {
       keep();
       try {
@@ -146,7 +152,6 @@ export function useScrollMemory(
     window.addEventListener("scroll", scrolled, early);
     window.addEventListener("click", press, early);
     window.addEventListener("keydown", press, early);
-    window.addEventListener(stepping, step, { signal });
     element.addEventListener("focusin", focused, { signal });
     window.addEventListener("pagehide", save, { signal });
     return () => stop.abort();

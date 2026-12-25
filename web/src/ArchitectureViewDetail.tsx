@@ -425,12 +425,12 @@ export function ArchitectureViewDetail({
             </>
           )}
           <CatalogueCompare
-            key={"compare" + index.id + openedDocument.path}
+            key={"compare" + openedDocument.since + openedDocument.path}
             revision={index.id}
             path={openedDocument.path}
           />
           <DocumentReader
-            key={index.id + openedDocument.path}
+            key={openedDocument.since + openedDocument.path}
             path={openedDocument.path}
             text={openedDocument.text}
             query={documentQuery}

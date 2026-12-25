@@ -234,8 +234,12 @@ export async function architectureOverview(
   if (!read) return overviewOf(null, null, null);
   const { store, view: shown } = read,
     active = storeActiveRevisionId(store),
+    // Asked for no revision, what was read is the head, also where another
+    // writer has saved since: the next read has that.
     head =
-      !active || shown?.id === active ? shown : await readStoreRowsView(store);
+      !revision || !active || shown?.id === active
+        ? shown
+        : await readStoreRowsView(store);
   const index = shown && storeIndexHeader(store, shown);
   return {
     ...overviewOf(store, head && storeIndexHeader(store, head), index),

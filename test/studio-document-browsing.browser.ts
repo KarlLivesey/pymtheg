@@ -233,6 +233,30 @@ try {
       await expect.poll(place).toBe(1500);
     }
   }
+  // While others write, what is read stays as it is.
+  const reading = page.locator(".document-reader");
+  await reading.evaluate((e) => (e.dataset.seen = "yes"));
+  const readAgain = page.waitForResponse("**/api/architecture/document?*");
+  await studio.editArchitectureDocument(
+    app.service,
+    (await studio.architectureHead(app.service))!,
+    "other.md",
+    "# Another\n",
+    "Add another one",
+    signal,
+    true,
+    undefined,
+    "Test",
+  );
+  await (await readAgain).finished();
+  await expect(reading).toHaveAttribute("data-seen", "yes");
+  await expect
+    .poll(() =>
+      page
+        .locator(".architecture-detail")
+        .evaluate((e) => Math.round(e.scrollTop)),
+    )
+    .toBe(1500);
   // So is whatever else scrolls, by one's own press and by Forward and Back:
   // the list of documents, which the open one hides, and the source editor.
   await studio.importArchitecture(
@@ -252,8 +276,22 @@ try {
   await main.evaluate((e) => e.scrollTo({ top: 900 }));
   await expect.poll(() => down(main)).toBe(900);
   const area = (await main.boundingBox())!;
+  // One scrolls on while the pressed document is read: the last place counts.
+  let answer = () => {};
+  const waiting = new Promise<void>((resolve) => (answer = resolve));
+  const documents = "**/api/architecture/document?*";
+  await page.route(documents, async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  await main.evaluate((e) => e.scrollTo({ top: 700 }));
+  await expect.poll(() => down(main)).toBe(700);
   await page.mouse.click(area.x + 200, area.y + 300);
+  await main.evaluate((e) => e.scrollTo({ top: 900 }));
+  await expect.poll(() => down(main)).toBe(900);
+  answer();
   await expect(page).toHaveURL(/doc=more\/\d+\.md$/);
+  await page.unroute(documents);
   for (const again of [false, true]) {
     if (again) {
       await page.goForward();
