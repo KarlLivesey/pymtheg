@@ -20,7 +20,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { rm } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, test as nodeTest } from "node:test";
 import { withDesignLock } from "../dist/architecture/design-lock.js";
 import { executeGraph } from "../dist/graph/commands.js";
@@ -415,6 +415,46 @@ serial(
         await executeGraph({ ...request, command: "sync" });
         await executeGraph(request);
         assert.equal((await executeGraph(status)).sync.complete, true);
+        assert.deepEqual(links(), everyFeature);
+        // A crash of rust-analyzer is not repeated on the same inputs, unless
+        // it is asked for; one over the system (a full disk) can go away.
+        const behaviour = join(dirname(tools.runs), "behaviour.json");
+        const answers = readFileSync(behaviour, "utf8");
+        for (const [said, tries] of [
+          ["no type for `Closure`", [1, 0, 0, 1]],
+          ["Os { code: 28, kind: StorageFull }", [1, 1, 1, 1]],
+        ]) {
+          writeFileSync(lib, `${source}// ${said}\n`);
+          const scipSays = `thread 'main' panicked at a.rs:1:2:\n${said}\nnote: see`;
+          writeFileSync(
+            behaviour,
+            JSON.stringify({ ...JSON.parse(answers), scipSays }),
+          );
+          const made = [];
+          for (const asked of [
+            {},
+            {},
+            { rustSourceFirst: true },
+            { full: true, scriptsSince: Number.MAX_SAFE_INTEGER },
+          ]) {
+            const already = runs(tools);
+            let { toolchain, sync } = await executeGraph({
+              ...request,
+              ...asked,
+            });
+            const unchanged = sync.durationMs === 0;
+            if (toolchain.rust.state === "stale")
+              ({ toolchain } = await executeGraph(request));
+            made.push(runs(tools) - already);
+            assert.equal(unchanged, tries[1] === 0 && made.at(-1) === 0);
+            assert.equal(toolchain.rust.state, "unavailable");
+            assert.ok(toolchain.rust.reason.includes(said));
+          }
+          assert.deepEqual(made, tries);
+        }
+        writeFileSync(behaviour, answers);
+        writeFileSync(lib, source);
+        await executeGraph(request);
         assert.deepEqual(links(), everyFeature);
         const before = readFileSync(tools.processCalls, "utf8");
         await rm(join(project, "src"), { recursive: true });

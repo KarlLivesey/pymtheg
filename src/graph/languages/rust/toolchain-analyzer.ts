@@ -26,6 +26,7 @@ import { writeProjectFile, type BuiltProject } from "./toolchain-build.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { Expansions, FailedMacro } from "./toolchain-expansions.js";
 import { inactiveRanges, procMacroFailures } from "./toolchain-macros.js";
+import { crashIn } from "./toolchain-crash.js";
 import { watchPeak } from "./toolchain-second-run.js";
 
 /** The fresh index of a run, and why it is partial so far. */
@@ -141,6 +142,9 @@ export async function analyzerIndex(
       built: undefined,
     });
   }
+  const crash = result.kind === "exited" && crashIn(result.code, result.stderr);
+  if (crash)
+    return { unavailable: toolMessage(crash, request.shorten), crashed: true };
   if (result.kind !== "exited" || result.code !== 0)
     return {
       // One that a signal ended had no time to say why.
