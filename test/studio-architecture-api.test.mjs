@@ -94,6 +94,16 @@ async function withStudio(run, prepare = async () => {}) {
     await rm(root, { recursive: true, force: true });
   }
 }
+/** A write to one Studio, its answer as it came. */
+const post = (app, path, data) =>
+  fetch(new URL("/api/" + path, app.url), {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + app.token,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(data),
+  });
 const visible = (bundle) =>
   bundle.documents.filter((d) => !d.path.startsWith(".pymtheg"));
 
@@ -652,7 +662,11 @@ test("invalid requests, missing content and busy stores return actionable errors
     );
     const copy = await mkdtemp(join(tmpdir(), "pym-arch-killed-"));
     try {
-      await cp(root, copy, { recursive: true });
+      // Without the marks a watch writes and removes meanwhile (macOS).
+      await cp(root, copy, {
+        recursive: true,
+        filter: (path) => !path.includes("watch-mark"),
+      });
       await writeFile(
         join(copy, ".pymtheg/design/documents/later.md"),
         "# Later\n",
@@ -772,7 +786,8 @@ test("invalid requests, missing content and busy stores return actionable errors
     // More files changed than a contained edit takes, each named: the watch
     // sends the reload straight to a child, with no check here first, in
     // one load announced once. Written synchronously from this process
-    // (Studio's), so their notices all arrive before its load begins.
+    // (Studio's), so their notices all arrive before its load begins. Far more
+    // than needed: macOS drops events of a burst (watch.ts `burstEvents`).
     const { loadsUnlessFull } = await import(
       "../dist/architecture/design-sync.js"
     );
@@ -814,7 +829,7 @@ test("invalid requests, missing content and busy stores return actionable errors
       designLoadsForked(),
       app.design.loads,
     ];
-    for (let i = 0; i <= 1000; i++)
+    for (let i = 0; i < 2000; i++)
       writeFileSync(
         join(root, ".pymtheg/design/documents", `many-${i}.md`),
         `# Many ${i}\n`,
@@ -1649,6 +1664,14 @@ test("a planning record shows its requirement links to code and their state afte
     // A burst of edits ends with the last one loaded.
     for (let i = 1; i <= 20; i++) await retitle(`Totals ${i}`);
     await storeHolds(async () => (await storedTitle("R1")) === "Totals 20");
+    // The first read after an edit holds it, however late its notice comes.
+    for (let i = 0; i < 10; i++) {
+      await ok("overview");
+      const title = i === 9 ? "Totals 20" : `At once ${i}`;
+      await retitle(title);
+      await ok(i % 2 ? "overview" : "architecture?summary=1&load=1");
+      assert.equal(await storedTitle("R1"), title);
+    }
     // The design folder replaced (moved aside and copied back, as a branch
     // switch or a restore does): the watch follows the folder now at its
     // path, so an edit made in it is still loaded.
@@ -1673,11 +1696,13 @@ test("a planning record shows its requirement links to code and their state afte
     // save's check a read checks in full; and the saved file then edited
     // outside is loaded.
     {
+      const { designCaughtUp } = await import("../dist/studio/design-watch.js");
       const { setVouchClock, vouchLifetimeMs, vouchedChecks, vouchedReads } =
         await import("../dist/architecture/design-vouch.js");
       let now = 0;
       const restoreClock = setVouchClock(() => now);
       try {
+        await designCaughtUp(app.design);
         while (app.design.loading) await app.design.loading;
         await ok("overview");
         const head = (await ok("architecture")).index.id;
@@ -1751,8 +1776,9 @@ test("a planning record shows its requirement links to code and their state afte
         // A folder moved in whole is noticed before its watch is set, and no
         // read is vouched for while a walk sets its watches: not while the
         // walk is held at the folder, nor after a full check that ended with
-        // the walk held at a folder below it, edited unwatched since.
-        {
+        // the walk held at a folder below it, edited unwatched since. (One
+        // watch of the whole tree makes no such walk.)
+        if (!app.design.watch.recursive) {
           const { watchWalkHooks } = await import("../dist/graph/watch.js");
           const documents = join(root, ".pymtheg/design/documents");
           await mkdir(documents, { recursive: true });
@@ -1961,6 +1987,8 @@ test("a planning record shows its requirement links to code and their state afte
     // store changes meanwhile, and the second Studio closes.
     const second = await startStudio({ path: root });
     await second.designLoaded;
+    const headBefore = await studio.architectureHead(app.service);
+    let closing;
     try {
       lockHolder.exec("BEGIN IMMEDIATE");
       await retitle("Held");
@@ -1969,8 +1997,59 @@ test("a planning record shows its requirement links to code and their state afte
       touch.exec("INSERT INTO meta VALUES ('test-touch', '1')");
       touch.exec("DELETE FROM meta WHERE key = 'test-touch'");
       touch.close();
+      // Writes waiting for that lock are told why they were not made, also
+      // when closing has come to its end before their answers are ready.
+      const link = "link:closing";
+      let answered = false;
+      const writes = Object.entries({
+        plan: {
+          revision: headBefore,
+          label: "Closing",
+          item: { ...newPlanItem("closing"), title: "Closing", owner: "a" },
+        },
+        "code-links/add": { record: "plan:R1", selector: "closing" },
+        "code-links/remove": { link },
+        "code-links/refresh": { link },
+      }).map(async ([name, data]) => {
+        const response = await post(second, `architecture/${name}`, data);
+        answered = true;
+        return [name, response.status, (await response.json()).error];
+      });
+      const refused = Promise.all(writes);
+      // A page's reads of the edited design wait for it too, and end with it.
+      const reads = Promise.allSettled(
+        ["overview", "architecture", "architecture/entities"].map((path) =>
+          fetch(new URL(`/api/${path}`, second.url), {
+            headers: { Authorization: `Bearer ${second.token}` },
+          }),
+        ),
+      );
+      refused.catch(() => (answered = true));
+      await until(() => {
+        const { queued, polling } = designLockWaiters(root);
+        // The reads share one wait.
+        return answered || queued + polling === 3 + writes.length;
+      });
+      assert.equal(answered, false);
+      const { planning } = second.design;
+      const open = second.service;
+      planning.looking = planning.looking.then(async () => {
+        await until(
+          () => open.closed && !open.architecture.architectureJobs.size,
+        );
+        for (let turn = 0; turn < 100; turn++)
+          await new Promise((resolve) => setImmediate(resolve));
+      });
+      closing = second.close();
+      for (const [name, status, error] of await refused) {
+        assert.equal(status, 409, `${name}: ${error}`);
+        assert.match(error, /cancelled/, name);
+      }
+      await Promise.all([closing, reads]);
+      // Only the first Studio's load waits still.
+      await designLockWaited(root, (w) => w.queued + w.polling === 1);
     } finally {
-      await second.close();
+      await (closing ?? second.close());
       lockHolder.exec("ROLLBACK");
       lockHolder.close();
     }
@@ -1997,8 +2076,15 @@ test("a planning record shows its requirement links to code and their state afte
     const firstAtStart = await startStudio({ path: root });
     await designLockWaited(root, (w) => w.queued + w.polling === 2);
     const secondAtStart = await startStudio({ path: root });
+    // A write whose answer never comes does not hold the closing.
+    secondAtStart.design.planning.looking = new Promise(() => {});
+    const unanswered = assert.rejects(
+      post(secondAtStart, "architecture/plan", {}),
+    );
+    await until(() => secondAtStart.design.planning.writes === 1);
     await secondAtStart.close();
     await secondAtStart.designLoaded;
+    await unanswered;
     await firstAtStart.close();
     await firstAtStart.designLoaded;
     const waiters = designLockWaiters(root);
@@ -3200,9 +3286,13 @@ test("a planning record shows its requirement links to code and their state afte
         assert.equal(await renewsWith(async () => {}, "another folder"), 0);
         // Not renewed: the next read checks in full, and vouches again.
         await ok("overview");
-        // The watch's events lost, as a full kernel queue loses them.
-        for (const watcher of app.design.watch.watchers.values())
-          watcher.close();
+        // The watch's events lost, as a full kernel queue loses them. (A
+        // watch of the whole tree that has ended is found out by the next
+        // read, whose own mark does not come: there, only its notices are.)
+        if (app.design.watch.recursive) app.design.watch.changed = () => {};
+        else
+          for (const watcher of app.design.watch.watchers.values())
+            watcher.close();
         const r1 = join(root, ".pymtheg/design/plan/records/R1.json");
         await writeFile(
           r1,
@@ -3219,11 +3309,17 @@ test("a planning record shows its requirement links to code and their state afte
         // does not start again. The renewal never loads: the edit whose
         // notice was lost makes it withdraw the vouch, and the next read
         // checks in full and loads it.
-        now = 2 * vouchLifetimeMs;
-        const [checksBefore, readsBefore] = counts();
-        assert.equal(await loadDesignTextForRead(app.service.root), "current");
+        // (Both are begun at once: the second would wait for the watch while
+        // the renewal ends.)
         now = 3 * vouchLifetimeMs - 1;
-        assert.equal(await loadDesignTextForRead(app.service.root), "current");
+        const [checksBefore, readsBefore] = counts();
+        assert.deepEqual(
+          await Promise.all([
+            loadDesignTextForRead(app.service.root),
+            loadDesignTextForRead(app.service.root),
+          ]),
+          ["current", "current"],
+        );
         assert.deepEqual(counts(), [checksBefore + 1, readsBefore + 2]);
         await renewalEnded(app.service.root);
         assert.equal(await titleOf(), "Kept");
@@ -3231,6 +3327,8 @@ test("a planning record shows its requirement links to code and their state afte
         await ok("overview");
         assert.equal(vouchedChecks(app.service.root), checksBefore + 2);
         assert.equal(await titleOf(), "Unnoticed");
+        // One watch of the whole tree covers a folder made or replaced too.
+        if (app.design.watch.recursive) return;
         // A folder made with its notice lost is read by the next full
         // check, but not watched: no read is vouched for while it is there.
         const design = join(root, ".pymtheg/design");

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import { withoutExtensionAssumption } from "./import-extension.js";
 import type { Json } from "../../types.js";
 import { assumptionReader } from "./assumption-reach.js";
 import { assume } from "./analysis-results.js";
@@ -225,14 +226,15 @@ export function moduleLinks(state: ExtractionState) {
     {
       path: string | undefined;
       lookups: readonly string[];
-      extensionFallback: boolean;
+      withoutExtension: boolean;
       reason?: "directory-import-not-allowed-in-esm";
     }
   >();
   function specifierResolution(specifier: ts.StringLiteralLike): {
     path: string | undefined;
     lookups: readonly string[];
-    extensionFallback: boolean;
+    /** Its extension is not written, which the project's settings refuse. */
+    withoutExtension: boolean;
     reason?: "directory-import-not-allowed-in-esm";
   } {
     const previous = specifierResolutions.get(specifier);
@@ -254,7 +256,8 @@ export function moduleLinks(state: ExtractionState) {
       specifier,
       specifier.getSourceFile(),
     );
-    const resolved = resolution?.resolvedModule?.resolvedFileName;
+    const module = resolution?.resolvedModule;
+    const resolved = module?.resolvedFileName;
     const selected = selectedSpecifier(specifier);
     const fallback =
       selected !== undefined &&
@@ -267,7 +270,9 @@ export function moduleLinks(state: ExtractionState) {
         ? fromVirtual(program.getSourceFile(resolved)?.fileName ?? resolved)
         : fallback?.path,
       lookups: resolution?.failedLookupLocations ?? [],
-      extensionFallback: !!(resolution && fallback?.path),
+      withoutExtension: module
+        ? "withoutExtension" in module
+        : !!fallback?.withoutExtension,
       ...(fallback?.reason && { reason: fallback.reason }),
     };
     specifierResolutions.set(specifier, result);
@@ -363,7 +368,9 @@ export function moduleLinks(state: ExtractionState) {
       unbuiltEntry ? { ...final, unbuiltEntry } : final,
       {
         specifier: specifier.text,
-        ...(selection?.extensionFallback ? { extensionFallback: true } : {}),
+        ...(selection?.withoutExtension && {
+          assumes: [withoutExtensionAssumption],
+        }),
         // `notAModule` means one thing: the target file has no imports/exports.
         ...(file && context.moduleKind(file) === "script"
           ? { notAModule: true }

@@ -2,7 +2,6 @@
 // One project's extraction: each file once, with the session rebuilt after
 // checker overflows and compiler exceptions, and the failed files its
 // program would include.
-import { posix } from "node:path";
 import ts from "typescript";
 import { validSourceRange } from "../../identity.js";
 import type { Diagnostic, GraphFile, Json, ParseResult } from "../../types.js";
@@ -16,6 +15,7 @@ import {
   type ProjectGroup,
   type ProjectModel,
 } from "./project.js";
+import { withItsExtension } from "./project-resolution.js";
 import { receiverStatistics } from "./receiver-arms.js";
 import { collectReads } from "./receiver-arms-walk.js";
 import type { Renamed } from "./rename.js";
@@ -106,61 +106,29 @@ export function groupExtractor(env: GroupExtraction) {
     const mode = relativeSpecifier(selected)
       ? program.getModeForUsageLocation(source, specifier)
       : undefined;
-    const resolve = (
-      text: string,
-      resolutionMode: ts.ResolutionMode,
-      resolutionHost = host,
-    ) =>
+    const resolved =
       ts.resolveModuleName(
-        text,
+        selected,
         source.fileName,
         group.options,
-        resolutionHost,
+        host,
         undefined,
         undefined,
-        resolutionMode,
-      ).resolvedModule;
-    let resolved = resolve(selected, mode);
-    if (!resolved && mode === ts.ModuleKind.ESNext) {
-      // Preserve the legacy extension-only edge when adding a file
-      // extension would reach that same file in the real mode. A
-      // permissive lookup can also find an index or a package entry,
-      // which an ESM directory import must never target.
-      const fallback = resolve(selected, undefined);
-      if (!fallback) return undefined;
-      const candidate = posix.resolve(posix.dirname(source.fileName), selected);
-      const withoutDirectory = {
-        ...host,
-        directoryExists: (name: string) =>
-          name !== candidate &&
-          name !== candidate + "/" &&
-          (host.directoryExists?.(name) ?? true),
-      };
-      // A permissive result proves a directory edge when the literal
-      // requests a directory, or withholding that directory changes
-      // the compiler's selection. An empty directory proves nothing.
-      if (
-        /(?:\/|(?:^|\/)\.\.?)$/.test(selected) ||
-        (host.directoryExists?.(candidate) &&
-          resolve(selected, undefined, withoutDirectory)?.resolvedFileName !==
-            fallback.resolvedFileName)
-      )
-        return { reason: "directory-import-not-allowed-in-esm" };
-      if (
-        // With rootDirs, a directory entry and an explicitly
-        // extended file in another overlay can select the same path.
-        posix.dirname(fallback.resolvedFileName) === posix.dirname(candidate) &&
-        resolve(selected + fallback.extension, mode)?.resolvedFileName ===
-          fallback.resolvedFileName
-      )
-        resolved = fallback;
-    }
+        mode,
+      ).resolvedModule ??
+      (mode === ts.ModuleKind.ESNext
+        ? withItsExtension(selected, source.fileName, group.options, host)
+        : undefined);
+    if (resolved === "directory")
+      return { reason: "directory-import-not-allowed-in-esm" };
     const path =
       resolved &&
       fromVirtual(
         host.realpath?.(resolved.resolvedFileName) ?? resolved.resolvedFileName,
       );
-    return path === undefined ? undefined : { path };
+    return path === undefined
+      ? undefined
+      : { path, withoutExtension: "withoutExtension" in resolved! };
   };
   /**
    * What a captured target file is. `script` means only: analysed, no

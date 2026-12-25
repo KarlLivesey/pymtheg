@@ -372,7 +372,10 @@ for (const [module, moduleResolution, extension, type, bindsDirectory] of [
             `import { ${name} as use${index} } from "${specifier}";`,
             `use${index}();`,
           ])
-          .concat('import "../empty/";')
+          .concat(
+            'import "../empty/";',
+            'import { parent as plain } from "../index";\nplain();',
+          )
           .join("\n"),
         "src/index.ts": "export function parent() {}",
         "src/__tests__/index.ts": "export function here() {}",
@@ -414,6 +417,14 @@ for (const [module, moduleResolution, extension, type, bindsDirectory] of [
         assert.equal(
           graph.link(source, '"../empty/"', "imports").data.reason,
           "missing-module",
+        );
+        // A file without its extension: Node refuses it, a test runner not.
+        const call = graph.link(source, "plain", "calls");
+        assert.equal(graph.target(call), "src/index.ts#parent");
+        assert.equal(call.data.assumes, undefined);
+        assert.deepEqual(
+          graph.link(source, '"../index"', "imports").data.assumes,
+          bindsDirectory ? undefined : ["import-written-without-extension"],
         );
       },
     );
