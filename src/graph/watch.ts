@@ -65,6 +65,9 @@ export interface ProjectWatch {
    * time; another asked meanwhile runs once it ends. */
   relooking: Promise<void> | undefined;
   relookAgain: boolean;
+  /** Where one watch covers the whole tree: the events it was handed since it
+   * last looked again (`burstEvents`). */
+  events: number;
   /** Where its events come late (`caughtUp`): the marks written whose event
    * is awaited, by path; the last one under way, and the one after it, which
    * those that ask meanwhile share. */
@@ -128,6 +131,7 @@ export async function watchProject(
     walksEnded: 0,
     relooking: undefined,
     relookAgain: false,
+    events: 0,
     marks: new Map(),
     setting: false,
     marking: undefined,
@@ -144,13 +148,15 @@ export async function watchProject(
     // a settings folder inside it is one of its own (`watchers` by path).
     if (!everything) watchSettings(state);
     if (state.recursive) {
-      sharing.add(state);
+      if (process.platform === "darwin") sharing.add(state);
       streamRebuilt(state);
       await clearMarks(markAt);
       const told = await mark(state, true);
       state.setting = false;
       // Not known which came before: the tree is noticed whole.
-      if (!told && !state.closed) state.changed("");
+      if ((!told || state.events >= burstEvents) && !state.closed)
+        state.changed("");
+      state.events = 0;
     }
   } catch (error) {
     closeWatch(state);
@@ -196,6 +202,15 @@ export function streamRebuilt(by?: ProjectWatch): void {
   for (const state of [...sharing])
     if (state !== by && !state.setting) relook(state);
 }
+/**
+ * macOS drops events of a burst when they come faster than they are taken. It
+ * says so, and that the tree must be read again, but libuv passes neither on
+ * (`kFSEventsSystem` in its fsevents.c). So the tree is looked at again after
+ * every so many events, those of ignored files too: a few times in an hour of
+ * edits, and after each burst. Not after what Pymtheg writes itself.
+ */
+const burstEvents = 100;
+const ownFolder = `${dirname(layout.settings)}/`;
 /** The kernel's inotify queue limit (its default when it cannot be read). */
 function queueLimit(): number {
   try {
@@ -231,8 +246,13 @@ function relook(state: ProjectWatch): void {
 async function relookAfterLoss(state: ProjectWatch): Promise<void> {
   if (state.closed) return;
   if (state.recursive) {
-    // The one watch goes on once its stream is there again.
-    await mark(state, true);
+    // The one watch goes on once its stream is there again; a burst that has
+    // not ended is waited for, but not for ever.
+    for (let round = 0; round < 20 && !state.closed; round++) {
+      state.events = 0;
+      await mark(state, true);
+      if (state.events < burstEvents) break;
+    }
     if (!state.closed) state.changed("");
     return;
   }
@@ -256,6 +276,11 @@ async function relookAfterLoss(state: ProjectWatch): Promise<void> {
 export const watchHolds = (state: ProjectWatch): boolean =>
   !state.closed && !state.relooking && state.walking === 0;
 
+/** Settles once the tree is not being looked at again. */
+async function looked(state: ProjectWatch): Promise<void> {
+  while (state.relooking) await state.relooking;
+}
+
 /** The longest a mark's event is waited for: a hang backstop. */
 const markLimitMs = 10_000;
 /** After this long without it another mark is written: the first one's event
@@ -274,16 +299,19 @@ export async function caughtUp(state: ProjectWatch): Promise<boolean> {
   if (!state.recursive)
     return new Promise((resolve) => setImmediate(() => resolve(true)));
   // What was lost is noticed as its end.
-  while (state.relooking) await state.relooking;
+  await looked(state);
   // One that is under way may have been written before this change was made.
-  return (state.nextMark ??= (state.marking ?? Promise.resolve(true)).then(
-    () => {
-      state.nextMark = undefined;
-      return (state.marking = mark(state).finally(() => {
-        state.marking = undefined;
-      }));
-    },
-  ));
+  const came = await (state.nextMark ??= (
+    state.marking ?? Promise.resolve(true)
+  ).then(() => {
+    state.nextMark = undefined;
+    return (state.marking = mark(state).finally(() => {
+      state.marking = undefined;
+    }));
+  }));
+  // What came before the mark can have been a burst.
+  await looked(state);
+  return came;
 }
 
 /**
@@ -543,7 +571,10 @@ function watchRecursive(state: ProjectWatch): void {
     const full = String(name).split("\\").join("/");
     const seen = state.marks.get(full);
     if (seen) return seen(true);
-    if (state.setting || (inside && !full.startsWith(`${inside}/`))) return;
+    if (inside && !full.startsWith(`${inside}/`)) return;
+    if (!full.startsWith(ownFolder)) state.events++;
+    if (state.setting) return;
+    if (state.events >= burstEvents && !state.relooking) relook(state);
     const path = inside ? full.slice(inside.length + 1) : full;
     if (state.everything || walked(state.filter, path)) state.changed(path);
   });
