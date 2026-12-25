@@ -224,7 +224,7 @@ function extractGroup(
     new Set(
       session.program
         .getSourceFiles()
-        .map((source) => fromVirtual(source.fileName))
+        .map((source) => fromVirtual(model.realName(group, source.fileName)))
         .filter(
           (path): path is string => path !== undefined && captured.has(path),
         ),

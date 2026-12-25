@@ -470,6 +470,7 @@ export function retriedOnly(
 }
 const CHECKER_SURFACE = "checker surface";
 const DECLARATIONS_MOVED = "declarations moved";
+const OTHER_NAME = "a loading program knows the file by another name";
 /** Why an attempt was declined that another with `dependents` may not be. */
 export const OTHERS_READ_IT: ReadonlySet<string | undefined> = new Set([
   CHECKER_SURFACE,
@@ -583,6 +584,17 @@ export function scopedAnalysis(
     !contained(() => loaders.length === owners.length)
   )
     return declined(TOO_MUCH);
+  /** Whether a program knows the edited file by another name than its own:
+   * what sees it by that name is not followed. */
+  const namedOtherwise = (group: ProjectGroup, program: ts.Program) =>
+    !!group.options.preserveSymlinks &&
+    program
+      .getSourceFiles()
+      .some(
+        ({ fileName }) =>
+          fileName !== toVirtual(path) &&
+          model.realName(group, fileName) === toVirtual(path),
+      );
   // Files extracted with the edited one: the walkers, and after an edit of
   // its surface every file that can see it in a loading program.
   const also = new Set(walkers);
@@ -611,6 +623,7 @@ export function scopedAnalysis(
       // other files could see the edited file there.
       if (assumedReaches(program, host, model).length)
         return declined("a loading program's assumption");
+      if (namedOtherwise(group, program)) return declined(OTHER_NAME);
       const seeing = dependentFiles(program, new Set([virtual]), true);
       if (!seeing) return declined("a dependent declares beyond itself");
       for (const other of seeing)
@@ -823,6 +836,7 @@ export function scopedAnalysis(
       now.getTypeChecker();
       if (dropTouching(group, now)) return declined("type packages");
     }
+    if (namedOtherwise(group, now)) return declined(OTHER_NAME);
     const source = now.getSourceFile(virtual);
     if (outside.some((other) => now.getSourceFile(toVirtual(other))))
       return declined("a loading program loads a result it cannot stand on");

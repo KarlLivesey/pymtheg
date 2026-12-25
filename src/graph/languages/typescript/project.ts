@@ -293,6 +293,10 @@ export interface ProjectModel {
   declaredGlobals: (path: string) => ReturnType<typeof declaredGlobals>;
   /** Failed files a host was asked for (roots or imports): unseen declarations. */
   requested: (host: ts.CompilerHost) => ReadonlySet<string>;
+  /** The file a name of a program stands for: with `preserveSymlinks` a
+   * program knows a file by the links it was found through, and can know it by
+   * its own name too. */
+  realName: (group: ProjectGroup, name: string) => string;
   /** A compiler host over the snapshot. */
   host: (group: ProjectGroup) => ts.CompilerHost;
   unbuiltEntries: (
@@ -791,6 +795,8 @@ export function projectModel(
       bytes: memoBytes,
     },
     dependencyLimit: (group) => budgets.get(group)?.limited ?? false,
+    realName: (group, name) =>
+      group.options.preserveSymlinks ? access.real(name) : name,
     asking: (group) => askingHost(state, group),
     packageFolders(directory) {
       const known = packageFolders.get(directory);
