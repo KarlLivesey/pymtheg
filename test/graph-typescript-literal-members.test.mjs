@@ -411,6 +411,9 @@ test("a call that is not on a declared member of a literal stays unlinked", asyn
         "  const { factory } = { factory: () => 2 };",
         "  factory();",
         "}",
+        "export function g({ done }: { done(): void }) {",
+        "  done();",
+        "}",
         "",
       ].join("\n"),
     },
@@ -421,6 +424,8 @@ test("a call that is not on a declared member of a literal stays unlinked", asyn
     "mapped.a();": got["mapped.a();"],
     "cb();": "src/use.ts#f.[param].cb",
     "factory();": "src/use.ts#f.[inline].[object].factory",
+    // Nobody else can call what the parameter's own type declares.
+    "done();": "src/use.ts#g.[param].done",
   });
   assert.ok(
     typeof got["mapped.a();"] === "string" &&
