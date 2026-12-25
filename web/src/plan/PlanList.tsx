@@ -73,13 +73,17 @@ export function PlanList({
   };
   useLayoutEffect(() => arrive());
 
+  /** The line of the open record. */
+  const opened = useRef<number | null>(null);
   // Enter in the field may come before the lines do.
   const first = row(0);
   const answer = useEffectEvent(() => {
     onSubmitted();
     if (document.activeElement !== search.current || !first) return;
     go(0);
-    if (submitted === "Enter" && first.exact) onOpen(first.id, first.name);
+    if (submitted !== "Enter" || !first.exact) return;
+    opened.current = 0;
+    onOpen(first.id, first.name);
   });
   const answered = !!submitted && current;
   useLayoutEffect(() => {
@@ -87,7 +91,6 @@ export function PlanList({
   }, [answered]);
 
   // Closing a record gives the focus back to its line.
-  const opened = useRef<number | null>(null);
   const back = useEffectEvent(() => {
     if (!wentBack()) return;
     if (opened.current === null) search.current?.focus();
@@ -214,7 +217,7 @@ function Line({
           <small>{kind.replaceAll("-", " ")}</small>
         )}
         {gist && (
-          <small>
+          <small className="plan-row-gist">
             {proseSummary(record) ? <TextGist text={gist} /> : gist}
           </small>
         )}

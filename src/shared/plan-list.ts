@@ -29,7 +29,7 @@ export interface PlanListRow {
   document: string;
   trouble?: RowTrouble;
   conflictOf?: string;
-  /** How a section of a document begins, as it is written there. */
+  /** How what it says begins. */
   gist?: string;
   /** The text uniquely names this record. */
   exact?: true;

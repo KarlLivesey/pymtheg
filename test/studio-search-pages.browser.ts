@@ -107,6 +107,7 @@ try {
   await expect(rows.first()).toHaveAttribute("aria-setsize", "125");
   assert.ok((await rows.count()) < 60);
   await search.press("ArrowDown");
+  await expect(rows.first().getByRole("button")).toBeFocused();
   await page.keyboard.press("End");
   await expect(alert).toContainText("Couldn’t load more design records.");
   await retry.click();
@@ -128,6 +129,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   try {
     await search.press("ArrowDown");
+    await expect(rows.first().getByRole("button")).toBeFocused();
     await page.keyboard.press("End");
     await expect(lastRecord).toBeFocused();
     const started = page.waitForRequest(recordPath);
@@ -205,6 +207,7 @@ try {
   await desktopOwner.fill("team 7");
   await desktopOwner.press("Enter");
   await expect(rows.first()).toContainText(/f7.*Payment 7.*Team 7/);
+  await page.keyboard.press("Escape");
   await search.press("Enter");
   await expect(rows.first().getByRole("button")).toBeFocused();
   await page.keyboard.press("Enter");
@@ -233,11 +236,12 @@ try {
   await expect(search).toHaveValue("Payment");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Team 7");
-  await owners.click();
+  await filters.click();
   await desktopOwner.fill("team");
   await clear.click();
-  await owners.click();
+  await filters.click();
   await expect(desktopOwner).toHaveValue("");
+  await page.keyboard.press("Escape");
 
   // Enter before the first page arrives still opens the exact ID, ahead
   // of mentions. Back returns to that result with the query intact.

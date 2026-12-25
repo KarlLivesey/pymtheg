@@ -147,12 +147,16 @@ export async function planList(
             ? { key }
             : {}),
           ...(row.exact ? { exact: row.exact } : {}),
-          ...(kind === "heading" ? { gist: summary.slice(0, 400) } : {}),
+          ...gistOf(summary),
         }),
       ),
     ),
   };
 }
+
+/** The beginning of what a record says. */
+const gistOf = (summary: string | undefined) =>
+  summary ? { gist: summary.slice(0, 300) } : {};
 
 /** What today's code says is wrong, for rows of the current plan. */
 async function codeTroubles(
@@ -265,6 +269,7 @@ async function nextList(
       owner: item.owner,
       group: item.group,
       document: "",
+      ...gistOf(read.view.entity("plan:" + item.item)?.summary),
       ...(item.waitsFor.length
         ? {
             trouble: {
@@ -364,6 +369,7 @@ function rowOf(
     group: "",
     document: record?.document ?? "",
     trouble,
+    ...gistOf(record?.summary),
     ...(record?.conflictOf ? { conflictOf: record.conflictOf } : {}),
   };
 }

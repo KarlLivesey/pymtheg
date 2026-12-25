@@ -5,6 +5,7 @@ import type { KeyboardEvent, ReactNode, RefObject } from "react";
 import { planKinds } from "../../../src/architecture/schema";
 import type { PlanList, PlanListView } from "../../../src/shared/plan-list";
 import { Slot } from "../Slots";
+import { IconButton } from "../ui/IconButton";
 import { Popover } from "../ui/Popover";
 import { shownState } from "../ui/state";
 import type { PlanFilters, PlanListing } from "./usePlanList";
@@ -148,9 +149,9 @@ export function PlanTools({
         {ownerPicker}
       </Popover>
       {(query || chosen > 0) && (
-        <button type="button" className="text-link" onClick={onClear}>
-          Clear filters
-        </button>
+        <IconButton label="Clear filters" onClick={onClear}>
+          <span aria-hidden="true">×</span>
+        </IconButton>
       )}
       <p className="muted count" role="status">
         {total === undefined

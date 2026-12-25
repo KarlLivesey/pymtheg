@@ -2561,6 +2561,13 @@ test("a planning record shows its requirement links to code and their state afte
       attention.some((i) => i.kind === "linked-code" && i.id === "plan:R1"),
       JSON.stringify(attention),
     );
+    // The plan's list says it on the record's one line, wherever that is.
+    for (const view of ["all", "attention"]) {
+      const { items } = await ok("architecture/plan-list?view=" + view);
+      const lines = items.filter((r) => r.id === "plan:R1");
+      assert.equal(lines.length, 1);
+      assert.equal(lines[0].trouble.brief, "its code changed");
+    }
     const change = await ok(
       "architecture/code-link-difference?link=" + after.links[0].id,
     );
@@ -2938,6 +2945,16 @@ test("a planning record shows its requirement links to code and their state afte
     );
     assert.equal(waitingWork.items[0].waitsFor[0].item, "N2");
     assert.equal(waitingWork.orderDigest, readyWork.orderDigest);
+    // The list shows the same order, filtered without changing it.
+    const nextRows = async (query) =>
+      (await ok("architecture/plan-list?view=next&query=" + query)).items.map(
+        (r) => [r.id, r.trouble?.brief],
+      );
+    assert.deepEqual(await nextRows(""), [
+      ["plan:N2", undefined],
+      ["plan:N1", "waits for N2"],
+    ]);
+    assert.deepEqual(await nextRows("first"), [["plan:N1", "waits for N2"]]);
     // Progress and what to build next are one reading of the entries: a
     // dropped entry leaves both together. N1 still needs N2.
     await changePlanVersion({ root, action: "drop", item: "N2" });

@@ -127,22 +127,25 @@ try {
   assert.ok(wide <= shown, `the detail panel is ${wide} px wide in ${shown}`);
   // The phone reader replaces the results and returns to the opening row.
   const back = page.getByRole("button", { name: "← Back to records" });
+  const records = page.locator(".plan-row");
   await back.click();
-  await rows.nth(1).press("Enter");
+  await records.nth(1).press("Enter");
   await expect(back).toBeFocused();
   await expect(
     page.locator(".architecture-detail h2").first(),
   ).toBeInViewport();
   await back.press("Enter");
-  await expect(rows.nth(1)).toBeFocused();
-  await expect(rows.nth(1)).toBeInViewport({ ratio: 1 });
+  await expect(records.nth(1)).toBeFocused();
+  await expect(records.nth(1)).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 1440, height: 1000 });
   // A summary from structured source is its text exactly: a catalogue
   // rule's "*" is multiplication, never emphasis.
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await page
     .getByRole("combobox")
     .filter({ hasText: "All kinds" })
     .selectOption({ label: "All kinds" });
+  await page.keyboard.press("Escape");
   // A long planning ID stays available in full, even without clipboard access.
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", { value: undefined });
@@ -153,7 +156,7 @@ try {
   await expect(manual).toBeFocused();
   await expect(manual).toHaveValue(recordId);
   const box = sections.filter({ hasText: "Box" });
-  await expect(box.locator(".row-gist")).toHaveText(rule);
+  await expect(box.locator(".plan-row-gist")).toHaveText(rule);
   await box.click();
   // Its summary itself (not the raw type definition below it).
   await expect(summary).toHaveText(rule);
