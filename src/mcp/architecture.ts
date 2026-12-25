@@ -8,17 +8,18 @@ import {
   type Frozen,
 } from "../architecture/schema.js";
 import type { ArchitectureView } from "../architecture/view.js";
-import { statusFromCode } from "../architecture/plan-status.js";
+import {
+  planShownStates,
+  shownStateWords,
+  type PlanStates,
+} from "../architecture/plan-shown-state.js";
 import {
   blocksInIndexOrder,
   searchListingInIndexOrder,
 } from "../architecture/plan-entities.js";
 import type { SearchListing } from "../architecture/plan-entity.js";
 import { jsonReadable, readFresh } from "../architecture/plan-rows.js";
-import {
-  planCodeStatuses,
-  PlanVersionError,
-} from "../architecture/plan-versions-store.js";
+import { PlanVersionError } from "../architecture/plan-versions-store.js";
 import { documentPage } from "./document-page.js";
 import { json } from "../shared/identity.js";
 import { sourceTargetsSchema } from "../shared/source-contracts.js";
@@ -26,7 +27,6 @@ import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import * as agentWorkspace from "./workspace.js";
 import type { AgentWorkspace } from "./workspace.js";
-import type { StudioService } from "../studio/service.js";
 import * as architectureAccess from "../studio/service-architecture-access.js";
 import { refusal } from "./operation-errors.js";
 import * as studio from "../studio/service.js";
@@ -51,46 +51,43 @@ function withoutSearchText<T extends { searchText?: string | undefined }>(
   return copy;
 }
 
-/** A record's status as shown. A code item's comes from its code links
- * (built, planned, unverified, superseded) for the current plan; an earlier
- * revision shows what it stored. */
+/** Records' states as they are shown everywhere (plan-shown-state.ts), for the
+ * current plan; an earlier revision shows what it stored. Of the records
+ * named, or of all. */
 async function shownStatus(
-  access: StudioService,
   root: string,
   index: ArchitectureIndex | ArchitectureView,
   revision: string | undefined,
+  ids?: readonly string[],
 ): Promise<(e: Pick<ArchitectureEntity, "id" | "status">) => string> {
   const stored = (e: Pick<ArchitectureEntity, "id" | "status">) => e.status;
-  if (revision) return stored;
-  const records = await studio.architecturePlanningRecords(access, index);
-  const fromCode = records
-    .each(new Set(planKindSchema.options.filter(statusFromCode)))
-    [Symbol.iterator]();
+  const planned = ids?.flatMap((id) =>
+    id.startsWith("plan:") ? [id.slice(5)] : [],
+  );
+  if (revision || planned?.length === 0) return stored;
+  let read: PlanStates;
   try {
-    if (fromCode.next().done) return stored;
-  } finally {
-    fromCode.return?.();
-  }
-  let statuses: Record<string, string>;
-  try {
-    const read = await planCodeStatuses({
-      root,
-      storedGraph: true,
-      designLoaded: true,
-    });
-    // Read for the head as it is now: another revision than the answer's
-    // (a load or save committed since the view was read) is not mixed in.
-    if (read.revision !== index.id) throw new HeadMoved();
-    statuses = read.statuses;
+    read = await planShownStates(
+      { root, storedGraph: true, designLoaded: true },
+      planned,
+    );
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
       return stored;
     throw error;
   }
+  // Read for the head as it is now: another revision than the answer's
+  // (a load or save committed since the view was read) is not mixed in.
+  if (read.revision !== index.id) throw new HeadMoved();
   return (e) =>
-    (e.id.startsWith("plan:") ? statuses[e.id.slice(5)] : undefined) ??
-    e.status;
+    (e.id.startsWith("plan:")
+      ? read.states.get(e.id.slice(5))?.state
+      : undefined) ?? e.status;
 }
+/** Whether a text may be found in a state, or run across one: only then does
+ * a search need every record's. */
+const maySayState = (query: string) =>
+  query.includes(" ") || shownStateWords.some((word) => word.includes(query));
 
 /** The head moved on between two reads of one answer: it is read again. */
 class HeadMoved extends Error {
@@ -297,12 +294,12 @@ export function registerArchitectureTools(
             branchCounts: all.counts,
           };
           // One page of `items`, read one at a time; only the page is shown.
-          const paged = <T>(
+          const paged = <T, S = T>(
             items: Iterable<T>,
-            show: (item: T) => unknown = (item) => item,
+            show: (item: T) => S = (item) => item as unknown as S,
           ) => {
             let total = 0;
-            const page: unknown[] = [];
+            const page: S[] = [];
             for (const item of items) {
               if (total >= a.offset && total < a.offset + a.limit)
                 page.push(show(item));
@@ -421,12 +418,27 @@ export function registerArchitectureTools(
               });
             }
             case "records": {
-              const shown = await shownStatus(access, root, index, a.revision);
+              const query = a.query.toLowerCase();
+              // Every record's state only where the text may be found in one;
+              // else the page's own.
+              const shown = maySayState(query)
+                ? await shownStatus(root, index, a.revision)
+                : (e: { status: string }) => e.status;
+              const asShown = async <T extends { id: string; status: string }>(
+                items: T[],
+              ): Promise<T[]> => {
+                const state = await shownStatus(
+                  root,
+                  index,
+                  a.revision,
+                  items.map(({ id }) => id),
+                );
+                return items.map((e) => ({ ...e, status: state(e) }));
+              };
               // The store the records are read from, opened before them (no
               // await after the records are read).
               const store = await architectureAccess.open(access.architecture);
               const records = await planningRecords();
-              const query = a.query.toLowerCase();
               // Every record is matched as its listing, as Studio's records page
               // matches it; only the page's records are read whole (hashes).
               function* matching(index: ArchitectureView) {
@@ -480,7 +492,7 @@ export function registerArchitectureTools(
                   : undefined;
                 if (!blocks) return undefined;
                 let total = 0;
-                const items: unknown[] = [];
+                const items: ReturnType<typeof show>[] = [];
                 for (const e of blocksInIndexOrder(index, records, blocks)) {
                   if ("tally" in e) {
                     const matched = e.tally().matched;
@@ -488,14 +500,13 @@ export function registerArchitectureTools(
                       to = Math.min(end - total, matched);
                     if (from < to)
                       for (const listed of e.page(from, to - from))
-                        items.push(show({ ...listed, status: shown(listed) }));
+                        items.push(show(listed));
                     total += matched;
                   } else if (
                     (!a.owner || e.owner === a.owner) &&
                     (!a.kind || e.kind === a.kind)
                   ) {
-                    if (total >= a.offset && total < end)
-                      items.push(show({ ...e, status: shown(e) }));
+                    if (total >= a.offset && total < end) items.push(show(e));
                     total++;
                   }
                 }
@@ -505,13 +516,16 @@ export function registerArchitectureTools(
               // Each document's tally and slice read in one read
               // transaction: a save between them is in both or neither.
               const found = store ? readFresh(store.db, pageOf) : pageOf();
-              if (!found) return output(paged(matching(index), show));
+              if (!found) {
+                const page = paged(matching(index), show);
+                return output({ ...page, items: await asShown(page.items) });
+              }
               const { total, items } = found;
               return output({
                 ...common,
                 total,
                 offset: a.offset,
-                items,
+                items: await asShown(items),
                 nextOffset: end < total ? end : null,
               });
             }
@@ -575,7 +589,9 @@ export function registerArchitectureTools(
                       pointer: record.entity.pointer,
                     }
                   : { data: record.data };
-              const shown = await shownStatus(access, root, index, a.revision);
+              const shown = await shownStatus(root, index, a.revision, [
+                record.entity.id,
+              ]);
               const entity = {
                 ...withoutSearchText(record.entity),
                 status: shown(record.entity),

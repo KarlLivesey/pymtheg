@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Shared records beside checkpoints: the active pointer, the recovery draft and code links. */
+import { beforeDesignCommit } from "./design-look.js";
 import { beginImmediate, rolledBack } from "../storage/write-lock.js";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { sharedProjectPath } from "../storage/paths.js";
@@ -268,7 +269,7 @@ export function adoptDraft(
 
 /** Whether the store has the code-link table: older or read-only stores
  * (a read-only open skips migrations) may not, and then hold no link. */
-const hasCodeLinkTable = (db: Database) =>
+export const hasCodeLinkTable = (db: Database) =>
   !!db.prepare("SELECT name FROM sqlite_master WHERE name='code_links'").get();
 
 /** Whether the store holds any active code link: one row looked up. */
@@ -476,6 +477,7 @@ export function writeCodeLinks(
   beginImmediate(db);
   try {
     const written = writeCodeLinksIn(db, recorded, changes);
+    beforeDesignCommit(db);
     db.exec("COMMIT");
     return written;
   } catch (error) {

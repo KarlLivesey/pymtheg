@@ -43,7 +43,7 @@ try {
     page.getByRole("heading", { level: 1, name: "Plan", exact: true }),
   ).toBeVisible();
   await page
-    .locator(".architecture-row")
+    .locator(".plan-row")
     .filter({ hasText: "Original decision" })
     .click();
   await page
@@ -180,7 +180,7 @@ try {
       await expect(
         tab.getByRole("region", { name: "Draft in another tab" }),
       ).toContainText(`“${otherDraft}” is kept for another tab`);
-    await tab.locator(".architecture-row").filter({ hasText: row }).click();
+    await tab.locator(".plan-row").filter({ hasText: row }).click();
     await tab
       .getByRole("button", { name: "Edit planning record", exact: true })
       .click();

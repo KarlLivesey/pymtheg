@@ -124,7 +124,7 @@ export function nestedRunView(
           : enough
             ? `; it is tried again once ${gigabytes(enough)} are free`
             : had
-              ? "; it needs more memory than can be free here"
+              ? "; it needs more memory than this machine has free"
               : "; it is tried again";
     parts.push(`${failed.length} gave no answer (${dir}: ${reason}${next})`);
   }

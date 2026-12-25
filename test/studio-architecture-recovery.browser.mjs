@@ -89,14 +89,12 @@ try {
   await expect(
     page.getByRole("heading", { level: 1, name: "Plan", exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".architecture-row")).toContainText(
-    "Unfinished idea",
-  );
+  await expect(page.locator(".plan-row")).toContainText("Unfinished idea");
   await expect(
     page.getByRole("button", { name: "Restore architecture draft" }),
   ).toHaveCount(0);
   await page
-    .locator(".architecture-row")
+    .locator(".plan-row")
     .filter({ hasText: "Unfinished idea" })
     .click();
   await page

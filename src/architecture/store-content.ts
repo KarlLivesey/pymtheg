@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Saving checkpoints and reading their documents and indexes. */
+import { beforeDesignCommit } from "./design-look.js";
 import { beginImmediate, rolledBack } from "../storage/write-lock.js";
 import { randomUUID } from "node:crypto";
 import type {
@@ -316,6 +317,7 @@ function writeCheckpoint(
       );
     if (options.newFolder)
       db.exec("DELETE FROM meta WHERE key='defer-registry'");
+    beforeDesignCommit(db);
     db.exec("COMMIT");
     return { checkpoint: id, snapshot: snapshotId };
   } catch (error) {

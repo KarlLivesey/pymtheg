@@ -761,6 +761,8 @@ export const workIssueSchema = z
       "plan-drift",
     ]),
     message: z.string(),
+    /** The same in a few words, where the kind alone says too little. */
+    brief: z.string().optional(),
     origin: z.enum(["authored", "imported"]),
     target: z.string().optional(),
     /** For link findings: compared with an explicit review, or with the baseline recorded when the never-reviewed link was added. */

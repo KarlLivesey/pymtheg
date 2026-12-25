@@ -59,7 +59,7 @@ try {
     .getByRole("button", { name: "Save named version", exact: true })
     .click();
   const changes = page.getByRole("button", {
-    name: "Needs attention",
+    name: "Attention",
     exact: true,
   });
   await changes.click();

@@ -237,6 +237,22 @@ export function saveDesignText(
   return withDesignLock(store.projectRoot, () => save(store, force));
 }
 
+/** `saveDesignText` at the end of a write. A folder changed outside since the
+ * write looked at it is not written over: it is checked in full, which loads
+ * the change beside this one, or refuses where the two do not go together.
+ * What is then not in the folder is never said to be saved. */
+export async function saveWrittenDesign(
+  store: ArchitectureStore,
+  writer?: HistoryWriter,
+) {
+  if ((await saveDesignText(store)) !== "changed-outside") return;
+  await loadDesignTextForWrite(store.projectRoot, writer, undefined, true);
+  if ((await saveDesignText(store)) === "changed-outside")
+    throw new ArchitectureConflict(
+      "The design files were changed outside Pymtheg while this was being saved, and this change is not in them. Check the current design, then save again.",
+    );
+}
+
 async function save(store: ArchitectureStore, force: boolean) {
   const root = store.projectRoot;
   // Changes are tracked from before anything is read, and the ones seen
@@ -1118,8 +1134,13 @@ export async function loadDesignTextForRead(
 }
 
 /**
- * `loadDesignText` for a write, under the design lock: the full check every
- * write makes, never the watch's word. When the watch vouched for the whole
+ * `loadDesignText` for a write, under the design lock. While the folder's
+ * watch vouches for it as it would for a read (`readVouch`, every notice so
+ * far taken first), no other file is looked at: the save itself looks at each
+ * file it writes or removes before it commits (design-look.ts) and again
+ * before it replaces it (`heldSave`). A change to another file whose notice
+ * was lost is found by the next full check, as one made right after this
+ * save would be. Otherwise the full check. When the watch vouched for the whole
  * time it ran (`verifying`, as a read's full check), it vouches for later
  * reads as that check would, from its start: the save that follows carries
  * it to the folder it leaves (`savingOwnFiles`), so the read after a write
@@ -1129,7 +1150,16 @@ export async function loadDesignTextForWrite(
   root: string,
   writer?: HistoryWriter,
   signal?: AbortSignal,
-): Promise<LoadResult> {
+  /** Look at every file whatever the watch says: it missed a change. */
+  inFull = false,
+): Promise<LoadResult | "vouched"> {
+  if (!inFull) {
+    await noticesSoFar(root);
+    const vouch = readVouch(root);
+    // A renewal started here would be ended by this save's own change: the
+    // read after it starts one.
+    if (vouch === "fresh" || vouch === "renew") return "vouched";
+  }
   const checked = await verifying(root, () =>
     loadDesignText(root, writer, true, signal),
   );

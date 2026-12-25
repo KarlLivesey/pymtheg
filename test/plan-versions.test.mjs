@@ -26,7 +26,7 @@ import {
 import { statusCarryHooks } from "../dist/architecture/plan-status-carry.js";
 import { storagePath } from "../dist/storage/local.js";
 import { createRequire, syncBuiltinESMExports } from "node:module";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { tmpdir } from "node:os";
 import {
   codeLinkHistory,
@@ -73,9 +73,14 @@ import {
 import { editPlanned } from "../dist/studio/code-graph-planning.js";
 import { driftTitles } from "../dist/studio/drift-titles.js";
 import * as studio from "../dist/studio/service.js";
+import { planShownStates } from "../dist/architecture/plan-shown-state.js";
+import { answerPlan, closePlan } from "../dist/studio/plan-reader.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
-import { startVersion as startVersionRows } from "../dist/architecture/plan-versions-table.js";
+import {
+  startVersion as startVersionRows,
+  versionEntry,
+} from "../dist/architecture/plan-versions-table.js";
 import {
   closeArchitectureStore,
   loadSaveHooks,
@@ -3436,7 +3441,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     );
     // Planned again with their code (a baseline), F1 and Q1 are new work in
     // v3: read in v3, the function is planned and the question open, with
-    // no answer from outside v3; outside any version they stay as built.
+    // no answer from outside v3; and so wherever they are shown, as v3 is
+    // the open version.
     await createCodeLink({ ...options, record: "Q1", selector: "start" });
     await changePlanVersion({
       ...options,
@@ -3452,7 +3458,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       [await shown("v3"), await shown(undefined)],
       [
         ["planned", "open", []],
-        ["built", "answered", ["plan:D1"]],
+        ["planned", "open", []],
       ],
     );
     // Every status, judged a chunk of records at a time in one pass (as
@@ -3463,7 +3469,14 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     for (const id of Object.keys(statuses))
       alone[id] = (await planItemDetail({ ...options, item: id })).status;
     assert.ok(Object.keys(statuses).length >= 5, JSON.stringify(statuses));
-    assert.deepEqual(statuses, alone);
+    const { states: named } = await planShownStates(
+      options,
+      Object.keys(alone),
+    );
+    assert.deepEqual(
+      Object.fromEntries([...named].map(([id, { state }]) => [id, state])),
+      alone,
+    );
     // The pass is kept between calls (the same answer object) only while
     // nothing it reads changed: a version change, a link change and an
     // edit of the linked code, re-indexed, are each read afresh.
@@ -3504,7 +3517,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       // The store's file replaced under a read that has opened it (a
       // restore: the same revision with F1's link removed, F2's kept): what
       // that read saw is not kept as the answer for the file now there.
-      await createCodeLink({ ...at, record: "F2", selector: "lookup" });
+      const f2Link = await createCodeLink({
+        ...at,
+        record: "F2",
+        selector: "lookup",
+      });
       const db = storagePath(fresh, "planning");
       copyFileSync(db, db + ".swap");
       const { DatabaseSync: Sqlite } = await import("node:sqlite");
@@ -3552,8 +3569,32 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       const ways = [];
       statusCarryHooks.read = (how) => ways.push(how);
       const judged = [];
+      // The plan's list as a reader that stays open gives it, and as one
+      // that judges every record anew does: the same after every save.
+      const app = studio.createStudioService(fresh);
+      const staying = {};
+      const lists = async (held) => {
+        const views = [];
+        for (const view of ["all", "next", "built"]) {
+          const { items, total } = await answerPlan(
+            app,
+            held,
+            { what: "list", ask: { view, offset: 0, limit: 500 } },
+            new AbortController().signal,
+          );
+          views.push({ view, total, items });
+        }
+        return views;
+      };
+      await lists(staying);
+      const again = {};
       const after = async (shape, save) => {
         await save();
+        const once = {};
+        const [now, anew] = [await lists(staying), await lists(once)];
+        assert.deepEqual(now, anew, shape);
+        again[shape] = staying.plan.standing.again;
+        await closePlan(once);
         ways.length = 0;
         const carried = await read();
         const [how] = ways;
@@ -3574,6 +3615,9 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         );
         await after("made of parts", () =>
           plan([{ item: "C2", requires: "parts" }]),
+        );
+        await after("link lost", () =>
+          removeCodeLink({ ...at, link: f2Link.link.id }),
         );
         await after("question answered", () =>
           plan([{ item: "D1", status: "accepted" }]),
@@ -3671,15 +3715,31 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await after("defined twice, then edited", () =>
           plan([{ item: "F1", title: "start again()" }]),
         );
+        await after("code indexed anew", async () => {
+          await writeFile(
+            join(fresh, "ts", "app.ts"),
+            tsSource.replaceAll("start", "open"),
+          );
+          await executeGraph({ command: "index", root: fresh });
+        });
       } finally {
         statusCarryHooks.read = undefined;
+        await closePlan(staying);
+        await studio.close(app);
       }
+      // Only what a save reaches is judged again, where that is known.
+      assert.deepEqual(
+        [again["made of parts"], again["link lost"], again.removed],
+        [["C2"], ["C2", "F2"], ["C1", "X9"]],
+      );
+      assert.equal(again["earlier text unreadable"], null);
       assert.deepEqual(judged, [
         ["edit", ["C1", "F1"]],
         ["parent moved", ["C1", "C2", "F2"]],
         ["satisfies added", ["C2", "F2", "Q2"]],
         ["satisfies removed", ["C2", "F2", "Q2"]],
         ["made of parts", ["C2"]],
+        ["link lost", "code links changed"],
         ["question answered", ["D1", "Q1"]],
         ["answer edited", ["D1", "Q1"]],
         ["removed and added", ["C1", "C2", "X1", "X9"]],
@@ -3690,6 +3750,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         ["earlier text unreadable", "saves not readable"],
         ["defined twice", "code links changed"],
         ["defined twice, then edited", "an ID defined more than once"],
+        ["code indexed anew", "code graph changed"],
       ]);
       await writeFile(
         join(fresh, "ts", "app.ts"),
@@ -3699,6 +3760,286 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       assert.notEqual((await read()).F1, "built");
     } finally {
       await rm(fresh, { recursive: true, force: true });
+    }
+    // One state for a record, in the list and on its page, for whoever
+    // finished the version, who pulled it and who cloned it: the open
+    // version's judgement, else the status set since the version it was built
+    // in ended, else how that ended.
+    const stood = await project();
+    const others = [];
+    // The project as another checkout has it: its files and its design text.
+    const checkout = async () => {
+      const root = await mkdtemp(join(tmpdir(), "pym-stood-"));
+      others.push(root);
+      await cp(stood, root, {
+        recursive: true,
+        filter: (path) => !relative(stood, path).startsWith(".pymtheg"),
+      });
+      await pull(root);
+      await executeGraph({ command: "index", root });
+      return root;
+    };
+    const pull = async (root, change = () => {}) => {
+      const design = join(root, ".pymtheg/design");
+      await rm(design, { recursive: true, force: true });
+      await cp(join(stood, ".pymtheg/design"), design, { recursive: true });
+      await change(design);
+    };
+    // As a release before 0.9.15 finished it.
+    const withoutKept = async (design) => {
+      const folder = join(design, "versions/v1/entries");
+      for (const name of await readdir(folder)) {
+        const entry = JSON.parse(await readFile(join(folder, name), "utf8"));
+        delete entry.baseline;
+        await writeFile(join(folder, name), JSON.stringify(entry) + "\n");
+      }
+    };
+    const signal = new AbortController().signal;
+    const statesIn = async (root, items) => {
+      const app = studio.createStudioService(root);
+      const reader = {};
+      try {
+        await loadDesignText(root);
+        const listed = await answerPlan(
+          app,
+          reader,
+          { what: "list", ask: { view: "all", offset: 0, limit: 100 } },
+          signal,
+        );
+        const inList = new Map(listed.items.map((r) => [r.id, r.status]));
+        const { states } = await planShownStates({ root });
+        const seen = {};
+        for (const item of items) {
+          const { status } = await planItemDetail({ root, item });
+          assert.deepEqual(
+            [inList.get("plan:" + item), states.get(item).state],
+            [status, status],
+            item,
+          );
+          seen[item] = status;
+        }
+        return seen;
+      } finally {
+        await closePlan(reader);
+        await studio.close(app);
+      }
+    };
+    try {
+      const at = { root: stood, writer };
+      const built = "built";
+      const cases = [
+        // Kind, status as v1 ended, set since, planned again; shown as v1
+        // ended, now, and now where v1 kept no status and nobody saw it.
+        ["requirement", "proposed", [], false, built, built, built],
+        ["requirement", "in-progress", [], false, built, built, built],
+        ["requirement", "implemented", [], false, built, built, built],
+        ["requirement", "accepted", [], false, built, built, built],
+        [
+          "requirement",
+          "proposed",
+          ["superseded"],
+          false,
+          built,
+          "superseded",
+          "superseded",
+        ],
+        [
+          "requirement",
+          "proposed",
+          ["in-progress"],
+          false,
+          built,
+          "in-progress",
+          built,
+        ],
+        [
+          "requirement",
+          "in-progress",
+          ["implemented"],
+          false,
+          built,
+          "implemented",
+          built,
+        ],
+        [
+          "requirement",
+          "accepted",
+          ["proposed"],
+          false,
+          built,
+          "proposed",
+          built,
+        ],
+        // Set back to what it was as v1 ended: v1 counts.
+        [
+          "requirement",
+          "proposed",
+          ["superseded", "proposed"],
+          false,
+          built,
+          built,
+          built,
+        ],
+        ["requirement", "proposed", [], true, "planned", "planned", "planned"],
+        [
+          "requirement",
+          "proposed",
+          ["in-progress"],
+          true,
+          "planned",
+          "in-progress",
+          "in-progress",
+        ],
+        [
+          "requirement",
+          "proposed",
+          ["superseded"],
+          true,
+          "planned",
+          "superseded",
+          "superseded",
+        ],
+        ["function", "proposed", [], false, built, built, built],
+        ["function", "proposed", [], true, "planned", "planned", "planned"],
+        [
+          "function",
+          "proposed",
+          ["superseded"],
+          false,
+          built,
+          "superseded",
+          "superseded",
+        ],
+        ["decision", "accepted", [], false, "accepted", "accepted", "accepted"],
+        [
+          "decision",
+          "accepted",
+          ["proposed"],
+          false,
+          "accepted",
+          "proposed",
+          "proposed",
+        ],
+        [
+          "decision",
+          "accepted",
+          ["superseded"],
+          false,
+          "accepted",
+          "superseded",
+          "superseded",
+        ],
+        [
+          "risk",
+          "reviewed",
+          ["in-progress"],
+          false,
+          "reviewed",
+          "in-progress",
+          "in-progress",
+        ],
+      ].map(([kind, was, since, planned, ended, now, older], n) => ({
+        ...{ item: "S" + n, title: `${kind} ${n}`, kind, was, since, planned },
+        shown: { ended, now, older },
+      }));
+      const items = cases.map(({ item }) => item);
+      const expected = (when) =>
+        Object.fromEntries(cases.map((c) => [c.item, c.shown[when]]));
+      await changePlanVersion({
+        ...at,
+        action: "start",
+        id: "v1",
+        items: cases.map(({ item, title, kind, was }) => ({
+          item,
+          title,
+          kind,
+          status: was,
+        })),
+      });
+      for (const { item, kind } of cases)
+        if (kind === "requirement" || kind === "function")
+          await createCodeLink({ ...at, record: item, selector: "start" });
+      const pulled = await checkout();
+      await statesIn(pulled, items);
+      await changePlanVersion({ ...at, action: "finish", next: { id: "v2" } });
+      await changePlanVersion({
+        ...at,
+        action: "plan",
+        items: cases.filter((c) => c.planned).map(({ item }) => ({ item })),
+      });
+      // What an entry keeps is no baseline: not in the finished version, nor
+      // in the one it is planned into again.
+      const kept = await openArchitectureStore(stood, { readOnly: true });
+      const [inV1, inV2] = ["v1", "v2"].map((version) =>
+        versionEntry(kept.db, version, "S9"),
+      );
+      closeArchitectureStore(kept);
+      assert.deepEqual(
+        [inV1.endedAs, inV1.baseline, inV2.endedAs, Object.keys(inV2.baseline)],
+        ["proposed", undefined, undefined, inV1.links],
+      );
+      await pull(pulled);
+      for (const root of [stood, pulled, await checkout()])
+        assert.deepEqual(await statesIn(root, items), expected("ended"));
+      const app = studio.createStudioService(stood);
+      for (const { item, since } of cases)
+        for (const status of since) {
+          const s = await openArchitectureStore(stood, { readOnly: true });
+          const record = planRecord(s.db, item);
+          closeArchitectureStore(s);
+          await studio.savePlanItem(
+            app,
+            await studio.architectureHead(app),
+            { ...record, status },
+            "Edit",
+            signal,
+            { document: "architecture/plan.json", originalId: item },
+          );
+        }
+      await studio.close(app);
+      await pull(pulled);
+      for (const root of [stood, pulled, await checkout()])
+        assert.deepEqual(await statesIn(root, items), expected("now"));
+      // v1 itself says how it ended, whatever its records are now; only the
+      // open version has a second word.
+      const rowsOf = async (root, version) => {
+        const { items } = (await planVersionStatus({ root, version })).version;
+        return Object.fromEntries(
+          items.map((i) => [i.item, [i.state, i.status].filter(Boolean)]),
+        );
+      };
+      const ofV1 = await rowsOf(stood, "v1");
+      assert.deepEqual(
+        Object.values(ofV1).flat().sort(),
+        cases
+          .map(({ kind }) =>
+            kind === "decision" || kind === "risk" ? "accepted" : built,
+          )
+          .sort(),
+      );
+      for (const root of [pulled, others.at(-1)]) {
+        assert.deepEqual(await rowsOf(root, "v1"), ofV1);
+        assert.deepEqual(
+          Object.values(await rowsOf(root, "v2"))
+            .flat()
+            .sort(),
+          Object.values(await rowsOf(stood, "v2"))
+            .flat()
+            .sort(),
+        );
+      }
+      assert.ok(
+        Object.values(await rowsOf(stood, "v2")).some(([, status]) => status),
+      );
+      // Finished by an earlier release: the history of who finished it tells
+      // the same; elsewhere v1 counts.
+      await pull(pulled, withoutKept);
+      assert.deepEqual(await statesIn(pulled, items), expected("older"));
+      await withoutKept(join(stood, ".pymtheg/design"));
+      assert.deepEqual(await statesIn(stood, items), expected("now"));
+    } finally {
+      for (const root of [stood, ...others])
+        await rm(root, { recursive: true, force: true });
     }
     // An ID SQLite's json_each reads otherwise (a lone surrogate) is judged
     // as any other: the question an accepted decision satisfies is
@@ -3787,13 +4128,22 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     // A plan write that stops after its store commit and plan/order, before
     // its record file: reported as a stopped write, and the next refresh
     // finishes writing the files instead of asking for a repair.
-    const blocked = join(root, ".pymtheg/design/plan/records/RX1.json");
-    await mkdir(blocked, { recursive: true });
+    // (Something already at the record file's own path refuses the write
+    // before anything is saved.)
+    const taken = join(root, ".pymtheg/design/plan/records/RX1.json");
+    await mkdir(taken);
+    const unsaved = await pym(root, "plan", "add", "RX1", "--title", "Stopped");
+    assert.equal(unsaved.code, 3);
+    assert.match(unsaved.stdout + unsaved.stderr, /RX1\.json/);
+    await rm(taken, { recursive: true });
+    assert.deepEqual(await designFilesReport(root), {});
+    const blocked = join(root, ".pymtheg/design/plan/records");
+    await chmod(blocked, 0o500);
     assert.equal(
       (await pym(root, "plan", "add", "RX1", "--title", "Stopped")).code,
       3,
     );
-    await rm(blocked, { recursive: true });
+    await chmod(blocked, 0o700);
     assert.match(
       (await designFilesReport(root)).designFiles?.message ?? "",
       /A design write stopped before all the shared design files/,
@@ -3840,7 +4190,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       "--allow-broken-links",
     );
     assert.equal(refreshed.code, 0, refreshed.stdout + refreshed.stderr);
-    assert.match(await readFile(blocked, "utf8"), /"Stopped"/);
+    assert.match(await readFile(taken, "utf8"), /"Stopped"/);
     assert.equal((await designFilesReport(root)).designFiles, undefined);
     const again = await fromDocument();
     const detail = (item) => planItemDetail({ ...options, item });

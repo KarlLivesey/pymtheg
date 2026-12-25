@@ -774,8 +774,13 @@ leave and return to see progress or choose **Cancel indexing** to stop
 the manual run. Run **Re-index code** again to finish an interrupted index.
 `pymtheg link check` also re-indexes.
 
-Needs attention lists missing acceptance checks, broken targets and evidence
-whose linked records changed. **Export all history** previews document paths,
+**Plan** lists every record on one line. **Next** shows what can be built, in
+order, and what waits; **Attention** what is wrong, with the worst first;
+**Built** what is done. Document sections are in **Documents**, or here under
+**Filters**. Open a record in **Attention** to read everything found on it:
+code that changed or is gone, broken targets, and evidence whose linked records
+changed. Records that do not say when they are done are counted below the list.
+**Export all history** previews document paths,
 recorded authors, branch reviewers (including withdrawals), actor and machine IDs,
 and counts of included revisions and verification runs. Check for unfinished work
 in recovery drafts and source text in code links and saved runs before sharing.
@@ -803,12 +808,11 @@ source folder. The browser sends only their paths, sizes and SHA-256 hashes.
 **Cancel preview** stops file reads, attachment checks or a pending document
 or history preview. You can retry with the same files and conflict choices.
 
-Needs attention shows **Your planning work** first. Imported records and mapping
-gaps are expandable separately. You can cancel and resume either check.
-If a page fails, **Retry** keeps earlier findings and requests that page again.
+In **Attention**, your own records come before imported ones. If a page of the
+list fails, **Retry** keeps the others and requests that page again.
 After a transfer, expand **Missing revisions** to see which checkpoints a
 link comparison needs. Use **Import documents** to bring in a history archive
-with those revisions, then reopen **Needs attention**.
+with those revisions, then reopen **Attention**.
 
 Import preview highlights newly broken native
 links in addition to overall mapping counts. Unresolved imported types are
