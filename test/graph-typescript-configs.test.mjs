@@ -956,6 +956,34 @@ ${after}`;
       ),
   );
   assert.equal(statistics.programs - inOneProgram, 2);
+  // Files that declare different things have no order between them.
+  const declaring = (name) =>
+    `export {};\ndeclare global { interface ${name} { of${name}(): void } }\n`;
+  const reading = (name, first, second) => ({
+    [`${name}/tsconfig.json`]: settings({}),
+    [`${name}/use.ts`]: `import "../adds/${first}";\nimport "../adds/${second}";\ndeclare const one: One, two: Two;\none.ofOne();\ntwo.ofTwo();\n`,
+  });
+  const inOrder = statistics.programs;
+  await project(
+    {
+      "adds/one.ts": declaring("One"),
+      "adds/two.ts": declaring("Two"),
+      ...reading("a", "one", "two"),
+      ...reading("b", "two", "one"),
+    },
+    (graph) =>
+      assert.deepEqual(
+        ["a", "b"].flatMap((name) =>
+          ["ofOne", "ofTwo"].map((call) =>
+            graph.target(graph.link(`${name}/use.ts`, call, "calls")),
+          ),
+        ),
+        Array(2)
+          .fill(["adds/one.ts#global.One.ofOne", "adds/two.ts#global.Two.ofTwo"])
+          .flat(),
+      ),
+  );
+  assert.equal(statistics.programs - inOrder, 2);
   // One file by two ways: the project's own output settings lead a name to
   // it, or what is known of an entry not built, which the link says. In
   // either order each project keeps what is said of its own.
