@@ -875,8 +875,7 @@ test("an edit of a caller, in a project the called file never reads, settles the
       [
         "a value another project writes",
         {
-          "lib/held.ts":
-            "export const held: any = {};\nheld.in.on.start();\n",
+          "lib/held.ts": "export const held: any = {};\nheld.in.on.start();\n",
           "app/writes.ts": writes("held.in.on = new X();"),
         },
         "X,?",

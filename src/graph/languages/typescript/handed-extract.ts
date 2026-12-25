@@ -27,6 +27,7 @@ import { importedNames } from "./handed-imports.js";
 import { wholeModules, type Found } from "./handed-modules.js";
 import { isAsked, isImporting, localValue } from "./handed-names.js";
 import { typesHandedOver } from "./handed-types.js";
+import { accessPath, classOfThis, plain } from "./handed-paths.js";
 import { fromVirtual } from "./project.js";
 import { anchorOf, enclosingAnchor, keyOf } from "./symbols.js";
 import { isInLeftOut, walkedFile } from "./symbols-walk.js";
@@ -55,19 +56,6 @@ const unbracketed = (expression: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(expression)
     ? unbracketed(expression.expression)
     : expression;
-const plain = (expression: ts.Expression): ts.Expression => {
-  let at = expression;
-  for (;;)
-    if (
-      ts.isParenthesizedExpression(at) ||
-      ts.isNonNullExpression(at) ||
-      ts.isSatisfiesExpression(at) ||
-      ((ts.isAsExpression(at) || ts.isTypeAssertionExpression(at)) &&
-        at.type.kind === ts.SyntaxKind.AnyKeyword)
-    )
-      at = at.expression;
-    else return at;
-};
 /** The values that an expression is one of, where it chooses. */
 const armsOf = (node: ts.Expression): ts.Expression[] | undefined =>
   ts.isConditionalExpression(node)
@@ -423,27 +411,17 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     return values.length === 1 ? values[0]! : ["any of", values.map(add)];
   }
   // ----- what code writes into a value that has no type -----
-  /** Where `a.b.c` is kept: what declares `a`, and "b.c". What `this` is, its
-   * class says. */
+  /** Where `a.b.c` is kept: what declares `a`, and "b.c". */
   function writtenPlace(
     node: ts.PropertyAccessExpression,
   ): [...Place, path: string] | undefined {
-    const names: string[] = [];
-    let at: ts.Expression = node;
-    while (ts.isPropertyAccessExpression(at)) {
-      names.unshift(at.name.text);
-      at = plain(at.expression);
-    }
-    const ofThis = at.kind === ts.SyntaxKind.ThisKeyword;
-    const declaration = ofThis
-      ? classOfThis(at)
-      : ts.isIdentifier(at)
-        ? declarationOf(at)
-        : undefined;
+    const { root, names } = accessPath(node);
+    const declaration = ts.isIdentifier(root)
+      ? declarationOf(root)
+      : classOfThis(root);
     if (!declaration || ts.isSourceFile(declaration)) return undefined;
     const anchor = anchorOf(declaration);
     const place = anchor && placeAt(anchor);
-    if (ofThis) names.unshift("this");
     return place && [...place, names.join(".")];
   }
   for (const node of walkedFile(file).candidates) {
@@ -726,27 +704,6 @@ const saysSomething = ([kind]: Value) =>
   kind === "function" ||
   kind === "parameter" ||
   kind === "written";
-/** The class whose instance `this` is, past arrow functions. */
-function classOfThis(node: ts.Node): ts.ClassLikeDeclaration | undefined {
-  let at = node;
-  while (
-    at.parent &&
-    !ts.isClassLike(at.parent) &&
-    (!ts.isFunctionLike(at.parent) ||
-      ts.isArrowFunction(at.parent) ||
-      ts.isClassLike(at.parent.parent))
-  )
-    at = at.parent;
-  const holder = at.parent;
-  return holder &&
-    ts.isClassLike(holder) &&
-    !(
-      ts.getCombinedModifierFlags(at as ts.Declaration) &
-      ts.ModifierFlags.Static
-    )
-    ? holder
-    : undefined;
-}
 /** The functions whose results a file's values rest on. */
 function resultsOf(values: readonly Value[]) {
   return values.flatMap((value) => {
