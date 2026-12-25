@@ -58,6 +58,8 @@ interface AnalyzerRequest {
   readsCargo: boolean;
   sources: readonly ConditionalSource[];
   readExpansions: () => Promise<Expansions>;
+  /** Told the most memory rust-analyzer held, however it ended. */
+  took?: (bytes: number | undefined) => void;
   /** The run's paths as the project writes them. */
   shorten: (text: string) => string;
 }
@@ -126,6 +128,7 @@ export async function analyzerIndex(
   let scan = built ? undefined : startScan();
   const result = await index;
   const peakBytes = peakOf?.();
+  request.took?.(peakBytes);
   if (result.kind !== "exited" || result.code !== 0) {
     stopScan.abort();
     await scan;
