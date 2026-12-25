@@ -9,11 +9,11 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-/** The most of the time, in the last five seconds, that programs may stand
- * still for memory while a run goes on. In runs that came to their end over a
- * swap file it was more than that for three seconds at most. */
-const STANDSTILL = 0.4;
-const SPAN_MS = 5000;
+/** The most of the time, in the last ten seconds, that programs may stand
+ * still for memory while a run goes on. Runs that came to their end over a
+ * swap file had up to 49 %, with other programs still quick to answer. */
+const STANDSTILL = 0.7;
+const SPAN_MS = 10_000;
 
 const readText = (path: string): string => {
   try {

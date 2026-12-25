@@ -193,18 +193,18 @@ async function overlapping(source) {
         "linux",
       );
       const first = well(0);
-      at = 5000;
+      at = 10_000;
       return [first, well(0)];
     };
     const own = "/sys/fs/cgroup/a/memory.swap";
     assert.deepEqual(
       [
-        goesOn(300),
         goesOn(500),
-        goesOn(300, 5e5),
-        goesOn(300, 2e6, { "/proc/pressure/memory": undefined }),
+        goesOn(800),
+        goesOn(500, 5e5),
+        goesOn(500, 2e6, { "/proc/pressure/memory": undefined }),
         // A container's own share of the swap file.
-        goesOn(300, 2e6, {
+        goesOn(500, 2e6, {
           "/proc/self/cgroup": () => "0::/a\n",
           [`${own}.max`]: () => "3000000000\n",
           [`${own}.current`]: () => "2500000000\n",
