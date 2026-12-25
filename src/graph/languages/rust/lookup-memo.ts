@@ -114,7 +114,7 @@ export const defaultLookupMemoLimits: LookupMemoLimits = {
 };
 
 export interface LookupMemo<T> {
-  readonly entries: Map<string, Entry<T>[]>;
+  entries: Map<string, Entry<T>[]>;
   readonly limits: LookupMemoLimits;
   readonly keyVariantLimit: number;
   stored: number;
@@ -124,7 +124,7 @@ export interface LookupMemo<T> {
    * eviction finds the oldest key without walking the Map past the slots
    * of keys it already dropped.
    */
-  readonly order: [string, Entry<T>[]][];
+  order: [string, Entry<T>[]][];
   /** First slot of `order` that may still be current. */
   head: number;
 }
@@ -172,9 +172,9 @@ export function memoSet<T>(memo: LookupMemo<T>, key: string, entry: Entry<T>) {
 }
 
 export function memoClear<T>(memo: LookupMemo<T>) {
-  memo.entries.clear();
+  memo.entries = new Map();
   memo.stored = 0;
-  memo.order.length = 0;
+  memo.order = [];
   memo.head = 0;
 }
 

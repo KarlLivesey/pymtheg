@@ -41,7 +41,6 @@ import { unknownMethods } from "./resolve-members.js";
 import { declarationPlace, isGap } from "./resolve-typing-steps.js";
 import { typing } from "./resolve-typing.js";
 import { rustStdTable, stableBy, stdTraitItems } from "./std-table.js";
-import { ownedCache } from "./owned-caches.js";
 
 /** The language's primitive types; a checkout item of the name shadows one. */
 const primitives = new Set(
@@ -361,26 +360,6 @@ function foreignTraitElsewhere(
   });
 }
 
-const renamed = ownedCache<RustResolver, ReadonlySet<string>>();
-/**
- * Names that can mean a type other than by its own name: import aliases
- * and type aliases anywhere in the checkout.
- */
-function aliasNames(st: RustResolver): ReadonlySet<string> {
-  let names = renamed.get(st);
-  if (!names) {
-    const set = new Set<string>();
-    for (const l of st.ctx.links)
-      if (l.kind === "imports") {
-        const alias = str(data(l).alias);
-        if (alias && alias !== lastSegment(l.targetName)) set.add(alias);
-      }
-    for (const s of st.symbols) if (s.kind === "type") set.add(s.name);
-    renamed.set(st, (names = set));
-  }
-  return names;
-}
-
 /**
  * An impl in a file no module declares: its crate is unknown, but its own
  * type can be `t` only if the name it writes can mean `t`: `t`'s own name,
@@ -400,7 +379,7 @@ function unplacedOtherType(
     head !== t.name &&
     head !== "Self" &&
     !((data(impl).generics ?? []) as string[]).includes(head) &&
-    !aliasNames(st).has(head)
+    !st.aliasNames.has(head)
   );
 }
 
