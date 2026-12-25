@@ -147,13 +147,23 @@ export async function startStudio(options: {
     broadcast({ kind: "code", ...state });
   });
   let origin = "";
+  // Writes not answered yet. One that closing ends is answered with why
+  // before its connection is closed.
+  const writes = new Map<ServerResponse, Promise<void>>();
   const server = createServer((req, res) => {
     // A request that may write holds the planning watcher's interval looks
     // while it runs and answers only after any planning change it made has
     // been announced: one announcement per write, before its answer, so a
     // screen that reads after the answer has already been told of it.
     const settle = req.method === "GET" ? null : holdPlanning(planning);
-    if (settle) res.once("close", () => void settle());
+    let answered = () => {};
+    if (settle) {
+      res.once("close", () => void settle());
+      const answer = new Promise<void>((resolve) => (answered = resolve));
+      res.once("finish", answered).once("close", answered);
+      writes.set(res, answer);
+      void answer.then(() => writes.delete(res));
+    }
     const announced = () => settle?.() ?? Promise.resolve();
     void (async () => {
       res.setHeader("X-Content-Type-Options", "nosniff");
@@ -171,7 +181,10 @@ export async function startStudio(options: {
       const send = (value: unknown, status = 200): true => {
         res.statusCode = status;
         res.setHeader("Content-Type", "application/json; charset=utf-8");
-        void announced().then(() => res.end(json(value)));
+        void announced().then(() => {
+          res.end(json(value));
+          answered();
+        });
         return true;
       };
       if (url.pathname.startsWith("/api/")) {
@@ -237,7 +250,12 @@ export async function startStudio(options: {
         )[extname(path)] ?? "application/octet-stream",
       );
       res.end(content);
-    })().catch((error) => announced().then(() => sendError(res, error)));
+    })().catch((error) =>
+      announced().then(() => {
+        sendError(res, error);
+        answered();
+      }),
+    );
   });
   /** Ends what startup made: on close, and on a startup that fails. */
   const release = async () => {
@@ -248,6 +266,10 @@ export async function startStudio(options: {
     if (sync) await stopGraphSync(sync);
     await closeCodeGraph(codeGraph);
     await closeCodeIndex(index);
+    // Not one still being sent to Studio: that can take for ever.
+    await Promise.all(
+      [...writes].flatMap(([{ req }, answer]) => (req.complete ? answer : [])),
+    );
     for (const stream of streams.keys()) stream.end();
     server.closeAllConnections();
   };

@@ -1961,6 +1961,8 @@ test("a planning record shows its requirement links to code and their state afte
     // store changes meanwhile, and the second Studio closes.
     const second = await startStudio({ path: root });
     await second.designLoaded;
+    const headBefore = await studio.architectureHead(app.service);
+    let closing;
     try {
       lockHolder.exec("BEGIN IMMEDIATE");
       await retitle("Held");
@@ -1969,8 +1971,37 @@ test("a planning record shows its requirement links to code and their state afte
       touch.exec("INSERT INTO meta VALUES ('test-touch', '1')");
       touch.exec("DELETE FROM meta WHERE key = 'test-touch'");
       touch.close();
+      // A save waiting for that lock is told why it was not made, also when
+      // closing has come to its end before the save's answer is ready.
+      const jobs = second.service.architecture.architectureJobs;
+      const save = fetch(new URL("/api/architecture/plan", second.url), {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${second.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          revision: headBefore,
+          label: "Closing",
+          item: { ...newPlanItem("closing"), title: "Closing", owner: "a" },
+        }),
+      });
+      let answered = false;
+      void save.finally(() => (answered = true)).catch(() => {});
+      await until(() => jobs.size === 1 || answered);
+      assert.equal(answered, false);
+      const { planning } = second.design;
+      planning.looking = planning.looking.then(async () => {
+        await until(() => jobs.size === 0);
+        for (let turn = 0; turn < 1_000; turn++)
+          await new Promise((resolve) => setImmediate(resolve));
+      });
+      closing = second.close();
+      const refused = await save;
+      assert.equal(refused.status, 409);
+      assert.match((await refused.json()).error, /cancelled/);
     } finally {
-      await second.close();
+      await (closing ?? second.close());
       lockHolder.exec("ROLLBACK");
       lockHolder.close();
     }
