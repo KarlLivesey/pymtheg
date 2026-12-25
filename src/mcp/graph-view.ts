@@ -7,6 +7,8 @@ import {
   macroScopeAssumptionText,
 } from "../graph/languages/rust/macro-scope-assumption.js";
 import {
+  statedEntryAssumption,
+  statedEntryAssumptionText,
   unbuiltEntryAssumption,
   unbuiltEntryAssumptionText,
 } from "../graph/languages/typescript/entry-build.js";
@@ -16,6 +18,7 @@ import { exploreText } from "./graph-explore.js";
 const assumptionDescriptions = new Map([
   [macroScopeAssumption, macroScopeAssumptionText],
   [unbuiltEntryAssumption, unbuiltEntryAssumptionText],
+  [statedEntryAssumption, statedEntryAssumptionText],
 ]);
 
 const record = (v: unknown): Record<string, unknown> =>
