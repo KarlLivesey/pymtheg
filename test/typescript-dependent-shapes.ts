@@ -657,6 +657,72 @@ const SHAPES: DependentShape[] = [
     to: "new B()",
   },
   {
+    name: "a module held as a value",
+    files: {
+      "t.ts":
+        'import { A, B } from "./ab";\nexport const give = () => new A();\nexport const keep = () => new B();\n',
+      "make.ts": "",
+      "mid.ts":
+        'import * as all from "./t";\nexport const held = all;\nexport const inside = { all };\n',
+      "mid2.ts":
+        'import { inside } from "./mid";\nexport const again = inside.all;\n',
+      "use.ts":
+        'import { again } from "./mid2";\nexport const r = () => again.give().go();\n',
+    },
+    from: "new A()",
+    to: "new B()",
+  },
+  {
+    name: "a class made in a function",
+    files: {
+      "t.ts":
+        'import { A, B } from "./ab";\nexport const give = () => new A();\nexport const keep = () => new B();\n',
+      "make.ts": "",
+      "mid.ts":
+        'import { give } from "./t";\nexport const mixed = () => class { held = give(); };\n',
+      "mid2.ts":
+        'import { mixed } from "./mid";\nexport const Made = mixed();\nexport const one = new Made();\n',
+      "use.ts":
+        'import { one } from "./mid2";\nexport const r = () => one.held.go();\n',
+    },
+    from: "new A()",
+    to: "new B()",
+  },
+  {
+    name: "a class made in a function, and extended",
+    files: {
+      "t.ts":
+        'import { A, B } from "./ab";\nexport const give = () => new A();\nexport const keep = () => new B();\n',
+      "make.ts": "",
+      "mid.ts":
+        'import { give } from "./t";\nexport function mixed() { return class Inner { held = give(); }; }\n',
+      "mid2.ts":
+        'import { mixed } from "./mid";\nexport class More extends mixed() {}\n',
+      "mid3.ts":
+        'import { More } from "./mid2";\nexport const one = new More();\n',
+      "use.ts":
+        'import { one } from "./mid3";\nexport const r = () => one.held.go();\n',
+    },
+    from: "new A()",
+    to: "new B()",
+  },
+  {
+    name: "a class made in a function with a body",
+    files: {
+      "t.ts":
+        'import { A, B } from "./ab";\nexport const give = () => new A();\nexport const keep = () => new B();\n',
+      "make.ts": "",
+      "mid.ts":
+        'import { give } from "./t";\nexport function made() {\n  class Inner { held = give(); }\n  return new Inner();\n}\n',
+      "mid2.ts":
+        'import { made } from "./mid";\nexport const one = { it: made() };\n',
+      "use.ts":
+        'import { one } from "./mid2";\nexport const r = () => one.it.held.go();\n',
+    },
+    from: "new A()",
+    to: "new B()",
+  },
+  {
     name: "an export taken away",
     files: {
       "t.ts":

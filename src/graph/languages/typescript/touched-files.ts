@@ -207,7 +207,7 @@ export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
         let found = saidOf(each);
         // Others' descriptions show of a class only which one it is: what it
         // infers has changed for certain, or not at all.
-        if (found === false && each.type) {
+        if (found === false && each.makesClass) {
           if (settled(source.fileName)) continue;
           found = true;
         }

@@ -28,6 +28,8 @@ export interface Declared {
   readonly types: ReadonlySet<string>;
   /** Those in a value or a body that its type is inferred from. */
   readonly values: ReadonlySet<string>;
+  /** It is or makes a class, which others know by its place alone. */
+  readonly makesClass: boolean;
 }
 
 const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
@@ -118,6 +120,7 @@ function said(node: ts.Node, into: Said, inType: boolean): void {
     ts.isHeritageClause(node) ||
     ts.isComputedPropertyName(node);
   const say = (part: ts.Node) => said(part, into, within);
+  if (ts.isClassLike(node)) into.makesClass = true;
   if (ts.isFunctionLike(node)) {
     node.typeParameters?.forEach(say);
     node.parameters.forEach(say);
@@ -139,8 +142,13 @@ function said(node: ts.Node, into: Said, inType: boolean): void {
 interface Said {
   readonly types: Set<string>;
   readonly values: Set<string>;
+  makesClass: boolean;
 }
-const nothingSaid = (): Said => ({ types: new Set(), values: new Set() });
+const nothingSaid = (): Said => ({
+  types: new Set(),
+  values: new Set(),
+  makesClass: false,
+});
 
 const namesOf = (name: ts.BindingName): string[] =>
   ts.isIdentifier(name)
