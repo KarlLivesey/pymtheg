@@ -502,10 +502,7 @@ test("a build config that states an entry's file and its source leads to it", as
       `packages/${name}/package.json`,
       JSON.stringify({ name, exports: "./dist/main.js" }),
     ],
-    [
-      `packages/${name}/shared.config.js`,
-      "export const shared = { a: 'b' };",
-    ],
+    [`packages/${name}/shared.config.js`, "export const shared = { a: 'b' };"],
     ...["src/one.ts", "src/two.ts", "src/main.ts"].map((file) => [
       `packages/${name}/${file}`,
       "export function open() {}",

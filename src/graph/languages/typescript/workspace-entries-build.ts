@@ -196,7 +196,9 @@ function readerOf(
     const found: Omit<Statement, "config">[] = [];
     const [only, ...more] = new Set(sources.map(({ source }) => source));
     // A missing file in another folder may be a source.
-    const [folder, ...apart] = new Set(outputs.map((output) => posix.dirname(output)));
+    const [folder, ...apart] = new Set(
+      outputs.map((output) => posix.dirname(output)),
+    );
     if (only && !more.length && folder && !apart.length)
       for (const output of outputs) found.push({ output, source: only });
     for (const pattern of patterns)
