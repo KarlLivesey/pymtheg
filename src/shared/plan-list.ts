@@ -13,6 +13,8 @@ export interface RowTrouble {
   brief: string;
   /** How many other things there are. */
   more: number;
+  /** Its code and the plan have come apart. */
+  drift?: true;
   /** Only waiting: nothing is wrong with it. */
   waits?: true;
 }

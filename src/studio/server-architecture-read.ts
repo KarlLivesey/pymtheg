@@ -21,6 +21,7 @@ import {
   codeLinkDifference,
   listCodeLinks,
 } from "../architecture/code-links-list.js";
+import { relinkHint } from "../architecture/code-links-resolve.js";
 import { linkTargetDigest } from "../architecture/code-links-edit.js";
 import { recordLinkProposal } from "../architecture/code-links-planned.js";
 import {
@@ -36,14 +37,18 @@ import { CodeLinkError } from "../architecture/code-links-types.js";
 import { designFocus } from "./design-focus.js";
 import { designRecordPage } from "./design-graph.js";
 import { recordPickerPage } from "./service-record-picker.js";
-import { planList, recordIssues } from "./service-plan-list.js";
+import { planList, recordIssues, shownStates } from "./service-plan-list.js";
 import { planListViews, type PlanListView } from "../shared/plan-list.js";
 import {
   studioOverview,
   studioOverviewChecks,
   studioOverviewProgress,
 } from "./service-overview.js";
-import { entitiesById, resolveTarget } from "./service-revision-index.js";
+import {
+  entitiesById,
+  resolveTarget,
+  revisionView,
+} from "./service-revision-index.js";
 
 const planId = (key: string) =>
   key.startsWith("plan:") && key.length > 5 && key.length <= 125;
@@ -394,14 +399,19 @@ export async function architectureReadRoutes({
     url.pathname === "/api/architecture/code-status"
   ) {
     // Code items' shown status, from the last code index (never indexes,
-    // never walks the project).
+    // never walks the project); with `plan=1` every record's, as the plan's
+    // list shows it.
     const cancel = abortOnClose(res);
+    const revision = url.searchParams.get("revision") ?? undefined;
+    const options = { storedGraph: true, signal: cancel.signal } as const;
+    const statuses = () => headCodeStatuses(service, revision, options);
+    const read =
+      url.searchParams.get("plan") === "1" &&
+      (await revisionView(service.architecture, revision));
     return send(
-      await headCodeStatuses(
-        service,
-        url.searchParams.get("revision") ?? undefined,
-        { storedGraph: true, signal: cancel.signal },
-      ),
+      read
+        ? await shownStates(read, statuses, { root: service.root, ...options })
+        : await statuses(),
     );
   }
   if (
@@ -502,7 +512,7 @@ export async function architectureReadRoutes({
         kind: r.current?.kind ?? r.link.symbol.kind,
         path: r.current?.path ?? r.link.symbol.path,
         line: r.current?.line ?? null,
-        message: r.message,
+        message: r.message.replace(relinkHint, ""),
       })),
       staleFiles: listed.graph.staleFiles.length,
       complete: listed.graph.complete,

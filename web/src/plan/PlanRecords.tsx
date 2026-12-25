@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: MIT
 // The plan's list with its tools, beside the record that is open.
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { PlanList as Answer } from "../../../src/shared/plan-list";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import type {
+  PlanList as Answer,
+  PlanListRow,
+} from "../../../src/shared/plan-list";
 import { RecordOwners } from "../RecordOwners";
 import { isPlainKey } from "../search-keys";
 import { Button } from "../ui/Button";
@@ -19,6 +28,75 @@ const noFilters = {
   conflicts: false,
 };
 
+const widthKey = "pymtheg.inspector";
+const narrowest = 340;
+/** The list keeps at least this much beside it. */
+const besideIt = 420;
+const within = (width: number) =>
+  Math.round(
+    Math.max(narrowest, Math.min(width, window.innerWidth - besideIt)),
+  );
+function savedWidth() {
+  try {
+    const width = Number(localStorage.getItem(widthKey));
+    if (width) return within(width);
+  } catch {
+    // Storage refused: it opens at its usual width.
+  }
+  return 460;
+}
+
+/** The line between the list and the open record, moved by pointer or keys;
+ * the width is remembered. */
+function Divider({
+  width,
+  setWidth,
+}: {
+  width: number;
+  setWidth: (width: number) => void;
+}) {
+  const from = useRef<{ x: number; width: number } | null>(null);
+  const keep = (next: number) => {
+    setWidth(next);
+    try {
+      localStorage.setItem(widthKey, String(next));
+    } catch {
+      // It still holds until the page is left.
+    }
+  };
+  return (
+    <div
+      className="plan-divider"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Width of the open record"
+      aria-valuenow={width}
+      aria-valuemin={narrowest}
+      aria-valuemax={within(Infinity)}
+      tabIndex={0}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        from.current = { x: event.clientX, width };
+      }}
+      onPointerMove={(event) => {
+        const start = from.current;
+        if (start) setWidth(within(start.width + start.x - event.clientX));
+      }}
+      onLostPointerCapture={() => {
+        from.current = null;
+        keep(width);
+      }}
+      onKeyDown={(event) => {
+        const step = { ArrowLeft: 24, ArrowRight: -24 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        keep(within(width + step));
+      }}
+    />
+  );
+}
+
 export function PlanRecords({
   revision,
   past,
@@ -29,6 +107,7 @@ export function PlanRecords({
   selected,
   wentBack,
   onOpen,
+  onFollow,
   onClose,
   children,
 }: {
@@ -42,9 +121,10 @@ export function PlanRecords({
   selected: string | undefined;
   wentBack: () => boolean;
   onOpen: (id: string, name: string) => void;
+  onFollow: (id: string, name: string) => void;
   onClose: () => void;
-  /** The open record, given its state as its line shows it. */
-  children: (rowStatus: string | undefined) => ReactNode;
+  /** The open record, given its line. */
+  children: (row: PlanListRow | undefined) => ReactNode;
 }) {
   const listing = usePlanList(revision, true, filters, changes);
   const search = useRef<HTMLInputElement>(null);
@@ -74,16 +154,35 @@ export function PlanRecords({
   };
   // Where the record takes the place of the list, the focus goes with it.
   const back = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(savedWidth);
   const isOpen = selected !== undefined;
   useLayoutEffect(() => {
     const list = back.current?.parentElement?.querySelector(".plan-list");
     if (isOpen && !list?.getClientRects().length) back.current?.focus();
   }, [isOpen]);
-  let status: string | undefined;
+  let line: PlanListRow | undefined;
   for (const rows of shown?.pages.values() ?? [])
-    status ??= rows.find((row) => row.id === selected)?.status;
+    line ??= rows.find((row) => row.id === selected);
   return (
     <div
+      ref={box}
+      style={{ "--inspector": `${width}px` } as CSSProperties}
+      onKeyDown={(event) => {
+        // Out of the open record, back to its line.
+        if (
+          event.key !== "Escape" ||
+          event.defaultPrevented ||
+          !(event.target as Element).closest(".architecture-detail")
+        )
+          return;
+        const line = box.current?.querySelector<HTMLElement>(
+          ".plan-row[aria-current]",
+        );
+        if (!line?.getClientRects().length) return;
+        event.preventDefault();
+        line.focus();
+      }}
       className={`architecture-browser plan-records ${selected === undefined ? "record-index" : "record-reader"}`}
     >
       <PlanTools
@@ -122,6 +221,13 @@ export function PlanRecords({
         wentBack={wentBack}
         owned={offer.owners.some(([name]) => name !== "unassigned")}
         onOpen={onOpen}
+        onFollow={onFollow}
+        onClose={onClose}
+        onEnter={() =>
+          box.current
+            ?.querySelector<HTMLElement>(".architecture-detail h2")
+            ?.focus()
+        }
       >
         {current && head?.total === 0 && (
           <Nothing
@@ -153,10 +259,14 @@ export function PlanRecords({
           className="button secondary architecture-back"
           onClick={onClose}
         >
-          ← Back to records
+          <span className="back-words">← Back to records</span>
+          <span className="back-sign" aria-hidden="true">
+            ×
+          </span>
         </button>
       )}
-      {children(status)}
+      {selected !== undefined && <Divider width={width} setWidth={setWidth} />}
+      {children(line)}
     </div>
   );
 }

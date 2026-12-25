@@ -2,6 +2,7 @@
 // The records of the plan, one line each. Only the lines near what is in
 // view are drawn. The arrow keys go from line to line; Enter opens one.
 import {
+  useEffect,
   useEffectEvent,
   useLayoutEffect,
   useRef,
@@ -11,7 +12,7 @@ import {
 } from "react";
 import type { PlanListRow } from "../../../src/shared/plan-list";
 import { isPlainKey, pageStep } from "../search-keys";
-import { shownItemState } from "../ui/state";
+import { drifted, shownItemState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { ReadStatus } from "../ReadStatus";
 import { proseSummary, TextGist } from "../TextGist";
@@ -27,6 +28,9 @@ export function PlanList({
   onSubmitted,
   wentBack,
   onOpen,
+  onFollow,
+  onEnter,
+  onClose,
   owned,
   children,
 }: {
@@ -42,6 +46,11 @@ export function PlanList({
    * asked once. */
   wentBack: () => boolean;
   onOpen: (id: string, name: string) => void;
+  /** The open record goes along to the line one has moved to. */
+  onFollow: (id: string, name: string) => void;
+  /** Enter on the line of the open record goes into it. */
+  onEnter: () => void;
+  onClose: () => void;
   owned: boolean;
   /** Below the lines. */
   children?: React.ReactNode;
@@ -51,11 +60,32 @@ export function PlanList({
   const { listing: shown, current, row, error, retry } = listing;
   const total = shown?.head.total ?? 0;
   const { from, to, reveal } = useRowsInView(list, total, height, listing.see);
+  /** The line of the open record. */
+  const opened = useRef<number | null>(null);
   // The line Tab comes to.
   const [at, setAt] = useState(0);
   const active = Math.min(at, Math.max(0, total - 1));
   // The line the focus is on its way to: it may have to be read first.
   const wanted = useRef<number | null>(null);
+  // Beside the list the open record follows once one rests on a line: the
+  // lines passed on the way are not read.
+  const resting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(resting.current), []);
+  const follow = () => {
+    clearTimeout(resting.current);
+    if (selected === undefined) return;
+    const index = Number(
+      document.activeElement
+        ?.closest("[aria-posinset]")
+        ?.getAttribute("aria-posinset"),
+    );
+    const record = index ? row(index - 1) : undefined;
+    if (!record || record.id === selected) return;
+    resting.current = setTimeout(() => {
+      opened.current = index - 1;
+      onFollow(record.id, record.name);
+    }, 90);
+  };
   const arrive = () => {
     const line =
       wanted.current !== null &&
@@ -65,6 +95,7 @@ export function PlanList({
     if (!line) return;
     wanted.current = null;
     line.focus({ preventScroll: true });
+    follow();
   };
   const go = (index: number) => {
     wanted.current = Math.min(total - 1, Math.max(0, index));
@@ -73,8 +104,6 @@ export function PlanList({
   };
   useLayoutEffect(() => arrive());
 
-  /** The line of the open record. */
-  const opened = useRef<number | null>(null);
   // Enter in the field may come before the lines do.
   const first = row(0);
   const answer = useEffectEvent(() => {
@@ -113,7 +142,9 @@ export function PlanList({
       Home: 0,
       End: total - 1,
     };
-    if (event.key === "Escape" || to[event.key] === -1) search.current?.focus();
+    if (event.key === "Escape" && selected !== undefined) onClose();
+    else if (event.key === "Escape" || to[event.key] === -1)
+      search.current?.focus();
     else if (event.key in to) go(to[event.key]!);
     else return;
     event.preventDefault();
@@ -137,7 +168,9 @@ export function PlanList({
             aria-current={selected === record.id ? "true" : undefined}
             onFocus={() => setAt(index)}
             onClick={() => {
+              clearTimeout(resting.current);
               opened.current = index;
+              if (selected === record.id) return onEnter();
               onOpen(record.id, record.name);
             }}
           >
@@ -200,7 +233,8 @@ function Line({
     conflictOf,
     gist,
   } = record;
-  const state = shownItemState(status, kind);
+  const plain = shownItemState(status, kind);
+  const state = trouble?.drift ? drifted(plain) : plain;
   const short = (conflictOf ?? id).replace(/^plan:/, "");
   const called = id.startsWith("plan:") ? short : key;
   return (
@@ -224,7 +258,7 @@ function Line({
       </span>
       <span className={`plan-row-trouble ${trouble?.waits ? "waits" : ""}`}>
         {conflictOf ? "this ID is there twice" : trouble?.brief}
-        {!!trouble?.more && ` +${trouble.more}`}
+        {!!trouble?.more && `, ${trouble.more} more`}
       </span>
       <span className="plan-row-group">{group}</span>
       {owned && (

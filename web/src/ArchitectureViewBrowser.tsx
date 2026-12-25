@@ -21,8 +21,8 @@ export function useCodeStatus(revision: string) {
   useEffect(() => {
     let live = true;
     api(
-      "architecture/code-status" +
-        (revision ? "?revision=" + encodeURIComponent(revision) : ""),
+      "architecture/code-status?plan=1" +
+        (revision ? "&revision=" + encodeURIComponent(revision) : ""),
     )
       .then(
         (value) =>

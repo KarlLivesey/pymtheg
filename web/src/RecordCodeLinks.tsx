@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   recordCandidatesSchema,
   recordCodeLinksSchema,
@@ -164,6 +164,15 @@ export function RecordCodeLinks({
         setNotice("");
         setEditError(`Could not link code: ${errorMessage(e)}`);
       });
+  /** The link whose code is gone goes to this declaration instead. */
+  const relink = (link: Links["links"][number], ref: string, name: string) =>
+    api("architecture/code-links/refresh", {
+      link: link.id,
+      expectedTarget: link.target,
+      to: ref,
+    })
+      .then(told("refreshed", name, (n) => `The link goes to ${n} now.`))
+      .catch(failed);
   // Retargeting keeps the link ID, but needs a fresh confirmation.
   const [confirming, setConfirming] = useState<{
     link: string;
@@ -420,6 +429,20 @@ export function RecordCodeLinks({
                     >
                       Link {c.name}
                     </button>
+                    {!reading &&
+                      links?.links
+                        .filter((link) => link.state === "missing")
+                        .map((link) => (
+                          <Fragment key={link.id}>
+                            {" "}
+                            <Button
+                              bar
+                              onClick={() => void relink(link, c.ref, c.name)}
+                            >
+                              Use it for {link.name}
+                            </Button>
+                          </Fragment>
+                        ))}
                     {/* Why it is suggested, apart from where it is. */}
                     <br />
                     <small className="muted">{c.reason}</small>

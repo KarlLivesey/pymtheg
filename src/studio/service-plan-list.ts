@@ -10,7 +10,11 @@ import type {
   PlanListView,
   RowTrouble,
 } from "../shared/plan-list.js";
-import { planBuildOrder, versionStates } from "../architecture/plan-next.js";
+import {
+  planBuildOrder,
+  planVersionStates,
+  shownRecordState,
+} from "../architecture/plan-next.js";
 import type { CodeLinkOptions } from "../architecture/code-links-types.js";
 import {
   hasPlanVersionTables,
@@ -77,6 +81,31 @@ const rankOf = new Map(briefs.map(([kind], i) => [kind, i]));
 const briefOf = (issue: WorkIssue) =>
   issue.brief ?? briefs[rankOf.get(issue.kind)!]![1];
 
+/** Every record's state as it is shown (`shownRecordState`), by its ID in
+ * the plan. An earlier revision shows what it recorded. */
+export async function shownStates(
+  { store, view }: { store: ArchitectureStore; view: ArchitectureView },
+  codeStatuses: () => Promise<Record<string, string>>,
+  options: CodeLinkOptions,
+): Promise<Record<string, string>> {
+  const code = await codeStatuses();
+  if (storeActiveRevisionId(store) !== view.id) return code;
+  const versions = await planVersionStates(options);
+  const shown = Object.create(null) as Record<string, string>;
+  for (const states of [versions.finished, code, versions.open])
+    for (const id of Object.keys(states))
+      shown[id] = shownRecordState(id, versions, code)!;
+  return shown;
+}
+
+/** The code and the plan have come apart. */
+const drifts = new Set<WorkIssue["kind"]>(["linked-code", "plan-drift"]);
+const troubleOf = (issue: WorkIssue): RowTrouble => ({
+  brief: briefOf(issue),
+  more: 0,
+  ...(drifts.has(issue.kind) ? { drift: true } : {}),
+});
+
 export async function planList(
   service: StudioService,
   ask: PlanListAsk,
@@ -89,11 +118,7 @@ export async function planList(
   if (ask.view === "next") return nextList(service, ask, options);
   // One state for a record wherever it is listed: what its code says today,
   // but in the open version as that judges it.
-  let shown = await statuses();
-  if (storeActiveRevisionId(read.store) === read.view.id) {
-    const { open, finished } = await versionStates(options);
-    shown = { ...finished, ...shown, ...open };
-  }
+  const shown = await shownStates(read, statuses, options);
   if (ask.view === "attention")
     return attentionList(service, ask, shown, options.signal);
   const { store } = read;
@@ -176,7 +201,7 @@ async function codeTroubles(
 function add(found: Map<string, RowTrouble>, issue: WorkIssue) {
   const known = found.get(issue.id);
   if (known) known.more++;
-  else found.set(issue.id, { brief: briefOf(issue), more: 0 });
+  else found.set(issue.id, troubleOf(issue));
 }
 
 function groupsOf(db: Database): [string, number][] {
@@ -390,13 +415,13 @@ function attention(key: string, items: Iterable<WorkItem>): Attention {
       rows.set(issue.id, {
         id: issue.id,
         rank,
-        trouble: { brief: briefOf(issue), more: 0 },
+        trouble: troubleOf(issue),
       });
     else {
       row.trouble.more++;
       if (rank < row.rank) {
         row.rank = rank;
-        row.trouble.brief = briefOf(issue);
+        row.trouble = { ...troubleOf(issue), more: row.trouble.more };
       }
     }
   };

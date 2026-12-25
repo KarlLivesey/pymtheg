@@ -8,13 +8,21 @@ import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
 import { codeItemStatuses, codeKinds, statusKinds } from "./plan-status.js";
 import type { PlanCode } from "./plan-code.js";
 import type { PlanReading } from "./plan-version-shape.js";
-import { buildOrder, buildScope, type PlanNext } from "./plan-next.js";
+import {
+  buildOrder,
+  shownRecordState,
+  versionStates,
+  type VersionStates,
+  buildScope,
+  type PlanNext,
+} from "./plan-next.js";
 import {
   statusFrom,
   readPlanAt,
   withPlan,
   type PlanVersionStatus,
 } from "./plan-versions-store.js";
+import type { PlanItem } from "./schema.js";
 import type { ArchitectureStore } from "./store.js";
 import { chunks } from "./view.js";
 
@@ -224,7 +232,16 @@ export async function planProgress(
       const next = open ? buildOrder(plan, open, scope, 0, listed) : null;
       try {
         const stored = storedCounts(root, store, plan);
-        return { status, next, records: shownCounts(plan, code, stored) };
+        return {
+          status,
+          next,
+          records: shownCounts(
+            plan,
+            code,
+            stored,
+            versionStates(root, store, plan, code),
+          ),
+        };
       } catch (error) {
         return {
           status,
@@ -237,13 +254,12 @@ export async function planProgress(
   );
 }
 
-/** Each record counted by the status Records shows (`codeItemStatuses`,
- * as `planCodeStatuses` gives it): a code item by its code, a question by
- * its answers, a built component as built; any other by its own. */
+/** Each record counted by the state it is shown with (`shownRecordState`). */
 function shownCounts(
   plan: PlanReading,
   code: PlanCode,
   stored: KindStatusCounts,
+  versions: VersionStates,
 ) {
   const counts = new Map(
     stored.map((r) => [JSON.stringify([r.kind, r.status]), r.count]),
@@ -254,11 +270,27 @@ function shownCounts(
     counts.set(was, (counts.get(was) ?? 0) - 1);
     counts.set(now, (counts.get(now) ?? 0) + 1);
   };
+  const count = (item: Pick<PlanItem, "id" | "kind" | "status">, by = {}) => {
+    const shown = shownRecordState(item.id, versions, by);
+    if (shown !== undefined && shown !== item.status)
+      move(item.kind, item.status, shown);
+  };
   for (const chunk of chunks(plan.records.ofKinds(statusKinds))) {
-    const byId = new Map(chunk.map((item) => [item.id, item]));
-    for (const [id, shown] of codeItemStatuses(plan.records, code, chunk)) {
-      const item = byId.get(id);
-      if (item && item.status !== shown) move(item.kind, item.status, shown);
+    const states = Object.fromEntries(
+      codeItemStatuses(plan.records, code, chunk),
+    );
+    for (const item of chunk) count(item, states);
+  }
+  // The other kinds stand by the versions alone.
+  const planned = new Set([
+    ...Object.keys(versions.open),
+    ...Object.keys(versions.finished),
+  ]);
+  for (const chunk of chunks(planned)) {
+    const near = plan.records.near(chunk, []);
+    for (const id of chunk) {
+      const facts = near.progressFacts(id);
+      if (facts && !statusKinds.has(facts.kind)) count({ id, ...facts });
     }
   }
   return [...counts]

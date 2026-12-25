@@ -862,7 +862,7 @@ try {
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   const [pastRow, pastEyebrow, pastBadge] = await recordStatus(builtAt);
   assert.match(pastRow, /function[^]*\bproposed$/);
-  assert.match(pastEyebrow, /Status as it was recorded/);
+  assert.match(pastEyebrow, /as recorded/);
   assert.equal(pastBadge, "proposed");
   await openHistory(page);
   const current = await revisionSelect
@@ -882,7 +882,7 @@ try {
   const [nowRow, nowEyebrow, nowBadge] = await recordStatus(current);
   lookup.resolve();
   assert.match(nowRow, /function[^]*\bbuilt$/);
-  assert.match(nowEyebrow, /Status from its linked code/);
+  assert.match(nowEyebrow, /by its code/);
   assert.equal(nowBadge, "built");
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })

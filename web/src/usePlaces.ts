@@ -138,11 +138,11 @@ export function usePlaces() {
   }
 
   /** What the shown view shows, as its address. */
-  const onShown = (address: Address, more?: unknown) => {
+  const onShown = (address: Address, more?: unknown, along = false) => {
     last.current[address.view] = address;
     setPlace(address.view);
     noteShown(address);
-    report(address, more);
+    report(address, more, along);
   };
   const atHome = useEffectEvent(() => report({ view: "home" }));
   useEffect(() => {

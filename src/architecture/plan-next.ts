@@ -25,6 +25,7 @@ import { chunks } from "./view.js";
 import * as table from "./plan-versions-table.js";
 import { withPlan } from "./plan-versions-store.js";
 import type { PlanReading } from "./plan-version-shape.js";
+import type { ArchitectureStore } from "./store.js";
 import type { PlanItem, PlanLocation } from "./schema.js";
 import { bare } from "./plan-records-read.js";
 import { buildScope, type ExcludedState } from "./plan-waits.js";
@@ -199,53 +200,71 @@ function versionKey(
 }
 
 type States = Readonly<Record<string, EntryProgressState>>;
-/** How the records stand by the versions of the plan: those of the open one
- * as its progress judges them now, and each as the last finished version it
- * was in ended. */
-export async function versionStates(
-  input: CodeLinkOptions,
-): Promise<{ open: States; finished: States }> {
-  return withPlan(
-    { ...input, orEmpty: true },
-    false,
-    (store, plan, code, root) => {
-      const db = store.db;
-      const version = table.chooseVersion(db);
-      if (!version) return { open: {}, finished: {} };
-      return keptAnswer(
-        root,
-        "version states",
-        () => versionKey(db, root, store, plan, code, version.id),
-        () => {
-          const finished = table.finishedStates(db);
-          const open = Object.create(null) as Record<
-            string,
-            EntryProgressState
-          >;
-          if (version.status !== "open") return { open, finished };
-          const reads = batchedReads(plan.records, code);
-          let entries = new Map<string, PlanVersionEntry>();
-          const judge = progressContext(
-            reads.records,
-            reads.linksOf,
-            (id) => entries.get(id) ?? table.versionEntry(db, version.id, id),
-          );
-          for (const chunk of chunks(table.versionEntries(db, version.id))) {
-            reads.read(
-              chunk.map((entry) => entry.item),
-              chunk
-                .filter((entry) => !settledEntry.has(entry.state))
-                .map((entry) => entry.item),
-            );
-            entries = new Map(chunk.map((entry) => [entry.item, entry]));
-            for (const { item } of chunk) open[item] = judge.state(item);
-          }
-          return { open, finished };
-        },
+export interface VersionStates {
+  open: States;
+  finished: States;
+}
+/** The one rule for the state a record is shown with: as the open version
+ * judges it now, else what its code (or its answer) says, else how the last
+ * finished version it was in ended; undefined for what it recorded. */
+export function shownRecordState(
+  id: string,
+  { open, finished }: VersionStates,
+  code: Readonly<Record<string, string>>,
+): string | undefined {
+  for (const states of [open, code, finished])
+    if (Object.hasOwn(states, id)) return states[id];
+  return undefined;
+}
+
+/** How the records stand by the versions of the plan, in the caller's
+ * reading of it; kept while nothing it was read from has changed. */
+export function versionStates(
+  root: string,
+  store: ArchitectureStore,
+  plan: PlanReading,
+  code: PlanCode,
+): VersionStates {
+  const db = store.db;
+  const version = table.chooseVersion(db);
+  if (!version) return { open: {}, finished: {} };
+  return keptAnswer(
+    root,
+    "version states",
+    () => versionKey(db, root, store, plan, code, version.id),
+    () => {
+      const finished = table.finishedStates(db);
+      const open = Object.create(null) as Record<string, EntryProgressState>;
+      if (version.status !== "open") return { open, finished };
+      const reads = batchedReads(plan.records, code);
+      let entries = new Map<string, PlanVersionEntry>();
+      const judge = progressContext(
+        reads.records,
+        reads.linksOf,
+        (id) => entries.get(id) ?? table.versionEntry(db, version.id, id),
       );
+      for (const chunk of chunks(table.versionEntries(db, version.id))) {
+        reads.read(
+          chunk.map((entry) => entry.item),
+          chunk
+            .filter((entry) => !settledEntry.has(entry.state))
+            .map((entry) => entry.item),
+        );
+        entries = new Map(chunk.map((entry) => [entry.item, entry]));
+        for (const { item } of chunk) open[item] = judge.state(item);
+      }
+      return { open, finished };
     },
   );
 }
+
+/** `versionStates` of the plan as it is now. */
+export const planVersionStates = (
+  input: CodeLinkOptions,
+): Promise<VersionStates> =>
+  withPlan({ ...input, orEmpty: true }, false, (store, plan, code, root) =>
+    versionStates(root, store, plan, code),
+  );
 
 function readOrder(
   db: Database,

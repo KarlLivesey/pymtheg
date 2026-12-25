@@ -91,7 +91,7 @@ export function ArchitectureView({
   ask: Ask | undefined;
   /** This view is the one on the screen. */
   visible: boolean;
-  onShown: (address: Address) => void;
+  onShown: (address: Address, more?: unknown, along?: boolean) => void;
   onOpenMap: () => void;
 }) {
   const draft = useArchitectureDraft();
@@ -465,6 +465,8 @@ export function ArchitectureView({
     setNaming(false);
   };
   const returning = useRef(false);
+  // Going along the list with a record open is one step, not one for each.
+  const following = useRef(false);
   const mine =
     ask?.address.view === "documents" ||
     (ask?.address.view === "plan" && ask.address.show !== "map");
@@ -937,6 +939,10 @@ export function ArchitectureView({
                   kindCounts: summary?.kinds ?? {},
                   changes: planningChange.count,
                   onOpen: (id, label) => void inspect(id, index, label),
+                  onFollow: (id, label) => {
+                    following.current = true;
+                    void inspect(id, index, label);
+                  },
                   onClose: () => {
                     returning.current = true;
                     closeSelection();
@@ -964,9 +970,10 @@ export function ArchitectureView({
                 openDocument,
               }}
             >
-              {(rowStatus) => (
+              {(row) => (
                 <ArchitectureViewDetail
-                  rowStatus={rowStatus}
+                  rowStatus={row?.status}
+                  drifted={!!row?.trouble?.drift}
                   onReturnToDesign={onReturnToDesign}
                   index={index}
                   view={view}
