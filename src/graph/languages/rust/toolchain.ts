@@ -69,6 +69,7 @@ import {
 import {
   copyProject,
   crateCacheOverlay,
+  removeCargoConfig,
   linkPathDependencies,
   lockRun,
   removeRun,
@@ -90,7 +91,9 @@ import {
 } from "./toolchain-expansions.js";
 import { metadataOnlyMacros } from "./toolchain-macros.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
-import { shortened, whyUnfinished } from "./toolchain-script-messages.js";
+import { cleanKeptMessages } from "../../kept-messages.js";
+import { shortened, toolMessage } from "../../tool-message.js";
+import { whyUnfinished } from "./toolchain-script-messages.js";
 import { lacksVariables } from "./toolchain-script-variables.js";
 
 export {
@@ -185,6 +188,7 @@ export async function runAnalyzer(
   cacheOnly = false,
 ): Promise<AnalyzerRun | Unavailable | { pending: true }> {
   await mkdir(workDir, { recursive: true, mode: 0o700 });
+  await cleanKeptMessages(workDir);
   const {
     key,
     crateCache,
@@ -471,7 +475,9 @@ export async function runAnalyzer(
       ...(controls.noDefaultFeatures ? ["--no-default-features"] : []),
       ...(controls.allFeatures ? ["--all-features"] : []),
     ];
+    const shorten = shortened(runReal, install.base.HOME);
     const cargoRun = await cargoRunFacts(install, env, options, {
+      shorten,
       root,
       project,
       runReal,
@@ -529,7 +535,7 @@ export async function runAnalyzer(
             target: manifest ? buildFor : undefined,
             buildFor,
             features,
-            shorten: shortened(runReal, install.base.HOME),
+            shorten,
           })
         : undefined;
     const readsCargo = !hasAnalyzerProject(project, manifest ?? "Cargo.toml");
@@ -540,6 +546,7 @@ export async function runAnalyzer(
       };
     mark("analyzer");
     const indexed = await analyzerIndex(install.analyzer, options, limitMs, {
+      shorten,
       run,
       config:
         "sysroot" in recording
@@ -579,7 +586,7 @@ export async function runAnalyzer(
       documents = analyzerDocuments(scip, facts, manifest, inactive);
     } catch (error) {
       return {
-        unavailable: `rust-analyzer's index cannot be read: ${error instanceof Error ? error.message : String(error)}`,
+        unavailable: `rust-analyzer's index cannot be read: ${toolMessage(error instanceof Error ? error.message : String(error))}`,
       };
     }
     // Seventh review: validated completely before anything is cached. A
@@ -739,6 +746,7 @@ export async function runAnalyzer(
     // folder, and is marked used now (the sweep removes long-unused ones).
     if (warmLock) {
       await removeRun(project);
+      await removeCargoConfig(env.CARGO_HOME);
       const now = new Date();
       await utimes(run, now, now).catch(() => {});
       warmLock.close();

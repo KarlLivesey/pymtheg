@@ -32,6 +32,7 @@ import {
   addFactKeys,
   byPublicId,
   createTables,
+  CLEAN_MARK,
   givePagesBack,
   NUMBERED_SCHEMA,
   refreshPairs,
@@ -228,6 +229,7 @@ function createOnce(db: DatabaseSync, projectId: string | undefined): void {
       db.prepare(
         "INSERT INTO graph_meta VALUES ('schema',?),('project',?)",
       ).run(NUMBERED_SCHEMA, projectId ?? randomUUID());
+      db.exec(CLEAN_MARK);
     }
     db.exec("COMMIT");
   } catch (error) {

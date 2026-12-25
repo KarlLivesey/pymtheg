@@ -7,6 +7,7 @@
 import { stat, writeFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 import { runProcess } from "../../../backends/process.js";
+import { toolMessage } from "../../tool-message.js";
 import { unfinished, type ExpectedUnits } from "./cargo-units.js";
 import { readScip, type ScipDocument } from "./scip.js";
 import { readCacheFile, SCIP_LIMIT } from "./toolchain-cache.js";
@@ -54,6 +55,8 @@ interface AnalyzerRequest {
   readsCargo: boolean;
   sources: readonly ConditionalSource[];
   readExpansions: () => Promise<Expansions>;
+  /** The run's paths as the project writes them. */
+  shorten: (text: string) => string;
 }
 
 /**
@@ -127,7 +130,7 @@ export async function analyzerIndex(
   }
   if (result.kind !== "exited" || result.code !== 0)
     return {
-      unavailable: `rust-analyzer ${result.kind === "exited" ? `exited ${result.code}` : result.kind}: ${result.stderr.trim().split("\n").slice(-3).join(" ")}`,
+      unavailable: `rust-analyzer ${result.kind === "exited" ? `exited ${result.code}` : result.kind}: ${toolMessage(result.stderr.trim().split("\n").slice(-3).join(" "), request.shorten)}`,
     };
   const expansions = await readExpansions();
   if (built && !provesMacros(built, expansions)) scan = startScan();

@@ -179,6 +179,34 @@ export function finishTables(db: DatabaseSync): void {
   db.exec(`${finishedIndexes}\n${pairs}\n${notes}`);
   db.exec("INSERT INTO graph_meta VALUES ('spare-pages','1')");
 }
+/** What a store is marked with that never held a tool's message as it came
+ * (tool-message.ts), or was written anew since. */
+export const CLEAN_MARK =
+  "INSERT OR REPLACE INTO graph_meta VALUES ('messages-cleaned','1')";
+/**
+ * Up to 0.9.11 a tool's message was stored as it came, and could name an
+ * address with its login. This release's first complete index replaces those
+ * rows, but SQLite leaves their bytes in the file: it is written anew, once.
+ * It never waits, as `givePagesBack`: the next index does it then.
+ */
+export function forgetOldMessages(db: DatabaseSync): void {
+  const done = "SELECT 1 FROM graph_meta WHERE key='messages-cleaned'";
+  if (db.prepare(done).get()) return;
+  const wait = Number(db.prepare("PRAGMA busy_timeout").get()!.timeout);
+  db.exec("PRAGMA busy_timeout=0");
+  try {
+    db.exec("VACUUM");
+    // What a write-ahead log still holds goes too; it answers `busy` while
+    // another connection reads the state before.
+    if (Number(db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get()?.busy))
+      return;
+    db.exec(CLEAN_MARK);
+  } catch {
+    // Locked, or no room for a second copy: the index stands either way.
+  } finally {
+    db.exec(`PRAGMA busy_timeout=${wait}`);
+  }
+}
 /**
  * Gives back the pages of the parsed files that the finished graph did not
  * take over, once: a run stopped before this leaves it to the next writer
