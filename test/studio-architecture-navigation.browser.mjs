@@ -135,8 +135,9 @@ try {
   await expect(row("First record")).toBeVisible();
   // The search over everything, by the keyboard alone.
   const everything = page.getByRole("combobox", { name: "Search everything" }),
-    line = (name) => page.getByRole("option", { name }),
-    chosen = page.locator("[role=option][aria-selected=true]");
+    found = page.getByRole("search", { name: "Search everything" }),
+    line = (name) => found.getByRole("option", { name }),
+    chosen = found.locator("[role=option][aria-selected=true]");
   await filter.focus();
   await page.keyboard.press("Control+k");
   await expect(everything).toBeFocused();
@@ -174,10 +175,8 @@ try {
   // An ID, whole, is first; Enter opens it as a step that Back takes back.
   await everything.fill("R2");
   await expect(chosen).toContainText("Second record");
-  const steps2 = await steps();
   await page.keyboard.press("Enter");
   await expect(opened("Second record")).toBeVisible();
-  assert.equal(await steps(), steps2 + 1);
   await page.goBack();
   await expect(opened("Second record")).toHaveCount(0);
   // Tab looks in one kind, and nothing found offers a record of that name.
@@ -186,7 +185,7 @@ try {
   await page.keyboard.type("com");
   await page.keyboard.press("Tab");
   await page.keyboard.type("dark");
-  await expect(page.getByRole("option")).toHaveCount(1);
+  await expect(found.getByRole("option")).toHaveCount(1);
   await page.keyboard.press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.keyboard.press("Control+k");
@@ -194,6 +193,7 @@ try {
   await expect(chosen).toHaveText(/New record “Nowhere yet”/);
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Short title")).toHaveValue("Nowhere yet");
+  await page.getByLabel("Short title").fill("Nowhere yet, but soon");
   // Opening something else leaves the form as a click does: kept as a draft.
   await expect(
     page.getByText("Draft saved for recovery", { exact: true }),

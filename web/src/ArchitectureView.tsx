@@ -504,7 +504,11 @@ export function ArchitectureView({
       if (detail?.entity.id !== to.record || at !== index)
         await inspect(to.record, at);
     } else if (to.doc) {
-      if (openedDocument?.path !== to.doc || at !== index)
+      if (
+        openedDocument?.path !== to.doc ||
+        (openedDocument.fragment ?? "") !== (to.at ?? "") ||
+        at !== index
+      )
         await openDocument(to.doc, to.at, at);
     } else if (detail || openedDocument) {
       returning.current = true;

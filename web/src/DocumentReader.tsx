@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useMemo, useRef, useState } from "react";
-import Markdown from "react-markdown";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
+import Markdown, { type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { DocumentLineJump, type SourceLine } from "./DocumentLineJump";
 import { DocumentTable, markdownDocument } from "./TextGist";
@@ -12,6 +18,48 @@ import { textPageCharacters } from "../../src/shared/text-pages";
 
 const maxQueryLength = 256;
 type Target = SourceLine | NonNullable<ReturnType<typeof documentMatch>>;
+
+// Generated DOM anchors belong to this reading view, not architecture identities.
+const slug = (children: unknown): string => {
+  const content = (value: unknown): string => {
+    if (typeof value === "string" || typeof value === "number")
+      return String(value);
+    if (Array.isArray(value)) return value.map(content).join("");
+    if (value && typeof value === "object" && "props" in value)
+      return content(
+        (value as { props: { children?: unknown } }).props.children,
+      );
+    return "";
+  };
+  const base =
+    content(children)
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-|-$/g, "") || "section";
+  return base;
+};
+// Made once: a heading keeps its element, and the focus, as the reader draws
+// itself again.
+const heading = (Tag: "h2" | "h3" | "h4" | "h5" | "h6") =>
+  function Heading({ node, children }: ComponentProps<"h1"> & ExtraProps) {
+    return (
+      <Tag
+        id={"reader-" + node?.position?.start.offset}
+        data-fragment={slug(children)}
+        tabIndex={-1}
+      >
+        {children}
+      </Tag>
+    );
+  };
+const headings = {
+  h1: heading("h2"),
+  h2: heading("h3"),
+  h3: heading("h4"),
+  h4: heading("h5"),
+  h5: heading("h6"),
+  h6: heading("h6"),
+};
 
 export function DocumentReader({
   path,
@@ -81,25 +129,6 @@ export function DocumentReader({
     return text.slice(0, end);
   }, [text]);
   const reader = useRef<HTMLElement | null>(null);
-  // Generated DOM anchors belong to this reading view, not architecture identities.
-  const slug = (children: unknown): string => {
-    const content = (value: unknown): string => {
-      if (typeof value === "string" || typeof value === "number")
-        return String(value);
-      if (Array.isArray(value)) return value.map(content).join("");
-      if (value && typeof value === "object" && "props" in value)
-        return content(
-          (value as { props: { children?: unknown } }).props.children,
-        );
-      return "";
-    };
-    const base =
-      content(children)
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}]+/gu, "-")
-        .replace(/^-|-$/g, "") || "section";
-    return base;
-  };
   useEffect(() => {
     if (fragment && !source) setNotice(showFragment(reader.current, fragment));
   }, [fragment, source, text]);
@@ -335,60 +364,7 @@ export function DocumentReader({
                     </a>
                   );
                 },
-                h1: ({ node, children }) => (
-                  <h2
-                    id={"reader-" + node?.position?.start.offset}
-                    data-fragment={slug(children)}
-                    tabIndex={-1}
-                  >
-                    {children}
-                  </h2>
-                ),
-                h2: ({ node, children }) => (
-                  <h3
-                    id={"reader-" + node?.position?.start.offset}
-                    data-fragment={slug(children)}
-                    tabIndex={-1}
-                  >
-                    {children}
-                  </h3>
-                ),
-                h3: ({ node, children }) => (
-                  <h4
-                    id={"reader-" + node?.position?.start.offset}
-                    data-fragment={slug(children)}
-                    tabIndex={-1}
-                  >
-                    {children}
-                  </h4>
-                ),
-                h4: ({ node, children }) => (
-                  <h5
-                    id={"reader-" + node?.position?.start.offset}
-                    data-fragment={slug(children)}
-                    tabIndex={-1}
-                  >
-                    {children}
-                  </h5>
-                ),
-                h5: ({ node, children }) => (
-                  <h6
-                    id={"reader-" + node?.position?.start.offset}
-                    data-fragment={slug(children)}
-                    tabIndex={-1}
-                  >
-                    {children}
-                  </h6>
-                ),
-                h6: ({ node, children }) => (
-                  <h6
-                    id={"reader-" + node?.position?.start.offset}
-                    data-fragment={slug(children)}
-                    tabIndex={-1}
-                  >
-                    {children}
-                  </h6>
-                ),
+                ...headings,
                 table: DocumentTable,
               }}
             >
