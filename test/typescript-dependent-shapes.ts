@@ -641,6 +641,22 @@ const SHAPES: DependentShape[] = [
     to: "new B()",
   },
   {
+    name: "an instance of a class that infers a member",
+    files: {
+      "t.ts":
+        'import { A, B } from "./ab";\nexport const give = () => new A();\nexport const keep = () => new B();\n',
+      "make.ts": "",
+      "holder.ts":
+        'import { give } from "./t";\nexport class Holder { held = give(); }\n',
+      "mid.ts":
+        'import { Holder } from "./holder";\nexport const box = new Holder();\n',
+      "use.ts":
+        'import { box } from "./mid";\nexport const r = () => box.held.go();\n',
+    },
+    from: "new A()",
+    to: "new B()",
+  },
+  {
     name: "an export taken away",
     files: {
       "t.ts":

@@ -204,7 +204,13 @@ export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
     for (let more = true; more; ) {
       more = false;
       for (const each of declared) {
-        const found = saidOf(each);
+        let found = saidOf(each);
+        // Others' descriptions show of a class only which one it is: what it
+        // infers has changed for certain, or not at all.
+        if (found === false && each.type) {
+          if (settled(source.fileName)) continue;
+          found = true;
+        }
         if (found === undefined) continue;
         for (const name of each.names) {
           const known = names.get(name);
