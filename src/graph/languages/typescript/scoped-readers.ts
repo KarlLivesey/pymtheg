@@ -41,8 +41,7 @@ export const PROGRAM_READERS: Record<
     reads:
       "why the program includes each file, the import and reference graph, and what the files only an assumed import brings in declare beyond themselves",
     feeds: "the assumption labels of the files that reach an assumed import",
-    declines:
-      "what a loading program's assumptions reach changes",
+    declines: "what a loading program's assumptions reach changes",
   },
   "object-producers": {
     where:
