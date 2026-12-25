@@ -219,6 +219,9 @@ export interface ProjectModel {
   /** What its programs share, for a model after it (`scopedParses`). */
   readonly parses: SharedParses;
   dependencyLimit(group: ProjectGroup): boolean;
+  /** Lets go of what is known of a project's programs, once it is analysed:
+   * the names of all they loaded. */
+  finished(group: ProjectGroup): void;
   /** The folders with a `node_modules`, from a checkout folder up. */
   packageFolders(directory: string): readonly string[];
   /** What a group's own program would ask names and type packages with. */
@@ -693,7 +696,7 @@ export function projectModel(
         if (directory === ".") break;
       }
     }
-  const budgets = new Map<
+  const budgets = new WeakMap<
     ProjectGroup,
     { bytes: number; names: Set<string>; limited: boolean }
   >();
@@ -730,7 +733,7 @@ export function projectModel(
     Map<ts.ResolvedModuleFull, UnbuiltEntry>
   >();
   /** Checkout source each program has loaded, and the files it refused. */
-  const loads = new Map<ProjectGroup, ProgramLoad>();
+  const loads = new WeakMap<ProjectGroup, ProgramLoad>();
   const loadOf = (group: ProjectGroup) => {
     let load = loads.get(group);
     if (!load) {
@@ -806,6 +809,10 @@ export function projectModel(
       bytes: memoBytes,
     },
     dependencyLimit: (group) => budgets.get(group)?.limited ?? false,
+    finished(group) {
+      budgets.delete(group);
+      loads.delete(group);
+    },
     realName: (group, name) =>
       group.options.preserveSymlinks ? access.real(name) : name,
     asking: (group) => askingHost(state, group),
