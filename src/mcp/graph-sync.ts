@@ -258,8 +258,11 @@ export async function startProjectSync(
     retireAfter: (memory) =>
       usableMemory() < Math.max(1024 * 1024 * 1024, memory.liveBytes),
   });
-  const second = createRustSecondRun(root);
-  const autoSync = startAutoSync(root, {
+  const second = createRustSecondRun(
+    root,
+    () => !!autoSync.syncing || jobs.upgrade.child !== undefined,
+  );
+  const autoSync: AutoSync = startAutoSync(root, {
     registry,
     loadFilter: () => projectSourceFilter(root),
     leasePath: storagePath(root, "graphSync"),
