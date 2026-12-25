@@ -308,20 +308,54 @@ export function meanings(
     const scope = [fact.scope, fact.name].filter(Boolean).join("::");
     return [{ file: fact.file, scope }];
   };
-  /** What a name is in a module, each with the conditions written there. */
+  const placeOf = ({ file, scope }: Site) => `${file}\0${scope}`;
+  const outer = new Map<string, Set<string>>();
+  /** The module of a place and those around it, by where they stand. */
+  const around = (at: Site): Set<string> => {
+    let known = outer.get(placeOf(at));
+    if (known) return known;
+    outer.set(placeOf(at), (known = new Set()));
+    let site = sitesOf(moduleBy(["self"], at))[0];
+    while (site && !known.has(placeOf(site))) {
+      known.add(placeOf(site));
+      site = sitesOf(moduleBy(["super"], site))[0];
+    }
+    return known;
+  };
+  /** Whether a place sees what a module keeps to itself. */
+  const within = (at: Site, module: Node) =>
+    sitesOf(module).some((site) => around(at).has(placeOf(site)));
+  const open = new Map<Node, Set<string>>();
+  /** The names a glob in a place brings from a module. */
+  const brings = (module: Node, at: Site): Iterable<string> => {
+    const all = contents(module);
+    return sitesOf(module).length && !within(at, module)
+      ? open.get(module)!
+      : all.keys();
+  };
+  /**
+   * What a name is that a glob in a place brings from a module, each with the
+   * conditions written there.
+   */
   const versions = (
     node: Node,
     name: string,
+    from: Site,
     depth = DEPTH,
   ): { nodes: Node[]; conditions: string[] }[] => {
+    const inner = within(from, node);
     const sites = sitesOf(node);
     const out = sites.flatMap((at) => [
       ...(bySite.get(`${at.file}\0${at.scope}`) ?? [])
-        .filter((fact) => fact.name === name)
+        .filter((fact) => fact.name === name && (inner || !fact.hidden))
         .map(({ id, conditions }) => ({ nodes: [id], conditions })),
       ...(importsByFile.get(at.file) ?? [])
         .filter(
-          (use) => use.scope === at.scope && !use.glob && use.name === name,
+          (use) =>
+            use.scope === at.scope &&
+            !use.glob &&
+            use.name === name &&
+            (inner || !use.hidden),
         )
         .map((use) => ({
           nodes: brought(use, at),
@@ -332,11 +366,11 @@ export function meanings(
     if (depth > 0 && out.every(({ conditions }) => conditions.length))
       for (const at of sites)
         for (const use of importsByFile.get(at.file) ?? [])
-          if (use.scope === at.scope && use.glob)
+          if (use.scope === at.scope && use.glob && (inner || !use.hidden))
             for (const module of globbed(use, at))
               if (contents(module).has(name))
                 out.push(
-                  ...versions(module, name, depth - 1).map((each) => ({
+                  ...versions(module, name, at, depth - 1).map((each) => ({
                     nodes: each.nodes,
                     conditions: [...use.conditions, ...each.conditions],
                   })),
@@ -361,23 +395,31 @@ export function meanings(
     return nodes.length ? nodes : meant(path, at, true);
   };
   const globbed = ({ path }: { path: string }, at: Site): Node[] =>
-    meant(path.replace(/::\*$/, "").split("::"), at, true);
+    walked(path.replace(/::\*$/, "").split("::"), at);
   const contents = (node: Node): Map<string, Node[]> => {
     const known = inside.get(node);
     if (known) return known;
     const out = new Map<string, Node[]>();
     inside.set(node, out);
+    const seen = new Set<string>();
+    open.set(node, seen);
     const take = (at: Site) => {
-      for (const fact of bySite.get(`${at.file}\0${at.scope}`) ?? [])
+      for (const fact of bySite.get(`${at.file}\0${at.scope}`) ?? []) {
         add(out, fact.name, fact.id);
+        if (!fact.hidden) seen.add(fact.name);
+      }
       for (const use of importsByFile.get(at.file) ?? [])
-        if (use.scope === at.scope && !use.glob)
+        if (use.scope === at.scope && !use.glob) {
           add(out, use.name, ...brought(use, at));
+          if (!use.hidden) seen.add(use.name);
+        }
       for (const use of importsByFile.get(at.file) ?? [])
         if (use.scope === at.scope && use.glob)
           for (const module of globbed(use, at))
-            for (const [name, nodes] of contents(module))
-              if (!out.has(name)) out.set(name, nodes);
+            for (const name of brings(module, at)) {
+              if (!out.has(name)) out.set(name, contents(module).get(name)!);
+              if (!use.hidden && open.get(module)!.has(name)) seen.add(name);
+            }
     };
     if (node.startsWith("#")) {
       const folder = node.slice(1);
@@ -389,6 +431,16 @@ export function meanings(
   };
   return {
     ...{ meant, brought, whole, typed },
-    ...{ members, methods, traits, found, contents, versions, globbed, walked },
+    ...{
+      members,
+      methods,
+      traits,
+      found,
+      contents,
+      versions,
+      globbed,
+      walked,
+      brings,
+    },
   };
 }

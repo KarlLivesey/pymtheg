@@ -127,13 +127,14 @@ export function exchanges(
     versions: versionsIn,
     globbed,
     walked,
+    brings,
   } = meanings(selection, crates, behind);
 
   const { pairOf, of, holds } = openPairs((pair) => follow(pair));
   /** Each list of conditions as one object, by which a place knows it. */
   const lists = new Map<string, { id: number; list: readonly string[] }>();
   const listed = (list: readonly string[]) => {
-    const key = list.join("\0");
+    const key = [...list].sort().join("\0");
     const known = lists.get(key) ?? { id: lists.size, list };
     lists.set(key, known);
     return known;
@@ -181,11 +182,14 @@ export function exchanges(
       when: listed(version.conditions),
     }));
     for (const left of each) {
-      const { file, trait: apart } = left;
+      const { file } = left;
       const known = causes.get(file) ?? new Map<string, Cause>();
       causes.set(file, known);
       for (const right of each) {
         const [gone, comes] = [left.when, right.when];
+        // Two globs that are there at once bring one item, or none that code
+        // may name.
+        const apart = left.trait ?? (left.glob && right.glob);
         if (left === right || !(gone.list.length + comes.list.length)) continue;
         if (left.from !== undefined && left.from === right.from) continue;
         if (neverSeen(left, right) || neverSeen(right, left)) continue;
@@ -207,7 +211,7 @@ export function exchanges(
     }
   };
   const written = (conditions: readonly string[]) =>
-    conditions.filter((each) => !each.startsWith("?"));
+    [...new Set(conditions)].filter((each) => !each.startsWith("?"));
   const groups = new Map<string, Version[]>();
   const keyOf = ({ file, scope }: Site, name: string, owner = "") =>
     [file, scope, owner, name].join("\0");
@@ -301,6 +305,7 @@ export function exchanges(
           is: leaf(globbed(use, at)),
           conditions,
           file,
+          glob: true,
         });
       else
         add(groups, keyOf(at, use.name), {
@@ -314,7 +319,10 @@ export function exchanges(
       const at = { file, scope };
       const nodes = walked(path.split("::"), at);
       if (name === "*")
-        add(globs, scope, { is: leaf(nodes), conditions, file, from: path });
+        add(globs, scope, {
+          ...{ is: leaf(nodes), conditions, file, from: path },
+          glob: true,
+        });
       else
         add(groups, keyOf(at, name), {
           is: whole(nodes),
@@ -324,6 +332,7 @@ export function exchanges(
         });
     }
     for (const [scope, versions] of globs) {
+      const at = { file, scope };
       if (versions.some(({ conditions }) => conditions.length))
         compare(versions);
       // A name of the module's own hides what a glob brings, where it is there.
@@ -332,18 +341,18 @@ export function exchanges(
       const times = new Map<string, number>();
       for (const { is } of versions.length > 1 ? versions : [])
         for (const name of new Set(
-          is.is.flatMap((n) => [...contents(n).keys()]),
+          is.is.flatMap((node) => [...brings(node, at)]),
         ))
           times.set(name, (times.get(name) ?? 0) + 1);
       for (const { is, conditions } of versions)
         for (const node of is.is)
-          for (const name of contents(node).keys()) {
-            const known = groups.get(keyOf({ file, scope }, name));
+          for (const name of brings(node, at)) {
+            const known = groups.get(keyOf(at, name));
             const hidden = known?.some(
               (each) => !each.conditions.length && !each.glob,
             );
             if (hidden || (!known && (times.get(name) ?? 0) < 2)) continue;
-            for (const each of versionsIn(node, name)) {
+            for (const each of versionsIn(node, name, at)) {
               const brings: Version = {
                 is: whole(each.nodes),
                 conditions: [...conditions, ...written(each.conditions)],

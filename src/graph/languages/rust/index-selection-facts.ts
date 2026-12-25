@@ -58,6 +58,8 @@ export type SymbolFact = {
   /** The attribute macros over the item, as written. */
   opaqueAttributes: string[];
   gatedFields: string[];
+  /** Seen only in its module and those within. */
+  hidden: boolean;
   /** The traits it derives, in any build. */
   derives: string[];
   /** Named fields (not cfg-gated): name and declared type text. */
@@ -68,6 +70,8 @@ export type FileImport = {
   scope: string;
   name: string;
   glob: boolean;
+  /** Seen only in its module and those within. */
+  hidden: boolean;
   conditions: string[];
   /** Source-only resolved it to an item that is not a trait. */
   notTrait: boolean;
@@ -293,6 +297,7 @@ function symbolFacts(
           String,
         ),
         gatedFields: ((data.gatedFields ?? []) as Json[]).map(String),
+        hidden: data.visibility === "private" && symbol.kind !== "macro",
         derives: derived.get(symbol.key) ?? [],
         fieldTypes: new Map(
           ((data.fields ?? []) as Json[]).flatMap((x) =>
@@ -398,6 +403,7 @@ function importFacts(
         scope: typeof data.scope === "string" ? data.scope : "",
         name,
         glob,
+        hidden: data.visibility === "private",
         conditions,
         notTrait: !glob && notTrait,
         path: l.targetName.replace(/\s+/g, ""),
