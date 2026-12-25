@@ -95,6 +95,8 @@
 }
 .search-close span {
   position: absolute;
+  width: 1px;
+  overflow: hidden;
   clip-path: inset(50%);
 }
 .search-panel .segmented {
@@ -216,6 +218,7 @@
   }
   .search-open span {
     position: absolute;
+    width: 1px;
     clip-path: inset(50%);
   }
   .search-open kbd,
@@ -247,6 +250,7 @@
   }
   .search-close span {
     position: static;
+    width: auto;
     clip-path: none;
   }
   .search-panel .segmented {
