@@ -26,7 +26,12 @@ import {
   hasSourceFilesAt,
   storeHoldsFiles,
 } from "../graph/source-presence.js";
-import { closeWatch, watchProject, type ProjectWatch } from "../graph/watch.js";
+import {
+  caughtUp,
+  closeWatch,
+  watchProject,
+  type ProjectWatch,
+} from "../graph/watch.js";
 
 /** A project's auto-sync waiting for something to index. Plain state. */
 export interface WaitingSync<S> {
@@ -85,6 +90,14 @@ export async function waitForSource<S>(
   }
   if (state.noticed.size) lookAgain(state);
   return state;
+}
+
+/** Settles once every file made before the call has been noticed and looked
+ * at; where that cannot be told auto-sync starts, as where the tree cannot be
+ * watched. */
+export async function waitingCaughtUp<S>(state: WaitingSync<S>): Promise<void> {
+  if (state.watch && !(await caughtUp(state.watch))) begin(state);
+  await state.looking;
 }
 
 /** The tree a waiting project's reads take: nothing to index. */

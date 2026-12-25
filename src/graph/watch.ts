@@ -14,8 +14,16 @@
  */
 import { readFileSync, watch, type FSWatcher } from "node:fs";
 import { folderIdentity } from "../shared/file-stat.js";
-import { readFile, readdir, statfs } from "node:fs/promises";
-import { join } from "node:path";
+import {
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  statfs,
+  writeFile,
+} from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
+import { layout } from "../storage/layout.js";
 import { walkEntry, type SourceFilter } from "./source-filter.js";
 
 /**
@@ -51,6 +59,12 @@ export interface ProjectWatch {
    * at a time; another asked meanwhile runs once it ends. */
   relooking: Promise<void> | undefined;
   relookAgain: boolean;
+  /** Where its events come late (`caughtUp`): the marks written whose event
+   * is awaited, by path; the last one under way, and the one after it, which
+   * those that ask meanwhile share. */
+  readonly marks: Map<string, (came: boolean) => void>;
+  marking: Promise<boolean> | undefined;
+  nextMark: Promise<boolean> | undefined;
 }
 
 /** Filesystems whose change events are not reliable (statfs magic numbers). */
@@ -98,11 +112,17 @@ export async function watchProject(
     walksEnded: 0,
     relooking: undefined,
     relookAgain: false,
+    marks: new Map(),
+    marking: undefined,
+    nextMark: undefined,
   };
   try {
     if (process.platform === "linux")
       await walking(state, () => watchTree(state, "", false));
-    else watchRecursive(state);
+    else {
+      watchRecursive(state);
+      await clearMarks(root);
+    }
     // A walk of every folder has no rules to follow, so none to watch; and
     // a settings folder inside it is one of its own (`watchers` by path).
     if (!everything) watchSettings(state);
@@ -193,8 +213,68 @@ async function relookAfterOverflow(state: ProjectWatch): Promise<void> {
 export const watchHolds = (state: ProjectWatch): boolean =>
   !state.closed && !state.relooking && state.walking === 0;
 
+/** The longest a mark's event is waited for: a hang backstop. */
+const markLimitMs = 10_000;
+let marksMade = 0;
+
+/**
+ * Settles once every change made before the call has been noticed; false when
+ * that cannot be told. On Linux their events are in this process already, and
+ * one turn of the event loop hands them over. Elsewhere the system gathers
+ * events and delivers them later (macOS after some 50 ms), in the order of the
+ * changes. So a file of our own is written in the tree, and its event awaited.
+ */
+export function caughtUp(state: ProjectWatch): Promise<boolean> {
+  if (process.platform === "linux")
+    return new Promise((resolve) => setImmediate(() => resolve(true)));
+  // One that is under way may have been written before this change was made.
+  return (state.nextMark ??= (state.marking ?? Promise.resolve(true)).then(
+    () => {
+      state.nextMark = undefined;
+      return (state.marking = mark(state).finally(() => {
+        state.marking = undefined;
+      }));
+    },
+  ));
+}
+
+async function mark(state: ProjectWatch): Promise<boolean> {
+  if (state.closed) return false;
+  // A name of its own each time: events of one file can come as one.
+  const path = `${layout.watchMark}.${process.pid}.${++marksMade}`;
+  const file = join(state.root, path);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const came = new Promise<boolean>((resolve) => {
+      state.marks.set(path, resolve);
+      timer = setTimeout(() => resolve(false), markLimitMs);
+    });
+    // Only the last folder is made, which a project with nothing indexed may
+    // not have yet: a project deleted meanwhile stays deleted.
+    await mkdir(dirname(file), { mode: 0o700 }).catch(() => {});
+    await writeFile(file, "");
+    return await came;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    state.marks.delete(path);
+    await rm(file, { force: true }).catch(() => {});
+  }
+}
+
+/** Removes the marks a process that ended meanwhile left. One another process
+ * is waiting for may go too: its event comes all the same. */
+async function clearMarks(root: string): Promise<void> {
+  const mark = join(root, layout.watchMark);
+  for (const name of await readdir(dirname(mark)).catch(() => []))
+    if (name.startsWith(`${basename(mark)}.`))
+      await rm(join(dirname(mark), name), { force: true }).catch(() => {});
+}
+
 export function closeWatch(state: ProjectWatch): void {
   state.closed = true;
+  for (const seen of state.marks.values()) seen(false);
   live.delete(state);
   for (const watcher of state.watchers.values()) watcher.close();
   state.watchers.clear();
@@ -394,6 +474,8 @@ function watchRecursive(state: ProjectWatch): void {
       return;
     }
     const path = String(name).split("\\").join("/");
+    const seen = state.marks.get(path);
+    if (seen) return seen(true);
     if (state.everything || walked(state.filter, path)) state.changed(path);
   });
   watcher.on("error", (error) => fail(state, error));

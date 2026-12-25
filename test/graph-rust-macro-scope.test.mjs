@@ -231,7 +231,10 @@ test("macro output cannot change names rustc resolves before expansion", async (
     at("values", "plain", "// locals"),
     proved("opaque::locals"),
   );
-  assert.deepEqual(at("calls", "map", "// locals"), proved("opaque::locals"));
+  assert.deepEqual(
+    at("local-calls", "map", "// locals"),
+    proved("opaque::locals"),
+  );
   assert.deepEqual(at("values", "untyped", "// locals"), proved(null));
   assert.deepEqual(at("values", "item", "// typed params"), proved(null));
   for (const name of ["g", "m"])
