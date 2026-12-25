@@ -587,6 +587,10 @@ export function scopedAnalysis(
   if (dependents) {
     const virtual = toVirtual(path);
     const known = new Set(files.map((file) => file.path));
+    // Files that are not in the graph (a package's declarations that import
+    // the edited file by a link) hold nothing to analyse again. Who sees the
+    // edited file through them is among the dependents.
+    const others = new Set<string>();
     for (const group of loaders as ProjectGroup[]) {
       const host = model.host(group);
       const program = ts.createProgram({
@@ -608,16 +612,13 @@ export function scopedAnalysis(
       const seeing = dependentFiles(program, new Set([virtual]), true);
       if (!seeing) return declined("a dependent declares beyond itself");
       for (const other of seeing)
-        if (other !== path) {
-          if (!known.has(other)) return declined("a dependent outside");
-          also.add(other);
-        }
+        if (other !== path) (known.has(other) ? also : others).add(other);
     }
     const names = new Set(loadedBy);
     // A receiver walk in a file that cannot see the edited one still reads
     // it, or a file whose types follow it, where a program-wide scan finds a
     // write or a use there: extracted again too.
-    const seeing = new Set(also).add(path);
+    const seeing = new Set([...also, ...others, path]);
     for (const file of files)
       if (
         !seeing.has(file.path) &&
