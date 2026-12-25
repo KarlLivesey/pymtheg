@@ -148,7 +148,7 @@ export function ImportConflicts({
             <p>
               Your current document stays as a local fork. Later source
               refreshes update the separate incoming copy. Existing plan links
-              stay on your local copy. Needs attention will flag upstream
+              stay on your local copy. Attention will flag upstream
               changes for those plans until you review them.
             </p>
           )}

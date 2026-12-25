@@ -449,10 +449,7 @@ try {
   // a record (its record lookup held) does not close a document opened
   // meanwhile, which the next reload restores.
   await openList(page);
-  await page
-    .getByRole("button", { name: /^Total/ })
-    .first()
-    .click();
+  await page.locator(".plan-row").filter({ hasText: "Total" }).first().click();
   await expect(linked).toBeVisible();
   let lookupHeld, releaseLookup;
   const lookupSent = new Promise((resolve) => (lookupHeld = resolve)),
