@@ -50,7 +50,9 @@ const FOR_OWN_PACKAGE = new Set([
   ...["outDir", "rootDir"],
 ]);
 
-type Answer = ts.ResolvedModuleWithFailedLookupLocations;
+type Answer = ts.ResolvedModuleWithFailedLookupLocations & {
+  readonly failedLookupLocations?: readonly string[];
+};
 interface Known {
   readonly answer: Answer;
   /** The entry not built that it was led by, if it was. */
@@ -62,15 +64,18 @@ type ByFile = Map<string, ByName>;
 export interface KnownNames {
   readonly byOptions: Map<string, ByFile>;
   readonly keys: WeakMap<ts.CompilerOptions, { every: string; own: string }>;
-  size: number;
+  /** Answers, and the paths they tried. */
+  held: number;
 }
 export const knownNames = (): KnownNames => ({
   byOptions: new Map(),
   keys: new WeakMap(),
-  size: 0,
+  held: 0,
 });
-/** The most answers kept: then all are let go, and found again. */
-const MOST_KNOWN = 200_000;
+/** The most that is kept, answers and the paths they tried: then all are let
+ * go, and found again. (1,020 projects held 67,000 answers and 979,000 paths
+ * in the process that had most.) */
+const MOST_HELD = 2_000_000;
 
 function keysOf(known: KnownNames, options: ts.CompilerOptions) {
   let keys = known.keys.get(options);
@@ -127,15 +132,15 @@ export function knownName(
   if (there) return there;
   count("typescript.namesLed");
   const found = ask();
-  if (known.size >= MOST_KNOWN) {
+  if (known.held >= MOST_HELD) {
     known.byOptions.clear();
-    known.size = 0;
+    known.held = 0;
   }
   let files = known.byOptions.get(settings);
   if (!files) known.byOptions.set(settings, (files = new Map() as ByFile));
   let names = files.get(asked.file);
   if (!names) files.set(asked.file, (names = new Map() as ByName));
   names.set(name, found);
-  known.size++;
+  known.held += 1 + (found.answer.failedLookupLocations?.length ?? 0);
   return found;
 }
