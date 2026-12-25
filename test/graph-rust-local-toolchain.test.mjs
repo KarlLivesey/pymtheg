@@ -220,10 +220,10 @@ impl Kept {
     #[cfg(not(feature = "runtime"))]
     fn itself(&self) -> &Kept { self }
 }
-async fn waits(first: u32, (second, _): (u32, u32)) -> u32 {
-    let shadowed = first;
-    let first = second;
-    shadowed + first
+async fn waits(held: Kept) -> Kept {
+    let again = held;
+    let held = again;
+    held
 }
 `;
     write(file, source);
@@ -347,15 +347,22 @@ written!(Plain);
           (l) =>
             l.file === file &&
             l.kind === "values" &&
-            ["first", "second", "shadowed", "self"].includes(l.targetName),
+            ["held", "again", "self"].includes(l.targetName),
         )
         .sort((a, b) => a.range.start - b.range.start)
         .map((l) => [
           l.targetName,
+          bare.find((b) => b.id === l.id).resolution,
           l.resolution,
-          source.slice(l.data.localBinding?.start).split(/[;:,)]/)[0],
+          source.slice(l.data.localBinding?.start).split(/[;:)]/)[0],
         ]),
-      [],
+      // The name, without and with the toolchain, and what it is bound by.
+      [
+        ["self", "resolved", "resolved", "self"],
+        ["held", "unresolved", "resolved", "held"],
+        ["again", "unresolved", "resolved", "again = held"],
+        ["held", "unresolved", "resolved", "held = again"],
+      ],
     );
     // An attribute macro that gives a written name back once keeps its
     // answer; one that drops, copies or rebuilds the name does not, nor one

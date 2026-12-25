@@ -408,7 +408,8 @@ export function joinScip(
           ownerIndices ??= new Map(
             f.result.symbols.map((symbol, i) => [symbol.key, i]),
           );
-          const owned = f.result.symbols[ownerIndices.get(link.sourceKey) ?? -1];
+          const owned =
+            f.result.symbols[ownerIndices.get(link.sourceKey ?? "") ?? -1];
           const moved =
             binding &&
             !defCount.has(best.key) &&
