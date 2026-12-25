@@ -162,7 +162,10 @@ export function PlanList({
     if (!isPlainKey(event)) return;
     const line = (event.target as Element).closest("[aria-posinset]");
     if (!line) return;
-    const index = Number(line.getAttribute("aria-posinset")) - 1;
+    // Keys follow each other faster than lines are drawn: each goes on from
+    // where the focus is going.
+    const index =
+      wanted.current ?? Number(line.getAttribute("aria-posinset")) - 1;
     const to: Record<string, number> = {
       ArrowDown: index + 1,
       ArrowUp: index - 1,
@@ -195,6 +198,7 @@ export function PlanList({
             aria-current={selected === record.id ? "true" : undefined}
             onFocus={() => {
               focused.current = true;
+              wanted.current = null;
               setAt({ index, id: record.id });
             }}
             onBlur={(event) => {
