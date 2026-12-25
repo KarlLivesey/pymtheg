@@ -92,10 +92,7 @@ function bodiesWithin(node: ts.Node): ts.Block[] {
  * A node's tokens, comments left out (JSDoc kept), with the bodies of the
  * functions inside it (itself included) shown as `{}`.
  */
-function tokens(
-  node: ts.Node,
-  source: ts.SourceFile,
-): string {
+function tokens(node: ts.Node, source: ts.SourceFile): string {
   const bodies = new Set<ts.Node>(bodiesWithin(node));
   const out: string[] = [];
   const visit = (child: ts.Node): void => {
@@ -445,6 +442,7 @@ function surfaceParts(
   // Outside function bodies: every token. In a JavaScript file also what the
   // binder declares outside a body from statements in it, every JSDoc there,
   // and `arguments`, which gives a signature a rest parameter.
+  // For safety: the programs' comparison was found to see each of these too.
   if (
     scriptKind(path) === ts.ScriptKind.JS ||
     scriptKind(path) === ts.ScriptKind.JSX

@@ -932,17 +932,28 @@ many.yes(); end.yes();
         name: "of another type, by the comment",
         edit: at(2, "/** @type {string} */ this.late;"),
       },
-      { name: "a type in a comment", edit: at(5, "/** @type {number} */ let x; return x;") },
+      {
+        name: "a type in a comment",
+        edit: at(5, "/** @type {number} */ let x; return x;"),
+      },
       { name: "what it gives", edit: at(6, "made.more = () => {};") },
       { name: "an end that is not reached", edit: at(7, "fail();") },
       { name: "all undone", edit: { "src/lib.js": lib } },
       { name: "a local in a CommonJS file", edit: inside("void 1;"), ...quiet },
       { name: "an export", edit: inside("exports.second = helper;") },
-      { name: "a member of `module`", edit: inside("module.exports.second = helper;") },
-      { name: "all of them", edit: inside("module.exports = { second: helper };") },
+      {
+        name: "a member of `module`",
+        edit: inside("module.exports.second = helper;"),
+      },
+      {
+        name: "all of them",
+        edit: inside("module.exports = { second: helper };"),
+      },
       {
         name: "by their names",
-        edit: inside("const second = helper, third = helper; module.exports = { second, third };"),
+        edit: inside(
+          "const second = helper, third = helper; module.exports = { second, third };",
+        ),
       },
       { name: "and none", edit: inside("") },
     ],

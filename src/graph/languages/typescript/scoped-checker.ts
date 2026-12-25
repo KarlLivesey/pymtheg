@@ -23,7 +23,9 @@ export function checkerSurface(
   steps = SURFACE_STEPS,
 ): string | undefined {
   const source = program.getSourceFile(fileName);
-  if (!source || !checker.getSymbolAtLocation(source)) return undefined;
+  // The checker names the symbol of an ES module alone, the binder that of a
+  // CommonJS one too.
+  if (!source || !(source as { symbol?: ts.Symbol }).symbol) return undefined;
   const out: string[] = [];
   let left = steps;
   const step = () => {
@@ -103,10 +105,14 @@ export function checkerSurface(
   /** The types of members that bodies declare (JavaScript). */
   const members = (node: ts.Node): void => {
     if (ts.isFunctionLike(node) && (node as { body?: ts.Node }).body) {
-      for (const member of declaredFromBody((node as { body?: ts.Node }).body!)) {
+      for (const member of declaredFromBody(
+        (node as { body?: ts.Node }).body!,
+      )) {
         step();
         const { symbol } = member as unknown as { symbol: ts.Symbol };
-        out.push(`member ${symbol.name} ${describe(checker.getTypeOfSymbol(symbol))}`);
+        out.push(
+          `member ${symbol.name} ${describe(checker.getTypeOfSymbol(symbol))}`,
+        );
       }
       return;
     }
