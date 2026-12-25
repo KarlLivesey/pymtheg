@@ -151,6 +151,7 @@ import {
 } from "./analysis-common.js";
 import { failedDigest, invalidResult } from "./analysis-results.js";
 import { analysisWorkers, runAnalysisInWorkers } from "./analysis-parallel.js";
+import { collectGarbage } from "../../collect-garbage.js";
 import { usableMemory } from "../../usable-memory.js";
 import { endWorkers, type StartedWorker } from "./started-worker.js";
 import { runAnalysis } from "./analysis-run.js";
@@ -517,6 +518,7 @@ export function typescriptAnalysis(
         // then an optimizing compile of the declined attempt's checker code
         // can still hold its closures, and through them its program (V8).
         if (held) context.kept?.release();
+        if (started.length && !context.kept) collectGarbage();
         const sink = sinkOf();
         // Project groups are independent programs: a full analysis spreads
         // them over worker threads when free memory holds more than one

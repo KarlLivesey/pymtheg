@@ -9,6 +9,7 @@
 import "../../../shared/quiet-warnings.js";
 import "../../optimize-later.js";
 import { connect } from "node:net";
+import { collectGarbage } from "../../collect-garbage.js";
 import { createDependencyInputs } from "../../dependency-inputs.js";
 import type { ReachingNames } from "./assumption-reach.js";
 import type { ContextFile, GraphFile } from "../../types.js";
@@ -229,7 +230,10 @@ function serve(input: WorkerInput): void {
     }
     if (message.kind === "again") {
       toCompare.length = 0;
+      // It holds the model there was.
+      compare = undefined;
       ({ model, run, added } = openRun(input, events, model));
+      collectGarbage();
       ready(true);
     }
     if (message.kind !== "groups") return;
