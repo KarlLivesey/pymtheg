@@ -513,6 +513,19 @@ function ofItsPrograms({ data }: ParseResult): { [key: string]: Json } {
     ...(failedFilesDigest && { failedFilesDigest }),
   };
 }
+/** Whether a file mostly exports what others declare, as a package's entry
+ * does: the links of those who import it name the others, not this one. */
+function handsOn({ path, text }: GraphFile): boolean {
+  const own = ts
+    .createSourceFile(path, text, ts.ScriptTarget.Latest)
+    .statements.filter((statement) => !ts.isImportDeclaration(statement));
+  const from = own.filter(
+    (statement) =>
+      ts.isExportDeclaration(statement) && statement.moduleSpecifier,
+  );
+  return 2 * from.length > own.length;
+}
+
 /**
  * Why an edit that other files see will be refused, as far as the stored
  * records tell without a model: a file that sees the edited one, by the paths
@@ -526,12 +539,14 @@ function refusedByRecords(
 ): string | undefined {
   type Recorded = { linkPaths?: string[]; loadedBy?: string[] };
   const importers = new Map<string, GraphFile[]>();
+  const loaded = new Map<string, GraphFile>();
   let everything = 0;
   for (const file of files) {
     everything += file.text.length;
     const { linkPaths = [], loadedBy: programs = [] } = (file.result.data ??
       {}) as Recorded;
     if (!programs.some((name) => loadedBy.includes(name))) continue;
+    loaded.set(file.path, file);
     for (const to of linkPaths) {
       const known = importers.get(to);
       if (known) known.push(file);
@@ -539,6 +554,12 @@ function refusedByRecords(
     }
   }
   const reached = new Set<string>([path]);
+  for (const at of reached) {
+    const file = loaded.get(at);
+    if (!file || !handsOn(file)) continue;
+    for (const from of (file.result.data as Recorded).linkPaths ?? [])
+      reached.add(from);
+  }
   let characters = 0;
   for (const at of reached)
     for (const file of importers.get(at) ?? []) {
