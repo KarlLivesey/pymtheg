@@ -200,7 +200,9 @@ export async function workerInventory(
   if (sync.kind === "waiting") {
     // Until auto-sync has started, a read takes the tree as waiting saw it
     // (nothing to index; status says a sync is pending once source was
-    // found), without waiting for the start.
+    // found), without waiting for the start; but every file made before the
+    // read has been noticed.
+    await waitingCaughtUp(sync.waiting);
     const running = sync.waiting.sync;
     if (running) return workerInventory(running, signal);
     const snapshot = emptySnapshot(sync.waiting);

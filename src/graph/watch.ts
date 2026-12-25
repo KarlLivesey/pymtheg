@@ -14,8 +14,15 @@
  */
 import { readFileSync, watch, type FSWatcher } from "node:fs";
 import { folderIdentity } from "../shared/file-stat.js";
-import { readFile, readdir, rm, statfs, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import {
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  statfs,
+  writeFile,
+} from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { layout } from "../storage/layout.js";
 import { walkEntry, type SourceFilter } from "./source-filter.js";
 
@@ -112,7 +119,10 @@ export async function watchProject(
   try {
     if (process.platform === "linux")
       await walking(state, () => watchTree(state, "", false));
-    else watchRecursive(state);
+    else {
+      watchRecursive(state);
+      await clearMarks(root);
+    }
     // A walk of every folder has no rules to follow, so none to watch; and
     // a settings folder inside it is one of its own (`watchers` by path).
     if (!everything) watchSettings(state);
@@ -239,7 +249,9 @@ async function mark(state: ProjectWatch): Promise<boolean> {
       state.marks.set(path, resolve);
       timer = setTimeout(() => resolve(false), markLimitMs);
     });
-    // Its folder is not made: a project deleted meanwhile stays deleted.
+    // Only the last folder is made, which a project with nothing indexed may
+    // not have yet: a project deleted meanwhile stays deleted.
+    await mkdir(dirname(file), { mode: 0o700 }).catch(() => {});
     await writeFile(file, "");
     return await came;
   } catch {
@@ -249,6 +261,15 @@ async function mark(state: ProjectWatch): Promise<boolean> {
     state.marks.delete(path);
     await rm(file, { force: true }).catch(() => {});
   }
+}
+
+/** Removes the marks a process that ended meanwhile left. One another process
+ * is waiting for may go too: its event comes all the same. */
+async function clearMarks(root: string): Promise<void> {
+  const mark = join(root, layout.watchMark);
+  for (const name of await readdir(dirname(mark)).catch(() => []))
+    if (name.startsWith(`${basename(mark)}.`))
+      await rm(join(dirname(mark), name), { force: true }).catch(() => {});
 }
 
 export function closeWatch(state: ProjectWatch): void {

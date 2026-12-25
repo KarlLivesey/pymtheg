@@ -92,10 +92,12 @@ export async function waitForSource<S>(
   return state;
 }
 
-/** Settles once every file made before the call has been noticed; where that
- * cannot be told auto-sync starts, as where the tree cannot be watched. */
+/** Settles once every file made before the call has been noticed and looked
+ * at; where that cannot be told auto-sync starts, as where the tree cannot be
+ * watched. */
 export async function waitingCaughtUp<S>(state: WaitingSync<S>): Promise<void> {
   if (state.watch && !(await caughtUp(state.watch))) begin(state);
+  await state.looking;
 }
 
 /** The tree a waiting project's reads take: nothing to index. */
