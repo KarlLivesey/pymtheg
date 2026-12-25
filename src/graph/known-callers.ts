@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
-// What an open link says of the callers the project shows: which targets they
-// hand over, in the one sentence that the CLI, MCP and Studio print. It never
-// says that these are all.
+// What an open link says of the targets it may have: those that the callers
+// the project shows hand over, or what the compiler names, in the one sentence
+// that the CLI, MCP and Studio print. It never says that these are all.
+import { NAMED_BY_COMPILER } from "./target-lists.js";
+
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -16,10 +18,11 @@ const NAMED = 8;
  * unnamed default export, or one inside another. */
 const isUnnamed = (name: string) => name === "default" || name.includes("[");
 
-/** The sentence for a link's `data`; undefined where it names no callers. */
+/** The sentence for a link's `data`; undefined where it names neither. */
 export function knownCallers(data: unknown): string | undefined {
-  const { callers, targets, possibleLibraries } = record(data);
-  if (callers === undefined) return undefined;
+  const { callers, targets, possibleLibraries, reason } = record(data);
+  const byCompiler = callers === undefined && NAMED_BY_COMPILER.has(reason);
+  if (callers === undefined && !byCompiler) return undefined;
   const { from, more, of } = record(callers);
   const known = [
     ...list(targets).map(({ key }) => text(key).replace(/^[a-z]+:/, "")),
@@ -35,6 +38,10 @@ export function knownCallers(data: unknown): string | undefined {
     : "";
   const left = known.length - NAMED;
   const targetsNamed = `${known.slice(0, NAMED).join(", ")}${left > 0 ? ` and ${left} more` : ""}`;
+  if (byCompiler)
+    return known.length
+      ? `Possible: ${targetsNamed}, which the compiler names. It may be something else too.`
+      : undefined;
   const names = Array.isArray(of) ? of.map(text) : [];
   const functions = names.some(isUnnamed) ? "it" : names.join(" and ");
   return `Possible: ${targetsNamed}, by what the project shows${shown}. ${

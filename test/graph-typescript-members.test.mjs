@@ -355,6 +355,10 @@ test("object-member calls account for every explicit producer and withhold opaqu
     "let legacy = { old() { return 1; } };",
     "legacy = { old() { return 2; } };",
     "legacy.old();",
+    "declare function both<T, U>(one: T, other: U): T & U;",
+    "declare const pushed: { push(item: number): number };",
+    "let joined = both([1], pushed);",
+    "joined.push(1);",
     "const legacyFirst = { inspect() { return 1; } };",
     "const legacySecond = { inspect() { return 2; } };",
     "const legacyList = [legacyFirst, legacySecond];",
@@ -461,6 +465,19 @@ test("object-member calls account for every explicit producer and withhold opaqu
           ],
         },
       );
+      // What the checker names is still shown, as possible.
+      assert.deepEqual(
+        callOn("legacy.old();").data.targets.map(({ key }) => key),
+        ["method:legacy.old"],
+      );
+      assert.equal(
+        knownCallers(callOn("legacy.old();").data),
+        "Possible: legacy.old, which the compiler names. It may be something else too.",
+      );
+      // The array's own `push` is not in the project: a part is not shown.
+      const joined = callOn("joined.push(1);");
+      assert.equal(joined.resolution, "unresolved");
+      assert.deepEqual(joined.data, { reason: "receiver-unverified" });
     },
   );
 });
@@ -557,6 +574,7 @@ test("static object destructuring follows factory members and reachable defaults
         const call = callAt(at);
         assert.equal(call.resolution, "unresolved", at);
         assert.equal(call.data.reason, "object-producer-unverified", at);
+        assert.ok(call.data.targets.length, `${at}: shown as possible`);
       }
     },
   );
