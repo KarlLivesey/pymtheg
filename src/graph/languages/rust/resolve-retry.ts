@@ -9,7 +9,12 @@ import { itemPresence } from "./resolve-lazy.js";
 import { libraryFor } from "./resolve-library.js";
 import { prepareMacroScopeEffects } from "./resolve-macro-scope.js";
 import { adjustBindings, auditScopeBlockers } from "./resolve-scope-audit.js";
-import { auditReads, lookupReads, retryBits } from "./resolve-scope-reads.js";
+import {
+  auditReads,
+  clearLookups,
+  lookupReads,
+  retryBits,
+} from "./resolve-scope-reads.js";
 import type { RustResolver } from "./resolve-state.js";
 import type {
   Data,
@@ -52,6 +57,7 @@ export function retryMacroScope(
             linkId: link.id,
             targetId: found.symbols[0]!.id,
           });
+          if (link.kind === "implements") st.retriedImpls.add(link.id);
           st.markScopeResult?.(link, mode === "assumed");
           st.missing?.delete(link.id);
           return;
@@ -80,6 +86,21 @@ export function retryMacroScope(
       st.scopeMode = "baseline";
     }
   }
+}
+
+/** Files share what was looked up until it is more answers than this. */
+const LOOKUPS_KEPT = 8_192;
+
+/**
+ * What a file's links still need once the loop has decided them. Nothing is
+ * kept that grows with the project: not the links to go back to, and of what
+ * was looked up no more than some files' worth.
+ */
+export function goBack(st: RustResolver): void {
+  retryLibrarySites(st);
+  reportMissing(st);
+  if (st.missing) st.missing = new Map();
+  if (st.memo.size > LOOKUPS_KEPT) clearLookups(st);
 }
 
 /** The library lookups the decision loop left, then the macro-scope retries. */
@@ -175,13 +196,7 @@ export function retryLibrarySites(st: RustResolver): void {
       st.scopeAudit.blocked(link, auditScopeBlockers(st, reads));
   }
 
-  if (scopeRetries.length) {
-    for (const [key, found] of st.memo)
-      if (found.scopeChanges === 3) st.memo.delete(key);
-    for (const [key, reads] of st.unprovedImports)
-      if (reads === 3) st.unprovedImports.delete(key);
-    for (const retry of scopeRetries) retryMacroScope(st, retry);
-  }
+  for (const retry of scopeRetries) retryMacroScope(st, retry);
 }
 
 /** Why each link the loop found nothing for stays open. */

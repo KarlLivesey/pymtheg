@@ -605,6 +605,9 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
   };
   const late = (body, check = "true", made = "", sure = "") =>
     `import { fail } from "./fail";\nexport function named() {\n  void 0;\n}\nexport class Late {\n  kind;\n  constructor() {\n    ${made}\n  }\n  leave() {\n    ${body}\n  }\n}\nexport function leave() {\n  ${body}\n}\nexport const quit = () => {\n  ${body}\n};\nexport function isLate(value: unknown) {\n  void fail;\n  return ${check};\n}\nexport function sure(value: unknown): asserts value is Late {\n  ${sure}\n}\n`;
+  // No module: what it declares is global.
+  const script = (made) =>
+    `class Wide {\n  go() {}\n}\nclass Wider {\n  go() {}\n}\nfunction makeWide() {\n  return ${made};\n}\n`;
   const old = (member, given) =>
     `function Old() {\n  this.name = "";\n  ${member}\n}\nfunction init() {\n  ${given}\n}\ninit();\nexports.Old = Old;\nexports.first = "";\n`;
   const inner = (gives, stops) =>
@@ -620,6 +623,8 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
       "src/sees.ts":
         'import { end, give } from "./f";\ngive(true).left.a();\nend();\ngive(false).left.a();\n',
       "src/late.ts": late(""),
+      "src/script.ts": script("new Wide()"),
+      "src/global.ts": "makeWide().go();\nexport {};\n",
       "src/after.ts":
         'import { isLate, Late, leave, named, sure } from "./late";\ndeclare const either: Late | string;\nleave();\nnew Late().leave();\nif (isLate(either)) either.leave();\nelse either.trim();\nnamed.extra?.toFixed();\nnew Late().kind?.push(1);\nleave();\ndeclare const some: unknown;\nsure(some);\nsome.leave();\n',
       // Reads types alone: no walk of it goes into a body of late.ts.
@@ -812,6 +817,10 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
         edit: { "src/late.ts": late("", "true", "", "if (!value) throw 0;") },
       },
       {
+        name: "what a global function gives",
+        edit: { "src/script.ts": script("new Wider()") },
+      },
+      {
         name: "members a JavaScript body gives",
         edit: { "src/old.js": old("this.late = [];", "exports.more = 1;") },
       },
@@ -884,6 +893,147 @@ test("TypeScript re-index equals cold: edits inside functions of a file that pro
         check: (store) =>
           assert.deepEqual(targets(store), ["common/f.ts", "common/f.ts"]),
       },
+    ],
+    typescriptModule(),
+  );
+});
+
+test("TypeScript re-index equals cold: edits inside JavaScript functions", async () => {
+  // Each `/*n*/` is a place in a body; what an edit puts there and what else
+  // the file says of it. sees.ts reads types alone, uses.js calls.
+  const lib = `import { fail } from "./fail";
+export class Tool {
+  constructor() { this.size = 1; /*0*/ }
+  run(flag) { const text = "one"; void text; /*1*/ }
+}
+export function Old() { this.name = ""; const self = this; /*2*/ }
+Old.prototype.go = function () { void 0; /*3*/ };
+export function named() { /*4*/ }
+named.kept = 1;
+export function count(first) { void first; /*5*/ }
+export function make() { const made = { go() {} }; /*6*/ return made; }
+export const stop = () => { void fail; /*7*/ };
+export const give = () => { function given() { /*8*/ return 1; } return given; };
+export class Plain { run() { /*9*/ } }
+`;
+  const at = (place, text) => {
+    assert.ok(lib.includes(`/*${place}*/`));
+    return { "src/lib.js": lib.replace(`/*${place}*/`, text) };
+  };
+  const common = `const helper = () => 1;\nfunction init() { /*0*/ }\ninit();\nexports.first = helper;\n`;
+  const inside = (text) => ({ "src/common.js": common.replace("/*0*/", text) });
+  const quiet = { scoped: true };
+  await equalAfterEdits(
+    {
+      "tsconfig.json": tsconfig(),
+      "src/lib.js": lib,
+      "src/common.js": common,
+      "src/fail.ts": "export function fail(): never {\n  throw 0;\n}\n",
+      // Asks for types alone, by names of its own: only the comparison of
+      // what the checker tells of lib.js can bring it along.
+      "src/sees.ts": `import type { count, give, make, named, Old, stop, Tool } from "./lib";
+type If<T, U> = [T] extends [U] ? { yes(): void } : string;
+type At<T, K> = K extends keyof T ? T[K] : undefined;
+declare const late: If<At<Tool, "late">, number[]>, set: If<At<Tool, "late">, Set<number>>;
+late.yes(); set.yes();
+declare const old: If<At<Old, "late">, number[]>, own: If<At<Old, "own">, number[]>;
+old.yes(); own.yes();
+declare const extra: If<At<typeof named, "extra">, number[]>, made: If<At<ReturnType<typeof make>, "more">, () => void>;
+extra.yes(); made.yes();
+declare const many: number extends Parameters<typeof count>["length"] ? string : { yes(): void }, kind: If<import("./lib").Kind, number[]>;
+kind.yes();
+declare const end: If<ReturnType<typeof stop>, never>;
+many.yes(); end.yes();
+declare const given: If<ReturnType<ReturnType<typeof give>>, number>;
+given.yes();
+`,
+      "src/uses.js":
+        'const { first, second, third } = require("./common");\nfirst();\nsecond();\nthird();\n',
+      "src/apart.ts": "export function apart() {}\napart();\n",
+      // Two files away: nothing but the comparison brings far.ts along.
+      "src/holds.ts":
+        'import { Plain } from "./lib";\nexport const late = new Plain().late;\n',
+      "src/far.ts": 'import { late } from "./holds";\nlate.push(1);\n',
+    },
+    [
+      { name: "a local", edit: at(1, "const more = 1; void more;"), ...quiet },
+      { name: "a call", edit: at(3, "named();"), ...quiet },
+      { name: "a condition", edit: at(6, "if (made) void 1;"), ...quiet },
+      { name: "in a function given out", edit: at(8, "void 1;"), ...quiet },
+      { name: "what that gives", edit: at(8, 'if (named) return "";') },
+      { name: "a comment", edit: at(6, "// note\n") },
+      { name: "a member in a constructor", edit: at(0, "this.late = [1];") },
+      { name: "of another type", edit: at(0, 'this.late = "";') },
+      {
+        name: "whose value alone says the type",
+        edit: at(0, "const list = [1]; this.late = list;"),
+      },
+      {
+        name: "and another",
+        edit: at(0, "const list = new Set([1]); this.late = list;"),
+      },
+      { name: "a member in a method", edit: at(1, "this.late = [1];") },
+      ...["other", "late"].map((key) => ({
+        name: `a member by a constant that says ${key}`,
+        edit: at(9, `const key = "${key}"; this[key] = [1];`),
+      })),
+      { name: "of a constructor function", edit: at(2, "this.late = [1];") },
+      // The assignment stays: only the type of its value says it.
+      ...[
+        [2, "this.late = list;"],
+        [4, "named.extra = list;"],
+      ].flatMap(([place, assigned]) =>
+        ["[1]", "new Set([1])", "[1]"].map((value) => ({
+          name: `${assigned} where list is ${value}`,
+          edit: at(place, `const list = ${value}; ${assigned}`),
+          scoped: true,
+        })),
+      ),
+      { name: "through another name", edit: at(2, "self.own = [1];") },
+      { name: "of a function", edit: at(4, "named.extra = [1];") },
+      { name: "by a key", edit: at(4, 'named["extra"] = [1];') },
+      {
+        name: "by a call",
+        edit: at(4, 'Object.defineProperty(named, "set", { value: [1] });'),
+      },
+      { name: "a rest parameter", edit: at(5, "return arguments.length;") },
+      { name: "`arguments` alone", edit: at(5, "void arguments;") },
+      {
+        name: "a named type in a comment",
+        edit: at(5, "\n/** @typedef {number[]} Kind */\nvoid 0;"),
+      },
+      {
+        name: "a member only a comment declares",
+        edit: at(2, "\n/** @type {number[]} */\nthis.late;"),
+      },
+      {
+        name: "of another type, by the comment",
+        edit: at(2, "\n/** @type {string} */\nthis.late;"),
+      },
+      {
+        name: "a type in a comment",
+        edit: at(5, "\n/** @type {number} */\nlet x; return x;"),
+      },
+      { name: "what it gives", edit: at(6, "made.more = () => {};") },
+      { name: "an end that is not reached", edit: at(7, "fail();") },
+      { name: "all undone", edit: { "src/lib.js": lib } },
+      { name: "a local in a CommonJS file", edit: inside("void 1;"), ...quiet },
+      { name: "an export", edit: inside("exports.second = helper;") },
+      {
+        name: "a member of `module`",
+        edit: inside("module.exports.second = helper;"),
+      },
+      {
+        name: "all of them",
+        edit: inside("module.exports = { second: helper };"),
+      },
+      {
+        name: "by their names",
+        edit: inside(
+          "const second = helper, third = helper; module.exports = { second, third };",
+        ),
+      },
+      { name: "and none", edit: inside("") },
     ],
     typescriptModule(),
   );

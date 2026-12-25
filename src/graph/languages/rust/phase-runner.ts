@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { Worker } from "node:worker_threads";
+import { MessageChannel, Worker, type MessagePort } from "node:worker_threads";
 import type {
   AddedLink,
   LinkResolution,
@@ -26,6 +26,9 @@ export type PhaseRequest<P extends Phase = Phase> = {
    * and the result arrives without them.
    */
   pagedDecisions?: true;
+  /** With `analyzeByTurn`: where files' own links arrive, and what wakes the
+   * worker that waits for them. */
+  own?: { port: MessagePort; arrived: Int32Array };
 };
 /** Decisions and added links of the links in one file. */
 export interface DecisionGroup {
@@ -38,6 +41,8 @@ export type PhaseMessage =
   | { kind: "done"; result: ReturnType<Phases[Phase]> }
   | { kind: "files"; files: unknown[] }
   | { kind: "decisions"; groups: DecisionGroup[] }
+  /** Asks for the own links of the files from this place on. */
+  | { kind: "own"; from: number }
   | { kind: "error"; message: string };
 /**
  * Lists to append to the context's lists of the same names. A request's
@@ -59,12 +64,18 @@ export async function runRustPhase<P extends Phase>(
     onFiles?: ((files: unknown[]) => void) | undefined;
     onDecisions?: ((groups: DecisionGroup[]) => void) | undefined;
     linkProgress?: ProjectAnalysisContext["linkProgress"];
+    /** Files' own links as JSON text, a page of them from this place on. */
+    ownLinks?: (from: number) => Promise<string[]>;
   },
 ): Promise<ReturnType<Phases[P]>> {
   signal.throwIfAborted();
+  const own = handlers?.ownLinks && new MessageChannel();
+  const arrived = new Int32Array(new SharedArrayBuffer(4));
   const worker = new Worker(new URL("./phase-worker.js", import.meta.url), {
+    ...(own ? { transferList: [own.port2] } : {}),
     workerData: {
       ...request,
+      ...(own ? { own: { port: own.port2, arrived } } : {}),
       parts: !!parts,
       reportLinks: !!handlers?.linkProgress,
     },
@@ -88,6 +99,12 @@ export async function runRustPhase<P extends Phase>(
             if (message.kind === "files") handlers?.onFiles?.(message.files);
             else if (message.kind === "decisions")
               handlers?.onDecisions?.(message.groups);
+            else if (message.kind === "own")
+              handlers!.ownLinks!(message.from).then((links) => {
+                own!.port1.postMessage(links);
+                Atomics.store(arrived, 0, 1);
+                Atomics.notify(arrived, 0);
+              }, reject);
             else if (!signal.aborted)
               handlers?.linkProgress?.(message.done, message.total);
           } catch (error) {
@@ -115,6 +132,7 @@ export async function runRustPhase<P extends Phase>(
     return result;
   } finally {
     signal.removeEventListener("abort", abort);
+    own?.port1.close();
     await worker.terminate();
   }
 }

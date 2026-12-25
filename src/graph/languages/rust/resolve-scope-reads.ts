@@ -110,9 +110,28 @@ export const auditReads = (
 
 export function clearIncompleteLookups(st: RustResolver) {
   memoClear(st.incompleteLookups);
-  st.observedIncompleteGuards.clear();
-  st.observedImportProofs.clear();
+  st.observedIncompleteGuards = new Set();
+  st.observedImportProofs = new Set();
   st.lookupRevision++;
+}
+
+/**
+ * Every lookup answer the decisions keep; the next ones look up again. The
+ * numbers of `lookupTexts` stay: a number given twice would join two keys.
+ *
+ * Each table is made anew, here and wherever the lookups empty one. V8 gives a
+ * Map or Set that is emptied, or shrinks, a new table and leaves the old one
+ * pointing at it: once one is old enough to wait for a full collection, so does
+ * every later one with all it held.
+ */
+export function clearLookups(st: RustResolver) {
+  st.memo = new Map();
+  st.retryMemo = new Map();
+  st.unprovedImports = new Map();
+  clearIncompleteLookups(st);
+  st.pathCallCache = new Map();
+  st.pathCallHeights = new Map();
+  st.typingCache = new Map();
 }
 
 export const empty = (st: RustResolver, complete = true): Found => ({
