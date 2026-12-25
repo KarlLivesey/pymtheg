@@ -89,12 +89,12 @@ try {
     page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page
-    .getByRole("button", { name: "Needs attention", exact: true })
-    .click();
-  const work = page.getByRole("region", {
-    name: "Architecture work to review",
-  });
+  await page.getByRole("button", { name: "Attention", exact: true }).click();
+  const row = page
+    .locator(".plan-row")
+    .filter({ hasText: "No duplicate charge" });
+  await row.click();
+  const work = page.getByRole("region", { name: "What needs attention" });
   await expect(work).toContainText(
     "separately tracked copy from Payment requirements",
   );

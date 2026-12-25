@@ -16,7 +16,7 @@ import {
   keptCodeStatuses,
   statusFromCode,
 } from "../../src/architecture/plan-status";
-import { useCodeStatus } from "./ArchitectureViewBrowser";
+import { useShownState } from "./ArchitectureViewBrowser";
 import { api, ApiError } from "./api";
 import {
   linkComparisonBase,
@@ -110,10 +110,12 @@ export function PlanEditor({
       : "What and why";
   // A code item's (or built component's) status comes from its code links:
   // show it read-only beside the design status this form records.
-  const shownStatus = useCodeStatus(entitiesRevision)({
-    id: "plan:" + item.id,
-    status: item.status,
-  });
+  const shownStatus =
+    useShownState(
+      entitiesRevision,
+      initial ? "plan:" + initial.id : undefined,
+      0,
+    )?.state ?? item.status;
   const derivedStatus =
     initial && statusFromCode(item.kind) && shownStatus !== item.status
       ? shownStatus

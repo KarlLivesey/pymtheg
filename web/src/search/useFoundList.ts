@@ -30,6 +30,8 @@ import { recentRecords, renameRecent } from "./recent";
 /** How long the best line may still come to stand first. A person needs
  * longer to see a line and press Enter for it. */
 const openOrderMs = 150;
+/** The form of an ID: one word that begins with a letter and has a number. */
+const namesRecord = /^(plan:)?\p{L}[\p{L}._-]*\d[\p{L}\p{N}._-]*$/iu;
 /** After this it says what is still being searched. */
 const slowMs = 1000;
 
@@ -230,8 +232,20 @@ export function useFoundList({
     enter: () => {
       const { rows, chosen } = now.current;
       const row = rows.find(({ key }) => key === chosen);
+      // An ID names a record: the first line, of another kind, waits for them.
+      if (
+        row &&
+        row === rows[0] &&
+        row.kind !== "records" &&
+        now.current.waiting.includes("records") &&
+        patient.current &&
+        namesRecord.test(typed.query.trim())
+      ) {
+        now.current = { ...now.current, still: false };
+        entered.current = true;
+      }
       // The line shown as chosen is the one that opens, at once.
-      if (row) onOpen(row);
+      else if (row) onOpen(row);
       else entered.current = !!now.current.waiting.length;
     },
   };

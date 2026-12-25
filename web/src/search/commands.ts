@@ -9,7 +9,7 @@ import { commandRow, type FoundRow } from "./found-rows";
 
 export interface CommandActions {
   go: (place: Place) => void;
-  showInPlan: (view: "versions" | "work" | "changes") => void;
+  showInPlan: (view: "versions" | "attention" | "next" | "changes") => void;
   showMap: () => void;
   newRecord: () => void;
   newDesign: () => void;
@@ -53,8 +53,11 @@ export function studioCommands(
   });
   const attention = commandRow(
     "Show what needs attention",
-    () => act.showInPlan("work"),
+    () => act.showInPlan("attention"),
     { also: ["drift", "open work"] },
+  );
+  const next = commandRow("Show what can be built next", () =>
+    act.showInPlan("next"),
   );
   const versions = commandRow("Show the versions", () =>
     act.showInPlan("versions"),
@@ -78,8 +81,8 @@ export function studioCommands(
       }),
     );
   const here: Record<Place, FoundRow[]> = {
-    home: [record, attention, versions],
-    plan: [record, map, attention, versions],
+    home: [record, next, attention],
+    plan: [record, next, attention, map],
     documents: [record, attention],
     designs: [...check, ...save, design],
     code: [reindex, map, record],
@@ -93,6 +96,7 @@ export function studioCommands(
       ...save,
       reindex,
       map,
+      next,
       attention,
       versions,
       commandRow("Show the history of the plan", () =>

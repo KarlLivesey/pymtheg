@@ -57,7 +57,7 @@ try {
     .click();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(
-    page.locator(".architecture-row").filter({ hasText: "service.run" }),
+    page.locator(".plan-row").filter({ hasText: "service.run" }),
   ).toBeVisible();
   const state = await studio.architectureOverview(app.service);
   assert.equal(
@@ -65,10 +65,7 @@ try {
       .text,
     original,
   );
-  await page
-    .locator(".architecture-row")
-    .filter({ hasText: "service.run" })
-    .click();
+  await page.locator(".plan-row").filter({ hasText: "service.run" }).click();
   await page
     .getByRole("button", { name: "Propose a change", exact: true })
     .click();
@@ -452,10 +449,7 @@ try {
   // a record (its record lookup held) does not close a document opened
   // meanwhile, which the next reload restores.
   await openList(page);
-  await page
-    .getByRole("button", { name: /^Total/ })
-    .first()
-    .click();
+  await page.locator(".plan-row").filter({ hasText: "Total" }).first().click();
   await expect(linked).toBeVisible();
   let lookupHeld, releaseLookup;
   const lookupSent = new Promise((resolve) => (lookupHeld = resolve)),

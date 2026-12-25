@@ -51,15 +51,13 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page
-    .getByRole("button", { name: "Needs attention", exact: true })
-    .click();
-  const work = page.getByRole("region", {
-    name: "Architecture work to review",
-  });
+  await page.getByRole("button", { name: "Attention", exact: true }).click();
+  const row = page.locator(".plan-row").filter({ hasText: "Adopt WAL" });
+  await expect(row).toContainText("a linked record was renamed");
+  await row.click();
+  const work = page.getByRole("region", { name: "What needs attention" });
   await expect(work).toContainText("Write ahead log");
   await expect(work).toContainText("Separate journal");
-  await work.getByRole("button", { name: "Adopt WAL", exact: true }).click();
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })
     .click();
@@ -81,10 +79,10 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Needs attention", exact: true })
-    .click();
-  await expect(work).toContainText("No gaps found by these structural checks");
+  await page.getByRole("button", { name: "Attention", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Nothing needs attention" }),
+  ).toBeVisible();
   const head = (await studio.architectureOverview(app.service)).index;
   const saved = await studio.architectureRecord(
     app.service,
@@ -94,7 +92,7 @@ try {
   assert.equal(saved.data.originRevision, baseline.id);
   assert.ok(saved.data.linkReviewRevision);
   console.log(
-    "Renamed linked target is visible in Needs attention; explicit acknowledgement clears the reminder and preserves original provenance.",
+    "Renamed linked target is visible in Attention; explicit acknowledgement clears the reminder and preserves original provenance.",
   );
 } finally {
   await browser?.close();

@@ -80,7 +80,7 @@ export function readCodeStatuses(
   let affected: Set<string> | string | null = null;
   if (!why)
     try {
-      affected = affectedSince(store, earlier!, plan.revision);
+      affected = affectedSince(store, earlier!.revision, plan.revision);
     } catch {
       // What the saves changed cannot be read (an earlier document's text
       // unreadable): judged in full.
@@ -142,12 +142,14 @@ const unfollowed = (id: string) =>
   storedOtherwise(id) || id.startsWith("plan:");
 const bare = (id: string) => id.replace(/^plan:/, "");
 
-/** The records whose status the saves from `earlier`'s revision to `head`
- * can have changed, or why that is not known. */
-function affectedSince(
+/** The records whose status the saves from revision `earlier` to `head` can
+ * have changed, or why that is not known; with those that rest on `also`,
+ * changed otherwise (their code links, their place in a version). */
+export function affectedSince(
   store: ArchitectureStore,
-  earlier: StatusesRead,
+  earlier: string,
   head: string,
+  also: Iterable<string> = [],
 ): Set<string> | string {
   const db = store.db;
   if (
@@ -156,11 +158,13 @@ function affectedSince(
       .get()
   )
     return "no record changes kept";
-  const steps = savesBetween(db, earlier.revision, head);
+  const steps = savesBetween(db, earlier, head);
   if (typeof steps === "string") return steps;
   // Each save's record changes, recorded only where the save updated the
   // rows document by document: every plan document it changed has some.
-  const changed = new Set<string>();
+  const changed = new Set(also);
+  if ([...changed].some(unfollowed)) return "an ID not followed";
+  if (changed.size > carryLimits.changed) return "too many records changed";
   const history = db.prepare(
     "SELECT document, id FROM plan_record_history WHERE checkpoint = ?",
   );
@@ -179,11 +183,11 @@ function affectedSince(
   // The changed records' edges before: in the documents that changed, as
   // the earlier revision held them; elsewhere they are the rows' now.
   const from = new Set(changed);
-  const first = steps[0]!.before,
-    last = steps[steps.length - 1]!.after;
+  const first = steps[0]?.before ?? "",
+    last = steps.at(-1)?.after ?? "";
   for (const path of changedDocuments(db, first, last)) {
     if (!documentIn(db, first, path)) continue;
-    const text = readStoreDocument(store, earlier.revision, path).text;
+    const text = readStoreDocument(store, earlier, path).text;
     for (const item of planItemForms(text).items)
       if (changed.has(item.id))
         for (const target of edgesOf(item)) from.add(target);
@@ -290,7 +294,7 @@ const definedTwice = (db: Database, ids: readonly string[]) =>
 
 /** Whether any plan record's own ID starts with `plan:`: one range of the
  * rows' ID index. */
-const prefixedId = (db: Database) =>
+export const prefixedId = (db: Database) =>
   !!db
     .prepare(
       "SELECT 1 FROM plan_records WHERE id >= 'plan:' AND id < 'plan;' LIMIT 1",

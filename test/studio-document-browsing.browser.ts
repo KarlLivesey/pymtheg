@@ -94,18 +94,18 @@ try {
   const sections = page
     .getByRole("list", { name: "Design records" })
     .getByRole("listitem");
-  await expect(sections.locator("strong, .row-gist")).toHaveText([
-    "Project design",
-    "Retain the decision in log.db, e.g. per entry.",
+  await expect(sections.locator(".plan-row-name")).toHaveText([
+    "Project designRetain the decision in log.db, e.g. per entry.",
     "D1 Keep history",
-    "",
-    "Notes",
-    new RegExp(rule.replace(/[*]/g, "\\*")),
+    new RegExp("^Notes[^]*" + rule.replace(/[*]/g, "\\*")),
   ]);
   // A section's detail shows its summary whole, read the same way: its
   // markup rendered, never shown as characters.
   await sections.first().click();
-  await expect(rows.first()).toHaveAttribute("aria-current", "true");
+  await expect(page.locator(".plan-row").first()).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
   await expect(
     page.locator(".architecture-detail h2").first(),
   ).toBeInViewport();
@@ -127,22 +127,25 @@ try {
   assert.ok(wide <= shown, `the detail panel is ${wide} px wide in ${shown}`);
   // The phone reader replaces the results and returns to the opening row.
   const back = page.getByRole("button", { name: "← Back to records" });
+  const records = page.locator(".plan-row");
   await back.click();
-  await rows.nth(1).press("Enter");
+  await records.nth(1).press("Enter");
   await expect(back).toBeFocused();
   await expect(
     page.locator(".architecture-detail h2").first(),
   ).toBeInViewport();
   await back.press("Enter");
-  await expect(rows.nth(1)).toBeFocused();
-  await expect(rows.nth(1)).toBeInViewport({ ratio: 1 });
+  await expect(records.nth(1)).toBeFocused();
+  await expect(records.nth(1)).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 1440, height: 1000 });
   // A summary from structured source is its text exactly: a catalogue
   // rule's "*" is multiplication, never emphasis.
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await page
     .getByRole("combobox")
     .filter({ hasText: "All kinds" })
     .selectOption({ label: "All kinds" });
+  await page.keyboard.press("Escape");
   // A long planning ID stays available in full, even without clipboard access.
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", { value: undefined });
@@ -153,7 +156,7 @@ try {
   await expect(manual).toBeFocused();
   await expect(manual).toHaveValue(recordId);
   const box = sections.filter({ hasText: "Box" });
-  await expect(box.locator(".row-gist")).toHaveText(rule);
+  await expect(box.locator(".plan-row-gist")).toHaveText(rule);
   await box.click();
   // Its summary itself (not the raw type definition below it).
   await expect(summary).toHaveText(rule);
@@ -189,6 +192,37 @@ try {
     ).text,
     original.text,
   );
+  // A document read far down is come back to where it was, through Plan as
+  // through any other place, and by one step.
+  await studio.editArchitectureDocument(
+    app.service,
+    (await studio.architectureHead(app.service))!,
+    "long.md",
+    "# Long\n" + "\nWhy it is so, at some length.\n".repeat(150),
+    "Add a long one",
+    signal,
+    true,
+  );
+  for (const width of [1440, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.getByRole("link", { name: "Documents", exact: true }).click();
+    await rows.filter({ hasText: "long.md" }).click();
+    const reader = page.locator(".architecture-detail");
+    await expect(reader).toContainText("at some length");
+    await expect(page).toHaveURL(/#view=documents&doc=long\.md$/);
+    const place = () => reader.evaluate((e) => Math.round(e.scrollTop));
+    await reader.evaluate((e) => e.scrollTo({ top: 1500 }));
+    await expect.poll(place).toBe(1500);
+    for (const via of ["Plan", "Home"]) {
+      await page.getByRole("link", { name: via, exact: true }).click();
+      await expect(
+        page.getByRole("heading", { level: 1, name: via, exact: true }),
+      ).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(/#view=documents&doc=long\.md$/);
+      await expect.poll(place).toBe(1500);
+    }
+  }
   await page.screenshot({
     path: browserEvidence("product-audit/document-browsing.png"),
     fullPage: true,

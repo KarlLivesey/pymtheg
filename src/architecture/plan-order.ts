@@ -66,9 +66,11 @@ export function readyOrder(
 export function orderedWork(
   plan: PlanReading,
   scope: ReturnType<typeof buildScope>,
+  pause?: () => void,
 ) {
   const { order, excluded } = scope;
-  const graph = waitGraph(plan, scope);
+  const graph = waitGraph(plan, scope, pause);
+  pause?.();
   const { position, waits } = graph;
   // Kahn's order, the version's order breaking ties (by position).
   const waiting = order.map((o) => waits.get(o.item)!.size);
