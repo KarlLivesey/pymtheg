@@ -68,6 +68,8 @@ export function Rail({
   onGo: (place: Place) => void;
   foot: readonly {
     label: string;
+    /** It waits for an answer: the phone's menu says so. */
+    asks?: boolean;
     key?: string;
     icon: ReactNode;
     onSelect: () => void;
@@ -139,7 +141,16 @@ export function Rail({
       </div>
       <Menu
         className="rail-more"
-        label="Menu"
+        label={
+          foot.some(({ asks }) => asks) ? (
+            <>
+              Menu <span className="asks">!</span>
+              <span className="sr-only">, a question waits for you</span>
+            </>
+          ) : (
+            "Menu"
+          )
+        }
         items={foot.map(({ label, onSelect }) => ({ label, onSelect }))}
       />
     </nav>

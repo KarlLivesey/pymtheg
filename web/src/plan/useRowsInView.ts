@@ -31,9 +31,6 @@ const rowHeightNow = () => {
 };
 export const useRowHeight = () => useSyncExternalStore(onMedia, rowHeightNow);
 
-export const usePhone = () =>
-  useSyncExternalStore(onMedia, () => phone.matches);
-
 /** The nearest element round `element` that scrolls it up and down: one that
  * could, but holds all of it, does not. None: the page does. */
 function scrollerOf(element: Element): Element | null {

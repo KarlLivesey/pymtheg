@@ -201,6 +201,9 @@ export function usePlaces() {
     chosen,
     code,
     design,
+    /** Whether what is shown was opened from the map: its position alone is
+     * kept however one goes on. */
+    fromMap: cameFrom()?.show === "map",
     openView,
     openRecord: activeRequest,
     go,
