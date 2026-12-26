@@ -165,11 +165,11 @@ export function Inspector({
     entity.kind,
   );
   const why = whyShown(
-                  status === entity.status ? ownStatus : status,
-                  entity.kind,
-                  shown,
-                  next?.do === "read-code",
-                );
+    status === entity.status ? ownStatus : status,
+    entity.kind,
+    shown,
+    next?.do === "read-code",
+  );
   const shownWord = state.word;
   const setWord = shownState(ownStatus).word;
   type Added = "detail" | "owner" | "acceptance";
@@ -325,11 +325,7 @@ export function Inspector({
               />
             </span>
           )}
-          <small className="eyebrow">
-            {past
-              ? "as recorded"
-              : why}
-          </small>
+          <small className="eyebrow">{past ? "as recorded" : why}</small>
           {refused?.field === "status" && (
             <span role="alert" className="in-place-refused">
               “{shownState(refused.value).word}” was not kept. {refused.reason}

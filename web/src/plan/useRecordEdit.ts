@@ -176,16 +176,18 @@ export function useRecordEdit(
           settle(value);
           tellDone({
             text: `Changed the ${words[field]} of ${name}`,
-            undo: undo && (async () => {
-              try {
-                await undo();
-              } catch (error) {
-                throw error instanceof ApiError
-                  ? Error(reasonOf(error))
-                  : error;
-              }
-              settle(was);
-            }),
+            undo:
+              undo &&
+              (async () => {
+                try {
+                  await undo();
+                } catch (error) {
+                  throw error instanceof ApiError
+                    ? Error(reasonOf(error))
+                    : error;
+                }
+                settle(was);
+              }),
             here: () => !!top.current?.getClientRects().length,
             focus: () =>
               top.current?.parentElement
