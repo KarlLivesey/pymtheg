@@ -30,6 +30,9 @@ export interface MenuAction {
 const ariaKeys = (keys: string | undefined) =>
   keys?.replace("⌘", "Meta").replace("Ctrl", "Control").replaceAll(" ", "+");
 
+/** Between a menu and the side of the window. */
+const edge = 8;
+
 /** Opens below its button, moves with the arrow keys over the actions it
  * offers now, closes with Escape, Tab or a click outside, and returns focus
  * to its button when an action's dialog closes. */
@@ -44,7 +47,7 @@ export function Menu({
   buttonRef,
 }: {
   label: ReactNode;
-  ariaLabel?: string;
+  ariaLabel?: string | undefined;
   title?: string;
   disabled?: boolean;
   /** The menu's button, for a caller that returns focus to it later. */
@@ -59,12 +62,17 @@ export function Menu({
   const introId = useId();
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  // Opened right-aligned under its button; where that would leave the
-  // viewport (the button wraps to the left on a narrow screen), left-aligned.
+  // Right-aligned under its button, and moved into the window where it would
+  // leave it at either side.
   useLayoutEffect(() => {
     const list = menu.current;
-    if (open && list && list.getBoundingClientRect().left < 0)
-      list.classList.add("align-start");
+    if (!open || !list) return;
+    // Its own width, as it is drawn smaller while it opens.
+    const right = list.offsetParent!.getBoundingClientRect().right;
+    const left = right - list.offsetWidth;
+    const room = document.documentElement.clientWidth - edge;
+    const shift = Math.max(edge - left, Math.min(0, room - right));
+    list.style.translate = `${shift}px`;
   }, [open]);
   useEffect(() => {
     if (!open) return;

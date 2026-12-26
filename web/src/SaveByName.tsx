@@ -67,7 +67,7 @@ export function SaveByName({
   onCompare: () => void;
 }) {
   const isPhone = usePhone();
-  // Pressed, it stays until it loses the focus: a keyboard keeps its place.
+  // It stays while it has the focus: a keyboard keeps its place.
   const [isHeld, setHeld] = useState(false);
   const { words, button, isOn, isWrong } = saveState(facts);
   const isShown = isOn || facts.saving || isHeld;
@@ -92,10 +92,10 @@ export function SaveByName({
           onClick={(event) => {
             // Safari gives a pressed button no focus of its own.
             event.currentTarget.focus();
-            setHeld(true);
             if (button === "Compare…") onCompare();
             else onSave();
           }}
+          onFocus={() => setHeld(true)}
           onBlur={() => setHeld(false)}
         >
           {/* A phone has no words beside it. */}

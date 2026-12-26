@@ -178,13 +178,44 @@
 .where-end:not(:has(.run-mark)) .run-slot:has(.button) {
   margin-right: calc(var(--run-mark) + var(--space-2));
 }
-/* A design has no such place: Cancel comes at the left of the search, and
-   neither that nor the name with its Save moves for it. */
+/* A design: its name and Save have the room first, then their words, and the
+   search what is left. Cancel comes in a place that is always kept, so that
+   nothing in the row moves for it. */
+.where:has(.current-file-name) {
+  flex-wrap: nowrap;
+}
+.where:has(.current-file-name) .where-slot {
+  flex: 1 1 auto;
+}
 .where:has(.current-file-name) .where-search {
+  flex: 0 1000 320px;
+  min-width: 120px;
   order: 1;
 }
-.where:has(.current-file-name) .where-end .run-slot:has(.button) {
+.where:has(.current-file-name) .where-end .run-slot {
+  flex: none;
+  width: 112px;
   margin-right: 0;
+}
+/* Where the row is short, the sign of Cancel is enough. */
+@media (max-width: 920px) {
+  .where:has(.current-file-name) .where-end .run-slot {
+    width: 40px;
+  }
+  .where:has(.current-file-name) .button.stop {
+    width: 40px;
+    min-width: 0;
+    padding-inline: 0;
+  }
+  .where:has(.current-file-name) .button.stop .stop-sign {
+    display: inline;
+  }
+  .where:has(.current-file-name) .stop-word {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    clip-path: inset(50%);
+  }
 }
 .run-mark .button {
   width: var(--run-mark);
@@ -359,25 +390,9 @@
   .where-end {
     --run-mark: 116px;
   }
-  /* Beside the name of a design and its Save only the sign of Cancel, in a
-     place that is always kept: they stay where they are when it comes. */
-  .where:has(.current-file-name) .run-slot {
+  .where:has(.current-file-name) .where-search {
     flex: none;
-    width: 40px;
-  }
-  .where:has(.current-file-name) .button.stop {
-    width: 40px;
     min-width: 0;
-    padding-inline: 0;
-  }
-  .where:has(.current-file-name) .button.stop .stop-sign {
-    display: inline;
-  }
-  .where:has(.current-file-name) .stop-word {
-    position: absolute;
-    overflow: hidden;
-    width: 1px;
-    clip-path: inset(50%);
   }
   /* Room for the outcome alone; the button's name says the file. */
   .run-mark-file {

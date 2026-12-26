@@ -162,6 +162,20 @@ export function useSourceFiles({
     setDiskConflict(missing);
     return missing;
   }
+  /** The file as it is on disk now, beside a text written on another. The
+   * list has it from here on, so what is said of the text follows from the
+   * two; the text keeps the version it was written on. */
+  function showConflict(disk: StudioFile) {
+    const prior = currentSource(disk.path);
+    if (prior && !bufferBases.hashes.has(disk.path))
+      bufferBase.loaded(bufferBases, disk.path, prior.hash);
+    bufferBase.observed(bufferBases, disk, buffersRef.current[disk.path]);
+    const update = (files: typeof sourceFilesRef.current) =>
+      files.map((source) => (source.path === disk.path ? disk : source));
+    sourceFilesRef.current = update(sourceFilesRef.current);
+    setProject((old) => (old ? { ...old, files: update(old.files) } : old));
+    setDiskConflict(disk);
+  }
   async function openFile(path: string, check = true, parent?: AbortSignal) {
     if (parent?.aborted) return;
     let notice = "";
@@ -200,7 +214,7 @@ export function useSourceFiles({
           buffer !== (prior?.loaded === false ? loaded.text : prior?.text);
         if (changedBuffer && prior?.hash !== loaded.hash) {
           // Keep the old base until the user explicitly resolves both versions.
-          setDiskConflict(loaded);
+          showConflict(loaded);
           if (!check) return false;
         } else {
           const current = sourceFilesRef.current;
@@ -288,7 +302,7 @@ export function useSourceFiles({
     fileRef,
     setProject,
     setError,
-    setDiskConflict,
+    setDiskConflict: showConflict,
     rememberDeletedFile,
     cancelReload: read.cancelReload,
   });
@@ -314,7 +328,7 @@ export function useSourceFiles({
         if (signal.aborted || target !== fileRef.current) return;
         if (unsaved()) {
           if (!disk) rememberDeletedFile(target);
-          else if (disk.path === target) setDiskConflict(disk);
+          else if (disk.path === target) showConflict(disk);
           else throw Error(`Could not confirm the disk path for ${target}.`);
           return;
         }
@@ -328,11 +342,11 @@ export function useSourceFiles({
       if (fresh.loaded === false) fresh = await fetchSource(target, signal);
       if (signal.aborted || target !== fileRef.current) return;
       if (unsaved()) {
-        setDiskConflict(fresh);
+        showConflict(fresh);
         return;
       }
       bufferBase.loaded(bufferBases, target, fresh.hash);
-      saves.refuse(target, null);
+      saves.settle(target);
       files.set(target, fresh);
       for (const source of sourceFilesRef.current) {
         if (!Object.hasOwn(buffersRef.current, source.path)) continue;
@@ -434,7 +448,7 @@ export function useSourceFiles({
   // Replace the buffer with the disk version of a conflicting file.
   function takeDiskVersion(disk: StudioFile) {
     bufferBase.loaded(bufferBases, disk.path, disk.hash);
-    saves.refuse(disk.path, null);
+    saves.settle(disk.path);
     setProject((p) =>
       p
         ? {
@@ -469,7 +483,7 @@ export function useSourceFiles({
     revision,
     setRevision,
     saving: !frozen && saves.savingPaths.has(file),
-    hasFailedSave: saves.refusals.get(file) === "failed",
+    hasFailedSave: saves.failures.has(file),
     lastSave: saves.lastSave,
     diskConflict,
     setDiskConflict,
@@ -493,9 +507,7 @@ export function useSourceFiles({
     createSourceFile,
     takeDiskVersion,
     dirty,
-    // A refused save tells it too, before the list of files does.
-    staleBuffer:
-      staleBuffer || (dirty && saves.refusals.get(file) === "changed"),
+    staleBuffer,
     unsavedDrafts,
     unsavedPaths,
   };

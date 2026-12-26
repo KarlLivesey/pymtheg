@@ -223,6 +223,14 @@ try {
         .getByRole("button", { name: "Keep my buffer", exact: true })
         .click();
       assert.equal(await readFile(join(root, "main.pym"), "utf8"), aText);
+      // A takes it back: the file is what B began with, and B can save.
+      const top = B.locator(".where");
+      await expect(top.getByRole("button", { name: "Compare…" })).toBeVisible();
+      await replace(A, source);
+      assert.equal((await save(A)).status(), 200);
+      await expect(
+        top.getByRole("button", { name: "Save", exact: true }),
+      ).toBeVisible();
       console.log(
         mode +
           ": latest save preserved, stale buffer retained, 409 and explicit comparison shown",

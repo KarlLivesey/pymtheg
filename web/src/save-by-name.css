@@ -36,6 +36,18 @@
 .save-by-name kbd {
   font-weight: 400;
 }
+@media (max-width: 920px) {
+  .save-by-name kbd {
+    display: none;
+  }
+}
+/* The words give way before the name does. */
+.file-save-state {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 @media (max-width: 700px) {
   /* As wide as "Saved", which it says next. */
   .button.save-by-name {

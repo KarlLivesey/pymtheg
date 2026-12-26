@@ -76,18 +76,11 @@ export function RunMenu({
     { label: "Scenario…", onSelect: onScenario },
   ];
   // Which scope is asked before the first run: the question opens the choice.
-  if (isMachine && needsScope)
-    return (
-      <Menu
-        label="Verify"
-        className="button secondary"
-        items={items}
-        intro={`Choose a scope first · ${saved.length} saved`}
-      />
-    );
+  // It is the same menu before and after, so the focus stays with it.
+  const asksScope = isMachine && needsScope;
   return (
     <div className="run-menu">
-      {isMachine ? (
+      {asksScope ? null : isMachine ? (
         <Button title={verify.title} reason={reason} onClick={verify.onSelect}>
           Verify
         </Button>
@@ -105,8 +98,8 @@ export function RunMenu({
         </Button>
       )}
       <Menu
-        label=""
-        ariaLabel="More to ask of its behaviour"
+        label={asksScope ? "Verify" : ""}
+        ariaLabel={asksScope ? undefined : "More to ask of its behaviour"}
         className="button secondary"
         items={items}
         intro={

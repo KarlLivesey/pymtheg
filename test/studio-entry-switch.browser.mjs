@@ -59,6 +59,9 @@ try {
     page.getByRole("menuitemradio", { name: `Scope: ${name}`, exact: true });
   const verify = page.getByRole("menuitem", { name: /^Verify/ });
   await more.click();
+  await expect(
+    page.getByRole("menuitem", { name: /^Check for deadlocks/ }),
+  ).toHaveCount(0);
   await expect(page.getByRole("menuitemradio")).toHaveText([
     "Scope: Small · 1 input combination",
     "Scope: Full · 2 input combinations",

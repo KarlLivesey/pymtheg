@@ -47,17 +47,18 @@ export function useSourceSaves({
     [lastSave, setLastSave] = useState<{ path: string; newer: boolean } | null>(
       null,
     );
-  /** The files whose last save came to nothing: another version is on disk,
-   * or it did not get there. */
-  const [refusals, setRefusals] = useState<
-    ReadonlyMap<string, "changed" | "failed">
-  >(new Map());
-  const refuse = (path: string, why: "changed" | "failed" | null) =>
-    setRefusals((all) => {
-      if ((all.get(path) ?? null) === why) return all;
+  /** The files whose last save did not get there, by the number of that save:
+   * a late answer to an earlier one takes nothing back. That another version
+   * is on disk is no failure; it is seen from the file itself. */
+  const [failures, setFailures] = useState<ReadonlyMap<string, number>>(
+    new Map(),
+  );
+  const saveCount = useRef(0);
+  const settle = (path: string, upTo = Infinity) =>
+    setFailures((all) => {
+      if ((all.get(path) ?? Infinity) >= upTo) return all;
       const next = new Map(all);
-      if (why) next.set(path, why);
-      else next.delete(path);
+      next.delete(path);
       return next;
     });
   const pendingSaves = useRef(new Map<string, PendingSave>());
@@ -96,6 +97,8 @@ export function useSourceSaves({
     // A reload started against the old save base could discard a later undo.
     cancelReload(target);
     const pending: PendingSave = { text, expectedHash, writing: true };
+    const number = ++saveCount.current;
+    const fail = () => setFailures((all) => new Map(all).set(target, number));
     pendingSaves.current.set(target, pending);
     const isLatest = () => pendingSaves.current.get(target) === pending;
     // The write ends before any follow-up conflict comparison.
@@ -132,7 +135,7 @@ export function useSourceSaves({
         .finally(finishWrite);
       const saved = readSourceFile(result);
       acknowledgeSave(saved, pending.expectedHash);
-      refuse(target, null);
+      settle(target, number);
       const latest = pendingSaves.current.get(target);
       if (latest === pending)
         setLastSave({
@@ -153,9 +156,11 @@ export function useSourceSaves({
       setLastSave((last) => (last?.path === target ? null : last));
       const saveError = String(e);
       const isChanged = saveError.includes("File changed on disk");
-      refuse(target, isChanged ? "changed" : "failed");
       // The comparison says it; the notice of the file keeps saying it.
-      if (!isChanged) setError(saveError);
+      if (!isChanged) {
+        fail();
+        setError(saveError);
+      }
       if (saveError.includes("File was deleted on disk")) {
         rememberDeletedFile(target);
         return;
@@ -168,6 +173,7 @@ export function useSourceSaves({
           if (latest.path === target && stillCurrent()) setDiskConflict(latest);
         } catch (error) {
           if (!stillCurrent()) return;
+          fail();
           const reason = error instanceof Error ? error.message : String(error);
           setError((current) =>
             current === "" || current === reloadWaitMessage(target)
@@ -192,8 +198,8 @@ export function useSourceSaves({
     pendingSaves,
     savingPaths,
     lastSave,
-    refusals,
-    refuse,
+    failures,
+    settle,
     warnIfSaving,
   };
 }

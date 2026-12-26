@@ -849,8 +849,14 @@
   color: var(--ink-2);
   white-space: nowrap;
 }
+/* What a run says of itself can be long: it gives way before the rest. */
+.statusbar > .run-words {
+  display: block;
+  flex: 0 1000 auto;
+  text-overflow: ellipsis;
+}
 .source-line {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -992,7 +998,7 @@
 /* The dialog clips its edges, so the focus ring is drawn inside. */
 @media (max-width: 1150px) {
   .work-area {
-    grid-template-columns: minmax(280px, 0.9fr) minmax(350px, 1.1fr);
+    grid-template-columns: minmax(240px, 0.9fr) minmax(320px, 1.1fr);
   }
   .analysis-heading,
   .analysis-content {
