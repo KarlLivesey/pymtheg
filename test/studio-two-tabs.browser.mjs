@@ -6,6 +6,7 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
+import { editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 let browser;
 try {
@@ -72,11 +73,11 @@ try {
         const response = page.waitForResponse((r) =>
           r.url().endsWith("/api/save"),
         );
-        await page.getByRole("button", { name: "Save", exact: true }).click();
+        await page.keyboard.press("ControlOrMeta+s");
         return response;
       }
       async function operation(page) {
-        await page.getByRole("switch", { name: "Blocks" }).check();
+        await editAs(page, "Blocks");
         const blocks = page.getByLabel("Visual block editor", { exact: true });
         await expect(blocks.getByRole("status")).toContainText("Blocks match");
         await blocks
@@ -169,15 +170,15 @@ try {
         await expect(B.locator(".cm-content")).toContainText("B pending");
       }
       if (mode === "edit-after-save") {
-        // A rendered enabled Save on untouched B proves its file event was applied.
+        // Untouched B offers to compare: its file event was applied.
         await expect(
-          B.getByRole("button", { name: "Save", exact: true }),
+          B.locator(".where").getByRole("button", { name: "Compare…" }),
         ).toBeEnabled();
         await replace(B, source + "// B pending\n");
       } else {
         await expect(
           B.getByText(
-            "main.pym changed in another window. Your buffer was kept; reload or compare before saving.",
+            "main.pym changed on disk. Nothing was overwritten: the text here is kept.",
             { exact: true },
           ),
         ).toBeVisible();
@@ -222,6 +223,14 @@ try {
         .getByRole("button", { name: "Keep my buffer", exact: true })
         .click();
       assert.equal(await readFile(join(root, "main.pym"), "utf8"), aText);
+      // A takes it back: the file is what B began with, and B can save.
+      const top = B.locator(".where");
+      await expect(top.getByRole("button", { name: "Compare…" })).toBeVisible();
+      await replace(A, source);
+      assert.equal((await save(A)).status(), 200);
+      await expect(
+        top.getByRole("button", { name: "Save", exact: true }),
+      ).toBeVisible();
       console.log(
         mode +
           ": latest save preserved, stale buffer retained, 409 and explicit comparison shown",

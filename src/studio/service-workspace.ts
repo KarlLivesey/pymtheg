@@ -584,6 +584,7 @@ export async function project(service: StudioWorkspace): Promise<ProjectView> {
       ],
     },
     files: inventory.files,
+    filesSeen: inventory.filesSeen,
     runs: service.runs,
     known: await lookAtDesigns(service.knowledge, "all"),
     config,

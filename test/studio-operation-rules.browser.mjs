@@ -10,6 +10,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import * as studio from "../dist/studio/service.js";
+import { editAs } from "./studio-places.ts";
 
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-operation-rules-ui-"));
@@ -34,7 +35,7 @@ async function open() {
 try {
   await writeFile(join(root, "main.pym"), source);
   let page = await open();
-  await page.getByRole("switch", { name: "Blocks" }).check();
+  await editAs(page, "Blocks");
   await page
     .getByRole("button", { name: "Add to this design", exact: true })
     .click();

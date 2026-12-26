@@ -9,6 +9,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
+import { editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-block-component-"));
 let app, browser;
@@ -32,7 +33,7 @@ try {
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
   console.log("Ready for component authoring");
-  await page.getByRole("switch", { name: "Blocks" }).check();
+  await editAs(page, "Blocks");
   const definition = page.locator(".visual-flow").filter({
     has: page.getByRole("button", {
       name: "Edit component rules, budgets and bounds",

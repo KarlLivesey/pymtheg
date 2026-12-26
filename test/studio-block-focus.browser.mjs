@@ -7,6 +7,7 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
+import { editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-block-focus-"));
 let app, browser;
@@ -26,7 +27,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("second");
-  await page.getByRole("switch", { name: "Blocks" }).check();
+  await editAs(page, "Blocks");
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   const move = blocks
     .getByRole("button", { name: "Move Open question up", exact: true })
@@ -91,14 +92,14 @@ try {
   );
   await add.click();
   await requested;
-  await page.getByRole("switch", { name: "Blocks" }).uncheck();
+  await editAs(page, "Text");
   const editor = page.locator(".cm-content");
   await editor.fill(written + "// newer manual edit");
   release();
   await formattedResponse;
   await page.unroute("**/api/format");
   await expect(editor).toContainText("// newer manual edit");
-  await page.getByRole("switch", { name: "Blocks" }).check();
+  await editAs(page, "Blocks");
   await expect(editor).toContainText("// newer manual edit");
   console.log(
     "Keyboard move retains the moved card; removal focuses a remaining field; insertion focuses the new question. Focus never returns to the page logo.",

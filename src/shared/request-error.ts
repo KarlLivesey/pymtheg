@@ -5,6 +5,8 @@ export class RequestError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** The file it is about is not there: when that was seen. */
+    readonly goneAt?: number,
   ) {
     super(message);
   }

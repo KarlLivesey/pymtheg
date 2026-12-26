@@ -292,17 +292,18 @@ export function WorkspaceNotices({
       {staleFile !== null && (
         <Notice
           role="status"
-          label="Source changed in another window"
+          level="look"
+          label="Source changed on disk"
           actions={
             <>
               <button className="text-link" onClick={onCompareSaved}>
-                Compare saved version
+                Compare…
               </button>
             </>
           }
         >
-          {staleFile} changed in another window. Your buffer was kept; reload or
-          compare before saving.
+          {staleFile} changed on disk. Nothing was overwritten: the text here is
+          kept.
         </Notice>
       )}
       {(error || notice) && (

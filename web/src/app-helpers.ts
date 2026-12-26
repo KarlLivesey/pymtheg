@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Small shared helpers for the Studio shell: value guards, display names,
 // source paths and the call graph used to scope behaviour checks.
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { object } from "../../src/shared/guards";
 import type { Report } from "../../src/reporting/report";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
@@ -24,6 +26,8 @@ export function hasTraceStates(
   return valid;
 }
 export const short = (id: string) => id.split("#").at(-1) ?? id;
+/** The hash the server knows a file by, of its text. */
+export const textHash = (text: string) => bytesToHex(sha256(utf8ToBytes(text)));
 /** "1 finding", "1,200 findings" */
 export const counted = (n: number, one: string, more: string) =>
   `${n.toLocaleString("en")} ${n === 1 ? one : more}`;

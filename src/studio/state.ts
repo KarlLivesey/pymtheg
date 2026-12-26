@@ -12,37 +12,32 @@ export function mergeRun(
   );
 }
 
-export function sameStudioFile(a: StudioFile, b: StudioFile) {
-  return (
-    a.path === b.path &&
-    a.hash === b.hash &&
-    a.text === b.text &&
-    a.exists === b.exists &&
-    a.loaded === b.loaded
-  );
+/** It is there, and its text is known. */
+export const hasText = (file: StudioFile | undefined): file is StudioFile =>
+  !!file && file.loaded !== false && file.exists !== false;
+
+/** What is known of one file from two answers, whichever came first. */
+function newest(one: StudioFile, other: StudioFile): StudioFile {
+  const [old, last] = one.seen > other.seen ? [other, one] : [one, other];
+  // Listed later without its text, and not written since: the text is known.
+  return last.loaded === false &&
+    last.stamp !== undefined &&
+    last.stamp === old.stamp &&
+    hasText(old)
+    ? { ...old, seen: last.seen }
+    : last;
 }
 
-/** A save arrives both as a disk event and as a response, in either order.
- * Only the response has a precondition (null when creating a file). */
-export function mergeSavedFile(
-  files: StudioFile[],
-  saved: StudioFile,
-  expectedHash?: string | null,
+/** What is known of the files after `told`, from whatever answer or event, in
+ * whatever order they came. The one place that decides it. */
+export function filesAfter(
+  known: readonly StudioFile[],
+  told: readonly StudioFile[],
 ): StudioFile[] {
-  const known = files.find((file) => file.path === saved.path);
-  if (known) {
-    // A late response must not replace a newer disk event.
-    if (
-      expectedHash !== undefined &&
-      known.hash !== expectedHash &&
-      known.hash !== saved.hash
-    )
-      return files;
-    if (sameStudioFile(known, saved)) return files;
+  const files = new Map(known.map((file) => [file.path, file]));
+  for (const file of told) {
+    const before = files.get(file.path);
+    files.set(file.path, before ? newest(before, file) : file);
   }
-  const next = files.filter((file) => file.path !== saved.path);
-  // Preserve the existing order for distinct paths that collate equally.
-  if (expectedHash === undefined) next.unshift(saved);
-  else next.push(saved);
-  return next.sort((a, b) => a.path.localeCompare(b.path));
+  return [...files.values()].sort((a, b) => a.path.localeCompare(b.path));
 }

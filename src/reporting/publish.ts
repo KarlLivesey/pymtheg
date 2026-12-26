@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: MIT
+import type { BigIntStats } from "node:fs";
 import { open, realpath, rename, unlink } from "node:fs/promises";
 import { dirname, join, basename, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
+
+/** Which writing of a file this is: it outlives a rename, not a write. */
+export const fileStamp = (file: BigIntStats) =>
+  `${file.ino}:${file.size}:${file.mtimeNs}`;
+
+/** Returns the stamp of what it wrote. */
 export async function atomicWrite(
   destination: string,
   contents: string,
   signal?: AbortSignal,
-): Promise<void> {
+): Promise<string> {
   const temporary = join(
     dirname(destination),
     `.${basename(destination)}.${randomUUID()}.tmp`,
@@ -17,10 +24,12 @@ export async function atomicWrite(
     handle = await open(temporary, "wx", 0o600);
     await handle.writeFile(contents, "utf8");
     await handle.sync();
+    const stamp = fileStamp(await handle.stat({ bigint: true }));
     await handle.close();
     handle = null;
     if (signal?.aborted) throw Error("Publication cancelled");
     await rename(temporary, destination);
+    return stamp;
   } finally {
     await handle?.close().catch(() => {});
     await unlink(temporary).catch((e) => {

@@ -498,12 +498,13 @@ export function Editor(props: {
       // All of the text is replaced: no place in it is known any more.
       if (messages.get()) hideMessage(editor, messages);
       applying.current = true;
+      const text = editor.state.toText(props.value);
       try {
         editor.dispatch({
-          changes: {
-            from: 0,
-            to: editor.state.doc.length,
-            insert: props.value,
+          changes: { from: 0, to: editor.state.doc.length, insert: text },
+          // The caret stays where it was, as far as there is text.
+          selection: {
+            anchor: Math.min(editor.state.selection.main.head, text.length),
           },
           // A change made outside the editor (a block edit, say) is its own
           // undo step: two quick ones are never undone together.

@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: MIT */
+/* Its room is kept, so that the name stays where it is. */
+.unsaved-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.unsaved-dot[data-on] {
+  background: var(--lichen);
+}
+.button.save-by-name {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border-color: var(--action);
+  color: var(--action);
+}
+/* About to be pressed, it does not grow weaker. */
+.button.save-by-name:hover:not([aria-disabled="true"]) {
+  border-color: var(--action);
+  background: var(--selection);
+  color: var(--action);
+}
+.file-save-state.wrong {
+  color: var(--danger);
+  font-weight: 600;
+}
+.button.save-by-name[aria-disabled="true"] {
+  opacity: 1;
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+.save-by-name kbd {
+  font-weight: 400;
+}
+@media (max-width: 920px) {
+  .save-by-name kbd {
+    display: none;
+  }
+}
+/* The words give way before the name does. */
+.file-save-state {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 700px) {
+  /* As wide as "Saved", which it says next. */
+  .button.save-by-name {
+    min-width: 72px;
+  }
+  /* Said by the button here while there is one, and to a screen reader as
+     everywhere. */
+  .file-save-state.beside {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    clip-path: inset(50%);
+  }
+}
