@@ -4,6 +4,7 @@
 import { readFile, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { importResolutionSchema } from "../architecture/schema.js";
+import { withArchitectureAccess } from "../architecture/access.js";
 import { designFilesReport } from "../architecture/design-report.js";
 import { identity, json } from "../shared/identity.js";
 import {
@@ -11,7 +12,7 @@ import {
   importArchitectureBundleSource,
   importArchitectureFolder,
   type ImportOptions,
-} from "../studio/import-source.js";
+} from "../architecture/import-source.js";
 import { renderImportSummary } from "./import-summary.js";
 import type { CliRun } from "./main-run.js";
 export async function importArchitectureCommand(run: CliRun): Promise<void> {
@@ -152,23 +153,14 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
       "--include, --exclude, --attach and --private apply to folder imports, not bundles",
     );
   if (bundle) {
-    const studio = await import("../studio/service.js");
-    const service = studio.createStudioService(project);
-    try {
-      const outcome = await importArchitectureBundleSource(
-        service,
-        bundle,
-        options,
-        signal,
-      );
-      writeImport({
-        ...outcome.summary,
-        ...(await designFilesReport(project)),
-      });
-      process.exitCode = outcome.exitCode;
-    } finally {
-      await studio.close(service);
-    }
+    const outcome = await withArchitectureAccess(project, undefined, (plan) =>
+      importArchitectureBundleSource(plan, bundle, options, signal),
+    );
+    writeImport({
+      ...outcome.summary,
+      ...(await designFilesReport(project)),
+    });
+    process.exitCode = outcome.exitCode;
     return;
   }
   // Load the shared design on a fresh checkout for previews too.

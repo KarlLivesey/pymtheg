@@ -6,7 +6,7 @@ import { personInStudio } from "../architecture/recent-saves.js";
 import { z } from "zod";
 import { planDrift } from "../architecture/plan-drift.js";
 import { planBuildOrder } from "../architecture/plan-next.js";
-import { driftTitles } from "./drift-titles.js";
+import { driftTitles } from "../architecture/drift-titles.js";
 import {
   changeReview,
   removeReview,

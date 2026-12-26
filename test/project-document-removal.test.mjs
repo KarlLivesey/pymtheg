@@ -122,7 +122,7 @@ test("last-document removal still requires review when a native plan links to it
     );
     const { workspace } = await initializeWorkspace(root);
     await previewProjectDocumentation(root, workspace, true, signal, {
-      service,
+      imports: service.imports,
     });
     const index = (await studio.architectureOverview(service)).index;
     const target = index.entities.find(
@@ -147,7 +147,7 @@ test("last-document removal still requires review when a native plan links to it
       workspace,
       true,
       signal,
-      { service },
+      { imports: service.imports },
     );
     assert.equal(preview.status, "needs_review");
     assert.equal(preview.committed, false);
