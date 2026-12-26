@@ -54,6 +54,36 @@ try {
   ).toBeVisible();
   await page.getByRole("button", { name: /Check design/ }).click();
   await expect(quoteBudget).toHaveCount(0);
+  // A check that is asked for shows its first fault at the line, whichever
+  // view is open; later the message opens for no one but who asks for it.
+  const editor = page.locator(".cm-content"),
+    message = page.locator(".fault-message"),
+    fault = page.locator(".fault-mark.fault", { hasText: "nothing" });
+  await page.getByRole("button", { name: "Work", exact: true }).click();
+  await editor.press("ControlOrMeta+Home");
+  await page.keyboard.insertText("nothing ");
+  await editor.press("ControlOrMeta+Enter");
+  await expect(message).toContainText("Unknown declaration");
+  await expect(fault).toHaveAttribute("aria-description", /^Fault: Unknown/);
+  await expect(
+    page.getByRole("heading", { name: "Findings", exact: true }),
+  ).toBeVisible();
+  await expect(editor).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(message).toHaveCount(0);
+  await page.keyboard.press("z");
+  await expect(fault).toHaveCount(0);
+  await page.keyboard.press("Backspace");
+  await expect(fault).toHaveCount(1);
+  await expect(message).toHaveCount(0);
+  await page.keyboard.press("F8");
+  await expect(message).toContainText("Unknown declaration");
+  await page.keyboard.press("Home");
+  for (let i = 0; i < "nothing ".length; i++)
+    await page.keyboard.press("Delete");
+  await editor.press("ControlOrMeta+Enter");
+  await expect(message).toHaveCount(0);
+  await expect(fault).toHaveCount(0);
   if (
     (await readFile(join(root, "examples/mvp/checkout.pym"), "utf8")) !==
     original

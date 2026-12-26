@@ -107,6 +107,11 @@ try {
   await source.press("ControlOrMeta+Home");
   await source.press("F8");
   await expect(page.locator(".source-finding")).toHaveText("3");
+  // The source has Windows line ends, which the editor does not count.
+  await expect(page.locator(".fault-mark.fault").first()).toHaveText("3");
+  await expect(
+    page.getByRole("region", { name: "Fault in this line" }),
+  ).toContainText("T002");
   await page.screenshot({
     path: browserEvidence("product-audit/keyboard-report-import.png"),
     fullPage: true,

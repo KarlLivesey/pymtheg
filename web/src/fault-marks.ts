@@ -16,6 +16,8 @@ import {
   WidgetType,
   gutter,
   keymap,
+  lineNumbers,
+  type BlockInfo,
   type DecorationSet,
 } from "@codemirror/view";
 import type { Report } from "../../src/reporting/report";
@@ -214,46 +216,52 @@ export function openMessages() {
 }
 export type OpenMessages = ReturnType<typeof openMessages>;
 
-/** `onGo`: a sign was pressed. */
-export const faultMarks = (
+/** With the line numbers, as a sign and its number are pressed alike:
+ * `onGo` gets the fault, the next one of the line each time. */
+export function faultMarks(
   onGo: (fault: Fault, view: EditorView) => void,
   messages: OpenMessages,
-): Extension => [
-  field,
-  gutter({
-    class: "fault-signs",
-    lineMarker(view, line) {
-      const [first] = onLine(view.state, line.from);
-      return first ? signs[first.isOld ? "old" : kindOf(first.fault)] : null;
+): Extension {
+  const domEventHandlers = {
+    mousedown(view: EditorView, line: BlockInfo, event: Event) {
+      const found = onLine(view.state, line.from).filter((one) => !one.isOld);
+      if (!found.length) return false;
+      event.preventDefault();
+      const { open } = view.state.field(field);
+      const at = found.findIndex(
+        ({ fault }) => fault.finding === open?.finding,
+      );
+      onGo(found[(at + 1) % found.length]!.fault, view);
+      return true;
     },
-    lineMarkerChange: (update) =>
-      update.startState.field(field).marks !== update.state.field(field).marks,
-    initialSpacer: () => signs.look,
-    domEventHandlers: {
-      mousedown(view, line, event) {
-        const found = onLine(view.state, line.from).filter((one) => !one.isOld);
-        if (!found.length) return false;
-        event.preventDefault();
-        const { open } = view.state.field(field);
-        const at = found.findIndex(
-          ({ fault }) => fault.finding === open?.finding,
-        );
-        onGo(found[(at + 1) % found.length]!.fault, view);
-        return true;
+  };
+  return [
+    field,
+    lineNumbers({ domEventHandlers }),
+    gutter({
+      class: "fault-signs",
+      lineMarker(view, line) {
+        const [first] = onLine(view.state, line.from);
+        return first ? signs[first.isOld ? "old" : kindOf(first.fault)] : null;
       },
-    },
-  }),
-  keymap.of([
-    {
-      key: "Escape",
-      run: (view) => {
-        if (!messages.get()) return false;
-        hideMessage(view, messages);
-        return true;
+      lineMarkerChange: (update) =>
+        update.startState.field(field).marks !==
+        update.state.field(field).marks,
+      initialSpacer: () => signs.look,
+      domEventHandlers,
+    }),
+    keymap.of([
+      {
+        key: "Escape",
+        run: (view) => {
+          if (!messages.get()) return false;
+          hideMessage(view, messages);
+          return true;
+        },
       },
-    },
-  ]),
-];
+    ]),
+  ];
+}
 
 export const showFaults = (view: EditorView, faults: readonly Fault[]) =>
   view.dispatch({ effects: setFaults.of(faults) });

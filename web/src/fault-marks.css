@@ -15,8 +15,16 @@
   text-decoration-color: var(--line-control);
   text-decoration-style: dotted;
 }
+/* The signs take their room from what stood empty beside the numbers and the
+   text, so that a line is as long as without them. */
 .fault-signs {
-  width: 18px;
+  width: 11px;
+}
+.editor .cm-editor .cm-lineNumbers .cm-gutterElement {
+  padding: 0 2px 0 1px;
+}
+.editor .cm-editor .cm-line {
+  padding: 0 0 0 2px;
 }
 .fault-signs .cm-gutterElement {
   display: grid;

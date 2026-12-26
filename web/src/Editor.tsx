@@ -25,7 +25,6 @@ import {
 import {
   EditorView,
   keymap,
-  lineNumbers,
   highlightActiveLine,
   Decoration,
   hoverTooltip,
@@ -185,7 +184,6 @@ export function Editor(props: {
         anchor: Math.min(latest.current.initialCursor ?? 0, doc.length),
       },
       extensions: [
-        lineNumbers(),
         faultMarks((fault, editor) => {
           if (latest.current.found) latest.current.onGoTo(fault.finding);
           else {
