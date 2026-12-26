@@ -74,11 +74,13 @@ export const describable = (everything: number, programs: number) =>
     ((Math.max(LITTLE, everything) / DESCRIBING_PER_MILLION) * 1e6) /
       (2 * programs),
   );
-/** Whether analysing everything is done sooner: files of so many characters are
- * analysed again here, in so many programs, one after another, while others
- * compare the edit in those that load it. Each program loads so much of
- * packages, as far as the first one tells. In several processes at once,
- * everything is so many times `faster`. */
+/** How much more work analysing everything may be where it is done sooner. */
+const MORE_WORK = 1.25;
+/** Whether analysing everything is done sooner, for hardly more work: files of
+ * so many characters are analysed again here, in so many programs, one after
+ * another, while others compare the edit in those that load it. Each program
+ * loads so much of packages, as far as the first one tells. In several
+ * processes at once, everything is so many times `faster`. */
 export function quickerWhole(
   packages: number,
   everything: number,
@@ -88,9 +90,11 @@ export function quickerWhole(
 ): boolean {
   const program = (PACKAGES_PER_MILLION * packages) / 1e6;
   const here = analysing(again.characters) + program * again.programs;
+  const elsewhere = compared.cost + program * compared.programs;
+  const all = everything + program * whole.programs;
   return (
     here > LITTLE &&
-    whole.faster * here + compared.cost + program * compared.programs >
-      everything + program * whole.programs
+    whole.faster * here + elsewhere > all &&
+    all <= MORE_WORK * (here + elsewhere)
   );
 }
