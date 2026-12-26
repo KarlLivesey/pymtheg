@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One project's analysis: its session, the extraction of its files, and the
 // links of a program with a failed file.
+import { absentBaseText } from "./absent-base.js";
 import type ts from "typescript";
 import type {
   Diagnostic,
@@ -206,9 +207,10 @@ function extractGroup(
         if (renamed.uncertain.length)
           data.dynamicScopeOccurrences = renamed.uncertain.length;
       }
-      const diagnostics: Diagnostic[] = group.limitations.map((message) => ({
-        message,
-      }));
+      const diagnostics: Diagnostic[] = [
+        ...group.limitations,
+        ...group.absentBases.map(absentBaseText),
+      ].map((message) => ({ message }));
       if (renamed?.uncertain.length)
         diagnostics.push({
           message: `${renamed.uncertain.length} occurrence(s) of require/module/exports cannot be decided statically (with, direct eval, reassignment, or a createRequire base other than this file); their links are unresolved`,

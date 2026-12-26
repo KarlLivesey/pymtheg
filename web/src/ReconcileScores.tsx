@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { ImportedCopy } from "./ScoreTarget";
 import { Button } from "./ui/Button";
+import { SaveButton } from "./SaveButton";
 
 interface Decision {
   by: string;
@@ -31,9 +32,9 @@ export function ReconcileScores({
     return (
       <>
         {" "}
-        <Button disabled={busy} onClick={() => setOpenedAt(revision)}>
+        <SaveButton disabled={busy} onClick={() => setOpenedAt(revision)}>
           Reconcile
-        </Button>
+        </SaveButton>
       </>
     );
   const changed = openedAt !== revision;
@@ -100,9 +101,9 @@ export function ReconcileScores({
         />
       </label>{" "}
       {sourceChanged && <ImportedCopy busy={busy} />}
-      <Button type="submit" disabled={busy || changed}>
+      <SaveButton type="submit" disabled={busy || changed}>
         Save reconciliation
-      </Button>{" "}
+      </SaveButton>{" "}
       <Button type="button" disabled={busy} onClick={close}>
         Cancel
       </Button>

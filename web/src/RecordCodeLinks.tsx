@@ -19,12 +19,17 @@ import { LinkedCodeDifference } from "./LinkedCodeDifference";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
 import { LinkCodeSearch } from "./LinkCodeSearch";
 import { IndexStatusError, ReindexCode, useCodeIndex } from "./ReindexCode";
-import { Button } from "./ui/Button";
 import { StateMark } from "./ui/StateMark";
 import { shownState } from "./ui/state";
+import { SaveButton, useSavingWaits } from "./SaveButton";
 
 const errorMessage = (e: unknown) =>
   e instanceof Error ? e.message : String(e);
+
+/** Its code is not found, or not to be told from others of its name: another
+ * declaration can take its place. */
+const lost = ({ state }: { state: string }) =>
+  state === "missing" || state === "ambiguous";
 
 /** A planning record's requirement links to code (made with `pymtheg link` or MCP). */
 export function RecordCodeLinks({
@@ -201,6 +206,7 @@ export function RecordCodeLinks({
     expectedTarget: string;
   }>();
   const [removing, setRemoving] = useState("");
+  const savingWaits = useSavingWaits();
   const remove = async () => {
     if (!confirming || removing || reading) return;
     heading.current?.focus({ preventScroll: true });
@@ -225,7 +231,7 @@ export function RecordCodeLinks({
     if (removing === link.id) return <span role="status">Removing link…</span>;
     const open =
       confirming?.link === link.id && confirming.expectedTarget === link.target;
-    const waits = reading || showsOther(link);
+    const waits = reading || showsOther(link) || !!savingWaits;
     const blocked = !open && (waits || !!removing);
     // Keep focus on the same button. A second activation keeps the link.
     return (
@@ -239,6 +245,7 @@ export function RecordCodeLinks({
           className="text-link"
           aria-expanded={open}
           aria-disabled={blocked}
+          title={savingWaits}
           onClick={() => {
             if (blocked) return;
             setConfirming(
@@ -316,14 +323,14 @@ export function RecordCodeLinks({
                 fallback={heading}
                 {...previewOf(`proposal ${proposedId}`)}
               >
-                <Button
+                <SaveButton
                   type="button"
                   onClick={() =>
                     void linkSymbol(proposedId, proposal.name ?? proposedId)
                   }
                 >
                   Link {proposal.kind} {proposal.name}
-                </Button>
+                </SaveButton>
               </CodeLinkActions>
             </div>
           ) : (
@@ -341,7 +348,7 @@ export function RecordCodeLinks({
         <>
           <ul>
             {links.links.map((link) => (
-              <li key={link.id}>
+              <li key={link.id} data-link={link.id} tabIndex={-1}>
                 <code>{link.name}</code> ({link.kind}) in{" "}
                 <code>
                   {link.path}
@@ -381,12 +388,18 @@ export function RecordCodeLinks({
                       {" "}
                       <button
                         type="button"
+                        data-still-fits={link.id}
                         className="text-link"
+                        title={savingWaits}
                         aria-disabled={
-                          reading || showsOther(link) || removing === link.id
+                          !!savingWaits ||
+                          reading ||
+                          showsOther(link) ||
+                          removing === link.id
                         }
                         onClick={() => {
                           if (
+                            savingWaits ||
                             reading ||
                             showsOther(link) ||
                             removing === link.id
@@ -420,10 +433,7 @@ export function RecordCodeLinks({
       )}
       <MoreCode
         key={record}
-        needed={
-          !!shownLinks &&
-          shownLinks.links.some((link) => link.state === "missing")
-        }
+        needed={!!shownLinks && shownLinks.links.some(lost)}
         none={!shownLinks?.links.length}
         found={
           candidates?.found && candidates.key.startsWith(record + "\n")
@@ -469,25 +479,27 @@ export function RecordCodeLinks({
                       <button
                         type="button"
                         className="text-link"
-                        onClick={() => void linkSymbol(c.ref, c.name)}
+                        title={savingWaits}
+                        aria-disabled={!!savingWaits}
+                        onClick={() =>
+                          void (savingWaits || linkSymbol(c.ref, c.name))
+                        }
                       >
                         Link {c.name}
                       </button>
                       {!reading &&
-                        links?.links
-                          .filter((link) => link.state === "missing")
-                          .map((link) => (
-                            <Fragment key={link.id}>
-                              {" "}
-                              <Button
-                                bar
-                                aria-label={`Use ${c.name} for ${link.name}`}
-                                onClick={() => void relink(link, c.ref, c.name)}
-                              >
-                                Use it for {link.name}
-                              </Button>
-                            </Fragment>
-                          ))}
+                        links?.links.filter(lost).map((link) => (
+                          <Fragment key={link.id}>
+                            {" "}
+                            <SaveButton
+                              bar
+                              aria-label={`Use ${c.name} for ${link.name}`}
+                              onClick={() => void relink(link, c.ref, c.name)}
+                            >
+                              Use it for {link.name}
+                            </SaveButton>
+                          </Fragment>
+                        ))}
                       {/* Why it is suggested, apart from where it is. */}
                       <br />
                       <small className="muted">{c.reason}</small>
@@ -500,12 +512,7 @@ export function RecordCodeLinks({
         {previous && (
           <LinkCodeSearch
             onOpenCode={onOpenCode}
-            missing={
-              reading
-                ? undefined
-                : (links?.links.filter((link) => link.state === "missing") ??
-                  [])
-            }
+            missing={reading ? undefined : (links?.links.filter(lost) ?? [])}
             readKey={key}
             record={record}
             indexed={codeIndex.indexExists ?? true}
@@ -551,7 +558,7 @@ function MoreCode({
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>
+      <summary data-more-code>
         {needed || none ? "Link its code" : "Link more code"}
         {found > 0 && (
           <span className="muted">

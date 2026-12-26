@@ -34,7 +34,7 @@ import { listCodeLinks } from "../architecture/code-links-list.js";
 import { planItemDetail } from "../architecture/plan-item-reads.js";
 import { planShownStates } from "../architecture/plan-shown-state.js";
 import { StudioError } from "./errors.js";
-import { recordNext } from "./record-next.js";
+import { doneStates, recordNext } from "./record-next.js";
 import {
   checkStanding,
   codeIssuesOf,
@@ -623,6 +623,8 @@ export async function recordIssues(
     .sort((a, b) => rankOf.get(a.kind)! - rankOf.get(b.kind)!);
 }
 
+/** States of a part that is not waited for. */
+const gone = ["dropped", "disabled", "superseded"];
 /** How a record stands and what to do with it next. Its links are read as
  * its page lists them, its faults as they are told there. */
 export async function recordInVersion(
@@ -685,20 +687,31 @@ export async function recordInVersion(
             work,
             waits,
             links: listed.links.map((link) => ({
+              id: link.link.id,
+              path: link.current?.path ?? link.link.symbol.path,
               name: link.current?.name ?? link.link.symbol.name,
               state: link.state,
               recordChanged: !!link.recordChanged,
             })),
             codeRead: standing.codeRead,
             issues,
+            partsOnly: !!shown.partsOnly,
             openParts: parts.filter((part) => ordered.get(part)).map(named),
+            otherParts: parts
+              .filter((part) => {
+                const state = stateOf(part.slice(5)) ?? "";
+                return (
+                  !ordered.get(part) &&
+                  !doneStates.has(state) &&
+                  !gone.includes(state)
+                );
+              })
+              .map(named),
             hasParts: parts.length > 0,
             liveParts: parts.some(
-              (part) =>
-                !["dropped", "disabled", "superseded"].includes(
-                  stateOf(part.slice(5)) ?? "",
-                ),
+              (part) => !gone.includes(stateOf(part.slice(5)) ?? ""),
             ),
+            named,
           }),
         }
       : {}),

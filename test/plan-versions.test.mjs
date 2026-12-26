@@ -3512,8 +3512,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           },
         ],
       });
+      const starts = {};
       for (const record of ["F", "OWN"])
-        await createCodeLink({ ...at, record, selector: "start" });
+        starts[record] = (
+          await createCodeLink({ ...at, record, selector: "start" })
+        ).link.id;
       for (const item of ["GONE", "QGONE", "HOLLOW1"])
         await changePlanVersion({ ...at, action: "drop", item });
       await changePlanVersion({ ...at, action: "disable", item: "LEFT" });
@@ -3587,21 +3590,27 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           items: [
             { item: "NEW", title: "New part", parent: "MADE", owner: "ann" },
             { item: "F", note: "Said in other words." },
+            { ...component("ONLY"), requires: "parts" },
           ],
         });
         await changePlanVersion({ ...at, action: "drop", item: "F" });
         await changePlanVersion({ ...at, action: "drop", item: "OWN1" });
-        assert.deepEqual(await next("GONE", "LEFT", "MADE", "NEW", "OWN"), {
-          GONE: { do: "nothing", why: "dropped", version: "v1" },
-          LEFT: { do: "nothing", why: "left-out", version: "v1" },
-          MADE: {
-            do: "parts",
-            parts: [{ id: "plan:NEW", name: "New part" }],
-            more: 0,
+        assert.deepEqual(
+          await next("GONE", "LEFT", "MADE", "NEW", "ONLY", "OWN"),
+          {
+            GONE: { do: "nothing", why: "dropped", version: "v1" },
+            LEFT: { do: "nothing", why: "left-out", version: "v1" },
+            MADE: {
+              do: "parts",
+              parts: [{ id: "plan:NEW", name: "New part" }],
+              more: 0,
+            },
+            NEW: { do: "build", owner: "ann" },
+            // Code of its own would not count.
+            ONLY: { do: "add-parts" },
+            OWN: { do: "nothing", why: "done" },
           },
-          NEW: { do: "build", owner: "ann" },
-          OWN: { do: "nothing", why: "done" },
-        });
+        );
         // Only the record changed: its code is not said to have changed.
         await editPlanned(
           service,
@@ -3612,24 +3621,41 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           new AbortController().signal,
         );
         assert.deepEqual(await next("OWN"), {
-          OWN: { do: "still-fits", code: "start", more: 0 },
+          OWN: { do: "still-fits", link: starts.OWN, code: "start", more: 0 },
         });
         await changePlanVersion({
           ...at,
           action: "plan",
           items: [{ item: "OWN" }],
         });
+        // Its code is linked already: what is left is to change it.
+        assert.deepEqual(await next("OWN"), {
+          OWN: { do: "change-code", owner: undefined, version: "v2" },
+        });
         await changePlanVersion({ ...at, action: "drop", item: "OWN" });
         // Dropped, it asks for no work, whatever its link says.
         assert.deepEqual(await next("OWN"), {
           OWN: { do: "nothing", why: "dropped", version: "v2" },
         });
-        // Code that was never read is neither changed nor gone.
+        // Moved with the same text, its code is not said to have changed.
         await changePlanVersion({ ...at, action: "replan", item: "F" });
+        await writeFile(join(reasoned, "ts", "moved.ts"), tsSource);
+        await rm(join(reasoned, "ts", "app.ts"));
+        await executeGraph({ command: "index", root: reasoned });
+        assert.deepEqual(await next("F"), {
+          F: {
+            do: "moved-code",
+            to: "ts/moved.ts",
+            link: starts.F,
+            code: "start",
+            more: 0,
+          },
+        });
+        // Code that was never read is neither changed nor gone.
         await closePlan(held);
         await rm(storagePath(reasoned, "graph"), { force: true });
         assert.deepEqual(await next("F"), {
-          F: { do: "read-code", code: "start", more: 0 },
+          F: { do: "read-code", link: starts.F, code: "start", more: 0 },
         });
       } finally {
         await closePlan(held);

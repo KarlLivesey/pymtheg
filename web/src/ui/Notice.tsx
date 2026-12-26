@@ -17,8 +17,9 @@ export function Notice({
 }: {
   /** Where it goes: with its view, beside the plan's map too, or anywhere. */
   slot?: "notices" | "planNotice" | "anywhere" | undefined;
-  /** Danger comes first, then what to look at, then what is good to know. */
-  level?: "danger" | "look" | "info" | undefined;
+  /** First of all what is true of everything on the screen; then danger, what
+   * to look at, and what is good to know. */
+  level?: "first" | "danger" | "look" | "info" | undefined;
   role?: "alert" | "status" | "region" | undefined;
   /** Its name for assistive technology, where its text does not say it. */
   label?: string | undefined;

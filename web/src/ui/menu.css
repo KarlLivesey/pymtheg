@@ -39,7 +39,10 @@
 .menu-list [role="menuitem"]:is(:hover, :focus-visible):not(:disabled) {
   background: var(--selection);
 }
-.menu-list [role="menuitem"]:disabled {
+.menu-list [role="menuitem"] small {
+  display: block;
+}
+.menu-list [role="menuitem"]:is(:disabled, [aria-disabled="true"]) {
   color: var(--ink-2);
   cursor: default;
 }

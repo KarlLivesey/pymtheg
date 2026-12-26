@@ -23,7 +23,7 @@ import { PlanningEvidence } from "../PlanningEvidence";
 import { RecordCodeLinks } from "../RecordCodeLinks";
 import { RecordTitle } from "../RecordTitle";
 import { RemovePlanRecord } from "../RemovePlanRecord";
-import { Button } from "../ui/Button";
+import { SaveButton, useSavingWaits } from "../SaveButton";
 import { drifted, shownItemState } from "../ui/state";
 import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
@@ -100,6 +100,7 @@ export function Inspector({
   // The plan as it is has no revision here: right after a save the one shown
   // is an earlier one.
   const [again, setAgain] = useState(0);
+  const savingWaits = useSavingWaits();
   const read = useRead<RecordInVersion>(
     "architecture/record-in-version?" +
       new URLSearchParams({
@@ -143,7 +144,8 @@ export function Inspector({
       loud={
         next?.do === "relink" ||
         next?.do === "tell-apart" ||
-        next?.do === "look-at-code"
+        next?.do === "look-at-code" ||
+        next?.do === "moved-code"
       }
       never={question || statusSettled.has(entity.kind)}
     />
@@ -176,7 +178,7 @@ export function Inspector({
           label="Copy ID"
           accessibleName={`Copy record ID ${id}`}
         />
-        <Button
+        <SaveButton
           bar
           look="primary"
           aria-label="Edit planning record"
@@ -184,7 +186,7 @@ export function Inspector({
           onClick={onEdit}
         >
           Edit
-        </Button>
+        </SaveButton>
       </p>
       <h2 tabIndex={-1}>
         <RecordTitle record={entity} />
@@ -199,6 +201,7 @@ export function Inspector({
           onEdit={onEdit}
           inspect={inspect}
           goTo={goTo}
+          faults={wrong.length}
         />
       )}
       {entity.conflictOf && (
@@ -264,6 +267,7 @@ export function Inspector({
       )}
       <Connections
         edges={needs}
+        all={edges}
         issues={issues}
         revision={revision}
         edit={planEdit(detail)}
@@ -315,7 +319,11 @@ export function Inspector({
             type="button"
             className="text-link"
             disabled={blocked}
-            onClick={onEdit}
+            title={savingWaits}
+            aria-disabled={!!savingWaits}
+            onClick={() => {
+              if (!savingWaits) onEdit();
+            }}
           >
             Add it
           </button>
