@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   recordCandidatesSchema,
   recordCodeLinksSchema,
@@ -19,16 +26,27 @@ import { SaveButton, useSavingWaits } from "./SaveButton";
 const errorMessage = (e: unknown) =>
   e instanceof Error ? e.message : String(e);
 
+/** Its code is not found, or not to be told from others of its name: another
+ * declaration can take its place. */
+const lost = ({ state }: { state: string }) =>
+  state === "missing" || state === "ambiguous";
+
 /** A planning record's requirement links to code (made with `pymtheg link` or MCP). */
 export function RecordCodeLinks({
   onOpenCode,
   record,
   changes = 0,
+  loud,
+  never,
 }: {
   onOpenCode: OpenCode;
   record: string;
   /** Counts planning store changes made anywhere; each one reads again. */
   changes?: number;
+  /** What is wrong with it is what to do next. */
+  loud: boolean;
+  /** Code never carries this kind: shown only where some is linked. */
+  never: boolean;
 }) {
   // Bumped after linking or removing, to read the record's links again.
   const [version, setVersion] = useState(0);
@@ -38,6 +56,7 @@ export function RecordCodeLinks({
   // Retry just the failed read. A version bump would also refresh the
   // index status, the other read and the user's code search.
   const heading = useRef<HTMLHeadingElement>(null);
+  const section = useRef<HTMLElement>(null);
   const [linksAttempt, setLinksAttempt] = useState(0);
   const [candidateAttempt, setCandidateAttempt] = useState(0);
   const [loaded, setLoaded] = useState<{
@@ -134,13 +153,27 @@ export function RecordCodeLinks({
   };
   // A done change is told by the code's name, not the link's ID; any other
   // answer (unchanged, refused) as the server words it.
-  const told =
-    (done: string, name: string, notice: (name: string) => string) =>
-    (value: unknown) => {
+  const told = (
+    done: string,
+    name: string,
+    notice: (name: string) => string,
+  ) => {
+    const inside = section.current?.contains(document.activeElement);
+    return (value: unknown) => {
       const answer = value as { status: string; message: string };
       setNotice(answer.status === done ? notice(name) : answer.message);
+      // What was pressed goes with what it was about, often before the
+      // answer: the change is announced first.
+      const { activeElement } = document;
+      if (
+        inside &&
+        (activeElement === document.body ||
+          section.current?.contains(activeElement))
+      )
+        heading.current?.focus({ preventScroll: true });
       reload();
     };
+  };
   // Accept a changed link after review (the CLI and MCP refresh), as shown.
   const accept = (link: Links["links"][number]) =>
     api("architecture/code-links/refresh", {
@@ -148,13 +181,7 @@ export function RecordCodeLinks({
       expectedTarget: link.target,
       expectedSource: link.sourceDigest,
     })
-      .then(
-        told(
-          "refreshed",
-          link.name,
-          (n) => `Accepted the change to ${n}: it is the reviewed code now.`,
-        ),
-      )
+      .then(told("refreshed", link.name, (n) => `Said that ${n} still fits.`))
       .catch(failed);
   // Link a proposed or candidate symbol the user chose (never automatic).
   const linkSymbol = (ref: string, name: string) =>
@@ -164,6 +191,15 @@ export function RecordCodeLinks({
         setNotice("");
         setEditError(`Could not link code: ${errorMessage(e)}`);
       });
+  /** The link whose code is gone goes to this declaration instead. */
+  const relink = (link: Links["links"][number], ref: string, name: string) =>
+    api("architecture/code-links/refresh", {
+      link: link.id,
+      expectedTarget: link.target,
+      to: ref,
+    })
+      .then(told("refreshed", name, (n) => `The link goes to ${n} now.`))
+      .catch(failed);
   // Retargeting keeps the link ID, but needs a fresh confirmation.
   const [confirming, setConfirming] = useState<{
     link: string;
@@ -237,8 +273,18 @@ export function RecordCodeLinks({
   }
   const proposal = links?.proposal;
   const proposedId = proposal?.status === "proposed" ? proposal.ref : null;
+  if (never && !shownLinks?.links.length) return null;
   return (
-    <section aria-labelledby="record-code-links">
+    <section
+      ref={section}
+      aria-labelledby="record-code-links"
+      className={
+        loud &&
+        links?.links.some((link) => link.state !== "ok" || link.recordChanged)
+          ? "record-issues"
+          : undefined
+      }
+    >
       <h3 id="record-code-links" ref={heading} tabIndex={-1}>
         Linked code
       </h3>
@@ -260,11 +306,7 @@ export function RecordCodeLinks({
         !current?.error && <p role="status">Reading linked code…</p>
       ) : !links.links.length ? (
         <>
-          <p className="muted">
-            No code is linked to this record yet. Link it below, with{" "}
-            <code>pymtheg link add</code> or with the MCP tool{" "}
-            <code>requirement_links</code>.
-          </p>
+          <p className="muted">No code is linked to this record yet.</p>
           {proposal && proposedId ? (
             <div>
               Proposed from the planned location: the {proposal.kind}{" "}
@@ -306,7 +348,7 @@ export function RecordCodeLinks({
         <>
           <ul>
             {links.links.map((link) => (
-              <li key={link.id}>
+              <li key={link.id} data-link={link.id} tabIndex={-1}>
                 <code>{link.name}</code> ({link.kind}) in{" "}
                 <code>
                   {link.path}
@@ -346,6 +388,7 @@ export function RecordCodeLinks({
                       {" "}
                       <button
                         type="button"
+                        data-still-fits={link.id}
                         className="text-link"
                         title={savingWaits}
                         aria-disabled={
@@ -365,8 +408,11 @@ export function RecordCodeLinks({
                           void accept(link);
                         }}
                       >
-                        Accept change to {link.name}
-                      </button>
+                        {link.name} still fits
+                      </button>{" "}
+                      <small className="muted">
+                        Changes after this are shown again.
+                      </small>
                     </>
                   )}
                 {link.state === "changed" && (
@@ -385,61 +431,95 @@ export function RecordCodeLinks({
           )}
         </>
       )}
-      {candidates?.key === key &&
-        (candidates.error ? (
-          <div role="alert">
-            <GraphReadError
-              error={`Candidate code could not be read: ${candidates.error}`}
-              label="Retry suggestions"
-              retry={() => {
-                heading.current?.focus();
-                setCandidates({ key });
-                setCandidateAttempt((n) => n + 1);
-              }}
-            />
-          </div>
-        ) : !candidates.found ? (
-          <p role="status">Reading code suggestions…</p>
-        ) : candidates.found.candidates.length ? (
-          <section aria-label="Candidate code">
-            <h4>Code that may be this record&apos;s</h4>
-            {/* Each suggestion says why it is suggested (its reason). */}
-            <p className="muted">Nothing is linked until you choose.</p>
-            <ul>
-              {candidates.found.candidates.map((c) => (
-                <li key={c.ref}>
-                  <code>{c.identity}</code> ({c.kind}) in{" "}
-                  <code>
-                    {c.path}
-                    {c.line ? ":" + c.line : ""}
-                  </code>{" "}
-                  <CodeLinkActions
-                    id={c.ref}
-                    onOpenCode={onOpenCode}
-                    label={`${c.identity} in ${c.path}`}
-                    fallback={heading}
-                    {...previewOf(`candidate ${c.ref}`)}
-                  >
-                    <button
-                      type="button"
-                      className="text-link"
-                      title={savingWaits}
-                      aria-disabled={!!savingWaits}
-                      onClick={() =>
-                        void (savingWaits || linkSymbol(c.ref, c.name))
-                      }
+      <MoreCode
+        key={record}
+        needed={!!shownLinks && shownLinks.links.some(lost)}
+        none={!shownLinks?.links.length}
+        found={
+          candidates?.found && candidates.key.startsWith(record + "\n")
+            ? candidates.found.candidates.length
+            : 0
+        }
+      >
+        {candidates?.key === key &&
+          (candidates.error ? (
+            <div role="alert">
+              <GraphReadError
+                error={`Candidate code could not be read: ${candidates.error}`}
+                label="Retry suggestions"
+                retry={() => {
+                  heading.current?.focus();
+                  setCandidates({ key });
+                  setCandidateAttempt((n) => n + 1);
+                }}
+              />
+            </div>
+          ) : !candidates.found ? (
+            <p role="status">Reading code suggestions…</p>
+          ) : candidates.found.candidates.length ? (
+            <section aria-label="Candidate code">
+              <h4>Code that may be this record&apos;s</h4>
+              {/* Each suggestion says why it is suggested (its reason). */}
+              <p className="muted">Nothing is linked until you choose.</p>
+              <ul>
+                {candidates.found.candidates.map((c) => (
+                  <li key={c.ref}>
+                    <code>{c.identity}</code> ({c.kind}) in{" "}
+                    <code>
+                      {c.path}
+                      {c.line ? ":" + c.line : ""}
+                    </code>{" "}
+                    <CodeLinkActions
+                      id={c.ref}
+                      onOpenCode={onOpenCode}
+                      label={`${c.identity} in ${c.path}`}
+                      fallback={heading}
+                      {...previewOf(`candidate ${c.ref}`)}
                     >
-                      Link {c.name}
-                    </button>
-                    {/* Why it is suggested, apart from where it is. */}
-                    <br />
-                    <small className="muted">{c.reason}</small>
-                  </CodeLinkActions>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null)}
+                      <button
+                        type="button"
+                        className="text-link"
+                        title={savingWaits}
+                        aria-disabled={!!savingWaits}
+                        onClick={() =>
+                          void (savingWaits || linkSymbol(c.ref, c.name))
+                        }
+                      >
+                        Link {c.name}
+                      </button>
+                      {!reading &&
+                        links?.links.filter(lost).map((link) => (
+                          <Fragment key={link.id}>
+                            {" "}
+                            <SaveButton
+                              bar
+                              aria-label={`Use ${c.name} for ${link.name}`}
+                              onClick={() => void relink(link, c.ref, c.name)}
+                            >
+                              Use it for {link.name}
+                            </SaveButton>
+                          </Fragment>
+                        ))}
+                      {/* Why it is suggested, apart from where it is. */}
+                      <br />
+                      <small className="muted">{c.reason}</small>
+                    </CodeLinkActions>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null)}
+        {previous && (
+          <LinkCodeSearch
+            onOpenCode={onOpenCode}
+            missing={reading ? undefined : (links?.links.filter(lost) ?? [])}
+            readKey={key}
+            record={record}
+            indexed={codeIndex.indexExists ?? true}
+            onLinked={reload}
+          />
+        )}
+      </MoreCode>
       {notice && <p role="status">{notice}</p>}
       <IndexStatusError index={codeIndex} />
       {codeIndex.indexExists === false && (
@@ -448,20 +528,50 @@ export function RecordCodeLinks({
         </p>
       )}
       <ReindexCode onIndexed={reload} />
-      {previous && (
-        <LinkCodeSearch
-          onOpenCode={onOpenCode}
-          missing={
-            reading
-              ? undefined
-              : (links?.links.filter((link) => link.state === "missing") ?? [])
-          }
-          readKey={key}
-          record={record}
-          indexed={codeIndex.indexExists ?? true}
-          onLinked={reload}
-        />
-      )}
     </section>
+  );
+}
+
+/** Code to link: folded, with how much is suggested; at hand where some that
+ * was linked is gone. Once open it stays so, whatever is linked meanwhile. */
+function MoreCode({
+  needed,
+  none,
+  found,
+  children,
+}: {
+  needed: boolean;
+  /** None is linked. */
+  none: boolean;
+  /** How many are suggested. */
+  found: number;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(needed);
+  const [was, setWas] = useState(needed);
+  if (was !== needed) {
+    setWas(needed);
+    if (needed) setOpen(true);
+  }
+  return (
+    <details
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary data-more-code>
+        {needed || none ? "Link its code" : "Link more code"}
+        {found > 0 && (
+          <span className="muted">
+            {" "}
+            · {found} {found === 1 ? "suggestion" : "suggestions"}
+          </span>
+        )}
+      </summary>
+      <p className="muted">
+        Here, with <code>pymtheg link add</code>, or with the MCP tool{" "}
+        <code>requirement_links</code>.
+      </p>
+      {children}
+    </details>
   );
 }

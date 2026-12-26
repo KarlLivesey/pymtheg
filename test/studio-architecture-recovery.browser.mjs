@@ -175,6 +175,11 @@ try {
     await expect(
       screen.getByRole("button", { name: "New record" }),
     ).toHaveAttribute("aria-disabled", "true");
+    // Nor on the page of a record.
+    await screen.locator(".plan-row").first().click();
+    await expect(
+      screen.getByRole("button", { name: "Edit planning record" }),
+    ).toHaveAttribute("aria-disabled", "true");
     screens.push(screen);
   }
   await writeFile(record, whole);

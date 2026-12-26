@@ -228,7 +228,10 @@ export async function planItemDetail(
       status: versionId
         ? (new Map(
             codeItemStatuses(snapshot.records, code, [record], entryOf),
-          ).get(id) ?? record.status)
+          ).get(id) ??
+          // As it was then, which a clone has no other record of.
+          entryOf(id)?.endedAs ??
+          record.status)
         : [...shownStates(store.db, snapshot, code, [record])][0]![1].state,
       note: record.detail,
       acceptance: record.acceptance,

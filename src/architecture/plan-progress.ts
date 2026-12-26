@@ -63,7 +63,26 @@ export function codeProgress(
     : "planned";
 }
 
+/** What settled an item's progress:
+ * - `version`: the version itself, which left it out, dropped, carried or
+ *   finished it;
+ * - `status`: its own status;
+ * - `code`: its code links; `same-code`: they are there, and their code is as
+ *   it was when it entered the version;
+ * - `satisfier`, `parts`: the records that satisfy it, or its parts;
+ * - `nothing`: there is nothing yet that could build it. */
+export type Because =
+  | "version"
+  | "status"
+  | "code"
+  | "same-code"
+  | "satisfier"
+  | "parts"
+  | "nothing";
+
 export interface ProgressContext {
+  /** What `state` of the item rests on. */
+  because: (item: string) => Because;
   /** One item's progress in the version being read. Only the records looked
    * up through `satisfies` or parts are remembered, so streaming a version's
    * entries keeps no per-entry state. */
@@ -76,7 +95,7 @@ export interface ProgressContext {
 /** What one item's progress rests on: a state of its own, or the items that
  * satisfy it and its parts. */
 type Basis =
-  | { state: EntryProgressState }
+  | { state: EntryProgressState; because: Because }
   | ({ by: readonly string[] } & Parts);
 
 /** An item's parts as the walk reads them: the first ones, and with `rest`
@@ -140,11 +159,12 @@ export function progressContext(
       entry?.state === "carried" ||
       entry?.state === "disabled"
     )
-      return { state: entry.state };
+      return { state: entry.state, because: "version" };
     const record = records.record(item);
     // A finished version's outcome. One stored as built before `accepted`
     // existed, for a record its status settles, reads as accepted.
-    if (entry?.state === "accepted") return { state: "accepted" };
+    if (entry?.state === "accepted")
+      return { state: "accepted", because: "version" };
     if (entry?.state === "built")
       return {
         state:
@@ -153,20 +173,24 @@ export function progressContext(
           !(entry.links ?? []).length
             ? "accepted"
             : "built",
+        because: "version",
       };
     // A superseded record has been replaced: it is no longer to be built,
     // so it counts as dropped (another record carries the work).
-    if (record?.status === "superseded") return { state: "dropped" };
+    if (record?.status === "superseded")
+      return { state: "dropped", because: "status" };
     if (record && statusSettled.has(record.kind))
       return {
         state: settledStatuses.has(record.status) ? "accepted" : "planned",
+        because: "status",
       };
     // Made only of its parts (`requires: parts`): its own code links and
     // satisfiers never build it, so a direct link cannot skip a clause.
     if (record?.requires === "parts")
       return { by: [], ...partsOf(item, (ids) => ids) };
-    const code = codeProgress(entry?.baseline, linksOf(item));
-    if (code !== "planned") return { state: code };
+    const links = linksOf(item);
+    const code = codeProgress(entry?.baseline, links);
+    if (code !== "planned") return { state: code, because: "code" };
     // An item that entered the version with code already (a baseline) is
     // new work: only satisfiers and parts planned in this version count.
     // An item with no code yet counts whatever already satisfies or makes it.
@@ -178,7 +202,7 @@ export function progressContext(
     // no node to open (most records of a large plan).
     return by.length || parts.parts.length
       ? { by, ...parts }
-      : { state: "planned" };
+      : { state: "planned", because: links.length ? "same-code" : "nothing" };
   };
 
   /** An item's progress from what its satisfiers and parts are now. */
@@ -312,16 +336,28 @@ export function progressContext(
     }
   };
 
+  const stateOf = (item: string): EntryProgressState => {
+    const known = memo.get(item);
+    if (known) return known;
+    visit(item);
+    const result = memo.get(item)!;
+    // Not kept for the item asked about: what it rests on stays, so judging
+    // it again, as another item's satisfier or part, reads only its basis.
+    memo.delete(item);
+    return result;
+  };
   return {
-    state: (item) => {
-      const known = memo.get(item);
-      if (known) return known;
-      visit(item);
-      const result = memo.get(item)!;
-      // Not kept for the item asked about: what it rests on stays, so judging
-      // it again, as another item's satisfier or part, reads only its basis.
-      memo.delete(item);
-      return result;
+    state: stateOf,
+    because: (item) => {
+      const found = basis(item);
+      if ("because" in found) return found.because;
+      const state = stateOf(item);
+      // Built by one that satisfies it goes before its parts (`combine`).
+      if (state === "planned")
+        return found.parts.length || found.rest ? "parts" : "satisfier";
+      return found.by.some((on) => stateOf(on) === state)
+        ? "satisfier"
+        : "parts";
     },
     countedParts: (item) => {
       const found = basis(item);

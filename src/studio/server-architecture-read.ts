@@ -21,6 +21,7 @@ import {
   codeLinkDifference,
   listCodeLinks,
 } from "../architecture/code-links-list.js";
+import { relinkHint } from "../architecture/code-links-resolve.js";
 import { linkTargetDigest } from "../architecture/code-links-edit.js";
 import { recordLinkProposal } from "../architecture/code-links-planned.js";
 import {
@@ -387,13 +388,14 @@ export async function architectureReadRoutes({
   }
   if (
     req.method === "GET" &&
-    url.pathname === "/api/architecture/record-issues"
+    (url.pathname === "/api/architecture/record-issues" ||
+      url.pathname === "/api/architecture/record-in-version")
   )
     return send(
       await askPlan(
         service,
         {
-          what: "issues",
+          what: url.pathname.endsWith("-version") ? "version" : "issues",
           revision: url.searchParams.get("revision") || undefined,
           id: url.searchParams.get("id") ?? "",
         },
@@ -525,7 +527,7 @@ export async function architectureReadRoutes({
         kind: r.current?.kind ?? r.link.symbol.kind,
         path: r.current?.path ?? r.link.symbol.path,
         line: r.current?.line ?? null,
-        message: r.message,
+        message: r.message.replace(relinkHint, ""),
       })),
       staleFiles: listed.graph.staleFiles.length,
       complete: listed.graph.complete,

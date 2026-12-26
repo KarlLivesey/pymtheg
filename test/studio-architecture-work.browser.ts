@@ -125,6 +125,7 @@ try {
   await rows.click();
   const wrong = page.getByRole("region", { name: "What needs attention" });
   await expect(wrong).toContainText("Linked target “api” changed");
+  const record = page.locator(".architecture-detail");
   // Records that do not say when they are done are counted, and shown when
   // asked for, not mixed with what is wrong.
   await expect(list).toContainText("2 records do not say when they are done.");
@@ -133,7 +134,7 @@ try {
   await expect(rows.first()).toContainText("Keep orders");
   await expect(rows.last()).toContainText("Keep payments");
   await rows.first().click();
-  await expect(wrong).toContainText("Describe an observable acceptance check.");
+  await expect(record).toContainText(/Not said yet:.*when it is done/);
   // The filter is part of the address.
   await expect(page).toHaveURL(/show=attention&.*without=check/);
   await page.screenshot({
