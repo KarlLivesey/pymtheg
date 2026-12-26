@@ -21,6 +21,7 @@ import {
   codeLinkDifference,
   listCodeLinks,
 } from "../architecture/code-links-list.js";
+import { relinkHint } from "../architecture/code-links-resolve.js";
 import { linkTargetDigest } from "../architecture/code-links-edit.js";
 import { recordLinkProposal } from "../architecture/code-links-planned.js";
 import {
@@ -44,7 +45,7 @@ import {
   viewFilters,
   type PlanListView,
 } from "../shared/plan-list.js";
-import { studioOverview } from "./service-overview.js";
+import { lastPlan, studioOverview } from "./service-overview.js";
 import { entitiesById, resolveTarget } from "./service-revision-index.js";
 
 const planId = (key: string) =>
@@ -214,6 +215,8 @@ export async function architectureReadRoutes({
         Number(url.searchParams.get("limit") ?? 20),
       ),
     );
+  if (req.method === "GET" && url.pathname === "/api/last-plan")
+    return send(await lastPlan(service, abortOnClose(res).signal));
   if (req.method === "GET" && url.pathname === "/api/overview")
     return send(await studioOverview(service, abortOnClose(res).signal));
   if (req.method === "GET" && url.pathname === "/api/architecture/work") {
@@ -385,13 +388,14 @@ export async function architectureReadRoutes({
   }
   if (
     req.method === "GET" &&
-    url.pathname === "/api/architecture/record-issues"
+    (url.pathname === "/api/architecture/record-issues" ||
+      url.pathname === "/api/architecture/record-in-version")
   )
     return send(
       await askPlan(
         service,
         {
-          what: "issues",
+          what: url.pathname.endsWith("-version") ? "version" : "issues",
           revision: url.searchParams.get("revision") || undefined,
           id: url.searchParams.get("id") ?? "",
         },
@@ -523,7 +527,7 @@ export async function architectureReadRoutes({
         kind: r.current?.kind ?? r.link.symbol.kind,
         path: r.current?.path ?? r.link.symbol.path,
         line: r.current?.line ?? null,
-        message: r.message,
+        message: r.message.replace(relinkHint, ""),
       })),
       staleFiles: listed.graph.staleFiles.length,
       complete: listed.graph.complete,

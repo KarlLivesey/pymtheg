@@ -234,7 +234,7 @@ export async function savePlanItem(
       JSON.stringify(now) !== JSON.stringify(item)
     )
       throw new ArchitectureConflict(
-        "This planning record changed since your edit began. Your draft is preserved. Review the current record before applying your changes.",
+        "This planning record changed since your edit began. Review the current record before applying your changes.",
       );
     if (item.id !== originalId && current.items.some((i) => i.id === item.id))
       throw new ArchitectureConflict(
@@ -408,7 +408,7 @@ export async function savePlanItem(
     if (newlyReviewed && !storeHasRevision(store, item.linkReviewRevision!))
       throw new StudioError(
         409,
-        "This link review names a revision this architecture does not have. Refresh the record and review the displayed linked targets again; the draft was preserved.",
+        "This link review names a revision this architecture does not have. Refresh the record and review the displayed linked targets again.",
       );
     // Links stay covered by an earlier review only while the record keeps one.
     const coveredBefore = new Set(
@@ -437,7 +437,7 @@ export async function savePlanItem(
         else if (!previousTargets.has(linked))
           throw new StudioError(
             409,
-            `The linked record ${linked} is not in the revision this edit started from. Refresh the record to see the current target, then save again; the draft was preserved.`,
+            `The linked record ${linked} is not in the revision this edit started from. Refresh the record to see the current target, then save again.`,
           );
         else if (head) linkBaselines[linked] = head.id;
       }

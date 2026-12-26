@@ -54,6 +54,9 @@ import {
   useRunSelection,
 } from "./run-navigation";
 import { ScenarioDialog } from "./ScenarioDialog";
+import { useLastPlan } from "./useLastPlan";
+import { LastPlanNotice, NoPlanToShow } from "./LastPlan";
+import { SavingWaits } from "./SaveButton";
 import { StatusBar } from "./StatusBar";
 import { RunMark, type NotStarted } from "./RunMark";
 import { Shell } from "./Shell";
@@ -565,6 +568,13 @@ function App() {
     setAuto(true);
     await runCheck("check", path);
   }
+  const { refused, noPlan } = useLastPlan(planningChange.count, () =>
+    setPlanningChange((old) => ({
+      ...old,
+      count: old.count + 1,
+      at: performance.now(),
+    })),
+  );
   const openDialogs = {
     setupOpen,
     help,
@@ -685,7 +695,13 @@ function App() {
     selection.selectTab(view, true);
   }
   return (
-    <>
+    <SavingWaits
+      value={
+        refused
+          ? `The plan cannot be saved until the design files are mended. ${refused}`
+          : undefined
+      }
+    >
       <Shell
         project={projectName}
         projectTitle={project?.root}
@@ -833,6 +849,7 @@ function App() {
           onChange={onImport}
         />
         {previousInput}
+        {refused && !noPlan && <LastPlanNotice refused={refused} />}
         {importMessage}
         {connectionMessage && (
           <Notice
@@ -865,7 +882,10 @@ function App() {
             ))}
           </details>
         )}
-        {shown === "home" && (
+        {refused && noPlan && ["home", "map", "records"].includes(shown) && (
+          <NoPlanToShow refused={refused} />
+        )}
+        {shown === "home" && !noPlan && (
           <Home
             changes={planningChange.count}
             onSetup={
@@ -910,7 +930,7 @@ function App() {
             }
           />
         )}
-        {shown === "map" && (
+        {shown === "map" && !noPlan && (
           <DesignGraphView
             start={places.design}
             ask={ask}
@@ -929,9 +949,9 @@ function App() {
           />
         )}
         {places.visited && (
-          <div hidden={shown !== "records"}>
+          <div hidden={shown !== "records" || noPlan}>
             <ShownSlots
-              shown={shown === "records"}
+              shown={shown === "records" && !noPlan}
               inPlan={places.place === "plan"}
             >
               <ArchitectureWorkspace
@@ -1338,7 +1358,7 @@ function App() {
         }}
         onCreateDesign={createRecipe}
       />
-    </>
+    </SavingWaits>
   );
 }
 const page = createRoot(document.getElementById("root")!);

@@ -25,6 +25,7 @@ import {
   planKinds,
   type PlanItem,
 } from "../../src/architecture/schema";
+import { SaveButton } from "./SaveButton";
 
 /** A record's value as a save would store it, for whether it differs from
  * the stored one. Key order is no difference, and the fields a save reads
@@ -252,9 +253,9 @@ export function PlanEditor({
               : "What does this design need?"}
         </h2>
         <div className="plan-editor-actions">
-          <button
+          <SaveButton
             ref={save}
-            className="button primary"
+            look="primary"
             disabled={
               // An unchanged record has nothing to save, unless a link is
               // being added (Save then says to finish it).
@@ -317,7 +318,7 @@ export function PlanEditor({
               : graphKind
                 ? `Save ${graphKind}`
                 : "Save planning record"}
-          </button>
+          </SaveButton>
           <button
             className="button secondary"
             disabled={busy}

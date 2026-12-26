@@ -63,6 +63,10 @@ export function shownState(state: string): ShownState {
   );
 }
 
+/** Done, but its code and the plan have come apart since. */
+export const drifted = (state: ShownState): ShownState =>
+  state.tone === "good" ? { ...state, mark: "drifted", tone: "look" } : state;
+
 /** A record's state in a version: a question is open until it is answered. */
 export const shownItemState = (state: string, kind?: string): ShownState =>
   shownState(

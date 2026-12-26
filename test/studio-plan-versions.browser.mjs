@@ -164,14 +164,25 @@ try {
   await page.getByRole("button", { name: "Versions", exact: true }).click();
   await expect(panel.getByLabel("Version progress")).toBeVisible();
   await expect(nextName).toHaveValue("v2");
-  // A record file broken outside Studio is reported here; writing its
-  // bytes back clears the report, though the design did not change.
+  // A record file broken outside Studio: the plan stays, as it was last read,
+  // and that is said first of all. What is typed is kept and can be saved once
+  // the bytes are back, though the design did not change.
   const recordFile = join(root, ".pymtheg/design/plan/records/R1.json");
   const recordBytes = await readFile(recordFile);
   await writeFile(recordFile, "{ unfinished");
-  await expect(panel.getByRole("alert")).toBeVisible();
+  const old = page.locator(".notices > .first");
+  await expect(old).toContainText("You see the plan as it was last read.");
+  await expect(nextName).toHaveValue("v2");
+  const finishing = panel.getByRole("button", {
+    name: "Finish and start next",
+  });
+  await expect(finishing).toHaveAttribute(
+    "title",
+    /R1\.json is not valid JSON/,
+  );
   await writeFile(recordFile, recordBytes);
-  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await expect(old).toHaveCount(0);
+  await expect(finishing).not.toHaveAttribute("aria-disabled");
   const items = panel.getByRole("table", { name: "Planned records" });
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
     "start in app.ts unchanged",
@@ -492,6 +503,9 @@ try {
   await page.locator(".plan-row").filter({ hasText: "Start counting" }).click();
   const suggested = linked.getByRole("region", { name: "Candidate code" });
   const candidate = suggested.getByRole("listitem");
+  // Folded, with how many there are, until asked for.
+  await expect(candidate).toBeHidden();
+  await linked.getByText("Link its code · 1 suggestion").click();
   await expect(candidate).toContainText("start (function) in app.ts:1");
   // Retry a failed preview in place, without linking or losing focus.
   await page.setViewportSize({ width: 320, height: 640 });
@@ -670,7 +684,10 @@ try {
     const previewTotal = linked.getByRole("button", {
       name: "Preview source for linked total in app.ts",
     });
+    // Its code is there: more of it is folded away until asked for.
     const search = linked.getByRole("textbox", { name: "Find code to link" });
+    await expect(search).toBeHidden();
+    await linked.getByText("Link more code", { exact: true }).click();
     await search.fill("start");
     const matches = linked.getByRole("list", { name: "Code to link" });
     await expect(matches).toContainText("start (function)");
@@ -729,8 +746,8 @@ try {
     );
     await expect(linked).toContainText("code changed");
     await expect(linked).not.toContainText("Updating linked code…");
-    const decisions = ["Accept change to total", "Remove link to total"].map(
-      (name) => linked.getByRole("button", { name }),
+    const decisions = ["total still fits", "Remove link to total"].map((name) =>
+      linked.getByRole("button", { name }),
     );
     for (const decision of decisions)
       await expect(decision).toHaveAttribute("aria-disabled", "true");

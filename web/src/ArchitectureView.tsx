@@ -104,7 +104,7 @@ export function ArchitectureView({
   ask: Ask | undefined;
   /** This view is the one on the screen. */
   visible: boolean;
-  onShown: (address: Address) => void;
+  onShown: (address: Address, more?: unknown, along?: boolean) => void;
   onOpenMap: () => void;
 }) {
   const draft = useArchitectureDraft();
@@ -225,6 +225,7 @@ export function ArchitectureView({
     // A refresh may still be checking whether to reopen this record.
     reloads.current++;
     restoring.current = null;
+    setRenewing(false);
     closeOpened();
   }
   function clearRecordFilters(change: Partial<PlanFilters> = {}) {
@@ -367,8 +368,12 @@ export function ArchitectureView({
   // The More menu's button: focus goes back to it when naming a version ends.
   const moreButton = useRef<HTMLButtonElement | null>(null);
   const restoring = useRef<SelectionTarget | null>(null);
-  const reloadFromStore = useEffectEvent(() => {
+  /** The newest is being read, to be shown in place of what there is. */
+  const [renewing, setRenewing] = useState<false | "again" | "back">(false);
+  /** Shows the newest version, with what is open open again. */
+  function showNewest(back = false) {
     const generation = ++reloads.current;
+    setRenewing(back ? "back" : "again");
     restoring.current = wanted() ?? restoring.current;
     void refreshLatest()
       .then(async (loaded) => {
@@ -379,10 +384,13 @@ export function ArchitectureView({
           since = reloads.current;
         const goneOn = () => wanted() !== before || since !== reloads.current;
         const again = target ?? before ?? restoring.current;
-        if (again?.kind === "document")
+        // One that is only being opened says itself that it is gone.
+        if (
+          again?.kind === "document" &&
+          (again === target || at?.documents.some((d) => d.path === again.path))
+        )
           return openDocument(again.path, again.fragment, at);
-        if (again && at) {
-          // One that is only being opened says itself that it is gone.
+        if (again?.kind === "record" && at) {
           const kept =
             again === target || (await lookupEntity(at.id, again.id));
           if (goneOn()) return;
@@ -392,9 +400,12 @@ export function ArchitectureView({
       })
       .catch(failed)
       .finally(() => {
-        if (generation === reloads.current) restoring.current = null;
+        if (generation !== reloads.current) return;
+        restoring.current = null;
+        setRenewing(false);
       });
-  });
+  }
+  const reloadFromStore = useEffectEvent(() => showNewest());
   useEffect(() => {
     if (behind && !editOpen && !busy && !overviewPending) reloadFromStore();
   }, [behind, editOpen, busy, overviewPending, planningChange.count]);
@@ -504,6 +515,8 @@ export function ArchitectureView({
     setNaming(false);
   };
   const returning = useRef(false);
+  // Going along the list with a record open is one step, not one for each.
+  const following = useRef(false);
   const mine =
     ask?.address.view === "documents" ||
     (ask?.address.view === "plan" && ask.address.show !== "map");
@@ -574,7 +587,13 @@ export function ArchitectureView({
     ask: mine ? ask : undefined,
     visible,
     ready: overviewLoaded && !overviewPending && !busy,
-    settled: (!opening || onlyAgain) && !viewDue && !recordDue && !graphDue,
+    // Back from an earlier version: said once it is known what stays open.
+    settled:
+      renewing !== "back" &&
+      (!opening || onlyAgain) &&
+      !viewDue &&
+      !recordDue &&
+      !graphDue,
     address: {
       view: view === "documents" ? "documents" : "plan",
       show: showOf(view) ?? "",
@@ -596,7 +615,11 @@ export function ArchitectureView({
       edit: planning || editing ? "1" : "",
     },
     apply: (address, first) => void showAddress(address, first).catch(failed),
-    onShown,
+    onShown: (address) => {
+      const along = following.current;
+      following.current = false;
+      onShown(address, undefined, along);
+    },
   });
   // Each part of this place starts at its top.
   const workspace = useRef<HTMLElement>(null);
@@ -614,6 +637,7 @@ export function ArchitectureView({
       ref={workspace}
       className="architecture-workspace"
       aria-busy={overviewPending}
+      data-form={planning || editing ? "" : undefined}
     >
       {!graphForm && (
         <ArchitectureViewHeader
@@ -647,7 +671,14 @@ export function ArchitectureView({
           level="look"
           role="status"
           actions={
-            <Button bar onClick={() => void load().catch(failed)}>
+            <Button
+              bar
+              onClick={() => {
+                // A comparison is of the version it was asked for.
+                if (view === "changes") void load().catch(failed);
+                else showNewest(true);
+              }}
+            >
               Back to the current version
             </Button>
           }
@@ -1038,6 +1069,10 @@ export function ArchitectureView({
                   kindCounts: summary?.kinds ?? {},
                   changes: planningChange.count,
                   onOpen: (id, label) => void inspect(id, index, label),
+                  onFollow: (id, label) => {
+                    following.current = true;
+                    void inspect(id, index, label);
+                  },
                   onClose: () => {
                     returning.current = true;
                     closeSelection();
@@ -1065,14 +1100,16 @@ export function ArchitectureView({
                 openDocument,
               }}
             >
-              {(rowStatus) => (
+              {(row) => (
                 <ArchitectureViewDetail
-                  rowStatus={rowStatus}
+                  rowStatus={row?.status}
+                  drifted={!!row?.trouble?.drift}
                   onReturnToDesign={onReturnToDesign}
                   index={index}
                   view={view}
                   detail={detail}
                   openedDocument={openedDocument}
+                  reading={!!renewing || (!!opening && !opening.error)}
                   documentQuery={
                     view === "documents" && !pathsOnly ? query : ""
                   }
@@ -1086,6 +1123,7 @@ export function ArchitectureView({
                   onOpenCode={onOpenCode}
                   planningChanges={planningChange.count}
                   planBlocked={planBlocked}
+                  past={!atHead}
                   editBlocked={planBlocked || naming}
                   startPlanning={startPlanning}
                   editDocument={editDocument}

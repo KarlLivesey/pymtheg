@@ -10,8 +10,8 @@ import type { useArchitectureDraft } from "./useArchitectureDraft";
 import type { PlanTarget } from "./ArchitectureViewData";
 import { Menu, type MenuAction } from "./ui/Menu";
 import { Slot } from "./Slots";
-import { Button } from "./ui/Button";
 import { usePhone } from "./useCompactArchitecture";
+import { menuReason, SaveButton, useSavingWaits } from "./SaveButton";
 
 /** The workspace title and the actions that start an edit or an export. */
 export function ArchitectureViewHeader({
@@ -63,6 +63,7 @@ export function ArchitectureViewHeader({
 }) {
   const [review, setReview] = useState<"space" | { revision?: string }>();
   const phone = usePhone();
+  const waits = useSavingWaits();
   const locked = planning || editing || naming || !!draft.restored;
   const documentActions: MenuAction[] = [
     {
@@ -94,12 +95,12 @@ export function ArchitectureViewHeader({
         {!phone &&
           (view === "documents" || empty) &&
           documentActions.map(({ label, disabled, onSelect }) => (
-            <Button key={label} bar disabled={disabled} onClick={onSelect}>
+            <SaveButton key={label} bar disabled={disabled} onClick={onSelect}>
               {label}
-            </Button>
+            </SaveButton>
           ))}
         {view !== "documents" && (
-          <Button
+          <SaveButton
             bar
             look="primary"
             disabled={!!planningActionHelp}
@@ -110,7 +111,7 @@ export function ArchitectureViewHeader({
             onClick={() => startPlanning(undefined, undefined)}
           >
             New record
-          </Button>
+          </SaveButton>
         )}
         {/* There and open to a press from the start: nothing moves, and no
             press is lost, when the plan comes. Its entries wait for it. */}
@@ -119,7 +120,12 @@ export function ArchitectureViewHeader({
           className="button secondary in-bar"
           buttonRef={moreButton}
           items={[
-            ...(phone && view === "documents" ? documentActions : []),
+            ...(phone && view === "documents"
+              ? documentActions.map((action) => ({
+                  ...action,
+                  reason: waits && menuReason,
+                }))
+              : []),
             {
               label: "History",
               disabled: !index,
@@ -127,6 +133,7 @@ export function ArchitectureViewHeader({
             },
             {
               label: "Name current version",
+              reason: waits && menuReason,
               disabled:
                 busy ||
                 planning ||

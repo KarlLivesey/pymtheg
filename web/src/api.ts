@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { lastPlanHeader } from "../../src/shared/last-plan";
+import { noteLastPlan } from "./last-plan-said";
 import { session } from "./session";
 import { workspaceSchema } from "../../src/shared/workspace";
 import { readRecipeFormDraft } from "../../src/studio/recipes";
@@ -163,7 +165,9 @@ export class NoAnswer extends SaidError {
 }
 async function reach(path: string, options: RequestInit) {
   try {
-    return await fetch(path, options);
+    const response = await fetch(path, options);
+    noteLastPlan(response.headers.get(lastPlanHeader));
+    return response;
   } catch (error) {
     // The browser's own words for it differ and say less.
     throw error instanceof TypeError ? new NoAnswer() : error;

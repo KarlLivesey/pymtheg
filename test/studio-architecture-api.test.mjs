@@ -1157,9 +1157,9 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         if (blocked) second.exec("ROLLBACK");
         second.close();
       }
-      // A record file the load refuses is a conflict to fix in the folder,
-      // not a server error: the overview and a save answer it by the file's
-      // name, and once the file is fixed the overview loads again.
+      // A record file the load refuses is to be fixed in the folder: the plan
+      // is read as it was, with why, a save is refused by the file's name,
+      // and once the file is fixed the overview loads it again.
       // (The plan is in one document here, or in record files.)
       const split = existsSync(join(design, "plan/records/R1.json"));
       const r1File = join(
@@ -1172,10 +1172,9 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       else done.items.find((i) => i.id === "R1").status = "done";
       await writeFile(r1File, JSON.stringify(done));
       // (The overview's work panel reads the plan, so it loads the folder.)
-      const refused = await call(`architecture/work?revision=${head}`);
-      assert.equal(refused.status, 409, JSON.stringify(refused.body));
+      await ok(`architecture/work?revision=${head}`);
       assert.match(
-        refused.body.error,
+        (await ok("last-plan")).refused,
         /(R1\.json is not valid:|plan\.json is not a valid plan: record R1,) status/,
       );
       await assert.rejects(
@@ -1192,10 +1191,9 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       );
       // A file that does not parse is named with its line and column.
       await writeFile(r1File, r1Text.replace(/\}\s*$/, ",}"));
-      const unparsed = await call(`architecture/work?revision=${head}`);
-      assert.equal(unparsed.status, 409);
+      await ok(`architecture/work?revision=${head}`);
       assert.match(
-        unparsed.body.error,
+        (await ok("last-plan")).refused,
         /\.json is not valid JSON at line \d+, column \d+/,
       );
       // Repaired (with a new title), Load again's overview loads the folder.
@@ -2205,32 +2203,65 @@ test("a planning record shows its requirement links to code and their state afte
       await storeHolds(async () => (await storedTitle("R1")) === "Totals 20");
     }
     // A file that does not parse mid-edit loads nothing: the store keeps the
-    // last design it held, and the screens, told of the refusal, read why.
+    // last design it held, and the screens, told of the refusal, show that
+    // one and read why. Nothing is saved meanwhile.
     // Undoing the edit (the same bytes again) changes no store, and is
     // announced too, so the error clears.
     const good = await readFile(recordFile("R1"));
     const before = planningEvents.length;
     await writeFile(recordFile("R1"), "{ unfinished");
     await designFilesAfter(before, "refused");
-    const refusal = (await ok("overview")).errors.design;
-    assert.ok(refusal);
+    const lastPlan = () => ok("last-plan");
+    const refusal = (await lastPlan()).refused;
+    assert.match(refusal, /R1\.json is not valid JSON/);
+    assert.ok((await lastPlan()).shown);
+    assert.equal((await ok("overview")).errors.design, undefined);
+    assert.ok(
+      (await ok("architecture/plan-list?view=all")).items.some(
+        ({ name }) => name === "Totals 20",
+      ),
+    );
+    assert.equal(
+      (
+        await call("plan-versions", {
+          action: "plan",
+          items: [{ item: "R1", group: "late" }],
+        })
+      ).status,
+      409,
+    );
     // A Studio started on it starts, and its first read reports the same.
     const refusedAtStart = await startStudio({ path: root });
     try {
       await refusedAtStart.designLoaded;
-      const first = await fetch(new URL("/api/overview", refusedAtStart.url), {
+      const first = await fetch(new URL("/api/last-plan", refusedAtStart.url), {
         headers: { Authorization: "Bearer " + refusedAtStart.token },
       });
       assert.equal(first.status, 200);
-      assert.equal((await first.json()).errors.design, refusal);
+      assert.equal((await first.json()).refused, refusal);
     } finally {
       await refusedAtStart.close();
     }
     assert.equal(await storedTitle("R1"), "Totals 20");
+    assert.equal((await lastPlan()).refused, refusal);
+    // Every answer says so itself, whether or not an event comes.
+    const saidBeside = async () => {
+      const answer = await fetch(
+        new URL("/api/architecture/plan-list?view=all", app.url),
+        { headers: { Authorization: "Bearer " + app.token } },
+      );
+      const said = answer.headers.get("x-pymtheg-last-plan");
+      return JSON.parse(decodeURIComponent(said)).at(-1);
+    };
+    assert.equal(await saidBeside(), refusal);
+    const stranger = await fetch(new URL("/api/last-plan", app.url));
+    assert.equal(stranger.status, 401);
+    assert.equal(stranger.headers.get("x-pymtheg-last-plan"), null);
     const undone = planningEvents.length;
     await writeFile(recordFile("R1"), good);
     await designFilesAfter(undone, "loaded");
-    assert.equal((await ok("overview")).errors.design, undefined);
+    assert.equal((await lastPlan()).refused, null);
+    assert.equal(await saidBeside(), null);
     // Also when no load here saw the edit: a screen may have read it.
     const unseen = planningEvents.length;
     await writeFile(recordFile("R1"), good);
@@ -2253,7 +2284,7 @@ test("a planning record shows its requirement links to code and their state afte
     await rm(recordFile("R9"));
     await designFilesAfter(beforeRemoval, "refused");
     assert.match(
-      (await ok("overview")).errors.design,
+      (await lastPlan()).refused,
       /plan\/order names R9 but plan\/records\/R9\.json is missing/,
     );
     assert.equal(await storedTitle("R9"), "Removed outside");
@@ -3260,10 +3291,27 @@ test("a planning record shows its requirement links to code and their state afte
         (r) => [r.id, r.trouble?.brief],
       );
     assert.deepEqual(await nextRows(""), [
-      ["plan:N2", undefined],
+      ["plan:N2", "1 waits for it"],
       ["plan:N1", "waits for N2"],
     ]);
     assert.deepEqual(await nextRows("first"), [["plan:N1", "waits for N2"]]);
+    // The record says it too, by name.
+    const inVersion = async (id) => {
+      const { waitsFor, waits, next } = await ok(
+        "architecture/record-in-version?id=plan:" + id,
+      );
+      return { waitsFor, waits, next };
+    };
+    assert.deepEqual(await inVersion("N1"), {
+      waitsFor: [{ id: "plan:N2", name: "second planned" }],
+      waits: 1,
+      next: { do: "wait" },
+    });
+    assert.deepEqual(await inVersion("N2"), {
+      waitsFor: [],
+      waits: 0,
+      next: { do: "build" },
+    });
     // Progress and what to build next are one reading of the entries: a
     // dropped entry leaves both together. N1 still needs N2.
     await changePlanVersion({ root, action: "drop", item: "N2" });

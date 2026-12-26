@@ -492,7 +492,11 @@
     min-height: 0;
   }
   .app-shell:has(.design-map:not([hidden]) .design-board) .stage {
-    grid-template-rows: 48px auto auto minmax(0, 1fr);
+    /* As high as what is in them, or it would lie over the row below. */
+    grid-template-rows: minmax(48px, max-content) max-content auto minmax(
+        0,
+        1fr
+      );
     height: 100%;
   }
   .main-workspace:has(.design-map:not([hidden]) .design-board) {

@@ -28,7 +28,7 @@ import {
 import { CodeIndexNotice } from "./ReindexCode";
 import { shownRecordId } from "./display";
 import { RecordPicker, type PickedRecord } from "./RecordPicker";
-import { Button } from "./ui/Button";
+import { SaveButton } from "./SaveButton";
 
 interface Counts {
   total: number;
@@ -422,9 +422,9 @@ export function PlanVersionsPanel({
                   onChange={(e) => setAddGroup(e.target.value)}
                 />
               </label>{" "}
-              <Button type="submit" disabled={busy || !adding}>
+              <SaveButton type="submit" disabled={busy || !adding}>
                 Add to {v.id}
-              </Button>
+              </SaveButton>
             </form>
           ) : null}
         </>
@@ -468,9 +468,9 @@ export function PlanVersionsPanel({
               onChange={(e) => setNextTitle(e.target.value)}
             />
           </label>{" "}
-          <Button type="submit" disabled={busy || !nextId.trim()}>
+          <SaveButton type="submit" disabled={busy || !nextId.trim()}>
             {open ? "Finish and start next" : "Start version"}
-          </Button>
+          </SaveButton>
         </form>
       ) : null}
       <ReviewGates
