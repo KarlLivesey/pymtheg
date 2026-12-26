@@ -12,6 +12,7 @@ import type {
   ArchitectureIndex,
 } from "../../src/architecture/schema";
 import { Button } from "./ui/Button";
+import { SaveButton } from "./SaveButton";
 
 type Revision = import("zod").infer<typeof listedRevisionSchema>;
 type Branch = import("zod").infer<typeof branchSchema>;
@@ -185,9 +186,8 @@ export function ArchitectureViewRevisions({
               )}
             </div>
             {index.id !== activeRevision && (
-              <button
+              <SaveButton
                 type="button"
-                className="button secondary"
                 onClick={() =>
                   void api("architecture/restore", { revision: index.id })
                     .then(() => load())
@@ -195,7 +195,7 @@ export function ArchitectureViewRevisions({
                 }
               >
                 Restore this version (saved as a new version; history is kept)
-              </button>
+              </SaveButton>
             )}
             {revisionSummary.childCount > 1 && (
               <div>

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import type { DocumentRecords } from "../../src/architecture/plan-from-document";
 import { api } from "./api";
+import { SaveButton } from "./SaveButton";
 
 type Outcome =
   | { phase: "idle" }
@@ -94,14 +95,13 @@ export function PlanFromDocument({
   };
   return (
     <div className="plan-from-document">
-      <button
+      <SaveButton
         type="button"
-        className="button secondary"
         disabled={state.phase === "busy" || !open}
         onClick={() => void plan()}
       >
         Plan records from this document
-      </button>
+      </SaveButton>
       {open === false && (
         <p className="hint">Start a plan version to plan records into it.</p>
       )}

@@ -164,14 +164,25 @@ try {
   await page.getByRole("button", { name: "Versions", exact: true }).click();
   await expect(panel.getByLabel("Version progress")).toBeVisible();
   await expect(nextName).toHaveValue("v2");
-  // A record file broken outside Studio is reported here; writing its
-  // bytes back clears the report, though the design did not change.
+  // A record file broken outside Studio: the plan stays, as it was last read,
+  // and that is said first of all. What is typed is kept and can be saved once
+  // the bytes are back, though the design did not change.
   const recordFile = join(root, ".pymtheg/design/plan/records/R1.json");
   const recordBytes = await readFile(recordFile);
   await writeFile(recordFile, "{ unfinished");
-  await expect(panel.getByRole("alert")).toBeVisible();
+  const old = page.locator(".notices > .first");
+  await expect(old).toContainText("You see the plan as it was last read.");
+  await expect(nextName).toHaveValue("v2");
+  const finishing = panel.getByRole("button", {
+    name: "Finish and start next",
+  });
+  await expect(finishing).toHaveAttribute(
+    "title",
+    /R1\.json is not valid JSON/,
+  );
   await writeFile(recordFile, recordBytes);
-  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await expect(old).toHaveCount(0);
+  await expect(finishing).not.toHaveAttribute("aria-disabled");
   const items = panel.getByRole("table", { name: "Planned records" });
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
     "start in app.ts unchanged",

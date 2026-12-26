@@ -13,6 +13,7 @@ import {
   noPathMatches,
   type PathFilter,
 } from "./CodeSearch";
+import { SaveButton } from "./SaveButton";
 
 type Hit = SearchHit & { node: { type: "symbol"; id: string } };
 const targetKey = (link: RecordCodeLinks["links"][number]) =>
@@ -264,9 +265,8 @@ export function LinkCodeSearch({
                   })
                 }
               >
-                <button
+                <SaveButton
                   type="button"
-                  className="button secondary"
                   aria-label={
                     replacing
                       ? `Replace ${replacing.name} with ${hit.name} in ${hit.at ?? hit.file}`
@@ -279,7 +279,7 @@ export function LinkCodeSearch({
                 >
                   {replacing ? `Replace ${replacing.name} with` : "Link"}{" "}
                   {hit.name}
-                </button>
+                </SaveButton>
               </CodeLinkActions>
             </li>
           ))}
