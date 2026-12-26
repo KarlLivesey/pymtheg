@@ -695,6 +695,7 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
   const seen = ({
     open = "",
     stop = "",
+    inner = "",
     set = "",
     grown = "",
     held = "",
@@ -712,6 +713,7 @@ type Held = (flag: boolean) => () => { a(): void };\nexport const held: Held = (
 type Either = (() => A) | (() => B);\nexport function either() {\n  const one: Either = () => {\n    ${either}\n  };\n  return one;\n}
 export async function* later() {\n  let value: A | B = new A();\n  ${later}\n  yield value;\n}
 export const stop = () => {\n  ${stop}\n};
+export class Inner {\n  #stop(): never {\n    throw 0;\n  }\n  give = () => {\n    ${inner}\n  };\n}
 export const made = () => {\n  ${made}\n  return { a: new A(), b: new B() };\n};\nexport { log };\n`;
   // Whether an edit is known to be unseen without a description of the file.
   let steps = 0;
@@ -983,6 +985,7 @@ export const made = () => {\n  ${made}\n  return { a: new A(), b: new B() };\n};
 import type * as seen from "./seen";
 export type Given = ReturnType<typeof seen.open>;
 export type Never = [ReturnType<typeof seen.stop>] extends [never] ? A : string;
+export type Inner = [ReturnType<seen.Inner["give"]>] extends [never] ? A : string;
 export type Sure = undefined extends ReturnType<ReturnType<typeof seen.get>> ? string : A;
 export type Grown = ReturnType<typeof seen.grown>[number];
 export type Held = ReturnType<ReturnType<typeof seen.held>>;
@@ -996,6 +999,8 @@ declare const given: types.Given;
 given.a();
 declare const never: types.Never;
 never.a();
+declare const inner: types.Inner;
+inner.a();
 declare const sure: types.Sure;
 sure.a();
 declare const grown: types.Grown;
@@ -1021,6 +1026,7 @@ made.b();
       ),
       shape("a call that asserts", { open: "ensure(value);" }),
       shape("one that never comes back", { stop: "fail();" }),
+      shape("a private one", { inner: "this.#stop();" }),
       shape("neither", {}),
       shape("a function called in place", {
         stop: "(() => {\n    throw 0;\n  })();",

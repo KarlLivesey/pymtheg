@@ -104,14 +104,17 @@ export function answeredUnseen(
    * the compiler goes by that one. */
   const declared = (name: ts.Expression): ts.Type | undefined => {
     let symbol: ts.Symbol | undefined;
+    if (ts.isParenthesizedExpression(name)) return declared(name.expression);
     if (ts.isPropertyAccessExpression(name)) {
       const holder = declared(name.expression);
       symbol =
-        holder &&
-        checker.getPropertyOfType(
-          checker.getApparentType(holder),
-          name.name.text,
-        );
+        (holder &&
+          checker.getPropertyOfType(
+            checker.getApparentType(holder),
+            name.name.text,
+          )) ??
+        // A private one is not found by its text.
+        checker.getSymbolAtLocation(name.name);
     } else if (ts.isIdentifier(name)) {
       symbol = checker.getSymbolAtLocation(name);
       if (symbol && symbol.flags & ts.SymbolFlags.Alias)
@@ -230,7 +233,8 @@ const FOLLOWED = new Set<ts.SyntaxKind>([
 /**
  * The calls among statements of a function that are run and leave nothing:
  * expressions, and constants the rest of it does not name. Undefined for any
- * other. A call can still tell the compiler something: that is left to ask.
+ * other, and in a `try`, whose `catch` can follow each of them. A call can
+ * still tell the compiler something: that is left to ask.
  */
 function onlyRun(
   changed: readonly ts.Statement[],
@@ -256,8 +260,10 @@ function onlyRun(
     !!ts.forEachChild(node, (child) =>
       leaves(child, inner || ts.isFunctionLike(node)),
     );
+  const tried = (at: ts.Node): boolean =>
+    at !== within && (ts.isTryStatement(at) || tried(at.parent));
   for (const statement of changed) {
-    if (leaves(statement, false)) return undefined;
+    if (leaves(statement, false) || tried(statement)) return undefined;
     if (ts.isExpressionStatement(statement)) {
       if (ts.isCallExpression(statement.expression))
         calls.push(statement.expression);
