@@ -2,7 +2,7 @@
 // A link of a planning record is added or replaced once the server has said
 // which record its text means. A save pressed before that waits for it here,
 // and saves the record with it.
-import { useRef, type Dispatch, type SetStateAction } from "react";
+import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { PlanItem } from "../../src/architecture/schema";
 import { api } from "./api";
 
@@ -19,6 +19,7 @@ export function useLinkLookup(
   setError: (message: string) => void,
 ) {
   const asked = useRef<Asked | null>(null);
+  const [isAsking, setAsking] = useState(false);
   /** An exact ID, or the one record with that key or name. */
   const find = async (text: string) =>
     (await api(
@@ -52,7 +53,10 @@ export function useLinkLookup(
         onFound();
       }
       const before = await earlier?.answer;
-      if (asked.current === mine) asked.current = null;
+      if (asked.current === mine) {
+        asked.current = null;
+        setAsking(false);
+      }
       if (!before || "refused" in one) return one;
       if ("refused" in before) return before;
       return { change: (old) => one.change(before.change(old)) };
@@ -62,7 +66,8 @@ export function useLinkLookup(
       answer: look(),
     };
     asked.current = mine;
+    setAsking(true);
   }
-  /** What a save has to wait for. */
-  return { ask, waitsFor: () => asked.current };
+  /** What a save has to wait for, and whether there is any. */
+  return { ask, isAsking, waitsFor: () => asked.current };
 }

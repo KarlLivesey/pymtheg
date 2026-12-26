@@ -287,8 +287,8 @@ export function PlanEditor({
             look="primary"
             disabled={
               // An unchanged record has nothing to save, unless a link is
-              // being added (Save then says to finish it).
-              (editing && !changed && !target.trim()) ||
+              // being added (Save then says to finish it) or looked up.
+              (editing && !changed && !target.trim() && !links.isAsking) ||
               busy ||
               sourceBusy ||
               idConflict ||
