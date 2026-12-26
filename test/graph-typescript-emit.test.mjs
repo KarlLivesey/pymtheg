@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
+import { mkdir, symlink } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import * as graphStore from "../dist/graph/store.js";
 import { reachingNames } from "../dist/graph/languages/typescript/assumption-reach.js";
@@ -507,6 +509,20 @@ test("the checkout names the source of a package entry that is not built", async
       assert.deepEqual(graph.link("use.ts", "o2", "calls").data.assumes, [
         "ts-unbuilt-entry-is-compiler-emit",
       ]);
+      // Linked under a name that is not its own: inside it, only that one leads
+      // to its `exports`.
+      await graph.write("app/use.ts", 'import { open } from "alias"; open();');
+      await mkdir(join(graph.root, "app/node_modules"));
+      await symlink(
+        "../../packages/conditions",
+        join(graph.root, "app/node_modules/alias"),
+        "dir",
+      );
+      clean(await graph.reindex());
+      assert.equal(
+        target("app/use.ts", "open"),
+        "packages/conditions/src/index.ts#open",
+      );
     },
   );
 });
