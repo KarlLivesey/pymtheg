@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useChanged } from "./useChanged";
 import { api } from "./api";
+import { sayLeaving } from "./useScrollMemory";
 import {
   listedRevisionSchema,
   revisionPageSchema,
@@ -364,6 +365,7 @@ export function useArchitectureOverview({
       if (target.kind === "record") {
         const record = await readRecord(target.revision, target.id, signal);
         if (signal.aborted) return;
+        sayLeaving();
         opened.current = { ...target, id: record.entity.id };
         setImpactCount(30);
         setDetail(record);
@@ -381,6 +383,7 @@ export function useArchitectureOverview({
           ),
         );
         if (signal.aborted) return;
+        sayLeaving();
         opened.current = target;
         setDocument((old) => ({
           ...doc,
