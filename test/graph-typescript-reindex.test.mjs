@@ -526,17 +526,18 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
   assert.equal(worth(619, 2_650_000, 9_110_000), false);
   assert.equal(worth(15, 500, 2_000), true);
   // Many files again in many programs that load much of packages, one after
-  // another, take longer than everything does in several processes: trpc's 71
-  // projects, of which 48 load the edited file.
-  const whole = (characters, programs) =>
+  // another, take longer than everything does in several processes, and not
+  // than in one: trpc's 71 projects.
+  const whole = (characters, programs, faster = 2.5) =>
     quickerWhole(
       8_800_000,
       analysing(5_770_000),
       { characters, programs },
       { cost: 0, programs: 0 },
-      { programs: 71, faster: 3 },
+      { programs: 71, faster },
     );
   assert.equal(whole(2_000_000, 36), true);
+  assert.equal(whole(2_000_000, 36, 1), false);
   assert.equal(whole(60_000, 3), false);
   const loads = (text, ...loadedBy) => ({
     text,

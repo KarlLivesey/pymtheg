@@ -714,7 +714,7 @@ export async function scopedAnalysis(
       { cost: compared, programs: compared ? inOrder.length : 0 },
       {
         programs: model.groups.length,
-        faster: fasterInWorkers(model, files.length),
+        faster: fasterInWorkers(model, attempt.workers(model)),
       },
     );
   };

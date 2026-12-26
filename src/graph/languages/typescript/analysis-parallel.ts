@@ -62,7 +62,8 @@ export function analysisWorkers(
   const { groups } = model;
   const test = testHooks();
   if (Object.keys(test).length) return groups.length > 1 ? 2 : 0;
-  if (!worthWorkers(model, files)) return 0;
+  // Each worker builds the model again: worth it only for a larger project.
+  if (groups.length < MIN_GROUPS || files < MIN_FILES) return 0;
   if (memoryBudget(reserved) < 2 * MIN_WORKER_BYTES) {
     const free = 2 * memoryBudget(reserved);
     notice?.(littleMemory(free));
@@ -86,9 +87,6 @@ export function analysisWorkers(
   );
   return most > 1 ? most : 0;
 }
-/** Each worker builds the model again: worth it only for a larger project. */
-const worthWorkers = ({ groups }: ProjectModel, files: number) =>
-  groups.length >= MIN_GROUPS && files >= MIN_FILES;
 /** How many times as large as the largest project all of them are. */
 function inLargest(model: ProjectModel): number {
   let [total, largest] = [0, 0];
@@ -100,9 +98,12 @@ function inLargest(model: ProjectModel): number {
   return total / largest;
 }
 /** How many times as fast as in one process a full analysis is counted to be,
- * on any machine: with up to six processes, trpc's was 4 to 5 times. */
-export const fasterInWorkers = (model: ProjectModel, files: number): number =>
-  worthWorkers(model, files) ? Math.min(3, inLargest(model)) : 1;
+ * with so many workers. No more than it surely is: trpc's was 4 to 5 times with
+ * six, but a busy machine gives them less. */
+export const fasterInWorkers = (
+  model: ProjectModel,
+  workers: number,
+): number => (workers < 2 ? 1 : Math.min(2.5, workers, inLargest(model)));
 /** What to say where memory does not hold two workers. */
 const littleMemory = (free: number): ModuleNotice => ({
   code: "little-memory",

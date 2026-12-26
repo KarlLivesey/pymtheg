@@ -2,7 +2,8 @@
 // Whether comparing an edited file in every program that loads it, and
 // analysing the files that see it, is less work than analysing the whole
 // project. All of it is worked out from the source, which the graph knows:
-// counted, never timed, so the same edit goes the same way on every machine.
+// counted, never timed, so the same edit goes the same way on every machine
+// that runs a full analysis in as many processes.
 import type { GraphFile } from "../../types.js";
 
 // In thousand million instructions, measured in December 2026 on
