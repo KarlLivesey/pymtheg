@@ -2254,6 +2254,9 @@ test("a planning record shows its requirement links to code and their state afte
       return JSON.parse(decodeURIComponent(said)).at(-1);
     };
     assert.equal(await saidBeside(), refusal);
+    const stranger = await fetch(new URL("/api/last-plan", app.url));
+    assert.equal(stranger.status, 401);
+    assert.equal(stranger.headers.get("x-pymtheg-last-plan"), null);
     const undone = planningEvents.length;
     await writeFile(recordFile("R1"), good);
     await designFilesAfter(undone, "loaded");
