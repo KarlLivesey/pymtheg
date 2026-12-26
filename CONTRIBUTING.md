@@ -49,7 +49,6 @@ comment that says why.
 
 The owner publishes, by pushing a version tag (`v0.9.17`): the Release
 workflow runs the tests at that commit, publishes to npm and makes the GitHub
-release. The version is in three places that must agree: `version` in
-`package.json`, both root `version` fields in `package-lock.json`, and
-`identity.version` in `src/shared/identity-values.ts`
-(`test/package-version.test.mjs` fails if they differ).
+release. The version is `version` in `package.json`, repeated in both root
+`version` fields of `package-lock.json`; `npm version --no-git-tag-version`
+sets all three (`test/package-version.test.mjs` fails if they differ).

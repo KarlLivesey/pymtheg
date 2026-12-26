@@ -7,17 +7,24 @@
 //
 // An incremental compile re-emits only what changed, and keeps the output of
 // a source that is gone: those files are removed, so dist/ holds exactly what
-// a clean build writes. Without a cached build this is a clean build.
+// a clean build writes. Without an earlier build of its own there, this is a
+// clean build.
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+} from "node:fs";
 import { delimiter, join } from "node:path";
 
 const INFO = ".tsbuildinfo";
 
-/** Compiled files in dist/ whose TypeScript source no longer exists. */
-export function staleOutputs(dist = "dist", src = "src"): string[] {
-  if (!existsSync(dist)) return [];
-  const stale: string[] = [];
+/** What tsc wrote to dist/, each file with its source. */
+function outputs(dist = "dist", src = "src") {
+  const found: { path: string; source: string }[] = [];
   for (const entry of readdirSync(dist, {
     recursive: true,
     withFileTypes: true,
@@ -26,10 +33,21 @@ export function staleOutputs(dist = "dist", src = "src"): string[] {
     const path = join(entry.parentPath, entry.name);
     const base = /^(.*)\.(?:js|js\.map|d\.ts|d\.ts\.map)$/.exec(path)?.[1];
     if (base === undefined) continue;
-    const source = join(src, base.slice(dist.length + 1) + ".ts");
-    if (!existsSync(source)) stale.push(path);
+    found.push({
+      path,
+      source: join(src, base.slice(dist.length + 1) + ".ts"),
+    });
   }
-  return stale;
+  return found;
+}
+
+/** Whether dist/ is as the compile that wrote the build info left it. Another
+ * build (`npm run build`, tsc by hand) writes there without telling it, and
+ * tsc would then keep that build's files. */
+function isOurs() {
+  if (!existsSync("dist") || !existsSync(INFO)) return false;
+  const { mtimeMs } = statSync(INFO);
+  return outputs().every(({ path }) => statSync(path).mtimeMs <= mtimeMs);
 }
 
 const env = {
@@ -46,8 +64,7 @@ const run = (command: string) =>
   });
 
 if (process.argv[1] && import.meta.filename === process.argv[1]) {
-  // A build-info file whose outputs are missing would make tsc emit nothing.
-  if (!existsSync("dist")) rmSync(INFO, { force: true });
+  if (!isOurs()) rmSync(INFO, { force: true });
   const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as {
     scripts: Record<string, string>;
   };
@@ -59,7 +76,10 @@ if (process.argv[1] && import.meta.filename === process.argv[1]) {
     run(page!),
     (async () => {
       await run(`${compile} --incremental --tsBuildInfoFile ${INFO}`);
-      for (const path of staleOutputs()) rmSync(path, { force: true });
+      for (const { path, source } of outputs())
+        if (!existsSync(source)) rmSync(path, { force: true });
+      const now = new Date();
+      utimesSync(INFO, now, now);
       await run(hashes!);
     })(),
   ]);
