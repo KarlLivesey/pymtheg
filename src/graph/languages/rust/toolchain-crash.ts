@@ -11,19 +11,30 @@ import { join } from "node:path";
 const fileFor = (workDir: string, pass: string) =>
   join(workDir, `crash${pass}.json`);
 
-/** What a crash says, from the output of a run that ended with an error. */
-export function crashIn(
+/** An error of the system, as Rust writes one, or memory it did not give. */
+const OF_THE_SYSTEM =
+  /\bos error \d|\bOs \{ code: \d|\bmemory allocation of \d+ bytes failed|\bout of memory\b/i;
+
+/** The first panic that says why: one that only passes on that another thread
+ * has ended does not. */
+export const panicIn = (stderr: string): string | undefined =>
+  stderr
+    .split(/(?=panicked at )/)
+    .slice(1)
+    .map((said) => said.replace(/^(?:note:|stack backtrace:|thread ').*/ms, ""))
+    .find((said) => !said.includes("Any { .. }"));
+
+/**
+ * What a crash says, from the output of a run that ended with an error. If
+ * anything there names an error of the system it is none, whatever ended last.
+ * In doubt the run is made again: that costs time, the other way costs answers.
+ */
+export const crashIn = (
   code: number | null,
   stderr: string,
-): string | undefined {
-  // Rust's code for a panic. One over an error of the system names its number.
-  if (code !== 101) return undefined;
-  const at = stderr.lastIndexOf("panicked at");
-  const said = stderr.slice(at).replace(/^(?:note:|stack backtrace:).*/ms, "");
-  return at < 0 || /\bos error \d|\bOs \{ code: \d/.test(said)
-    ? undefined
-    : said;
-}
+): string | undefined =>
+  // Rust's code for a panic.
+  code === 101 && !OF_THE_SYSTEM.test(stderr) ? panicIn(stderr) : undefined;
 
 /** Why a run on these inputs is not made, if one crashed since then. */
 export function keptCrash(

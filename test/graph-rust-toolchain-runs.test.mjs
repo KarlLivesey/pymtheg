@@ -417,15 +417,19 @@ serial(
         assert.equal((await executeGraph(status)).sync.complete, true);
         assert.deepEqual(links(), everyFeature);
         // A crash of rust-analyzer is not repeated on the same inputs, unless
-        // it is asked for; one over the system (a full disk) can go away.
+        // it is asked for; one over the system (a full disk, no more threads)
+        // can go away. The panic that only passes it on does not say which.
         const behaviour = join(dirname(tools.runs), "behaviour.json");
         const answers = readFileSync(behaviour, "utf8");
+        const passedOn =
+          "thread 'main' panicked at b.rs:3:4:\ncalled `Result::unwrap()` on an `Err` value: Any { .. }";
         for (const [said, tries] of [
           ["no type for `Closure`", [1, 0, 0, 1]],
-          ["Os { code: 28, kind: StorageFull }", [1, 1, 1, 1]],
+          ["IOError(Os { code: 11, kind: WouldBlock })", [1, 1, 1, 1]],
+          ["cannot write: no space (os error 28)", [1, 1, 1, 1]],
         ]) {
           writeFileSync(lib, `${source}// ${said}\n`);
-          const scipSays = `thread 'main' panicked at a.rs:1:2:\n${said}\nnote: see`;
+          const scipSays = `thread 'a' panicked at a.rs:1:2:\n${said}\n${passedOn}\nnote: see`;
           writeFileSync(
             behaviour,
             JSON.stringify({ ...JSON.parse(answers), scipSays }),
