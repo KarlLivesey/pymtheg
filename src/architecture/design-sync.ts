@@ -250,7 +250,16 @@ export async function saveWrittenDesign(
   writer?: HistoryWriter,
 ) {
   if ((await saveDesignText(store)) !== "changed-outside") return;
-  await loadDesignTextForWrite(store.projectRoot, writer, undefined, true);
+  try {
+    await loadDesignTextForWrite(store.projectRoot, writer, undefined, true);
+  } catch (error) {
+    if (!(error instanceof ArchitectureConflict)) throw error;
+    // What it says it left alone is the folder: the change itself is saved.
+    throw new ArchitectureConflict(
+      `This change is saved in Pymtheg, but not in the design files: one of them was changed outside in the same moment and was left as it is. ${error.message.replace(" Nothing was changed.", "")}`,
+      { cause: error },
+    );
+  }
   if ((await saveDesignText(store)) === "changed-outside")
     throw new ArchitectureConflict(
       "The design files were changed outside Pymtheg while this was being saved, and this change is not in them. Check the current design, then save again.",
