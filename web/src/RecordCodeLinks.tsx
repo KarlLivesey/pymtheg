@@ -36,11 +36,14 @@ const lost = ({ state }: { state: string }) =>
 export function RecordCodeLinks({
   onOpenCode,
   record,
+  hash,
   changes = 0,
   never,
 }: {
   onOpenCode: OpenCode;
   record: string;
+  /** The record's own, as it is shown beside this. */
+  hash: string;
   /** Counts planning store changes made anywhere; each one reads again. */
   changes?: number;
   /** Code never carries this kind: shown only where some is linked. */
@@ -191,15 +194,25 @@ export function RecordCodeLinks({
       });
     };
   };
-  // Accept a changed link after review (the CLI and MCP refresh), as shown.
-  const accept = (link: Links["links"][number]) =>
+  // Accept a changed link after review (the CLI and MCP refresh), as shown:
+  // also while the links are read again, as the server refuses it if the code
+  // or the record is another by now. A second press on the same row is none.
+  const accepted = useRef<Links["links"][number]>(undefined);
+  const accept = (link: Links["links"][number]) => {
+    if (accepted.current === link) return;
+    accepted.current = link;
     api("architecture/code-links/refresh", {
       link: link.id,
       expectedTarget: link.target,
       expectedSource: link.sourceDigest,
+      expectedRecord: hash,
     })
       .then(changed(`Said that ${link.name} still fits`, link.name))
-      .catch(failed);
+      .catch((e: unknown) => {
+        accepted.current = undefined;
+        failed(e);
+      });
+  };
   // Link a proposed or candidate symbol the user chose (never automatic).
   const linkSymbol = (ref: string, name: string) =>
     api("architecture/code-links/add", { record, selector: ref })
@@ -403,19 +416,17 @@ export function RecordCodeLinks({
                         title={savingWaits}
                         aria-disabled={
                           !!savingWaits ||
-                          reading ||
                           showsOther(link) ||
                           removing === link.id
                         }
                         onClick={() => {
                           if (
                             savingWaits ||
-                            reading ||
                             showsOther(link) ||
                             removing === link.id
                           )
                             return;
-                          void accept(link);
+                          accept(link);
                         }}
                       >
                         {link.name} still fits

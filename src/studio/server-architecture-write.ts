@@ -141,6 +141,8 @@ export async function architectureWriteRoutes({
           (typeof data.expectedSource !== "string" ||
             !/^[a-f0-9]{64}$/.test(data.expectedSource) ||
             data.to !== undefined)) ||
+        (data.expectedRecord !== undefined &&
+          typeof data.expectedRecord !== "string") ||
         (data.expectedTarget !== undefined &&
           typeof data.expectedTarget !== "string")
       )
@@ -158,6 +160,9 @@ export async function architectureWriteRoutes({
         link: data.link,
         ...(data.expectedSource !== undefined
           ? { expectedSource: data.expectedSource }
+          : {}),
+        ...(data.expectedRecord !== undefined
+          ? { expectedRecord: data.expectedRecord }
           : {}),
         ...(data.to !== undefined ? { to: data.to } : {}),
         noSync: true,

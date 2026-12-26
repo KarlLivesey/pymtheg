@@ -213,6 +213,7 @@ export function Inspector({
     <RecordCodeLinks
       onOpenCode={onOpenCode}
       record={entity.id}
+      hash={entity.contentHash}
       changes={changes}
       never={question || statusSettled.has(entity.kind)}
     />
