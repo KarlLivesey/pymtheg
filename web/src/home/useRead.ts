@@ -11,9 +11,15 @@ export interface Read<T> {
   error: string;
 }
 
-/** Reads `path` (null: not yet), and again with every change of `round`. */
-export function useRead<T>(path: string | null, round: number): Read<T> {
-  const [read, setRead] = useState<Read<T> & { path?: string }>({
+/** Reads `path` (null: not yet), and again with every change of `round`. What
+ * was read of the same thing stays until the newer answer is there. */
+export function useRead<T>(
+  path: string | null,
+  round: number,
+  /** What it is of, where the path has more in it, as the revision. */
+  of = path,
+): Read<T> {
+  const [read, setRead] = useState<Read<T> & { of?: string | null }>({
     value: null,
     error: "",
   });
@@ -23,17 +29,17 @@ export function useRead<T>(path: string | null, round: number): Read<T> {
     api(path, undefined, request.signal)
       .then((answer) => {
         if (!request.signal.aborted)
-          setRead({ value: answer as T, error: "", path });
+          setRead({ value: answer as T, error: "", of });
       })
       .catch((reason: unknown) => {
         if (request.signal.aborted) return;
         setRead({
           value: null,
           error: reason instanceof Error ? reason.message : String(reason),
-          path,
+          of,
         });
       });
     return () => request.abort();
-  }, [path, round]);
-  return read.path === path ? read : { value: null, error: "" };
+  }, [path, round, of]);
+  return read.of === of ? read : { value: null, error: "" };
 }

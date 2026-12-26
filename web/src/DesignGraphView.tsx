@@ -192,8 +192,12 @@ export function DesignGraphView({
   const graph = useRef<HTMLElement>(null);
   const historyNav = useFocusOnRemoval(graph);
   const [answer, setAnswer] = useState<{
+    /** The page it is of, and that page as it was read. */
+    page: string;
     key: string;
     value: DesignGraphAnswer;
+    /** The plan's rows were not up to date: it is asked again. */
+    behind: boolean;
   } | null>(null);
   const [error, setError] = useState("");
   // The node a user chose, with the level and page it was chosen on.
@@ -246,8 +250,16 @@ export function DesignGraphView({
       query.set("anchor", level.anchor);
     api(`architecture/design-graph?${query}`, undefined, cancel.signal)
       .then((value) => {
-        if (!cancel.signal.aborted)
-          setAnswer({ key, value: value as DesignGraphAnswer });
+        if (cancel.signal.aborted) return;
+        const read = value as DesignGraphAnswer;
+        const behind = read.planned && !read.current;
+        // One that is not up to date never takes the place of one that was.
+        setAnswer((old) => ({
+          page,
+          key,
+          value: behind && old?.page === page ? old.value : read,
+          behind,
+        }));
       })
       .catch((e: unknown) => {
         if (cancel.signal.aborted) return;
@@ -255,8 +267,19 @@ export function DesignGraphView({
         setError(message || "Could not load this level.");
       });
     return () => cancel.abort();
-  }, [key, level, loading]);
-  const shown = answer?.key === key ? answer.value : null;
+  }, [key, page, level, loading]);
+  const behind = answer?.key === key && answer.behind;
+  useEffect(() => {
+    if (!behind) return;
+    const timer = setTimeout(
+      () => setAnswer((old) => old && { ...old, key: "" }),
+      1000,
+    );
+    return () => clearTimeout(timer);
+  }, [behind, answer]);
+  // While the plan is read again its page stays: what one is on, and presses,
+  // must not go from under them.
+  const shown = answer?.page === page ? answer.value : null;
   const pageTotal = pagedTotal(level, shown, declared.length);
   if (!focus) {
     const available = availableLevel(level, pageTotal);
@@ -522,8 +545,10 @@ export function DesignGraphView({
           showGroup={({ group, label, level: result }) => {
             const target = { group, label, offset: result.offset };
             setAnswer({
+              page: pageKey(target),
               key: readKey(pageKey(target), planningChanges),
               value: { planned: true, current: true, level: result },
+              behind: false,
             });
             setTrail([]);
             reveal(target, focus.id);
@@ -549,7 +574,7 @@ export function DesignGraphView({
               offset: (next - 1) * PAGE,
             })
           }
-          loading={loading ? "Loading this level…" : ""}
+          loading={loading && !shown ? "Loading this level…" : ""}
         />
         {error && (
           <div role="alert">
@@ -561,10 +586,9 @@ export function DesignGraphView({
             />
           </div>
         )}
-        {shown && shown.planned && !shown.current && (
+        {behind && (
           <p className="message notice-message">
-            The plan's stored rows are being brought up to date; they are read
-            again after the next planning change.
+            The plan is being brought up to date; it is read again in a moment.
           </p>
         )}
         {level.group === DESIGN && !declared.length ? (

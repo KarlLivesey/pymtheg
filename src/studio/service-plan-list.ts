@@ -10,6 +10,7 @@ import type {
   PlanListRow,
   PlanListView,
   RowTrouble,
+  RecordInVersion,
 } from "../shared/plan-list.js";
 import { hash } from "../shared/identity.js";
 import {
@@ -29,7 +30,11 @@ import {
   type WorkIssue,
   type WorkItem,
 } from "../architecture/work.js";
+import { listCodeLinks } from "../architecture/code-links-list.js";
+import { planItemDetail } from "../architecture/plan-item-reads.js";
+import { planShownStates } from "../architecture/plan-shown-state.js";
 import { StudioError } from "./errors.js";
+import { doneStates, recordNext } from "./record-next.js";
 import {
   checkStanding,
   codeIssuesOf,
@@ -232,18 +237,23 @@ function rowOf(
   };
 }
 
+const troubleOf = (row: Record<string, unknown>): RowTrouble => ({
+  brief: String(row.brief),
+  more: Number(row.more),
+  ...(row.drift ? { drift: true } : {}),
+});
+/** The code and the plan have come apart. */
+const drifts = new Set<WorkIssue["kind"]>(["linked-code", "plan-drift"]);
+
 /** What today's code says is wrong with these records. */
 function troublesOf(db: Database, rows: readonly { id: string }[]) {
   return new Map(
     db
       .prepare(
-        "SELECT id, brief, more FROM temp.trouble WHERE id IN (SELECT value FROM json_each(?))",
+        "SELECT id, brief, more, drift FROM temp.trouble WHERE id IN (SELECT value FROM json_each(?))",
       )
       .all(JSON.stringify(rows.map(({ id }) => id)))
-      .map((row): [string, RowTrouble] => [
-        String(row.id),
-        { brief: String(row.brief), more: Number(row.more) },
-      ]),
+      .map((row): [string, RowTrouble] => [String(row.id), troubleOf(row)]),
   );
 }
 
@@ -403,13 +413,13 @@ function nextList(reading: Reading): Listed {
   const listed = rowsOf(reading, found);
   const wrong = troublesOf(db, listed.items);
   const waits = db.prepare(
-    "SELECT waits_for, waits FROM temp.ordered WHERE id = ?",
+    "SELECT waits_for ->> 0 AS waits_for, waits, awaited FROM temp.ordered WHERE id = ?",
   );
   return {
     ...listed,
     ready: found.ready,
     items: listed.items.map((row) => {
-      const { waits_for, waits: n } = waits.get(row.id)!;
+      const { waits_for, waits: n, awaited } = waits.get(row.id)!;
       const trouble: RowTrouble | undefined =
         wrong.get(row.id) ??
         (n
@@ -418,7 +428,13 @@ function nextList(reading: Reading): Listed {
               more: Number(n) - 1,
               waits: true,
             }
-          : undefined);
+          : awaited
+            ? {
+                brief: `${Number(awaited)} ${awaited === 1 ? "waits" : "wait"} for it`,
+                more: 0,
+                waits: true,
+              }
+            : undefined);
       return { ...row, ...(trouble ? { trouble } : {}) };
     }),
   };
@@ -497,12 +513,14 @@ async function findWrong(
   const found = key + String(!!ask.withoutCheck);
   if (standing.wrong?.key !== found) {
     db.exec(
-      "CREATE TEMP TABLE IF NOT EXISTS wrong (place INTEGER PRIMARY KEY, id TEXT NOT NULL, brief TEXT NOT NULL, more INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS temp.wrong_id ON wrong (id); DELETE FROM temp.wrong;",
+      "CREATE TEMP TABLE IF NOT EXISTS wrong (place INTEGER PRIMARY KEY, id TEXT NOT NULL, brief TEXT NOT NULL, more INTEGER NOT NULL, drift INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS temp.wrong_id ON wrong (id); DELETE FROM temp.wrong;",
     );
-    const keep = db.prepare("INSERT INTO temp.wrong VALUES (NULL, ?, ?, ?)");
+    const keep = db.prepare("INSERT INTO temp.wrong VALUES (NULL, ?, ?, ?, ?)");
     const withoutCheck = ask.withoutCheck
-      ? keepUnsaid(issues, (id) => keep.run(id, briefs.at(-1)![1], 0))
-      : keepWrong(issues, (id, brief, more) => keep.run(id, brief, more));
+      ? keepUnsaid(issues, (id) => keep.run(id, briefs.at(-1)![1], 0, 0))
+      : keepWrong(issues, (id, brief, more, drift) =>
+          keep.run(id, brief, more, Number(drift)),
+        );
     standing.wrong = { from, key: found, withoutCheck };
   } else standing.wrong = { ...standing.wrong, from };
   return found;
@@ -512,11 +530,11 @@ async function findWrong(
  * without a check: those are counted. */
 function keepWrong(
   items: Iterable<WorkItem>,
-  keep: (id: string, brief: string, more: number) => void,
+  keep: (id: string, brief: string, more: number, drift: boolean) => void,
 ): number {
   const rows = new Map<
     string,
-    { rank: number; brief: string; briefs: Set<string> }
+    { rank: number; brief: string; briefs: Set<string>; drift: boolean }
   >();
   let withoutCheck = 0;
   const take = (issue: WorkIssue) => {
@@ -526,9 +544,12 @@ function keepWrong(
       (issue.origin === "imported" ? briefs.length : 0);
     const brief = briefOf(issue);
     const row = rows.get(issue.id);
-    if (!row) rows.set(issue.id, { rank, brief, briefs: new Set([brief]) });
+    const drift = drifts.has(issue.kind);
+    if (!row)
+      rows.set(issue.id, { rank, brief, briefs: new Set([brief]), drift });
     else {
       row.briefs.add(brief);
+      row.drift ||= drift;
       if (rank < row.rank) Object.assign(row, { rank, brief });
     }
   };
@@ -544,10 +565,10 @@ function keepWrong(
       for (const issue of item.issues()) take(issue);
   }
   // Among equals as the plan has them.
-  for (const [id, { brief, briefs }] of [...rows].sort(
+  for (const [id, { brief, briefs, drift }] of [...rows].sort(
     ([, a], [, b]) => a.rank - b.rank,
   ))
-    keep(id, brief, briefs.size - 1);
+    keep(id, brief, briefs.size - 1, drift);
   return withoutCheck;
 }
 function keepUnsaid(items: Iterable<WorkItem>, keep: (id: string) => void) {
@@ -564,17 +585,14 @@ function keepUnsaid(items: Iterable<WorkItem>, keep: (id: string) => void) {
 function attentionList(reading: Reading): Listed {
   const listed = rowsOf(reading, kept(reading, "temp.wrong", "w.place", "0"));
   const wrong = reading.store.db.prepare(
-    "SELECT brief, more FROM temp.wrong WHERE id = ?",
+    "SELECT brief, more, drift FROM temp.wrong WHERE id = ?",
   );
   return {
     ...listed,
-    items: listed.items.map((row) => {
-      const { brief, more } = wrong.get(row.id)!;
-      return {
-        ...row,
-        trouble: { brief: String(brief), more: Number(more) },
-      };
-    }),
+    items: listed.items.map((row) => ({
+      ...row,
+      trouble: troubleOf(wrong.get(row.id)!),
+    })),
   };
 }
 
@@ -603,4 +621,99 @@ export async function recordIssues(
   return [...everyIssue(issues)]
     .filter((issue) => issue.id === id)
     .sort((a, b) => rankOf.get(a.kind)! - rankOf.get(b.kind)!);
+}
+
+/** States of a part that is not waited for. */
+const gone = ["dropped", "disabled", "superseded"];
+/** How a record stands and what to do with it next. Its links are read as
+ * its page lists them, its faults as they are told there. */
+export async function recordInVersion(
+  source: PlanListSource,
+  { id, revision }: { id: string; revision?: string | undefined },
+  signal: AbortSignal,
+): Promise<RecordInVersion> {
+  const { architecture, standing } = source;
+  const issues = await recordIssues(source, { id, revision }, signal);
+  const read = (await revisionView(architecture, revision))!;
+  const { view, store } = read,
+    { db } = store;
+  const record = view.entity(id)!;
+  if (storeActiveRevisionId(store) !== view.id || !id.startsWith("plan:"))
+    return { waitsFor: [], waits: 0, issues };
+  await orderStanding(standing, signal);
+  const { root } = standing;
+  const at = { root, storedGraph: true, designLoaded: true, signal } as const;
+  const [{ states }, listed] = await Promise.all([
+    planShownStates(at, [id.slice(5)]),
+    listCodeLinks({ ...at, record: id }),
+  ]);
+  const version = openVersion(db)?.id;
+  const ordered = db.prepare(
+    "SELECT waits_for, waits, work FROM temp.ordered WHERE id = ?",
+  );
+  const row = ordered.get(id);
+  const work = row?.work as RecordInVersion["work"];
+  const waits = Number(row?.waits ?? 0);
+  const names = row ? (JSON.parse(String(row.waits_for)) as string[]) : [];
+  const named = (other: string) => ({
+    id: other,
+    name: view.entity(other)?.name ?? "",
+  });
+  const stateOf = standingOf(standing);
+  const parts = view
+    .edgesInto(id)
+    .filter((edge) => edge.kind === "part-of" && !edge.unresolved)
+    .map((edge) => edge.from);
+  const shown = states.get(id.slice(5));
+  const reworded =
+    record.kind === "decision" &&
+    !!(await planItemDetail({ ...at, item: id })).previousDecision;
+  return {
+    ...(version === undefined ? {} : { version }),
+    ...(work ? { work } : {}),
+    waitsFor: names.map((item) => named("plan:" + item)),
+    waits,
+    issues,
+    ...(shown
+      ? {
+          shown,
+          next: recordNext({
+            kind: record.kind,
+            status: record.status,
+            reworded,
+            owner: record.owner,
+            shown,
+            version,
+            work,
+            waits,
+            links: listed.links.map((link) => ({
+              id: link.link.id,
+              path: link.current?.path ?? link.link.symbol.path,
+              name: link.current?.name ?? link.link.symbol.name,
+              state: link.state,
+              recordChanged: !!link.recordChanged,
+            })),
+            codeRead: standing.codeRead,
+            issues,
+            partsOnly: !!shown.partsOnly,
+            openParts: parts.filter((part) => ordered.get(part)).map(named),
+            otherParts: parts
+              .filter((part) => {
+                const state = stateOf(part.slice(5)) ?? "";
+                return (
+                  !ordered.get(part) &&
+                  !doneStates.has(state) &&
+                  !gone.includes(state)
+                );
+              })
+              .map(named),
+            hasParts: parts.length > 0,
+            liveParts: parts.some(
+              (part) => !gone.includes(stateOf(part.slice(5)) ?? ""),
+            ),
+            named,
+          }),
+        }
+      : {}),
+  };
 }

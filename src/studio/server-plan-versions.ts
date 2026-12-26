@@ -174,6 +174,7 @@ export function planVersionRoutes(
           );
         return send(
           await planBuildOrder({
+            startFirst: true,
             ...options,
             includeOrderDigest: true,
             ...(readiness ? { readiness } : {}),

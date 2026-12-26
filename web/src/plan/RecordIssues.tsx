@@ -6,21 +6,22 @@ import type { WorkIssue } from "../../../src/architecture/work";
 import { AnalysisList } from "../AnalysisList";
 import { api } from "../api";
 
-export function RecordIssues({
-  id,
-  revision,
-  changes,
-  onOpenCopy,
-}: {
-  id: string;
-  revision: string;
-  changes: number;
-  /** Opens the other of two copies that differ. */
-  onOpenCopy: (record: string) => void;
-}) {
+export interface IssuesRead {
+  /** Undefined until they are read. */
+  issues: WorkIssue[] | undefined;
+  error: string;
+  retry: () => void;
+}
+/** What the checks say about one record. Of the same record the last answer
+ * stays until the newer one is there. */
+export function useRecordIssues(
+  id: string,
+  revision: string,
+  changes: number,
+): IssuesRead {
   const key = `${revision} ${id} ${changes}`;
   const [read, setRead] = useState<{
-    key: string;
+    id: string;
     issues?: WorkIssue[];
     error?: string;
   }>();
@@ -35,35 +36,52 @@ export function RecordIssues({
     )
       .then((value) => {
         if (!request.signal.aborted)
-          setRead({ key, issues: value as WorkIssue[] });
+          setRead({ id, issues: value as WorkIssue[] });
       })
       .catch((reason: unknown) => {
         if (!request.signal.aborted)
           setRead({
-            key,
+            id,
             error: reason instanceof Error ? reason.message : String(reason),
           });
       });
     return () => request.abort();
   }, [key, revision, id, attempt]);
-  if (read?.key === key && read.error)
+  const shown = read?.id === id ? read : undefined;
+  return {
+    issues: shown?.issues,
+    error: shown?.error ?? "",
+    retry: () => setAttempt((n) => n + 1),
+  };
+}
+
+export function RecordIssues({
+  read: { issues, error, retry },
+  loud = true,
+  onOpenCopy,
+}: {
+  read: IssuesRead;
+  /** It is what to do next; else it is told quietly. */
+  loud?: boolean;
+  /** Opens the other of two copies that differ. */
+  onOpenCopy: (record: string) => void;
+}) {
+  if (error)
     return (
       <p role="alert">
-        What is wrong here could not be read. {read.error}{" "}
-        <button
-          type="button"
-          className="text-link"
-          onClick={() => setAttempt((n) => n + 1)}
-        >
+        What is wrong here could not be read. {error}{" "}
+        <button type="button" className="text-link" onClick={retry}>
           Try again
         </button>
       </p>
     );
-  if (!read?.issues?.length) return null;
-  const { issues } = read;
+  if (!issues?.length) return null;
   return (
-    <section className="record-issues" aria-label="What needs attention">
-      <h3>What needs attention</h3>
+    <section
+      className={loud ? "record-issues" : "record-issues quiet"}
+      aria-label="What needs attention"
+    >
+      <h3 tabIndex={-1}>What needs attention</h3>
       <ul>
         {issues.map((issue, i) => (
           <li key={i}>
