@@ -368,10 +368,14 @@ export function walkedSource(
   record?: { path: string; fresh: boolean; keep: boolean },
 ): TreeSource {
   let known: ReadonlyMap<string, KnownFile> | undefined;
+  /** What the record holds. */
+  let kept: ReadonlyMap<string, KnownFile> = new Map();
   return {
     capture: async (signal) => {
-      known ??=
-        record && !record.fresh ? loadKnownFiles(record.path) : new Map();
+      if (!known) {
+        if (record && !record.fresh) kept = loadKnownFiles(record.path);
+        known = kept;
+      }
       const listing: InventoryListing = {
         discovered: 0,
         unclaimed: [],
@@ -387,8 +391,9 @@ export function walkedSource(
         filter,
         cache,
       );
-      if (record?.keep && !sameFiles(known, next))
-        saveKnownFiles(record.path, next);
+      // At a project's first index its folder is only made later.
+      if (record?.keep && !sameFiles(kept, next))
+        if (saveKnownFiles(record.path, next)) kept = next;
       known = next;
       const { unclaimed, ignoredSymlinks } = listing;
       return { files, unclaimed, ignoredSymlinks, notices: 0 };
