@@ -207,10 +207,14 @@ export async function planItemDetail(
         );
       return records;
     };
-    // The versions it was in under this ID or an earlier one.
+    // The versions it was in under this ID or an earlier one that no other
+    // record has now.
+    const earlier = (record.previousIds ?? []).filter(
+      (one) => !snapshot.records.record(one),
+    );
     const history = table.itemHistory(
       store.db,
-      [id, ...(record.previousIds ?? [])],
+      [id, ...earlier],
       pageArgument(input.offset, 0, Number.MAX_SAFE_INTEGER),
       Math.max(1, pageArgument(input.limit, 100, 1000)),
     );

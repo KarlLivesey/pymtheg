@@ -229,7 +229,9 @@ database. When both changed since they last matched, changes to different
 records and documents go together. One changed in both is refused, with
 nothing changed, until a person keeps one of the two:
 `pymtheg plan keep saved` or `plan keep files`, for all or by ID; the other
-stays in the history. A file still holding Git's conflict markers is reported
+stays in the history. Two new records with the same ID can both stay:
+`plan keep both` gives the one saved here the next free ID, with its links.
+A file still holding Git's conflict markers is reported
 by name and nothing is loaded until it is resolved. Until then Studio shows
 the plan as it was last read and says so; commands and agents are refused.
 
