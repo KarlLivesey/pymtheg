@@ -7,7 +7,14 @@ import {
   search,
   searchKeymap,
 } from "@codemirror/search";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   EditorState,
   Compartment,
@@ -18,7 +25,6 @@ import {
 import {
   EditorView,
   keymap,
-  lineNumbers,
   highlightActiveLine,
   Decoration,
   hoverTooltip,
@@ -47,6 +53,16 @@ import {
   closeBrackets,
   closeBracketsKeymap,
 } from "@codemirror/autocomplete";
+import type { Finding } from "../../src/shared/identity";
+import {
+  faultMarks,
+  foundAt,
+  hideMessage,
+  openMessages,
+  showMessage,
+  type OpenMessage,
+} from "./fault-marks";
+import { useFaults, type Found } from "./useFaults";
 import * as completionPositions from "../../src/studio/completion-position";
 const selected = StateEffect.define<{ from: number; to: number } | null>();
 const selectionField = StateField.define<DecorationSet>({
@@ -124,11 +140,20 @@ export function Editor(props: {
   onCheck: () => void;
   onSave: () => void;
   onNavigate: (offset: number, references: boolean) => void;
-  onFinding: ((offset: number, backwards: boolean) => void) | undefined;
+  /** With the start of the caret's line. */
+  onFinding:
+    | ((offset: number, backwards: boolean, line: number) => void)
+    | undefined;
+  /** What the latest check found in this text; undefined while none is of it. */
+  found: Found | undefined;
+  goTo: { finding: Finding } | null;
+  onGoTo: (finding: Finding) => void;
+  faultMessage: (message: OpenMessage, close: () => void) => ReactNode;
   onCursor: (offset: number) => void;
   hover: (offset: number) => string | null;
   onActions?: (actions: EditorActions | null) => void;
 }) {
+  const [messages] = useState(openMessages);
   const parent = useRef<HTMLDivElement>(null),
     view = useRef<EditorView | null>(null),
     latest = useRef(props),
@@ -150,7 +175,8 @@ export function Editor(props: {
     function finding(editor: EditorView, backwards: boolean) {
       const move = latest.current.onFinding;
       if (!move) return false;
-      move(editor.state.selection.main.from, backwards);
+      const { from } = editor.state.selection.main;
+      move(from, backwards, editor.state.doc.lineAt(from).from);
       return true;
     }
     const config = {
@@ -159,7 +185,15 @@ export function Editor(props: {
         anchor: Math.min(latest.current.initialCursor ?? 0, doc.length),
       },
       extensions: [
-        lineNumbers(),
+        faultMarks((fault, editor) => {
+          if (latest.current.found) latest.current.onGoTo(fault.finding);
+          else {
+            // The list is of another text; the mark knows where it is.
+            editor.dispatch({ selection: { anchor: fault.from } });
+            editor.focus();
+            showMessage(editor, messages, fault);
+          }
+        }, messages),
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({
           "aria-label": "Specification source",
@@ -183,16 +217,21 @@ export function Editor(props: {
         ),
         selectionField,
         hoverTooltip((view, pos) => {
-          const text = latest.current.hover(pos);
-          if (!text) return null;
+          const text = latest.current.hover(pos),
+            found = foundAt(view.state, pos);
+          if (!text && !found) return null;
           return {
             pos,
             above: true,
             create() {
               const dom = document.createElement("div");
               dom.className = "symbol-tooltip";
-              dom.textContent =
-                text + " · F12 definition · Shift F12 references";
+              dom.textContent = [
+                found,
+                text && text + " · F12 definition · Shift F12 references",
+              ]
+                .filter(Boolean)
+                .join("\n");
               return { dom };
             },
           };
@@ -417,7 +456,7 @@ export function Editor(props: {
       editor.destroy();
       view.current = null;
     };
-  }, []);
+  }, [messages]);
   useEffect(() => {
     const editor = view.current;
     if (!editor) return;
@@ -428,6 +467,8 @@ export function Editor(props: {
     const value =
       edit?.doc === editor.state.doc ? edit.value : editor.state.doc.toString();
     if (value !== props.value) {
+      // All of the text is replaced: no place in it is known any more.
+      if (messages.get()) hideMessage(editor, messages);
       applying.current = true;
       try {
         editor.dispatch({
@@ -444,7 +485,7 @@ export function Editor(props: {
         applying.current = false;
       }
     }
-  }, [props.value]);
+  }, [props.value, messages]);
   useEffect(() => {
     view.current?.dispatch({
       effects: editable.current.reconfigure([
@@ -491,15 +532,32 @@ export function Editor(props: {
       ...(range ? { selection: { anchor: range.from, head: range.to } } : {}),
     });
   }, [props.range, props.value, props.offsets]);
+  const message = useFaults(
+    view,
+    messages,
+    props.found,
+    (offset) => {
+      const length = view.current?.state.doc.length ?? 0;
+      return Math.min(
+        length,
+        props.value.length === length ? offset : props.offsets.editor(offset),
+      );
+    },
+    props.goTo,
+    props.faultMessage,
+  );
   useEffect(() => {
     // Only a new jump should move focus, not a later change of report.
     if (props.range && latest.current.focusRange) view.current?.focus();
   }, [props.range]);
   return (
-    <div
-      className="editor"
-      ref={parent}
-      aria-label={props.readonly ? "Run source snapshot" : "Source editor"}
-    />
+    <>
+      <div
+        className="editor"
+        ref={parent}
+        aria-label={props.readonly ? "Run source snapshot" : "Source editor"}
+      />
+      {message}
+    </>
   );
 }
