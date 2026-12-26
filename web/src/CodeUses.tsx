@@ -305,7 +305,7 @@ export function CodeUses({
             Show more: {rest.toLocaleString("en")} are not listed yet
           </button>
         )}
-        {found && direction === "in" && (
+        {found && !read.error && direction === "in" && (
           <div className="use-others">{uncertain(found)}</div>
         )}
         {!!found?.tests && (
