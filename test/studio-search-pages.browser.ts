@@ -365,9 +365,7 @@ try {
   await expect(count).toHaveText("Showing 125 of 125 documents");
   await expect(documents.nth(10)).toBeFocused();
   assert.equal(
-    await page.evaluate(
-      () => (window as unknown as { fewest: number }).fewest,
-    ),
+    await page.evaluate(() => (window as unknown as { fewest: number }).fewest),
     125,
   );
   await page.keyboard.press("Escape");
