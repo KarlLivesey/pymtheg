@@ -2951,6 +2951,15 @@ test("a planning record shows its requirement links to code and their state afte
       expectedSource: shown.links[0].sourceDigest,
     });
     assert.equal(staleReview.status, 409);
+    // The record someone else changed since is no more reviewed than the code.
+    const otherRecord = await call("architecture/code-links/refresh", {
+      link: after.links[0].id,
+      expectedTarget: after.links[0].target,
+      expectedSource: after.links[0].sourceDigest,
+      expectedRecord: "0".repeat(64),
+    });
+    assert.equal(otherRecord.status, 409);
+    assert.match(otherRecord.body.error, /The record changed/);
     const attention = (
       await ok(
         "architecture/work?limit=1000&revision=" +
@@ -3052,10 +3061,15 @@ test("a planning record shows its requirement links to code and their state afte
       });
       live.exec(`VACUUM INTO '${backup}'`);
       live.close();
+      const { index } = await ok("architecture");
+      const record = await ok(
+        `architecture/record?id=plan:R1&revision=${index.id}`,
+      );
       await ok("architecture/code-links/refresh", {
         link: after.links[0].id,
         expectedTarget: after.links[0].target,
         expectedSource: after.links[0].sourceDigest,
+        expectedRecord: record.entity.contentHash,
       });
       await awaited(settled, "auto-sync settled");
       codeAttentionHooks.beforeDrift = () => {
