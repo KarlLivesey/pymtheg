@@ -125,13 +125,15 @@ function fromRows(db: Database): PlanningRecords {
         .map((r) => String(r.id)),
     ));
   const second = db.prepare(
-    "SELECT 1 FROM plan_records WHERE id = ? LIMIT 1 OFFSET 1",
+    "SELECT id FROM plan_records WHERE id = ? LIMIT 1 OFFSET 1",
   );
   let askedAlone = 0;
   const repeated = (id: string) =>
     everyRepeated || askedAlone >= aloneAtMost
       ? allRepeated().has(id)
-      : (askedAlone++, second.get(id) !== undefined);
+      : // Compared here too: SQLite holds IDs with unlike broken characters
+        // as one text.
+        (askedAlone++, second.get(id)?.id === id);
   // A record whose ID another record also has, under the ID the index
   // gives it.
   const renamed = <T extends PlanListing>(item: PlanItem, entity: T): T => {
