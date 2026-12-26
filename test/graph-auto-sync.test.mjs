@@ -412,7 +412,13 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
           assert.equal(read() - before, warm ? started : expected);
           assert.deepEqual(
             captured,
-            await captureInventory(root, registry, signal, undefined, await filter()),
+            await captureInventory(
+              root,
+              registry,
+              signal,
+              undefined,
+              await filter(),
+            ),
           );
         }
       // Changed again in the tick that it was read in: it is read again.
@@ -423,7 +429,13 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
       const { files: last } = await capture(false);
       assert.deepEqual(
         last,
-        await captureInventory(root, registry, signal, undefined, await filter()),
+        await captureInventory(
+          root,
+          registry,
+          signal,
+          undefined,
+          await filter(),
+        ),
       );
     } finally {
       t.mock.timers.reset();
