@@ -98,7 +98,16 @@
 .in-place-refused {
   color: var(--danger);
 }
+.in-place-open .for-touch {
+  display: none;
+}
 @media (pointer: coarse) {
+  .architecture-detail .in-place-open .for-keys {
+    display: none;
+  }
+  .architecture-detail .in-place-open .for-touch {
+    display: block;
+  }
   .in-place .icon-button,
   .in-place-menu {
     min-width: 44px;

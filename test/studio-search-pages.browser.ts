@@ -577,6 +577,28 @@ try {
   await expect(
     detail.getByRole("alert").filter({ hasText: "“Step 1 mine” was not kept" }),
   ).toBeVisible();
+  // It takes the place of what is seen, not of a change after that.
+  await page.route(
+    "**/api/architecture/plan",
+    async (route) => {
+      await changePlanVersion({
+        root,
+        source: "Test",
+        action: "plan",
+        items: [
+          { item: "N1", title: "A third", expectedHash: await hashOf("N1") },
+        ],
+      });
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const mine = detail.getByRole("button", { name: "Use mine instead" });
+  await mine.click();
+  await expect(heading).toContainText("A third");
+  await mine.click();
+  await expect(heading).toContainText("Step 1 mine");
+  await expect(line("Step 1 mine")).toBeVisible();
   await back.click();
   await which("All").click();
   await showSections();

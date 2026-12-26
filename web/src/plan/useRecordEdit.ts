@@ -22,6 +22,8 @@ export interface Refused {
   /** What was to be kept. */
   value: string;
   reason: string;
+  /** Someone else changed the record: their text stands now. */
+  elsewhere: boolean;
 }
 interface Told {
   value: string;
@@ -44,12 +46,17 @@ const words: Record<EditedField, string> = {
   group: "group",
 };
 const never = new AbortController().signal;
+/** What stands there is not what one saw. */
+class ChangedElsewhere extends Error {}
 const changedSince = (field: EditedField) =>
-  `The ${words[field]} was changed elsewhere since.`;
+  new ChangedElsewhere(`The ${words[field]} was changed elsewhere since.`);
+const byAnother = (error: unknown) =>
+  error instanceof ChangedElsewhere ||
+  (error instanceof ApiError &&
+    error.status === 409 &&
+    error.conflictKind !== "request");
 const reasonOf = (error: unknown) =>
-  error instanceof ApiError &&
-  error.status === 409 &&
-  error.conflictKind !== "request"
+  byAnother(error) && error instanceof ApiError
     ? "The record was changed elsewhere since."
     : error instanceof Error
       ? error.message
@@ -114,7 +121,7 @@ export function useRecordEdit(
   }
   async function saveField(field: RecordField, value: string, was: string) {
     const before = base();
-    if (before.item[field] !== was) throw Error(changedSince(field));
+    if (before.item[field] !== was) throw changedSince(field);
     const after = await write(
       before,
       { ...before.item, [field]: value },
@@ -132,7 +139,7 @@ export function useRecordEdit(
   }
   async function saveGroup(group: string, was: string) {
     const { place } = now.current;
-    if (!place || place.group !== was) throw Error(changedSince("group"));
+    if (!place || place.group !== was) throw changedSince("group");
     const put = (group: string, entry: string) =>
       api("plan-versions", {
         action: "plan",
@@ -189,7 +196,7 @@ export function useRecordEdit(
         (error: unknown) => {
           const reason = reasonOf(error);
           setTold((old) => ({ ...old, [field]: undefined }));
-          setRefused({ field, value, reason });
+          setRefused({ field, value, reason, elsewhere: byAnother(error) });
           // Someone who has gone on hears of it where they are.
           if (!shown.current)
             tellDone({

@@ -44,7 +44,7 @@ export function InPlace({
   offers?: readonly string[] | undefined;
   blocked: boolean;
   /** What was not kept, and why. */
-  refused: { value: string; reason: string } | undefined;
+  refused: { value: string; reason: string; elsewhere: boolean } | undefined;
   onForget: () => void;
   /** Opened by what stands elsewhere. */
   open?: boolean;
@@ -122,10 +122,11 @@ export function InPlace({
             ))}
           </datalist>
         )}
-        <small>
+        <small className="for-keys">
           Enter keeps it{long && ", Shift Enter begins a line"}, Escape puts it
           back
         </small>
+        <small className="for-touch">Enter or a tap beside it keeps it</small>
       </div>
     );
   }
@@ -163,9 +164,14 @@ export function InPlace({
             type="button"
             className="text-link"
             disabled={blocked}
-            onClick={() => open(refused.value)}
+            onClick={() => {
+              if (!refused.elsewhere) return open(refused.value);
+              // In the place of what is seen now, and of nothing newer.
+              onKeep(refused.value, value);
+              button.current?.querySelector("button")?.focus();
+            }}
           >
-            Try again
+            {refused.elsewhere ? "Use mine instead" : "Try again"}
           </button>
         </span>
       )}
