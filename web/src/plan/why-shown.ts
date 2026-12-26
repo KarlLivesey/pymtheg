@@ -1,27 +1,53 @@
 // SPDX-License-Identifier: MIT
-import { statusFromCode } from "../../../src/architecture/plan-status";
 import type { ShownState } from "../../../src/architecture/plan-shown-state";
 import { shownState } from "../ui/state";
 
-/** Why a record shows another state than the status it has, in a few words. */
+/** Where a state comes from, in a few words: from what judged it. */
 export function whyShown(
-  { kind, status }: { kind: string; status: string },
   state: string,
+  kind: string,
   shown: ShownState | undefined,
-  /** Whether it has parts, by which a component is judged. */
-  parts: boolean,
+  /** The project's code was never read. */
+  unread: boolean,
 ): string {
-  if (state === status) return "as recorded";
-  if (state === "unverified") return "its code cannot be found or read";
-  if (shown?.endedIn) return `as ${shown.endedIn} finished it`;
-  if (kind === "question")
-    return state === "answered"
-      ? "something accepted or built answers it"
-      : "until something accepted or built answers it";
-  if (kind === "component" && parts) return "from its parts";
-  return statusFromCode(kind)
-    ? "from its linked code"
-    : "as the open version has it";
+  const version = shown?.openIn ?? "the open version";
+  switch (shown?.because) {
+    case "ended":
+      return `as ${shown.endedIn} finished it`;
+    case "version":
+      return state === "carried"
+        ? `from ${version} to a later one`
+        : state === "disabled"
+          ? `left out of ${version}`
+          : `in ${version}`;
+    case "status":
+      return "as recorded";
+    case "code":
+      return state === "unverified"
+        ? unread
+          ? "its code has not been read yet"
+          : "its code cannot be found or read"
+        : "its linked code is there";
+    case "same-code":
+      return `its code is as it was when ${version} began`;
+    case "satisfier":
+      return ["planned", "open"].includes(state)
+        ? "what is to satisfy it is not done"
+        : kind === "question"
+          ? "something accepted or built answers it"
+          : "what satisfies it is done";
+    case "parts":
+      return state === "planned"
+        ? "not all its parts are done"
+        : "its parts are done";
+    case "nothing":
+      return kind === "question"
+        ? "nothing answers it yet"
+        : "no code is linked yet";
+    // Read a moment later, or of an earlier version.
+    case undefined:
+      return "";
+  }
 }
 
 /** What to tell someone who gave it a status that did not change what it

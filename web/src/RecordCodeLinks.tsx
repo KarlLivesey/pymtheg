@@ -31,11 +31,17 @@ export function RecordCodeLinks({
   onOpenCode,
   record,
   changes = 0,
+  loud,
+  never,
 }: {
   onOpenCode: OpenCode;
   record: string;
   /** Counts planning store changes made anywhere; each one reads again. */
   changes?: number;
+  /** What is wrong with it is what to do next. */
+  loud: boolean;
+  /** Code never carries this kind: shown only where some is linked. */
+  never: boolean;
 }) {
   // Bumped after linking or removing, to read the record's links again.
   const [version, setVersion] = useState(0);
@@ -45,6 +51,7 @@ export function RecordCodeLinks({
   // Retry just the failed read. A version bump would also refresh the
   // index status, the other read and the user's code search.
   const heading = useRef<HTMLHeadingElement>(null);
+  const section = useRef<HTMLElement>(null);
   const [linksAttempt, setLinksAttempt] = useState(0);
   const [candidateAttempt, setCandidateAttempt] = useState(0);
   const [loaded, setLoaded] = useState<{
@@ -141,13 +148,27 @@ export function RecordCodeLinks({
   };
   // A done change is told by the code's name, not the link's ID; any other
   // answer (unchanged, refused) as the server words it.
-  const told =
-    (done: string, name: string, notice: (name: string) => string) =>
-    (value: unknown) => {
+  const told = (
+    done: string,
+    name: string,
+    notice: (name: string) => string,
+  ) => {
+    const inside = section.current?.contains(document.activeElement);
+    return (value: unknown) => {
       const answer = value as { status: string; message: string };
       setNotice(answer.status === done ? notice(name) : answer.message);
+      // What was pressed goes with what it was about, often before the
+      // answer: the change is announced first.
+      const { activeElement } = document;
+      if (
+        inside &&
+        (activeElement === document.body ||
+          section.current?.contains(activeElement))
+      )
+        heading.current?.focus({ preventScroll: true });
       reload();
     };
+  };
   // Accept a changed link after review (the CLI and MCP refresh), as shown.
   const accept = (link: Links["links"][number]) =>
     api("architecture/code-links/refresh", {
@@ -155,13 +176,7 @@ export function RecordCodeLinks({
       expectedTarget: link.target,
       expectedSource: link.sourceDigest,
     })
-      .then(
-        told(
-          "refreshed",
-          link.name,
-          (n) => `Accepted the change to ${n}: it is the reviewed code now.`,
-        ),
-      )
+      .then(told("refreshed", link.name, (n) => `Said that ${n} still fits.`))
       .catch(failed);
   // Link a proposed or candidate symbol the user chose (never automatic).
   const linkSymbol = (ref: string, name: string) =>
@@ -251,10 +266,13 @@ export function RecordCodeLinks({
   }
   const proposal = links?.proposal;
   const proposedId = proposal?.status === "proposed" ? proposal.ref : null;
+  if (never && !shownLinks?.links.length) return null;
   return (
     <section
+      ref={section}
       aria-labelledby="record-code-links"
       className={
+        loud &&
         links?.links.some((link) => link.state !== "ok" || link.recordChanged)
           ? "record-issues"
           : undefined
@@ -281,11 +299,7 @@ export function RecordCodeLinks({
         !current?.error && <p role="status">Reading linked code…</p>
       ) : !links.links.length ? (
         <>
-          <p className="muted">
-            No code is linked to this record yet. Link it below, with{" "}
-            <code>pymtheg link add</code> or with the MCP tool{" "}
-            <code>requirement_links</code>.
-          </p>
+          <p className="muted">No code is linked to this record yet.</p>
           {proposal && proposedId ? (
             <div>
               Proposed from the planned location: the {proposal.kind}{" "}
@@ -381,8 +395,11 @@ export function RecordCodeLinks({
                           void accept(link);
                         }}
                       >
-                        Accept change to {link.name}
-                      </button>
+                        {link.name} still fits
+                      </button>{" "}
+                      <small className="muted">
+                        Changes after this are shown again.
+                      </small>
                     </>
                   )}
                 {link.state === "changed" && (
@@ -405,8 +422,13 @@ export function RecordCodeLinks({
         key={record}
         needed={
           !!shownLinks &&
-          (!shownLinks.links.length ||
-            shownLinks.links.some((link) => link.state === "missing"))
+          shownLinks.links.some((link) => link.state === "missing")
+        }
+        none={!shownLinks?.links.length}
+        found={
+          candidates?.found && candidates.key.startsWith(record + "\n")
+            ? candidates.found.candidates.length
+            : 0
         }
       >
         {candidates?.key === key &&
@@ -459,6 +481,7 @@ export function RecordCodeLinks({
                               {" "}
                               <Button
                                 bar
+                                aria-label={`Use ${c.name} for ${link.name}`}
                                 onClick={() => void relink(link, c.ref, c.name)}
                               >
                                 Use it for {link.name}
@@ -502,13 +525,19 @@ export function RecordCodeLinks({
   );
 }
 
-/** Code to link: at hand where there is none or some is gone, else folded.
- * Once open it stays so, whatever is linked meanwhile. */
+/** Code to link: folded, with how much is suggested; at hand where some that
+ * was linked is gone. Once open it stays so, whatever is linked meanwhile. */
 function MoreCode({
   needed,
+  none,
+  found,
   children,
 }: {
   needed: boolean;
+  /** None is linked. */
+  none: boolean;
+  /** How many are suggested. */
+  found: number;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(needed);
@@ -522,7 +551,19 @@ function MoreCode({
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>{needed ? "Link its code" : "Link more code"}</summary>
+      <summary>
+        {needed || none ? "Link its code" : "Link more code"}
+        {found > 0 && (
+          <span className="muted">
+            {" "}
+            · {found} {found === 1 ? "suggestion" : "suggestions"}
+          </span>
+        )}
+      </summary>
+      <p className="muted">
+        Here, with <code>pymtheg link add</code>, or with the MCP tool{" "}
+        <code>requirement_links</code>.
+      </p>
       {children}
     </details>
   );

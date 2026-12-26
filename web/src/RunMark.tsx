@@ -6,7 +6,8 @@ import { type RefObject, useMemo, useState } from "react";
 import { reportStatus } from "../../src/reporting/status";
 import type { StudioRun } from "../../src/studio/protocol";
 import type { useRunCancellation } from "./WorkspaceToolbar";
-import { basename, reportCounts, runProgress } from "./app-helpers";
+import { findingsByFile, questionsOf } from "../../src/shared/design-findings";
+import { basename, relativePath, runProgress } from "./app-helpers";
 import { Menu, type MenuAction } from "./ui/Menu";
 import { StateMark } from "./ui/StateMark";
 import type { ShownState } from "./ui/state";
@@ -33,6 +34,7 @@ export function RunMark({
   onDesigns,
   active,
   runs,
+  root,
   editor,
   cancellation,
   onOpen,
@@ -42,6 +44,7 @@ export function RunMark({
   onDesigns: () => void;
   active: StudioRun | undefined;
   runs: StudioRun[];
+  root: string | undefined;
   editor:
     | {
         selectedId: string | undefined;
@@ -64,10 +67,11 @@ export function RunMark({
     : runs.find((item) => item.id === seen && item.id !== editor?.selectedId);
   const report = run?.status === "completed" ? run.report : null;
   const outcome = useMemo(() => report && reportStatus(report), [report]);
-  const open = useMemo(() => {
-    const { findings, pending } = reportCounts(report);
-    return findings + pending;
-  }, [report]);
+  const { open, beside } = useMemo(
+    () =>
+      run && report ? countsOf(run, report, root) : { open: 0, beside: 0 },
+    [run, report, root],
+  );
   if (notStarted && !active)
     return (
       <Mark
@@ -88,11 +92,13 @@ export function RunMark({
     : report
       ? open
         ? `${open} open`
-        : "nothing open"
+        : beside
+          ? `${beside} in other files`
+          : "nothing open"
       : run.status;
   const mark: ShownState = active
     ? { mark: "planned", word: said, tone: "" }
-    : report && !open
+    : report && !open && !beside
       ? { mark: "built", word: said, tone: "good" }
       : { mark: "unchecked", word: said, tone: "look" };
   const items: MenuAction[] = cancellation
@@ -110,8 +116,28 @@ export function RunMark({
           : []),
         { label: "Dismiss run status", onSelect: () => setSeen(undefined) },
       ];
-  const whole = `${kinds[run.request.kind]} of ${run.request.file}: ${active ? said : (outcome ?? run.status)}`;
+  const whole = `${kinds[run.request.kind]} of ${run.request.file}: ${active ? said : (outcome ?? run.status)}${open && beside ? `, ${open} open here and ${beside} in other files` : ""}`;
   return <Mark box={box} whole={whole} file={file} mark={mark} items={items} />;
+}
+
+/** What is open in the file, as Home counts it, and what a check met in the
+ * files beside it. What running a flow or machine found is its file's. */
+function countsOf(
+  { request }: StudioRun,
+  report: NonNullable<StudioRun["report"]>,
+  root: string | undefined,
+) {
+  const relative = (path: string) => relativePath(root, path);
+  const file = relative(request.file);
+  let here = 0,
+    beside = 0;
+  for (const [of, ids] of findingsByFile(report, relative))
+    if (of === file || request.kind !== "check") here += ids.size;
+    else beside += ids.size;
+  // Samples leave everything open.
+  if (request.kind !== "simulate")
+    here += questionsOf(report, file, relative).open.size;
+  return { open: here, beside };
 }
 
 function Mark({

@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: MIT
+// What a record is connected with: what it needs, then the rest, each with
+// its direction said. Where the other has changed since, that stands beside
+// it, with the way to look at it and to say that it still fits.
+import { useRef, useState, type ReactNode } from "react";
+import { waitsForTarget } from "../../../src/architecture/waiting-kinds";
+import {
+  linkComparisonBase,
+  type PlanItem,
+} from "../../../src/architecture/schema";
+import type { WorkIssue } from "../../../src/architecture/work";
+import type { Detail, PlanTarget } from "../ArchitectureViewData";
+import { api } from "../api";
+import { shownRecordId } from "../display";
+import { LinkedTargetComparison } from "../LinkedTargetComparison";
+import { tellDone } from "../ui/undo";
+
+/** Told beside the connection they are about, not in the list of faults. */
+const said: Partial<Record<WorkIssue["kind"], string>> = {
+  "changed-target": "changed",
+  "moved-target": "moved",
+  "retitled-target": "renamed",
+};
+export const besideLink = (issue: WorkIssue, edges: Detail["edges"]) =>
+  issue.kind in said &&
+  edges.some(({ to, unresolved }) => to === issue.target && !unresolved);
+
+/** What the record does with the other, where that is no waiting. */
+const verbs: Record<string, string> = {
+  supports: "supports",
+  satisfies: "satisfies",
+  supersedes: "replaces",
+  references: "refers to",
+};
+
+export function Connections({
+  edges,
+  issues,
+  revision,
+  edit,
+  editable,
+  link,
+  few,
+}: {
+  edges: Detail["edges"];
+  issues: readonly WorkIssue[];
+  revision: string;
+  edit: { item: PlanItem; target: PlanTarget };
+  editable: boolean;
+  link: (target: string, note?: string) => ReactNode;
+  few: (label: string, rows: ReactNode[]) => ReactNode;
+}) {
+  const [looking, setLooking] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const place = useRef<HTMLParagraphElement>(null);
+  const changed = issues.filter((issue) => besideLink(issue, edges));
+  const { item, target: document } = edit;
+  /** Every connection is looked at with one word: that is what is stored. */
+  async function stillFits() {
+    setSaving(true);
+    setError("");
+    try {
+      await api("architecture/plan", {
+        revision,
+        target: document,
+        item: { ...item, linkReviewRevision: revision },
+        label: `Its connections still fit: ${item.title}`.slice(0, 150),
+        answer: "saved",
+      });
+      setLooking("");
+      // No way back is offered: from when on changes count is set anew.
+      tellDone({
+        text: `Said that what ${item.id} is connected with still fits`,
+        here: () => false,
+      });
+      // The button goes with what it was about.
+      if (place.current?.contains(window.document.activeElement))
+        place.current
+          .closest(".architecture-detail")
+          ?.querySelector("h2")
+          ?.focus({ preventScroll: true });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+  const row = (edge: Detail["edges"][number], i: number, needs: boolean) => {
+    const words = verbs[edge.kind] ?? edge.kind.replaceAll("-", " ");
+    if (edge.unresolved)
+      return (
+        <li key={i}>
+          {!needs && <small className="verb">{words}</small>} {edge.targetName}{" "}
+          <small className="warn">not found, or there twice</small>
+        </li>
+      );
+    const about = changed.find(({ target }) => target === edge.to);
+    const open = looking === edge.to;
+    const base = linkComparisonBase(item, edge.to);
+    return (
+      <li key={i}>
+        {!needs && <small className="verb">{words} </small>}
+        {link(edge.to, needs && edge.kind !== "depends-on" ? words : undefined)}
+        {about && (
+          <small className="link-changed">
+            {said[about.kind]} since{" "}
+            {about.linkReview === "reviewed"
+              ? "it was looked at"
+              : "it was connected"}
+            .{" "}
+            <button
+              type="button"
+              className="text-link"
+              aria-expanded={open}
+              onClick={() => setLooking(open ? "" : edge.to)}
+            >
+              {open ? "Close the change" : "Look at the change"}
+            </button>
+          </small>
+        )}
+        {open && (
+          <LinkedTargetComparison
+            target={edge.to}
+            before={base.revision}
+            label={base.label}
+            after={revision}
+            initiallyOpen
+          />
+        )}
+      </li>
+    );
+  };
+  const waiting = edges.filter(({ kind }) => waitsForTarget.has(kind)),
+    others = edges.filter(({ kind }) => !waitsForTarget.has(kind));
+  return (
+    <>
+      {waiting.length > 0 &&
+        few(
+          "Needs",
+          waiting.map((edge, i) => row(edge, i, true)),
+        )}
+      {others.length > 0 &&
+        few(
+          "Connected with",
+          others.map((edge, i) => row(edge, i, false)),
+        )}
+      {changed.length > 0 && editable && (
+        <p className="still-fits" ref={place}>
+          <button
+            type="button"
+            className="text-link"
+            aria-disabled={saving}
+            onClick={() => {
+              if (!saving) void stillFits();
+            }}
+          >
+            {changed.length === 1
+              ? `${shownRecordId(changed[0]!.target!)} still fits`
+              : `All ${changed.length} still fit`}
+          </button>{" "}
+          <small>Changes after this are shown again.</small>
+          {error && <span role="alert"> Not saved: {error}</span>}
+        </p>
+      )}
+    </>
+  );
+}

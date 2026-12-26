@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /**
- * The checkout files a captured config's `extends` names, so that the core
- * captures them as context too (`LanguageModule.followContexts`). A
+ * The checkout files a captured config's `extends` and `references` name, so
+ * that the core captures them as context too (`LanguageModule.followContexts`). A
  * relative path is joined to the config's folder; a package name is looked
  * up among the checkout's package manifests, where a workspace link leads.
  * Capture is not resolution: every file the compiler may pick is named,
@@ -47,6 +47,7 @@ export function followedConfigs(
     list.push({ dir: posix.dirname(file.path), json });
     packages.set(json.name, list);
   }
+  const captured = new Set(contexts.map((file) => file.path));
   const named: string[] = [];
   const add = (from: ContextFile, path: string) => {
     const normal = posix.normalize(path);
@@ -57,6 +58,11 @@ export function followedConfigs(
       if (walked.has(candidate)) named.push(candidate);
       else missing?.(from, candidate);
   };
+  /** The config a project reference leads to: a file, or the one in a folder. */
+  const referred = (file: ContextFile, path: string) => {
+    const to = posix.join(posix.dirname(file.path), path);
+    return to.endsWith(".json") ? to : posix.join(to, "tsconfig.json");
+  };
   for (const file of contexts) {
     if (
       !file.path.endsWith(".json") ||
@@ -64,8 +70,14 @@ export function followedConfigs(
     )
       continue;
     // The compiler is slow to load. Without the word, and without an escape
-    // that could spell it, a config has no such key, whether it parses or not.
-    if (!/extends|\\/.test(file.text)) continue;
+    // that could spell it, a config has no such key, whether it parses or not;
+    // and references that all lead to captured configs name nothing more.
+    const refers =
+      file.text.includes("references") &&
+      [...file.text.matchAll(/"path"\s*:\s*"([^"]*)"/g)].some(
+        ([, path]) => !captured.has(referred(file, path!)),
+      );
+    if (!refers && !/extends|\\/.test(file.text)) continue;
     let parsed: { config?: unknown };
     try {
       parsed = compiler().parseConfigFileTextToJson(file.path, file.text);
@@ -74,7 +86,12 @@ export function followedConfigs(
       if (isStackLimit(error)) continue;
       throw error;
     }
-    const value = record(parsed.config)?.extends;
+    const { extends: value, references } = record(parsed.config) ?? {};
+    for (const reference of Array.isArray(references) ? references : []) {
+      const path = record(reference)?.path;
+      if (typeof path === "string" && !posix.isAbsolute(path))
+        add(file, referred(file, path));
+    }
     for (const base of Array.isArray(value) ? value : [value]) {
       if (typeof base !== "string" || !base) continue;
       if (/^\.{1,2}\//.test(base)) {

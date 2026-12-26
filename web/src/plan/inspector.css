@@ -66,14 +66,12 @@
   flex-wrap: wrap;
   align-items: center;
 }
-.inspector-facts dd.inspector-waits {
-  flex-direction: column;
-  align-items: start;
-}
 .inspector-facts .text-link {
   text-align: left;
 }
 .inspector-facts .record-state {
+  flex: none;
+  white-space: nowrap;
   display: flex;
   margin: 0;
 }
@@ -125,4 +123,25 @@
 /* What takes the focus comes into view with its ring. */
 .architecture-detail :is(a, button, input, textarea, summary) {
   scroll-margin-block: 6px;
+}
+/* What to do next: the first thing one reads after what it is called. */
+.architecture-detail .next-step {
+  max-width: 62ch;
+  margin: var(--space-2) 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--action);
+  background: var(--selection);
+}
+.next-step .text-link {
+  display: inline;
+  text-align: left;
+}
+.inspector-links .verb {
+  margin: 0;
+}
+.link-changed {
+  display: block;
+}
+.architecture-detail .still-fits {
+  margin: var(--space-1) 0 0;
 }

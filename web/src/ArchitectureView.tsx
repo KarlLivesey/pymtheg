@@ -369,11 +369,11 @@ export function ArchitectureView({
   const moreButton = useRef<HTMLButtonElement | null>(null);
   const restoring = useRef<SelectionTarget | null>(null);
   /** The newest is being read, to be shown in place of what there is. */
-  const [renewing, setRenewing] = useState(false);
+  const [renewing, setRenewing] = useState<false | "again" | "back">(false);
   /** Shows the newest version, with what is open open again. */
-  function showNewest() {
+  function showNewest(back = false) {
     const generation = ++reloads.current;
-    setRenewing(true);
+    setRenewing(back ? "back" : "again");
     restoring.current = wanted() ?? restoring.current;
     void refreshLatest()
       .then(async (loaded) => {
@@ -387,12 +387,12 @@ export function ArchitectureView({
         // One that is only being opened says itself that it is gone.
         if (
           again?.kind === "document" &&
-          (again === target ||
-            at?.documents.some((d) => d.path === again.path))
+          (again === target || at?.documents.some((d) => d.path === again.path))
         )
           return openDocument(again.path, again.fragment, at);
         if (again?.kind === "record" && at) {
-          const kept = again === target || (await lookupEntity(at.id, again.id));
+          const kept =
+            again === target || (await lookupEntity(at.id, again.id));
           if (goneOn()) return;
           if (kept) return inspect(again.id, at, again.label);
         }
@@ -405,7 +405,7 @@ export function ArchitectureView({
         setRenewing(false);
       });
   }
-  const reloadFromStore = useEffectEvent(showNewest);
+  const reloadFromStore = useEffectEvent(() => showNewest());
   useEffect(() => {
     if (behind && !editOpen && !busy && !overviewPending) reloadFromStore();
   }, [behind, editOpen, busy, overviewPending, planningChange.count]);
@@ -587,7 +587,13 @@ export function ArchitectureView({
     ask: mine ? ask : undefined,
     visible,
     ready: overviewLoaded && !overviewPending && !busy,
-    settled: (!opening || onlyAgain) && !viewDue && !recordDue && !graphDue,
+    // Back from an earlier version: said once it is known what stays open.
+    settled:
+      renewing !== "back" &&
+      (!opening || onlyAgain) &&
+      !viewDue &&
+      !recordDue &&
+      !graphDue,
     address: {
       view: view === "documents" ? "documents" : "plan",
       show: showOf(view) ?? "",
@@ -670,7 +676,7 @@ export function ArchitectureView({
               onClick={() => {
                 // A comparison is of the version it was asked for.
                 if (view === "changes") void load().catch(failed);
-                else showNewest();
+                else showNewest(true);
               }}
             >
               Back to the current version
@@ -1027,7 +1033,7 @@ export function ArchitectureView({
               onOpenCode={onOpenCode}
               changes={planningChange.count}
               changedAt={planningChange.at}
-              toForm={openView?.toForm ? openView.count : 0}
+              goTo={openView?.at && { at: openView.at, count: openView.count }}
               onChanged={() => {
                 void load().catch(failed);
               }}
@@ -1105,7 +1111,7 @@ export function ArchitectureView({
                   view={view}
                   detail={detail}
                   openedDocument={openedDocument}
-                  reading={renewing || (!!opening && !opening.error)}
+                  reading={!!renewing || (!!opening && !opening.error)}
                   documentQuery={
                     view === "documents" && !pathsOnly ? query : ""
                   }

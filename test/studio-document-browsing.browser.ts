@@ -288,6 +288,22 @@ try {
   await expect(page.locator(".architecture-detail")).toContainText(
     "at some length",
   );
+  // And to the record, which does not lie over the way there.
+  await page.evaluate(
+    ([rev, id]) => {
+      location.hash = `view=plan&record=plan:${id}&rev=${rev}`;
+    },
+    [long, recordId],
+  );
+  await expect(
+    page.getByRole("heading", { name: "Retain decisions" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Back to the current version" })
+    .click();
+  await expect(page).toHaveURL(
+    new RegExp(`#view=plan&record=plan:${recordId}$`),
+  );
   // So is whatever else scrolls, by one's own press and by Forward and Back:
   // the list of documents, which the open one hides, and the source editor.
   await studio.importArchitecture(

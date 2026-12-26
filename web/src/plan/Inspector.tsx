@@ -12,10 +12,10 @@ import {
   planTextLimit,
   type ArchitectureEntity,
 } from "../../../src/architecture/schema";
+import { statusSettled } from "../../../src/architecture/plan-progress";
 import { functionDesignOf } from "../../../src/architecture/function-design";
-import type { ShownState } from "../../../src/architecture/plan-shown-state";
 import type { PlanItemDetail } from "../../../src/architecture/plan-item-reads";
-import { object, type Detail } from "../ArchitectureViewData";
+import { object, planEdit, type Detail } from "../ArchitectureViewData";
 import { api } from "../api";
 import type { OpenCode } from "../CodeLinkActions";
 import { CopyId } from "../CopyId";
@@ -35,6 +35,8 @@ import { InPlace } from "./InPlace";
 import { useRecordEdit, type EditedField } from "./useRecordEdit";
 import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
+import { besideLink, Connections } from "./Connections";
+import { Named, NextStep } from "./NextStep";
 import { RecordIssues } from "./RecordIssues";
 import "./inspector.css";
 
@@ -45,7 +47,6 @@ export function Inspector({
   detail,
   status,
   drift,
-  shown,
   revision,
   byId,
   impactCount,
@@ -65,8 +66,6 @@ export function Inspector({
   /** Its state as the list shows it. */
   status: string;
   drift: boolean;
-  /** What its state comes from. */
-  shown: ShownState | undefined;
   /** The revision shown; null when the record was read from another. */
   revision: string;
   byId: Map<string, ArchitectureEntity>;
@@ -103,16 +102,35 @@ export function Inspector({
   const near = [...new Set([...impact.direct, ...impact.planning])];
   const far = impact.transitive.filter((other) => !near.includes(other));
   const question = entity.kind === "question";
+  // All of it from one reading, so that nothing on the page denies another.
+  // The plan as it is has no revision here: right after a save the one shown
+  // is an earlier one.
+  const [again, setAgain] = useState(0);
+  const read = useRead<RecordInVersion>(
+    "architecture/record-in-version?" +
+      new URLSearchParams({
+        ...(past ? { revision } : {}),
+        id: entity.id,
+      }).toString(),
+    changes + again,
+    entity.id,
+  );
+  const stands = read.value;
+  const shown = stands?.shown;
+  const next = stands?.next;
+  const issues = stands?.issues ?? [];
+  // Said beside what they are about, or offered at the end: not twice.
+  const wrong = issues.filter(
+    (issue) =>
+      issue.kind !== "linked-code" &&
+      !["missing-criteria", "open-decision", "open-question"].includes(
+        issue.kind,
+      ) &&
+      !besideLink(issue, needs),
+  );
   const text = (field: string) =>
     typeof data[field] === "string" ? data[field] : "";
-  const inVersion = useRead<RecordInVersion>(
-    entity.id.startsWith("plan:") && !entity.conflictOf
-      ? "architecture/record-in-version?" +
-          new URLSearchParams({ revision, id: entity.id }).toString()
-      : null,
-    changes,
-  ).value;
-  const place = inVersion?.place;
+  const place = stands?.place;
   const top = useRef<HTMLParagraphElement>(null);
   const { valueOf, keep, refused, forget } = useRecordEdit(detail, place, top);
   const own: Record<EditedField, string> = {
@@ -155,6 +173,31 @@ export function Inspector({
         {words}
       </button>
     );
+  /** Leads to what the sentence speaks of, further down. */
+  const goTo = (what: string, or = what) => {
+    const record = top.current?.parentElement;
+    const at =
+      record?.querySelector<HTMLElement>(what) ??
+      record?.querySelector<HTMLElement>(or);
+    if (!at) return;
+    const folded = at.matches("summary") && at.closest("details");
+    if (folded) folded.open = true;
+    at.focus({ preventScroll: true });
+    at.scrollIntoView({ block: "nearest" });
+  };
+  const code = (
+    <RecordCodeLinks
+      onOpenCode={onOpenCode}
+      record={entity.id}
+      changes={changes}
+      loud={
+        next?.do === "relink" ||
+        next?.do === "tell-apart" ||
+        next?.do === "look-at-code"
+      }
+      never={question || statusSettled.has(entity.kind)}
+    />
+  );
   const missing: ReactNode[] = [
     ...(entity.summary ? [] : ["what it is"]),
     ...(acceptance ? [] : [add("acceptance", "when it is done")]),
@@ -206,6 +249,17 @@ export function Inspector({
           </h2>
         </InPlace>
       </div>
+      {next && stands && (
+        <NextStep
+          next={next}
+          stands={stands}
+          accept={() => keep("status", "accepted", ownStatus)}
+          blocked={blocked}
+          onEdit={onEdit}
+          inspect={inspect}
+          goTo={goTo}
+        />
+      )}
       {entity.conflictOf && (
         <p role="alert" className="message error-message">
           Conflicting identity: {entity.conflictOf}. This definition comes from{" "}
@@ -220,12 +274,14 @@ export function Inspector({
             <StateMark state={drift ? drifted(state) : state} />
           </span>
           <small className="eyebrow">
-            {whyShown(
-              { kind: entity.kind, status: ownStatus },
-              status === entity.status ? ownStatus : status,
-              shown,
-              parts.length > 0,
-            )}
+            {past
+              ? "as recorded"
+              : whyShown(
+                  status === entity.status ? ownStatus : status,
+                  entity.kind,
+                  shown,
+                  next?.do === "read-code",
+                )}
           </small>
           {editable && !past && (
             <span data-field="status">
@@ -255,28 +311,6 @@ export function Inspector({
             </span>
           )}
         </dd>
-        {!!inVersion?.waits && (
-          <>
-            <dt>Waits for</dt>
-            <dd className="inspector-waits">
-              {inVersion.waitsFor.map((other) => (
-                <button
-                  key={other.id}
-                  type="button"
-                  className="text-link"
-                  onClick={() => void inspect(other.id)}
-                >
-                  <Named id={other.id} record={other} />
-                </button>
-              ))}
-              {inVersion.waits > inVersion.waitsFor.length && (
-                <span>
-                  and {inVersion.waits - inVersion.waitsFor.length} more
-                </span>
-              )}
-            </dd>
-          </>
-        )}
         {parent && (
           <>
             <dt>Part of</dt>
@@ -332,32 +366,6 @@ export function Inspector({
       {setInVain(entity.status, shown) && (
         <p className="muted">{setInVain(entity.status, shown)}</p>
       )}
-      {parts.length > 0 && (
-        <Few label="Parts">
-          {parts.map((part) => (
-            <li key={part}>{link(part)}</li>
-          ))}
-        </Few>
-      )}
-      <RecordIssues
-        id={entity.id}
-        revision={revision}
-        changes={changes}
-        onOpenCopy={onOpenCopy}
-        linksBelow
-      />
-      <RecordCodeLinks
-        onOpenCode={onOpenCode}
-        record={entity.id}
-        changes={changes}
-      />
-      {entity.kind === "decision" && object(data.previousDecision) && (
-        <p className="message notice-message">
-          The decision wording changed. Choose Edit to compare it with the
-          earlier wording and accept it again.
-        </p>
-      )}
-      <FunctionDesignSummary design={functionDesignOf(data)} />
       {(acceptance ||
         adding === "acceptance" ||
         refused?.field === "acceptance") && (
@@ -374,6 +382,41 @@ export function Inspector({
           />
         </section>
       )}
+      {code}
+      {(wrong.length > 0 || read.error) && (
+        <RecordIssues
+          read={{
+            issues: wrong,
+            error: read.error,
+            retry: () => setAgain((n) => n + 1),
+          }}
+          loud={next?.do === "differs"}
+          onOpenCopy={onOpenCopy}
+        />
+      )}
+      <Connections
+        edges={needs}
+        issues={issues}
+        revision={revision}
+        edit={planEdit(detail)}
+        editable={!blocked && !past && !entity.conflictOf}
+        link={link}
+        few={(label, rows) => <Few label={label}>{rows}</Few>}
+      />
+      {parts.length > 0 && (
+        <Few label="Parts">
+          {parts.map((part) => (
+            <li key={part}>{link(part)}</li>
+          ))}
+        </Few>
+      )}
+      {entity.kind === "decision" && object(data.previousDecision) && (
+        <p className="message notice-message">
+          The decision wording changed. Choose Edit to compare it with the
+          earlier wording and accept it again.
+        </p>
+      )}
+      <FunctionDesignSummary design={functionDesignOf(data)} />
       {(evidence || incoming.length > 0 || question) && (
         <PlanningEvidence
           detail={detail}
@@ -382,24 +425,6 @@ export function Inspector({
           limit={impactCount}
           showMore={() => setImpactCount((n) => n + 100)}
         />
-      )}
-      {needs.length > 0 && (
-        <Few label="Needs">
-          {needs.map((edge, i) => (
-            <li key={i}>
-              {edge.unresolved ? (
-                <>
-                  {edge.targetName}{" "}
-                  <small className="warn">
-                    {edge.kind.replaceAll("-", " ")} · not found, or there twice
-                  </small>
-                </>
-              ) : (
-                link(edge.to, edge.kind.replaceAll("-", " "))
-              )}
-            </li>
-          ))}
-        </Few>
       )}
       {near.length > 0 && (
         <Few label="Needed by">
@@ -435,7 +460,7 @@ export function Inspector({
           </button>
         </p>
       )}
-      <History key={entity.id} item={id} changes={changes} />
+      <History key={`history ${entity.id}`} item={id} changes={changes} />
       <details>
         <summary>More about this record</summary>
         {typeof data.originRevision === "string" && (
@@ -464,7 +489,7 @@ export function Inspector({
         </p>
       ) : native ? (
         <RemovePlanRecord
-          key={entity.id}
+          key={`remove ${entity.id}`}
           id={planItemSchema.parse(detail.data).id}
           contentHash={entity.contentHash}
           disabled={blocked}
@@ -475,26 +500,13 @@ export function Inspector({
   );
 }
 
-const Named = ({
-  id,
-  record,
-}: {
-  id: string;
-  record: { name?: string; key?: string } | undefined;
-}) => (
-  <>
-    {id.startsWith("plan:") && <code>{shownRecordId(id)}</code>}{" "}
-    {record?.name || record?.key || (id.startsWith("plan:") ? "" : id)}
-  </>
-);
-
 /** A list with a heading; the first few, then all when asked. */
 function Few({ label, children }: { label: string; children: ReactNode[] }) {
   const [all, setAll] = useState(false);
   const shown = all ? children : children.slice(0, atFirst);
   return (
     <section aria-label={label} className="inspector-links">
-      <h3>
+      <h3 tabIndex={-1}>
         {label}
         {children.length > atFirst && <small> {children.length}</small>}
       </h3>

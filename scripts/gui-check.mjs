@@ -220,6 +220,8 @@ let failed = false;
 for (const file of selected) {
   const started = new Date().toISOString();
   const environment = {
+    // Each step with what it waits for: the last one says where it hung.
+    DEBUG: "pw:api",
     GOMAXPROCS: "1",
     UV_THREADPOOL_SIZE: "1",
     PYM_TEST_ENGINE: engine,
@@ -267,7 +269,15 @@ for (const file of selected) {
     "#token=…",
   );
   writeFileSync(join(evidenceRoot, basename(file) + ".log"), output);
-  process.stdout.write(output);
+  const steps = output.split("\n").filter((line) => line.includes(" pw:api "));
+  process.stdout.write(
+    output
+      .split("\n")
+      .filter((line) => !line.includes(" pw:api "))
+      .join("\n"),
+  );
+  if (result.status !== 0)
+    console.error(`Its last steps:\n${steps.slice(-25).join("\n")}`);
   record.journeys.push({
     file,
     started,

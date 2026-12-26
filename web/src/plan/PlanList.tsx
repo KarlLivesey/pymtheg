@@ -233,6 +233,14 @@ export function PlanList({
     event.preventDefault();
   }
 
+  // Beside an open record a column with nothing in it gives its room.
+  const read = [...(shown?.pages.values() ?? [])].flat();
+  const empty = [
+    ...(read.some(({ trouble, conflictOf }) => trouble || conflictOf)
+      ? []
+      : ["trouble"]),
+    ...(read.some(({ group }) => group) ? [] : ["group"]),
+  ].join(" ");
   const lines: React.ReactNode[] = [];
   for (let index = from; index <= to; index++) {
     const record = row(index);
@@ -306,6 +314,7 @@ export function PlanList({
         role="list"
         aria-label="Design records"
         style={{ height: total * height }}
+        data-empty={empty || undefined}
         data-old={!shown || own ? undefined : listing.typing ? "text" : "other"}
         onKeyDown={key}
       >

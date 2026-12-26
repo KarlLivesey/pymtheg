@@ -11,7 +11,7 @@ import { CatalogueCompare } from "./CatalogueCompare";
 import { DocumentReader } from "./DocumentReader";
 import { PlanFromDocument } from "./PlanFromDocument";
 import { Inspector } from "./plan/Inspector";
-import { RecordIssues } from "./plan/RecordIssues";
+import { RecordIssues, useRecordIssues } from "./plan/RecordIssues";
 import { lookupEntity } from "./useEntityLookup";
 import { RecordTitle } from "./RecordTitle";
 import { proseSummary, TextBody } from "./TextGist";
@@ -102,7 +102,11 @@ export function ArchitectureViewDetail({
     createOnly: boolean,
   ) => void;
 }) {
-  const state = useShownState(index.id, detail?.entity.id, planningChanges);
+  const state = useShownState(
+    past ? index.id : "",
+    detail?.entity.id,
+    planningChanges,
+  );
   const data = detail && object(detail.data) ? detail.data : {};
   const calls = detail?.edges ?? [];
   useEffect(() => {
@@ -151,7 +155,6 @@ export function ArchitectureViewDetail({
           detail={detail}
           status={displayStatus}
           drift={drifted}
-          shown={state}
           revision={index.id}
           byId={byId}
           impactCount={impactCount}
@@ -199,7 +202,7 @@ export function ArchitectureViewDetail({
           <p className="record-state">
             <StateMark state={shownState(displayStatus)} />
           </p>
-          <RecordIssues
+          <OtherRecordIssues
             id={detail.entity.id}
             revision={index.id}
             changes={planningChanges}
@@ -454,5 +457,25 @@ export function ArchitectureViewDetail({
         <p className="empty-state">Select a document to see it here.</p>
       )}
     </div>
+  );
+}
+
+/** What is wrong with a record that is not one of the plan. */
+function OtherRecordIssues({
+  id,
+  revision,
+  changes,
+  onOpenCopy,
+}: {
+  id: string;
+  revision: string;
+  changes: number;
+  onOpenCopy: (record: string) => void;
+}) {
+  return (
+    <RecordIssues
+      read={useRecordIssues(id, revision, changes)}
+      onOpenCopy={onOpenCopy}
+    />
   );
 }

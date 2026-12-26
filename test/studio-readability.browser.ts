@@ -134,12 +134,15 @@ try {
   await page.setViewportSize({ width: 320, height: 844 });
   const more = actions.getByRole("button", { name: "More", exact: true });
   const sameRow = async (name: string) => {
-    const action = actions.getByRole("button", { name, exact: true });
-    assert.equal(
-      (await action.boundingBox())!.y,
-      (await more.boundingBox())!.y,
-      name,
-    );
+    // Both of one moment: what stands above them can come in between.
+    const [action, menu] = await actions.evaluate((tools, name) => {
+      const top = (words: string) =>
+        [...tools.querySelectorAll("button")]
+          .find((b) => b.textContent.trim().startsWith(words))!
+          .getBoundingClientRect().top;
+      return [top(name), top("More")];
+    }, name);
+    assert.equal(action, menu, name);
   };
   await sameRow("New record");
   await more.press("Enter");

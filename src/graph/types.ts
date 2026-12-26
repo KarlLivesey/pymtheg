@@ -73,6 +73,9 @@ export interface ContextFile extends SourceInput {
   dependency?: import("./dependency-inputs.js").DependencyStamp;
   /** The module whose `followContexts` named this checkout file. */
   followedBy?: string;
+  /** Git ignores this context file: it is read because another names it, and
+   * is otherwise one like any other. */
+  ignored?: true;
   /** Further paths named by this context but absent from the filtered walk. */
   missingContexts?: string[];
 }

@@ -32,7 +32,11 @@ import {
   type WorkIssue,
   type WorkItem,
 } from "../architecture/work.js";
+import { listCodeLinks } from "../architecture/code-links-list.js";
+import { planItemDetail } from "../architecture/plan-item-reads.js";
+import { planShownStates } from "../architecture/plan-shown-state.js";
 import { StudioError } from "./errors.js";
+import { recordNext } from "./record-next.js";
 import {
   checkStanding,
   codeIssuesOf,
@@ -621,37 +625,94 @@ export async function recordIssues(
     .sort((a, b) => rankOf.get(a.kind)! - rankOf.get(b.kind)!);
 }
 
-/** How a record stands in the open version: its entry, and what it waits for
- * while it is outstanding. An earlier plan has none. */
+/** How a record stands and what to do with it next. Its links are read as
+ * its page lists them, its faults as they are told there. */
 export async function recordInVersion(
-  { architecture, standing }: PlanListSource,
+  source: PlanListSource,
   { id, revision }: { id: string; revision?: string | undefined },
   signal: AbortSignal,
 ): Promise<RecordInVersion> {
-  const read = await revisionView(architecture, revision);
-  const none: RecordInVersion = { waitsFor: [], waits: 0 };
-  if (!read || storeActiveRevisionId(read.store) !== read.view.id) return none;
+  const { architecture, standing } = source;
+  const issues = await recordIssues(source, { id, revision }, signal);
+  const read = (await revisionView(architecture, revision))!;
+  const { view, store } = read,
+    { db } = store;
+  const record = view.entity(id)!;
+  if (storeActiveRevisionId(store) !== view.id || !id.startsWith("plan:"))
+    return { waitsFor: [], waits: 0, issues };
   await orderStanding(standing, signal);
-  const { db } = read.store;
-  const open = openVersion(db);
-  const entry = open && versionEntry(db, open.id, id.replace(/^plan:/, ""));
-  if (entry && entry.state !== "dropped" && entry.state !== "carried")
-    none.place = {
-      version: open.id,
-      group: entry.group,
-      entry: entryDigest(entry),
-    };
-  const row = db
-    .prepare("SELECT waits_for, waits FROM temp.ordered WHERE id = ?")
-    .get(id);
-  if (!row) return none;
-  const names = JSON.parse(String(row.waits_for)) as string[];
+  const { root } = standing;
+  const at = { root, storedGraph: true, designLoaded: true, signal } as const;
+  const [{ states }, listed] = await Promise.all([
+    planShownStates(at, [id.slice(5)]),
+    listCodeLinks({ ...at, record: id }),
+  ]);
+  const version = openVersion(db)?.id;
+  const entry =
+    version === undefined ? undefined : versionEntry(db, version, id.slice(5));
+  const ordered = db.prepare(
+    "SELECT waits_for, waits, work FROM temp.ordered WHERE id = ?",
+  );
+  const row = ordered.get(id);
+  const work = row?.work as RecordInVersion["work"];
+  const waits = Number(row?.waits ?? 0);
+  const names = row ? (JSON.parse(String(row.waits_for)) as string[]) : [];
+  const named = (other: string) => ({
+    id: other,
+    name: view.entity(other)?.name ?? "",
+  });
+  const stateOf = standingOf(standing);
+  const parts = view
+    .edgesInto(id)
+    .filter((edge) => edge.kind === "part-of" && !edge.unresolved)
+    .map((edge) => edge.from);
+  const shown = states.get(id.slice(5));
+  const reworded =
+    record.kind === "decision" &&
+    !!(await planItemDetail({ ...at, item: id })).previousDecision;
   return {
-    ...none,
-    waitsFor: names.map((item) => {
-      const other = "plan:" + item;
-      return { id: other, name: read.view.entity(other)?.name ?? "" };
-    }),
-    waits: Number(row.waits),
+    ...(version === undefined ? {} : { version }),
+    ...(version !== undefined &&
+    entry &&
+    entry.state !== "dropped" &&
+    entry.state !== "carried"
+      ? {
+          place: { version, group: entry.group, entry: entryDigest(entry) },
+        }
+      : {}),
+    ...(work ? { work } : {}),
+    waitsFor: names.map((item) => named("plan:" + item)),
+    waits,
+    issues,
+    ...(shown
+      ? {
+          shown,
+          next: recordNext({
+            kind: record.kind,
+            status: record.status,
+            reworded,
+            owner: record.owner,
+            shown,
+            version,
+            work,
+            waits,
+            links: listed.links.map((link) => ({
+              name: link.current?.name ?? link.link.symbol.name,
+              state: link.state,
+              recordChanged: !!link.recordChanged,
+            })),
+            codeRead: standing.codeRead,
+            issues,
+            openParts: parts.filter((part) => ordered.get(part)).map(named),
+            hasParts: parts.length > 0,
+            liveParts: parts.some(
+              (part) =>
+                !["dropped", "disabled", "superseded"].includes(
+                  stateOf(part.slice(5)) ?? "",
+                ),
+            ),
+          }),
+        }
+      : {}),
   };
 }
