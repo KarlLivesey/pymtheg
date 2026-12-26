@@ -137,7 +137,7 @@ export function ArchitectureViewDetail({
       key={detail?.entity.id ?? openedDocument?.path}
     >
       {onReturnToDesign && (detail || openedDocument) && (
-        <button className="text-link" onClick={onReturnToDesign}>
+        <button className="text-link return-to-map" onClick={onReturnToDesign}>
           ← Back to the map
         </button>
       )}

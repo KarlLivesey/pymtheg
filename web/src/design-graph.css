@@ -502,4 +502,31 @@
   .main-workspace:has(.design-map:not([hidden]) .design-board) {
     min-height: 0;
   }
+  /* Find, the layout and what is used less, in one line. */
+  .app-shell:has(.design-map:not([hidden]) .design-board) .tools {
+    flex-wrap: nowrap;
+  }
+  .app-shell:has(.design-map:not([hidden]) .design-board) .tools > div {
+    flex-wrap: nowrap;
+  }
+  .app-shell:has(.design-map:not([hidden]) .design-board) .tools-filter {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .app-shell:has(.design-map:not([hidden]) .design-board)
+    .tools
+    .design-search {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+.map-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  padding: var(--space-2) 0 0;
+}
+.map-place :is(p, nav) {
+  margin: 0;
 }

@@ -109,18 +109,35 @@ export interface PlanningRecords {
 
 export { namedRevisions };
 
+/** How many IDs a reader asks for one by one before it reads them all. */
+const aloneAtMost = 50;
+
 function fromRows(db: Database): PlanningRecords {
-  // IDs defined more than once (rare), read once for the reader.
-  const duplicates = new Set(
-    db
-      .prepare("SELECT id FROM plan_records GROUP BY id HAVING COUNT(*) > 1")
-      .all()
-      .map((r) => String(r.id)),
+  // IDs defined more than once (rare). Finding them all reads every row's:
+  // the first few IDs are asked for alone, so that reading one record of a
+  // large plan costs that record.
+  let everyRepeated: ReadonlySet<string> | undefined;
+  const allRepeated = () =>
+    (everyRepeated ??= new Set(
+      db
+        .prepare("SELECT id FROM plan_records GROUP BY id HAVING COUNT(*) > 1")
+        .all()
+        .map((r) => String(r.id)),
+    ));
+  const second = db.prepare(
+    "SELECT id FROM plan_records WHERE id = ? LIMIT 1 OFFSET 1",
   );
+  let askedAlone = 0;
+  const repeated = (id: string) =>
+    everyRepeated || askedAlone >= aloneAtMost
+      ? allRepeated().has(id)
+      : // Compared here too: SQLite holds IDs with unlike broken characters
+        // as one text.
+        (askedAlone++, second.get(id)?.id === id);
   // A record whose ID another record also has, under the ID the index
   // gives it.
   const renamed = <T extends PlanListing>(item: PlanItem, entity: T): T => {
-    if (duplicates.has(item.id)) {
+    if (repeated(item.id)) {
       entity.conflictOf = entity.id;
       entity.id =
         entity.id +
@@ -218,7 +235,7 @@ function fromRows(db: Database): PlanningRecords {
       planning: facts.planning!,
     };
     // As `renamed` gives it (the pointer `planListing` makes).
-    if (duplicates.has(facts.id)) {
+    if (repeated(facts.id)) {
       work.conflictOf = id;
       work.id = id + "@" + hash(JSON.stringify([path, ["items", position]]));
     }
@@ -231,7 +248,7 @@ function fromRows(db: Database): PlanningRecords {
     searchRows: (ask) =>
       searchRows(
         db,
-        duplicates,
+        allRepeated(),
         toSearchListing,
         function* (path) {
           for (const row of inDocument.iterate(path))
@@ -239,9 +256,12 @@ function fromRows(db: Database): PlanningRecords {
         },
         ask,
       ),
+    // From one document to the next in the index, not row by row.
     documents: () =>
       db
-        .prepare("SELECT DISTINCT document FROM plan_records ORDER BY document")
+        .prepare(
+          "WITH RECURSIVE d (document) AS (SELECT min(document) FROM plan_records UNION ALL SELECT (SELECT min(document) FROM plan_records WHERE document > d.document) FROM d WHERE d.document IS NOT NULL) SELECT document FROM d WHERE document IS NOT NULL",
+        )
         .all()
         .map((r) => String(r.document)),
     ofDocument: function* (path) {
@@ -272,7 +292,7 @@ function fromRows(db: Database): PlanningRecords {
           document: path,
         };
         // As `renamed` gives it (the pointer `planListing` makes).
-        if (duplicates.has(String(row.id))) {
+        if (repeated(String(row.id))) {
           brief.conflictOf = id;
           brief.id =
             id +
