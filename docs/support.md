@@ -228,7 +228,8 @@ command after a clone, pull or branch switch loads a changed folder into the
 database; when both the folder and the database changed since they last
 matched, it is refused and nothing changes. A file still holding Git's
 conflict markers is reported by name and nothing is loaded until it is
-resolved.
+resolved. Until then Studio shows the plan as it was last read and says so;
+commands and agents are refused.
 
 - **Offline handoff.** `pymtheg handoff compare BEFORE AFTER [--json]` reads
   two directories without opening a database or running project code. It lists
@@ -578,8 +579,13 @@ sees the installed `@types` packages and those its nearest config names in
   (`receiver-unverified`);
   unavailable or unmapped Deno imports (`deno-import-unverified`); workspace
   packages with no usable entry.
-- **Partial and failed files:** a missing or broken `extends` base gives
-  `partial` files (`incomplete-config`). A file the compiler throws on, or one
+- **Partial and failed files:** where a config extends a `tsconfig*.json` or
+  `jsconfig*.json` that is not there, the rest of the config stands, unsaid
+  settings are as for files without a config, and its files are `partial`; the
+  reason names the missing file. A name that is not relative leads to a file of
+  the project only as a possible target, and out of it with that assumption.
+  Any other missing or unreadable base gives `incomplete-config` or failed
+  files. A file the compiler throws on, or one
   whose flow analysis could loop, fails alone. After 100 such files, or past
   50,000,000 characters of source in one project, further files fail with a
   reason. A link through a type from a failed file stands unless the compiler

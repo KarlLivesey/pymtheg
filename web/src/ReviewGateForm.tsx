@@ -5,6 +5,7 @@ import { RecordPicker } from "./RecordPicker";
 import { readReviewList, reviewListText } from "./review-list";
 import { isComposing } from "./search-keys";
 import { Button } from "./ui/Button";
+import { SaveButton } from "./SaveButton";
 
 /** A gate's definition as `define` takes it (plan_versions review). */
 export interface GateDefinition {
@@ -301,9 +302,9 @@ export function ReviewGateForm({
           onChange={(e) => setInputs(e.target.value)}
         />
       </label>
-      <button type="submit" className="button primary" disabled={busy}>
+      <SaveButton type="submit" look="primary" disabled={busy}>
         {gate ? "Save review gate" : "Add review gate"}
-      </button>{" "}
+      </SaveButton>{" "}
       <button
         type="button"
         className="button secondary"

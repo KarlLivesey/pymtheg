@@ -59,6 +59,8 @@ export interface RenameContext {
   unbuilt?: ReturnType<typeof entryProvenance>;
   /** What the program's assumptions reach (assumption-reach.ts). */
   assumed: readonly AssumedReach[];
+  /** What every link out of the project rests on. */
+  assumedOutside: readonly string[];
   /** Nodes whose checker lookups overflowed before. */
   skip: ReadonlySet<string>;
   /**

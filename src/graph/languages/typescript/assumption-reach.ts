@@ -16,13 +16,22 @@ import {
   LIMIT,
   type Targets,
 } from "./extract-context.js";
-import type { ProjectModel } from "./project.js";
-import { fromVirtual } from "./project-paths.js";
+import type { ProjectGroup, ProjectModel } from "./project.js";
+import {
+  fromVirtual,
+  hasNodeModulesSegment,
+  relativeSpecifier,
+} from "./project-paths.js";
+import { absentBaseAssumption } from "./absent-base.js";
+import { aliasChain } from "./alias-chain.js";
+import { isDynamicImportCallee } from "./import-syntax.js";
+import { bindingSpecifier } from "./symbols-syntax.js";
 import type { UnbuiltEntry } from "./workspace-entries.js";
 
 /** What one assumption reaches in a program. */
 export interface AssumedReach {
-  /** The assumption's name in a link's `data.assumes`. */
+  /** The assumption's name in a link's `data.assumes`; of several bases that
+   * are not there, all of them (`EACH`). */
   readonly label: string;
   /** The checkout files that can see an assumed import; undefined: all. */
   readonly files: ReadonlySet<string> | undefined;
@@ -39,6 +48,10 @@ export interface AssumedReach {
   readonly declares: (module: string) => boolean;
   /** Whether a name exists only under the assumption. */
   readonly names: (name: ts.Identifier) => boolean;
+  /** The assumption that a base which is not there leads a name to no other
+   * file: of the names that lead into the project, for which it is not made
+   * (`withheld`), or of all. */
+  readonly absentBase?: "project" | "all";
 }
 
 /** Why the compiler included a file (its FileIncludeKind; not public). */
@@ -70,6 +83,8 @@ type Source = ts.SourceFile & {
   jsGlobalAugmentations?: ts.SymbolTable;
   redirectInfo?: { redirectTarget: { path: string } };
 };
+/** Between the names in one label. */
+const EACH = "\0";
 interface Edge {
   readonly to: string;
   readonly assumed: boolean;
@@ -277,7 +292,7 @@ function filesSeeing(
 function reachOf(
   program: ts.Program,
   label: string,
-  assumed: Pick<AssumedReach, "imports" | "names">,
+  assumed: Pick<AssumedReach, "imports" | "names" | "absentBase">,
   loaders: ReadonlySet<string>,
 ): AssumedReach | undefined {
   const compiler = program as Compiler;
@@ -351,6 +366,7 @@ export function assumedReaches(
   program: ts.Program,
   host: ts.CompilerHost,
   model: ProjectModel,
+  group: ProjectGroup,
 ): AssumedReach[] {
   const compiler = program as Compiler;
   const notes = model.unbuiltEntries(host);
@@ -380,6 +396,33 @@ export function assumedReaches(
       ),
     );
   }
+  // A base that is not there can say where any name leads that is not
+  // relative: into the project, or out of it.
+  const absent = group.absentBases.map(absentBaseAssumption);
+  if (absent.length)
+    for (const absentBase of ["project", "all"] as const)
+      reaches.push(
+        reachOf(
+          program,
+          absent.join(EACH),
+          {
+            imports: (specifier) => {
+              if (relativeSpecifier(specifier.text)) return false;
+              const to =
+                compiler.getResolvedModuleFromModuleSpecifier(specifier)
+                  ?.resolvedModule?.resolvedFileName;
+              return (
+                to !== undefined &&
+                (absentBase === "all" ||
+                  !hasNodeModulesSegment(model.realName(group, to)))
+              );
+            },
+            names: () => false,
+            absentBase,
+          },
+          new Set(),
+        ),
+      );
   // program-reader: renames (scoped-readers.ts PROGRAM_READERS)
   const loaders = new Map<string, ReadonlySet<number>>();
   for (const {
@@ -445,7 +488,7 @@ export function assumptionReader(state: ExtractionState) {
     node: ts.Node,
     found: Targets,
     reach: AssumedReach,
-  ) {
+  ): boolean {
     if (kind === "implements") return false;
     const here = (declaration: ts.Node) => declaration.getSourceFile() === file;
     const declarations = found.declarations ?? [];
@@ -464,6 +507,10 @@ export function assumptionReader(state: ExtractionState) {
     // The member a destructured name stands for, not the name's own.
     if (!own.length || declarations.some((other) => !own.includes(other)))
       return false;
+    if (found.receiver && reach.absentBase && known(found.receiver, reach))
+      return own.every(
+        (at) => !reach.through.has((at.getSourceFile() as Source).path),
+      );
     if (found.receiver)
       return (
         ts.isExternalModule(file) &&
@@ -474,6 +521,8 @@ export function assumptionReader(state: ExtractionState) {
     // A global is there without the assumption when another file declares it.
     if (!alias && own.every(here))
       return ts.isExternalModule(file) || !!reach.files;
+    if (alias && reach.absentBase && byRelativeNames(symbol, own, reach))
+      return true;
     const without = alias
       ? (path: string) => !reach.through.has(path)
       : (path: string) => reach.ordinary.has(path);
@@ -485,10 +534,134 @@ export function assumptionReader(state: ExtractionState) {
     );
   }
 
-  return (kind: string, at: ts.Node, found: Targets): string[] =>
-    reaches
-      .filter((reach) => !settled(kind, at, found, reach))
-      .map(({ label }) => label);
+  /** Whether an import leads to these declarations by relative names alone,
+   * each step's file the one that its name says: an `export *` between them
+   * can have gone by another. */
+  function byRelativeNames(
+    symbol: ts.Symbol,
+    own: readonly ts.Node[],
+    reach: AssumedReach,
+  ): boolean {
+    const chain = aliasChain(checker, symbol);
+    return chain.every((step, index) => {
+      if (!(step.flags & ts.SymbolFlags.Alias)) return true;
+      const next = chain[index + 1];
+      const after: readonly ts.Node[] =
+        next && next.flags & ts.SymbolFlags.Alias
+          ? (next.declarations ?? [])
+          : own;
+      const specifier = bindingSpecifier(step);
+      const there = specifier
+        ? checker.getSymbolAtLocation(specifier)?.declarations
+        : step.declarations;
+      return (
+        (!specifier ||
+          (ts.isStringLiteralLike(specifier) && !reach.imports(specifier))) &&
+        after.length > 0 &&
+        after.every((at) =>
+          there?.some((one) => one.getSourceFile() === at.getSourceFile()),
+        )
+      );
+    });
+  }
+  /** Whether a value's type is known without the names that lead into the
+   * project otherwise: all that it is made of comes, by relative names, from
+   * files that see none of them, or from the library. */
+  function known(value: ts.Node, reach: AssumedReach, depth = 0): boolean {
+    if (
+      !reach.files ||
+      depth > 16 ||
+      value.kind === ts.SyntaxKind.ThisKeyword ||
+      value.kind === ts.SyntaxKind.SuperKeyword ||
+      ts.isImportTypeNode(value) ||
+      (ts.isStringLiteralLike(value) && reach.imports(value)) ||
+      (ts.isCallExpression(value) && isDynamicImportCallee(value.expression))
+    )
+      return false;
+    if (ts.isIdentifier(value)) {
+      const { parent } = value;
+      if (
+        ((ts.isPropertyAccessExpression(parent) ||
+          ts.isPropertyAssignment(parent)) &&
+          parent.name === value) ||
+        (ts.isQualifiedName(parent) && parent.right === value)
+      )
+        return true;
+      const symbol = ex.symbolOf(value);
+      if (!symbol || symbol === LIMIT) return false;
+      const alias = !!(symbol.flags & ts.SymbolFlags.Alias);
+      const own =
+        (alias ? checker.getAliasedSymbol(symbol) : symbol).declarations ?? [];
+      return (
+        own.length > 0 &&
+        (!alias || byRelativeNames(symbol, own, reach)) &&
+        own.every((at) => {
+          const there = at.getSourceFile() as Source;
+          if (there !== file) {
+            const path = fromVirtual(there.fileName);
+            return path === undefined || !reach.files!.has(path);
+          }
+          const typed =
+            ts.isVariableDeclaration(at) || ts.isParameter(at)
+              ? (at.type ?? at.initializer)
+              : undefined;
+          return !!typed && known(typed, reach, depth + 1);
+        })
+      );
+    }
+    return !ts.forEachChild(
+      value,
+      (child) => !known(child, reach, depth) || undefined,
+    );
+  }
+
+  /** Whether a name written here is a global that another file of the project
+   * declares. */
+  function isGlobalElsewhere(name: ts.Node): boolean {
+    if (!ts.isIdentifier(name) || ex.receiverOf(name)) return false;
+    const symbol = ex.symbolOf(name);
+    return (
+      !!symbol &&
+      symbol !== LIMIT &&
+      !(symbol.flags & ts.SymbolFlags.Alias) &&
+      !!symbol.declarations?.some((declaration) => {
+        const source = declaration.getSourceFile();
+        const there = fromVirtual(source.fileName);
+        return (
+          source !== file &&
+          there !== undefined &&
+          !hasNodeModulesSegment(there) &&
+          globalNames(source).includes(name.text)
+        );
+      })
+    );
+  }
+
+  const resting = (
+    project: boolean,
+    kind: string,
+    at: ts.Node,
+    found: Targets,
+  ) =>
+    reaches.filter(
+      (reach) =>
+        (reach.absentBase === "project") === project &&
+        !settled(kind, at, found, reach),
+    );
+  return {
+    /** The names of the assumptions that an answered link rests on. */
+    labels: (kind: string, at: ts.Node, found: Targets): string[] =>
+      resting(false, kind, at, found).flatMap(({ label }) => label.split(EACH)),
+    /** Whether a name led it into the project that a base which is not there
+     * could lead to another file: one that is not relative, or one written with
+     * no import, as the base can say which files there are. */
+    withheld: (kind: string, at: ts.Node, found: Targets): boolean =>
+      context.assumedOutside.length > 0 &&
+      (resting(true, kind, at, found).length > 0 ||
+        [nameOf(at), found.receiver && ex.rootOf(found.receiver)].some(
+          (name) => name && isGlobalElsewhere(name),
+        )),
+  };
 }
 
 /** The names by which the assumptions of a file's programs reach the files
