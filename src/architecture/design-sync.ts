@@ -29,6 +29,7 @@ import {
 } from "../storage/write-lock.js";
 import type { HistoryWriter } from "../storage/recorded-history.js";
 import {
+  ChangedOutside,
   designText,
   designTextFiles,
   designTextHash,
@@ -87,7 +88,7 @@ import {
   untilAborted,
   withDesignLock,
 } from "./design-lock.js";
-import { heldSave } from "./design-held-save.js";
+import { asHeld, heldSave } from "./design-held-save.js";
 import {
   type FolderRead,
   type Verified,
@@ -319,12 +320,19 @@ async function save(store: ArchitectureStore, force: boolean) {
   }
   // Marked first: a stop part way through is finished from the store.
   await setMeta(store, { [writing]: digest });
-  await writeDesignText(
-    root,
-    next.digests,
-    next.textOf,
-    folder && digestsOfState(folder),
-  );
+  try {
+    await writeDesignText(
+      root,
+      next.digests,
+      next.textOf,
+      folder && digestsOfState(folder),
+      (path) => asHeld(root, path, folder?.get(path), new Map()),
+    );
+  } catch (error) {
+    if (!(error instanceof ChangedOutside)) throw error;
+    if (!error.partly) await setMeta(store, { [writing]: null });
+    return "changed-outside" as const;
+  }
   // The folder now: files left as they were keep their stat; written ones
   // are read at the next check.
   const now: FolderState = new Map();

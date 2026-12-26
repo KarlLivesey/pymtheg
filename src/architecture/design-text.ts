@@ -18,7 +18,13 @@
  * `JSON.stringify(plan, null, 2)`, so it is rebuilt byte for byte; any other
  * text is kept verbatim under `documents/`. The planning store is a local
  * copy of this folder. */
-import { mkdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  renameSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, join, sep } from "node:path";
 import { hash } from "../shared/identity.js";
@@ -727,6 +733,7 @@ export async function writeDesignText(
   next: ReadonlyMap<string, string>,
   textOf: (path: string) => string,
   current: ReadonlyMap<string, string> | null,
+  asRead?: (path: string) => boolean,
 ): Promise<string[]> {
   const written = [...next]
     .filter(([path, digest]) => current?.get(path) !== digest)
@@ -738,6 +745,7 @@ export async function writeDesignText(
     textOf,
     () => next.keys(),
     !current,
+    asRead,
   );
 }
 
@@ -752,10 +760,12 @@ export async function writeDesignChanges(
   keys: () => Iterable<string>,
   /** No folder is held: every key is compared. */
   whole = false,
-  /** Each removed file again as the caller checked it, just before it is
-   * removed; false (changed since) stops the write with `ChangedOutside`
-   * before anything is written. */
-  removable?: (path: string) => boolean,
+  /** Whether a file is still as the caller read it, asked right before it is
+   * removed or replaced; false stops the write with `ChangedOutside`, which
+   * leaves that file. What is written to it between that look and the next
+   * instruction is still lost: no file system replaces a file only if it is
+   * the one that was read. */
+  asRead?: (path: string) => boolean,
 ): Promise<string[]> {
   const top = join(root, designFolder);
   // Two keys naming one file ("a/b.md", "a//b.md") would leave only the
@@ -777,22 +787,41 @@ export async function writeDesignChanges(
   // Removed first, each checked again just before (a deletion is the one
   // change that cannot keep an edit made meanwhile). A removed key spelling
   // a file about to be written ("a//b.md" beside "a/b.md") is not deleted.
+  let done = 0;
   await eachFile(removed, (path) => {
     if (targets.has(join(top, path))) return;
-    if (removable && !removable(path)) throw new ChangedOutside();
+    if (asRead?.(path) === false) throw new ChangedOutside(done > 0);
     unlinkSync(join(top, path));
+    done++;
   });
-  // Each directory made once, then each file staged and renamed into place.
+  // Each directory made once, then each file staged, and each renamed into
+  // place right after a last look at the one it replaces.
   for (const directory of new Set(written.map((p) => dirname(join(top, p)))))
     mkdirSync(directory, { recursive: true });
-  await eachFile(written, (path) => {
-    const file = join(top, path),
-      staged = join(dirname(file), `.${randomUUID()}.tmp`);
-    writeFileSync(staged, textOf(path), { flag: "wx" });
-    renameSync(staged, file);
-  });
+  const staged = new Map<string, string>();
+  try {
+    await eachFile(written, (path) => {
+      const at = join(dirname(join(top, path)), `.${randomUUID()}.tmp`);
+      writeFileSync(at, textOf(path), { flag: "wx" });
+      staged.set(path, at);
+    });
+    await eachFile(written, (path) => {
+      if (asRead?.(path) === false) throw new ChangedOutside(done > 0);
+      renameSync(staged.get(path)!, join(top, path));
+      staged.delete(path);
+      done++;
+    });
+  } catch (error) {
+    for (const at of staged.values()) rmSync(at, { force: true });
+    throw error;
+  }
   return [...written];
 }
 
-/** A file to remove changed outside since the save checked it. */
-export class ChangedOutside extends Error {}
+/** A file to remove or replace was changed outside since the save read it. */
+export class ChangedOutside extends Error {
+  /** `partly`: others are written or removed already. */
+  constructor(readonly partly: boolean) {
+    super();
+  }
+}
