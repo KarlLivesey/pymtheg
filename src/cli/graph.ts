@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { absentBaseAssumptionText } from "../graph/languages/typescript/absent-base.js";
 import { shownName } from "../shared/symbol-names.js";
 import { knownCallers } from "../graph/known-callers.js";
 import {
@@ -190,6 +191,10 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
       const { assumes } = (link.data ?? {}) as { assumes?: string[] };
       if (assumes?.includes(withoutExtensionAssumption))
         lines.push(`    ${withoutExtensionText}`);
+      for (const assumption of assumes ?? []) {
+        const text = absentBaseAssumptionText(assumption);
+        if (text) lines.push(`    ${text}`);
+      }
       if (verbose && link.data !== undefined)
         lines.push(`    Stored details: ${quote(link.data)}`);
     }

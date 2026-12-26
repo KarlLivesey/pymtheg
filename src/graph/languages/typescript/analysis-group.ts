@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One project's analysis: its session, the extraction of its files, and the
 // links of a program with a failed file.
+import { absentBaseText } from "./absent-base.js";
 import type ts from "typescript";
 import type {
   Diagnostic,
@@ -208,7 +209,7 @@ function extractGroup(
       }
       const diagnostics: Diagnostic[] = [
         ...group.limitations,
-        ...group.absentBases,
+        ...group.absentBases.map(absentBaseText),
       ].map((message) => ({ message }));
       if (renamed?.uncertain.length)
         diagnostics.push({

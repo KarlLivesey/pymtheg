@@ -10,6 +10,16 @@ import { GRAPH_HEAP_MB } from "../dist/graph/worker-heap.js";
 import { statistics } from "../dist/graph/languages/typescript/index.js";
 import { sharingTesting } from "../dist/graph/languages/typescript/shared-projects.js";
 
+const EVERY = [
+  "a.ts",
+  "global.ts",
+  "led.ts",
+  "lib/f.ts",
+  "mid.ts",
+  "pkg/own/i.ts",
+  "seen.ts",
+  "use.ts",
+];
 test("a broken config fails only the files it governs, one whose base is not there stands for the rest, and neither is silently ignored", async () => {
   await project(
     {
@@ -18,7 +28,16 @@ test("a broken config fails only the files it governs, one whose base is not the
         compilerOptions: { target: "es2018" },
       }),
       "a.ts": "export const a = 1;\n",
-      "lib/f.ts": "export function f() {}\n",
+      "lib/f.ts": "export function f() {}\nexport class F {\n  go() {}\n}\n",
+      "pkg/own/package.json": '{"name":"own","types":"./i.ts"}',
+      "pkg/own/i.ts":
+        "export function save() {}\nexport class S {\n  put() {}\n}\n",
+      "mid.ts": 'export * from "own";\n',
+      "global.ts": "function everywhere() {}\n",
+      "seen.ts": "everywhere();\n",
+      "led.ts":
+        'import { save, S } from "own";\nimport { S as Mid } from "./mid";\nimport { F } from "./lib/f";\nsave();\nnew S().put();\nnew Mid();\nnew F().go();\n',
+      "package.json": '{"private":true,"workspaces":["pkg/*"]}',
       "node_modules/dep/package.json":
         '{"name":"dep","version":"1.0.0","exports":{".":{"types":"./new.d.ts"}},"types":"./old.d.ts"}',
       "node_modules/dep/new.d.ts": "export declare function now(): number[];\n",
@@ -49,6 +68,30 @@ test("a broken config fails only the files it governs, one whose base is not the
         "Array.prototype.at",
       );
       assert.equal(call("g").resolution, "unresolved");
+      // The base could lead a name that is not relative elsewhere (`paths`): a
+      // file of the project found by one is only possible, through a relative
+      // file too; a link out of the project says what it rests on.
+      for (const name of ["save", "put", "Mid"]) {
+        const { resolution, data } = graph.link("led.ts", name, "calls");
+        assert.equal(resolution, "unresolved", name);
+        assert.equal(data.reason, "incomplete-config", name);
+        assert.deepEqual(
+          data.targets.map(({ file }) => file),
+          ["pkg/own/i.ts"],
+          name,
+        );
+      }
+      // Which files there are can stand in the base alone (`include`).
+      const seen = graph.link("seen.ts", "everywhere", "calls");
+      assert.equal(seen.resolution, "unresolved");
+      assert.equal(seen.data.targets[0].file, "global.ts");
+      const relative = graph.link("led.ts", "go", "calls");
+      assert.equal(graph.target(relative), "lib/f.ts#F.go");
+      assert.equal(relative.data.assumes, undefined);
+      for (const name of ["now", "at"])
+        assert.deepEqual(call(name).data.assumes, [
+          "config-base-not-there: tsconfig.base.json",
+        ]);
       // Adding the base repairs the analysis.
       await graph.write("tsconfig.base.json", "{}");
       await graph.write(
@@ -61,7 +104,7 @@ test("a broken config fails only the files it governs, one whose base is not the
       // A malformed config.
       await graph.write("tsconfig.json", "{ broken");
       const malformed = await graph.reindex();
-      assert.deepEqual(malformed.failed, ["a.ts", "lib/f.ts", "use.ts"]);
+      assert.deepEqual(malformed.failed, EVERY);
       assert.match(
         graphStore.getFile(graph.store, "a.ts").result.diagnostics[0].message,
         /Unreadable TypeScript config tsconfig\.json/,
@@ -73,7 +116,7 @@ test("a broken config fails only the files it governs, one whose base is not the
       );
       await graph.write("tsconfig.base.json", "{ nope");
       const badBase = await graph.reindex();
-      assert.deepEqual(badBase.failed, ["a.ts", "lib/f.ts", "use.ts"]);
+      assert.deepEqual(badBase.failed, EVERY);
       assert.match(
         graphStore.getFile(graph.store, "a.ts").result.diagnostics[0].message,
         /extends tsconfig\.base\.json, which is unreadable/,

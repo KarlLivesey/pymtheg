@@ -321,9 +321,11 @@ export function readConfigs(
           continue;
         }
         if (!context) {
-          group.absentBases.push(
-            `TypeScript config ${from} extends "${base}", which is not there. If a step of the project generates it, run that step for more links.`,
-          );
+          group.absentBases.push({
+            config: from,
+            named: base,
+            path: path ?? target,
+          });
           continue;
         }
         if (seen.has(context.path)) continue;
