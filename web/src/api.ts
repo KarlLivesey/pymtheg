@@ -320,6 +320,7 @@ export async function events(
       value.kind === "designs" &&
       record(value.known) &&
       Array.isArray(value.known.designs) &&
+      Array.isArray(value.known.clean) &&
       record(value.known.changed)
     )
       onEvent(value as unknown as StudioEvent);
