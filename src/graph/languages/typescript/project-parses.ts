@@ -55,7 +55,7 @@ const heapOf = (key: string, { text, file }: Parsed): number =>
   2 * key.length;
 /** No more is kept than this, by that estimate: an eighth of the heap on a
  * machine with little memory. */
-const KEPT_PARSE_BYTES = Math.min(
+export const KEPT_PARSE_BYTES = Math.min(
   512 * 1024 * 1024,
   getHeapStatistics().heap_size_limit / 8,
 );
@@ -159,7 +159,7 @@ function usedLast(
  * then the project's own, and of each those of this analysis first. */
 export function keptParses(
   shared: SharedParses,
-  most = KEPT_PARSE_BYTES,
+  most: number,
 ): KeptParses | undefined {
   if (!shared.recorded || shared.rebuilt) return undefined;
   detachCurrent(shared);

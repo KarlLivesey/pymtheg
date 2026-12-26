@@ -29,7 +29,7 @@ import {
   toVirtual,
   type ModelMemo,
 } from "./project.js";
-import type { KeptParses } from "./project-parses.js";
+import { KEPT_PARSE_BYTES, type KeptParses } from "./project-parses.js";
 import { checkSummaries, summarized } from "./stored-summary.js";
 import { count, linkCheckProgress } from "../../work.js";
 
@@ -475,7 +475,12 @@ export function typescriptAnalysis(
               const memo = scoped.model?.memo;
               if (memo && memo.bytes <= MODEL_MEMO_BYTES)
                 context.kept?.set(MODEL_MEMO, MODULE_VERSION, memo);
-              const parses = scoped.model?.keptParses();
+              const parses = scoped.model?.keptParses(
+                // A worker that is ended when it rests with too much keeps less.
+                context.kept?.programBytes === undefined
+                  ? KEPT_PARSE_BYTES / 2
+                  : KEPT_PARSE_BYTES,
+              );
               if (parses)
                 context.kept?.set(KEPT_PARSES, MODULE_VERSION, parses);
               return result;
