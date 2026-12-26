@@ -3,7 +3,9 @@
  * code or record changed since review, and planned connections the code
  * contradicts. Read from the last code index; Studio never indexes here. */
 import { checkCodeLinks } from "../architecture/code-links.js";
-import { planDrift } from "../architecture/plan-drift.js";
+import { listCodeLinks } from "../architecture/code-links-list.js";
+import type { ResolvedCodeLink } from "../architecture/code-links-types.js";
+import { planDrift, type PlanDrift } from "../architecture/plan-drift.js";
 import { driftTitles } from "./drift-titles.js";
 import { codeLinkMark } from "../architecture/code-link-changes.js";
 import { openGraph } from "../architecture/code-links-graph.js";
@@ -45,12 +47,15 @@ const briefWords: Record<string, string> = {
 export const codeAttentionHooks: {
   made: number;
   keyed: number;
+  /** How many records alone were looked at again. */
+  again: number;
   beforeDrift?: () => void;
   beforeGraphOpen?: () => void;
   afterGraphSequence?: () => void;
 } = {
   made: 0,
   keyed: 0,
+  again: 0,
 };
 
 /** Answers of more issues than this are made again on each read rather
@@ -88,9 +93,13 @@ export function codeStateKey(root: string, store: ArchitectureStore) {
   const mark = codeLinkMark(store.db);
   const graph = publishedGraph(root);
   return state && graph && mark !== null
-    ? [state, graph, mark].join("\u0000")
+    ? JSON.stringify([state, graph, mark])
     : null;
 }
+/** What such a key says of all but the plan itself: the code index, the code
+ * links and the files. */
+export const besideThePlan = (key: string) =>
+  JSON.stringify((JSON.parse(key) as unknown[]).slice(1));
 /** What the code checks are made from, as a key; null when nothing can say
  * that it is as it was. */
 export async function codeAttentionKey(
@@ -110,7 +119,7 @@ export async function codeAttentionKey(
   const mark = codeLinkMark(store.db);
   const graph = publishedGraph(root);
   return state && graph && mark !== null
-    ? [state, graph, mark, source.notices()].join("\u0000")
+    ? JSON.stringify([state, graph, mark, source.notices()])
     : null;
 }
 /** Of a project whose code was never read. */
@@ -166,16 +175,115 @@ function byWeight(issues: WorkIssue[], unplanned: ReadonlySet<WorkIssue>) {
   return issues.sort((a, b) => weight(a) - weight(b));
 }
 
+/** Where plan and code differ, as far as it is listed, and how often in all:
+ * by the records' IDs, to be told by their names as they are then. */
+export interface Differences {
+  missing: { from: string; to: string; kind: string }[];
+  unplanned: { from: string; to: string; kinds: string[] }[];
+  total: number;
+}
+const differences = (drift: PlanDrift): Differences => ({
+  missing: drift.missing.map(({ from, to, kind }) => ({ from, to, kind })),
+  unplanned: drift.unplanned.map(({ from, to, kinds }) => ({
+    from,
+    to,
+    kinds,
+  })),
+  total: drift.missingTotal + drift.unplannedTotal,
+});
+
 /** The code checks' issues, the worst first, and whether every part was read: drift that
  * failed (other than for a project with no plan) leaves it incomplete. */
 export async function codeChecks(
   root: string,
   designLoaded: boolean,
-): Promise<{ issues: WorkIssue[]; complete: boolean }> {
+): Promise<{
+  issues: WorkIssue[];
+  complete: boolean;
+  differ: Differences | null;
+}> {
   codeAttentionHooks.made++;
-  const issues: WorkIssue[] = [];
   const links = await checkCodeLinks({ root, noSync: true, designLoaded });
-  for (const r of links.links) {
+  // Drift needs a plan; a project without one has none to report. Any
+  // other failure is reported by leaving the answer incomplete.
+  let complete = true;
+  const drift = await Promise.resolve()
+    .then(() => {
+      codeAttentionHooks.beforeDrift?.();
+      return planDrift({ root, noSync: true, designLoaded });
+    })
+    .catch((error: unknown) => {
+      if (!(error instanceof PlanVersionError && error.code === "no-plan"))
+        complete = false;
+      return null;
+    });
+  const differ = drift && differences(drift);
+  return {
+    issues: await issuesOf(root, links.links, differ, designLoaded),
+    complete,
+    differ,
+  };
+}
+
+/** The records whose issues can be others now that `changed` are, though plan
+ * and code `differ` as before: those, and any that is told to differ from one
+ * of them by its name. */
+export function toldAnew(
+  differ: Differences | null,
+  changed: readonly string[],
+): string[] {
+  const about = new Set(changed);
+  for (const { from, to } of [
+    ...(differ?.missing ?? []),
+    ...(differ?.unplanned ?? []),
+  ])
+    if (about.has(to)) about.add(from);
+  return [...about];
+}
+/** What the code checks find of these records alone, each record's as
+ * `codeChecks` gives them, where plan and code `differ` as they did. */
+export async function codeChecksOf(
+  root: string,
+  records: readonly string[],
+  differ: Differences | null,
+): Promise<WorkIssue[]> {
+  codeAttentionHooks.again += records.length;
+  const { links } = await listCodeLinks({
+    root,
+    noSync: true,
+    designLoaded: true,
+    recordIds: records,
+  });
+  const about = new Set(records);
+  const from = <T extends { from: string }>(rows: readonly T[]) =>
+    rows.filter((row) => about.has(row.from));
+  return issuesOf(
+    root,
+    links,
+    differ && {
+      missing: from(differ.missing),
+      unplanned: from(differ.unplanned),
+      total: differ.total,
+    },
+    true,
+    differ
+      ? differ.total > differ.missing.length + differ.unplanned.length
+      : false,
+  );
+}
+
+async function issuesOf(
+  root: string,
+  links: readonly ResolvedCodeLink[],
+  differ: Differences | null,
+  designLoaded: boolean,
+  /** Drift is read one page at a time (a hang backstop): when the page holds
+   * fewer than there are, each listed gap says how many there are in all. */
+  more = !!differ &&
+    differ.total > differ.missing.length + differ.unplanned.length,
+): Promise<WorkIssue[]> {
+  const issues: WorkIssue[] = [];
+  for (const r of links) {
     const reasons = [
       ...(stateWords[r.state] ? [stateWords[r.state]!] : []),
       ...(r.recordChanged ? ["the record changed"] : []),
@@ -190,30 +298,15 @@ export async function codeChecks(
       target: r.link.symbol.path,
     });
   }
-  // Drift needs a plan; a project without one has none to report. Any
-  // other failure is reported by leaving the answer incomplete.
-  let complete = true;
-  const drift = await Promise.resolve()
-    .then(() => {
-      codeAttentionHooks.beforeDrift?.();
-      return planDrift({ root, noSync: true, designLoaded });
-    })
-    .catch((error: unknown) => {
-      if (!(error instanceof PlanVersionError && error.code === "no-plan"))
-        complete = false;
-      return null;
-    });
+  const missing = differ?.missing ?? [],
+    unplanned = differ?.unplanned ?? [];
   // Records by title (by ID when the record has none), as the graph names them.
-  const titles = drift
-    ? await driftTitles(
-        root,
-        [...drift.missing, ...drift.unplanned],
-        designLoaded,
-      )
-    : {};
+  const titles = await driftTitles(
+    root,
+    [...missing, ...unplanned],
+    designLoaded,
+  );
   const named = (id: string) => titles[id] ?? id.replace(/^plan:/, "");
-  const missing = drift?.missing ?? [],
-    unplanned = drift?.unplanned ?? [];
   const without = briefsOf(missing, (rows) =>
     rows.length === 1
       ? unseen(rows[0]!.kind, named(rows[0]!.to))
@@ -224,6 +317,7 @@ export async function codeChecks(
     const verb = (kinds.size === 1 && verbs[[...kinds][0]!]) || "uses";
     return `${verb} ${rows.length === 1 ? `${named(rows[0]!.to)}, not` : `${rows.length} things not`} in the plan`;
   });
+  const counted = more && differ ? { kindTotal: differ.total } : {};
   for (const d of missing)
     issues.push({
       id: d.from,
@@ -232,6 +326,7 @@ export async function codeChecks(
       message: `The plan says ${named(d.from)} ${d.kind} ${named(d.to)}, but the code does not show it.`,
       origin: "authored",
       target: d.to,
+      ...counted,
     });
   const besides = new Set<WorkIssue>();
   for (const d of unplanned) {
@@ -242,18 +337,12 @@ export async function codeChecks(
       message: `The code connects ${named(d.from)} to ${named(d.to)}${d.kinds.length ? ` (${d.kinds.join(", ")})` : ""}, which the plan does not.`,
       origin: "authored",
       target: d.to,
+      ...counted,
     };
     besides.add(issue);
     issues.push(issue);
   }
-  // Drift is read one page at a time (a hang backstop): when the page holds
-  // fewer than there are, each listed gap says how many there are in all.
-  const listed = (drift?.missing.length ?? 0) + (drift?.unplanned.length ?? 0);
-  const total = drift ? drift.missingTotal + drift.unplannedTotal : 0;
-  if (total > listed)
-    for (const issue of issues)
-      if (issue.kind === "plan-drift") issue.kindTotal = total;
-  return { issues: byWeight(issues, besides), complete };
+  return byWeight(issues, besides);
 }
 
 /** How a connection is said of the record it goes from. */

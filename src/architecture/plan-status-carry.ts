@@ -152,6 +152,119 @@ export function affectedSince(
   also: Iterable<string> = [],
 ): Set<string> | string {
   const db = store.db;
+  const found = recordsSaved(db, earlier, head, also);
+  if (typeof found === "string") return found;
+  const { changed, first, last } = found;
+  if (!changed.size) return new Set();
+  // The changed records' edges before: in the documents that changed, as
+  // the earlier revision held them; elsewhere they are the rows' now.
+  const from = new Set(changed);
+  for (const path of changedDocuments(db, first, last)) {
+    if (!documentIn(db, first, path)) continue;
+    const text = readStoreDocument(store, earlier, path).text;
+    for (const item of planItemForms(text).items)
+      if (changed.has(item.id))
+        for (const target of edgesOf(item)) from.add(target);
+  }
+  // Then everything they reach along the rows' edges now.
+  const affected = new Set<string>();
+  let next = [...from];
+  while (next.length) {
+    if (next.some(unfollowed)) return "an ID not followed";
+    const fresh = next.filter((id) => !affected.has(id));
+    for (const id of fresh) affected.add(id);
+    if (affected.size > carryLimits.affected) return "too many records reached";
+    next = fresh.length ? rowEdges(db, fresh) : [];
+  }
+  // A record defined more than once is judged by whichever definition a
+  // pass reads last: judged in full.
+  if (definedTwice(db, [...affected])) return "an ID defined more than once";
+  return affected;
+}
+
+/** A record that saves changed, as it was before them and as it is. */
+export interface SavedRecord {
+  id: string;
+  before: PlanItem | undefined;
+  after: PlanItem | undefined;
+}
+/** The records the saves from revision `earlier` to `head` changed, or why
+ * that is not known: nothing may then be taken to be as it was. */
+export function savedRecords(
+  store: ArchitectureStore,
+  earlier: string,
+  head: string,
+): SavedRecord[] | string {
+  if (earlier === head) return [];
+  const { db } = store;
+  try {
+    const found = recordsSaved(db, earlier, head);
+    if (typeof found === "string") return found;
+    const { changed, first, last } = found;
+    if (definedTwice(db, [...changed])) return "an ID defined more than once";
+    const paths = changedDocuments(db, first, last);
+    const at = (snapshot: string, revision: string) => {
+      const items = new Map<string, PlanItem>();
+      for (const path of paths)
+        if (documentIn(db, snapshot, path))
+          for (const item of planItemForms(
+            readStoreDocument(store, revision, path).text,
+          ).items)
+            if (changed.has(item.id)) items.set(item.id, item);
+      return items;
+    };
+    const before = at(first, earlier),
+      after = at(last, head);
+    // One in no changed document is as it was: changed, and changed back.
+    return [...changed].flatMap((id) =>
+      before.has(id) || after.has(id)
+        ? { id, before: before.get(id), after: after.get(id) }
+        : [],
+    );
+  } catch {
+    return "saves not readable";
+  }
+}
+const plannedLinks = (item: PlanItem) =>
+  item.links.map(({ kind, target }) => [kind, target]);
+/** Whether each of `records` is as it was in all of its own that a comparison
+ * of the plan with the code reads (plan-drift.ts): the wording is not. */
+export const comparesAsBefore = (records: readonly SavedRecord[]) =>
+  sameFacts(records, (item) => [
+    item.kind,
+    item.parent ?? null,
+    plannedLinks(item),
+  ]);
+/** The same for how records stand and the order they are built in
+ * (plan-progress.ts, plan-order.ts). */
+export const standsAsBefore = (records: readonly SavedRecord[]) =>
+  sameFacts(records, (item) => [
+    item.kind,
+    item.status,
+    item.requires ?? null,
+    item.parent ?? null,
+    plannedLinks(item),
+  ]);
+const sameFacts = (
+  records: readonly SavedRecord[],
+  facts: (item: PlanItem) => unknown,
+) =>
+  records.every(
+    ({ before, after }) =>
+      before &&
+      after &&
+      JSON.stringify(facts(before)) === JSON.stringify(facts(after)),
+  );
+
+/** The IDs of the records those saves changed, by what each save recorded of
+ * them, with the snapshots before and after them all; or why that is not
+ * known. */
+function recordsSaved(
+  db: Database,
+  earlier: string,
+  head: string,
+  also: Iterable<string> = [],
+): { changed: Set<string>; first: string; last: string } | string {
   if (
     !db
       .prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_record_history'")
@@ -179,33 +292,11 @@ export function affectedSince(
       if (!recorded.has(path)) return "save not recorded by record";
     if (changed.size > carryLimits.changed) return "too many records changed";
   }
-  if (!changed.size) return new Set();
-  // The changed records' edges before: in the documents that changed, as
-  // the earlier revision held them; elsewhere they are the rows' now.
-  const from = new Set(changed);
-  const first = steps[0]?.before ?? "",
-    last = steps.at(-1)?.after ?? "";
-  for (const path of changedDocuments(db, first, last)) {
-    if (!documentIn(db, first, path)) continue;
-    const text = readStoreDocument(store, earlier, path).text;
-    for (const item of planItemForms(text).items)
-      if (changed.has(item.id))
-        for (const target of edgesOf(item)) from.add(target);
-  }
-  // Then everything they reach along the rows' edges now.
-  const affected = new Set<string>();
-  let next = [...from];
-  while (next.length) {
-    if (next.some(unfollowed)) return "an ID not followed";
-    const fresh = next.filter((id) => !affected.has(id));
-    for (const id of fresh) affected.add(id);
-    if (affected.size > carryLimits.affected) return "too many records reached";
-    next = fresh.length ? rowEdges(db, fresh) : [];
-  }
-  // A record defined more than once is judged by whichever definition a
-  // pass reads last: judged in full.
-  if (definedTwice(db, [...affected])) return "an ID defined more than once";
-  return affected;
+  return {
+    changed,
+    first: steps[0]?.before ?? "",
+    last: steps.at(-1)?.after ?? "",
+  };
 }
 
 /** A record's parent and `satisfies` targets, by bare ID. */
