@@ -19,6 +19,7 @@ import {
 } from "./workspace.js";
 import { workspaceEntries, type UnbuiltEntry } from "./workspace-entries.js";
 import { buildSources } from "./workspace-entries-build.js";
+import { entrySources } from "./entry-sources.js";
 import { namedSources } from "./workspace-entries-named.js";
 import {
   classify,
@@ -323,6 +324,9 @@ export interface ProjectModel {
     includeInstalled?: boolean,
   ) => string | undefined;
   workspaceBoundaryKnown: (from: string) => boolean;
+  /** The source that an entry which is not there means (entry-sources.ts). */
+  entrySource: (specifier: string, from: string) => string | undefined;
+  isEntrySource: (path: string) => boolean;
   hasDenoImports: boolean;
   selectSpecifier: (
     specifier: string,
@@ -735,6 +739,7 @@ export function projectModel(
   const asked = new WeakMap<ts.CompilerHost, Set<string>>();
   const entries = workspaceEntries(manifests, emitConfigs, fs.files, originals);
   const builds = buildSources(manifests, originals, entries.emittedFrom);
+  const meant = entrySources(manifests, originals);
   const redirects = new WeakMap<
     ts.CompilerHost,
     Map<ts.ResolvedModuleFull, UnbuiltEntry>
@@ -952,6 +957,16 @@ export function projectModel(
         ? "workspace-build-output-missing"
         : "workspace-entry-unavailable";
     },
+    entrySource: (specifier, from) => {
+      const route = workspaceRoute(fs, specifier, from, physicalWorkspace);
+      const name = route?.link.slice(
+        route.link.lastIndexOf("node_modules/") + 13,
+      );
+      return route && name !== undefined
+        ? meant.sourceOf(route.target, specifier.slice(name.length))
+        : undefined;
+    },
+    isEntrySource: meant.isMeant,
     workspaceBoundaryKnown: (from) => {
       for (const root of workspace.incompleteRoots)
         if (underDirectory(from, root)) return false;

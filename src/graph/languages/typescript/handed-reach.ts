@@ -92,7 +92,7 @@ function restingOn(
       if (!value) continue;
       if (value[0] === "parameter")
         answer = touched.has(factKey([file, value[1]]));
-      else if (value[0] === "function")
+      else if (value[0] === "function" || value[0] === "exported")
         answer = touched.has(factKey([value[1], value[2]]));
       else if (value[0] === "any of") for (const one of value[1]) seen.add(one);
       else if (value[0] === "member" || value[0] === "result")

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { posix } from "node:path";
 import ts from "typescript";
 import { message } from "../../indexer-common.js";
 import { readOwnFile, type InstallationError } from "../../own-files.js";
@@ -8,6 +9,18 @@ import {
   CONTEXT_PATTERNS,
   statistics,
 } from "./module-claims.js";
+
+const extension = /(?:\.d)?\.[cm]?[jt]sx?$/;
+/**
+ * The paths of a package's file by which its output and its source are one:
+ * the whole one, and the one below its first folder, without the extension.
+ * `dist/query/index.d.mts` and `src/query/index.ts` share one, as do
+ * `dist/src/index.js` and `src/index.ts`, `index.js` and `index.ts`.
+ */
+export function pathsWithin(root: string, file: string): string[] {
+  const path = posix.relative(root, file).replace(extension, "");
+  return [path, path.slice(path.indexOf("/") + 1)];
+}
 
 export const LIB_ROOT = "/__pymtheg_typescript_lib__";
 // Library declarations are package assets of the pinned compiler, never project files.

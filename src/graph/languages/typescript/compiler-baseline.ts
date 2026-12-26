@@ -129,6 +129,8 @@ function sectionResult(
       selectSpecifier: (name) => name,
       workspaceReason: outside,
       workspaceBoundaryKnown: () => false,
+      entrySource: () => undefined,
+      isEntrySource: () => false,
       skip: new Set(),
       moduleKind: () => "unavailable",
       anyFailed: false,

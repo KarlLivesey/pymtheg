@@ -624,6 +624,26 @@ test("a build config that states an entry's file and its source leads to it", as
         "again.ts",
         'import "stated";\ndeclare module "stated" { interface Has<R> { again: R } }',
       ],
+      // Such a name handed to a function without a type for it.
+      [
+        "hand.ts",
+        'import { open } from "folder";\nfunction run(tool) { tool.start(); }\nrun(open);',
+      ],
+      [
+        "make.ts",
+        'import { Made } from "placed"; import { at } from "beside-it"; import { two } from "two-alike"; new Made(); at(); two();',
+      ],
+      // The output folder before the source's whole path; a file beside its
+      // source; and two sources that it can be.
+      ...[
+        ["placed", "dist/src/made.js", "src/made.ts", "export class Made {}"],
+        ["beside-it", "index.js", "index.ts", "export function at() {}"],
+        ["two-alike", "dist/two.js", "src/two.ts", "export function two() {}"],
+      ].flatMap(([name, exports, file, text]) => [
+        [`packages/${name}/package.json`, JSON.stringify({ name, exports })],
+        [`packages/${name}/${file}`, text],
+      ]),
+      ["packages/two-alike/lib/two.ts", "export function two() {}"],
       [
         "use.ts",
         [...names, ...open]
@@ -651,10 +671,34 @@ test("a build config that states an entry's file and its source leads to it", as
       assert.deepEqual(found[0].data.assumes, [
         "ts-unbuilt-entry-is-stated-by-build",
       ]);
+      assert.equal(
+        graph.link("hand.ts", "start", "calls").data.reason,
+        "any-receiver",
+      );
+      assert.deepEqual(
+        ["Made", "at", "two"].map(
+          (name) => graph.link("make.ts", name, "calls").data.targets,
+        ),
+        [
+          [{ file: "packages/placed/src/made.ts", key: "class:Made" }],
+          [{ file: "packages/beside-it/index.ts", key: "function:at" }],
+          undefined,
+        ],
+      );
       for (const link of calls(open))
         assert.deepEqual(
-          [link.resolution, link.data.reason, link.data.assumes],
-          ["unresolved", "workspace-entry-source-not-stated", undefined],
+          [link.resolution, link.data.reason, link.data.targets],
+          [
+            "unresolved",
+            "named-by-package-entry",
+            // What the source of that name exports: possible, not proven.
+            [
+              {
+                file: `packages/${link.targetName}/src/main.ts`,
+                key: "function:open",
+              },
+            ],
+          ],
           link.targetName,
         );
     },
