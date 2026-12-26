@@ -134,6 +134,7 @@ export function useScaffold(
     event.target.value = "";
   }
   return {
+    run: current,
     scaffoldPreview,
     scaffoldMode,
     setScaffoldMode,

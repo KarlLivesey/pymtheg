@@ -2,6 +2,7 @@
 import { useRef, useState, type SetStateAction } from "react";
 import type { Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
+import { runToShow } from "../../src/studio/state";
 import type { AnalysisSelection } from "./useAnalysisSelection";
 
 // Replies still add to History. Only the latest submission can change the
@@ -20,6 +21,26 @@ export function useRunSelection() {
       return () => generation.current === request;
     },
   };
+}
+
+/** The chosen run, and the one that is shown until it has ended: the last of
+ * the same file. `onEnded`: the chosen one takes that one's place. */
+export function useShownRun(
+  runs: StudioRun[],
+  selectedRun: string,
+  onEnded: () => void,
+) {
+  const chosen = runs.find((r) => r.id === selectedRun) ?? runs[0] ?? null;
+  const [last, setLast] = useState<StudioRun | null>(null);
+  const [awaited, setAwaited] = useState<string>();
+  const current = runToShow(chosen, last);
+  if (chosen && chosen.status !== "running" && chosen !== last) setLast(chosen);
+  const waitsFor = current === chosen ? undefined : chosen?.id;
+  if (waitsFor !== awaited) {
+    setAwaited(waitsFor);
+    if (awaited && awaited === chosen?.id) onEnded();
+  }
+  return { chosen, current };
 }
 
 type RunView = { runId: string; file: string; frozen: boolean };

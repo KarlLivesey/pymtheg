@@ -57,7 +57,7 @@ export function AnalysisPane({
   checkedCurrent,
   runs,
   current,
-  isBefore,
+  chosen,
   active,
   evidence,
   symbols,
@@ -93,8 +93,9 @@ export function AnalysisPane({
   checkedCurrent: boolean;
   runs: StudioRun[];
   current: StudioRun | null;
-  /** It is the one before, while the chosen one goes on. */
-  isBefore: boolean;
+  /** What is asked next is asked of this one; `current` is the one before,
+   * while it goes on. */
+  chosen: StudioRun | null;
   active: StudioRun | undefined;
   evidence: RunContext;
   symbols: SymbolView[];
@@ -182,25 +183,34 @@ export function AnalysisPane({
   );
   const report = current?.report ?? null;
   const trialRunId =
-    current?.status === "completed" &&
+    chosen?.status === "completed" &&
     checkedCurrent &&
     !evidence?.warning &&
     !frozen
-      ? current.id
+      ? chosen.id
       : undefined;
   const currentScenario =
     trialRunId &&
-    current &&
+    chosen &&
     selectedEntry &&
-    canCopyScenario(current, file, selectedEntry)
-      ? current
+    canCopyScenario(chosen, file, selectedEntry)
+      ? chosen
       : undefined;
   const locate = useSnapshotLocation(
     project?.root,
-    tryOpen || tab === "evidence" ? report : null,
+    tab === "evidence" ? report : null,
   );
-  function sourceLink(span: Span, action: string, preview?: "excerpt") {
-    const location = locate(span, preview);
+  const locateTried = useSnapshotLocation(
+    project?.root,
+    tryOpen ? chosen?.report : null,
+  );
+  function sourceLink(
+    span: Span,
+    action: string,
+    preview?: "excerpt",
+    place = locate,
+  ) {
+    const location = place(span, preview);
     return location.available ? (
       <>
         <button className="text-link" onClick={() => onJump(span)}>
@@ -213,6 +223,7 @@ export function AnalysisPane({
     );
   }
   const ownActive = active?.request.file === file ? active : undefined;
+  const isBefore = current !== chosen;
   const isOlder = isBefore || !!ownActive || !!evidence?.warning;
   const stands = useMemo(
     () =>
@@ -328,14 +339,16 @@ export function AnalysisPane({
           }}
         />
       )}
-      {tryOpen && selectedEntry?.kind === "flow" && current && (
+      {tryOpen && selectedEntry?.kind === "flow" && chosen && (
         <TryInputs
           entry={selectedEntry}
-          runId={current.id}
-          current={checkedCurrent}
+          runId={chosen.id}
+          current={checkedCurrent && current === chosen}
           scenarioScope={scenarioScope}
           onDraftScenario={trialRunId ? onDraftScenario : undefined}
-          sourceLink={sourceLink}
+          sourceLink={(span, action, preview) =>
+            sourceLink(span, action, preview, locateTried)
+          }
           operations={scenarioOperations}
         />
       )}
@@ -463,7 +476,7 @@ export function AnalysisPane({
         {tab === "code" && (
           <ScaffoldView
             scaffold={scaffold}
-            current={current}
+            current={scaffold.run}
             projectTargets={project?.outputTargets}
           />
         )}
