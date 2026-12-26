@@ -171,6 +171,26 @@ export async function removeCodeLink(
   });
 }
 
+/** Puts a link back as it was `before` a refresh, if it is still as that
+ * left it (`after`). The refresh stays in the history, with this after it. */
+export async function restoreCodeLink(
+  input: CodeLinkOptions & { before: StoredCodeLink; after: StoredCodeLink },
+): Promise<void> {
+  const root = await projectRoot(input.root);
+  await withWriteStore(root, input, async (store) => {
+    const { before, after } = input;
+    const now = linkById(store, after.id);
+    if (!now || now.removed || JSON.stringify(now) !== JSON.stringify(after))
+      throw new CodeLinkError(
+        "link-changed",
+        "The link changed since; nothing was taken back.",
+      );
+    const row = storeCodeLinkRows(store!).find((r) => r.id === after.id)!;
+    const { id: _id, removed: _removed, ...body } = before;
+    await writeStoreCodeLink(store!, row.key, body);
+  });
+}
+
 export interface RefreshCodeLinkInput extends CodeLinkIdInput {
   /** Accept only the declaration read by the reviewer. */
   expectedSource?: string;
