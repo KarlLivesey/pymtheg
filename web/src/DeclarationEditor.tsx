@@ -2,7 +2,7 @@
 import { useDraftState, type DraftEdit } from "./useDraftUpdate";
 import { useDeclarationFocus } from "./useDeclarationFocus";
 import { ProjectTypeContext } from "./ProjectTypeSearch";
-import { declarationTypeReferences } from "../../src/studio/declaration-references";
+import { declarationTypeReferences } from "../../src/editing/declaration-references";
 import { useEffect, useRef, useState, useEffectEvent } from "react";
 import type { z } from "zod";
 import { api } from "./api";

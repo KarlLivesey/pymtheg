@@ -12,8 +12,8 @@ import {
 } from "../editing/declaration-data.js";
 
 export class DeclarationImportConflict extends Error {}
-import { declarationTypeReferences } from "./declaration-references.js";
-export { declarationTypeReferences } from "./declaration-references.js";
+import { declarationTypeReferences } from "../editing/declaration-references.js";
+export { declarationTypeReferences } from "../editing/declaration-references.js";
 /** One fresh canonical IR checks the target buffer and every explicitly selected type source. */
 export async function previewDeclarationImports(options: {
   ir: ProjectIR;
