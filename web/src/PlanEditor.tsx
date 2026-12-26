@@ -3,6 +3,7 @@ import { newPlanItem } from "../../src/architecture/planning";
 import { useState, useEffect, useEffectEvent, useRef } from "react";
 import { DecisionImpact, Relationship } from "./DecisionLinks";
 import { DecisionComparison } from "./DecisionComparison";
+import { useLinkLookup } from "./useLinkLookup";
 import { RecordPicker } from "./RecordPicker";
 import type { EntityLookup } from "./useEntityLookup";
 import { LinkedTargetComparison } from "./LinkedTargetComparison";
@@ -174,15 +175,43 @@ export function PlanEditor({
     [...byId.values()].some(
       (e) => e.id === "plan:" + item.id || e.conflictOf === "plan:" + item.id,
     );
-  /** A typed target resolved by Studio as an exact ID, or the one record
-   * with that key or name. */
-  const resolveTarget = async (text: string) =>
-    (await api(
-      "architecture/resolve?revision=" +
-        encodeURIComponent(entitiesRevision) +
-        "&target=" +
-        encodeURIComponent(text),
-    )) as { ok: true; id: string } | { ok: false; message: string };
+  const links = useLinkLookup(entitiesRevision, setItem, setError);
+  const saveRecord = async () => {
+    const asked = links.waitsFor();
+    if (target.trim() && asked?.added !== target) {
+      setError(
+        "There is an unfinished link. Choose Add link, or clear its target, before saving this record.",
+      );
+      return;
+    }
+    onSaving(true);
+    setError("");
+    try {
+      const found = await asked?.answer;
+      if (found && "refused" in found) {
+        onRefused(item.title, found.refused);
+        onSaving(false);
+        return;
+      }
+      const { id, ...rest } = found ? found.change(item) : item;
+      const saved = (await api("architecture/plan", {
+        revision,
+        target: targetRecord,
+        item: id.trim()
+          ? planItemSchema.parse({ id, ...rest })
+          : { id: "", ...planItemSchema.omit({ id: true }).parse(rest) },
+        label: (editing ? "Update: " : "Add: ") + item.title.slice(0, 140),
+        answer: "saved",
+      })) as { record: string };
+      await onSaved(saved.record, item.title);
+    } catch (e) {
+      setError(String(e));
+      onRefused(item.title, String(e));
+      if (e instanceof ApiError && e.conflictKind === "architecture")
+        setConflict(true);
+    }
+    onSaving(false);
+  };
   // A refusal is about the inputs as they were: a change clears it.
   const change = (field: keyof PlanItem, value: unknown) => {
     setError("");
@@ -258,8 +287,8 @@ export function PlanEditor({
             look="primary"
             disabled={
               // An unchanged record has nothing to save, unless a link is
-              // being added (Save then says to finish it).
-              (editing && !changed && !target.trim()) ||
+              // being added (Save then says to finish it) or looked up.
+              (editing && !changed && !target.trim() && !links.isAsking) ||
               busy ||
               sourceBusy ||
               idConflict ||
@@ -267,50 +296,7 @@ export function PlanEditor({
               !item.title.trim() ||
               !item.owner.trim()
             }
-            onClick={() => {
-              if (target.trim()) {
-                setError(
-                  "There is an unfinished link. Choose Add link, or clear its target, before saving this record.",
-                );
-                return;
-              }
-              onSaving(true);
-              setError("");
-              void api("architecture/plan", {
-                revision,
-                target: targetRecord,
-                item: item.id.trim()
-                  ? planItemSchema.parse(item)
-                  : {
-                      id: "",
-                      ...planItemSchema
-                        .omit({ id: true })
-                        .parse(
-                          Object.fromEntries(
-                            Object.entries(item).filter(
-                              ([key]) => key !== "id",
-                            ),
-                          ),
-                        ),
-                    },
-                label:
-                  (editing ? "Update: " : "Add: ") + item.title.slice(0, 140),
-                answer: "saved",
-              })
-                .then((raw) =>
-                  onSaved((raw as { record: string }).record, item.title),
-                )
-                .catch((e) => {
-                  setError(String(e));
-                  onRefused(item.title, String(e));
-                  if (
-                    e instanceof ApiError &&
-                    e.conflictKind === "architecture"
-                  )
-                    setConflict(true);
-                })
-                .finally(() => onSaving(false));
-            }}
+            onClick={() => void saveRecord()}
           >
             {busy
               ? "Saving record…"
@@ -509,33 +495,27 @@ export function PlanEditor({
         <button
           className="button secondary"
           disabled={!target.trim()}
-          onClick={() =>
-            void (async () => {
-              if (target.trim().startsWith("source:")) {
-                setError(
-                  "Use Connect to a checked component below to select current source.",
-                );
-                return;
-              }
-              const resolved = await resolveTarget(target);
-              if (!resolved.ok) {
-                setError(resolved.message);
-                return;
-              }
-              if (
-                !item.links.some(
-                  (link) =>
-                    link.kind === relation && link.target === resolved.id,
-                )
-              )
-                change("links", [
-                  ...item.links,
-                  { kind: relation, target: resolved.id },
-                ]);
-              setTarget("");
-              setError("");
-            })()
-          }
+          onClick={() => {
+            if (target.trim().startsWith("source:"))
+              setError(
+                "Use Connect to a checked component below to select current source.",
+              );
+            else
+              links.ask(
+                target,
+                (old, id) =>
+                  old.links.some(
+                    (link) => link.kind === relation && link.target === id,
+                  )
+                    ? old
+                    : {
+                        ...old,
+                        links: [...old.links, { kind: relation, target: id }],
+                      },
+                () => setTarget((now) => (now === target ? "" : now)),
+                true,
+              );
+          }}
         >
           Add link
         </button>
@@ -611,26 +591,21 @@ export function PlanEditor({
                   className="button secondary"
                   disabled={!replacementTargets[i]?.trim()}
                   onClick={() =>
-                    void (async () => {
-                      const resolved = await resolveTarget(
-                        replacementTargets[i]!,
-                      );
-                      if (!resolved.ok) {
-                        setError(resolved.message);
-                        return;
-                      }
-                      setPreviousTargets((old) => ({
+                    links.ask(
+                      replacementTargets[i]!,
+                      (old, id) => ({
                         ...old,
-                        [i]: old[i] ?? link.target,
-                      }));
-                      change(
-                        "links",
-                        item.links.map((entry, j) =>
-                          j === i ? { ...entry, target: resolved.id } : entry,
+                        links: old.links.map((entry, j) =>
+                          j === i ? { ...entry, target: id } : entry,
                         ),
-                      );
-                      setError("");
-                    })()
+                      }),
+                      () =>
+                        setPreviousTargets((old) => ({
+                          ...old,
+                          [i]: old[i] ?? link.target,
+                        })),
+                      false,
+                    )
                   }
                 >
                   Replace link {i + 1}
