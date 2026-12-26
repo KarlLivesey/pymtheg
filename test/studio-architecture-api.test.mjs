@@ -3297,9 +3297,10 @@ test("a planning record shows its requirement links to code and their state afte
     assert.deepEqual(await nextRows("first"), [["plan:N1", "waits for N2"]]);
     // The record says it too, by name.
     const inVersion = async (id) => {
-      const { waitsFor, waits, next } = await ok(
+      const { place, waitsFor, waits, next } = await ok(
         "architecture/record-in-version?id=plan:" + id,
       );
+      assert.deepEqual([place.version, place.group], ["v1", ""]);
       return { waitsFor, waits, next };
     };
     assert.deepEqual(await inVersion("N1"), {

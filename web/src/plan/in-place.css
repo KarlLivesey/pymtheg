@@ -1,0 +1,116 @@
+/* SPDX-License-Identifier: MIT */
+.in-place {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  border-radius: var(--corner);
+  cursor: text;
+}
+.in-place[data-blocked] {
+  cursor: auto;
+}
+.in-place > div {
+  min-width: 0;
+  white-space: pre-line;
+}
+.in-place .icon-button {
+  flex: none;
+  width: 28px;
+  min-width: 28px;
+  height: 24px;
+  min-height: 24px;
+  color: var(--ink-2);
+}
+.in-place svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+/* Always there, and quiet: what can be written on is not to be guessed. */
+.in-place .icon-button:not(:hover, :focus-visible) {
+  color: var(--line-control);
+}
+@media (hover: hover) {
+  .in-place:hover:not([data-blocked]) > div {
+    text-decoration: underline dotted var(--line-control);
+    text-underline-offset: 4px;
+  }
+}
+.in-place-open {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+/* How to go on lies over what follows: nothing moves for it. */
+.architecture-detail .in-place-open small {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 6px);
+  left: 0;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--corner);
+  background: var(--surface);
+}
+.in-place-menu {
+  min-height: 24px;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--action);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.in-place-menu:hover:not(:disabled) {
+  background: var(--selection);
+}
+/* The text stands where it stood: the frame is drawn round it. */
+.in-place-open .text-input {
+  display: block;
+  width: calc(100% + 12px);
+  height: auto;
+  min-height: 0;
+  margin: -5px -6px;
+  padding: 4px 5px;
+  font: inherit;
+  line-height: inherit;
+  resize: none;
+  field-sizing: content;
+}
+[data-field="title"] .in-place-open .text-input {
+  font-size: var(--text-title);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.in-place-open small,
+.in-place-refused {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+  font-weight: 400;
+}
+.in-place-refused {
+  color: var(--danger);
+}
+.in-place-open .for-touch {
+  display: none;
+}
+@media (pointer: coarse) {
+  .architecture-detail .in-place-open .for-keys {
+    display: none;
+  }
+  .architecture-detail .in-place-open .for-touch {
+    display: block;
+  }
+  .in-place .icon-button,
+  .in-place-menu {
+    min-width: 44px;
+    height: 44px;
+  }
+}

@@ -16,7 +16,9 @@ import { hash } from "../shared/identity.js";
 import {
   hasPlanVersionTables,
   openVersion,
+  versionEntry,
 } from "../architecture/plan-versions-table.js";
+import { entryDigest } from "../architecture/plan-versions.js";
 import { planningRecordsFor } from "../architecture/plan-entities.js";
 import { inGroup } from "../architecture/plan-search-rows.js";
 import { planRowsFresh } from "../architecture/plan-rows.js";
@@ -648,6 +650,8 @@ export async function recordInVersion(
     listCodeLinks({ ...at, record: id }),
   ]);
   const version = openVersion(db)?.id;
+  const entry =
+    version === undefined ? undefined : versionEntry(db, version, id.slice(5));
   const ordered = db.prepare(
     "SELECT waits_for, waits, work FROM temp.ordered WHERE id = ?",
   );
@@ -670,6 +674,14 @@ export async function recordInVersion(
     !!(await planItemDetail({ ...at, item: id })).previousDecision;
   return {
     ...(version === undefined ? {} : { version }),
+    ...(version !== undefined &&
+    entry &&
+    entry.state !== "dropped" &&
+    entry.state !== "carried"
+      ? {
+          place: { version, group: entry.group, entry: entryDigest(entry) },
+        }
+      : {}),
     ...(work ? { work } : {}),
     waitsFor: names.map((item) => named("plan:" + item)),
     waits,

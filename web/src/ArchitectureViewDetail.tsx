@@ -19,7 +19,6 @@ import { statusFromCode } from "../../src/architecture/plan-status";
 import { useShownState } from "./ArchitectureViewBrowser";
 import {
   object,
-  planEdit,
   type Detail,
   type OpenedDocument,
   type PlanTarget,
@@ -52,6 +51,7 @@ export function ArchitectureViewDetail({
   onOpenCode,
   planningChanges,
   planBlocked,
+  offers,
   past,
   editBlocked,
   startPlanning,
@@ -82,6 +82,8 @@ export function ArchitectureViewDetail({
   planningChanges: number;
   /** Whether another edit or draft recovery prevents planning. */
   planBlocked: boolean;
+  /** Owners and groups there are. */
+  offers: { owners: string[]; groups: string[] };
   /** An earlier version of the plan is open. */
   past: boolean;
   /** Whether another edit or draft recovery prevents document editing. */
@@ -91,6 +93,8 @@ export function ArchitectureViewDetail({
   startPlanning: (
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
+    /** What it was read from, where that is not the revision shown. */
+    revision?: string,
   ) => void;
   editDocument: (
     path: string,
@@ -163,10 +167,10 @@ export function ArchitectureViewDetail({
           changes={planningChanges}
           blocked={planBlocked || stale}
           past={past}
-          onEdit={() => {
-            const { item, target } = planEdit(detail);
-            startPlanning(item, target);
-          }}
+          offers={offers}
+          onEdit={({ item, target, revision }) =>
+            startPlanning(item, target, revision)
+          }
           onRemoved={onRecordRemoved}
         />
       ) : detail ? (

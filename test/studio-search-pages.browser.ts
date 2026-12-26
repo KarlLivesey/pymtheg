@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import { planItemDetail } from "../dist/architecture/plan-item-reads.js";
 import * as studio from "../dist/studio/service.js";
 import { interceptFirst } from "./browser-intercept.ts";
 import { openList } from "./studio-places.ts";
@@ -422,6 +423,8 @@ try {
   await expect(detail).toContainText("Searchneedle 124");
   // The plan's list while the plan changes under it: the focus stays with its
   // record, and goes to the one in its place when that is gone.
+  const hashOf = async (item: string) =>
+    (await planItemDetail({ root, item })).contentHash;
   const step = (n: number) => ({ item: `N${n}`, title: `Step ${n}` });
   const line = (text: string) =>
     rows.filter({ hasText: text }).getByRole("button");
@@ -548,6 +551,87 @@ try {
     detail.getByRole("heading", { name: "Step 1", exact: true }),
   ).toBeVisible();
   await expect(detail).not.toContainText("Waits for");
+  // A record is changed where it stands: shown at once, taken back by one
+  // key, and never over what someone else wrote meanwhile.
+  const heading = detail.getByRole("heading", { level: 2 });
+  await heading.click();
+  await page.keyboard.type(" at last");
+  await page.keyboard.press("Enter");
+  await expect(heading).toContainText("Step 1 at last");
+  await expect(line("Step 1 at last")).toBeVisible();
+  await page.locator("main").focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(line("Step 1 at last")).toHaveCount(0);
+  await expect(heading).toHaveText(/^Step 1\b/);
+  await heading.click();
+  await page.keyboard.type(" mine");
+  await changePlanVersion({
+    root,
+    source: "Test",
+    action: "plan",
+    items: [{ item: "N1", title: "Theirs", expectedHash: await hashOf("N1") }],
+  });
+  await expect(line("Theirs")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(heading).toContainText("Theirs");
+  await expect(
+    detail.getByRole("alert").filter({ hasText: "“Step 1 mine” was not kept" }),
+  ).toBeVisible();
+  // It takes the place of what is seen, not of a change after that.
+  await page.route(
+    "**/api/architecture/plan",
+    async (route) => {
+      await changePlanVersion({
+        root,
+        source: "Test",
+        action: "plan",
+        items: [
+          { item: "N1", title: "A third", expectedHash: await hashOf("N1") },
+        ],
+      });
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const mine = detail.getByRole("button", { name: "Use mine instead" });
+  await mine.click();
+  await expect(heading).toContainText("A third");
+  await mine.click();
+  await expect(heading).toContainText("Step 1 mine");
+  await expect(line("Step 1 mine")).toBeVisible();
+  // What is being written is not lost without a word.
+  await heading.click();
+  await page.keyboard.type(" and more");
+  const asks = page.waitForEvent("dialog");
+  void page.evaluate(() => location.reload()).catch(() => {});
+  const leaving = await asks;
+  assert.equal(leaving.type(), "beforeunload");
+  await leaving.dismiss();
+  await expect(detail.getByLabel("title", { exact: true })).toHaveValue(
+    "Step 1 mine and more",
+  );
+  // The form waits for what is being saved, and begins from that.
+  let saveGoes = () => {};
+  const saveHeld = new Promise<void>((resolve) => (saveGoes = resolve));
+  await page.route(
+    "**/api/architecture/plan",
+    async (route) => {
+      await saveHeld;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.keyboard.press("Enter");
+  await detail.getByRole("button", { name: "Edit planning record" }).click();
+  const title = page.getByLabel("Short title");
+  await expect(title).toHaveCount(0);
+  saveGoes();
+  await expect(title).toHaveValue("Step 1 mine and more");
+  await page.getByLabel("Owner or team").fill("Ann");
+  await page.getByRole("button", { name: "Save planning record" }).click();
+  await expect(title).toHaveCount(0);
+  await expect(heading).toContainText("Step 1 mine and more");
+  await expect(detail.locator('[data-field="owner"]')).toContainText("Ann");
   await back.click();
   await which("All").click();
   await showSections();
@@ -567,8 +651,18 @@ try {
     await page.setViewportSize({ width, height: 844 });
     const chosen = line("Design 60");
     // A person's own scrolling: until then the page keeps its place.
+    // A turn of the wheel can arrive after what follows it: it is waited for.
     await page.mouse.move(200, 400);
+    await page.evaluate(() => {
+      (window as unknown as { turned: Promise<unknown> }).turned = new Promise(
+        (resolve) =>
+          addEventListener("scroll", resolve, { capture: true, once: true }),
+      );
+    });
     await page.mouse.wheel(0, 40);
+    await page.evaluate(
+      () => (window as unknown as { turned: Promise<unknown> }).turned,
+    );
     await page
       .getByRole("list", { name: "Design records" })
       .evaluate((list) => {

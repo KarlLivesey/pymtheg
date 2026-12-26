@@ -283,8 +283,9 @@ export function ArchitectureView({
   function startPlanning(
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
+    revision = index?.id ?? "",
   ) {
-    openPlanEditor(index?.id ?? "", initial, target);
+    openPlanEditor(revision, initial, target);
   }
   // Where the form was saved from. Someone who has gone on by the time of the
   // answer stays where they are, and hears of a refusal there.
@@ -1104,8 +1105,10 @@ export function ArchitectureView({
                 openDocument,
               }}
             >
-              {(row) => (
+              {(row, offers) => (
                 <ArchitectureViewDetail
+                  offers={offers}
+                  past={!atHead}
                   rowStatus={row?.status}
                   drifted={!!row?.trouble?.drift}
                   onReturnToDesign={onReturnToDesign}
@@ -1127,7 +1130,6 @@ export function ArchitectureView({
                   onOpenCode={onOpenCode}
                   planningChanges={planningChange.count}
                   planBlocked={planBlocked}
-                  past={!atHead}
                   editBlocked={planBlocked || naming}
                   startPlanning={startPlanning}
                   editDocument={editDocument}
@@ -1171,7 +1173,7 @@ function Browser({
     </PlanRecords>
   ) : (
     <ArchitectureViewBrowser {...shared} {...documents}>
-      {children(undefined)}
+      {children(undefined, { owners: [], groups: [] })}
     </ArchitectureViewBrowser>
   );
 }
