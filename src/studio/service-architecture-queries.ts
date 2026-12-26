@@ -61,7 +61,6 @@ import { keptView, overviewSummary } from "./service-revision-index.js";
 import type { ArchitectureView } from "../architecture/view.js";
 import {
   exportStoreBundle,
-  exportStoreHistoryReport,
   readStoreDocument,
   readStoreDraft,
   readStoreIndexKeptAsync,
@@ -668,27 +667,6 @@ export async function architectureRecord(
     parts: incoming.filter((e) => e.kind === "part-of").map((e) => e.from),
   };
 }
-export async function architectureDocument(
-  architecture: ArchitectureAccess,
-  revision: string,
-  path: string,
-) {
-  const store = await architectureAccess.open(architecture);
-  if (!store) throw new StudioError(404, "No architecture has been imported");
-  return documentFromStore(store, revision, path);
-}
-
-export function documentFromStore(
-  store: ArchitectureStore,
-  revision: string,
-  path: string,
-) {
-  if (!storeHasRevision(store, revision))
-    throw new StudioError(404, "Architecture revision not found");
-  if (!storeHasDocument(store, path, revision))
-    throw new StudioError(404, "Architecture document not found");
-  return readStoreDocument(store, revision, path);
-}
 /** Read recorded metadata without opening files in the source folders. */
 async function recordedAttachments(
   architecture: ArchitectureAccess,
@@ -805,14 +783,6 @@ export async function architectureDraft(
 }
 /** The history archive, without a private source's documents unless
  * `includePrivate`, and how many private paths it left out. */
-export async function exportArchitectureHistory(
-  architecture: ArchitectureAccess,
-  options: { includePrivate?: boolean } = {},
-) {
-  const store = await architectureAccess.open(architecture);
-  if (!store) throw new StudioError(404, "No architecture stored");
-  return exportStoreHistoryReport(store, options);
-}
 export async function exportArchitecture(
   architecture: ArchitectureAccess,
   revision: string,

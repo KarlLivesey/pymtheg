@@ -76,7 +76,7 @@ import {
   sourceRegistry,
 } from "../dist/architecture/import-merge.js";
 import { editPlanned } from "../dist/studio/code-graph-planning.js";
-import { driftTitles } from "../dist/studio/drift-titles.js";
+import { driftTitles } from "../dist/architecture/drift-titles.js";
 import * as studio from "../dist/studio/service.js";
 import { planShownStates } from "../dist/architecture/plan-shown-state.js";
 import { answerPlan, closePlan } from "../dist/studio/plan-reader.js";
@@ -162,7 +162,7 @@ import {
   loadRun,
   runHistory,
   saveRun,
-} from "../dist/mcp/run-history.js";
+} from "../dist/storage/run-history.js";
 import {
   pym,
   writer,

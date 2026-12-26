@@ -26,7 +26,7 @@ import { projectRoot } from "../architecture/code-links-store.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import { planBuildOrder, workKinds } from "../architecture/plan-next.js";
 import { nextView } from "./plan-next-view.js";
-import { driftTitles } from "../studio/drift-titles.js";
+import { driftTitles } from "../architecture/drift-titles.js";
 import { driftView } from "./plan-drift-view.js";
 import {
   isReviewRead,

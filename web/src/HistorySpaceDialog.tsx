@@ -6,7 +6,7 @@ import {
   type HistoryStatus,
 } from "../../src/architecture/history-status-lines";
 import { api } from "./api";
-import type { HistoryEstimate } from "../../src/studio/history-estimate-worker";
+import type { HistoryEstimate } from "../../src/architecture/history-estimate-worker";
 import { usePanelRead } from "./usePanelRead";
 
 export function HistorySpaceDialog({

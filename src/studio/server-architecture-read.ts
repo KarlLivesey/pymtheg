@@ -4,7 +4,7 @@ import {
   sourceTargetsSchema,
 } from "../shared/source-contracts.js";
 import { StudioError } from "./service.js";
-import { estimateHistory } from "./history-estimate.js";
+import { estimateHistory } from "../architecture/history-estimate.js";
 import { historyStatus } from "../architecture/history-status.js";
 import { HistoryArchiveTooLarge } from "../architecture/history.js";
 import { draftKeySchema } from "../architecture/draft.js";
@@ -16,7 +16,7 @@ import {
   type StudioRoute,
 } from "./server-http.js";
 import * as studio from "./service.js";
-import { withVerificationRuns } from "./history-file.js";
+import { withVerificationRuns } from "../architecture/history-file.js";
 import {
   codeLinkDifference,
   listCodeLinks,
@@ -620,7 +620,7 @@ export async function architectureReadRoutes({
     }
     const cancel = abortOnClose(res);
     return sendCheck({ req, res, send }, (report) =>
-      estimateHistory(service, cancel.signal, report, keep),
+      estimateHistory(service.architecture, cancel.signal, report, keep),
     );
   }
   // Let the user retry a busy database without holding up other requests.
@@ -641,7 +641,10 @@ export async function architectureReadRoutes({
           );
         throw error;
       });
-    return send((await withVerificationRuns(service, history, false)).archive);
+    return send(
+      (await withVerificationRuns(service.architecture, history, false))
+        .archive,
+    );
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/export")
     return send(
