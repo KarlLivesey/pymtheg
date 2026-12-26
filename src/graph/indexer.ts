@@ -265,6 +265,7 @@ async function indexStaged(
     registry,
     claims,
     report,
+    options.sourceFilter,
     inventoryFiles && unread,
   );
   const dependencies = new Map(
