@@ -890,8 +890,20 @@
   .line-wide {
     display: none;
   }
+  /* In sight above the places, and nothing that has the focus under it. */
+  .statusbar {
+    position: sticky;
+    bottom: var(--bar-below);
+    z-index: 3;
+    min-height: 40px;
+  }
+  :root:has(.statusbar) {
+    scroll-padding-bottom: calc(var(--bar-below) + 40px);
+  }
 }
 .statusbar > span {
+  min-width: 0;
+  overflow: hidden;
   display: flex;
   gap: var(--space-2);
   align-items: center;

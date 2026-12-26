@@ -12,7 +12,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
-import { withMod } from "../ui/keys";
+import { isApple, withMod } from "../ui/keys";
 import {
   matchedLetters,
   matchPassage,
@@ -120,8 +120,8 @@ export function SearchEverywhere({
       event.defaultPrevented ||
       event.altKey ||
       event.shiftKey ||
-      event.metaKey !== apple ||
-      event.ctrlKey === apple ||
+      event.metaKey !== isApple ||
+      event.ctrlKey === isApple ||
       document.querySelector("dialog[open], [role=dialog], [role=menu]")
     )
       return;
@@ -143,7 +143,7 @@ export function SearchEverywhere({
         className="search-open"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-keyshortcuts={apple ? "Meta+K" : "Control+K"}
+        aria-keyshortcuts={isApple ? "Meta+K" : "Control+K"}
         title={`Search everything (${searchKeys})`}
         onClick={start}
       >

@@ -5,10 +5,10 @@ import { useMemo, useState } from "react";
 import type { Report } from "../../src/reporting/report";
 import { counted } from "./app-helpers";
 
-/** What a check found in one file. */
+/** What a check found in one file; null where it did not read that file. */
 function foundIn(report: Report | null | undefined, path: string) {
-  const here =
-    report?.diagnostics.filter(({ span }) => span.file === path) ?? [];
+  if (!report?.snapshot.files.some(({ file }) => file === path)) return null;
+  const here = report.diagnostics.filter(({ span }) => span.file === path);
   const faults = here.filter(({ severity }) => severity === "error").length;
   return { faults, looks: here.length - faults };
 }
@@ -45,11 +45,12 @@ export function SourceLine({
   if (report && (last.report !== report || last.path !== path))
     setLast({ report, path });
   const shown = report ?? (last.path === path ? last.report : null);
-  const { faults, looks } = useMemo(() => foundIn(shown, path), [shown, path]);
+  const found = useMemo(() => foundIn(shown, path), [shown, path]);
+  const { faults, looks } = found ?? { faults: 0, looks: 0 };
   const next = onFinding && (() => onFinding(false));
   return (
     <>
-      {shown && (
+      {found && (
         <button
           type="button"
           className={`line-found ${isCurrent ? "" : "old"}`}

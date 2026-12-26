@@ -21,22 +21,19 @@ const ended: Record<StudioRun["status"], string> = {
 };
 
 // The bar is there once; what the open design says in it is the editor's.
-let element: HTMLElement | null = null;
+let bar: HTMLElement | null = null;
 const listeners = new Set<() => void>();
-const place = {
-  get: () => element,
-  set: (next: HTMLElement | null) => {
-    element = next;
-    for (const listener of listeners) listener();
-  },
-  subscribe: (listener: () => void) => {
-    listeners.add(listener);
-    return () => void listeners.delete(listener);
-  },
-};
+function setBar(next: HTMLElement | null) {
+  bar = next;
+  for (const listener of listeners) listener();
+}
+function onBar(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
 export function InStatusBar({ children }: { children: ReactNode }) {
-  const bar = useSyncExternalStore(place.subscribe, place.get);
-  return bar && createPortal(children, bar);
+  const element = useSyncExternalStore(onBar, () => bar);
+  return element && createPortal(children, element);
 }
 
 export function StatusBar({
@@ -56,8 +53,11 @@ export function StatusBar({
   };
   hasUnsavedWork: boolean;
 }) {
-  // That a check of this text is through is seen by what it found.
-  const isPlain = !active && !previous && current?.status === "completed";
+  // A check of the text shown says what it found beside this, and its dot that
+  // it runs: words that come and go would push that aside while one types.
+  const run = active ?? current;
+  const isPlain =
+    run?.request.kind === "check" && (!!active || run.status === "completed");
   return (
     <footer
       className="statusbar"
@@ -65,15 +65,18 @@ export function StatusBar({
       data-recovery-revision={recovery.acknowledgedRevision ?? ""}
       data-recovery-current={recovery.currentAcknowledged}
     >
+      <i
+        className={active || previous ? "status-busy" : "status-ready"}
+        aria-hidden="true"
+      />
       <span aria-live="polite" className={isPlain ? "sr-only" : ""}>
-        <i className={active || previous ? "status-busy" : "status-ready"} />
         {active
           ? `${runNames[active.request.kind]} · ${runProgress(active)}`
           : current
             ? `${previous ? "Previous run · " : ""}${ended[current.status]} · ${runKind(current)}`
             : "Ready"}
       </span>
-      <div className="source-line" ref={place.set} />
+      <div className="source-line" ref={setBar} />
       <span title={current ? snapshotLabel(current, "detail") : "No run yet"}>
         <span aria-live="polite">
           {recovery.status === "saved"
