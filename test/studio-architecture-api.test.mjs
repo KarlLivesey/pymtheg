@@ -640,6 +640,7 @@ test("invalid requests, missing content and busy stores return actionable errors
         JSON.stringify(params),
       );
     assert.equal((await read("search-page", {})).status, 200);
+    const quotaHistory = await ok("architecture/history");
     const hooks = studio.storageHooks,
       original = { ...hooks };
     try {
@@ -649,6 +650,18 @@ test("invalid requests, missing content and busy stores return actionable errors
       const quota = await call("architecture/history");
       assert.equal(quota.status, 413);
       assert.match(quota.body.error, /individual revision/);
+      // One to import is measured in a worker thread, once its form is right.
+      const part = "x".repeat(16 * 2 ** 20);
+      const large = await call("architecture/history", {
+        ...quotaHistory,
+        blobs: quotaHistory.blobs.concat(
+          Array.from({ length: 4 }, () => ({
+            hash: "0".repeat(64),
+            text: part,
+          })),
+        ),
+      });
+      assert.equal(large.status, 413, large.body.error);
       hooks.exportArchitectureHistory = async () => {
         throw new studio.StudioError(413, "Source exceeds 2 MiB");
       };

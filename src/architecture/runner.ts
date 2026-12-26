@@ -34,8 +34,8 @@ export type ArchitectureWorkerMessage =
       kind: "failed";
       message: string;
       stale?: true;
-      /** The input did not pass its schema. */
-      invalid?: true;
+      /** It was refused, with this HTTP status. */
+      refused?: number;
     };
 export function indexInWorker(
   documents: ArchitectureDocument[],
@@ -205,7 +205,8 @@ function runInWorker<T>(
       } else if (reply.stale && !everyText) {
         again = true;
         done(null);
-      } else if (reply.invalid) done(new RequestError(400, reply.message));
+      } else if (reply.refused)
+        done(new RequestError(reply.refused, reply.message));
       else done(Error(reply.message || "Architecture indexing failed"));
     };
     const failed = (error: Error) => done(error);

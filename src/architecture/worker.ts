@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import "../shared/quiet-warnings.js";
 import { errorMessage, validationIssues } from "../shared/error-message.js";
+import { RequestError } from "../shared/request-error.js";
 import { parentPort } from "node:worker_threads";
 import { architectureWork } from "./worker-work.js";
 import type { ArchitectureWorkerMessage } from "./runner.js";
@@ -36,11 +37,15 @@ parentPort!.on(
       held = holdDocuments(id, heldAfter(data, value));
       post({ id, kind: "indexed", value: postOutput(data, value) });
     } catch (error) {
+      const refused =
+        error instanceof RequestError
+          ? error.status
+          : validationIssues(error) && 400;
       post({
         id,
         kind: "failed",
         message: errorMessage(error),
-        ...(validationIssues(error) ? { invalid: true as const } : {}),
+        ...(refused ? { refused } : {}),
         ...(error instanceof Error && error.message === staleReferences
           ? { stale: true as const }
           : {}),
