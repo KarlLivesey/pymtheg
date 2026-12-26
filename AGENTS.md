@@ -31,6 +31,25 @@ is still unclear.
 - **Never use Karl's own browser.** Agents run their own headless browser
   (Playwright on the dev server) for Studio checks.
 
+## The standard for all work
+
+Set by Karl on 26 December 2026, as two briefs that the lead gives to every
+builder and reviewer. They hold for each change, not for one task.
+
+- **Code is a joy to build with.** Composability counts as much as
+  correctness: a rule has one home, runs without its screen, command or
+  server, says what it needs, and joins with other pieces without copying.
+  Failure, cancelling and repeating are part of what a function promises. The
+  next useful feature should mostly be put together from what is there.
+- **Studio is a joy to use.** It is judged by what a person sees and does, on
+  real screens before and after, at desktop and phone width, by keyboard, in
+  light and dark, and when something is empty, slow or wrong.
+- Show it: the calling code or the picture before and after, and what was
+  measured apart from what is judgement. Invent nothing.
+- Add no layer, option or test that makes no caller simpler and catches no
+  likely mistake. A review holds a change to this standard within what the
+  change set out to do.
+
 ## Before you change something
 
 - Read README.md, docs/support.md and the relevant internal notes before
@@ -142,17 +161,18 @@ is still unclear.
 
 ## Roles and models
 
-- Run up to four Claude Opus 5.6 builders on medium effort in parallel on
-  independent work, one pull request per builder (24 December 2026). Each builds and verifies
-  their change. The lead briefs them, triages findings and merges. Aim for
-  independently mergeable pieces that finish in minutes. Split any PR that
-  would take over an hour.
+- Run at most two Claude Opus 5.6 builders on medium effort at a time, on
+  independent work, one pull request per builder (26 December 2026). Each
+  builds and verifies their change. The lead briefs them, triages findings and
+  merges. Aim for independently mergeable pieces that finish in minutes. Split
+  any PR that would take over an hour.
 - Assign one independent, read-only GPT-6.3 Astra reviewer on Codex with
   `reasoningEffort: "high"` to each item needing review (22 December 2026).
   Run reviews in parallel. Three PRs ready for review get three separate
   reviewers. Review every PR at its exact head and recheck after each push.
-  While Astra is not available, Claude Opus 5.6 on medium effort reviews
-  (24 December 2026).
+  While Astra is not available, say so and wait; nobody stands in for it.
+- Weigh every finding: a review is advice, and no reason for a change to grow
+  (26 December 2026).
 - Verify the provider, model and effort at launch. Builders and reviewers
   do not start further agents.
 - During active work, give Karl a short progress update about every five
@@ -162,9 +182,11 @@ is still unclear.
 
 ## The dev server
 
-- Heavy work runs on the dev server, not the workstation (15 November 2026):
-  dependency installs, builds, the test suite, compiler checks (`go`,
-  `cargo`, `rustc`), grammar builds and corpus indexing. From the worktree run
+- Heavy work never runs on the workstation (15 November 2026): dependency
+  installs, builds, the test suite, compiler checks (`go`, `cargo`, `rustc`),
+  grammar builds and corpus indexing. It runs on the dev server; when that is
+  too crowded on the MacBook; then on a Boat machine (26 December 2026).
+  From the worktree run
   `pymtheg-dev --name <unique-name> -- <command>`; it mirrors the working
   tree to the server and runs the command with the pinned toolchains.
   Editing, git and `gh` stay local.
