@@ -208,13 +208,6 @@ export async function startStudio(options: {
         return true;
       };
       if (url.pathname.startsWith("/api/")) {
-        // Each answer, however it is sent, says whether it is of an older plan.
-        const head = res.writeHead.bind(res) as (...a: unknown[]) => typeof res;
-        res.writeHead = (...args: unknown[]) => {
-          const last = lastPlanRead(service.root);
-          if (last.count) res.setHeader(lastPlanHeader, writeLastPlan(last));
-          return head(...args);
-        };
         const auth = req.headers.authorization ?? "",
           expected = "Bearer " + token;
         if (
@@ -222,6 +215,13 @@ export async function startStudio(options: {
           !timingSafeEqual(Buffer.from(auth), Buffer.from(expected))
         )
           throw new StudioError(401, "Studio session token required");
+        // Each answer, however it is sent, says whether it is of an older plan.
+        const head = res.writeHead.bind(res) as (...a: unknown[]) => typeof res;
+        res.writeHead = (...args: unknown[]) => {
+          const last = lastPlanRead(service.root);
+          if (last.count) res.setHeader(lastPlanHeader, writeLastPlan(last));
+          return head(...args);
+        };
         if (req.method === "GET" && url.pathname === "/api/events") {
           res.writeHead(200, { "Content-Type": "application/x-ndjson" });
           res.write(json({ kind: "connected" }).replace(/\n/g, "") + "\n");
