@@ -1,5 +1,45 @@
 # Changes
 
+## 0.9.18
+
+You can now edit a plan record right where you read it in Studio. When you check a design, the first error opens under its own line. In four files we tried in vite, the first edit took about half the processor work of 0.9.17, and the most memory used halved.
+
+Upgrading from 0.9.17 does not change your planning database. Your code is indexed again at the next sync, which can take a while on a large project. In a trusted Rust project, rust-analyzer may run again too.
+
+### Studio: the plan
+
+- A record's title, description, owner and "done when" can be edited where they stand, and its group if it is in the open version. Enter or leaving the field saves, Escape cancels. The status has its own menu there. "Edit" still opens the full form, where you can also change the kind. Delete is now under "More about this record" (#2788, #2793).
+- After such a change, "Undo" is offered for some seconds; on the record's page Ctrl/Cmd Z works too while you are not typing. It also takes back "still fits", "accept it again" and a moved or replaced code link. If the record or link was changed again since, nothing is undone and Studio says so (#2788, #2793).
+- If someone else changed the title, description, owner or "done when" while you were editing it, nothing is overwritten. Studio shows both texts, and you can choose "Use mine instead" (#2788).
+- When a save is refused, Studio says whether the record was changed elsewhere or the design files cannot be read. For scripts that use Studio's HTTP interface: a 409 answer can now have `conflictKind: "design-files"` (#2793).
+
+### Studio: designs
+
+- What a check finds is marked at its place in the text, with a sign beside the line number. "Check design" opens the first error under its line; click a sign or press F8 for another. "Check as I edit" updates the marks and opens nothing, so the text does not move while you type (#2794).
+- The bars under the code are now one line. It shows how many faults there are and, on larger screens, where the cursor is. In our test file, 22 lines of code are in sight at desktop size instead of 14 (#2800).
+- The commands for the text are in a new Edit menu. "Reload disk" is now under More: "Read again from disk" or, with unsaved edits, "Revert to saved…". "Check as I edit" is remembered after a reload (#2800).
+
+### Studio: code
+
+- The page of a function now also tells of calls that may lead there without being certain, with the reason, and lists up to 50 of them. Before, a function could look unused while `pymtheg graph callers` listed such calls. Calls that only share the name are counted apart (#2803).
+- When users of a function are left out of the drawing, the page says how many, or at least how many, and no longer that they are further away (#2803).
+
+### Faster
+
+- With Pymtheg following your edits, the first edits of four files in vite took about half the processor work, between a third and four fifths for each, and the most memory used fell from 5.0 to 2.4 GB. This helps repositories where many projects load the same files with the same settings (#2791, #2795).
+- When Pymtheg can tell that an edit inside a function cannot change what other files see, it no longer analyses them again only because the file's types are very large. Two such files we tried in redux-toolkit took about a quarter of the work; four others took about as much as before (#2795).
+- In mermaid, two of the four files we tried took about a third less work, and two the same (#2795).
+- `pymtheg plan add` for one record takes about a quarter less processor time (#2797).
+
+### Rust
+
+- In a trusted project, a call of a type's own method can now lead to the type when no file Pymtheg read declares that method, as when a macro or a build script writes it. "Who uses this type" finds these calls. In 15 projects this gives 850 more links, and none were lost. JSON and MCP answers name the method in `unwrittenMethod` (#2792).
+
+### Fixes
+
+- In Studio's form for a planning record, "Replace link" followed at once by Save could save the record with the old link and close the form. After "Add link", Save could do nothing without saying why. Save now waits for the link (#2796).
+- Pressing Edit right after a save could open the record as it was before. Records you open while Studio reads the new version now open in that version, and Studio no longer takes you back to the saved record if you have moved on (#2801).
+
 ## 0.9.17
 
 When a save and a pull or an editor changed a plan at the same time, Pymtheg now puts the two together. Where both changed the same thing, you choose, in Studio or on the command line. Edits in larger TypeScript projects take about a quarter less processor time, and in trusted Rust projects many edits in other languages no longer take the Rust answers away.
