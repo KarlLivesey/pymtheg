@@ -75,6 +75,7 @@ import { driftTitles } from "../dist/studio/drift-titles.js";
 import * as studio from "../dist/studio/service.js";
 import { planShownStates } from "../dist/architecture/plan-shown-state.js";
 import { answerPlan, closePlan } from "../dist/studio/plan-reader.js";
+import { codeAttentionHooks } from "../dist/studio/code-attention.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
 import {
@@ -3762,25 +3763,46 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       const staying = {};
       const lists = async (held) => {
         const views = [];
-        for (const view of ["all", "next", "built"]) {
+        const { signal } = new AbortController();
+        for (const view of ["all", "next", "built", "attention"]) {
           const { items, total } = await answerPlan(
             app,
             held,
             { what: "list", ask: { view, offset: 0, limit: 500 } },
-            new AbortController().signal,
+            signal,
           );
           views.push({ view, total, items });
         }
+        // And what each record's page says of it.
+        for (const id of ["F1", "F2", "C1", "Q1", "D1"])
+          views.push(
+            await answerPlan(
+              app,
+              held,
+              { what: "version", id: "plan:" + id },
+              signal,
+            ),
+          );
         return views;
       };
       await lists(staying);
-      const again = {};
+      const again = {},
+        kept = {};
       const after = async (shape, save) => {
+        const { basis } = staying.plan.standing,
+          { again: looked } = codeAttentionHooks;
         await save();
         const once = {};
-        const [now, anew] = [await lists(staying), await lists(once)];
-        assert.deepEqual(now, anew, shape);
-        again[shape] = staying.plan.standing.again;
+        const now = await lists(staying);
+        const { standing } = staying.plan;
+        again[shape] = standing.again;
+        // Whether the order was kept, and how many records alone were
+        // compared with the code (none where all were).
+        kept[shape] = [
+          standing.basis === basis,
+          codeAttentionHooks.again - looked,
+        ];
+        assert.deepEqual(now, await lists(once), shape);
         await closePlan(once);
         ways.length = 0;
         const carried = await read();
@@ -3920,6 +3942,14 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         [["C2"], ["C2", "F2"], ["C1", "X9"]],
       );
       assert.equal(again["earlier text unreadable"], null);
+      // Other words leave the order as it is and are compared with the code
+      // for that record alone; what a comparison rests on is compared whole.
+      assert.deepEqual(again.edit, []);
+      assert.deepEqual(kept.edit, [true, 1]);
+      assert.deepEqual(kept["parent moved"], [false, 0]);
+      assert.deepEqual(kept["question answered"], [false, 1]);
+      assert.deepEqual(kept["earlier text unreadable"], [false, 0]);
+      assert.deepEqual(kept["code indexed anew"], [false, 0]);
       assert.deepEqual(judged, [
         ["edit", ["C1", "F1"]],
         ["parent moved", ["C1", "C2", "F2"]],

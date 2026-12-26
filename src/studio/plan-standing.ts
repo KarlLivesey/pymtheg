@@ -14,7 +14,10 @@ import { shownStates } from "../architecture/plan-shown-state.js";
 import { withPlan } from "../architecture/plan-snapshot.js";
 import {
   affectedSince,
+  comparesAsBefore,
   prefixedId,
+  savedRecords,
+  standsAsBefore,
 } from "../architecture/plan-status-carry.js";
 import { storeStateKey } from "../architecture/plan-status-memo.js";
 import {
@@ -31,16 +34,23 @@ import {
   hasCodeLinkTable,
   linkedRecordCount,
 } from "../architecture/store-records.js";
-import type { ArchitectureStore } from "../architecture/store.js";
+import {
+  storeActiveRevisionId,
+  type ArchitectureStore,
+} from "../architecture/store.js";
 import type { WorkIssue } from "../architecture/work.js";
 import { sqlitePrimaryCode } from "../storage/sqlite-errors.js";
 import { StudioError } from "./errors.js";
 import {
+  besideThePlan,
   codeAttentionKey,
   codeChecks,
+  codeChecksOf,
   codeStateKey,
   noIndex,
   publishedGraph,
+  toldAnew,
+  type Differences,
 } from "./code-attention.js";
 
 /** What the states were judged from. */
@@ -68,7 +78,10 @@ export interface PlanStanding {
   mark: string;
   /** Whether the code was ever read. */
   codeRead: boolean;
-  /** The mark the build order was made at. */
+  /** Another whenever anything is that states and the build order rest on:
+   * not for a change of wording. */
+  basis: string;
+  /** The basis the build order was made on. */
   ordered: string | undefined;
   /** How far the open version was then. */
   progress: ProgressCounts;
@@ -89,6 +102,9 @@ export interface PlanStanding {
         failed?: string;
       }
     | undefined;
+  /** The plan the last whole or carried check was made of, and where it
+   * differs from the code: some 200 at most, whatever its size. */
+  compared: { revision: string; differ: Differences | null } | undefined;
 }
 
 export function createPlanStanding(
@@ -114,11 +130,13 @@ export function createPlanStanding(
     same: undefined,
     again: null,
     mark: "",
+    basis: "",
     codeRead: false,
     ordered: undefined,
     progress: emptyCounts(),
     wrong: undefined,
     checked: undefined,
+    compared: undefined,
   };
 }
 
@@ -217,12 +235,21 @@ async function judge(standing: PlanStanding, signal: AbortSignal) {
     const moved = changedEntries(db, first);
     pause();
     for (const id of changedLinks(db, first)) moved.add(id);
-    const touched =
+    const apart =
       earlier?.whole === now.whole &&
       earlier.graph === now.graph &&
-      !prefixedId(db)
+      !prefixedId(db);
+    const saved =
+      apart && !moved.size
+        ? savedRecords(store, earlier.revision, now.revision)
+        : "";
+    const asBefore = typeof saved !== "string" && standsAsBefore(saved);
+    const touched = asBefore
+      ? new Set<string>()
+      : apart
         ? touchedSince(store, earlier.revision, now.revision, moved)
         : undefined;
+    if (!asBefore) standing.basis = randomUUID();
     pause();
     let records: Iterable<Facts>;
     if (touched) {
@@ -381,7 +408,7 @@ export async function orderStanding(
   standing: PlanStanding,
   signal: AbortSignal,
 ) {
-  if (standing.ordered === standing.mark) return;
+  if (standing.ordered === standing.basis) return;
   standing.ordered = undefined;
   const { db } = standing.store;
   await read(standing, signal, (plan, code, pause) => {
@@ -399,7 +426,7 @@ export async function orderStanding(
     for (const { item, waitsFor, waits, awaited, work: kind } of work)
       keep.run("plan:" + item, JSON.stringify(waitsFor), waits, awaited, kind);
   });
-  standing.ordered = standing.mark;
+  standing.ordered = standing.basis;
 }
 
 const lookAgainMs = 10_000;
@@ -420,6 +447,9 @@ export async function checkStanding(standing: PlanStanding, first: boolean) {
         (!first || performance.now() - checked.at < lookAgainMs))
   )
     return;
+  const revision = storeActiveRevisionId(store) ?? "";
+  if (await checkSaved(standing, revision, key, state, first)) return;
+  standing.compared = undefined;
   let issues: WorkIssue[] = [],
     failed: string | undefined;
   try {
@@ -427,31 +457,99 @@ export async function checkStanding(standing: PlanStanding, first: boolean) {
     ({ issues } = checks);
     if (!checks.complete)
       failed = "The plan could not be compared with the code.";
+    else standing.compared = { revision, differ: checks.differ };
   } catch (error) {
     failed = error instanceof Error ? error.message : String(error);
   }
   const { db } = store;
   db.exec("DELETE FROM temp.trouble; DELETE FROM temp.code_issues");
-  const keepIssue = db.prepare(
-    "INSERT INTO temp.code_issues VALUES (NULL, ?, ?)",
-  );
-  for (const issue of issues) keepIssue.run(issue.id, JSON.stringify(issue));
-  const keep = db.prepare("INSERT INTO temp.trouble VALUES (?, ?, ?, 1)");
-  const found = troubles(issues);
-  const digest = createHash("sha256").update(failed ?? "");
-  for (const [id, briefs] of found) {
-    keep.run(id, [...briefs][0]!, briefs.size - 1);
-    digest.update(JSON.stringify([id, ...briefs]));
-  }
+  const found = (failed ?? "") + keepIssues(db, issues);
   standing.checked = {
     // One that failed is made again.
     key: failed ? null : key,
     state: failed ? null : state,
     at: performance.now(),
-    found: digest.digest("hex"),
+    found,
     compared: linkedRecordCount(db),
     ...(failed ? { failed } : {}),
   };
+}
+/** After saves that left plan and code to compare as they did, looks only at
+ * the records they changed. False where that is not known: all is to be. */
+async function checkSaved(
+  standing: PlanStanding,
+  revision: string,
+  key: string | null,
+  state: string | null,
+  first: boolean,
+): Promise<boolean> {
+  const { root, store, checked, compared } = standing;
+  if (!checked || checked.failed || !compared) return false;
+  const [now, then] = key ? [key, checked.key] : [state, checked.state];
+  if (
+    !now ||
+    !then ||
+    besideThePlan(now) !== besideThePlan(then) ||
+    // Without a watch the files are looked at again as before.
+    (!key && first && performance.now() - checked.at >= lookAgainMs)
+  )
+    return false;
+  const saved = savedRecords(store, compared.revision, revision);
+  if (typeof saved === "string" || !comparesAsBefore(saved)) return false;
+  const records = toldAnew(
+    compared.differ,
+    saved.map(({ id }) => "plan:" + id),
+  );
+  let issues: WorkIssue[];
+  try {
+    issues = await codeChecksOf(root, records, compared.differ);
+  } catch {
+    // Said by the whole check, if it fails there too.
+    return false;
+  }
+  // Whatever ends this before its end leaves nothing to go on from.
+  standing.checked = undefined;
+  const { db } = store;
+  const list = JSON.stringify(records);
+  const some = "WHERE id IN (SELECT value FROM json_each(?))";
+  const before = db
+    .prepare(`SELECT issue FROM temp.code_issues ${some} ORDER BY id, place`)
+    .all(list)
+    .map((row) => String(row.issue));
+  db.prepare(`DELETE FROM temp.code_issues ${some}`).run(list);
+  db.prepare(`DELETE FROM temp.trouble ${some}`).run(list);
+  keepIssues(db, issues);
+  const after = db
+    .prepare(`SELECT issue FROM temp.code_issues ${some} ORDER BY id, place`)
+    .all(list)
+    .map((row) => String(row.issue));
+  standing.compared = { ...compared, revision };
+  standing.checked = {
+    ...checked,
+    key,
+    state,
+    found:
+      JSON.stringify(before) === JSON.stringify(after)
+        ? checked.found
+        : createHash("sha256")
+            .update(JSON.stringify([checked.found, after]))
+            .digest("hex"),
+  };
+  return true;
+}
+/** Adds these to what is known to be wrong, and says all of it in short. */
+function keepIssues(db: Database, issues: readonly WorkIssue[]) {
+  const keepIssue = db.prepare(
+    "INSERT INTO temp.code_issues VALUES (NULL, ?, ?)",
+  );
+  for (const issue of issues) keepIssue.run(issue.id, JSON.stringify(issue));
+  const keep = db.prepare("INSERT INTO temp.trouble VALUES (?, ?, ?, 1)");
+  const digest = createHash("sha256");
+  for (const [id, briefs] of troubles(issues)) {
+    keep.run(id, [...briefs][0]!, briefs.size - 1);
+    digest.update(JSON.stringify([id, ...briefs]));
+  }
+  return digest.digest("hex");
 }
 /** What the code says is wrong with one record, in full. */
 export const codeIssuesOf = (standing: PlanStanding, id: string) =>
