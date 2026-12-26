@@ -682,7 +682,7 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
     `import { fail } from "./fail";\nexport function named() {\n  void 0;\n}\nexport class Late {\n  kind;\n  constructor() {\n    ${made}\n  }\n  leave() {\n    ${body}\n  }\n}\nexport function leave() {\n  ${body}\n}\nexport const quit = () => {\n  ${body}\n};\nexport function isLate(value: unknown) {\n  void fail;\n  return ${check};\n}\nexport function sure(value: unknown): asserts value is Late {\n  ${sure}\n}\n`;
   // No module: what it declares is global.
   const script = (made) =>
-    `class Wide {\n  go() {}\n}\nclass Wider {\n  go() {}\n}\nfunction makeWide() {\n  return ${made};\n}\n`;
+    `class Wide {\n  go() {}\n}\nclass Wider {\n  go() {}\n}\nfunction makeWide() {\n  return ${made};\n}\nvar shared = { go() {} };\n`;
   const old = (member, given) =>
     `function Old() {\n  this.name = "";\n  ${member}\n}\nfunction init() {\n  ${given}\n}\ninit();\nexports.Old = Old;\nexports.first = "";\n`;
   const inner = (gives, stops) =>
@@ -711,6 +711,9 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
       "src/far.ts": 'import { Job } from "./f";\nnew Job().run(true);\n',
       "src/look.ts":
         'import { pick } from "./f";\nconst other = { go() {} };\nconst one = Math.random() ? pick() : other;\none.go();\n',
+      // One of its literals can be written by any file.
+      "src/shares.ts":
+        "const other = { go() {} };\nconst one = Math.random() ? shared : other;\none.go();\nexport {};\n",
       "src/apart.ts":
         "function made() {}\nconst tools = { run: made };\ntools.run();\n",
       "src/inner.ts": inner("return make();", ""),
@@ -749,15 +752,14 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
         ),
         scoped: true,
         compared: false,
-        // And apart.ts and gates.ts, which look objects up and see none of it: a
-        // lookup can follow a value into any file, found or not.
-        extracted: 6,
+        // Not apart.ts and gates.ts, whose lookups read other files.
+        extracted: 4,
       },
       {
         name: "a line before a callback, which moves it",
         edit: edit("const all", "const added = 1;\n  void added;\n  const all"),
         scoped: true,
-        extracted: 6,
+        extracted: 4,
       },
       {
         name: "the body of a constructor",
@@ -795,6 +797,19 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
       {
         name: "a write to it",
         edit: edit("return made;", "made.go = () => {};\n  return made;"),
+        scoped: true,
+      },
+      {
+        name: "a write to a variable of its own",
+        edit: edit(
+          "return made;",
+          "let shared;\n  shared = { go() {} };\n  return made;",
+        ),
+        scoped: true,
+      },
+      {
+        name: "the same, to the global one now",
+        edit: edit("return made;", "shared = { go() {} };\n  return made;"),
         scoped: true,
       },
       {
@@ -1374,8 +1389,8 @@ test("TypeScript re-index equals cold: types that print alike and are not", asyn
         ...step("beside types inferred late and of a missing package", {
           "src/made.ts": made("two", "1"),
         }),
-        // With pick.ts, whose lookups go through every file; not makes.ts.
-        extracted: 2,
+        // Neither makes.ts nor pick.ts, whose lookups read other files.
+        extracted: 1,
       },
       step("and in what they are inferred from", {
         "src/made.ts": made("two", '"1"'),

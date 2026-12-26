@@ -17,6 +17,10 @@ import {
   type WriteTargets,
   writeTargets,
 } from "./object-producers-writes.js";
+import {
+  declarationsOf,
+  noteRead as noteFileRead,
+} from "./receiver-arms-walk.js";
 import { unwrap } from "./symbols.js";
 
 type Callable =
@@ -348,7 +352,7 @@ export function objectProducers(
     if (symbol.flags & ts.SymbolFlags.Alias)
       symbol = checker.getAliasedSymbol(symbol);
     const mutations = knownWrites().bindings.get(symbol) ?? [];
-    const declarations = symbol.declarations ?? [];
+    const declarations = declarationsOf(symbol);
     const bodies = declarations.filter(
       (node): node is ts.FunctionDeclaration =>
         ts.isFunctionDeclaration(node) && !!node.body,
@@ -451,6 +455,7 @@ export function objectProducers(
   function readRaw(node: ts.Node, depth: number): Values | undefined {
     if (++reads > MAX_LOOKUP_READS) throw budgetStop;
     noteRead(cutState, node, depth);
+    noteFileRead(node);
     if (depth >= MAX_DEPTH) {
       producerStatistics.cuts++;
       noteDepthCut(cutState);
