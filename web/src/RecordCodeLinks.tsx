@@ -191,7 +191,9 @@ export function RecordCodeLinks({
       });
     };
   };
-  // Accept a changed link after review (the CLI and MCP refresh), as shown.
+  // Accept a changed link after review (the CLI and MCP refresh), as shown:
+  // also while the links are read again, as the server refuses it if the code
+  // is another by now.
   const accept = (link: Links["links"][number]) =>
     api("architecture/code-links/refresh", {
       link: link.id,
@@ -403,14 +405,12 @@ export function RecordCodeLinks({
                         title={savingWaits}
                         aria-disabled={
                           !!savingWaits ||
-                          reading ||
                           showsOther(link) ||
                           removing === link.id
                         }
                         onClick={() => {
                           if (
                             savingWaits ||
-                            reading ||
                             showsOther(link) ||
                             removing === link.id
                           )

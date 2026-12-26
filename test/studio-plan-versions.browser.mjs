@@ -775,8 +775,20 @@ try {
     );
     await expect(copyTotal(3)).toBeFocused();
     await expect(linked).toContainText("code changed");
-    // That it still fits is taken back like any other change.
+    // That it still fits counts also while the links are read once more, and
+    // is taken back like any other change.
+    const links = Promise.withResolvers();
+    await page.route(/\/api\/architecture\/code-links\?/, async (route) => {
+      await links.promise;
+      await route.continue();
+    });
+    await writeFile(
+      join(root, "app.ts"),
+      `${startFresh}export function total() { return startFresh(2); }\n// More.\n`,
+    );
+    await expect(linked).toContainText("Updating linked code…");
     await decisions[0].click();
+    links.resolve();
     await expect(linked).not.toContainText("code changed");
     await page.getByRole("button", { name: /^Undo/ }).click();
     await expect(linked).toContainText("code changed");
