@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
+import { DatabaseSync } from "node:sqlite";
 import { mergeRun } from "../dist/studio/state.js";
 import {
   createDraftWriter,
@@ -31,6 +32,7 @@ import {
   createRequirement,
 } from "../dist/architecture/code-links.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import { initializeWorkspace } from "../dist/project/workspace.js";
 
 const source =
   "op read() -> Unit cost calls exact 1; flow f() -> Unit { call read(); }";
@@ -291,6 +293,143 @@ test("run history keeps the newest state of each run and the last ten runs", () 
   for (let i = 0; i < 20; i++)
     list = mergeRun(list, { id: String(i), sequence: 1, status: "completed" });
   assert.deepEqual([list.length, list[0].id], [10, "19"]);
+});
+
+test("each design keeps what its last check of each kind found, until it is mended and checked again or changed", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pym-known-"));
+  const put = (name, text) => writeFile(join(dir, name), text);
+  let app;
+  try {
+    await initializeWorkspace(dir);
+    await put("good.pym", source);
+    await put("bad.pym", "flow broken( {");
+    await put(
+      "m.pym",
+      await readFile(
+        new URL("../examples/mvp/checkout-stock-leak.pym", import.meta.url),
+        "utf8",
+      ),
+    );
+    app = await startStudio({ path: dir });
+    const run = (file, extra) =>
+      finishedRun(app.service, () =>
+        studio.start(app.service, check({ file, maxSteps: 12, ...extra })),
+      );
+    const known = async () =>
+      (await studio.project(app.service)).known.designs.map(
+        ({ file, findings, changed, elsewhere }) => [
+          file,
+          findings,
+          changed,
+          ...elsewhere.map(
+            (e) => `${e.check} ${e.entry}: ${e.files} ${e.findings}`,
+          ),
+        ],
+      );
+    const { symbols } = await run("m.pym");
+    const entry = symbols.find((s) => s.kind === "machine").id;
+    await run("m.pym", { kind: "verify", entry });
+    // Met by another kind of check, it is the same finding.
+    await run("m.pym", { kind: "simulate", entry, maxSamples: 100 });
+    // Another kind of check of it does not take that back, nor do ten runs of
+    // others the one before them.
+    await run("m.pym");
+    await run("bad.pym");
+    for (let i = 0; i < 10; i++) await run("good.pym");
+    const found = [
+      ["bad.pym", 1, []],
+      ["m.pym", 1, []],
+    ];
+    assert.deepEqual(await known(), found);
+    await app.close();
+    app = await startStudio({ path: dir });
+    assert.deepEqual(await known(), found);
+    // What verifying a flow finds in a file it uses is told of the flow, and
+    // the plain checks of both do not take it back.
+    await put("lib.pym", "flow inner(ok: Bool) -> Unit { assert ok; }");
+    await put(
+      "uses.pym",
+      'import "lib.pym"; flow outer() -> Unit { call inner(false); }',
+    );
+    const uses = await run("uses.pym");
+    const outer = uses.symbols.find((s) => s.name === "outer").id;
+    await run("uses.pym", { kind: "verify", entry: outer });
+    await run("lib.pym");
+    await run("uses.pym");
+    found.push(["uses.pym", 0, [], "verify outer: lib.pym 1"]);
+    assert.deepEqual(await known(), found);
+    // A result that cannot be read is as if it had never been, once the run
+    // it was of is kept no longer.
+    for (let i = 0; i < 3; i++) await run("good.pym");
+    await app.close();
+    const cache = new DatabaseSync(
+      join(dir, ".pymtheg/rebuildable/runs.sqlite"),
+    );
+    cache.exec(
+      "UPDATE design_results SET payload = substr(payload, 1, 20) WHERE key LIKE '%uses.pym%'",
+    );
+    cache.close();
+    app = await startStudio({ path: dir });
+    found.pop();
+    assert.deepEqual(await known(), found);
+    // An import that was not there and is made later is another text, too.
+    await put("needs.pym", 'import "late/lib.pym"; flow f() -> Unit { g(); }');
+    await run("needs.pym");
+    const of = async (file) => (await known()).find(([name]) => name === file);
+    assert.ok((await of("needs.pym"))[1]);
+    await mkdir(join(dir, "late"));
+    await put("late/lib.pym", "flow g() -> Unit {}");
+    assert.deepEqual(await of("needs.pym"), ["needs.pym", 0, ["check"]]);
+    // Nor does one that is there and is no design hide what was found.
+    for (const path of ["late", "notes.md"]) {
+      await put("notes.md", "# Notes");
+      await put("needs.pym", `import "${path}"; flow f() -> Unit { g(); }`);
+      await run("needs.pym");
+      const [, findings, changed] = await of("needs.pym");
+      assert.ok(findings > 1 && !changed.length, path);
+      await rm(join(dir, path), { recursive: true });
+      assert.deepEqual(await of("needs.pym"), ["needs.pym", 0, ["check"]]);
+    }
+    await rm(join(dir, "needs.pym"));
+    // A folder made again in the place of one that is watched: what Studio
+    // saves and checks in it counts, whether or not the watch says so.
+    const open = () => app.service.knowledge.known.designs.map((d) => d.file);
+    await mkdir(join(dir, "d"));
+    await put("d/a.pym", "flow broken( {");
+    await run("d/a.pym");
+    await known();
+    assert.ok(open().includes("d/a.pym"));
+    app.service.knowledge.watchers
+      .get("d")
+      .watcher.removeAllListeners("change");
+    await rm(join(dir, "d"), { recursive: true });
+    await mkdir(join(dir, "d"));
+    await put("d/a.pym", "flow broken( {");
+    const { hash } = await studio.sourceFile(app.service, "d/a.pym");
+    await studio.save(app.service, "d/a.pym", source, hash);
+    await run("d/a.pym");
+    await app.service.knowledge.looking;
+    assert.ok(!open().includes("d/a.pym"));
+    // Text that was not saved says nothing of the file.
+    await run("good.pym", { buffers: { "good.pym": "flow broken( {" } });
+    assert.deepEqual(await known(), found);
+    // The screens are told of a change made by whomever.
+    const told = new Promise((resolve) => {
+      const off = studio.subscribe(app.service, (event) => {
+        if (event.kind !== "designs") return;
+        off();
+        resolve(event.known.designs.find((d) => d.file === "bad.pym").changed);
+      });
+    });
+    await put("bad.pym", source);
+    assert.deepEqual(await told, ["check"]);
+    await run("bad.pym");
+    await rm(join(dir, "m.pym"));
+    assert.deepEqual(await known(), []);
+  } finally {
+    await app?.close();
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("draft saving keeps the latest local text, and a failed save or clear never loses it", async () => {

@@ -422,10 +422,10 @@ test("TypeScript re-index equals cold: a file of two tied projects", async () =>
   );
 });
 
-test("TypeScript re-index equals cold: a broken config elsewhere, and failures retried on every index", async () => {
+test("TypeScript re-index equals cold: a config whose base is not there elsewhere, one that cannot be read, and failures retried on every index", async () => {
   // trpc's Nuxt examples: a config extends a generated file that is missing,
-  // so the files it governs fail, until that file is there. The core retries
-  // a JavaScript file with TypeScript-only syntax, whose failure reads the
+  // so the rest of it stands until that file is there. The core retries a
+  // JavaScript file with TypeScript-only syntax, whose failure reads the
   // compiler options, and a file the compiler throws on, every time.
   const f = "export function f(): string {\n  return 'f';\n}\n" + TOUCH;
   const THROWN_ON = 'enum E { A = E["B"] }\n';
@@ -442,6 +442,9 @@ test("TypeScript re-index equals cold: a broken config elsewhere, and failures r
         include: ["."],
       }),
       "examples/app.ts": "export const app = 1;\n",
+      // Fails its file until the config changes; not tried again before.
+      "unread/tsconfig.json": '{ "include": [',
+      "unread/u.ts": "export const u = 1;\n",
       "loose/bad.js": "namespace Bad {\n  export const x = 1;\n}\n",
       "throws/tsconfig.json": tsconfig(["."]),
       "throws/a.ts": THROWN_ON,
@@ -460,7 +463,7 @@ test("TypeScript re-index equals cold: a broken config elsewhere, and failures r
         reused: false,
       },
       {
-        name: "a body-only edit beside the broken config",
+        name: "a body-only edit beside that config",
         edit: {
           "src/f.ts": f.replace("  return 0;", "  void 0;\n  return 0;"),
         },
@@ -482,13 +485,32 @@ test("TypeScript re-index equals cold: a broken config elsewhere, and failures r
         scoped: false,
       },
       {
-        // Only the retried file changed: no program is built, and the one
-        // that the config fails is not asked for.
+        // Only the retried files changed: no program is built.
         name: "a re-index with no edit",
         edit: {},
         scoped: false,
         reused: true,
         check: (_, report) => assert.equal(report.analyzed, 1),
+      },
+      {
+        name: "the config that cannot be read mended",
+        edit: { "unread/tsconfig.json": tsconfig(["."]) },
+        scoped: false,
+        check: (store) =>
+          assert.equal(
+            graphStore.getFile(store, "unread/u.ts").result.status,
+            "clean",
+          ),
+      },
+      {
+        name: "and broken again",
+        edit: { "unread/tsconfig.json": '{ "include": [' },
+        scoped: false,
+      },
+      {
+        name: "an edit of the file that the config without its base governs",
+        edit: { "examples/app.ts": "export const app = 2;\n" },
+        scoped: true,
       },
       {
         name: "the file that the config extends made",
@@ -503,11 +525,6 @@ test("TypeScript re-index equals cold: a broken config elsewhere, and failures r
       {
         name: "and removed again",
         edit: { "examples/.generated/tsconfig.json": null },
-        scoped: false,
-      },
-      {
-        name: "an edit of the file the broken config governs",
-        edit: { "examples/app.ts": "export const app = 2;\n" },
         scoped: false,
       },
       {

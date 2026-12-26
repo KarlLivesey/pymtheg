@@ -21,7 +21,11 @@ import { runProcess, type ProcessResult } from "../../../backends/process.js";
 import { errorLine } from "../../tool-message.js";
 import type { Environment } from "./toolchain-script-variables.js";
 
-export type Unavailable = { unavailable: string };
+export type Unavailable = {
+  unavailable: string;
+  /** Also for the next run on the same inputs (toolchain-crash.ts). */
+  crashed?: true;
+};
 
 export interface RustProbe {
   stamp: string;

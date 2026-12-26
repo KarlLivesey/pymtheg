@@ -276,22 +276,70 @@ try {
   await main.evaluate((e) => e.scrollTo({ top: 900 }));
   await expect.poll(() => down(main)).toBe(900);
   const area = (await main.boundingBox())!;
-  // One scrolls on while the pressed document is read: the last place counts.
-  let answer = () => {};
-  const waiting = new Promise<void>((resolve) => (answer = resolve));
-  const documents = "**/api/architecture/document?*";
-  await page.route(documents, async (route) => {
-    await waiting;
-    await route.continue();
+  // Another writer saves, and what is pressed or closed meanwhile meets the
+  // end of the reading that follows: both answers are let go at once.
+  await page.evaluate(() => {
+    const held: (() => void)[] = [];
+    const real = Response.prototype.json;
+    Response.prototype.json = async function () {
+      const answer: unknown = await real.call(this);
+      if (/\/architecture(\?summary|\/document\?)/.test(this.url))
+        await new Promise<void>((go) => held.push(go));
+      return answer;
+    };
+    Object.assign(window, {
+      held,
+      letGo: (last: boolean) => {
+        if (last) Response.prototype.json = real;
+        for (const go of held.splice(0)) go();
+      },
+    });
   });
+  const held = (n: number) =>
+    page.waitForFunction(
+      (n) => (window as unknown as { held: unknown[] }).held.length === n,
+      n,
+    );
+  const letGo = (last = false) =>
+    page.evaluate(
+      (last) =>
+        (window as unknown as { letGo: (last: boolean) => void }).letGo(last),
+      last,
+    );
+  const writeAnother = async (path: string) =>
+    studio.editArchitectureDocument(
+      app!.service,
+      (await studio.architectureHead(app!.service))!,
+      path,
+      "# Another\n",
+      "Add another one",
+      signal,
+      true,
+      undefined,
+      "Test",
+    );
+  await writeAnother("more/90.md");
+  await held(1);
   await main.evaluate((e) => e.scrollTo({ top: 700 }));
   await expect.poll(() => down(main)).toBe(700);
   await page.mouse.click(area.x + 200, area.y + 300);
+  await held(2);
+  // One scrolls on while the pressed document is read: the last place counts.
   await main.evaluate((e) => e.scrollTo({ top: 900 }));
   await expect.poll(() => down(main)).toBe(900);
-  answer();
+  await letGo();
+  // It stays, and is read again as it is now.
+  await held(1);
+  await letGo();
   await expect(page).toHaveURL(/doc=more\/\d+\.md$/);
-  await page.unroute(documents);
+  await writeAnother("more/91.md");
+  await held(1);
+  await page.goBack();
+  await letGo(true);
+  await expect(page).toHaveURL(/#view=documents$/);
+  await expect(page.locator(".document-reader")).toHaveCount(0);
+  await page.goForward();
+  await expect(rows.first()).toBeHidden();
   for (const again of [false, true]) {
     if (again) {
       await page.goForward();

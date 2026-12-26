@@ -368,8 +368,8 @@ export function openAnalysis(
           result = { ...result, data: { ...data, failedFilesDigest } };
       }
       // Only failures reproduced from this file alone, or from the captured
-      // configs, may outlive a project analysis: a config or a base of one that
-      // changes, comes or goes has it analysed again. Compiler/checker limits,
+      // configs, may outlive a project analysis: a config that changes, comes
+      // or goes has it analysed again. Compiler/checker limits,
       // internal exceptions and diagnostics added by a Program remain retryable.
       // Compare the whole diagnostic set: a local syntax error must not hide
       // another, context-dependent failure. Tied configs may order diagnostics

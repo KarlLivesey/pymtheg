@@ -407,7 +407,9 @@ replacing the graph can change symbol references.
 work tree the index reads the files Git would list (`.gitignore`, nested
 ignores, `.git/info/exclude` and the global excludes file; Git is not run),
 minus `graph.exclude` patterns in `.pymtheg/settings.json`, and always skips
-`.git`, `node_modules` and `.pymtheg`. Every answer lists each language
+`.git`, `node_modules` and `.pymtheg`. A config that another config names
+(`extends`, `references`) is read though Git ignores it, that file alone; what
+it includes from an ignored folder is not. Every answer lists each language
 module's version (`modules`); a changed version makes the next query re-index.
 
 **Auto-sync.** While an MCP server or Studio runs, the index is kept current:
@@ -576,8 +578,13 @@ sees the installed `@types` packages and those its nearest config names in
   (`receiver-unverified`);
   unavailable or unmapped Deno imports (`deno-import-unverified`); workspace
   packages with no usable entry.
-- **Partial and failed files:** a missing or broken `extends` base gives
-  `partial` files (`incomplete-config`). A file the compiler throws on, or one
+- **Partial and failed files:** where a config extends a `tsconfig*.json` or
+  `jsconfig*.json` that is not there, the rest of the config stands, unsaid
+  settings are as for files without a config, and its files are `partial`; the
+  reason names the missing file. A name that is not relative leads to a file of
+  the project only as a possible target, and out of it with that assumption.
+  Any other missing or unreadable base gives `incomplete-config` or failed
+  files. A file the compiler throws on, or one
   whose flow analysis could loop, fails alone. After 100 such files, or past
   50,000,000 characters of source in one project, further files fail with a
   reason. A link through a type from a failed file stands unless the compiler

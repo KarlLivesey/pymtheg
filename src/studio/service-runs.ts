@@ -3,11 +3,13 @@
 // progress events, and the typed models and contract documents that later
 // editing, trials and scaffolds use.
 import { randomUUID } from "node:crypto";
-import { resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { analyseInWorker } from "../cli/coordinator.js";
 import { runBackend, sessionEntry } from "../backends/adapter.js";
 import { requireMachineEntry } from "../behaviour/model.js";
 import { staleSourcesAsync } from "../language/project.js";
+import type { Report } from "../reporting/report.js";
 import type { ProjectIR } from "../semantic/core.js";
 import {
   contractDocument,
@@ -166,6 +168,7 @@ async function execute(
     if (ir && !signal.aborted) {
       runner.contracts.set(run.id, contractDocument(ir));
       runner.models.set(run.id, ir);
+      Object.assign(run, reachesOf(ir, file, report));
       while (runner.models.size > 3)
         runner.models.delete(runner.models.keys().next().value!);
       while (runner.contracts.size > 3)
@@ -235,6 +238,47 @@ async function execute(
     runner.host.emit({ kind: "run", run });
   }
 }
+
+/** What the checked file, and each file something was found in, reaches
+ * through its imports: its result holds while these are as they were. An
+ * import that could not be read is one of them: it may be there later. */
+function reachesOf(
+  ir: ProjectIR,
+  checked: string,
+  report: Report,
+): Required<Pick<StudioRun, "reaches" | "absent">> {
+  const imports = new Map(
+    ir.snapshot.sources.map(({ file, parsed, imports }) => {
+      // Each that was read is in `imports`, by its real path.
+      const unread =
+        parsed.imports.length > imports.length
+          ? parsed.imports
+              .map(({ path }) => resolve(dirname(file), path))
+              .filter((path) => !imports.includes(realPath(path)))
+          : [];
+      return [file, [...imports, ...unread]];
+    }),
+  );
+  const reaches: Record<string, string[]> = {};
+  for (const file of new Set([
+    checked,
+    ...report.diagnostics.map(({ span }) => span.file),
+  ])) {
+    const reached = new Set([file]);
+    for (const at of reached)
+      for (const other of imports.get(at) ?? []) reached.add(other);
+    reaches[file] = [...reached];
+  }
+  const absent = ir.snapshot.sources.flatMap((source) => source.absent ?? []);
+  return { reaches, absent: [...new Set(absent)] };
+}
+const realPath = (path: string) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
 
 /** The run's guided symbol views; tests replace this to inject failures. */
 function symbols(runner: StudioRunner, ir: ProjectIR, signal: AbortSignal) {

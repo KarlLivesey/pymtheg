@@ -157,8 +157,8 @@ export function programComparison(
         return "module kind";
       // Which files the program's assumptions reach decides their links'
       // labels (assumption-reach.ts), and the edit can add an import.
-      return reachText(assumedReaches(now, host, model)) ===
-        reachText(assumedReaches(before, host, earlierModel))
+      return reachText(assumedReaches(now, host, model, group)) ===
+        reachText(assumedReaches(before, host, earlierModel, group))
         ? undefined
         : "what an assumption reaches";
     }

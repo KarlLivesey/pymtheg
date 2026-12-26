@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { absentBaseAssumptionText } from "../graph/languages/typescript/absent-base.js";
 import { createHash } from "node:crypto";
 import type { GraphResponse } from "../graph/commands.js";
 import type { ToolchainModuleState } from "../graph/command-toolchain.js";
@@ -633,7 +634,7 @@ function reasons(view: GraphView, value: unknown) {
         view.reasonCodes.set(key, code);
         const description =
           field === "assumes" && typeof v === "string"
-            ? assumptionDescriptions.get(v)
+            ? (assumptionDescriptions.get(v) ?? absentBaseAssumptionText(v))
             : undefined;
         view.tables.legend!.push({
           code,

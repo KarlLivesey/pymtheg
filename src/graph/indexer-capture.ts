@@ -4,7 +4,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import {
   alwaysExcluded,
+  admitNamed,
+  namedContexts,
+  nameOnly,
+  takenByName,
   walkEntry,
+  walkTakes,
   type SourceFilter,
 } from "./source-filter.js";
 import { readdir, readFile } from "node:fs/promises";
@@ -108,10 +113,13 @@ export interface SourceCapture {
 /** Reads, hashes and decodes every claimed source and context file. */
 export async function captureSources(
   root: string,
-  paths: readonly string[],
+  /** What the walk took. A file that a context names and Git ignores is added,
+   * and admitted to `filter` for the walks after this one. */
+  paths: string[],
   registry: LanguageRegistry,
   claims: ReadonlyMap<string, LanguageModule>,
   report: IndexReport,
+  filter?: SourceFilter,
   /**
    * Auto-sync: the hash of a claimed file the run keeps unchanged without
    * reading it, from a live inventory (its capture has no text).
@@ -153,7 +161,13 @@ export async function captureSources(
       diagnostics: diagnostic ? [{ message: diagnostic }] : [],
     };
   };
+  /** Taken by a walk that knew an earlier run's names: they are looked for as
+   * in a first run, so that both record the same. */
+  const byName = new Set(
+    filter ? paths.filter((path) => takenByName(filter, path)) : [],
+  );
   for (const path of paths) {
+    if (byName.has(path)) continue;
     const claim = claims.get(path);
     const context = registry.modules.some((module) =>
       needsContext(module, path),
@@ -171,6 +185,7 @@ export async function captureSources(
   // until no module names a further walked, uncaptured, unclaimed file.
   const walked = new Set(paths);
   const missing = new Map<ContextFile, Set<string>>();
+  const looked = new Set<string>();
   const remember = (from: ContextFile, path: string) => {
     const paths = missing.get(from) ?? new Set<string>();
     paths.add(path);
@@ -180,7 +195,9 @@ export async function captureSources(
     if (!module.followContexts) continue;
     for (;;) {
       const own = contexts.filter((file) => ownsContext(module, file));
-      const next = [...new Set(module.followContexts(own, walked, remember))]
+      const named = module.followContexts(own, walked, remember);
+      if (filter && takeNamed()) continue;
+      const next = [...new Set(named)]
         .filter(
           (path) =>
             walked.has(path) && !captures.has(path) && !claims.has(path),
@@ -188,16 +205,46 @@ export async function captureSources(
         .sort(compare);
       if (!next.length) break;
       for (const path of next) {
-        const capture = { ...(await read(path, false)), followedBy: module.id };
+        const capture: ContextFile = await read(path, false);
+        // One that a walk takes by its name is a context like any other.
+        if (needsContext(module, path)) capture.ignored = true;
+        else capture.followedBy = module.id;
         captures.set(path, capture);
         contexts.push(capture);
       }
     }
   }
-  for (const [file, paths] of missing)
-    file.missingContexts = [...paths].sort(compare);
+  for (const [file, named] of missing) {
+    const absent = [...named].filter((path) => !walked.has(path));
+    if (absent.length) file.missingContexts = absent.sort(compare);
+  }
   contexts.sort((a, b) => compare(a.path, b.path));
+  if (filter) {
+    // Not named any more: no walk takes it from here on.
+    for (const path of byName)
+      if (!captures.has(path)) paths.splice(paths.indexOf(path), 1);
+    nameOnly(filter, namedContexts(contexts));
+    paths.sort(compare);
+  }
   return { captures, undecodable, contexts };
+
+  /** Adds to the walk what contexts name and Git alone keeps from it. */
+  function takeNamed(): boolean {
+    let found = false;
+    for (const named of missing.values())
+      for (const path of named) {
+        if (looked.has(path)) continue;
+        looked.add(path);
+        if (walked.has(path)) continue;
+        admitNamed(filter!, [path]);
+        if (!filter!.named.has(path) || !walkTakes(root, filter, path))
+          continue;
+        walked.add(path);
+        paths.push(path);
+        found = true;
+      }
+    return found;
+  }
 }
 
 /** The context paths whose capture differs from the stored one, sorted. */
