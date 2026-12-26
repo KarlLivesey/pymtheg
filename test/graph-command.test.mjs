@@ -14,7 +14,7 @@ import {
   stat,
 } from "node:fs/promises";
 import { tmpdir, totalmem } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { executeGraph } from "../dist/graph/commands.js";
 import { graphWork, resetGraphWork } from "../dist/graph/work.js";
@@ -590,6 +590,62 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
         root,
       });
       assert.deepEqual(added.data.matches, []);
+      // A config that Git ignores is read where another names it, with what it
+      // names in turn, and the index is complete with it.
+      const files = {
+        ".gitignore": "/ts/extra.ts\n.gen/\n",
+        "named/tsconfig.json": '{"extends":"./.gen/tsconfig.json"}',
+        "named/.gen/tsconfig.json": '{"extends":"./base.json"}',
+        "named/.gen/base.json":
+          '{"compilerOptions":{"paths":{"$lib/*":["../lib/*"]}}}',
+        "named/.gen/.env": "KEY=hidden\n",
+        "named/lib/f.ts": "export function namedF() {}\n",
+        "named/use.ts": 'import { namedF } from "$lib/f";\nnamedF();\n',
+      };
+      for (const [path, text] of Object.entries(files)) {
+        await mkdir(dirname(join(root, path)), { recursive: true });
+        await writeFile(join(root, path), text);
+      }
+      for (const [command, args = []] of [
+        ["index"],
+        ["status"],
+        ["index"],
+        ["callers", ["namedF"]],
+      ]) {
+        const reply = await executeGraph({ command, args, root });
+        const about = JSON.stringify([command, reply.warnings]);
+        assert.equal(reply.exitCode, 0, about);
+        assert.equal(reply.sync.complete, true, about);
+        assert.deepEqual(reply.staleFiles, [], about);
+        if (command === "callers")
+          assert.match(JSON.stringify(reply.data), /named\/use\.ts/);
+      }
+      // A file that is no `.json` is not read: it can hold secrets.
+      await writeFile(
+        join(root, "named/.gen/tsconfig.json"),
+        '{"extends":["./base.json","./.env"]}',
+      );
+      for (const command of ["index", "status"]) {
+        const reply = await executeGraph({ command, root });
+        assert.equal(reply.sync.complete, true, command);
+        assert.deepEqual(reply.staleFiles, [], command);
+      }
+      const store = openSqliteGraphStore(
+        join(root, ".pymtheg/rebuildable/code-graph.sqlite"),
+        undefined,
+        { readOnly: true },
+      );
+      try {
+        const paths = graphStore.contexts(store).map(({ path }) => path);
+        for (const [name, read] of [
+          ["tsconfig.json", true],
+          ["base.json", true],
+          [".env", false],
+        ])
+          assert.equal(paths.includes(`named/.gen/${name}`), read, name);
+      } finally {
+        graphStore.close(store);
+      }
     }
   });
 });

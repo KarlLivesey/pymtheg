@@ -21,6 +21,7 @@ import { PlanEditor } from "./PlanEditor";
 import {
   useArchitectureOverview,
   type PlanTarget,
+  type SelectionTarget,
 } from "./ArchitectureViewData";
 import { useArchitectureImport } from "./ArchitectureViewImportData";
 import { ArchitectureViewHeader } from "./ArchitectureViewHeader";
@@ -148,9 +149,10 @@ export function ArchitectureView({
     localDocuments,
     privateConflicts,
     detail,
-    setDetail,
     openedDocument,
-    setDocument,
+    closeOpened,
+    hideOpened,
+    wanted,
     baseline,
     difference,
     impactCount,
@@ -223,8 +225,7 @@ export function ArchitectureView({
     // A refresh may still be checking whether to reopen this record.
     reloads.current++;
     restoring.current = null;
-    setDetail(null);
-    setDocument(null);
+    closeOpened();
   }
   function clearRecordFilters(change: Partial<PlanFilters> = {}) {
     closeSelection();
@@ -320,7 +321,7 @@ export function ArchitectureView({
     // follow-up recovery/network failures, and never label it an unsaved edit.
     setPlanning(false);
     setEditing(false);
-    setDocument(null);
+    if (openedDocument) closeSelection();
     setNotice(message);
     setError("");
     setRecoveryWarning("");
@@ -365,42 +366,29 @@ export function ArchitectureView({
   const reloads = useRef(0);
   // The More menu's button: focus goes back to it when naming a version ends.
   const moreButton = useRef<HTMLButtonElement | null>(null);
-  const restoring = useRef<{
-    record: string | undefined;
-    document: typeof openedDocument;
-  } | null>(null);
-  const openNow = useEffectEvent(() => ({
-    record: detail?.entity.id,
-    document: openedDocument,
-    opening: !!opening,
-  }));
+  const restoring = useRef<SelectionTarget | null>(null);
   const reloadFromStore = useEffectEvent(() => {
     const generation = ++reloads.current;
-    const atStart = openNow();
-    if (atStart.record || atStart.document || !restoring.current)
-      restoring.current = atStart;
+    restoring.current = wanted() ?? restoring.current;
     void refreshLatest()
       .then(async (loaded) => {
         if (!loaded) return;
-        // Someone may have opened another since, or be opening one.
         const { target, index: at } = loaded;
-        if (target?.kind === "record")
-          return inspect(target.id, at, target.label);
-        if (target) return openDocument(target.path, target.fragment, at);
-        const now = openNow();
-        const { record, document } =
-          now.record || now.document ? now : (restoring.current ?? now);
-        const since = reloads.current;
-        const goneOn = () => since !== reloads.current || openNow().opening;
-        if (record && at) {
-          const kept = await lookupEntity(at.id, record);
+        // Someone may have opened another since, or closed it.
+        const before = wanted(),
+          since = reloads.current;
+        const goneOn = () => wanted() !== before || since !== reloads.current;
+        const again = target ?? before ?? restoring.current;
+        if (again?.kind === "document")
+          return openDocument(again.path, again.fragment, at);
+        if (again && at) {
+          // One that is only being opened says itself that it is gone.
+          const kept =
+            again === target || (await lookupEntity(at.id, again.id));
           if (goneOn()) return;
-          if (kept) return inspect(record, at);
+          if (kept) return inspect(again.id, at, again.label);
         }
-        if (document && at)
-          return openDocument(document.path, document.fragment, at);
-        setDetail(null);
-        setDocument(null);
+        closeOpened();
       })
       .catch(failed)
       .finally(() => {
@@ -489,13 +477,11 @@ export function ArchitectureView({
         setPathsOnly(false);
         setQuery("");
       } else setFilters({ ...everyRecord, view: list ?? "all", ...filter });
-      setDetail(null);
-      setDocument(null);
+      hideOpened();
     } else if (window.matchMedia("(max-width: 1100px)").matches) {
       // Where it has the page it is left with it, at once: a stop between,
       // of the one place with what the other showed, is none to come back to.
-      setDetail(null);
-      setDocument(null);
+      hideOpened();
     }
     setView(list ? "records" : asked);
   }
@@ -576,11 +562,19 @@ export function ArchitectureView({
   const graphDue = !!openRecord?.action && openRecord.count !== graphAsk;
   const recordDue =
     !!openRecord && !openRecord.action && openRecord.count !== recordAsk;
+  // What is open is only read again: it is here, and its address with it.
+  const onlyAgain =
+    !!opening &&
+    !opening.error &&
+    (opening.target.kind === "record"
+      ? opening.target.id === detail?.entity.id
+      : opening.target.path === openedDocument?.path &&
+        opening.target.fragment === (openedDocument.fragment ?? ""));
   useArchitectureAddress({
     ask: mine ? ask : undefined,
     visible,
     ready: overviewLoaded && !overviewPending && !busy,
-    settled: !opening && !viewDue && !recordDue && !graphDue,
+    settled: (!opening || onlyAgain) && !viewDue && !recordDue && !graphDue,
     address: {
       view: view === "documents" ? "documents" : "plan",
       show: showOf(view) ?? "",
@@ -997,8 +991,7 @@ export function ArchitectureView({
               setBranchAudit={setBranchAudit}
               load={load}
               setError={setError}
-              setDetail={setDetail}
-              setDocument={setDocument}
+              closeOpened={closeSelection}
             />
           )}
           {/* Keep drafts and page positions while inspecting a record. The
@@ -1009,7 +1002,7 @@ export function ArchitectureView({
               onOpenCode={onOpenCode}
               changes={planningChange.count}
               changedAt={planningChange.at}
-              toForm={openView?.toForm ? openView.count : 0}
+              goTo={openView?.at && { at: openView.at, count: openView.count }}
               onChanged={() => {
                 void load().catch(failed);
               }}
@@ -1097,7 +1090,7 @@ export function ArchitectureView({
                   startPlanning={startPlanning}
                   editDocument={editDocument}
                   onRecordRemoved={(id) => {
-                    setDetail(null);
+                    closeSelection();
                     setError("");
                     setNotice(
                       `Deleted planning record ${shownRecordId(id)} in a new revision; earlier revisions keep it.`,

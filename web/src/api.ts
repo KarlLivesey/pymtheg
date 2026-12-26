@@ -289,6 +289,14 @@ export async function events(
       onEvent(value as unknown as StudioEvent);
     else if (
       record(value) &&
+      value.kind === "designs" &&
+      record(value.known) &&
+      Array.isArray(value.known.designs) &&
+      record(value.known.changed)
+    )
+      onEvent(value as unknown as StudioEvent);
+    else if (
+      record(value) &&
       value.kind === "planning" &&
       (value.revision === null || typeof value.revision === "string")
     )

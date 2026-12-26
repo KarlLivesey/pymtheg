@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { api, ApiError } from "./api";
 import { ReviewTargets, type Gate } from "./ReviewTargets";
 import { ReviewGateForm, type GateDefinition } from "./ReviewGateForm";
@@ -21,16 +21,17 @@ interface Reviews {
  */
 export function ReviewGates({
   reads,
+  heading,
   onOpenRecord,
 }: {
   reads: number;
+  heading: RefObject<HTMLHeadingElement | null>;
   onOpenRecord: (item: string) => void;
 }) {
   const [reviews, setReviews] = useState<Reviews | null>(null);
   const [error, setError] = useState("");
   const [readError, setReadError] = useState("");
   const [refresh, setRefresh] = useState(0);
-  const heading = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
   // The gate being added (null) or edited, and the gate asked to be removed.
   const [defining, setDefining] = useState<{

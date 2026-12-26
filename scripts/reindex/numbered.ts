@@ -309,6 +309,7 @@ function questionsFor(
     contexts: [[]],
     selectedContexts: [[reads.contexts().map((file) => file.path)]],
     contextInventory: [[]],
+    namingContexts: [[]],
     findSymbols: [
       [],
       ...names.map((name): [{ name: string }] => [{ name }]),

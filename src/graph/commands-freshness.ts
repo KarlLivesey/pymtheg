@@ -32,7 +32,7 @@ import { stageSync } from "./work.js";
 import * as graphStore from "./store.js";
 
 /** Collect arrivals from the same filtered walk as the sources. Never open
- * a missing candidate directly: it may be ignored or behind a symlink. */
+ * a missing candidate directly: it may be left out or behind a symlink. */
 export function contextListing(metadata: CommandMetadata, full = false) {
   const missing = new Set<string>();
   for (const file of metadata.contexts)
@@ -238,7 +238,8 @@ export async function verifiedCompletion(
         rust.rustProbe &&
         rust.cacheIdentity &&
         (rust.allFeatures?.state ?? "used") === "used") ||
-      (rust?.state === "unavailable" && rust.key?.startsWith("unavailable:"))
+      (rust?.state === "unavailable" &&
+        (rust.crashed || rust.key?.startsWith("unavailable:")))
     )
   )
     return null;

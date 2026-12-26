@@ -26,6 +26,7 @@ import { writeProjectFile, type BuiltProject } from "./toolchain-build.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { Expansions, FailedMacro } from "./toolchain-expansions.js";
 import { inactiveRanges, procMacroFailures } from "./toolchain-macros.js";
+import { crashIn, panicIn } from "./toolchain-crash.js";
 import { watchPeak } from "./toolchain-second-run.js";
 
 /** The fresh index of a run, and why it is partial so far. */
@@ -143,13 +144,16 @@ export async function analyzerIndex(
       built: undefined,
     });
   }
+  const crash = result.kind === "exited" && crashIn(result.code, result.stderr);
+  if (crash)
+    return { unavailable: toolMessage(crash, request.shorten), crashed: true };
   if (result.kind !== "exited" || result.code !== 0)
     return {
       // One that a signal ended had no time to say why.
       unavailable:
         result.kind === "exited" && result.signal
           ? `rust-analyzer was ended by ${result.signal}`
-          : `rust-analyzer ${result.kind === "exited" ? `exited ${result.code}` : result.kind}: ${toolMessage(result.stderr.trim().split("\n").slice(-3).join(" "), request.shorten)}`,
+          : `rust-analyzer ${result.kind === "exited" ? `exited ${result.code}` : result.kind}: ${toolMessage(panicIn(result.stderr) ?? result.stderr.trim().split("\n").slice(-3).join(" "), request.shorten)}`,
     };
   const expansions = await readExpansions();
   if (built && !provesMacros(built, expansions)) scan = startScan();

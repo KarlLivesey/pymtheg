@@ -59,7 +59,7 @@ import {
   projectSourceFilter,
   rustSettingsMatch,
 } from "./commands-settings.js";
-import { filterSettings } from "./source-filter.js";
+import { filterSettings, namedContexts, nameOnly } from "./source-filter.js";
 import {
   inventoryOf,
   registeredSource,
@@ -467,6 +467,7 @@ async function executeGraphOnce(
     );
     let metadata =
       previousState ?? stageSync("command.metadata", () => readMetadata(store));
+    nameOnly(sourceFilter, namedContexts(metadata.contexts));
     const keptUnder = snapshotKey && completionKey(store);
     const tree =
       options.inventory ?? walkedSource(root, registry, sourceFilter);

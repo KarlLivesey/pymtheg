@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The graph command's settings: trust, the opt-in toolchain routes that apply
 // to the captured source, and the settings a completion is recorded under.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { loadConfig } from "../project/config.js";
 import { cacheInsideCheckout, readLocalTrust } from "../project/local-trust.js";
@@ -25,8 +25,12 @@ import { fetchesRustDependencies } from "./index-options.js";
 import {
   alwaysExcluded,
   loadSourceFilter,
+  namedContexts,
+  nameOnly,
   type SourceFilter,
 } from "./source-filter.js";
+import * as graphStore from "./store.js";
+import { openSqliteGraphStore, type SqliteGraphStore } from "./store.js";
 
 export interface CommandSettings {
   toolchains: Record<string, boolean | string>;
@@ -174,6 +178,36 @@ export async function projectSourceFilter(root: string): Promise<SourceFilter> {
     () => [],
   );
   return loadSourceFilter(root, exclude);
+}
+
+/** The filter a watched tree is taken by: with the files that the project's
+ * configs name, as the index recorded them (`namedContexts`). */
+export async function watchedSourceFilter(root: string): Promise<SourceFilter> {
+  const filter = await projectSourceFilter(root);
+  nameOnly(filter, storedNames(root));
+  return filter;
+}
+/** Whether the index has since recorded other names than `filter` knows. */
+export function namesMoved(root: string, filter: SourceFilter): boolean {
+  const names = new Set(storedNames(root));
+  return (
+    names.size !== filter.named.size ||
+    [...names].some((path) => !filter.named.has(path))
+  );
+}
+function storedNames(root: string): string[] {
+  const path = storagePath(root, "graph");
+  if (!existsSync(path)) return [];
+  let store: SqliteGraphStore | undefined;
+  try {
+    store = openSqliteGraphStore(path, undefined, { readOnly: true });
+    return namedContexts(graphStore.namingContexts(store));
+  } catch {
+    // Being made, or of another version: the next index records them.
+    return [];
+  } finally {
+    if (store) graphStore.close(store);
+  }
 }
 
 /**
