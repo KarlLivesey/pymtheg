@@ -158,40 +158,43 @@ export function useSourceFiles({
   }
   function rememberDeletedFile(path: string) {
     const prior = currentSource(path);
+    // "Not there" has no time of its own: it is told of what is known now.
     const missing = {
       ...(prior ?? { path, text: "", hash: "" }),
       exists: false,
     };
-    const update = (files: typeof sourceFilesRef.current) =>
-      files.map((source) => (source.path === path ? missing : source));
-    sourceFilesRef.current = update(sourceFilesRef.current);
-    setProject((old) => (old ? { ...old, files: update(old.files) } : old));
+    keep([missing]);
     setDiskConflict(missing);
     return missing;
   }
-  /** Takes in what an answer or an event says of files on disk, and returns
-   * whether it was news of the first. All that is said of a text (saved,
-   * unsaved, changed on disk) follows from this, the text, and the version it
-   * was written on, which moves only with its own save or the same text. */
-  function learn(told: readonly StudioFile[], savedOver?: string | null) {
-    const before = new Map(sourceFilesRef.current.map((f) => [f.path, f]));
-    const after = filesAfter(sourceFilesRef.current, told);
-    sourceFilesRef.current = after;
+  function keep(told: readonly StudioFile[]) {
+    sourceFilesRef.current = filesAfter(sourceFilesRef.current, told);
     setProject((old) =>
       old ? { ...old, files: filesAfter(old.files, told) } : old,
     );
-    const isKnown = new Set(after);
+  }
+  /** Takes in what an answer or an event says of files on disk. All that is
+   * said of a text (saved, unsaved, changed on disk) follows from this, the
+   * text, and the version it was written on, which moves only with its own
+   * save or the same text. */
+  function learn(told: readonly StudioFile[], savedOver?: string | null) {
+    const before = new Map(sourceFilesRef.current.map((f) => [f.path, f]));
+    keep(told);
+    const isKnown = new Set(sourceFilesRef.current);
     for (const file of told) {
       if (!isKnown.has(file) || file.loaded === false) continue;
       const text = buffersRef.current[file.path];
       const prior = before.get(file.path);
       if (text !== undefined && prior && !bufferBases.hashes.has(file.path))
-        bufferBase.loaded(bufferBases, file.path, prior.hash);
+        bufferBase.loaded(
+          bufferBases,
+          file.path,
+          prior.exists === false ? null : prior.hash,
+        );
       if (savedOver !== undefined)
         bufferBase.acknowledged(bufferBases, file.path, savedOver, file.hash);
       else bufferBase.observed(bufferBases, file, text);
     }
-    return !!told[0] && isKnown.has(told[0]);
   }
   /** Beside a text written on another version: the newest that is known. */
   function showConflict(disk: StudioFile) {

@@ -36,7 +36,7 @@ export function useSourceSaves({
   bufferBases: bufferBase.SourceBufferBases;
   buffersRef: React.RefObject<Record<string, string>>;
   fileRef: React.RefObject<string>;
-  learn: (told: readonly StudioFile[], savedOver?: string | null) => boolean;
+  learn: (told: readonly StudioFile[], savedOver?: string | null) => void;
   setError: SetState<string>;
   setDiskConflict: (file: StudioFile) => void;
   rememberDeletedFile: (path: string) => void;

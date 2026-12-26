@@ -86,7 +86,11 @@ try {
   await expect(page.locator(".cm-content")).toContainText(
     "recover this unsaved decision",
   );
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  // The draft was written on another version: that is said before a save.
+  await page
+    .locator(".where")
+    .getByRole("button", { name: "Compare…", exact: true })
+    .click();
   await expect(page.getByRole("dialog")).toContainText(
     "This file changed on disk",
   );
