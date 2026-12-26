@@ -75,7 +75,12 @@ function unseenEdit(
       );
     }
     if (within && hasStatements(a) && hasStatements(b))
-      return statements(a.statements, b.statements, within);
+      return (
+        // What stands after `case` chooses the statements, and can narrow.
+        (!ts.isCaseClause(a) ||
+          (ts.isCaseClause(b) && same(a.expression, b.expression))) &&
+        statements(a.statements, b.statements, within)
+      );
     const [type, value] = writtenFor(a);
     const [otherType] = writtenFor(b);
     return children(a, b, (x, y): boolean => {

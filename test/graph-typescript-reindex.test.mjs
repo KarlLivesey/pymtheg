@@ -1038,6 +1038,12 @@ made.b();
       shape("another condition", {
         open: "if (value instanceof A) return new A();",
       }),
+      shape("a case that narrows", {
+        open: "switch (true) {\n    case value instanceof B:\n      return new A();\n  }",
+      }),
+      shape("another case", {
+        open: "switch (true) {\n    case value instanceof A:\n      return new A();\n  }",
+      }),
       shape("an assignment to what is given back", {
         open: "value = new A();",
       }),
