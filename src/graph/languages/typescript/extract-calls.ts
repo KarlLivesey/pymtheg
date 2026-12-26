@@ -89,11 +89,16 @@ export function callLinks(state: ExtractionState) {
           through.targets.length + (through.libraryFacts?.length ?? 0))
       )
         found = through;
-    } else if (context.anyFailed && !found.reason) {
-      // Taken from a value of an unread type: the member it names is not
-      // known, and the local name alone would hide that.
-      const unread = ex.destructuredUnread(expression, symbol.symbol);
+    } else if (!found.reason && !literal && ts.isIdentifier(expression)) {
+      // Taken from a value of an unread type, or out of an import that was not
+      // found: the member it names is not known, and the local name alone
+      // would hide that.
+      const unread =
+        context.anyFailed && ex.destructuredUnread(expression, symbol.symbol);
+      const reason =
+        !unread && ex.destructuredUnfound(expression, symbol.symbol);
       if (unread) found = invalid(unread.files, unread.via);
+      else if (reason) found = { targets: [], reason };
     }
     if (
       !ex.limited &&
