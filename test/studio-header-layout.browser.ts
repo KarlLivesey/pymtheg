@@ -134,7 +134,9 @@ try {
     );
     await page.locator(".cm-content").focus();
     // Where the page scrolls, the bottom line covers no row one goes to.
+    // With the keyboard of a phone open, half of the editor is below it.
     if (width === 390) {
+      await resize(page, { width, height: 560 });
       await page.keyboard.press("ControlOrMeta+End");
       await page.keyboard.insertText("\n// a row".repeat(30));
       await page.keyboard.press("ControlOrMeta+Home");
@@ -149,20 +151,19 @@ try {
             () =>
               page.evaluate(
                 () =>
-                  document
-                    .querySelector(".statusbar")!
-                    .getBoundingClientRect().top -
+                  document.querySelector(".statusbar")!.getBoundingClientRect()
+                    .top -
                   document
                     .querySelector(".cm-activeLine")!
                     .getBoundingClientRect().bottom,
               ),
             {
               message: `room between the caret and the bottom line, ${row + 1} rows down`,
-              timeout: 5000,
             },
           )
           .toBeGreaterThanOrEqual(0);
       }
+      await resize(page, { width, height });
     }
     await page.keyboard.press("ControlOrMeta+End");
     await page.keyboard.press("Enter");
