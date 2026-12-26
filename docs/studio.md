@@ -81,19 +81,19 @@ shows the others.
    the same run keeps your page.
    Select the Findings count to clear the filters and start at the first page.
    Open **What to do next & evidence** to page through related declarations.
-   In Text mode, **Edit** holds what one does with the text. **Find in source**
-   searches the open file, including a
-   read-only snapshot. With the editor focused, Ctrl/⌘ F opens the same search.
+   In Text mode, **Edit** holds what one does with the text, and its keys.
+   **Find in source** searches the open file, including a read-only snapshot;
+   with the editor focused, Ctrl/⌘ F opens the same search.
    Choose **Go to line**, enter a line number and press Enter to jump there.
-   **Next finding** (F8) and **Previous finding** (Shift+F8) step through all
-   findings in the open file in source order and wrap at either end. Select
-   a finding in the Findings list to continue from it in the editor.
    What a check found is underlined at its line, with a sign beside the line
    number: a disc for a fault, a diamond for what is worth a look. **Check
    design** opens the first fault's message under its line; F8 or a click on a
    sign opens another one, and Escape closes it.
-   Their buttons are in the bottom line, beside the number of faults. They
-   appear when the text matches the checked snapshot and the file
+   The bottom line says how many there are. Click the number, or press F8, for
+   the next one; Shift+F8 goes back. Both step through the open file in source
+   order and wrap at either end. Select a finding in the Findings list to
+   continue from it in the editor. **Check as I edit** is kept for the next time.
+   This works while the text matches the checked snapshot and the file
    has findings. If the selected finding identifies a single recorded
    counterexample, choose **Open trace** beside its message in the editor.
    Definition/F12 and

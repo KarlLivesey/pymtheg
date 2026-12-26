@@ -853,9 +853,11 @@
 .line-found:not(:disabled):hover {
   background: var(--selection);
 }
+.line-faults {
+  font-weight: 600;
+}
 .line-found:not(.old) .line-faults {
   color: var(--danger);
-  font-weight: 600;
 }
 .line-gap {
   flex: 1;
