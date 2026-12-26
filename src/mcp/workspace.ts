@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { designFilesReport } from "../architecture/design-sync.js";
+import { designFilesReport } from "../architecture/design-report.js";
 import { vouchForReads } from "../architecture/design-vouch.js";
 import {
   armDesignWatch,

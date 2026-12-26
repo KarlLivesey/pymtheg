@@ -66,10 +66,8 @@ import {
   reviewStatus,
 } from "../dist/architecture/review-gate-store.js";
 import { reviewAnswer } from "../dist/mcp/plan-reviews.js";
-import {
-  designFilesReport,
-  keepDesign,
-} from "../dist/architecture/design-sync.js";
+import { keepDesign } from "../dist/architecture/design-load.js";
+import { designFilesReport } from "../dist/architecture/design-report.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { authoredDocuments } from "../dist/architecture/work.js";
 import {
@@ -147,13 +145,11 @@ import {
   parseDesignText,
   readDesignText,
 } from "../dist/architecture/design-text.js";
-import {
-  checkDesignText,
-  loadDesignText,
-  loadDesignTextForRead,
-  saveDesignText,
-  storeDesignContent,
-} from "../dist/architecture/design-sync.js";
+import { loadDesignText } from "../dist/architecture/design-load.js";
+import { storeDesignContent } from "../dist/architecture/design-next.js";
+import { loadDesignTextForRead } from "../dist/architecture/design-read.js";
+import { checkDesignText } from "../dist/architecture/design-refuse.js";
+import { saveDesignText } from "../dist/architecture/design-save.js";
 
 import {
   scanDesignFolder,

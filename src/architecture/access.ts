@@ -22,13 +22,9 @@ import {
   requestSnapshot,
   withRequestScope,
 } from "./request-scope.js";
-import {
-  loadDesignTextForRead,
-  loadDesignTextForWrite,
-  clearFailedWriteMark,
-  markDesignWrite,
-  saveWrittenDesign,
-} from "./design-sync.js";
+import { clearFailedWriteMark, markDesignWrite } from "./design-marks.js";
+import { loadDesignTextForRead } from "./design-read.js";
+import { loadDesignTextForWrite, saveWrittenDesign } from "./design-write.js";
 import { initializeBeforeWrite } from "../project/workspace.js";
 import type { ProjectTrust } from "../shared/config.js";
 import { storagePath } from "../storage/local.js";

@@ -7,7 +7,7 @@
  * kept. */
 import { registeredSource } from "../graph/live-inventory.js";
 import { startChildWorker, type ChildWorker } from "../graph/child-worker.js";
-import { loadDesignTextForRead } from "../architecture/design-sync.js";
+import { loadDesignTextForRead } from "../architecture/design-read.js";
 import {
   keepRequestSnapshot,
   withOwnScope,

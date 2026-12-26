@@ -630,7 +630,7 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
     // revision. With nothing watching the folder it walks it; while the
     // folder's watch vouches for it, as a read takes that word, it does not.
     const { designFilesHooks } = await import(
-      "../dist/architecture/design-sync.js"
+      "../dist/architecture/design-report.js"
     );
     await writeFile(
       join(root, "f1.ts"),

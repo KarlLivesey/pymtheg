@@ -19,7 +19,7 @@ import {
   type PlanVersionStatus,
 } from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
-import { loadDesignTextForRead } from "../architecture/design-sync.js";
+import { loadDesignTextForRead } from "../architecture/design-read.js";
 
 /** The level being shown, with the ids of its nodes (as the graph names them). */
 export type PlanLevelRequest =

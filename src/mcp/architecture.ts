@@ -32,7 +32,7 @@ import { refusal } from "./operation-errors.js";
 import * as studio from "../studio/service.js";
 import { keptView } from "../studio/service-revision-index.js";
 import { designBoundary } from "../architecture/design-local.js";
-import { loadDesignTextForRead } from "../architecture/design-sync.js";
+import { loadDesignTextForRead } from "../architecture/design-read.js";
 import { sourceRegistryPath } from "../architecture/import-merge.js";
 
 /** How many of `items` are `wanted`. */

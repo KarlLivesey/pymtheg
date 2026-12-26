@@ -18,7 +18,7 @@ import {
   loadDesignText,
   onDesignFolderRead,
   useLoadPageCache,
-} from "../architecture/design-sync.js";
+} from "../architecture/design-load.js";
 import type { DesignLoadMessage } from "./design-load-process.js";
 
 // This process ends with its load: its connection may keep a larger page

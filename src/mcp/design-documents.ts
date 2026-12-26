@@ -5,7 +5,7 @@
 import { previewCapacity } from "../architecture/capacity.js";
 import { storeActiveRevisionId } from "../architecture/store.js";
 import { editArchitectureDocument } from "../architecture/edits.js";
-import { designFilesReport } from "../architecture/design-sync.js";
+import { designFilesReport } from "../architecture/design-report.js";
 import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import { importResolutionSchema } from "../architecture/schema.js";
