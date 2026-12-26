@@ -181,8 +181,8 @@ export function LinkCodeSearch({
       )}
       {replacing && (
         <p>
-          Replace the missing link to {replacing.name} in {replacing.path} and
-          keep its history.
+          Replace the link to {replacing.name} in {replacing.path} and keep its
+          history.
         </p>
       )}
       <label>
