@@ -4,7 +4,7 @@ import { Button } from "../ui/Button";
 
 /** Once what was asked for stands in its place, the focus stays with the part
  * it was in. */
-function keepFocus(node: HTMLElement | null) {
+export function keepFocus(node: HTMLElement | null) {
   const part = node?.closest("section");
   return () => {
     if (node?.contains(document.activeElement))

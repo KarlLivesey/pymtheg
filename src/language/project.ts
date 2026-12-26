@@ -23,6 +23,8 @@ export interface Source {
   lines: number[];
   parsed: Parsed;
   imports: string[];
+  /** Where nothing was found for an import. */
+  absent?: string[];
   recovered: boolean;
 }
 export interface Snapshot {
@@ -197,9 +199,12 @@ export function loadProject(
     sources.set(file, source);
     active.add(file);
     for (const imp of result.imports) {
+      const path = resolve(dirname(file), imp.path);
       try {
-        source.imports.push(visit(resolve(dirname(file), imp.path)));
+        source.imports.push(visit(path));
       } catch (e) {
+        const { code } = ((e as Error).cause ?? e) as NodeJS.ErrnoException;
+        if (code === "ENOENT") (source.absent ??= []).push(path);
         diagnostics.push(finding("L001", String(e), imp.span));
         source.recovered = true;
       }

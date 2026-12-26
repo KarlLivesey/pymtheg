@@ -28,11 +28,14 @@ export function runContext(
   buffers: Record<string, string>,
   clientId: string,
   historical: boolean,
+  /** The files it read that are another on disk since. */
+  changedNow: readonly string[] = [],
 ) {
   if (!run?.report) return null;
   const { session, snapshot } = run.report;
   const imported = run.request.clientId === "imported";
-  const previous = historical || session.staleFiles.length > 0;
+  const previous =
+    historical || session.staleFiles.length > 0 || changedNow.length > 0;
   const count = snapshot.files.length;
   const target = session.entry
     ? relativePath(root, session.entry)
@@ -66,7 +69,9 @@ export function runContext(
   // A restored draft is the source a recheck would use. Ignore files
   // that have not been loaded, and keep the run's own disk warnings.
   const changed = new Set(
-    session.staleFiles.map((path) => relativePath(root, path)),
+    [...session.staleFiles, ...changedNow].map((path) =>
+      relativePath(root, path),
+    ),
   );
   for (const checked of snapshot.files) {
     const path = relativePath(root, checked.file);

@@ -69,6 +69,7 @@ export function AnalysisPane({
   selection,
   scaffold,
   runCheck,
+  onRecheck,
   onVerifyEvent,
   edit,
   onJump,
@@ -101,6 +102,8 @@ export function AnalysisPane({
   selection: AnalysisSelection;
   scaffold: Scaffold;
   runCheck: RunCheck;
+  /** Checks the source as it is now, wherever it was changed. */
+  onRecheck: () => void;
   onVerifyEvent: ((name: string) => void) | undefined;
   edit: (text: string) => void;
   onJump: (span: Span) => void;
@@ -293,7 +296,7 @@ export function AnalysisPane({
           {evidence?.warning && (
             <div className="snapshot-banner">
               {evidence.detail}{" "}
-              <Button bar onClick={() => void runCheck()}>
+              <Button bar onClick={onRecheck}>
                 Check current source
               </Button>
             </div>
