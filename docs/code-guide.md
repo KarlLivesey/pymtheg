@@ -38,7 +38,7 @@ Then:
   changed heading are rewritten (kind, title, note); a record that existed
   before keeps its own, and records whose heading is gone are listed under
   `removed`. To change an ID, keep the heading's anchor (`## R2 Title
-  {#keep}`): the record made from it is renamed (`renamed`), never doubled.
+{#keep}`): the record made from it is renamed (`renamed`), never doubled.
 
 `start` and `plan` answer with each item's progress and link states, so do
 not follow them with `status`, `list` or `check`. `add` answers with each
@@ -56,60 +56,72 @@ The session starts in a folder that was never initialised (no
 ```js
 // verified-mcp
 await write("go.mod", "module example.test/shop\n\ngo 1.22\n");
-await write("store.go", [
-  "package shop",
-  "",
-  "type Store struct{ items map[string]int }",
-  "",
-  "func NewStore() *Store { return &Store{items: map[string]int{}} }",
-  "",
-  "func (s *Store) Put(name string, n int) { s.items[name] = n }",
-  "",
-  "type Box[T any] struct{ v T }",
-  "",
-  "func (b Box[T]) Get() T { return b.v }",
-  "",
-  "type Getter interface{ Get() int }",
-  "",
-  "func Restock(s *Store) { s.Put(\"apple\", 3) }",
-  "",
-].join("\n"));
-await write("Cargo.toml", "[package]\nname = \"shop\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
-await write("src/lib.rs", [
-  "pub struct SearcherBuilder { lines: bool }",
-  "",
-  "impl SearcherBuilder {",
-  "    pub fn new() -> SearcherBuilder { SearcherBuilder { lines: false } }",
-  "    pub fn build(&self) -> bool { self.lines }",
-  "}",
-  "",
-  "pub struct Wrap<T> { v: T }",
-  "",
-  "impl<T: Clone> Wrap<T> {",
-  "    pub fn get(&self) -> T { self.v.clone() }",
-  "}",
-  "",
-  "pub trait Sink { fn sink(&mut self, n: u32); }",
-  "",
-  "pub struct Counter { total: u32 }",
-  "",
-  "impl Sink for Counter {",
-  "    fn sink(&mut self, n: u32) { self.total += n; }",
-  "}",
-  "",
-  "pub fn search() -> bool { SearcherBuilder::new().build() }",
-  "",
-  "pub fn feed<S: Sink>(s: &mut S) { s.sink(1); }",
-  "",
-  "mod inner {",
-  "    pub struct Deep;",
-  "    impl Deep { pub fn go_deep(&self) {} }",
-  "}",
-  "",
-  "mod outer;",
-  "",
-].join("\n"));
-await write("src/outer.rs", "pub struct Shallow;\n\nimpl Shallow { pub fn go_shallow(&self) {} }\n");
+await write(
+  "store.go",
+  [
+    "package shop",
+    "",
+    "type Store struct{ items map[string]int }",
+    "",
+    "func NewStore() *Store { return &Store{items: map[string]int{}} }",
+    "",
+    "func (s *Store) Put(name string, n int) { s.items[name] = n }",
+    "",
+    "type Box[T any] struct{ v T }",
+    "",
+    "func (b Box[T]) Get() T { return b.v }",
+    "",
+    "type Getter interface{ Get() int }",
+    "",
+    'func Restock(s *Store) { s.Put("apple", 3) }',
+    "",
+  ].join("\n"),
+);
+await write(
+  "Cargo.toml",
+  '[package]\nname = "shop"\nversion = "0.1.0"\nedition = "2021"\n',
+);
+await write(
+  "src/lib.rs",
+  [
+    "pub struct SearcherBuilder { lines: bool }",
+    "",
+    "impl SearcherBuilder {",
+    "    pub fn new() -> SearcherBuilder { SearcherBuilder { lines: false } }",
+    "    pub fn build(&self) -> bool { self.lines }",
+    "}",
+    "",
+    "pub struct Wrap<T> { v: T }",
+    "",
+    "impl<T: Clone> Wrap<T> {",
+    "    pub fn get(&self) -> T { self.v.clone() }",
+    "}",
+    "",
+    "pub trait Sink { fn sink(&mut self, n: u32); }",
+    "",
+    "pub struct Counter { total: u32 }",
+    "",
+    "impl Sink for Counter {",
+    "    fn sink(&mut self, n: u32) { self.total += n; }",
+    "}",
+    "",
+    "pub fn search() -> bool { SearcherBuilder::new().build() }",
+    "",
+    "pub fn feed<S: Sink>(s: &mut S) { s.sink(1); }",
+    "",
+    "mod inner {",
+    "    pub struct Deep;",
+    "    impl Deep { pub fn go_deep(&self) {} }",
+    "}",
+    "",
+    "mod outer;",
+    "",
+  ].join("\n"),
+);
+await write(
+  "src/outer.rs",
+  "pub struct Shallow;\n\nimpl Shallow { pub fn go_shallow(&self) {} }\n",
+);
 const info = await call("project_info", {});
 expect(info.initialised === false && info.workspace === null);
 // => initialised: false, initialisation: "This project is not initialised: …"
@@ -136,16 +148,23 @@ async function graph(args) {
 }
 const indexed = await graph({ action: "index" });
 expect(indexed.state === "complete" && indexed.summary.sync.complete === true);
-expect(indexed.summary.counts.files === 3 && indexed.summary.counts.failed === 0);
+expect(
+  indexed.summary.counts.files === 3 && indexed.summary.counts.failed === 0,
+);
 const modules = await graph({ action: "search", query: "go_" });
-expect(modules.items.map((s) => s.qualifiedName).join() === "inner::impl Deep::go_deep,impl Shallow::go_shallow");
+expect(
+  modules.items.map((s) => s.qualifiedName).join() ===
+    "inner::impl Deep::go_deep,impl Shallow::go_shallow",
+);
 // => an inline module prefixes its path (inner::); a file module (mod outer; in src/outer.rs) adds none.
 // => summary.counts: { files: 3, failed: 0, … } (symbols, links, unresolved, …)
 const status = await graph({ action: "status" });
-expect(status.summary.indexExists === true && status.summary.failedFileCount === 0);
+expect(
+  status.summary.indexExists === true && status.summary.failedFileCount === 0,
+);
 ```
 
-A file the parser cannot read is a *failed file*: it is named in every reply's
+A file the parser cannot read is a _failed file_: it is named in every reply's
 `failedFiles` preview and in section `failed_files`. An answer that touches a
 failed file is incomplete; repair the file first.
 
@@ -165,24 +184,24 @@ expect(names.includes("impl<T:Clone> Wrap<T>::get"));
 // => items: [{ qualifiedName: "Getter.Get", language: "go" }, { qualifiedName: "(Box).Get" }, { qualifiedName: "impl<T:Clone> Wrap<T>::get", language: "rust" }, …]
 ```
 
-`symbol`, `callers`, `callees`, `impact` and `path` take a *selector*. A selector
+`symbol`, `callers`, `callees`, `impact` and `path` take a _selector_. A selector
 is one of: the exact `ref`; the exact name, if only one symbol has it; the exact
 qualified name as the graph records it; or `path:line[:column]`. Qualified names
 are written as follows (all measured on this project):
 
-| Language | Declaration                         | Selector that works            |
-| -------- | ----------------------------------- | ------------------------------ |
-| Go       | function `NewStore`                 | `NewStore`                     |
-| Go       | method on `*Store`                  | `(*Store).Put`                 |
-| Go       | method on generic `Box[T]`          | `(Box).Get`                    |
-| Go       | interface method                    | `Getter.Get`                   |
-| Rust     | inherent method                     | `impl SearcherBuilder::new`    |
-| Rust     | method in a generic impl            | `impl<T:Clone> Wrap<T>::get`   |
-| Rust     | trait method declaration            | `Sink::sink`                   |
-| Rust     | trait method implementation         | `impl Sink for Counter::sink`  |
-| Rust     | method in an inline `mod inner { … }` | `inner::impl Deep::go_deep`  |
-| Rust     | method in a file module (`mod outer;`) | `impl Shallow::go_shallow`  |
-| Any      | a declaration's line                | `store.go:7`, `src/lib.rs:4:12` |
+| Language | Declaration                            | Selector that works             |
+| -------- | -------------------------------------- | ------------------------------- |
+| Go       | function `NewStore`                    | `NewStore`                      |
+| Go       | method on `*Store`                     | `(*Store).Put`                  |
+| Go       | method on generic `Box[T]`             | `(Box).Get`                     |
+| Go       | interface method                       | `Getter.Get`                    |
+| Rust     | inherent method                        | `impl SearcherBuilder::new`     |
+| Rust     | method in a generic impl               | `impl<T:Clone> Wrap<T>::get`    |
+| Rust     | trait method declaration               | `Sink::sink`                    |
+| Rust     | trait method implementation            | `impl Sink for Counter::sink`   |
+| Rust     | method in an inline `mod inner { … }`  | `inner::impl Deep::go_deep`     |
+| Rust     | method in a file module (`mod outer;`) | `impl Shallow::go_shallow`      |
+| Any      | a declaration's line                   | `store.go:7`, `src/lib.rs:4:12` |
 
 Go qualified names carry no package name. A Rust inline module prefixes its
 path (`inner::`); a file module adds no prefix. Rust generic parameters are written
@@ -194,25 +213,54 @@ listed as ambiguous. A Go method also selects by its natural spelling
 `Type.Method` (the method on `Type` or `*Type`). In every language a name also
 selects with the end of the path to it: Rust modules (`http1::Builder::new`), a
 Go package (`box.Open`), a TypeScript file (`item.Item.put`); `search` finds
-these too. A selector that selects nothing lists *near matches* instead (never selected for you):
+these too. A selector that selects nothing lists _near matches_ instead (never selected for you):
 
 ```js
 // verified-mcp
 const plain = await graph({ action: "symbol", query: "SearcherBuilder::new" });
-expect(plain.summary.status === "ok" && plain.items[0].qualifiedName === "impl SearcherBuilder::new");
+expect(
+  plain.summary.status === "ok" &&
+    plain.items[0].qualifiedName === "impl SearcherBuilder::new",
+);
 const generic = await graph({ action: "symbol", query: "Wrap::get" });
-expect(generic.summary.status === "ok" && generic.items[0].qualifiedName === "impl<T:Clone> Wrap<T>::get");
+expect(
+  generic.summary.status === "ok" &&
+    generic.items[0].qualifiedName === "impl<T:Clone> Wrap<T>::get",
+);
 const implemented = await graph({ action: "symbol", query: "Counter::sink" });
-expect(implemented.summary.status === "ok" && implemented.items[0].qualifiedName === "impl Sink for Counter::sink");
+expect(
+  implemented.summary.status === "ok" &&
+    implemented.items[0].qualifiedName === "impl Sink for Counter::sink",
+);
 const near = await graph({ action: "symbol", query: "Searcher::new" });
-expect(near.summary.status === "not-found" && near.items[0].type === "near-match");
+expect(
+  near.summary.status === "not-found" && near.items[0].type === "near-match",
+);
 // => items: [{ type: "near-match", qualifiedName: "impl SearcherBuilder::new", at: "src/lib.rs:4:5" }]
-for (const selector of ["impl SearcherBuilder::new", "impl<T:Clone> Wrap<T>::get", "Sink::sink", "impl Sink for Counter::sink", "inner::impl Deep::go_deep", "impl Shallow::go_shallow", "(*Store).Put", "(Box).Get", "Getter.Get", "store.go:7"]) {
+for (const selector of [
+  "impl SearcherBuilder::new",
+  "impl<T:Clone> Wrap<T>::get",
+  "Sink::sink",
+  "impl Sink for Counter::sink",
+  "inner::impl Deep::go_deep",
+  "impl Shallow::go_shallow",
+  "(*Store).Put",
+  "(Box).Get",
+  "Getter.Get",
+  "store.go:7",
+]) {
   const one = await graph({ action: "symbol", query: selector });
-  expect(one.summary.status === "ok" && one.items.length === 1 && one.items[0].type === "selected");
+  expect(
+    one.summary.status === "ok" &&
+      one.items.length === 1 &&
+      one.items[0].type === "selected",
+  );
 }
 const many = await graph({ action: "symbol", query: "Get" });
-expect(many.summary.status === "ambiguous" && many.items.every((r) => r.type === "selection" && r.ambiguous));
+expect(
+  many.summary.status === "ambiguous" &&
+    many.items.every((r) => r.type === "selection" && r.ambiguous),
+);
 // => a name with several symbols lists them all as type "selection", ambiguous: true; choose one by ref.
 ```
 
@@ -241,7 +289,8 @@ Every call has a certainty:
   recorded this symbol as a would-be target), `receiver-qualified` (the written
   receiver type matches), `interface-method` (the call names the interface or
   trait method this one implements) or `name-only` (only the name matches; other
-  types share it). A possible caller is a suggestion, never a call.
+  types share it). A possible caller is a suggestion, never a call. Those of
+  `interface-method` come first, so a small `limit` keeps them.
 - `decidedBy: "toolchain"` marks a link the Go toolchain route decided (below).
 - `unwrittenMethod` (Rust) names the method that is called where the link leads to its
   type: the method is in no code that was read, but made by a macro or a build script, or
@@ -249,25 +298,44 @@ Every call has a certainty:
 
 ```js
 // verified-mcp
-const callers = await graph({ action: "callers", query: "impl SearcherBuilder::new" });
-const links = await call("graph_result", { jobId: callers.jobId, section: "links" });
+const callers = await graph({
+  action: "callers",
+  query: "impl SearcherBuilder::new",
+});
+const links = await call("graph_result", {
+  jobId: callers.jobId,
+  section: "links",
+});
 expect(links.items.length === 1 && links.items[0].certainty === "definite");
 expect(links.items[0].at === "src/lib.rs:22:27");
 // => links: [{ certainty: "definite", kind: "calls", at: "src/lib.rs:22:27", source: "symbol:…" }]
-const caller = await call("graph_result", { jobId: callers.jobId, section: "symbols", ref: links.items[0].source });
+const caller = await call("graph_result", {
+  jobId: callers.jobId,
+  section: "symbols",
+  ref: links.items[0].source,
+});
 expect(caller.items[0].qualifiedName === "search");
 expect(callers.summary.query.classCounts.definite === 1);
 // => summary.query.classCounts: { definite: 1, candidateSet: 0, unresolved: 0 }
 
 const sink = await graph({ action: "callers", query: "Sink::sink" });
 const via = await call("graph_result", { jobId: sink.jobId, section: "links" });
-expect(via.items.length === 1 && via.items[0].certainty === "definite" && via.items[0].at === "src/lib.rs:24:35");
+expect(
+  via.items.length === 1 &&
+    via.items[0].certainty === "definite" &&
+    via.items[0].at === "src/lib.rs:24:35",
+);
 // => links: [{ certainty: "definite", kind: "calls", at: "src/lib.rs:24:35", source: "symbol:…" }]
 // A call through a trait bound points at the trait method, not at each implementation.
 
 const callees = await graph({ action: "callees", query: "Restock" });
-const out = await call("graph_result", { jobId: callees.jobId, section: "links" });
-expect(out.items.some((l) => l.certainty === "definite" && l.targetName === "s.Put"));
+const out = await call("graph_result", {
+  jobId: callees.jobId,
+  section: "links",
+});
+expect(
+  out.items.some((l) => l.certainty === "definite" && l.targetName === "s.Put"),
+);
 ```
 
 `classCounts` are totals whatever the item `limit`: `definite` and
@@ -281,14 +349,14 @@ section `detail` with a `ref` returns the exact stored JSON.
 
 ## Limits and how to raise them
 
-| What                                          | Default | Maximum                    |
-| --------------------------------------------- | ------- | -------------------------- |
-| `code_graph` `limit` (items the query keeps)  | 20      | 100                        |
-| `code_graph` `depth` (`impact`, `path`)       | 5       | 100                        |
-| `graph_result` `limit` (items per page)       | 20      | 100 (detail: 16,384 chars) |
-| `requirement_links` / `link_result` `limit`   | 20      | 100                        |
-| `requirement_links` `symbolLimit` (unlinked)  | 200     | 1,000                      |
-| inline wait before a job handle is returned   | 5 s     | `wait: false` returns at once |
+| What                                         | Default | Maximum                       |
+| -------------------------------------------- | ------- | ----------------------------- |
+| `code_graph` `limit` (items the query keeps) | 20      | 100                           |
+| `code_graph` `depth` (`impact`, `path`)      | 5       | 100                           |
+| `graph_result` `limit` (items per page)      | 20      | 100 (detail: 16,384 chars)    |
+| `requirement_links` / `link_result` `limit`  | 20      | 100                           |
+| `requirement_links` `symbolLimit` (unlinked) | 200     | 1,000                         |
+| inline wait before a job handle is returned  | 5 s     | `wait: false` returns at once |
 
 When `summary.truncated` is true, further pages cannot recover items the query
 left out. For more results, raise `limit` on the `code_graph` call itself
@@ -318,43 +386,65 @@ your standing instructions, then call again with `trust`.
 Arguments by action (anything else is refused, naming what the action
 accepts; `wait`, `section`, `limit` and `noSync` apply to all):
 
-| Action             | Arguments                                         |
-| ------------------ | ------------------------------------------------- |
-| `requirement`      | `id`, `title` (both required), `text`, `owner`, `trust` |
+| Action             | Arguments                                                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `requirement`      | `id`, `title` (both required), `text`, `owner`, `trust`                                                                       |
 | `add`              | `record`, `selector` (both required), `note`, `trust`; or `links` (up to 50 `{record, selector, note?}`, all written or none) |
-| `remove`           | `link` (required)                                  |
-| `refresh`          | `link` (required), `to`                            |
-| `list`             | `record`, `symbol`, `file`                         |
-| `check`            | `allowMoved`                                       |
-| `requirements_for` | `symbol` or `file` (exactly one), `impact`, `depth` |
-| `unlinked`         | `symbols`, `symbolLimit`                           |
-| `candidates`       | `record`                                           |
-| `history`          | none                                               |
-| `difference`       | `link` (required)                                  |
+| `remove`           | `link` (required)                                                                                                             |
+| `refresh`          | `link` (required), `to`                                                                                                       |
+| `list`             | `record`, `symbol`, `file`                                                                                                    |
+| `check`            | `allowMoved`                                                                                                                  |
+| `requirements_for` | `symbol` or `file` (exactly one), `impact`, `depth`                                                                           |
+| `unlinked`         | `symbols`, `symbolLimit`                                                                                                      |
+| `candidates`       | `record`                                                                                                                      |
+| `history`          | none                                                                                                                          |
+| `difference`       | `link` (required)                                                                                                             |
 
 ```js
 // verified-mcp
 async function links_(action, args = {}) {
   const first = await call("requirement_links", { action, ...args });
   return first.state === "running"
-    ? call("link_result", { jobId: first.jobId, wait: true, section: args.section ?? "items" })
+    ? call("link_result", {
+        jobId: first.jobId,
+        wait: true,
+        section: args.section ?? "items",
+      })
     : first;
 }
-const asked = await call("requirement_links", { action: "requirement", id: "R1", title: "Restocking records the amount" }).catch((e) => String(e));
+const asked = await call("requirement_links", {
+  action: "requirement",
+  id: "R1",
+  title: "Restocking records the amount",
+}).catch((e) => String(e));
 expect(asked.includes("Do you trust this repository?"));
 // => the question comes back; nothing is initialised until it is answered.
-const record = await links_("requirement", { id: "R1", title: "Restocking records the amount", trust: "source-only" });
+const record = await links_("requirement", {
+  id: "R1",
+  title: "Restocking records the amount",
+  trust: "source-only",
+});
 expect(record.items[0].id === "plan:R1");
 const after = await call("project_info", {});
 expect(after.initialised === true && after.workspace.name.length > 0);
 // => the project is now initialised; git status shows only .pymtheg/.gitignore, project.json and settings.json.
-const added = await links_("add", { record: "R1", selector: "(*Store).Put", note: "Put stores the amount" });
-expect(added.summary.status === "created" && added.items[0].symbol.identity === "(*Store).Put");
+const added = await links_("add", {
+  record: "R1",
+  selector: "(*Store).Put",
+  note: "Put stores the amount",
+});
+expect(
+  added.summary.status === "created" &&
+    added.items[0].symbol.identity === "(*Store).Put",
+);
 const linkId = added.items[0].id;
 const natural = await links_("add", { record: "R1", selector: "Store.Put" });
 expect(natural.summary.status === "already-linked");
 // => Go's natural spelling `Store.Put` selects `(*Store).Put` (the method on Store or *Store); R1 already links it, so nothing changes.
-const notFound = await links_("add", { record: "R1", selector: "Store.Remove" });
+const notFound = await links_("add", {
+  record: "R1",
+  selector: "Store.Remove",
+});
 expect(notFound.summary.status === "selector-not-found");
 // => message: "No symbol matches “Store.Remove”. … Nothing was linked."
 const clean = await links_("check");
@@ -369,35 +459,54 @@ and keeps its ID and history.
 
 ```js
 // verified-mcp
-await write("store.go", [
-  "package shop",
-  "",
-  "type Store struct{ items map[string]int }",
-  "",
-  "func NewStore() *Store { return &Store{items: map[string]int{}} }",
-  "",
-  "func (s *Store) Put(name string, n int) { s.items[name] += n }",
-  "",
-  "type Box[T any] struct{ v T }",
-  "",
-  "func (b Box[T]) Get() T { return b.v }",
-  "",
-  "type Getter interface{ Get() int }",
-  "",
-  "func Restock(s *Store) { s.Put(\"apple\", 3) }",
-  "",
-].join("\n"));
+await write(
+  "store.go",
+  [
+    "package shop",
+    "",
+    "type Store struct{ items map[string]int }",
+    "",
+    "func NewStore() *Store { return &Store{items: map[string]int{}} }",
+    "",
+    "func (s *Store) Put(name string, n int) { s.items[name] += n }",
+    "",
+    "type Box[T any] struct{ v T }",
+    "",
+    "func (b Box[T]) Get() T { return b.v }",
+    "",
+    "type Getter interface{ Get() int }",
+    "",
+    'func Restock(s *Store) { s.Put("apple", 3) }',
+    "",
+  ].join("\n"),
+);
 const changed = await links_("check");
-expect(changed.summary.passed === false && changed.items[0].state === "changed" && changed.items[0].differs.includes("body"));
+expect(
+  changed.summary.passed === false &&
+    changed.items[0].state === "changed" &&
+    changed.items[0].differs.includes("body"),
+);
 // => items: [{ state: "changed", differs: ["body"], next: "Review current code, then explicitly refresh this link if accepted." }]
 const refreshed = await links_("refresh", { link: linkId });
 expect(refreshed.summary.status === "refreshed");
-const forFile = await links_("requirements_for", { file: "store.go", impact: true });
+const forFile = await links_("requirements_for", {
+  file: "store.go",
+  impact: true,
+});
 expect(forFile.items.some((r) => r.record === "plan:R1"));
-const unlinked = await links_("unlinked", { symbols: true, section: "symbols" });
-expect(unlinked.items.some((s) => s.identity === "NewStore") && !unlinked.items.some((s) => s.identity === "(*Store).Put"));
+const unlinked = await links_("unlinked", {
+  symbols: true,
+  section: "symbols",
+});
+expect(
+  unlinked.items.some((s) => s.identity === "NewStore") &&
+    !unlinked.items.some((s) => s.identity === "(*Store).Put"),
+);
 // => section symbols lists public symbols no requirement links to.
-const refused = await call("requirement_links", { action: "unlinked", file: "store.go" }).catch((e) => String(e));
+const refused = await call("requirement_links", {
+  action: "unlinked",
+  file: "store.go",
+}).catch((e) => String(e));
 expect(String(refused).includes("unlinked accepts symbols, symbolLimit"));
 ```
 
