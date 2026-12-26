@@ -10,29 +10,34 @@ export function selectFindings(
   if (severity === "all" && file === null) return rows;
   return rows.filter(
     (d) =>
-      (severity === "all" || d.severity === severity) &&
+      (severity === "all" ||
+        (d.severity === "error") === (severity === "error")) &&
       (file === null || d.span.file === file),
   );
 }
 
-const filters = {
-  all: "All",
-  error: "Errors",
-  warning: "Review",
-  info: "Info",
-};
+const counted = (title: string, n: number) =>
+  `${title} ${n.toLocaleString("en")}`;
 
 export function FindingSeverityFilter({
+  rows,
   value,
   onChange,
 }: {
+  /** All of them, to say how many there are of each. */
+  rows: readonly Finding[];
   value: string;
   onChange: (severity: string) => void;
 }) {
+  const faults = rows.filter(({ severity }) => severity === "error").length;
   return (
     <Segmented
       label="Finding severity"
-      options={Object.entries(filters)}
+      options={[
+        ["all", counted("All", rows.length)],
+        ["error", counted("Faults", faults)],
+        ["look", counted("Worth a look", rows.length - faults)],
+      ]}
       value={value}
       onChange={onChange}
     />

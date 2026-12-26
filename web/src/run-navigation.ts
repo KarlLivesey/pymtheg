@@ -35,8 +35,10 @@ export type SourceRange = {
   start: number;
   end: number;
   focus?: boolean;
-  // F8 stores an index. A source link can identify a finding by its span.
-  finding?: number | Span;
+  /** The text goes along with the list, which keeps the focus. */
+  isAlong?: boolean;
+  /** The finding that is gone to, by its own span in the report. */
+  finding?: Span;
   comparison?: {
     inspected: string;
     baseline: string;
@@ -105,10 +107,16 @@ export function runNavigation(
   // matches the editable buffer. Back still returns to the original row.
   const onSnapshotJump =
     comparison && backToComparison
-      ? (span: Span) =>
+      ? (span: Span, isAlong = false) =>
           show(
             { ...view, file: relative(span.file) },
-            { start: span.start, end: span.end, finding: span, comparison },
+            {
+              start: span.start,
+              end: span.end,
+              finding: span,
+              comparison,
+              isAlong,
+            },
           )
       : undefined;
   return {

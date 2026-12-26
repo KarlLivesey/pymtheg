@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { expect as baseExpect } from "@playwright/test";
 import { startStudio } from "../dist/studio/server.js";
 import { mkdir, readFile } from "node:fs/promises";
-import { askBehaviour } from "./studio-places.ts";
+import { finding, askBehaviour } from "./studio-places.ts";
 // Wait for observed UI state; the outer helper owns the resource budget.
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-gui-"));
@@ -33,12 +33,10 @@ try {
   await expect(
     page.getByRole("heading", { name: "Findings", exact: true }),
   ).toBeVisible();
-  const quoteBudget = page
-    .locator(".finding-card")
-    .filter({ hasText: "quote:" })
-    .filter({ hasText: "K002" });
+  const quoteBudget = finding(page, "K002");
   await expect(quoteBudget).toHaveCount(1);
-  await quoteBudget.getByText("K002", { exact: true }).click();
+  await quoteBudget.click();
+  await expect(page.locator(".finding-detail")).toContainText("quote:");
   await expect(page.locator(".source-finding")).toBeVisible();
   const original = await readFile("examples/mvp/checkout.pym", "utf8");
   await page.locator(".cm-content").press("ControlOrMeta+a");
@@ -173,7 +171,9 @@ try {
     evidence?.some((result) => result.outcome === "counterexample"),
     "Expected real counterexample evidence, received " + readableEvidence,
   );
+  await page.locator(".finding-rows [data-row*=singleDelivery]").click();
   await page
+    .locator(".finding-detail")
     .getByRole("button", { name: /Open trace for TaskRunner · singleDelivery/ })
     .press("Enter");
   await expect(page.locator(".trace-controls")).toBeVisible();

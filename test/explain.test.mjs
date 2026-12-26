@@ -6,6 +6,11 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { analyseFile } from "../dist/analysis/index.js";
 import { findingPresenter } from "../dist/reporting/explain.js";
+import {
+  firstOf,
+  groupFindings,
+  sameFinding,
+} from "../dist/reporting/finding-list.js";
 import { renderText } from "../dist/reporting/report.js";
 import { parse } from "../dist/language/parser.js";
 import { spawnSync } from "node:child_process";
@@ -352,4 +357,86 @@ test("CLI missing-semicolon guidance preserves invalid source and incomplete evi
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+// ---- finding-list
+test("the same title is said once, faults first, and an open finding is found again after an edit", () => {
+  // One rule of each kind: "N" a fault, "W" worth a look, told by its words.
+  const listOf = (source, ...found) => {
+    const explain = findingPresenter({
+      results: [],
+      snapshot: { files: [{ file: "a.pym", text: source }] },
+    });
+    let from = 0;
+    return groupFindings(
+      found.map(([code, words, message = `${code} here`]) => {
+        const start = source.indexOf(words, from);
+        from = start + 1;
+        return {
+          code,
+          message,
+          severity: code === "W" ? "warning" : "error",
+          span: { file: "a.pym", start, end: start + words.length },
+          related: [],
+          path: [],
+        };
+      }),
+      explain,
+    );
+  };
+  const before = listOf(
+    "one bad\ntwo bad bad\nsix",
+    ["W", "one"],
+    ["N", "bad"],
+    ["N", "bad"],
+    ["N", "bad"],
+    ["N", "six", "another"],
+  );
+  assert.deepEqual(
+    before.map(({ title, isFault, places }) => [
+      title,
+      isFault,
+      places.map((p) => `${p.line}:${p.column}${p.isShared ? "!" : ""}`),
+    ]),
+    [
+      ["N here", true, ["1:5", "2:5!", "2:9!"]],
+      ["another", true, ["3:1"]],
+      ["W here", false, ["1:1"]],
+    ],
+  );
+  const [first, second, third] = before[0].places;
+  assert.equal(
+    new Set(before.flatMap((g) => g.places.map((p) => p.name))).size,
+    5,
+  );
+  const bad = (n) => Array(n).fill(["N", "bad"]);
+  const at = (place, source, n) => {
+    const after = listOf(source, ...bad(n));
+    const name = sameFinding(place.name, before, after);
+    const now = after.flatMap((g) => g.places).find((p) => p.name === name);
+    return now ? `${now.line}:${now.column}` : null;
+  };
+  for (const [what, place, source, n, expected] of [
+    ["lines put above", second, "\n\none bad\ntwo bad bad", 3, "4:5"],
+    ["an alike one above mended", second, "one\ntwo bad bad", 2, "2:5"],
+    ["the second of a line", third, "\none bad\ntwo bad bad", 3, "3:9"],
+    ["its own line edited", first, "one more bad\ntwo bad bad", 3, "1:10"],
+    ["mended itself", first, "one\ntwo bad bad", 2, null],
+    ["all mended", first, "one", 0, null],
+  ])
+    assert.equal(at(place, source, n), expected, what);
+  // What is folded: not one alone, and never what has to be there.
+  const five = [1, 2, 3, 4, 5];
+  assert.deepEqual(
+    firstOf(five, 4, () => false),
+    five,
+  );
+  assert.deepEqual(
+    firstOf(five, 2, () => false),
+    [1, 2],
+  );
+  assert.deepEqual(
+    firstOf(five, 2, (n) => n === 4),
+    [1, 2, 4],
+  );
 });

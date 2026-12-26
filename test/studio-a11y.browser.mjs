@@ -132,10 +132,13 @@ try {
   // A realistic first/current line must exercise the coloured type tokens.
   typedRoot = await mkdtemp(join(tmpdir(), "pym-a11y-typed-"));
   const typed = join(typedRoot, "typed.pym");
-  // With a repeated stable call: a warning finding.
+  // Two findings in each, enough of them for the filter.
+  const reads = (name) =>
+    `flow ${name}(N: Nat) -> Unit effects(remote.Store) bound N <= 3 { for i in N { call read(); } }\n`;
   await writeFile(
     typed,
-    "op typed(value: Int) -> Bool;\nop read() -> Unit effects(remote.Store) stable;\nflow f(N: Nat) -> Unit effects(remote.Store) bound N <= 3 { for i in N { call read(); } }\n",
+    "op typed(value: Int) -> Bool;\nop read() -> Unit effects(remote.Store) stable;\n" +
+      ["f", "g", "h", "i", "j"].map(reads).join(""),
   );
   await app.close();
   app = await startStudio({ path: typed });
@@ -179,7 +182,9 @@ try {
     .click();
   await expect(recipes).toHaveCount(0);
   // The head counts what is worth a look too, and leads to it.
-  const counted = await page.locator(".finding-card").count();
+  const counted = 10,
+    places = page.locator(".finding-rows [data-code]");
+  await expect(places).toHaveCount(counted);
   const looks = page
     .locator(".results-head")
     .getByRole("button", { name: `${counted} worth a look` });
@@ -195,7 +200,7 @@ try {
     .press("Enter");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
-  await expect(page.locator(".finding-card")).toHaveCount(counted);
+  await expect(places).toHaveCount(counted);
   await page.setViewportSize(wide);
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });

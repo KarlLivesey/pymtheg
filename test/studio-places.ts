@@ -44,6 +44,10 @@ export async function askBehaviour(
   await press(page, "button", "More to ask of its behaviour");
   await press(page, "menuitem", question);
 }
+/** The rows of the findings of one rule: its code is said only in an open one. */
+export function finding(page: Page, code: string) {
+  return page.locator(`.finding-rows [data-code="${code}"]`);
+}
 /** One of the views of a run that are in More. */
 export async function openView(
   page: Page,

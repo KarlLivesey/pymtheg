@@ -1,0 +1,133 @@
+/* SPDX-License-Identifier: MIT */
+/* Rows from edge to edge: what is found, not the frames around it. */
+.analysis-content:has(> .findings-view) {
+  padding: 0 0 var(--space-8);
+}
+.findings-view > :not(.finding-rows, .consumer-findings) {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+}
+.findings-view > [role="status"]:empty {
+  padding: 0;
+}
+.finding-rows,
+.finding-rows ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.finding-rows {
+  scroll-padding: var(--space-8) 0;
+}
+.finding-rows > li {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.finding-row {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr);
+  gap: 0 var(--space-3);
+  width: 100%;
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.finding-row strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+p.finding-row {
+  padding-bottom: 0;
+}
+.finding-rows.is-older strong {
+  color: var(--ink-2);
+}
+.finding-row > .fault-sign {
+  margin-top: 6px;
+}
+.finding-where {
+  grid-column: 2;
+}
+.finding-where,
+.finding-words {
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.finding-place {
+  display: flex;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--control-bar);
+  align-items: center;
+  padding: 0 var(--space-4) 0 calc(var(--space-4) + 9px + var(--space-3));
+  border: 0;
+  background: none;
+  color: var(--action);
+  text-align: left;
+}
+.finding-place > :first-child {
+  flex: none;
+  min-width: 4.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.finding-group > ul:last-child {
+  padding-bottom: var(--space-1);
+}
+.finding-more,
+.consumer-findings > summary {
+  width: 100%;
+  min-height: var(--control);
+  padding: 0 var(--space-4) 0 calc(var(--space-4) + 9px + var(--space-3));
+  border: 0;
+  background: none;
+  color: var(--action);
+  text-align: left;
+}
+.finding-rows :is(button.finding-row, .finding-place, .finding-more):hover {
+  background: var(--surface-2);
+}
+.finding-rows :is(button.finding-row, .finding-place, .finding-more) {
+  outline-offset: -2px;
+}
+.finding-rows .is-open {
+  background: var(--selection);
+}
+.finding-rows .is-open > button:hover {
+  background: none;
+}
+.finding-detail {
+  padding: 0 var(--space-4) var(--space-3)
+    calc(var(--space-4) + 9px + var(--space-3));
+  overflow-wrap: anywhere;
+}
+.finding-detail p {
+  margin: 0 0 var(--space-2);
+}
+.finding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin-bottom: var(--space-2);
+}
+.consumer-findings > summary {
+  display: list-item;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-2);
+  list-style-position: inside;
+  cursor: pointer;
+}
+.consumer-findings > p {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+}
+@media (pointer: coarse) {
+  .finding-place {
+    min-height: 40px;
+  }
+}

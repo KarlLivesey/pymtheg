@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs } from "./studio-places.ts";
+import { finding, editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-declaration-restart-"));
 const original =
@@ -107,7 +107,7 @@ try {
     .getByRole("button", { name: "Create resource", exact: true })
     .click();
   console.log("Resource instance created");
-  await expect(page.getByText("O004", { exact: true })).toBeVisible();
+  await expect(finding(page, "O004")).toBeVisible();
   await steps
     .getByLabel("Resource to change", { exact: true })
     .selectOption("ownedConnection");
@@ -115,7 +115,7 @@ try {
   await steps
     .getByRole("button", { name: "Add state change", exact: true })
     .click();
-  await expect(page.getByText("O004", { exact: true })).toHaveCount(0);
+  await expect(finding(page, "O004")).toHaveCount(0);
   console.log(
     "New lifecycle creates a real cleanup obligation and its declared state transition resolves it.",
   );
@@ -208,7 +208,7 @@ try {
     .getByRole("button", { name: "Add to editor and check", exact: true })
     .click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText("U001", { exact: true })).toBeVisible();
+  await expect(finding(page, "U001")).toBeVisible();
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), original);
   console.log(
     "Unfinished data shape survives a real restart, creates List<Nat>, and a new component reuses it with an explicit unresolved result. Source stays unsaved; axe and narrow layout pass.",

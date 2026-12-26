@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs } from "./studio-places.ts";
+import { finding, editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-block-inputs-"));
 const source = `// Keep this decision visible until the user chooses.
@@ -51,7 +51,7 @@ try {
     "placeholder",
     "Choose amount",
   );
-  await expect(page.getByText("U001", { exact: true })).toBeVisible();
+  await expect(finding(page, "U001")).toBeVisible();
   await expect(
     blocks.getByRole("button", { name: "Use message", exact: true }),
   ).toHaveCount(0);
@@ -64,23 +64,23 @@ try {
   await expect(blocks.getByLabel("amount", { exact: true })).toHaveValue(
     "amount",
   );
-  await expect(page.getByText("U001", { exact: true })).toHaveCount(0);
+  await expect(finding(page, "U001")).toHaveCount(0);
   await expect(page.locator(".cm-content")).toContainText("send(amount)");
   await blocks.getByLabel("amount", { exact: true }).fill("");
   await blocks.getByLabel("amount", { exact: true }).press("Enter");
-  await expect(page.getByText("U001", { exact: true })).toBeVisible();
+  await expect(finding(page, "U001")).toBeVisible();
   await expect(blocks.getByLabel("amount", { exact: true })).toHaveValue("");
   await expect(page.locator(".cm-content")).toContainText(
     'unknown "Choose amount"',
   );
   await blocks.getByRole("button", { name: "Use amount", exact: true }).click();
-  await expect(page.getByText("U001", { exact: true })).toHaveCount(0);
+  await expect(finding(page, "U001")).toHaveCount(0);
   // Undo once the editor holds the edit (its history has it), not only once
   // the finding has gone: else Undo can revert the edit before it.
   await expect(page.locator(".cm-content")).toContainText("send(amount)");
   await blocks.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(blocks.getByLabel("amount", { exact: true })).toHaveValue("");
-  await expect(page.getByText("U001", { exact: true })).toBeVisible();
+  await expect(finding(page, "U001")).toBeVisible();
   await expect(page.locator(".cm-content")).toContainText(
     'unknown "Choose amount"',
   );

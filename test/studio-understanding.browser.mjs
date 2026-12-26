@@ -7,7 +7,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, writeFile, readFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openMap, openView } from "./studio-places.ts";
+import { finding, openMap, openView } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-understanding-"));
 let app, browser;
@@ -25,12 +25,12 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   await page.goto(app.url + "&view=editor");
-  await expect(
-    page.getByText("This value does not match the required type", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(page.locator(".finding-why")).toContainText("caller");
+  const wrong = finding(page, "T002");
+  await expect(wrong).toContainText(
+    "This value does not match the required type",
+  );
+  await wrong.click();
+  await expect(page.locator(".finding-detail")).toContainText("caller");
   await page.getByText("What to do next & evidence", { exact: true }).click();
   await expect(page.locator(".finding-details")).toContainText(
     "Compare the argument",
@@ -54,7 +54,7 @@ try {
   await page.locator(".cm-content").press("ControlOrMeta+a");
   await page.keyboard.insertText(original.replace("save(true)", "save(1)"));
   await page.getByRole("button", { name: /Check design/ }).click();
-  await expect(page.locator(".finding-card")).toHaveCount(0);
+  await expect(wrong).toHaveCount(0);
   if ((await readFile(join(root, "main.pym"), "utf8")) !== original)
     throw Error("Unsaved correction wrote to disk");
   await openView(page, "Structure");

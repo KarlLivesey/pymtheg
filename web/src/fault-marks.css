@@ -46,9 +46,10 @@
   border: 2px solid var(--lichen);
   transform: rotate(45deg);
 }
+/* Older, each keeps its shape. */
 .fault-sign.old {
   border: 2px solid var(--line-control);
-  border-radius: 50%;
+  background: none;
 }
 /* Room inside, not a margin: the editor measures it for the line numbers. */
 .fault-room {

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { askBehaviour, editAs } from "./studio-places.ts";
+import { finding, askBehaviour, editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-data-events-ui-"));
 const source = `// Preserve this design note.
@@ -49,13 +49,13 @@ try {
     .getByRole("article", { name: "amount", exact: true });
   await amount.getByLabel("Field type", { exact: true }).fill("String");
   await amount.getByLabel("Field type", { exact: true }).press("Enter");
-  await expect(page.getByText("T002", { exact: true })).toBeVisible();
+  await expect(finding(page, "T002")).toBeVisible();
   console.log("Changing a data field exposes the affected caller");
   await blocks.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(amount.getByLabel("Field type", { exact: true })).toHaveValue(
     "Nat",
   );
-  await expect(page.getByText("T002", { exact: true })).toHaveCount(0);
+  await expect(finding(page, "T002")).toHaveCount(0);
   console.log("Undo restores the field type and caller check");
   await blocks
     .locator(".visual-definition")

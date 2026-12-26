@@ -8,7 +8,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs } from "./studio-places.ts";
+import { finding, editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-create-blocks-"));
 let app, browser, page;
@@ -108,7 +108,7 @@ try {
   await steps.getByRole("button", { name: "Add call", exact: true }).click();
   await blocks.getByRole("button", { name: "Use amount", exact: true }).click();
   console.log("Typed call added");
-  await expect(page.getByText("E002", { exact: true })).toBeVisible();
+  await expect(finding(page, "E002")).toBeVisible();
   await blocks
     .getByRole("article", { name: "main", exact: true })
     .getByRole("button", { name: "Edit inputs and output", exact: true })
@@ -134,7 +134,7 @@ try {
     .getByRole("button", { name: "Apply to editor and check", exact: true })
     .click();
   await expect(inputs).toHaveCount(0);
-  await expect(page.getByText("E002", { exact: true })).toHaveCount(0);
+  await expect(finding(page, "E002")).toHaveCount(0);
   await expect(blocks.getByRole("status")).toContainText(
     "Blocks match the current source",
   );

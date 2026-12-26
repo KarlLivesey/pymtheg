@@ -41,7 +41,6 @@ export function useFindingNavigation(
 
   const target = range?.finding;
   const index = useMemo(() => {
-    if (typeof target === "number") return target;
     if (!target || !rows?.length) return;
     // Several findings or related links can point to identical text.
     // Only the original span from this report identifies the clicked row.
@@ -75,8 +74,15 @@ export function useFindingNavigation(
         backwards,
       );
     }
-    const { start, end } = rows[next]!.span;
-    setRange({ ...range, start, end, focus: true, finding: next });
+    const { span } = rows[next]!;
+    setRange({
+      ...range,
+      start: span.start,
+      end: span.end,
+      focus: true,
+      isAlong: false,
+      finding: span,
+    });
   };
   return { rows, move, selected, index, total: rows.length };
 }

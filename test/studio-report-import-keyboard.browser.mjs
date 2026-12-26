@@ -9,7 +9,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { analyseFile } from "../dist/analysis/index.js";
 import { json } from "../dist/shared/identity.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { openView } from "./studio-places.ts";
+import { finding, openView } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-keyboard-import-"));
 let app, browser, context;
@@ -24,7 +24,7 @@ try {
   const report = analyseFile(file).report;
   const uploaded = json(report);
   // The counterexample records the earlier operation in its own assumptions.
-  assert.ok(report.diagnostics.some((finding) => finding.code === "C004"));
+  assert.ok(report.diagnostics.some((one) => one.code === "C004"));
   await writeFile(join(root, "types.pym"), "type Count = Nat;");
   await writeFile(
     file,
@@ -51,9 +51,6 @@ try {
   await includeSource.check();
   await page.getByLabel("Keep original paths").check();
   await page.getByRole("button", { name: "Findings", exact: true }).click();
-  await page.getByLabel("Search findings").fill("previous design");
-  const info = page.getByRole("button", { name: "Info", exact: true });
-  await info.click();
   // The menu opens from the keyboard on its first action that can be used.
   await page.getByRole("button", { name: "More", exact: true }).focus();
   await page.keyboard.press("Enter");
@@ -104,9 +101,7 @@ try {
   await expect(page.locator(".results-head")).toContainText(
     "Imported report. Its recorded evidence has not been rerun in this session.",
   );
-  await expect(
-    page.getByRole("button", { name: /T002.*main\.pym:2:10/ }),
-  ).toBeVisible();
+  await expect(finding(page, "T002")).toContainText("line 2");
   const source = page.getByLabel("Specification source", { exact: true });
   await source.press("ControlOrMeta+Home");
   await source.press("F8");
@@ -154,7 +149,7 @@ try {
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
   await search.fill("missing text");
-  await info.press("Enter");
+  await page.getByRole("button", { name: /^Worth a look/ }).press("Enter");
   await page.getByRole("button", { name: "Browse changed files" }).click();
   const fileFindings = page.getByRole("button", {
     name: "Findings for this file · main.pym",
@@ -180,7 +175,7 @@ try {
   await expect(page.locator(".comparison-finding")).toHaveCount(
     report.diagnostics.length,
   );
-  const errors = page.getByRole("button", { name: "Errors", exact: true });
+  const errors = page.getByRole("button", { name: /^Faults/ });
   await errors.press("Enter");
   await group.selectOption("notReported");
   await expect(page.locator(".comparison-finding")).toHaveCount(1);
@@ -194,9 +189,8 @@ try {
   await expect(
     page.getByLabel("Run source snapshot").locator(".source-finding"),
   ).toHaveText("3");
-  await page
-    .getByRole("button", { name: /T002.*main\.pym:2:10/ })
-    .press("Enter");
+  await finding(page, "T002").click();
+  await page.getByRole("button", { name: "Go to line 2" }).press("Enter");
   await expect(source).toBeFocused();
   await page.keyboard.press("F8");
   await expect(page.locator(".source-finding")).toHaveText("call need(x);");

@@ -43,7 +43,6 @@ import {
   type AnalysisSelection,
 } from "./useAnalysisSelection";
 import type { Scaffold } from "./useScaffold";
-import { useChanged } from "./useChanged";
 import { canCopyScenario } from "./useScenarioSettings";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 import { Button } from "./ui/Button";
@@ -80,6 +79,7 @@ export function AnalysisPane({
   edit,
   onJump,
   onOpenSnapshot,
+  goneTo,
   onHistoryInspect,
   onCompareInspect,
   importPreviousButton,
@@ -116,7 +116,9 @@ export function AnalysisPane({
   /** Tries every state of the chosen machine; undefined while it cannot. */
   onVerify: (() => void) | undefined;
   edit: (text: string) => void;
-  onJump: (span: Span) => void;
+  onJump: (span: Span, isAlong?: boolean) => void;
+  /** The finding the text went to last, by its span. */
+  goneTo: Span | undefined;
   onOpenSnapshot: (path: string) => void;
   // Show an earlier run's frozen snapshot, from History or at a compared span.
   onHistoryInspect: (run: StudioRun) => void;
@@ -166,17 +168,6 @@ export function AnalysisPane({
   );
   const evidenceSettings = useEvidenceSettings(ended?.id, shown?.results);
   const workSettings = useResultListSettings(ended?.id);
-  const [findingStart, setFindingStart] = useState(0);
-  if (
-    useChanged([
-      ended?.id,
-      filter,
-      query,
-      selection.findingFile,
-      selection.tracedOnly,
-    ])
-  )
-    setFindingStart(0);
   const [summaryVisit, setSummaryVisit] = useState(0);
   function showEvidence(filter?: "unresolved") {
     evidenceSettings.reset(filter);
@@ -221,6 +212,8 @@ export function AnalysisPane({
       <p>{location.label} · source unavailable</p>
     );
   }
+  const ownActive = active?.request.file === file ? active : undefined;
+  const isOlder = isBefore || !!ownActive || !!evidence?.warning;
   const stands = useMemo(
     () =>
       shown &&
@@ -255,9 +248,10 @@ export function AnalysisPane({
         file={file}
         stands={stands}
         run={current}
-        active={active?.request.file === file ? active : undefined}
+        active={ownActive}
         context={evidence}
-        isKept={isBefore}
+        isBefore={isBefore}
+        isOlder={isOlder}
         onFaults={() => goTo("error")}
         onLooks={() => goTo("other")}
         onUnproven={() => showEvidence("unresolved")}
@@ -362,7 +356,11 @@ export function AnalysisPane({
         {tab === "findings" && (
           <FindingsView
             key={summaryVisit}
-            paging={{ initialRow: findingStart, onMove: setFindingStart }}
+            isOlder={isOlder}
+            goneTo={goneTo}
+            // Older, the text would change to the one that was checked.
+            isFollowed={frozen || !evidence?.warning}
+            onLeave={() => contentRef.current?.focus()}
             root={project?.root}
             report={shown}
             file={file}

@@ -191,7 +191,7 @@ try {
   await page
     .getByRole("button", { name: "Create and check", exact: true })
     .click();
-  await expect(page.locator(".finding-card")).toContainText(
+  await expect(page.locator(".finding-row")).toContainText(
     "A design decision is still missing",
   );
   const text = await readFile(join(root, "component.pym"), "utf8");

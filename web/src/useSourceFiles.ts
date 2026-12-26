@@ -283,7 +283,7 @@ export function useSourceFiles({
       setSettings((old) => ({ ...old, scope: "{}" }));
     selectFile(path);
   }
-  function jump(span: Span) {
+  function jump(span: Span, isAlong = false) {
     const path = relative(span.file);
     navigateToFile(path);
     const original =
@@ -291,7 +291,7 @@ export function useSourceFiles({
         ? checkedText
         : snapshotFiles?.find((s) => s.file === span.file)?.text;
     setFrozen(original !== buffersRef.current[path]);
-    setRange({ start: span.start, end: span.end, finding: span });
+    setRange({ start: span.start, end: span.end, finding: span, isAlong });
   }
   const saves = useSourceSaves({
     bufferBases,

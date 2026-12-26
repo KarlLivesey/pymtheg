@@ -17,7 +17,8 @@ export function ResultsHead({
   run,
   active,
   context,
-  isKept,
+  isBefore,
+  isOlder,
   onFaults,
   onLooks,
   onUnproven,
@@ -35,8 +36,10 @@ export function ResultsHead({
   /** One of this file that is under way. */
   active: StudioRun | undefined;
   context: RunContext;
-  /** It is of the run before: the one asked for has no result yet. */
-  isKept: boolean;
+  /** It is of the run before, while the chosen one goes on. */
+  isBefore: boolean;
+  /** That, or not of the text as it is now. */
+  isOlder: boolean;
   onFaults: () => void;
   onLooks: () => void;
   onUnproven: () => void;
@@ -46,8 +49,6 @@ export function ResultsHead({
   onCheck: () => void;
 }) {
   const words = stands && standingWords(stands);
-  // While a run goes on, what is said is of the one before.
-  const isOlder = isKept || !!active || !!context?.warning;
   const hasFailed = run?.status === "failed";
   const link = (text: string, onClick: () => void, look = "") => (
     <button type="button" className={`text-link ${look}`} onClick={onClick}>
@@ -62,9 +63,9 @@ export function ResultsHead({
   ];
   const open = words && [
     ...(words.unproven ? [link(words.unproven, onUnproven)] : []),
-    ...(words.untried && !active && !isKept ? [words.untried] : []),
+    ...(words.untried && !active && !isBefore ? [words.untried] : []),
   ];
-  const again = context?.warning && !active && !isKept;
+  const again = context?.warning && !active && !isBefore;
   return (
     <div className={`results-head ${isOlder ? "older" : ""}`}>
       <h2 className="sr-only">{title}</h2>
@@ -81,7 +82,7 @@ export function ResultsHead({
         ) : (
           !active && "Not checked yet"
         )}
-        {active || isKept
+        {active || isBefore
           ? found && (
               <span>
                 {!active && run ? `${run.request.file} · ` : ""}Before this run.

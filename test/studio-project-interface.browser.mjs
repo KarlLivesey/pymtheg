@@ -57,9 +57,9 @@ try {
       );
     })
     .toBe(true);
-  await page.getByText(/Related-file findings:/).click();
+  await page.getByText(/in files that use this one$/).click();
   await expect(
-    page.locator(".finding-card").filter({ hasText: "quote" }).first(),
+    page.locator(".consumer-findings [data-row*=quote]").first(),
   ).toBeVisible();
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
   await page.screenshot({

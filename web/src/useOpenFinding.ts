@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MIT
+// Which row of the findings is open: the one that was pressed or come to by
+// the keys, or that of the finding the text went to. After another check it is
+// the same finding that stays open (finding-list.ts), if it is still there.
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
+import {
+  sameFinding,
+  type FindingGroup,
+} from "../../src/reporting/finding-list";
+import type { Span } from "../../src/shared/identity";
+import { isAnalysisStacked } from "./useAnalysisSelection";
+import { useRowKeys } from "./ui/useRowKeys";
+
+export function useOpenFinding(
+  list: RefObject<HTMLElement | null>,
+  groups: readonly FindingGroup[],
+  {
+    goneTo,
+    file,
+    follow,
+    onLeave,
+  }: {
+    /** The one in the editor: the text goes along only within it. */
+    file: string;
+    /** The finding the text went to last, by its span. */
+    goneTo: Span | undefined;
+    /** Takes the text along; undefined where it is of another version. */
+    follow: ((span: Span) => void) | undefined;
+    /** Escape with no row open, or the last row went with the focus on it. */
+    onLeave: () => void;
+  },
+) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [last, setLast] = useState(groups);
+  if (groups !== last) {
+    setLast(groups);
+    if (open) setOpen(sameFinding(open, last, groups));
+  }
+  const places = () => groups.flatMap((group) => group.places);
+  const [gone, setGone] = useState<Span>();
+  if (goneTo !== gone) {
+    setGone(goneTo);
+    const place =
+      goneTo && places().find(({ finding }) => finding.span === goneTo);
+    if (place) setOpen(place.name);
+  }
+  function select(name: string | null) {
+    setOpen(name);
+    const place = places().find((one) => one.name === name);
+    // Below the text it opens in its place alone: the page does not move.
+    if (place?.finding.span.file === file && !isAnalysisStacked())
+      follow?.(place.finding.span);
+  }
+  const keys = useRowKeys(list, {
+    open,
+    onSelect: select,
+    onLeave,
+    follows: true,
+  });
+  useEffect(() => {
+    if (goneTo && !isAnalysisStacked())
+      list.current
+        ?.querySelector(".is-open")
+        ?.scrollIntoView({ block: "nearest" });
+  }, [goneTo, list]);
+  // What goes with the focus on it hands it on; after the last row it is not
+  // lost to the page.
+  const held = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const now = document.activeElement;
+    const isGone = held.current?.isConnected === false;
+    if (isGone && now === document.body && !keys.focus()) onLeave();
+    if (list.current?.contains(document.activeElement))
+      held.current = document.activeElement;
+    else if (isGone) held.current = null;
+  });
+  return { open, select, keys };
+}

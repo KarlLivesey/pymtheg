@@ -71,8 +71,11 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
       !versionsOpen
     )
       return;
-    const previous =
-      opener.current ?? (document.activeElement as HTMLElement | null);
+    const now = document.activeElement as HTMLElement | null;
+    // One pressed since is newer than what is remembered.
+    const isPressed =
+      now && now !== document.body && !now.closest("[role=dialog]");
+    const previous = isPressed ? now : (opener.current ?? now);
     opener.current = previous;
     // Applying a dialog can remove the result that opened it.
     const fallback = previous?.closest<HTMLElement>("[data-dialog-fallback]");

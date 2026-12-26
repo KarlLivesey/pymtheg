@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
+import { finding } from "./studio-places.ts";
 const engines = { chromium, firefox, webkit },
   name = process.env.PYM_BROWSER_ENGINE ?? "chromium";
 assert.ok(
@@ -51,15 +52,15 @@ try {
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(app.url + "&view=editor");
   await page.getByLabel("Check as I edit").uncheck();
-  await expect(page.getByText("T002", { exact: true })).toBeVisible();
-  await page.getByText("T002", { exact: true }).click();
+  await expect(finding(page, "T002")).toBeVisible();
+  await finding(page, "T002").click();
   await expect(page.locator(".source-finding")).toHaveText("true");
   await page.locator(".cm-content").press("ControlOrMeta+a");
   await page.keyboard.insertText(
     "op lookup(id: Nat) -> Unit; flow main() -> Unit { call lookup(1); }",
   );
   await page.getByRole("button", { name: /Check design/ }).click();
-  await expect(page.getByText("T002", { exact: true })).toHaveCount(0);
+  await expect(finding(page, "T002")).toHaveCount(0);
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("button", { name: "New record", exact: true }).click();

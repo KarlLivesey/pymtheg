@@ -70,22 +70,25 @@ shows the others.
    **Add to this design** creates components, external operations, data shapes
    and resource lifecycles. Check with Ctrl/⌘ Enter. Declared network/filesystem
    effects are never executed against production services.
-3. Select a finding to see the relevant source. When a finding identifies
-   a single recorded counterexample, **Open trace** shows its steps.
-   Choose **With a trace** to show only findings with that button.
-   When findings span several files, choose **Open file only** to see findings
-   for the file in the editor, even on later pages. **Only this file** on a
-   finding selects its exact path. Both clear the search and keep the severity
-   and trace filters.
-   **Clear file filter** keeps your search. Returning to the Findings tab in
-   the same run keeps your page.
+3. The findings are rows, faults first: what it is, its line and the words
+   there. The same finding at several places is said once. Press a row, or move
+   to it with the arrow keys and press Enter, to open what it means, **What to do
+   next & evidence** and, for a single recorded counterexample, **Open trace**.
+   With a row open the arrow keys open the next one, and the text goes along.
+   Escape closes it. The row stays open when another check finds the same again.
+   From ten findings on there is a filter: search, **Faults** or **Worth a
+   look**, **With a trace**, and **Open file only** where they span several
+   files. **Only this file** in an open row selects its file.
+   **Clear file filter** keeps your search.
+   Findings in files that use this one are in the last line.
+   Drag the line between the text and the results, or move it with the arrow
+   keys, to give either more room.
    The line above the findings says how the last check stands: its faults, what
    is worth a look, and what is not proven or not tried. "3 proven" counts
    conditions, invariants and budgets that the design states and the run
    derived; it does not say that these are all there is. Each number leads
    to what it counts. While a check runs, the result before it stays. After an edit the line says that it is from before, with
    **Check again** beside it.
-   Open **What to do next & evidence** to page through related declarations.
    In Text mode, **Edit** holds what one does with the text, and its keys.
    **Find in source** searches the open file, including a read-only snapshot;
    with the editor focused, Ctrl/⌘ F opens the same search.
@@ -598,7 +601,7 @@ group. Switching groups keeps your other filters.
 **Open trace** shows the recorded counterexample from the run that reported
 the finding. **Back to comparison** returns to the same pair and filters.
 Select **With a trace** to keep only findings with **Open trace** on either side.
-Use **Errors**, **Review** (warnings) or **Info** to filter both lists by
+Use **Faults** or **Worth a look** to filter both lists by
 severity. **All** keeps the group, file, search and trace filters.
 **Browse changed files** shows how many findings are new or no longer reported
 for each changed file when findings differ. Use **Finding changes** to limit

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { startStudio } from "../dist/studio/server.js";
-import { openView } from "./studio-places.ts";
+import { finding, openView } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-entry-switch-"));
 let app, browser, context;
@@ -254,7 +254,7 @@ try {
   await expect(head).toContainText("Changed since: a.pym");
   await page.getByRole("button", { name: "Check again" }).press("Enter");
   await expect(head).toContainText(/\d+ faults?/);
-  await expect(page.getByText("P002", { exact: true }).first()).toBeVisible();
+  await expect(finding(page, "P002").first()).toBeVisible();
   // The number of what is open, and the list it leads to.
   await page
     .getByRole("navigation", { name: "Design files" })
