@@ -324,6 +324,7 @@ export function ArchitectureView({
   ) {
     // Persistence is already confirmed. Close the saved form regardless of
     // follow-up recovery/network failures, and never label it an unsaved edit.
+    const before = moves();
     setPlanning(false);
     setEditing(false);
     if (openedDocument) closeSelection();
@@ -337,7 +338,8 @@ export function ArchitectureView({
     const warning = await draft.afterCommit();
     try {
       const loaded = await reading;
-      if (id && !left) {
+      // Someone who has gone on meanwhile, or chosen another, stays there.
+      if (id && !left && moves() === before && !wanted()) {
         clearRecordFilters();
         setView("records");
         await inspect(id, loaded.index);

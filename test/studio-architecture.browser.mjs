@@ -265,21 +265,40 @@ try {
   await restore.click();
   await expect(requiresParts).not.toBeChecked();
   // From the save until the saved record is shown, the one before it is not
-  // offered for an edit, however long its draft takes to clear.
-  let clear;
-  const cleared = new Promise((resolve) => (clear = resolve));
-  await page.route("**/api/architecture/draft", async (route) => {
-    await cleared;
-    await route.continue();
-  });
+  // offered for an edit, however long its draft takes to clear and the new
+  // version to be read. Chosen in the list meanwhile, it opens as saved.
+  const holds = (what) => {
+    let letGo;
+    const held = new Promise((resolve) => (letGo = resolve));
+    return page
+      .route(what, async (route) => {
+        await held;
+        await route.continue();
+      })
+      .then(() => letGo);
+  };
+  const clear = await holds("**/api/architecture/draft"),
+    read = await holds(/api\/architecture\?summary=1/);
   await save.click();
   await expect(form).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Edit planning record", exact: true }),
   ).toHaveCount(0);
   clear();
+  const versions = new Set();
+  page.on("request", (request) => {
+    const { pathname, searchParams } = new URL(request.url());
+    if (
+      pathname === "/api/architecture/record" &&
+      searchParams.get("id") === "plan:R2"
+    )
+      versions.add(searchParams.get("revision"));
+  });
+  await page.locator(".plan-row").filter({ hasText: "Cart store" }).click();
+  read();
   // Changed and changed back is clean again: no draft is kept on Cancel.
   await editRecord();
+  assert.deepEqual([...versions], [await studio.architectureHead(app.service)]);
   await expect(requiresParts).not.toBeChecked();
   await form.getByLabel("Short title").fill("Cart stores");
   await expect(save).toBeEnabled();
