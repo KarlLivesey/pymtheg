@@ -117,8 +117,8 @@ export async function walkCheckout(checkout: string, signal?: AbortSignal) {
 export interface KeptList {
   /** What build scripts said they read. */
   declared: string[];
-  /** Everything that Git does not ignore, and all of Rust's and Cargo's:
-   * something failed without. */
+  /** Everything that Git does not ignore, all of Rust's and Cargo's, and what
+   * lies beside a manifest: something failed without. */
   wide?: true;
   /** What failed, and with what, where the wide list was no better. */
   tried?: string;
@@ -246,7 +246,9 @@ function rule(
   const counts = ({ path, ignored }: Entry) => {
     if (isNamed(path)) return true;
     const left = ignored && !own.some((folder) => inside(path, folder));
-    if (list.wide && (!left || OF_RUST.test(path))) return true;
+    // What lies beside a manifest is often a setting that Git is kept from.
+    if (list.wide && (!left || OF_RUST.test(path) || packages.has(folderOf(path))))
+      return true;
     if (!inScope(path)) return false;
     return OF_RUST.test(path)
       ? !left || path.includes(".cargo/") || beside(path)
