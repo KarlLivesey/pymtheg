@@ -1,5 +1,62 @@
 # Changes
 
+## 0.9.15
+
+SvelteKit projects get links in their TypeScript and JavaScript files, where until now they had none, and Nuxt projects get more. Very large TypeScript repositories can be indexed with much less memory. Studio has five places instead of many screens, one search over everything, and a Home that says what to do next.
+
+Upgrading from 0.9.14 does not change your planning database. Your code is indexed again at the next sync. That sync is started by an agent's MCP server or Studio on its own, by the first query of the code graph that syncs, or by `pymtheg graph index`. This can take a while on a large project.
+
+In a trusted Rust project, the answers from rust-analyzer that 0.9.14 kept are used again if the tools and the project's inputs are still the same.
+
+### For scripts and agents
+
+- More calls without an answer now name what they may lead to, in `data.targets` and `data.possibleLibraries`. Their `certainty` is still `unresolved`: read it before you use them. In `callers`, such a call stands among the possible ones as `target-hint` instead of `name-only`. `impact` follows it only with `--include-possible` (#2728, #2742).
+- The state of a planning record can be another word than before in `plan item` and in the MCP tool `read_architecture`: a requirement in the open version is now `planned` where it was `proposed`. `plan status` keeps `state` as it was, and adds `status` where Studio shows another word (#2731).
+
+### TypeScript and JavaScript
+
+- A `tsconfig.json` that another config names in `extends` or `references` is now read although Git ignores it. SvelteKit and Nuxt keep their settings in such a generated file. Where the project's config extends it, as in SvelteKit, no file had links before, and `graph index` ended with exit code 2 for that reason. In a SvelteKit project with 71,551 calls, all of them showed nothing; now 0.8% do. In a Nuxt project, which names it in `references`, it went from 35.9% to 29.7%. Generate the settings first, with your project's own step for it (#2757).
+- Code inside `.svelte` and `.vue` files is still not read, nor are other generated files that Git ignores, such as type declarations.
+- Calls on a value whose type is written down in the code, such as `client.post.byId.useQuery()`, have an answer: 1,620 more in twelve projects (#2722). So do calls of members whose type depends on a condition: 663 more, all in trpc (#2725).
+- A package whose own types replace an old, empty one under `@types` no longer leaves calls such as `Math.abs(…)` without an answer. Three of 24 projects had this: 1,425 more links in oclif/core, 3,895 in excalidraw and 622 in redux-toolkit (#2732).
+- More of the calls that stay open show what they may lead to: 1,511 in twelve projects, and then 7,575 in 23, of them 4,927 in excalidraw (#2728, #2742).
+- 65 of about a million calls had a wrong definite answer, which is gone: a function taken from an import that is not found led to the local name that holds it (#2759).
+- While an agent's MCP server or Studio runs, an index after an edit that other files see, such as a new export, is often shorter in a repository whose own packages are not built. In dexie, 7 of 12 such edits took 1.0 to 3.3 seconds instead of 5.4 to 6.8; in mermaid, 10 of 12 took 3.2 to 10.5 instead of 12.2 to 14.3; in vitest 3 of 12 and in puppeteer 1 of 12 were shorter. The others take as long as before, or up to about 4 seconds more (#2745, #2751).
+- A first index of a repository with very many small projects takes less time: 948 seconds instead of 1,629 on webpack, 128 of them for planning instead of 811 (#2733).
+- It also needs less memory. The processes that analyse TypeScript now share the memory that is free at the start: with 8 GB, where webpack's index was killed before, it finishes in a little over an hour. A project of the repository that does not fit is reported as failed, and the rest goes on (#2735, #2738).
+- If the TypeScript compiler itself fails on a file, as it does on two of webpack's, the rest of the repository is no longer analysed again at every index (#2740).
+
+### Rust
+
+- Folders with their own workspace, such as examples or fuzz targets, can get rust-analyzer's answers too, if they have 200 links or more. An agent's MCP server or Studio runs it for them after ten minutes without an edit, if there is enough free memory; `graph index` does not. This gives 4,046 more links in axum's examples and 1,120 in redb's fuzz targets. It takes more disk space: axum's cache grew from 451 to 1,583 MB, the run for code behind features included. `"rustAllFeatures": false` switches this off as well (#2729, #2737).
+- If a build script of the top package fails, for example because `protoc` is missing, only the packages that use it are left without rust-analyzer's answers, not the whole project. On Vector without `protoc`, 36,605 more links have an answer. A project that had this needs a change to its Rust code, or `pymtheg graph index --full`, once (#2754).
+- Code under more attribute macros has answers, among them `rstest` and `tokio::test`: 2,498 more links in ratatui, 357 in tauri (#2747).
+- Answers held back without need, because two builds of the same code seemed to lead to different items, are there now: 5,397 more in Vector. Where two builds really do, no answer is given; some of these were wrong before (#2727, #2734).
+- rust-analyzer is stopped before it uses up the machine's memory. The index then finishes with the links from the source, and `graph status` says why, and when it is tried again. With a swap file it goes on while there is room in it. Before, the system could end Pymtheg or other programs (#2741, #2746).
+- If rust-analyzer itself crashes on a project, it is not started again at every index until the Rust code or the tools change. `graph status` shows its version and what it said; `pymtheg graph index --full` tries it in any case (#2756).
+
+### Finding code by name
+
+- A name can be written with the path to it, as you would in the code: `http1::Builder` or `crate::server::conn::http2::Builder` in Rust, `box.Open` in Go, `item.Item.put` in TypeScript. This works in every command, for agents and in Studio. A name that is only re-exported there is not found yet (#2720).
+
+### Studio
+
+- Five places in a rail at the left: Home, Plan, Documents, Designs and Code. The browser's Back and Forward work everywhere, also after a reload, and bring you back to where you were on the page. Old addresses still work (#2719, #2749).
+- Where things are now: Overview is Home; the design records, the design graph and the plan versions are List, Map and Versions under Plan; the editor is Designs; the code graph is Code. What needs attention is a filter of the plan's list, sections of documents are under Documents, and exports and history are under More, in Plan and in Documents. The colours are in Settings (#2719, #2731).
+- Ctrl K, or ⌘ K on a Mac, searches records, documents, designs, code and commands from any screen. `?` lists all keys (#2724, #2719).
+- Home says what to build next, what needs attention, and what changed since you were here and by whom (#2739, #2743).
+- The plan is one list, with All, Next, Attention and Built as its filters. A record's state means the same in the list, in the search, on Home and for agents, so some records show another state than before (#2731).
+- The last result of each design is kept, also over a restart, and marked when the file changes on disk. Before, a broken design was forgotten after ten checks of others (#2750).
+- Saving a record in Studio is faster in a large plan: with 100,000 records about 1 second instead of 2 to 2.4, with 10,000 about 0.3 to 0.5 instead of 0.5 to 1.1. The first save after a start takes a little longer (#2736).
+- The text you read stays still while an agent saves other documents (#2749).
+- A document or record that you press while Studio reads the plan again opens. Before, the press could do nothing (#2749, #2758).
+- The theme and the folded rail are kept between starts (#2739).
+
+### Fixes
+
+- `link touched --impact` says that the impact is not known yet during a project's first index, and ends with exit code 2 (#2720).
+- When a design file changes on disk in the middle of a save, the save is refused and says how to keep one of the two. Before, it could say that it was saved when the file was not (#2736).
+
 ## 0.9.14
 
 After some edits in large TypeScript projects, links are up to date much sooner, and with less memory. Rust code behind features can get its links by itself, and a query during a project's first index is answered at once. On a Mac, far fewer edits are missed. Studio has a new look and an undo for the plan.
