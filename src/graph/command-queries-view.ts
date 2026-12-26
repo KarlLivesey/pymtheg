@@ -35,12 +35,19 @@ const decidedByToolchain = (
   );
 };
 
-/** The project's type whose derive writes the method a call reaches. */
-const derivedFor = ({ data }: Pick<GraphLink, "data">) => {
-  const { toolchainLibrary: offer } = (data ?? {}) as {
+/** The project's type whose derive writes the method a call reaches, or the
+ * method where the call leads to its type, as no code that was read has it. */
+export const generatedMethod = ({ data }: Pick<GraphLink, "data">) => {
+  const { toolchainLibrary: offer, toolchain } = (data ?? {}) as {
     toolchainLibrary?: { derivedFor?: string };
+    toolchain?: { unwrittenMethod?: string };
   };
-  return offer?.derivedFor ? { derivedFor: offer.derivedFor } : {};
+  return {
+    ...(offer?.derivedFor ? { derivedFor: offer.derivedFor } : {}),
+    ...(toolchain?.unwrittenMethod
+      ? { unwrittenMethod: toolchain.unwrittenMethod }
+      : {}),
+  };
 };
 
 export interface QueryResult {
@@ -94,7 +101,7 @@ export function queryView(store: SqliteGraphStore, limit: number) {
       // certainty it has as stored (`origin` is the link's parse/analysis
       // origin). Absent for source-only links.
       ...(decidedByToolchain(link) ? { decidedBy: "toolchain" as const } : {}),
-      ...derivedFor(link),
+      ...generatedMethod(link),
       source: link.sourceId ? symbol(link.sourceId) : null,
       ...targetOf(link),
       targets: candidates.map((item) => ({

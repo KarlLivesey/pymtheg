@@ -243,6 +243,9 @@ Every call has a certainty:
   trait method this one implements) or `name-only` (only the name matches; other
   types share it). A possible caller is a suggestion, never a call.
 - `decidedBy: "toolchain"` marks a link the Go toolchain route decided (below).
+- `unwrittenMethod` (Rust) names the method that is called where the link leads to its
+  type: the method is in no code that was read, but made by a macro or a build script, or
+  in a file that was not read.
 
 ```js
 // verified-mcp

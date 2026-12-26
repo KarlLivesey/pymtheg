@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { FocusTarget } from "./CodeGraphPanel";
+import { unwrittenText } from "../../src/graph/link-kinds";
 import type { FocusView } from "../../src/studio/code-graph-focus";
 import { CopyText } from "./CopyId";
 import { CopyLocation, NumberedSource } from "./DeclarationSource";
@@ -88,6 +89,7 @@ export function CallPathResult({
             {data.edges.map(({ from, site }, i) => (
               <li key={from}>
                 {data.nodes[i]!.name} calls {data.nodes[i + 1]!.name}
+                {site?.method && `, method ${site.method} (${unwrittenText})`}
                 {site && (
                   <>
                     {" at "}
