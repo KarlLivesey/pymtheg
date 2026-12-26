@@ -4479,6 +4479,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       const asked = await pym(root, "plan", ...args);
       assert.equal(asked.code, 3);
       assert.match(asked.stderr, /Two versions of RX1: .*plan keep saved/);
+      // Not a fault of the call, for an agent to mend.
+      assert.match(asked.stderr, /\[person-must-choose\]/);
     }
     assert.match(await readFile(taken, "utf8"), /"In the file"/);
     // Studio can be read meanwhile, and says what waits until it is settled.
