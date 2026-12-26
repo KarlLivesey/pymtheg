@@ -38,7 +38,7 @@ import {
 import type { RustProbe } from "./toolchain-install.js";
 import type { Environment } from "./toolchain-script-variables.js";
 import { hasSecondRun } from "./toolchain-cache.js";
-import { gapOf, unfinishedScripts } from "./toolchain-script-gaps.js";
+import { gapsByFile, unfinishedScripts } from "./toolchain-script-gaps.js";
 import {
   allFeaturesPass,
   degraded,
@@ -231,7 +231,7 @@ async function route(
 ): Promise<RouteAnswers | undefined> {
   const previous =
     request.rustRefresh?.mode === "check" ? request.rustRefresh : undefined;
-  const unavailable = (reason: string) => {
+  const unavailable = (reason: string, crashed?: true) => {
     if (previous) {
       stale(request, reason);
       return undefined;
@@ -240,6 +240,7 @@ async function route(
       status: "unavailable",
       reason,
       ...(known.key === undefined ? {} : { key: known.key }),
+      ...(crashed ? { crashed } : {}),
     });
     return undefined;
   };
@@ -360,7 +361,7 @@ async function route(
     return unavailable("the root's index is not cached; an index runs it");
   }
   if ("pending" in run) return pendingRoute(request);
-  if ("unavailable" in run) return unavailable(run.unavailable);
+  if ("unavailable" in run) return unavailable(run.unavailable, run.crashed);
   known.key = run.key;
   // Decoded by the run, before it was cached (sixth review D).
   const documents = run.documents;
@@ -391,8 +392,9 @@ async function route(
   if (sub) {
     // The files the run's gaps reach give no answers (as joinPass withholds them).
     const subWithheld = { ...run.withheld };
+    const gapOf = gapsByFile(run);
     for (const file of rust) {
-      const gap = gapOf(run.scriptGaps, file.path);
+      const gap = gapOf(file.path);
       if (gap)
         subWithheld[file.path] ??=
           `build script of ${gap.package} did not finish`;
@@ -717,12 +719,13 @@ async function rootlessRoute(
       reason: string,
       key?: string,
       again = endedFromOutside(reason),
+      crashed = false,
     ) => {
       for (const dir of run.covers) {
         // One that only its cache was asked of still has the reason it had.
         const before = missed && check?.roots?.find(({ root }) => root === dir);
         failed.push({
-          ...{ dir, reason, again: missed || again },
+          ...{ dir, reason, again: missed || again, crashed },
           ...(before
             ? { reason: before.reason, again: before.again === true }
             : {}),
@@ -733,7 +736,12 @@ async function rootlessRoute(
     const sub = rootRequest(request, run.dir, (note) => {
       const n = note as Record<string, unknown>;
       if (n.status === "unavailable" || n.status === "stale")
-        fail(String(n.reason), typeof n.key === "string" ? n.key : undefined);
+        fail(
+          String(n.reason),
+          typeof n.key === "string" ? n.key : undefined,
+          undefined,
+          n.crashed === true,
+        );
     });
     const { rustRefresh: _refresh, ...plain } = sub;
     void _refresh;
@@ -820,6 +828,7 @@ async function rootlessRoute(
         status: "unavailable",
         reason: `no root manifest's index could be used: ${failed[0]?.dir || "."}: ${failed[0]?.reason ?? ""}${failed.length > 1 ? ` (and ${failed.length - 1} more)` : ""}`,
         key,
+        ...(failed.every(({ crashed }) => crashed) ? { crashed: true } : {}),
         roots: failed
           .slice(0, 20)
           .map((f) => ({ root: f.dir, reason: f.reason })) as unknown as Json,
