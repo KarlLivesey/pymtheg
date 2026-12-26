@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT
+import { composedHooks } from "../dist/architecture/design-composed.js";
+import { inWords } from "../dist/architecture/design-belongs.js";
+import { mergeList } from "../dist/architecture/design-lists.js";
 import { describe, test as nodeTest } from "node:test";
 
 import assert from "node:assert/strict";
@@ -62,7 +65,10 @@ import {
   reviewStatus,
 } from "../dist/architecture/review-gate-store.js";
 import { reviewAnswer } from "../dist/mcp/plan-reviews.js";
-import { designFilesReport } from "../dist/architecture/design-sync.js";
+import {
+  designFilesReport,
+  keepDesign,
+} from "../dist/architecture/design-sync.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { authoredDocuments } from "../dist/architecture/work.js";
 import {
@@ -75,6 +81,7 @@ import { driftTitles } from "../dist/studio/drift-titles.js";
 import * as studio from "../dist/studio/service.js";
 import { planShownStates } from "../dist/architecture/plan-shown-state.js";
 import { answerPlan, closePlan } from "../dist/studio/plan-reader.js";
+import { codeAttentionHooks } from "../dist/studio/code-attention.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
 import {
@@ -90,6 +97,7 @@ import {
   saveStoreCheckpoint,
   storeActiveRevisionId,
   storeDocumentPaths,
+  storeCodeLinkRows,
   writeStoreCodeLink,
 } from "../dist/architecture/store.js";
 import {
@@ -1498,7 +1506,7 @@ test("plan versions: built comes from code links; finish needs every item built,
       );
       await assert.rejects(
         () => codeLinkHistory(cloned),
-        /merge conflicts in \.pymtheg\/design\/: plan\/records\/R2\.json/,
+        /merge conflicts in \.pymtheg\/design\/: plan\/records\/R2\.json.*two different new records, give one of them another ID/,
       );
       assert.equal(await titleOf(), "Pulled title");
       await writeFile(r2, merged);
@@ -1859,16 +1867,25 @@ test("plan versions: built comes from code links; finish needs every item built,
       );
       for (const [from, to] of aside) await rename(to, from);
       assert.equal(await titleOf(), "Pulled title");
-      // The database and the folder both changed: refused, nothing changed.
+      // The database and the folder changed different files: both are kept.
       const direct = await openArchitectureStore(clone, { writer });
-      await writeStoreCodeLink(direct, "local-only", { record: "R2" });
+      const [linked] = storeCodeLinkRows(direct);
+      await writeStoreCodeLink(
+        direct,
+        JSON.stringify(["plan:R2", "local-only"]),
+        JSON.parse(linked.body),
+      );
       closeArchitectureStore(direct);
       await edit("Pulled again");
-      await assert.rejects(
-        () => codeLinkHistory(cloned),
-        /changed outside Pymtheg/,
+      await codeLinkHistory(cloned);
+      assert.equal(await titleOf(), "Pulled again");
+      const together = await openArchitectureStore(clone, { readOnly: true });
+      assert.ok(
+        storeCodeLinkRows(together).some(({ key }) =>
+          key.includes("local-only"),
+        ),
       );
-      assert.equal(await titleOf(), "Pulled title");
+      closeArchitectureStore(together);
     } finally {
       await rm(clone, { recursive: true, force: true });
     }
@@ -3498,6 +3515,193 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       Object.fromEntries([...named].map(([id, { state }]) => [id, state])),
       alone,
     );
+    // Each state says what it comes from, from where it was judged.
+    const reasoned = await project();
+    try {
+      const at = { root: reasoned, writer };
+      const part = (item, parent) => ({ item, title: item, parent });
+      const component = (item) => ({ item, title: item, kind: "component" });
+      await changePlanVersion({
+        ...at,
+        action: "start",
+        id: "v1",
+        items: [
+          { item: "F", title: "start()", kind: "function", parent: "MADE" },
+          { item: "R", title: "Nothing yet" },
+          component("OWN"),
+          part("OWN1", "OWN"),
+          component("MADE"),
+          component("OPEN"),
+          part("OPEN1", "OPEN"),
+          component("GONE"),
+          part("GONE1", "GONE"),
+          component("HOLLOW"),
+          part("HOLLOW1", "HOLLOW"),
+          component("LEFT"),
+          part("LEFT1", "LEFT"),
+          { item: "Q", title: "Which?", kind: "question" },
+          { item: "QGONE", title: "Whether?", kind: "question" },
+          {
+            item: "D",
+            title: "This",
+            kind: "decision",
+            status: "accepted",
+            connections: [{ kind: "satisfies", to: "Q" }],
+          },
+        ],
+      });
+      const starts = {};
+      for (const record of ["F", "OWN"])
+        starts[record] = (
+          await createCodeLink({ ...at, record, selector: "start" })
+        ).link.id;
+      for (const item of ["GONE", "QGONE", "HOLLOW1"])
+        await changePlanVersion({ ...at, action: "drop", item });
+      await changePlanVersion({ ...at, action: "disable", item: "LEFT" });
+      const { states: why } = await planShownStates(at, [
+        "F",
+        "R",
+        "OWN",
+        "MADE",
+        "OPEN",
+        "GONE",
+        "LEFT",
+        "Q",
+        "QGONE",
+        "D",
+      ]);
+      assert.deepEqual(
+        [...why].map(([id, { state, because }]) => [id, state, because]),
+        [
+          ["F", "built", "code"],
+          ["R", "planned", "nothing"],
+          ["OWN", "built", "code"],
+          ["MADE", "built", "parts"],
+          ["OPEN", "planned", "parts"],
+          ["GONE", "dropped", "version"],
+          ["LEFT", "disabled", "version"],
+          ["Q", "answered", "satisfier"],
+          ["QGONE", "dropped", "version"],
+          ["D", "accepted", "status"],
+        ],
+      );
+      // And what to do next, told from the same reads.
+      const held = {};
+      const service = studio.createStudioService(reasoned);
+      const next = async (...ids) => {
+        const told = {};
+        for (const id of ids) {
+          const { next } = await answerPlan(
+            service,
+            held,
+            { what: "version", id: "plan:" + id },
+            new AbortController().signal,
+          );
+          told[id] = next;
+        }
+        return told;
+      };
+      try {
+        assert.deepEqual(
+          await next("R", "OPEN", "GONE", "LEFT", "HOLLOW", "F"),
+          {
+            R: { do: "build", owner: undefined },
+            OPEN: { do: "wait" },
+            GONE: { do: "nothing", why: "dropped", version: "v1" },
+            LEFT: { do: "nothing", why: "left-out", version: "v1" },
+            HOLLOW: { do: "no-parts-left" },
+            F: { do: "nothing", why: "done" },
+          },
+        );
+        // A later version: what was dropped or left out was so in the one
+        // before; a finished component has work again with a new part.
+        await changePlanVersion({
+          ...at,
+          action: "finish",
+          next: { id: "v2" },
+          rest: "carry",
+          reason: "later",
+        });
+        await changePlanVersion({
+          ...at,
+          action: "plan",
+          items: [
+            { item: "NEW", title: "New part", parent: "MADE", owner: "ann" },
+            { item: "F", note: "Said in other words." },
+            { ...component("ONLY"), requires: "parts" },
+          ],
+        });
+        await changePlanVersion({ ...at, action: "drop", item: "F" });
+        await changePlanVersion({ ...at, action: "drop", item: "OWN1" });
+        assert.deepEqual(
+          await next("GONE", "LEFT", "MADE", "NEW", "ONLY", "OWN"),
+          {
+            GONE: { do: "nothing", why: "dropped", version: "v1" },
+            LEFT: { do: "nothing", why: "left-out", version: "v1" },
+            MADE: {
+              do: "parts",
+              parts: [{ id: "plan:NEW", name: "New part" }],
+              more: 0,
+            },
+            NEW: { do: "build", owner: "ann" },
+            // Code of its own would not count.
+            ONLY: { do: "add-parts" },
+            OWN: { do: "nothing", why: "done" },
+          },
+        );
+        // Only the record changed: its code is not said to have changed.
+        await editPlanned(
+          service,
+          {
+            item: "OWN",
+            note: "Said in other words.",
+          },
+          new AbortController().signal,
+        );
+        assert.deepEqual(await next("OWN"), {
+          OWN: { do: "still-fits", link: starts.OWN, code: "start", more: 0 },
+        });
+        await changePlanVersion({
+          ...at,
+          action: "plan",
+          items: [{ item: "OWN" }],
+        });
+        // Its code is linked already: what is left is to change it.
+        assert.deepEqual(await next("OWN"), {
+          OWN: { do: "change-code", owner: undefined, version: "v2" },
+        });
+        await changePlanVersion({ ...at, action: "drop", item: "OWN" });
+        // Dropped, it asks for no work, whatever its link says.
+        assert.deepEqual(await next("OWN"), {
+          OWN: { do: "nothing", why: "dropped", version: "v2" },
+        });
+        // Moved with the same text, its code is not said to have changed.
+        await changePlanVersion({ ...at, action: "replan", item: "F" });
+        await writeFile(join(reasoned, "ts", "moved.ts"), tsSource);
+        await rm(join(reasoned, "ts", "app.ts"));
+        await executeGraph({ command: "index", root: reasoned });
+        assert.deepEqual(await next("F"), {
+          F: {
+            do: "moved-code",
+            to: "ts/moved.ts",
+            link: starts.F,
+            code: "start",
+            more: 0,
+          },
+        });
+        // Code that was never read is neither changed nor gone.
+        await closePlan(held);
+        await rm(storagePath(reasoned, "graph"), { force: true });
+        assert.deepEqual(await next("F"), {
+          F: { do: "read-code", link: starts.F, code: "start", more: 0 },
+        });
+      } finally {
+        await closePlan(held);
+        await studio.close(service);
+      }
+    } finally {
+      await rm(reasoned, { recursive: true, force: true });
+    }
     // The pass is kept between calls (the same answer object) only while
     // nothing it reads changed: a version change, a link change and an
     // edit of the linked code, re-indexed, are each read afresh.
@@ -3596,25 +3800,47 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       const staying = {};
       const lists = async (held) => {
         const views = [];
-        for (const view of ["all", "next", "built"]) {
+        const { signal } = new AbortController();
+        for (const view of ["all", "next", "built", "attention"]) {
           const { items, total } = await answerPlan(
             app,
             held,
             { what: "list", ask: { view, offset: 0, limit: 500 } },
-            new AbortController().signal,
+            signal,
           );
           views.push({ view, total, items });
         }
+        // And what each record's page says of it.
+        for (const id of ["F1", "F2", "C1", "Q1", "D1"])
+          views.push(
+            await answerPlan(
+              app,
+              held,
+              { what: "version", id: "plan:" + id },
+              signal,
+              // One defined twice has no page under its own ID.
+            ).catch((error) => error.message),
+          );
         return views;
       };
       await lists(staying);
-      const again = {};
+      const again = {},
+        kept = {};
       const after = async (shape, save) => {
+        const { basis } = staying.plan.standing,
+          { again: looked } = codeAttentionHooks;
         await save();
         const once = {};
-        const [now, anew] = [await lists(staying), await lists(once)];
-        assert.deepEqual(now, anew, shape);
-        again[shape] = staying.plan.standing.again;
+        const now = await lists(staying);
+        const { standing } = staying.plan;
+        again[shape] = standing.again;
+        // Whether the order was kept, and how many records alone were
+        // compared with the code (none where all were).
+        kept[shape] = [
+          standing.basis === basis,
+          codeAttentionHooks.again - looked,
+        ];
+        assert.deepEqual(now, await lists(once), shape);
         await closePlan(once);
         ways.length = 0;
         const carried = await read();
@@ -3754,6 +3980,14 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         [["C2"], ["C2", "F2"], ["C1", "X9"]],
       );
       assert.equal(again["earlier text unreadable"], null);
+      // Other words leave the order as it is and are compared with the code
+      // for that record alone; what a comparison rests on is compared whole.
+      assert.deepEqual(again.edit, []);
+      assert.deepEqual(kept.edit, [true, 1]);
+      assert.deepEqual(kept["parent moved"], [false, 0]);
+      assert.deepEqual(kept["question answered"], [false, 1]);
+      assert.deepEqual(kept["earlier text unreadable"], [false, 0]);
+      assert.deepEqual(kept["code indexed anew"], [false, 0]);
       assert.deepEqual(judged, [
         ["edit", ["C1", "F1"]],
         ["parent moved", ["C1", "C2", "F2"]],
@@ -4029,6 +4263,15 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           items.map((i) => [i.item, [i.state, i.status].filter(Boolean)]),
         );
       };
+      // So does a record read in it, with the status it had then.
+      const D = cases.find(
+        ({ kind, shown }) => kind === "decision" && shown.now === "superseded",
+      ).item;
+      for (const root of [stood, pulled, others.at(-1)])
+        assert.equal(
+          (await planItemDetail({ root, item: D, version: "v1" })).status,
+          "accepted",
+        );
       const ofV1 = await rowsOf(stood, "v1");
       assert.deepEqual(
         Object.values(ofV1).flat().sort(),
@@ -4169,9 +4412,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       (await designFilesReport(root)).designFiles?.message ?? "",
       /A design write stopped before all the shared design files/,
     );
-    // A hand edit made meanwhile is never written over: the write is not
-    // finished and the conflict is reported; once the edit is undone, the
-    // next refresh finishes it.
+    // A hand edit made meanwhile is never written over: the write is finished
+    // beside it.
     const records = join(root, ".pymtheg/design/plan/records");
     const other = join(
       records,
@@ -4183,7 +4425,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     const before = await readFile(other, "utf8");
     const handEdited = before.replace(/"title": "/, '"title": "By hand: ');
     await writeFile(other, handEdited);
-    const conflicted = await pym(
+    const besides = await pym(
       root,
       "import-architecture",
       "design",
@@ -4193,26 +4435,296 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       "json",
       "--allow-broken-links",
     );
-    assert.equal(conflicted.code, 3);
-    assert.match(
-      conflicted.stdout + conflicted.stderr,
-      /changed outside Pymtheg .*stopped before all its files were written/,
-    );
+    assert.equal(besides.code, 0, besides.stdout + besides.stderr);
     assert.equal(await readFile(other, "utf8"), handEdited);
-    await writeFile(other, before);
-    const refreshed = await pym(
-      root,
-      "import-architecture",
-      "design",
-      "--into",
-      ".",
-      "--format",
-      "json",
-      "--allow-broken-links",
-    );
-    assert.equal(refreshed.code, 0, refreshed.stdout + refreshed.stderr);
     assert.match(await readFile(taken, "utf8"), /"Stopped"/);
     assert.equal((await designFilesReport(root)).designFiles, undefined);
+    // The same record changed in both: nothing is saved until one is kept, and
+    // the other is a step in the history.
+    await chmod(blocked, 0o500);
+    assert.equal(
+      (await pym(root, "plan", "add", "RX1", "--title", "Saved here")).code,
+      3,
+    );
+    await chmod(blocked, 0o700);
+    await writeFile(
+      taken,
+      (await readFile(taken, "utf8")).replace('"Stopped"', '"In the file"'),
+    );
+    for (const args of [["status"], ["keep", "saved", "R1"]]) {
+      const asked = await pym(root, "plan", ...args);
+      assert.equal(asked.code, 3);
+      assert.match(asked.stderr, /Two versions of RX1: .*plan keep saved/);
+    }
+    assert.match(await readFile(taken, "utf8"), /"In the file"/);
+    // Studio can be read meanwhile, and says what waits until it is settled.
+    const screen = await startStudio({ path: root });
+    const read = async (path) => {
+      const answer = await fetch(new URL("/api/" + path, screen.url), {
+        headers: { Authorization: "Bearer " + screen.token },
+      });
+      assert.equal(answer.status, 200, path);
+      return answer.json();
+    };
+    try {
+      assert.match((await read("last-plan")).refused, /Two versions of RX1:/);
+      assert.ok((await read("architecture/plan-list?view=all")).total);
+      const settled = await pym(root, "plan", "keep", "saved", "RX1");
+      assert.equal(settled.code, 0, settled.stderr);
+      assert.equal((await read("last-plan")).refused, null);
+    } finally {
+      await screen.close();
+    }
+    assert.match(await readFile(taken, "utf8"), /"Saved here"/);
+    const steps = await pym(root, "plan", "checkpoints", "--json");
+    assert.deepEqual(
+      JSON.parse(steps.stdout)
+        .items.slice(0, 2)
+        .map(({ label }) => label),
+      [
+        "Put together with .pymtheg/design",
+        "Put together with .pymtheg/design",
+      ],
+    );
+    // What belongs to a record goes with the choice for it, and so do all the
+    // versions where not the same one is open: never file by file.
+    const orderPath = join(root, ".pymtheg/design/plan/order"),
+      versionPath = join(root, ".pymtheg/design/versions/v3/version.json"),
+      entryPath = join(root, ".pymtheg/design/versions/v3/entries/RX1.json");
+    const whole = () =>
+      Promise.all(
+        [orderPath, versionPath, entryPath].map((path) =>
+          readFile(path, "utf8"),
+        ),
+      );
+    const kept = await whole();
+    for (const [folder, change, changeFiles, message] of [
+      [
+        blocked,
+        ["--title", "Changed here"],
+        async () => {
+          await rm(taken);
+          await rm(entryPath);
+          await writeFile(orderPath, kept[0].replace(/^RX1\n/m, ""));
+        },
+        /RX1 was deleted in the files and changed here: `keep saved` keeps it/,
+      ],
+      [
+        dirname(entryPath),
+        ["--group", ""],
+        () => writeFile(versionPath, kept[1].replace('"open"', '"finished"')),
+        /not the same version is open: `keep saved` goes on with v3, `keep files` with none/,
+      ],
+      // Each fits its side, and no save would take both.
+      [
+        blocked,
+        ["--parent", "R10"],
+        async () => {
+          const other = join(blocked, "R10.json");
+          const record = JSON.parse(await readFile(other, "utf8"));
+          await writeFile(
+            other,
+            JSON.stringify({ ...record, parent: "plan:RX1" }, null, 2) + "\n",
+          );
+        },
+        /\(RX1\) under .*\(R10\) was put here, .*\(R10\) under .*\(RX1\) in the files/,
+      ],
+    ]) {
+      if (folder !== blocked)
+        await writeFile(
+          entryPath,
+          kept[2].replace('"group":""', '"group":"late"'),
+        );
+      assert.equal((await pym(root, "plan", "status")).code, 0);
+      await chmod(folder, 0o500);
+      assert.equal((await pym(root, "plan", "add", "RX1", ...change)).code, 3);
+      await chmod(folder, 0o700);
+      await changeFiles();
+      const asked = await pym(root, "plan", "status");
+      assert.equal(asked.code, 3);
+      assert.match(asked.stderr, message);
+      const keep = await pym(root, "plan", "keep", "saved");
+      assert.equal(keep.code, 0, keep.stderr);
+      assert.deepEqual(await whole(), kept);
+    }
+    assert.match(await readFile(taken, "utf8"), /"Changed here"/);
+    await pym(root, "plan", "add", "RX1", "--parent", "none");
+    // Two new records with one ID: both are kept, and the one made here gets
+    // the next one that nothing had before, with what leads to it. Never the
+    // one in the files, though nothing leads to it: others have it by that ID,
+    // and what they add to it later would go to the wrong record.
+    {
+      const twin = join(blocked, "TW8.json"),
+        add = (...items) =>
+          changePlanVersion({ ...options, action: "plan", items });
+      await add({ item: "TW9", title: "Had this ID once" });
+      await removePlanRecord({ root, source: "Test", item: "TW9" });
+      await chmod(blocked, 0o500);
+      await assert.rejects(
+        add(
+          { item: "TW8", title: "Made here" },
+          { item: "RX1", parent: "TW8" },
+        ),
+        { code: "EACCES" },
+      );
+      await chmod(blocked, 0o700);
+      await writeFile(
+        twin,
+        (await readFile(join(blocked, "R10.json"), "utf8"))
+          .replace('"id": "R10"', '"id": "TW8"')
+          .replace(/"title": .*/, '"title": "Made outside",'),
+      );
+      const named = await pym(root, "plan", "status");
+      assert.match(
+        named.stderr,
+        /Two new records are called TW8: `keep both TW8` keeps both, the one saved here becomes TW10/,
+      );
+      const both = await pym(root, "plan", "keep", "both", "TW8");
+      assert.equal(both.code, 0, both.stderr);
+      const inFile = async (id) =>
+        JSON.parse(await readFile(join(blocked, id + ".json"), "utf8"));
+      assert.equal((await inFile("TW8")).title, "Made outside");
+      // It is no renamed TW8, which it would be taken for later: only the
+      // history says which ID it had.
+      const { title, previousIds } = await inFile("TW10");
+      assert.deepEqual([title, previousIds], ["Made here", undefined]);
+      assert.match(
+        (await pym(root, "plan", "item", "TW10")).stdout,
+        /Put together with \.pymtheg\/design: the new TW8 is TW10/,
+      );
+      assert.equal((await inFile("RX1")).parent, "plan:TW10");
+      await pym(root, "plan", "add", "RX1", "--parent", "none");
+      // Three with long IDs: the step's name has room for some of them. Where
+      // the end of a choice is refused, the plan is as it was before it, and
+      // waits for the choice as before.
+      const long = [1, 2, 3].map((n) => `TW-${"A-LONG-NAME-".repeat(3)}${n}0`);
+      await chmod(blocked, 0o500);
+      await assert.rejects(
+        add(...long.map((item) => ({ item, title: "Mine " + item }))),
+        { code: "EACCES" },
+      );
+      await chmod(blocked, 0o700);
+      const theirs = await readFile(twin, "utf8");
+      for (const id of long)
+        await writeFile(
+          join(blocked, id + ".json"),
+          theirs.replace('"TW8"', JSON.stringify(id)),
+        );
+      composedHooks.beforeEnd = () => {
+        throw Error("Refused for good.");
+      };
+      try {
+        await assert.rejects(
+          keepDesign(root, () => "both"),
+          /could not be kept: Refused for good\. .*waits for a choice as before/,
+        );
+      } finally {
+        composedHooks.beforeEnd = undefined;
+      }
+      assert.match(
+        (await pym(root, "plan", "status")).stderr,
+        /Two new records are called TW-A-LONG-NAME-/,
+      );
+      const three = await pym(root, "plan", "keep", "both");
+      assert.equal(three.code, 0, three.stderr);
+      for (const id of long) {
+        assert.equal((await inFile(id)).title, "Made outside");
+        const next = id.replace(/0$/, "1");
+        assert.equal((await inFile(next)).title, "Mine " + id);
+        assert.match(three.stdout, new RegExp(`${id} saved here is ${next}`));
+        for (const item of [id, next])
+          await removePlanRecord({ root, source: "Test", item });
+      }
+      // Renamed here and changed in the files: one record, with both.
+      await chmod(blocked, 0o500);
+      await assert.rejects(add({ item: "TW11", renameFrom: "TW10" }), {
+        code: "EACCES",
+      });
+      await chmod(blocked, 0o700);
+      const old = join(blocked, "TW10.json");
+      await writeFile(
+        old,
+        (await readFile(old, "utf8")).replace("Made here", "Said better"),
+      );
+      const joined = await pym(root, "plan", "status");
+      assert.equal(joined.code, 0, joined.stderr);
+      const said = await inFile("TW11");
+      assert.deepEqual(
+        [said.title, said.previousIds],
+        ["Said better", ["TW10"]],
+      );
+      await assert.rejects(readFile(old), { code: "ENOENT" });
+      for (const item of ["TW8", "TW11"])
+        await removePlanRecord({ root, source: "Test", item });
+    }
+    // Both finish v3 into v4, each its own way: one of the two whole, and the
+    // other's title and note are kept beside it. A file in its author's own
+    // form is left as it is.
+    {
+      const theirs = root + "-theirs",
+        design = (at) => join(at, ".pymtheg/design"),
+        ownForm = join(design(root), "plan/records/R10.json");
+      await writeFile(
+        ownForm,
+        JSON.stringify(JSON.parse(await readFile(ownForm, "utf8")), null, 4),
+      );
+      const asWritten = await readFile(ownForm, "utf8");
+      assert.equal((await pym(root, "plan", "status")).code, 0);
+      const mine = root + "-mine";
+      for (const copy of [mine, theirs])
+        await cp(root, copy, { recursive: true });
+      const finish = (at, rest, title) =>
+        pym(
+          at,
+          ...["plan", "finish", "v4", "--rest", rest],
+          ...["--title", title, "--note", `${title}, in full`],
+        );
+      const finished = await finish(theirs, "drop", "Their fourth");
+      assert.equal(finished.code, 0, finished.stderr);
+      const versions = join(design(mine), "versions");
+      await chmod(versions, 0o500);
+      assert.equal((await finish(mine, "carry", "My fourth")).code, 3);
+      await chmod(versions, 0o700);
+      await rm(design(mine), { recursive: true });
+      await cp(design(theirs), design(mine), { recursive: true });
+      assert.match(
+        (await pym(mine, "plan", "status")).stderr,
+        /each went on to v4 by itself: `keep saved` goes on with v4 as it was saved/,
+      );
+      const kept = await pym(mine, "plan", "keep", "saved");
+      assert.equal(kept.code, 0, kept.stderr);
+      assert.match(
+        (await pym(mine, "plan", "keep", "left-out")).stdout,
+        /in the files: Version v4, with the title "Their fourth", with the note "Their fourth, in full"/,
+      );
+      assert.equal(
+        await readFile(join(design(mine), "plan/records/R10.json"), "utf8"),
+        asWritten,
+      );
+      // What is said nowhere else is never dropped without a word.
+      assert.throws(() => inWords("other/x.json", "{}"), /would be lost/);
+      for (const copy of [mine, theirs]) await rm(copy, { recursive: true });
+    }
+    // Pymtheg's own lists take the entries of both: of a document, those of the
+    // side its text is from.
+    const headings = (...documents) =>
+      JSON.stringify({
+        documents: documents.map(([path, hash]) => ({ path, hash })),
+      });
+    assert.deepEqual(
+      JSON.parse(
+        mergeList(
+          "documents/.pymtheg-heading-identities.json",
+          {
+            was: headings(["a", 0], ["b", 0], ["gone", 0]),
+            saved: headings(["a", 1], ["b", 0], ["c", 1]),
+            files: headings(["a", 2], ["b", 2], ["gone", 0]),
+          },
+          (path) => (path === "a" ? "saved" : undefined),
+        ),
+      ).documents.map(({ path, hash }) => path + hash),
+      ["a1", "b2", "c1"],
+    );
     const again = await fromDocument();
     const detail = (item) => planItemDetail({ ...options, item });
     assert.deepEqual(

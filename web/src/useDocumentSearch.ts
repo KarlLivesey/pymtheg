@@ -7,6 +7,17 @@ import { useSearchSubmission } from "./useSearchSubmission";
 
 type Page = import("zod").infer<typeof searchPageSchema>;
 
+/** What is shown stays until the same search has been read as far again in the
+ * changed design: `coming` holds that meanwhile, and takes its place. */
+interface Listing {
+  page: Page | null;
+  /** Null while `page` is of the design as it is. */
+  coming: { page: Page | null } | null;
+  error: string;
+}
+const enough = (page: Page, wanted: number) =>
+  page.nextOffset === null || page.nextOffset >= wanted;
+
 /** Only a successful read advances the offset. A retry keeps the query
  * and earlier matches, just like the design records list. */
 export function useDocumentSearch(
@@ -14,18 +25,27 @@ export function useDocumentSearch(
   query: string,
   wanted: number,
 ) {
-  const [listing, setListing] = useState<{ page: Page | null; error: string }>({
+  const [listing, setListing] = useState<Listing>({
     page: null,
+    coming: null,
     error: "",
   });
-  const { page, error } = listing;
+  const { page: shown, coming, error } = listing;
+  const queryChanged = useChanged([query]);
   const revisionChanged = useChanged([revision]);
   const { changed, typing, ...submission } = useSearchSubmission(
     query,
     revisionChanged,
   );
-  if (changed) setListing({ page: null, error: "" });
+  if (changed)
+    setListing(
+      queryChanged || !shown
+        ? { page: null, coming: null, error: "" }
+        : { page: shown, coming: { page: null }, error: "" },
+    );
 
+  // The page that is read on.
+  const page = coming ? coming.page : shown;
   const offset = page ? page.nextOffset : 0;
   const path =
     query.trim() && !error && offset !== null && offset < wanted
@@ -57,12 +77,12 @@ export function useDocumentSearch(
         // A previous search can finish before its effect cleanup runs.
         setListing((current) => {
           if (current !== listing) return current;
-          return {
-            page: page
-              ? { ...next, matches: [...page.matches, ...next.matches] }
-              : next,
-            error: "",
-          };
+          const read = page
+            ? { ...next, matches: [...page.matches, ...next.matches] }
+            : next;
+          return coming && !enough(read, wanted)
+            ? { page: shown, coming: { page: read }, error: "" }
+            : { page: read, coming: null, error: "" };
         });
       })
       .catch((reason: unknown) => {
@@ -71,20 +91,20 @@ export function useDocumentSearch(
           reason instanceof Error ? reason.message : String(reason);
         setListing((current) =>
           current === listing
-            ? { page, error: message || "The request failed." }
+            ? { ...listing, error: message || "The request failed." }
             : current,
         );
       });
     return () => request.abort();
-  }, [typing, path, offset, listing, page]);
+  }, [typing, path, offset, listing, page, wanted, coming, shown]);
   return {
-    page,
+    page: shown,
     error,
-    pending: !!path,
+    pending: !!path && !coming,
     ...submission,
     retry: () => {
       submission.setSubmittedKey(null);
-      setListing({ page, error: "" });
+      setListing({ ...listing, error: "" });
     },
   };
 }

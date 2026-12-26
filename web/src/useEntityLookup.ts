@@ -74,5 +74,6 @@ export function useEntityLookup(revision: string | undefined): EntityLookup {
     },
     [revision],
   );
-  return { byId: found.revision === revision ? found.byId : none, need };
+  // The names of the revision before stay until those of this one are there.
+  return { byId: found.byId, need };
 }

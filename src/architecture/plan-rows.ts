@@ -826,10 +826,9 @@ export function recordHistory(
   return { total, items };
 }
 
-/** Whether a record's status is another than it was at a saved revision, as
- * its kept changes tell it; undefined where they do not (they began later, or
- * the plan came with a clone). */
-export function statusChangedSince(db: Database, revision: string | null) {
+/** The statuses a record was given after a saved revision and the one it had
+ * then, as this checkout's own history tells them. */
+function statusesSince(db: Database, revision: string | null) {
   const upTo =
     revision !== null &&
     !!db
@@ -840,22 +839,52 @@ export function statusChangedSince(db: Database, revision: string | null) {
         "SELECT MAX(h.seq) AS seq FROM plan_record_history AS h JOIN checkpoints AS c ON c.id = h.checkpoint WHERE c.rowid <= (SELECT rowid FROM checkpoints WHERE id = ?)",
       )
       .get(revision)?.seq;
-  if (typeof upTo !== "number") return () => undefined;
+  if (typeof upTo !== "number") return undefined;
+  const statusIn = (body: unknown) =>
+    body === undefined || body === null
+      ? undefined
+      : (
+          JSON.parse(unpackText(body, architectureLimits.documentBytes)) as {
+            status?: unknown;
+          }
+        ).status;
   const since = db.prepare(
-    "SELECT 1 FROM plan_record_history WHERE id = ? AND seq > ? LIMIT 1",
+    "SELECT body FROM plan_record_history WHERE id = ? AND seq > ? ORDER BY seq",
   );
   const last = db.prepare(
     "SELECT body FROM plan_record_history WHERE id = ? AND seq <= ? ORDER BY seq DESC LIMIT 1",
   );
-  return (r: { id: string; status: string }): boolean | undefined => {
-    if (!since.get(r.id, upTo)) return false;
-    const body = last.get(r.id, upTo)?.body;
-    if (body === undefined || body === null) return undefined;
-    const { status } = JSON.parse(
-      unpackText(body, architectureLimits.documentBytes),
-    ) as { status?: unknown };
-    return status !== r.status;
+  return {
+    since: (id: string) =>
+      since.all(id, upTo).map(({ body }) => statusIn(body)),
+    then: (id: string) => statusIn(last.get(id, upTo)?.body),
   };
+}
+/** Whether a record's status is another than it was at a saved revision;
+ * undefined where the history does not tell (it began later, or the plan came
+ * with a clone). */
+export function statusChangedSince(db: Database, revision: string | null) {
+  const history = statusesSince(db, revision);
+  return (r: { id: string; status: string }): boolean | undefined => {
+    if (!history) return undefined;
+    if (!history.since(r.id).length) return false;
+    const then = history.then(r.id);
+    return then === undefined ? undefined : then !== r.status;
+  };
+}
+/** Whether someone here gave a record another status after a saved revision,
+ * be it that it has the old one again. */
+export function statusTouchedSince(
+  db: Database,
+  revision: string | null,
+  id: string,
+): boolean {
+  const history = statusesSince(db, revision);
+  const then = history?.then(id);
+  return (
+    then !== undefined &&
+    history!.since(id).some((status) => status !== undefined && status !== then)
+  );
 }
 
 /** The plan documents of the rows' revision whose facts (`factsRule`) are

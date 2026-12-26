@@ -40,6 +40,12 @@ export const written = heldDigestMark,
   dirty = "design-text-dirty",
   loading = "design-text-loading",
   writing = "design-text-writing",
+  /** What is still to be saved of a design put together from two changes, as
+   * JSON: files and their texts (design-composed.ts). */
+  composing = "design-text-composing",
+  /** What choices between two changes did not keep and no revision has, as
+   * JSON (design-composed.ts). It stays. */
+  leftOut = "design-text-left-out",
   /** The store revision whose design the folder held when it was last
    * written or loaded. */
   writtenRevision = "design-text-revision",

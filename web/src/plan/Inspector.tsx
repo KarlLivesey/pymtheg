@@ -1,0 +1,455 @@
+// SPDX-License-Identifier: MIT
+// The open record of the plan, beside the list: what it is and how it stands,
+// when it is done, its code, why it is so, what it needs and what needs it.
+// A part with nothing in it is offered in one line at the end, not shown.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  planItemSchema,
+  type ArchitectureEntity,
+} from "../../../src/architecture/schema";
+import { statusSettled } from "../../../src/architecture/plan-progress";
+import { functionDesignOf } from "../../../src/architecture/function-design";
+import type { PlanItemDetail } from "../../../src/architecture/plan-item-reads";
+import { object, planEdit, type Detail } from "../ArchitectureViewData";
+import { api } from "../api";
+import type { OpenCode } from "../CodeLinkActions";
+import { CopyId } from "../CopyId";
+import { shownRecordId } from "../display";
+import { FunctionDesignSummary } from "../FunctionDesign";
+import type { RecordInVersion } from "../../../src/shared/plan-list";
+import { useRead } from "../home/useRead";
+import { ago } from "../ago";
+import { PlanningEvidence } from "../PlanningEvidence";
+import { RecordCodeLinks } from "../RecordCodeLinks";
+import { RecordTitle } from "../RecordTitle";
+import { RemovePlanRecord } from "../RemovePlanRecord";
+import { SaveButton, useSavingWaits } from "../SaveButton";
+import { drifted, shownItemState } from "../ui/state";
+import { setInVain, whyShown } from "./why-shown";
+import { StateMark } from "../ui/StateMark";
+import { besideLink, Connections } from "./Connections";
+import { Named, NextStep } from "./NextStep";
+import { RecordIssues } from "./RecordIssues";
+import "./inspector.css";
+
+/** Links shown before one asks for all of them. */
+const atFirst = 8;
+
+export function Inspector({
+  detail,
+  status,
+  drift,
+  revision,
+  byId,
+  impactCount,
+  setImpactCount,
+  inspect,
+  openDocument,
+  onOpenCode,
+  onOpenCopy,
+  changes,
+  blocked,
+  past,
+  onEdit,
+  onRemoved,
+}: {
+  detail: Detail;
+  /** Its state as the list shows it. */
+  status: string;
+  drift: boolean;
+  /** The revision shown; null when the record was read from another. */
+  revision: string;
+  byId: Map<string, ArchitectureEntity>;
+  impactCount: number;
+  setImpactCount: React.Dispatch<React.SetStateAction<number>>;
+  inspect: (id: string) => Promise<void>;
+  openDocument: (path: string) => Promise<void>;
+  onOpenCode: OpenCode;
+  onOpenCopy: (id: string) => void;
+  changes: number;
+  /** Another edit or a draft to recover comes first. */
+  blocked: boolean;
+  /** An earlier version of the plan is open. */
+  past: boolean;
+  onEdit: () => void;
+  onRemoved: (id: string) => void;
+}) {
+  const { entity, edges, impact, parts, incoming } = detail;
+  const data = object(detail.data) ? detail.data : {};
+  const id = typeof data.id === "string" ? data.id : shownRecordId(entity.id);
+  const acceptance = typeof data.acceptance === "string" && data.acceptance;
+  const evidence = typeof data.evidence === "string" && data.evidence;
+  const parent = typeof data.parent === "string" ? data.parent : "";
+  /** Where its code will be, as the plan has it. */
+  const lives = object(data.location)
+    ? ["path", "symbol", "signature"]
+        .flatMap(
+          (part) => (data.location as Record<string, string>)[part] ?? [],
+        )
+        .join(" · ")
+    : "";
+  const owned = entity.owner && entity.owner !== "unassigned";
+  const needs = edges.filter((edge) => edge.kind !== "part-of");
+  // What names this record, and what only depends on it through others.
+  const near = [...new Set([...impact.direct, ...impact.planning])];
+  const far = impact.transitive.filter((other) => !near.includes(other));
+  const question = entity.kind === "question";
+  const state = shownItemState(status, entity.kind);
+  const native = entity.document === "architecture/plan.json";
+  // All of it from one reading, so that nothing on the page denies another.
+  // The plan as it is has no revision here: right after a save the one shown
+  // is an earlier one.
+  const [again, setAgain] = useState(0);
+  const savingWaits = useSavingWaits();
+  const read = useRead<RecordInVersion>(
+    "architecture/record-in-version?" +
+      new URLSearchParams({
+        ...(past ? { revision } : {}),
+        id: entity.id,
+      }).toString(),
+    changes + again,
+    entity.id,
+  );
+  const stands = read.value;
+  const shown = stands?.shown;
+  const next = stands?.next;
+  const issues = stands?.issues ?? [];
+  // Said beside what they are about, or offered at the end: not twice.
+  const wrong = issues.filter(
+    (issue) =>
+      issue.kind !== "linked-code" &&
+      !["missing-criteria", "open-decision", "open-question"].includes(
+        issue.kind,
+      ) &&
+      !besideLink(issue, needs),
+  );
+  const top = useRef<HTMLParagraphElement>(null);
+  /** Leads to what the sentence speaks of, further down. */
+  const goTo = (what: string, or = what) => {
+    const record = top.current?.parentElement;
+    const at =
+      record?.querySelector<HTMLElement>(what) ??
+      record?.querySelector<HTMLElement>(or);
+    if (!at) return;
+    const folded = at.matches("summary") && at.closest("details");
+    if (folded) folded.open = true;
+    at.focus({ preventScroll: true });
+    at.scrollIntoView({ block: "nearest" });
+  };
+  const code = (
+    <RecordCodeLinks
+      onOpenCode={onOpenCode}
+      record={entity.id}
+      changes={changes}
+      loud={
+        next?.do === "relink" ||
+        next?.do === "tell-apart" ||
+        next?.do === "look-at-code" ||
+        next?.do === "moved-code"
+      }
+      never={question || statusSettled.has(entity.kind)}
+    />
+  );
+  const missing: string[] = [
+    ...(entity.summary ? [] : ["what it is"]),
+    ...(acceptance ? [] : ["when it is done"]),
+    ...(owned ? [] : ["an owner"]),
+    ...(evidence || incoming.length || question ? [] : ["evidence"]),
+    ...(needs.length ? [] : ["what it needs"]),
+  ];
+  const link = (target: string, note?: string) => (
+    <button
+      type="button"
+      className="text-link"
+      onClick={() => void inspect(target)}
+    >
+      <Named id={target} record={byId.get(target)} />
+      {note && <small>{note}</small>}
+    </button>
+  );
+  return (
+    <>
+      <p className="inspector-top" ref={top}>
+        <code title={id}>{id}</code>
+        <span>{entity.kind.replaceAll("-", " ")}</span>
+        <CopyId
+          key={id}
+          id={id}
+          label="Copy ID"
+          accessibleName={`Copy record ID ${id}`}
+        />
+        <SaveButton
+          bar
+          look="primary"
+          aria-label="Edit planning record"
+          disabled={blocked}
+          onClick={onEdit}
+        >
+          Edit
+        </SaveButton>
+      </p>
+      <h2 tabIndex={-1}>
+        <RecordTitle record={entity} />
+      </h2>
+      {next && stands && (
+        <NextStep
+          next={next}
+          stands={stands}
+          edit={planEdit(detail)}
+          revision={revision}
+          blocked={blocked}
+          onEdit={onEdit}
+          inspect={inspect}
+          goTo={goTo}
+          faults={wrong.length}
+        />
+      )}
+      {entity.conflictOf && (
+        <p role="alert" className="message error-message">
+          Conflicting identity: {entity.conflictOf}. This definition comes from{" "}
+          {entity.document}; other definitions remain separately visible.
+        </p>
+      )}
+      {entity.summary && <p className="record-summary">{entity.summary}</p>}
+      <dl className="inspector-facts">
+        <dt>State</dt>
+        <dd>
+          <span className="record-state">
+            <StateMark state={drift ? drifted(state) : state} />
+          </span>
+          <small className="eyebrow">
+            {past
+              ? "as recorded"
+              : whyShown(status, entity.kind, shown, next?.do === "read-code")}
+          </small>
+        </dd>
+        {parent && (
+          <>
+            <dt>Part of</dt>
+            <dd>{link(parent)}</dd>
+          </>
+        )}
+        {lives && (
+          <>
+            <dt>Place</dt>
+            <dd>
+              <code>{lives}</code>
+            </dd>
+          </>
+        )}
+        {owned && (
+          <>
+            <dt>Owner</dt>
+            <dd>{entity.owner}</dd>
+          </>
+        )}
+      </dl>
+      {setInVain(entity.status, shown) && (
+        <p className="muted">{setInVain(entity.status, shown)}</p>
+      )}
+      {acceptance && (
+        <>
+          <h3>Done when</h3>
+          <p>{acceptance}</p>
+        </>
+      )}
+      {code}
+      {(wrong.length > 0 || read.error) && (
+        <RecordIssues
+          read={{
+            issues: wrong,
+            error: read.error,
+            retry: () => setAgain((n) => n + 1),
+          }}
+          loud={next?.do === "differs"}
+          onOpenCopy={onOpenCopy}
+        />
+      )}
+      <Connections
+        edges={needs}
+        all={edges}
+        issues={issues}
+        revision={revision}
+        edit={planEdit(detail)}
+        editable={!blocked && !past && !entity.conflictOf}
+        link={link}
+        few={(label, rows) => <Few label={label}>{rows}</Few>}
+      />
+      {parts.length > 0 && (
+        <Few label="Parts">
+          {parts.map((part) => (
+            <li key={part}>{link(part)}</li>
+          ))}
+        </Few>
+      )}
+      {entity.kind === "decision" && object(data.previousDecision) && (
+        <p className="message notice-message">
+          The decision wording changed. Choose Edit to compare it with the
+          earlier wording and accept it again.
+        </p>
+      )}
+      <FunctionDesignSummary design={functionDesignOf(data)} />
+      {(evidence || incoming.length > 0 || question) && (
+        <PlanningEvidence
+          detail={detail}
+          byId={byId}
+          inspect={inspect}
+          limit={impactCount}
+          showMore={() => setImpactCount((n) => n + 100)}
+        />
+      )}
+      {near.length > 0 && (
+        <Few label="Needed by">
+          {near.map((other) => (
+            <li key={other}>{link(other)}</li>
+          ))}
+        </Few>
+      )}
+      {far.length > 0 && (
+        <Few label="Needed further on">
+          {far.map((other) => (
+            <li key={other}>{link(other)}</li>
+          ))}
+        </Few>
+      )}
+      {missing.length > 0 && (
+        <p className="inspector-missing">
+          Not said yet: {missing.join(", ")}.{" "}
+          <button
+            type="button"
+            className="text-link"
+            disabled={blocked}
+            title={savingWaits}
+            aria-disabled={!!savingWaits}
+            onClick={() => {
+              if (!savingWaits) onEdit();
+            }}
+          >
+            Add it
+          </button>
+        </p>
+      )}
+      <History key={`history ${entity.id}`} item={id} changes={changes} />
+      <details>
+        <summary>More about this record</summary>
+        {typeof data.originRevision === "string" && (
+          <p>
+            Based on stored revision{" "}
+            <code>{data.originRevision.slice(0, 12)}</code>. This is a proposal,
+            not a rewritten imported contract.
+          </p>
+        )}
+        <p>
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => void openDocument(entity.document)}
+          >
+            Open original document ↗
+          </button>
+        </p>
+        <pre>{JSON.stringify(detail.data, null, 2)}</pre>
+      </details>
+      {native && entity.conflictOf ? (
+        // Delete works by ID, which names every duplicate definition.
+        <p className="muted">
+          This ID has more than one definition. Edit one of them to a new ID to
+          resolve the duplicate; then either can be deleted.
+        </p>
+      ) : native ? (
+        <RemovePlanRecord
+          key={`remove ${entity.id}`}
+          id={planItemSchema.parse(detail.data).id}
+          contentHash={entity.contentHash}
+          disabled={blocked}
+          onRemoved={onRemoved}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** A list with a heading; the first few, then all when asked. */
+function Few({ label, children }: { label: string; children: ReactNode[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? children : children.slice(0, atFirst);
+  return (
+    <section aria-label={label} className="inspector-links">
+      <h3 tabIndex={-1}>
+        {label}
+        {children.length > atFirst && <small> {children.length}</small>}
+      </h3>
+      <ul>{shown}</ul>
+      {shown.length < children.length && (
+        <button
+          type="button"
+          className="text-link"
+          onClick={() => setAll(true)}
+        >
+          Show all {children.length}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** The versions the record was in and its last changes, read when opened. */
+function History({ item, changes }: { item: string; changes: number }) {
+  const [open, setOpen] = useState(false);
+  const [read, setRead] = useState<{
+    of: number;
+    detail?: PlanItemDetail;
+    error?: string;
+  }>();
+  useEffect(() => {
+    if (!open) return;
+    const request = new AbortController();
+    api(
+      "code-graph/plan-item?item=" + encodeURIComponent(item),
+      undefined,
+      request.signal,
+    )
+      .then((value) => {
+        if (!request.signal.aborted)
+          setRead({ of: changes, detail: value as PlanItemDetail });
+      })
+      .catch((reason: unknown) => {
+        if (!request.signal.aborted)
+          setRead({
+            of: changes,
+            error: reason instanceof Error ? reason.message : String(reason),
+          });
+      });
+    return () => request.abort();
+  }, [open, item, changes]);
+  const detail = read?.detail;
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>History</summary>
+      {read?.error ? (
+        <p role="alert">It could not be read. {read.error}</p>
+      ) : !detail ? (
+        <p role="status">Reading…</p>
+      ) : (
+        <ul>
+          {detail.versions.map((version) => (
+            <li key={version.version}>
+              {version.version}: {shownItemState(version.state).word}
+              {version.reason && ` (${version.reason})`}
+            </li>
+          ))}
+          {detail.changes.map((change, i) => (
+            <li key={i}>
+              {change.change}{" "}
+              <time dateTime={change.created}>{ago(change.created)}</time>:{" "}
+              {change.label}
+            </li>
+          ))}
+          {detail.changesTotal > detail.changes.length && (
+            <li>and {detail.changesTotal - detail.changes.length} before</li>
+          )}
+        </ul>
+      )}
+    </details>
+  );
+}

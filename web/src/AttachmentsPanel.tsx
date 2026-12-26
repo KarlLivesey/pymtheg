@@ -44,15 +44,20 @@ const stateText = {
 export function AttachmentsPanel({ revision }: { revision: string }) {
   const path =
     "architecture/attachments?revision=" + encodeURIComponent(revision);
-  const summary = usePanelRead<unknown>(path + "&summary=1", revision);
-  const count = summarySchema.safeParse(summary.data).data?.count;
-  // Keep the list and selected page when collapsed. A new revision mounts
-  // a new panel, so it starts with only the recorded count again.
+  // Of another revision the last answer stays until the new one is there.
+  const summary = usePanelRead<unknown>(
+    path + "&summary=1",
+    revision,
+    "",
+    "summary",
+  );
+  const count = summarySchema.safeParse(summary.last).data?.count;
+  // Keep the list and selected page when collapsed.
   const [opened, setOpened] = useState(false);
-  const list = usePanelRead<unknown>(opened ? path : "", revision);
+  const list = usePanelRead<unknown>(opened ? path : "", revision, "", "list");
   const attachments = useMemo(
-    () => attachmentSchema.array().safeParse(list.data).data,
-    [list.data],
+    () => attachmentSchema.array().safeParse(list.last).data,
+    [list.last],
   );
   const [selection, select] = useState<{
     attachment: Attachment;
@@ -75,11 +80,18 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
   const read = usePanelRead<unknown>(
     selection ? file + "&offset=" + (turn?.target.offset ?? 0) : "",
     selection ?? revision,
-    revision,
+    "",
+    selection
+      ? JSON.stringify([
+          selection.attachment.sourceId,
+          selection.attachment.path,
+          turn?.target.offset ?? 0,
+        ])
+      : "",
   );
-  const busy = !!selection && read.data === undefined && !read.error;
+  const busy = !!selection && read.last === undefined && !read.error;
   const result =
-    read.data === undefined ? undefined : pageSchema.safeParse(read.data);
+    read.last === undefined ? undefined : pageSchema.safeParse(read.last);
   // Until the turn succeeds, navigate from the page still on screen.
   // A reply reporting a changed or missing file replaces that page too.
   const page = result?.data ?? turn?.page;
@@ -101,16 +113,16 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
   }
   const pageError =
     read.error || (result?.error && "Unexpected attachment page.");
-  if (summary.error || (summary.data !== undefined && count === undefined))
-    return (
+  const countError =
+    summary.error || (summary.last !== undefined && count === undefined) ? (
       <p role="alert">
         {summary.error || "Unexpected attachment count."}{" "}
         <button className="text-link" onClick={summary.retry}>
           Retry attachment count
         </button>
       </p>
-    );
-  if (!count) return null;
+    ) : null;
+  if (!count) return countError;
   return (
     <details
       onToggle={(event) => {
@@ -123,9 +135,9 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
           Large files a folder import kept by path, size and SHA-256. Their
           content stays in the source folder and is never stored or parsed.
         </p>
+        {countError}
         {opened &&
-          !attachments &&
-          (list.error || list.data !== undefined ? (
+          (list.error || (list.last !== undefined && !attachments) ? (
             <p role="alert">
               {list.error || "Unexpected attachment list."}{" "}
               <button className="text-link" onClick={list.retry}>
@@ -133,7 +145,7 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
               </button>
             </p>
           ) : (
-            <p role="status">Checking attachments…</p>
+            !attachments && <p role="status">Checking attachments…</p>
           ))}
         {attachments && (
           <AttachmentList
@@ -183,7 +195,9 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
         )}
         {pageError && (
           <p role="alert">
-            {turn && "Could not turn the page. Your place is unchanged. "}
+            {turn &&
+              read.last === undefined &&
+              "Could not turn the page. Your place is unchanged. "}
             {pageError}{" "}
             <button className="text-link" onClick={read.retry}>
               Retry attachment
@@ -279,7 +293,11 @@ function AttachmentList({
           <li key={a.sourceId + "\0" + a.path}>
             <button
               className="architecture-row"
-              aria-current={selected === a || undefined}
+              aria-current={
+                (selected?.sourceId === a.sourceId &&
+                  selected.path === a.path) ||
+                undefined
+              }
               onClick={() => onSelect(a)}
             >
               <strong>{a.path}</strong>

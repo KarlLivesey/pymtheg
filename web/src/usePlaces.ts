@@ -158,12 +158,12 @@ export function usePlaces() {
   }
 
   /** What the shown view shows, as its address. */
-  const onShown = (address: Address, more?: unknown) => {
+  const onShown = (address: Address, more?: unknown, along = false) => {
     // A view that has just left the screen has nothing to say.
     if (shownAt(address) !== shown) return;
     last.current[address.view] = address;
     noteShown(address);
-    report(address, more);
+    report(address, more, along);
   };
   const atHome = useEffectEvent(() => report({ view: "home" }));
   useLayoutEffect(() => {
@@ -201,6 +201,9 @@ export function usePlaces() {
     chosen,
     code,
     design,
+    /** Whether what is shown was opened from the map: its position alone is
+     * kept however one goes on. */
+    fromMap: cameFrom()?.show === "map",
     openView,
     openRecord: activeRequest,
     go,

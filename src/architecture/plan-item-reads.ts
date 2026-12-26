@@ -207,10 +207,14 @@ export async function planItemDetail(
         );
       return records;
     };
-    // The versions it was in under this ID or an earlier one.
+    // The versions it was in under this ID or an earlier one that no other
+    // record has now.
+    const earlier = (record.previousIds ?? []).filter(
+      (one) => !snapshot.records.record(one),
+    );
     const history = table.itemHistory(
       store.db,
-      [id, ...(record.previousIds ?? [])],
+      [id, ...earlier],
       pageArgument(input.offset, 0, Number.MAX_SAFE_INTEGER),
       Math.max(1, pageArgument(input.limit, 100, 1000)),
     );
@@ -228,7 +232,10 @@ export async function planItemDetail(
       status: versionId
         ? (new Map(
             codeItemStatuses(snapshot.records, code, [record], entryOf),
-          ).get(id) ?? record.status)
+          ).get(id) ??
+          // As it was then, which a clone has no other record of.
+          entryOf(id)?.endedAs ??
+          record.status)
         : [...shownStates(store.db, snapshot, code, [record])][0]![1].state,
       note: record.detail,
       acceptance: record.acceptance,

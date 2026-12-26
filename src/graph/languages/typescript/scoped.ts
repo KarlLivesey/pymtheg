@@ -224,7 +224,7 @@ export function outsideDependentsSurface(
 /**
  * The parts inside function bodies that other files read only through the
  * checker (scoped-checker.ts compares what it tells them) and in object-
- * producer lookups, whose files are analysed with the edited one.
+ * producer lookups: files whose lookups read it are analysed with it.
  */
 const INSIDE_BODIES = new Set<SurfacePart>([
   "return",
@@ -247,12 +247,47 @@ export function sameOutsideBodies(
   return !!left && JSON.stringify(left) === JSON.stringify(right);
 }
 
-/** The parts of a file's writes that receiver walks scan every file for. */
-const SCANNED_WRITES = new Set<SurfacePart>(["write", "assign", "reflect"]);
+/** The parts of a file's writes that receiver walks and object-producer
+ * lookups scan every file for. */
+const SCANNED_WRITES = new Set<SurfacePart>([
+  "write",
+  "assign",
+  "reflect",
+  "delete",
+]);
+
+/** A file's writes, each in the scopes that declare a name written in one of
+ * them: these decide whose variable it is. */
+function scannedWrites(parts: readonly [SurfacePart, string][] | undefined) {
+  const names = new Set(
+    parts
+      // An assignment's value is read in this file: only what it writes to.
+      ?.filter(([part]) => SCANNED_WRITES.has(part) && part !== "assign")
+      .flatMap(
+        ([, text]) => text.match(/[\p{ID_Start}$_][\p{ID_Continue}$]*/gu) ?? [],
+      ),
+  );
+  const kept: string[][] = [];
+  /** Whether each open scope declares such a name. */
+  const open: boolean[] = [];
+  for (const [part, text] of parts ?? []) {
+    if (SCANNED_WRITES.has(part)) kept.push([part, text]);
+    else if (part === "scope" && text === "end") {
+      if (open.pop()) kept.push([text]);
+    } else if (part === "scope") {
+      const own = text
+        .split(" ")
+        .filter((value) => names.has(value.split(",")[0]!));
+      open.push(own.length > 0);
+      if (own.length) kept.push(own);
+    }
+  }
+  return kept;
+}
 
 /**
- * What a receiver walk in any other file may find in this one without having
- * read it before (receiver-arms: the program-wide member writes and import
+ * What a receiver walk or an object-producer lookup in any other file may find
+ * in this one without having read it before (the program-wide writes and import
  * index): its writes, and its import and export declarations.
  */
 export function scannedSurface(
@@ -261,9 +296,7 @@ export function scannedSurface(
   source: ts.SourceFile,
 ): string {
   return JSON.stringify([
-    surfaceParts(path, text, source)?.filter(([part]) =>
-      SCANNED_WRITES.has(part),
-    ),
+    scannedWrites(surfaceParts(path, text, source)),
     source.statements
       .filter(
         (statement) =>

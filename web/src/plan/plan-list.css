@@ -38,37 +38,144 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   }
   .architecture-browser.plan-records.record-reader {
-    grid-template: auto minmax(0, 1fr) / minmax(0, 1.2fr) minmax(340px, 1fr);
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) min(
+        var(--inspector),
+        calc(100% - 320px)
+      );
   }
   .plan-records.record-reader > .plan-list {
     grid-row: 1 / 3;
     border-right: 1px solid var(--line);
   }
-  .plan-records > .architecture-back {
-    grid-area: 1 / 2;
-    margin: var(--space-3) var(--space-6) 0;
-  }
   .plan-records.record-reader > .architecture-detail {
-    grid-area: 2 / 2;
+    grid-area: 1 / 2 / 3;
     border: 0;
     border-radius: 0;
     padding: var(--space-4) var(--space-6);
   }
 }
-@media (max-width: 1100px) {
-  .plan-records:has(.architecture-back) > .plan-list {
+/* A little narrower the open record lies over the right part of the list. */
+@media (min-width: 701px) and (max-width: 1100px) {
+  /* Not over a form: that has the page while it is open. */
+  .architecture-workspace[data-form]
+    > .plan-records
+    > :is(.architecture-detail, .architecture-back) {
     display: none;
   }
+  .architecture-workspace:has(> .record-reader)
+    > :is(.message, .architecture-import) {
+    margin-right: calc(
+      min(var(--inspector), calc(100vw - 320px)) + var(--space-4)
+    );
+  }
+  .architecture-browser.plan-records {
+    position: relative;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plan-records:has(.architecture-back) > .plan-list {
+    display: block;
+  }
+  .plan-records.record-reader > .architecture-detail {
+    position: fixed;
+    /* Never over what has to be said, nor over its way out. */
+    inset: 88px 0 var(--bar-below, 0px) auto;
+    z-index: 12;
+    display: block;
+    width: min(var(--inspector), calc(100vw - 320px));
+    max-height: none;
+    overflow: auto;
+    border: 0;
+    border-radius: 0;
+    padding: var(--space-3) var(--space-4);
+    box-shadow: var(--shadow);
+    animation: inspector-in var(--calm);
+  }
+}
+@keyframes inspector-in {
+  from {
+    transform: translateX(16px);
+  }
+}
+/* The way out: a sign at the end of the record's first line. */
+.plan-records .back-sign,
+.plan-divider {
+  display: none;
+}
+@media (min-width: 701px) {
   .plan-records > .architecture-back {
-    margin: var(--space-3) var(--space-4) 0;
+    position: fixed;
+    top: 104px;
+    right: var(--space-4);
+    z-index: 13;
+    display: block;
+    width: var(--control-bar);
+    min-height: var(--control-bar);
+    margin: 0;
+    padding: 0;
+    border-color: transparent;
+    background: var(--surface);
+    font-size: var(--text-lead);
+  }
+  .plan-records .back-sign {
+    display: inline;
+  }
+  .plan-records .back-words {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    clip-path: inset(50%);
+  }
+}
+@media (min-width: 1101px) {
+  .plan-divider {
+    z-index: 2;
+    display: block;
+    grid-area: 1 / 2 / 3;
+    justify-self: start;
+    width: 9px;
+    margin-left: -5px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .plan-divider:is(:hover, :focus-visible) {
+    background: linear-gradient(
+      to right,
+      transparent 3px,
+      var(--action) 3px 6px,
+      transparent 6px
+    );
+    outline: none;
+  }
+}
+@media (max-width: 700px) {
+  .plan-records:has(.architecture-back) > .plan-list {
+    display: none;
   }
   .plan-records {
     background: var(--surface);
   }
+  /* One line stays in reach: back, what it is, Edit. */
+  .plan-records > .architecture-back {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    width: 68px;
+    height: 44px;
+    min-height: 44px;
+    margin: 4px 0 -48px var(--space-1);
+    padding: 0;
+    border-color: transparent;
+    background: none;
+  }
+  /* The way back above says it. */
+  .plan-records .return-to-map {
+    display: none;
+  }
   .plan-records > .architecture-detail {
     border: 0;
     border-radius: 0;
-    padding: var(--space-4);
+    padding: var(--space-3);
   }
 }
 .plan-list > ul {
@@ -161,16 +268,34 @@
 .plan-row-state {
   width: 5.5rem;
 }
-/* Beside an open record what it is called has the room. */
+/* Beside an open record what it is called has the room: first what is empty
+   goes, then what the record says too, the name last. */
+@container plan-list (max-width: 62rem) {
+  .plan-list > ul[data-empty~="trouble"] .plan-row-trouble,
+  .plan-list > ul[data-empty~="group"] .plan-row-group {
+    display: none;
+  }
+}
+@container plan-list (max-width: 56rem) {
+  .record-reader .plan-row-group,
+  .record-reader .plan-row-owner {
+    display: none;
+  }
+}
 @container plan-list (max-width: 47.5rem) {
   .plan-row-group,
   .plan-row-owner {
     display: none;
   }
-}
-@container plan-list (max-width: 37.5rem) {
   .plan-row-trouble {
-    width: 10.5rem;
+    width: auto;
+    max-width: 10.5rem;
+  }
+}
+@container plan-list (max-width: 30rem) {
+  .plan-row-state {
+    position: absolute;
+    clip-path: inset(50%);
   }
 }
 /* Its place is kept while it is read. */
@@ -197,6 +322,13 @@
   border-radius: var(--corner);
   background: var(--lichen-bg);
 }
+.record-issues.quiet {
+  padding: 0;
+  background: none;
+}
+.record-issues.quiet h3 {
+  color: inherit;
+}
 .record-issues h3 {
   margin: 0 0 var(--space-1);
   color: var(--lichen);
@@ -214,24 +346,27 @@
   .plan-list {
     overflow: visible;
   }
-  /* Three rows: the views with what can be done, which records, the filter. */
-  .tools:has(.plan-which) .tools-actions {
-    order: 1;
-  }
+  /* Two rows: which records, then the filter and what can be done. */
   .tools:has(.plan-which) .tools-filter {
-    order: 2;
-    flex-basis: 100%;
+    display: contents;
   }
   .tools .plan-which {
-    flex-basis: 100%;
+    flex: 1 0 100%;
   }
   .plan-which button {
     flex: 1;
+    padding-inline: var(--space-2);
   }
   .tools:has(.plan-which) .search {
-    flex: 1;
+    flex: 1 1 80px;
+    min-width: 80px;
   }
-  .tools .segmented button {
+  .tools:has(.plan-which) .tools-actions {
+    flex-wrap: nowrap;
+    margin: 0;
+  }
+  .where-slot .segmented button {
+    min-height: 44px;
     padding-inline: var(--space-2);
   }
   .plan-row-group {

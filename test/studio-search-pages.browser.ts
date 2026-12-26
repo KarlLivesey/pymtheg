@@ -162,8 +162,8 @@ try {
   await page.getByRole("button", { name: "Retry opening" }).press("Enter");
   await expect(failedRead).toHaveCount(0);
   const back = page.getByRole("button", {
-    name: "← Back to records",
-    exact: true,
+    // Its name on a phone.
+    name: /^(← Back to records|Back to the list)$/,
   });
   // Beside the list the focus stays on the line.
   await expect(lastRecord).toBeFocused();
@@ -339,6 +339,66 @@ try {
   await expect(documents.first()).toBeFocused();
   await page.keyboard.press("PageDown");
   await expect(documents.nth(10)).toBeFocused();
+  // Another writer saves: all that was found stays, with the focus, until as
+  // much of it is read again.
+  await page.evaluate(() => {
+    const seen = window as unknown as { fewest: number };
+    const list = document.querySelector(".architecture-rows")!;
+    seen.fewest = list.childElementCount;
+    new MutationObserver(() => {
+      seen.fewest = Math.min(seen.fewest, list.childElementCount);
+    }).observe(list, { childList: true });
+  });
+  const lastRead = page.waitForResponse(/search-page\?.*offset=100/);
+  const { service } = app;
+  const change = async (words: string) =>
+    studio.editArchitectureDocument(
+      service,
+      (await studio.architectureHead(service))!,
+      "doc000.md",
+      `# Design 0\n${words}\n`,
+      "Change the first one",
+      new AbortController().signal,
+      false,
+      undefined,
+      "Test",
+    );
+  const named = "Searchneedle 0 mentions B13. See SEARCHNEEDLE again.";
+  await change(named);
+  await (await lastRead).finished();
+  await expect(count).toHaveText("Showing 125 of 125 documents");
+  await expect(documents.nth(10)).toBeFocused();
+  assert.equal(
+    await page.evaluate(() => (window as unknown as { fewest: number }).fewest),
+    125,
+  );
+  // One that no longer matches is gone, and does not come back while the next
+  // change is read, nor when that fails.
+  await change("Nothing to find.");
+  await expect(count).toHaveText("Showing 124 of 124 documents");
+  let fail = () => {};
+  const failing = new Promise<void>((resolve) => (fail = resolve));
+  const searches = /\/api\/architecture\/search-page/;
+  await page.route(searches, async (route) => {
+    await failing;
+    await route.fulfill({
+      status: 503,
+      json: { error: "Search unavailable." },
+    });
+  });
+  const readAgain = page.waitForRequest(searches);
+  await change(named);
+  await readAgain;
+  await expect(count).toHaveText("Showing 124 of 124 documents");
+  await expect(documents).toHaveCount(124);
+  fail();
+  await expect(alert).toContainText("Search unavailable.");
+  await expect(documents).toHaveCount(124);
+  await page.unroute(searches);
+  await retrySearch.click();
+  await expect(search).toBeFocused();
+  await expect(count).toHaveText("Showing 125 of 125 documents");
+  await documents.nth(10).focus();
   await page.keyboard.press("Escape");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("Searchneedle");
@@ -440,7 +500,7 @@ try {
     root,
     source: "test",
     action: "plan",
-    items: [step(9)],
+    items: [{ ...step(9), connections: [{ kind: "depends-on", to: "N1" }] }],
   });
   await reading;
   await page.goBack();
@@ -455,6 +515,42 @@ try {
   await expect(detail).toContainText("Design 93");
   await page.goBack();
   await expect(line("Design 93")).toBeFocused();
+  // What waits says for what, and leads there.
+  await clear.click();
+  await which("Next").click();
+  await line("Step 9").click();
+  await expect(detail).toContainText("Waits for");
+  await expect(detail).toContainText("N1 Step 1");
+  // It says so all the while another writer saves and it is read again.
+  await detail.evaluate((e) => {
+    const seen = window as unknown as { gaps: number };
+    seen.gaps = 0;
+    new MutationObserver(() => {
+      if (!/Waits for.*N1 Step 1/.test(e.textContent)) seen.gaps++;
+    }).observe(e, { childList: true, subtree: true, characterData: true });
+  });
+  const waitsRead = page.waitForResponse(/record-in-version\?/);
+  await changePlanVersion({
+    root,
+    source: "Test",
+    action: "plan",
+    items: [step(10)],
+  });
+  await (await waitsRead).finished();
+  await expect(line("Step 10")).toBeVisible();
+  await expect(detail.getByText("History", { exact: true })).toHaveCount(1);
+  assert.equal(
+    await page.evaluate(() => (window as unknown as { gaps: number }).gaps),
+    0,
+  );
+  await detail.getByRole("button", { name: "N1 Step 1" }).first().click();
+  await expect(
+    detail.getByRole("heading", { name: "Step 1", exact: true }),
+  ).toBeVisible();
+  await expect(detail).not.toContainText("Waits for");
+  await back.click();
+  await which("All").click();
+  await showSections();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => scrollTo(0, 0));
   // The line itself, not whichever is drawn first while the width changes.
@@ -483,16 +579,25 @@ try {
     await chosen.focus();
     const top = async () => (await chosen.boundingBox())!.y;
     const before = await top();
-    for (const way of ["button", "Back", "Escape"]) {
-      await chosen.click();
+    for (const way of ["button", "Back", "Back again", "Escape"]) {
+      // Forward goes into the record that Back came out of.
+      if (way === "Back again") await page.goForward();
+      else await chosen.click();
       await expect(back).toBeVisible();
-      await expect(rows.first()).toBeHidden();
+      // On a phone it takes the list's place; on a tablet it lies over it.
+      await expect(rows.first()).toBeVisible({ visible: width > 700 });
       if (way === "button") await back.click();
-      else if (way === "Back") await page.goBack();
+      else if (way.startsWith("Back")) await page.goBack();
       else {
         await back.focus();
         await page.keyboard.press("Escape");
+        // Beside its line it goes there first, and is closed from it.
+        if (width > 700) {
+          await expect(chosen).toBeFocused();
+          await page.keyboard.press("Escape");
+        }
       }
+      await expect(back).toHaveCount(0);
       await expect(chosen).toBeFocused();
       assert.ok(
         Math.abs((await top()) - before) < 1.5,

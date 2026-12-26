@@ -1,5 +1,39 @@
 # Changes
 
+## 0.9.16
+
+A SvelteKit project that was only just cloned gets most of its links, before its own settings are generated. Queries that change nothing take about half the time in large projects. In Studio, an open record says first what to do next with it, and a phone shows the plan instead of toolbars.
+
+Upgrading from 0.9.15 does not change your planning database. Your code is indexed again at the next sync, which can take a while on a large project. In a trusted Rust project, the answers from rust-analyzer that 0.9.15 kept are used again if the tools and the project's inputs are still the same.
+
+### TypeScript and JavaScript
+
+- Where a config extends a `tsconfig*.json` or `jsconfig*.json` that is not there, the rest of the config is used. This is the usual state of a SvelteKit project before its settings are generated, and of a Nuxt project whose config extends them; until now every file under such a config had no links. In a SvelteKit project with 71,551 calls, all of them showed nothing; now 8.7% do. In a Nuxt project, with a config that extends the missing file, it went from 99.4% to 31.3%. A config that names the missing file in `references`, as newer Nuxt projects do, works as before (#2763).
+- Where a config extends a missing file, `graph status` names that file. Until it is there, `graph index`, `graph status` and queries still end with exit code 2, as the answers are incomplete. Generating it gives more links, and the next command notices it by itself (#2763).
+- In such a project, a call through an import by name that leads to another package of the same repository has no definite answer, since the missing file could lead it elsewhere. `callees` shows it as unresolved; `callers` of the function lists it among the possible callers. Links to installed packages stand, and say that they were found without that file (#2763).
+- An index with nothing changed no longer analyses the files under such a config again. In turborepo it takes about 5 seconds instead of 92 to 165 (#2763).
+
+### Faster queries
+
+- A command reads only the files that changed since the last one, and those changed in the two seconds before. It tells by their size, times and number in the file system. In gitea, with 3,628 files and not trusted, `graph callers` takes 1.35 seconds instead of 2.66 and `graph status` 0.54 instead of 1.04; `graph index` with nothing changed takes 1.45 instead of 2.77. `graph index --full` still reads everything, which helps if a network drive reports old times (#2771).
+- In a large Go project that you trust, most of a query's time can go into Go's own check, which is as slow as before.
+- On FAT disks, such as many USB sticks, every file is read each time, as before, because a change could go unseen there (#2773).
+
+### Studio
+
+- An open record begins with one sentence: what to do next with it, with the place to do it. For example that it waits for another record, that a decision is still to be made, or that its linked code is gone and can be replaced. Below it stand its state with the reason, what it needs, when it is done, and its code (#2761).
+- The record stands beside the list. Up and Down go through the list and the record follows; Enter goes into it, Escape comes back. The line between the two sets its width, which holds until you start Studio again (#2761).
+- Where a connected record or linked code changed since you looked at it, you can look at the change there and say that it still fits. For connections, one press covers all that changed, and it has no undo (#2761).
+- When Git leaves its conflict marks in a design file after a pull, or a design file cannot be read for another reason, Studio goes on showing the plan as it was last read, and says so. Saving is off until the files are mended, and a form that you had open keeps its text. Commands and agents are still refused meanwhile (#2765).
+- On a phone, an open record starts at the top of the screen, under one line with the way back, what it is, and Edit. The Map's header takes two lines. "Trust this repository?" is under Menu, which shows "!" while it waits for your answer (#2770).
+- Opening a record is faster in a large plan: with 100,000 records, reading what its page shows takes 19 to 24 milliseconds instead of 92 to 115 (#2772).
+
+### Fixes
+
+- On a phone, "Trust this repository?" could lie over the Map's buttons, so that they could not be pressed (#2761).
+- In a clone or after a pull, `pymtheg plan item` for a finished version names the status that the record had when the version ended. Before, it named today's. For a decision, this needs a version finished with 0.9.16 or later (#2761).
+- When you go from one record to another in Studio, the keyboard's place goes along. Before, it was lost (#2770).
+
 ## 0.9.15
 
 SvelteKit projects get links in their TypeScript and JavaScript files, where until now they had none, and Nuxt projects get more. Very large TypeScript repositories can be indexed with much less memory. Studio has five places instead of many screens, one search over everything, and a Home that says what to do next.

@@ -4,17 +4,7 @@ import { bare } from "./plan-records-read.js";
 import type { PlanReading } from "./plan-version-shape.js";
 import type { EntryProgressState, PlanVersionEntry } from "./plan-versions.js";
 import { chunks } from "./view.js";
-
-/** Planned connection kinds by which a record waits for its target. */
-const waitsForTarget = new Set([
-  "depends-on",
-  "calls",
-  "uses-type",
-  "imports",
-  "extends",
-  "implements",
-  "tests",
-]);
+import { waitsForTarget } from "./waiting-kinds.js";
 
 /** Direction is the order of waiting, which can reverse a recorded link. */
 export function plannedWait(item: string, kind: string, target: string) {
