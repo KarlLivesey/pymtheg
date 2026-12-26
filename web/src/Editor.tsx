@@ -124,6 +124,23 @@ export type EditorActions = {
   redo: () => void;
 };
 
+/** Where the page scrolls (a phone), the editor scrolls itself and then the
+ * page, and knows nothing of what stands over the page's lower edge: the page
+ * answers for that, by the room its own stylesheet keeps there. */
+function clearOfPageEdge(view: EditorView, { head }: { head: number }) {
+  requestAnimationFrame(() => {
+    const page = document.scrollingElement;
+    const caret = view.dom.isConnected && view.coordsAtPos(head);
+    if (!page || !caret) return;
+    const kept = parseFloat(getComputedStyle(page).scrollPaddingBottom) || 0;
+    // The row is higher than its letters.
+    const bottom = caret.bottom + view.defaultLineHeight / 2;
+    const covered = bottom - (innerHeight - kept);
+    if (kept && covered > 0) page.scrollTop += covered;
+  });
+  // The editor's own scrolling goes on.
+  return false;
+}
 export interface CaretPlace {
   line: number;
   column: number;
@@ -199,14 +216,7 @@ export function Editor(props: {
           }
         }, messages),
         EditorView.lineWrapping,
-        // Where the page scrolls (a phone), what stands at its lower edge
-        // covers no line one goes to: shell.css knows how high that is.
-        EditorView.scrollMargins.of(() => ({
-          bottom:
-            parseFloat(
-              getComputedStyle(document.documentElement).scrollPaddingBottom,
-            ) || 0,
-        })),
+        EditorView.scrollHandler.of(clearOfPageEdge),
         EditorView.contentAttributes.of({
           "aria-label": "Specification source",
           // Read-only snapshots need keyboard focus for search and Escape.

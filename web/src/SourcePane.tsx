@@ -2,7 +2,7 @@
 // The source pane: one design edited as text or as blocks, with the text
 // editor's block menu, navigation and format actions, and the interface hint.
 import type React from "react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import type { EditorOffsets } from "../../src/studio/editor-offsets";
 import type { RangeDraft } from "../../src/studio/range-data";
@@ -29,6 +29,7 @@ function lineCount(value: string) {
 }
 
 export function SourcePane({
+  below,
   file,
   path,
   deleted,
@@ -71,6 +72,8 @@ export function SourcePane({
   appliedFocus,
   onAppliedFocus,
 }: {
+  /** The status bar where it has no place of its own: under the text. */
+  below: ReactNode;
   file: string;
   // Absolute path of the open file.
   path: string;
@@ -395,6 +398,7 @@ export function SourcePane({
           onUnfreeze={onUnfreeze}
         />
       </InStatusBar>
+      {below}
     </section>
   );
 }

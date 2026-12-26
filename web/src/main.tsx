@@ -718,6 +718,15 @@ function App() {
     selection.selectTab(view, true);
   }
   const asksTrust = project?.trust === "unanswered";
+  const statusBar = (
+    <StatusBar
+      current={current}
+      active={active}
+      previous={!!evidence?.warning}
+      recovery={recovery}
+      hasUnsavedWork={hasUnsavedWork}
+    />
+  );
   return (
     <SavingWaits
       value={
@@ -1133,6 +1142,7 @@ function App() {
             ) : (
               <div className="work-area">
                 <SourcePane
+                  below={phone && statusBar}
                   file={file}
                   path={sourcePath}
                   deleted={source.diskFile?.exists === false}
@@ -1231,13 +1241,7 @@ function App() {
                 />
               </div>
             )}
-            <StatusBar
-              current={current}
-              active={active}
-              previous={!!evidence?.warning}
-              recovery={recovery}
-              hasUnsavedWork={hasUnsavedWork}
-            />
+            {!phone && statusBar}
           </>
         )}
       </Shell>
