@@ -136,7 +136,8 @@ export function usesOf(
       for (const { kind, at, start } of sites) {
         const site = { kind, file: at, ...lineAt(locations, at, start) };
         const key = `${at}:${site.line}`;
-        if (!byLine.has(key)) byLine.set(key, site);
+        // One that calls it there may name it there as well.
+        if (!byLine.has(key) || kind === "calls") byLine.set(key, site);
       }
       return {
         id: first.other,
