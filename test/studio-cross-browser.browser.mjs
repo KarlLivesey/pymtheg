@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { browserLaunchOptions, browserType } from "./browser-launch.ts";
+import { browserLaunchOptions, browserType, resize } from "./browser-launch.ts";
 import {
   chromium,
   firefox,
@@ -88,7 +88,7 @@ try {
   await expect(form.getByLabel("Short title")).toHaveValue(
     "Keep one customer record",
   );
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resize(page, { width: 390, height: 844 });
   assert.equal(
     await page.evaluate(
       () => document.documentElement.scrollWidth > innerWidth,
