@@ -134,6 +134,29 @@ export function sourceLines(file: GraphSource, through = file.text.length) {
   return file.starts;
 }
 
+/** The code around a line, as it was indexed. */
+export interface CodeLines {
+  file: string;
+  line: number;
+  firstLine: number;
+  lines: string[];
+}
+const AROUND = 40;
+export function linesAround(
+  store: SqliteGraphStore,
+  path: string,
+  line: number,
+  cache?: SourceCache,
+): CodeLines | null {
+  const file = fileSource(store, path, cache);
+  const starts = sourceLines(file);
+  if (!file.text || line > starts.length) return null;
+  const firstLine = Math.max(1, line - AROUND);
+  const text = file.text.slice(starts[firstLine - 1], starts[line + AROUND]);
+  const lines = text.replace(/\r?\n$/, "").split(/\r?\n/);
+  return { file: path, line, firstLine, lines };
+}
+
 export interface SourceContext {
   line: number;
   firstLine: number;

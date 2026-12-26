@@ -84,8 +84,8 @@ function crumbsOf(level: Level): { label: string; level: Level }[] {
     list.push({
       label:
         level.direction === "out"
-          ? `what ${level.name} touches`
-          : `what touches ${level.name}`,
+          ? `what ${level.name} uses`
+          : `who uses ${level.name}`,
       level,
     });
   if (level.type === "path")

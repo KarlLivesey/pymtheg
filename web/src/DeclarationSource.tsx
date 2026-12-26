@@ -30,7 +30,8 @@ export function NumberedSource({
   highlight?: number;
 }) {
   return (
-    <pre className="code-graph-source">
+    // Scrolled by its keys, whoever has no wheel.
+    <pre className="code-graph-source" tabIndex={0}>
       {lines.map((line, i) => (
         <span key={i}>
           <i>{firstLine + i}</i>

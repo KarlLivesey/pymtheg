@@ -7,7 +7,13 @@ import { parentPort, threadId, workerData } from "node:worker_threads";
 import { openGraph } from "../architecture/code-links-graph.js";
 import * as graphStore from "../graph/store.js";
 import type { SqliteGraphStore } from "../graph/store.js";
-import { fileView, type FileView, type SourceCache } from "./code-graph.js";
+import { usesOf } from "../graph/uses.js";
+import {
+  fileView,
+  linesAround,
+  type FileView,
+  type SourceCache,
+} from "./code-graph.js";
 import { FOLDER_PAGE_SIZE, matchesFilePage } from "../shared/graph-pages.js";
 import {
   folderLinks,
@@ -74,8 +80,12 @@ function read(
       );
     case "source":
       return symbolSource(store, request.id, state.source);
+    case "uses":
+      return usesOf(store, request.id, request);
+    case "lines":
+      return linesAround(store, request.path, request.line, state.source);
     case "possible-callers":
-      return possibleCallers(store, request.id);
+      return possibleCallers(store, request.id, request.under);
     case "detail":
       return nodeDetail(
         store,
