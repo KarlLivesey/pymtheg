@@ -231,7 +231,7 @@ export function planVersionRoutes(
           );
         const write = {
           ...options,
-          studio: service,
+          access: service.architecture,
           source: personInStudio,
         };
         if (parsed.data.op === "remove")
@@ -281,7 +281,7 @@ export function planVersionRoutes(
             ...(parsed.data.expectedHash
               ? { expectedHash: parsed.data.expectedHash }
               : {}),
-            studio: service,
+            access: service.architecture,
             source: personInStudio,
           }),
         );
@@ -308,7 +308,7 @@ export function planVersionRoutes(
           await changePlanVersion({
             ...options,
             ...change,
-            studio: service,
+            access: service.architecture,
             source: personInStudio,
           }),
         );

@@ -7,7 +7,7 @@ import {
 } from "./import-merge.js";
 import { withStore } from "./code-links-store.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
-import type { StudioService } from "../studio/service.js";
+import type { ArchitectureAccess } from "./access.js";
 import type { PlanItem } from "./schema.js";
 import { fileNameProblem } from "./design-text.js";
 import {
@@ -99,8 +99,8 @@ export type PlanVersionChange =
     };
 export type ChangePlanVersionInput = CodeLinkOptions &
   PlanVersionChange & {
-    /** Studio passes its own service so the write goes through its writer. */
-    studio?: StudioService;
+    /** The access the caller holds, so the write goes through its writer. */
+    access?: ArchitectureAccess;
     /** Who saves, shown with the revision and told of on Home. */
     source: string;
     /** The version the caller showed as open: a change to the open version

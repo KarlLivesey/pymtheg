@@ -25,7 +25,7 @@ import type { ArchitectureView } from "../architecture/view.js";
 import type { ProjectView } from "./protocol.js";
 import type { CheckpointOptions } from "../architecture/store-content.js";
 import { StudioError } from "./errors.js";
-import type { ArchitectureAccess } from "./service-architecture-access.js";
+import type { ArchitectureAccess } from "../architecture/access.js";
 import * as queries from "./service-architecture-queries.js";
 import * as catalogues from "./service-catalogue-compare.js";
 import * as recordModels from "./service-record-model.js";
@@ -33,7 +33,7 @@ import * as catalogueContracts from "./service-catalogue-contracts.js";
 import * as records from "./service-architecture-records.js";
 import { designGraphLevel } from "./design-graph.js";
 import type { RecordFilters } from "./service-architecture-records.js";
-import * as edits from "./service-architecture-edits.js";
+import * as edits from "../architecture/edits.js";
 import type { ArchitectureImports } from "./service-architecture-imports.js";
 import { savePlanItem as savePlanItemRecord } from "./service-plan-item.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
@@ -42,7 +42,7 @@ import type { StudioWorkspace } from "./service-workspace.js";
 import * as sourceCatalogues from "./service-source-catalogue.js";
 import { closePlanReader } from "./plan-reader.js";
 import * as architectureImports from "./service-architecture-imports.js";
-import * as architectureAccess from "./service-architecture-access.js";
+import * as architectureAccess from "../architecture/access.js";
 import * as studioWorkspace from "./service-workspace.js";
 import * as studioRunner from "./service-runs.js";
 import { closeDesignKnowledge } from "./design-known.js";
@@ -159,7 +159,7 @@ export async function sourceContractDetail(
 
 // Architecture records and versions.
 export async function architectureHead(service: StudioService) {
-  return queries.architectureHead(service.architecture);
+  return architectureAccess.architectureHead(service.architecture);
 }
 
 /** Paths the shared design and a private source both hold, as a write's

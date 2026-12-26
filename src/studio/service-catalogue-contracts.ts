@@ -18,7 +18,7 @@ import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { loadProject } from "../language/project.js";
 import { typecheck } from "../semantic/core.js";
-import type { ArchitectureAccess } from "./service-architecture-access.js";
+import type { ArchitectureAccess } from "../architecture/access.js";
 import { storeBranchOf } from "../architecture/store.js";
 import {
   modelContext,

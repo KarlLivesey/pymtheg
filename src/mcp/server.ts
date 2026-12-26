@@ -28,7 +28,7 @@ import { registerResultTools } from "./server-results.js";
 import { AskAPerson } from "../architecture/design-question.js";
 import { refusal } from "./operation-errors.js";
 import * as agentWorkspace from "./workspace.js";
-import { withReaderLeases } from "../studio/service-architecture-access.js";
+import { withReaderLeases } from "../architecture/access.js";
 export function createAgentServer(
   workspace: AgentWorkspace,
   /** Settles when the workspace is open; every handler waits for it. */

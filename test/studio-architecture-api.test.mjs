@@ -63,7 +63,7 @@ import {
 } from "../dist/architecture/plan-entities.js";
 import { recordsPage } from "../dist/studio/service-architecture-records.js";
 import { revisionView } from "../dist/studio/service-revision-index.js";
-import { open as openArchitecture } from "../dist/studio/service-architecture-access.js";
+import { open as openArchitecture } from "../dist/architecture/access.js";
 import { planRecordsReader } from "../dist/architecture/plan-records-read.js";
 import { statusKinds } from "../dist/architecture/plan-status.js";
 import { storeNativePlan } from "../dist/architecture/plan-pages.js";
@@ -2784,9 +2784,7 @@ test("a planning record shows its requirement links to code and their state afte
     // request replaced it (the planning store, a write-ahead-log backup,
     // changed meanwhile): the old reader closes only when the first ends.
     {
-      const readers = await import(
-        "../dist/studio/service-architecture-access.js"
-      );
+      const readers = await import("../dist/architecture/access.js");
       const copy = await mkdtemp(join(tmpdir(), "pym-reader-"));
       const planning = storagePath(copy, "planning", true);
       const live = new DatabaseSync(storagePath(root, "planning"), {
@@ -3091,9 +3089,7 @@ test("a planning record shows its requirement links to code and their state afte
       // backup, which still has the link's change), so no answer of the
       // replacement is kept under the key of the store it holds.
       {
-        const readers = await import(
-          "../dist/studio/service-architecture-access.js"
-        );
+        const readers = await import("../dist/architecture/access.js");
         const access = readers.createArchitectureAccess(studioRoot, {
           isClosed: () => false,
           firstWrite: () => ({ initialize: false, trust: undefined }),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One source contract's current text beside the version a plan recorded, with
 // replacement candidates and the dependencies that changed since review.
+import { architectureHead } from "../architecture/access.js";
 import {
   sourceExpectations,
   sourceExpectationHash,
@@ -15,17 +16,14 @@ import {
 } from "../shared/source-contracts.js";
 import { textPage } from "../shared/text-pages.js";
 import { StudioError } from "./errors.js";
-import type { ArchitectureAccess } from "./service-architecture-access.js";
-import {
-  architectureHead,
-  architectureRecord,
-} from "./service-architecture-queries.js";
+import type { ArchitectureAccess } from "../architecture/access.js";
+import { architectureRecord } from "./service-architecture-queries.js";
 import {
   sourceMetadata,
   type SourceCatalogues,
 } from "./service-source-catalogue.js";
 import * as sourceCatalogues from "./service-source-catalogue.js";
-import * as architectureAccess from "./service-architecture-access.js";
+import * as architectureAccess from "../architecture/access.js";
 import {
   readStoreDocument,
   readStoreRevisionView,

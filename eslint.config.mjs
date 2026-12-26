@@ -42,6 +42,28 @@ export default defineConfig(
     languageOptions: { globals: globals.node },
   },
 
+  // What the product knows and does (designs, plans, the code graph) is used
+  // by every surface and depends on none of them.
+  {
+    files: [
+      "src/{analysis,architecture,backends,behaviour,contracts,graph,language,reporting,semantic,shared,storage}/**",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/studio/*", "**/mcp/*", "**/cli/*"],
+              message:
+                "The CLI, the MCP server and Studio use this code, not the other way round: move what is shared below them.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // Browser tests run in Node and pass callbacks that execute in the page.
   {
     files: ["test/*.browser.{mjs,ts}", "test/browser-journey.ts"],
