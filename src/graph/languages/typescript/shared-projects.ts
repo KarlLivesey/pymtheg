@@ -239,14 +239,16 @@ export interface SharedProjects {
 /**
  * Splits projects of the same settings into those that can be one program;
  * each is alone where that cannot be told: the compiler throws, or their
- * installed declarations exceed one program's budget.
+ * installed declarations exceed one program's budget. With an `earlier` text of
+ * a file, of the same imports and declarations, it holds for both.
  */
 export function sharedProjects(
   model: ProjectModel,
   groups: readonly ProjectGroup[],
+  earlier?: ts.SourceFile,
 ): SharedProjects[] {
   try {
-    const found = splitProjects(model, groups, false, sharedAnswers());
+    const found = splitProjects(model, groups, false, sharedAnswers(), earlier);
     if (found) return found;
   } catch {
     // What the compiler throws on is found again, and reported, in the
@@ -292,6 +294,7 @@ function splitProjects(
   groups: readonly ProjectGroup[],
   ownOutput: boolean,
   answers: SharedAnswers,
+  earlier: ts.SourceFile | undefined,
 ): SharedProjects[] | undefined {
   const all = model.sharedGroup(groups, answers);
   const host = model.host(all);
@@ -344,11 +347,11 @@ function splitProjects(
     if (without.length) {
       const split =
         others.length > 1 &&
-        splitProjects(model, others, ownOutput, sharedAnswers());
+        splitProjects(model, others, ownOutput, sharedAnswers(), earlier);
       return [...without.map(single), ...(split || others.map(single))];
     }
   }
-  const adds = additions(program);
+  const adds = additions(program, earlier);
   const merging = mergingKeys(adds);
   const apart: ProjectGroup[] = [];
   // Those that would get another answer to some question of their files.
@@ -458,7 +461,7 @@ function splitProjects(
   for (const members of bySettings.values()) {
     const start = answersWithout(answers, ownImporters);
     const split =
-      members.length > 1 && splitProjects(model, members, true, start);
+      members.length > 1 && splitProjects(model, members, true, start, earlier);
     if (split) found.push(...split);
     else
       for (const group of members)
