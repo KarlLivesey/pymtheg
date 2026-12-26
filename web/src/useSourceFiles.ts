@@ -20,6 +20,7 @@ import {
   relativePath,
   type RunCheck,
   type ScenarioSettings,
+  textHash,
 } from "./app-helpers";
 import * as bufferBase from "../../src/studio/buffer-base";
 import { sameStudioFile } from "../../src/studio/state";
@@ -212,11 +213,14 @@ export function useSourceFiles({
         const changedBuffer =
           buffer !== undefined &&
           buffer !== (prior?.loaded === false ? loaded.text : prior?.text);
-        if (
-          changedBuffer &&
-          bufferBase.expected(bufferBases, path, prior?.hash ?? null) !==
-            loaded.hash
-        ) {
+        const base = bufferBase.expected(
+          bufferBases,
+          path,
+          prior?.hash ?? null,
+        );
+        // Whoever typed nothing has nothing to keep, and is not asked.
+        const isEdited = changedBuffer && textHash(buffer) !== base;
+        if (isEdited && base !== loaded.hash) {
           // Keep the old base until the user explicitly resolves both versions.
           showConflict(loaded);
           if (!check) return false;
@@ -234,12 +238,12 @@ export function useSourceFiles({
           setProject((old) =>
             old ? { ...old, files: update(old.files) } : old,
           );
-          if (!changedBuffer) {
+          if (!isEdited) {
             bufferBase.loaded(bufferBases, path, loaded.hash);
             setBuffers((old) => ({ ...old, [path]: loaded.text }));
             buffersRef.current = { ...buffersRef.current, [path]: loaded.text };
-            if (prior?.loaded !== false && prior?.hash !== loaded.hash)
-              notice = "Reloaded external changes in " + basename(path);
+            if (prior?.loaded !== false && base !== loaded.hash)
+              notice = `${basename(path)} changed on disk and was read again.`;
           }
         }
       } catch (error) {
