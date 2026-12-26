@@ -3,20 +3,39 @@
 // once, however many kinds of check met it, and each question without an
 // answer by what it asks.
 import type { Report } from "../reporting/report.js";
+import { isBroken, isUnproven } from "../reporting/standing.js";
 
 type Checked = Pick<Report, "diagnostics" | "results">;
 
-/** The findings by the file they are in, each by its code, place and words. */
+/** The findings by the file they are in, each by its code, place and words,
+ * and whether it is a fault. A property that was shown to be broken is one too
+ * where no error tells of it. */
 export function findingsByFile(
-  { diagnostics }: Checked,
+  { diagnostics, results }: Checked,
   relative: (file: string) => string,
-): Map<string, Set<string>> {
-  const by = new Map<string, Set<string>>();
-  for (const { code, span, message } of diagnostics) {
-    const file = relative(span.file);
-    let ids = by.get(file);
-    if (!ids) by.set(file, (ids = new Set()));
-    ids.add(JSON.stringify([code, span.start, span.end, message]));
+): Map<string, Map<string, boolean>> {
+  const by = new Map<string, Map<string, boolean>>();
+  const add = (path: string, id: string, isFault: boolean) => {
+    const file = relative(path);
+    let found = by.get(file);
+    if (!found) by.set(file, (found = new Map<string, boolean>()));
+    found.set(id, isFault || (found.get(id) ?? false));
+  };
+  for (const { code, span, message, severity } of diagnostics)
+    add(
+      span.file,
+      JSON.stringify([code, span.start, span.end, message]),
+      severity === "error",
+    );
+  for (const result of results) {
+    const { propertyId, diagnostics: told } = result;
+    const at = propertyId.indexOf("#");
+    if (
+      at >= 0 &&
+      isBroken(result) &&
+      !told?.some(({ severity }) => severity === "error")
+    )
+      add(propertyId.slice(0, at), propertyId.slice(at), true);
   }
   return by;
 }
@@ -30,11 +49,12 @@ export function questionsOf(
 ): { open: Set<string>; settled: Set<string> } {
   const open = new Set<string>(),
     settled = new Set<string>();
-  for (const { propertyId, completion } of results) {
+  for (const result of results) {
+    const { propertyId } = result;
     const at = propertyId.indexOf("#");
     if (at >= 0 && relative(propertyId.slice(0, at)) !== file) continue;
     const id = at >= 0 ? propertyId.slice(at) : propertyId;
-    (completion === "complete" ? settled : open).add(id);
+    (isUnproven(result) ? open : settled).add(id);
   }
   // Asked twice, one answer is an answer.
   for (const id of settled) open.delete(id);

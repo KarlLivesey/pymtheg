@@ -5,7 +5,8 @@ import { useRef } from "react";
 import type { PlanList } from "../../../src/shared/plan-list";
 import type { DesignKnown } from "../../../src/studio/protocol";
 import { shownRecordId } from "../display";
-import { basename, counted } from "../app-helpers";
+import { basename } from "../app-helpers";
+import { saidOf } from "../design-words";
 import { ReindexCode } from "../ReindexCode";
 import { keepFocus, NotRead } from "./NotRead";
 import { RecordLink } from "./RecordLink";
@@ -149,29 +150,6 @@ export function NeedsAttention({
     </section>
   );
 }
-
-const checked = {
-  check: "checked",
-  simulate: "simulated",
-  verify: "verified",
-} as const;
-const running = { simulate: "simulating", verify: "verifying" } as const;
-/** "1 finding, verifying outer failed: 1 finding in lib.pym, 3 checks not
- * settled, not verified since it changed" */
-const saidOf = ({ findings, elsewhere, unsettled, changed }: DesignKnown) =>
-  [
-    findings ? counted(findings, "finding", "findings") : "",
-    ...elsewhere.map(
-      (one) =>
-        `${running[one.check]} ${one.entry} failed: ${counted(one.findings, "finding", "findings")} in ${one.files.length === 1 ? basename(one.files[0]!) : `${one.files.length} files`}`,
-    ),
-    unsettled ? counted(unsettled, "check", "checks") + " not settled" : "",
-    changed.length
-      ? `not ${changed.map((kind) => checked[kind]).join(" or ")} since it changed`
-      : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
 
 /** Nothing was found: among what. */
 const compared = (records: number) =>

@@ -35,7 +35,11 @@ const isStated = ({ analysisKind, method }: AnalysisResult) =>
 
 /** Advice is no property: it is never proven, and nothing is missing. */
 const isAdvice = ({ method }: AnalysisResult) => method === "heuristic";
-const isBroken = ({ outcome }: AnalysisResult) => outcome === "counterexample";
+/** What an operation outside promises is taken as given, not left open. */
+const isTrusted = ({ completion, outcome, assumptions }: AnalysisResult) =>
+  completion === "complete" && outcome === "not_run" && !!assumptions.length;
+export const isBroken = ({ outcome }: AnalysisResult) =>
+  outcome === "counterexample";
 /** `established` is derived. A search settles only what it tried in full;
  * samples settle what was asked of them, and are said to be samples. */
 const isSettled = (result: AnalysisResult) =>
@@ -47,7 +51,10 @@ const isSettled = (result: AnalysisResult) =>
 /** It was asked for and is open: neither settled nor broken. The one rule for
  * how many there are and for the list of them. */
 export const isUnproven = (result: AnalysisResult) =>
-  !isAdvice(result) && !isBroken(result) && !isSettled(result);
+  !isAdvice(result) &&
+  !isTrusted(result) &&
+  !isBroken(result) &&
+  !isSettled(result);
 
 export function standing(
   report: Report,

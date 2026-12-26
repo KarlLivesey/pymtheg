@@ -56,6 +56,10 @@ shows the others.
    first; project configuration can also set `defaultFile`.
    If the open file matches your filters but is on a later page, its path
    appears above the list under **Current file**.
+   A sign beside a file says what its last check found: a disc for a fault, a
+   diamond for what is worth a look, a ring if the text changed since. It is of
+   the saved file. Without a sign it has no faults, or was not checked yet: rest
+   the pointer on the file for the words.
    **Unsaved only** shows files with unsaved edits, including recovered drafts.
    Type part of a path to filter the list. Press Down to reach the first file,
    then Up or Down to move and Enter to open it. From a file, Home and End
