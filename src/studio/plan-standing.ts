@@ -156,11 +156,9 @@ export async function withStanding<T>(
   signal: AbortSignal,
   use: () => Promise<T>,
 ): Promise<T> {
-  const version = standing.store.db.prepare("PRAGMA data_version");
-  const saved = () => Number(version.get()!.data_version);
   for (let attempt = 1; ; attempt++) {
     signal.throwIfAborted();
-    const before = saved();
+    const still = unsaved(standing.store.db);
     // Taken first: files changed since are found changed the next time.
     const state = storeStateKey(standing.root, standing.store);
     const graph = publishedGraph(standing.root);
@@ -168,7 +166,7 @@ export async function withStanding<T>(
     if (graph !== null) standing.codeRead = graph !== noIndex;
     const files = state && JSON.stringify([state, graph]);
     const last = attempt >= attempts;
-    standing.same = last ? undefined : () => saved() === before;
+    standing.same = last ? undefined : still;
     try {
       if (!files || files !== standing.files || !standing.judged)
         await judge(standing, signal);
@@ -429,6 +427,13 @@ export async function orderStanding(
   standing.ordered = standing.basis;
 }
 
+/** Tells whether nobody has saved anything since. */
+function unsaved(db: Database): () => boolean {
+  const version = db.prepare("PRAGMA data_version");
+  const saves = () => Number(version.get()!.data_version);
+  const before = saves();
+  return () => saves() === before;
+}
 const lookAgainMs = 10_000;
 /** Brings `temp.trouble` up to date: what today's code says is wrong with each
  * record. A check that fails is said (`checked.failed`), not taken for a clean
@@ -447,8 +452,11 @@ export async function checkStanding(standing: PlanStanding, first: boolean) {
         (!first || performance.now() - checked.at < lookAgainMs))
   )
     return;
+  // The plan can be saved while it is compared, and saved back to what it was:
+  // what was found then would pass for this revision's for good.
+  const still = unsaved(store.db);
   const revision = storeActiveRevisionId(store) ?? "";
-  if (await checkSaved(standing, revision, key, state, first)) return;
+  if (await checkSaved(standing, revision, still, key, state, first)) return;
   standing.comparison = undefined;
   let issues: WorkIssue[] = [],
     failed: string | undefined;
@@ -457,7 +465,7 @@ export async function checkStanding(standing: PlanStanding, first: boolean) {
     ({ issues } = checks);
     if (!checks.complete)
       failed = "The plan could not be compared with the code.";
-    else standing.comparison = { revision, differ: checks.differ };
+    else if (still()) standing.comparison = { revision, differ: checks.differ };
   } catch (error) {
     failed = error instanceof Error ? error.message : String(error);
   }
@@ -479,6 +487,7 @@ export async function checkStanding(standing: PlanStanding, first: boolean) {
 async function checkSaved(
   standing: PlanStanding,
   revision: string,
+  still: () => boolean,
   key: string | null,
   state: string | null,
   first: boolean,
@@ -524,7 +533,7 @@ async function checkSaved(
     .prepare(`SELECT issue FROM temp.code_issues ${some} ORDER BY id, place`)
     .all(list)
     .map((row) => String(row.issue));
-  standing.comparison = { ...comparison, revision };
+  standing.comparison = still() ? { ...comparison, revision } : undefined;
   standing.checked = {
     ...checked,
     key,
