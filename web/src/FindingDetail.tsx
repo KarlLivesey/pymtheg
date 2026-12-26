@@ -6,10 +6,12 @@ import type {
   ExplainedFinding,
   SourceLocation,
 } from "../../src/reporting/explain";
+import { linesAround } from "../../src/shared/lines";
 import type { Finding, Span } from "../../src/shared/identity";
 import { useAnalysisPage } from "./AnalysisList";
 import { basename } from "./app-helpers";
 import { CopyText } from "./CopyId";
+import { NumberedSource } from "./DeclarationSource";
 
 const place = ({ file, line, column, start }: SourceLocation) =>
   line === null
@@ -20,6 +22,7 @@ export function FindingDetail({
   finding: found,
   isElsewhere,
   explain,
+  text,
   actions,
   onJump,
 }: {
@@ -27,6 +30,8 @@ export function FindingDetail({
   /** In another file than the one in the editor. */
   isElsewhere: boolean;
   explain: (finding: Finding) => ExplainedFinding;
+  /** Its file, where that is not seen beside it. */
+  text: string | undefined;
   actions: ReactNode;
   onJump: (span: Span) => void;
 }) {
@@ -40,10 +45,19 @@ export function FindingDetail({
   // Only resolve source locations and excerpts for this page.
   const finding = explain({ ...found, related: page });
   const { location, path } = finding;
+  const around =
+    text === undefined ? undefined : linesAround(text, found.span.start);
   return (
     <div className="finding-detail">
       {finding.message !== finding.title && <p>{finding.message}</p>}
       <p>{finding.why}</p>
+      {around && (
+        <NumberedSource
+          lines={around.lines}
+          firstLine={around.first}
+          highlight={around.line}
+        />
+      )}
       {path.length > 1 && (
         <p className="muted">
           {path.map((s) => s.split("#").at(-1)).join(" → ")}

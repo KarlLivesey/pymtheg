@@ -43,6 +43,7 @@
 }
 .file-row {
   display: flex;
+  min-height: var(--row);
   align-items: center;
   gap: var(--space-2);
   width: 100%;
@@ -90,6 +91,14 @@
   text-align: center;
   font-family: var(--mono);
   flex-shrink: 0;
+}
+.file-words {
+  min-width: 0;
+  color: var(--ink-2);
+}
+.file-row:has(> .file-words) {
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
 }
 .file-row > .fault-sign {
   flex-shrink: 0;
@@ -182,6 +191,17 @@
 .work-area > .analysis-pane,
 .work-area > .divider {
   grid-column: 2;
+}
+/* No room for both: they take turns, each with all there is. */
+.work-area:not([data-side="both"]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.work-area:not([data-side="both"]) > * {
+  grid-column: 1;
+}
+.work-area[data-side="results"] > :not(.analysis-pane),
+.work-area[data-side="text"] > :not(.source-pane) {
+  display: none;
 }
 .source-pane {
   background: var(--surface);
@@ -842,16 +862,20 @@
     min-height: 40px;
   }
 }
-/* A phone has room for the faults and the draft; the rest is in Edit. */
+/* A phone has room for the faults; the rest is in Edit. */
 @media (max-width: 700px) {
   .check-design kbd,
   .line-wide {
     display: none;
   }
-  .statusbar > .draft-state {
-    flex-basis: 10.5rem;
+  /* Said only when it is not kept; read out as ever. */
+  .statusbar > .draft-state:not(.is-lost) {
+    position: absolute;
+    width: 1px;
+    clip-path: inset(50%);
   }
-  .statusbar {
+  .statusbar,
+  .statusbar button {
     min-height: 40px;
   }
 }
@@ -920,24 +944,6 @@
   .analysis-content {
     padding-left: var(--space-4);
     padding-right: var(--space-4);
-  }
-}
-@media (max-width: 920px) {
-  .work-area {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(230px, 0.8fr) minmax(260px, 1fr);
-  }
-  .work-area > * {
-    grid-area: auto;
-  }
-  .work-area > .divider {
-    display: none;
-  }
-  .work-area > .analysis-pane {
-    grid-column: auto;
-  }
-  .source-pane {
-    border-bottom: 1px solid var(--line);
   }
 }
 /* Readable secondary text and controls meet the light-theme contrast target. */
@@ -3094,26 +3100,6 @@
     padding-left: var(--space-2);
   }
 }
-@media (max-width: 700px) {
-  .work-area {
-    display: flex;
-    flex-direction: column;
-  }
-  .source-pane {
-    min-height: 0;
-  }
-  .block-editor {
-    overflow: visible;
-    flex: none;
-  }
-  .text-editor-container:not([hidden]) {
-    height: 450px;
-    flex: none;
-  }
-  .analysis-pane {
-    min-height: 400px;
-  }
-}
 .visual-definition {
   margin: var(--space-2) 0;
   border: 1px solid var(--line);
@@ -3428,48 +3414,15 @@
 .text-editor-container .editor {
   min-height: 18rem;
 }
-@media (max-width: 920px) {
-  .work-area {
-    flex: 1 0 auto;
-    grid-template-rows: auto auto;
-  }
-  .source-pane {
-    overflow: visible;
-  }
-  .text-editor-container:not([hidden]) {
-    flex: none;
-    height: 22rem;
-  }
-  .analysis-pane {
-    min-height: 26rem;
-    overflow: visible;
-  }
-}
-/* Keep tablet navigation/save controls outside the scrolling editing surface. */
-@media (min-width: 701px) and (max-width: 920px) {
-  .work-area {
-    flex: 1 1 0%;
-    overflow: auto;
-    grid-template-rows: max-content max-content;
-    align-content: start;
-  }
-}
-@media (max-width: 700px) {
-  .work-area {
-    overflow: visible;
-  }
+.work-area[data-side="text"]
+  :is(.text-editor-container:not([hidden]), .editor) {
+  flex-shrink: 1;
+  min-height: 0;
 }
 /* Keep the editing surface visible on short laptop screens. Extra editor
    actions and guidance follow the text, rather than consuming its first rows. */
 .file-save-state {
   white-space: nowrap;
-}
-/* Short stacked screens need page scrolling to reach a complete text surface. */
-@media (min-width: 701px) and (max-width: 920px) and (max-height: 650px) {
-  .work-area {
-    flex: 1 0 auto;
-    overflow: visible;
-  }
 }
 .reindex-code {
   overflow-wrap: anywhere;
@@ -3942,22 +3895,4 @@
   margin-left: var(--space-2);
   font-weight: 400;
   vertical-align: middle;
-}
-/* Stacked, the views of the analysis stay above the source: what the check
-   finds makes the source longer, and nothing one can press may move. */
-@media (max-width: 920px) {
-  .analysis-pane {
-    display: contents;
-  }
-  .analysis-pane > .tabs {
-    order: -1;
-  }
-  .work-area {
-    display: flex;
-    flex-direction: column;
-  }
-  .work-area > *,
-  .analysis-pane > * {
-    flex: none;
-  }
 }

@@ -2,6 +2,7 @@
 // The text of a design and what its check found, side by side where there is
 // room, with a line between them that one can move.
 import { useState, type CSSProperties, type ReactNode } from "react";
+import type { Side } from "../../src/studio/designs-layout";
 import { Divider, useKeptWidth, type Widths } from "./ui/Divider";
 
 const narrowest = 320;
@@ -10,9 +11,12 @@ const roomFor = (area: Element | null) =>
   Math.max(narrowest, (area?.clientWidth ?? innerWidth) - narrowest);
 
 export function WorkArea({
+  side,
   text,
   results,
 }: {
+  /** The one that is seen; the other stays as it is, out of sight. */
+  side: Side | "both";
   text: ReactNode;
   results: ReactNode;
 }) {
@@ -29,6 +33,7 @@ export function WorkArea({
   return (
     <div
       className="work-area"
+      data-side={side}
       ref={(element) => {
         if (!element) return;
         setArea(element);

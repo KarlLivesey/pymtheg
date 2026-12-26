@@ -3,6 +3,7 @@
 // filter and search, compared run, trace property and step, and whether an
 // exported report includes source text. Kept while the views switch. On
 // narrow screens a chosen view is scrolled into sight and focused.
+import { isOneSided } from "./useDesignsSides";
 import {
   useLayoutEffect,
   useRef,
@@ -17,7 +18,7 @@ import { eventTerm, type EventFilter } from "./EventSearch";
 export type AnalysisSelection = ReturnType<typeof useAnalysisSelection>;
 
 export function isAnalysisStacked() {
-  return window.matchMedia("(max-width: 920px)").matches;
+  return isOneSided();
 }
 
 // Keep the current trace's controls when a different analysis tab is open.
@@ -290,6 +291,8 @@ export function useComparisonSettings(
 export function useAnalysisSelection(
   runId: string | undefined,
   editorOpen: boolean,
+  /** A view is asked for: where only one side is seen, it has to be this. */
+  onView: () => void,
 ) {
   const contentRef = useRef<HTMLDivElement>(null);
   const revealAnalysis = useRef(false);
@@ -344,6 +347,7 @@ export function useAnalysisSelection(
       if (tab === id && editorOpen) focusAnalysis();
       else revealAnalysis.current = true;
     }
+    onView();
     setTab(id);
   }
   function resetFindingFilters() {
@@ -362,6 +366,7 @@ export function useAnalysisSelection(
     setBaseline(runId);
     // The History action disappears on navigation, so move focus on desktop too.
     revealAnalysis.current = true;
+    onView();
     setTab("compare");
   }
   return {

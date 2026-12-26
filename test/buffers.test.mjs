@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyseFile } from "../dist/analysis/index.js";
+import { designsLayout, sideFor } from "../dist/studio/designs-layout.js";
 import { filesAfter, runToShow } from "../dist/studio/state.js";
 import { unsavedBuffers } from "../dist/studio/unsaved-buffers.js";
 
@@ -187,4 +188,31 @@ test("while a run goes on, the last one of the same file that ended is shown", (
     [null, last, false],
   ])
     assert.equal(runToShow(now, before), isLast ? before : now);
+});
+
+// ---- Designs by the width of the window
+test("Designs shows both sides where there is room, and else the one that was asked for", () => {
+  for (const [width, sides, list] of [
+    [320, "one", "behind"],
+    [700, "one", "behind"],
+    [701, "one", "beside"],
+    [920, "one", "beside"],
+    [921, "both", "beside"],
+    [1440, "both", "beside"],
+  ])
+    assert.deepEqual(designsLayout(width), { sides, list }, `${width} px`);
+  const narrowed = (isFindingOpen, hadFocus) => ({
+    narrowed: { isFindingOpen, hadFocus },
+  });
+  for (const [asked, side] of [
+    ["standing", "results"],
+    ["view", "results"],
+    ["line", "text"],
+    ["new-design", "text"],
+    [narrowed(false, null), "results"],
+    [narrowed(false, "text"), "text"],
+    [narrowed(false, "results"), "results"],
+    [narrowed(true, "text"), "results"],
+  ])
+    assert.equal(sideFor(asked), side, JSON.stringify(asked));
 });

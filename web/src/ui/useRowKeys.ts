@@ -69,7 +69,24 @@ export function useRowKeys(
     )
       one?.focus();
   });
+  const go = (row: HTMLElement) => {
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "nearest" });
+  };
   return {
+    /** To the next row, or the one before, from wherever one is: an open row
+     * goes along. */
+    step: (by: 1 | -1) => {
+      const all = rows().filter((row) => row.dataset.row);
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      const row =
+        at < 0
+          ? (named(open) ?? all[0])
+          : all[Math.min(all.length - 1, Math.max(0, at + by))];
+      if (!row) return;
+      go(row);
+      if (open) onSelect(row.dataset.row!);
+    },
     /** Puts the focus on a row, or where it was, the open row or the first;
      * whether there is one. */
     focus: (name?: string, options?: FocusOptions) => {
@@ -111,8 +128,7 @@ export function useRowKeys(
         };
         if (index < 0 || !(event.key in to)) return;
         const row = all[Math.min(end, Math.max(0, to[event.key]!))]!;
-        row.focus({ preventScroll: true });
-        row.scrollIntoView({ block: "nearest" });
+        go(row);
         const name = row.dataset.row;
         if (follows && open && name && name !== open)
           resting.current = setTimeout(() => {

@@ -9,7 +9,13 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
-import { finding, askBehaviour, editAs } from "./studio-places.ts";
+import {
+  finding,
+  askBehaviour,
+  editAs,
+  openDesignList,
+  showSide,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-range-ui-"));
 const original = `machine Counter {
@@ -182,16 +188,20 @@ try {
     "Blocks match the current source",
   );
   await expect(min).toBeFocused();
+  await showSide(page, "Results");
   await page.getByRole("button", { name: "Findings", exact: true }).click();
   await expect(finding(page, "B012")).toBeVisible();
+  await showSide(page, "Blocks");
   const initial = blocks.getByLabel("Initial value", { exact: true });
   await initial.fill("1");
   await initial.press("Enter");
   await expect(finding(page, "B012")).toHaveCount(0);
+  await openDesignList(page);
   await page
     .getByRole("navigation", { name: "Design files" })
     .getByRole("button", { name: /other.pym/ })
     .click();
+  await showSide(page, "Results");
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(
     page

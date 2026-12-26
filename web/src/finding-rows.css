@@ -131,3 +131,20 @@ p.finding-row {
     min-height: 40px;
   }
 }
+/* Words one presses in a line of text take a finger all the same. */
+@media (max-width: 700px) {
+  :is(.results-head, .finding-actions, .fault-message) .text-link {
+    position: relative;
+  }
+  :is(.results-head, .finding-actions, .fault-message) .text-link::after {
+    content: "";
+    position: absolute;
+    inset: -10px -6px;
+  }
+  .finding-actions {
+    padding-block: var(--space-2);
+  }
+  .finding-details > summary {
+    padding-block: 10px;
+  }
+}

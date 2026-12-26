@@ -350,6 +350,8 @@ export function Editor(props: {
             },
           ],
         }),
+        // The row one comes to is whole, down to its lower edge.
+        EditorView.scrollMargins.of(() => ({ bottom: 4 })),
         EditorView.updateListener.of((update) => {
           if (update.docChanged)
             completionPositions.record(
@@ -457,6 +459,20 @@ export function Editor(props: {
       "Specification source scroll area",
     );
     view.current = editor;
+    // The keyboard of a phone takes room from below: a caret that was in sight
+    // stays there.
+    let height = 0;
+    const room = new ResizeObserver(() => {
+      const before = height;
+      height = editor.scrollDOM.clientHeight;
+      if (height >= before || !editor.hasFocus) return;
+      const { head } = editor.state.selection.main,
+        { top } = editor.scrollDOM.getBoundingClientRect(),
+        lower = (editor.coordsAtPos(head)?.bottom ?? top) - top;
+      if (lower > height && lower <= before)
+        editor.dispatch({ effects: EditorView.scrollIntoView(head) });
+    });
+    room.observe(editor.scrollDOM);
     latest.current.onActions?.({
       find: () => {
         openSearchPanel(editor);
@@ -473,6 +489,7 @@ export function Editor(props: {
       },
     });
     return () => {
+      room.disconnect();
       latest.current.onActions?.(null);
       historyCache.delete(documentId);
       historyCache.set(

@@ -50,6 +50,7 @@ import { Menu } from "./ui/Menu";
 import { Tabs, type TabCount } from "./ui/Tabs";
 
 export function AnalysisPane({
+  isAlone,
   project,
   file,
   value,
@@ -87,6 +88,8 @@ export function AnalysisPane({
   importPreviousButton,
   backToComparison,
 }: {
+  /** The text is not seen beside it. */
+  isAlone: boolean;
   project: ProjectView | null;
   file: string;
   value: string;
@@ -246,7 +249,8 @@ export function AnalysisPane({
     );
     const path = absolutePath(project?.root, file);
     const first = all?.find(({ span }) => span.file === path) ?? all?.[0];
-    if (first) onJump(first.span);
+    // Its row opens here; to a text that is not beside it one goes from there.
+    if (first) onJump(first.span, isAlone);
     // A broken property that no finding tells of: its steps do.
     else selection.selectTab("trace", true);
   }
@@ -377,6 +381,7 @@ export function AnalysisPane({
             isOlder={isOlder}
             goneTo={goneTo}
             // Older, the text would change to the one that was checked.
+            isAlone={isAlone}
             isFollowed={frozen || !evidence?.warning}
             onLeave={() => contentRef.current?.focus()}
             root={project?.root}

@@ -468,12 +468,79 @@
     width: 160px;
   }
 }
+/* Behind the name of the open design: a screen of its own. */
+.sidebar.as-screen {
+  width: auto;
+  border: 0;
+}
+.stage:has(> .as-screen) > :is(.tools, .main-workspace, .where) {
+  display: none;
+}
+.file-chooser {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-lead);
+}
+.file-chooser > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 @media (max-width: 700px) {
-  .sidebar {
-    width: auto;
-    height: 200px;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+  /* The bar below names the place: the room is the design's. */
+  .where:has(.current-file-name) h1 {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    clip-path: inset(50%);
+  }
+  .stage:has(> .as-screen) {
+    grid-template-rows: 0 0 auto auto;
+  }
+  .app-shell:has(.work-area[data-side="results"], .as-screen) {
+    background: var(--surface-2);
+  }
+  /* The text has the whole screen and scrolls in itself. */
+  .app-shell:has(.work-area[data-side="text"]) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    min-height: 0;
+  }
+  .app-shell:has(.work-area[data-side="text"]) > .stage {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(48px, auto) auto auto minmax(0, 1fr);
+  }
+  /* Closer together on the narrowest: two lines of tools, not three. */
+  @media (max-width: 360px) {
+    .app-shell:has(.work-area) .tools {
+      padding-inline: var(--space-2);
+      column-gap: var(--space-1);
+    }
+    .app-shell:has(.work-area) .tools-views .segmented {
+      gap: 0;
+    }
+    .app-shell:has(.work-area) .tools-views button,
+    .app-shell:has(.work-area) :is(.tools-filter, .tools-end) .button {
+      padding-inline: 6px;
+    }
+    .app-shell:has(.work-area) .tools-views + .tools-filter:not(:empty) {
+      padding-left: var(--space-1);
+    }
+  }
+  .main-workspace:has(> .work-area[data-side="text"]) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
   }
 }
 
@@ -497,13 +564,12 @@
     padding-inline: var(--space-1);
   }
 }
-/* The narrowest phones: the bar below names the place, the room is the
-   file's. */
-@media (max-width: 360px) {
-  .where:has(.current-file-name) h1 {
-    position: absolute;
-    overflow: hidden;
-    width: 1px;
-    clip-path: inset(50%);
+/* While one types on a phone the keyboard has the room of the places. */
+@media (max-width: 700px) and (max-height: 520px) {
+  :root:has(:is(input, textarea, .cm-content):focus) {
+    --places: 0px;
+  }
+  :root:has(:is(input, textarea, .cm-content):focus) .rail {
+    display: none;
   }
 }

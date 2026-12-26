@@ -12,6 +12,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type SetStateAction,
 } from "react";
 import { createRoot } from "react-dom/client";
 import { scenario } from "../../src/shared/config";
@@ -61,6 +62,7 @@ import { LastPlanNotice, NoPlanToShow } from "./LastPlan";
 import { SavingWaits } from "./SaveButton";
 import { TwoVersions } from "./two-versions/TwoVersions";
 import { useDesignWaiting } from "./two-versions/useDesignWaiting";
+import { useDesignsSides } from "./useDesignsSides";
 import { StatusBar } from "./StatusBar";
 import { RunMark, type NotStarted } from "./RunMark";
 import { Shell } from "./Shell";
@@ -138,7 +140,7 @@ function App() {
   const { selectedRun, setSelectedRun, beginRun } = runSelection;
   const [runs, setRuns] = useState<StudioRun[]>([]),
     [frozen, setFrozen] = useState(false),
-    [range, setRange] = useState<SourceRange | null>(null),
+    [range, setRangeState] = useState<SourceRange | null>(null),
     [preferred, setPreferred] = useState({ file: "", name: "" }),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -167,7 +169,19 @@ function App() {
     frozen,
   );
   const report = current?.report ?? null;
-  const selection = useAnalysisSelection(current?.id, editorOpen);
+  const sides = useDesignsSides();
+  const { side, ask: askSide } = sides;
+  /** To a place in the text; one the text only goes along to asks for none. */
+  const setRange = useCallback(
+    (next: SetStateAction<SourceRange | null>) => {
+      if (next && typeof next !== "function" && !next.isAlong) askSide("line");
+      setRangeState(next);
+    },
+    [askSide],
+  );
+  const selection = useAnalysisSelection(current?.id, editorOpen, () =>
+    askSide("view"),
+  );
   const { tab, setTab, resetFindingFilters } = selection;
   const scenarioState = useScenarioSettings();
   const { settings, setSettings, settingsOpen, closeScenario } = scenarioState;
@@ -567,6 +581,7 @@ function App() {
         selection.setBaseline(run.id);
         return;
       }
+      askSide("standing");
       setRuns((old) => mergeRun(old, run));
       setSelectedRun(run.id);
       setFrozen(true);
@@ -590,6 +605,7 @@ function App() {
     resetFindingFilters();
     setTab("findings");
     setRecipeDraft({ ...draft, path });
+    askSide("new-design");
     setNewFile(false);
     setNewDesign(null);
     checkAsIEdit.turnOn();
@@ -631,7 +647,7 @@ function App() {
       setEditorMode("text");
       setRange({ start: offset, end: offset, focus: true });
     },
-    [setDiskConflict],
+    [setDiskConflict, setRange],
   );
   const closeDialogs = () => {
     setHelp(false);
@@ -668,6 +684,7 @@ function App() {
     files: project?.files,
     tab,
     setTab,
+    sides,
     openFile,
   });
   useEffect(() => {
@@ -711,6 +728,7 @@ function App() {
     appliedFocus,
     setAppliedFocus,
     modalOpen,
+    isTextHidden: side === "results",
     file,
     path: sourcePath,
     value,
@@ -864,7 +882,8 @@ function App() {
           </>
         }
         side={
-          editorOpen && (
+          editorOpen &&
+          (!sides.isListBehind || sides.isListOpen) && (
             <FileExplorer
               project={project}
               file={file}
@@ -873,7 +892,13 @@ function App() {
               modalOpen={modalOpen}
               architectureOpen={false}
               onNewDesign={openNewDesign}
-              onOpen={(path) => void openFile(path)}
+              onOpen={(path) => {
+                sides.setListOpen(false);
+                void openFile(path);
+              }}
+              onClose={
+                sides.isListBehind ? () => sides.setListOpen(false) : undefined
+              }
             />
           )
         }
@@ -961,6 +986,7 @@ function App() {
               const kept = runs.find(({ id }) => id === run);
               if (kept) inspectRun(kept, "findings");
               else {
+                askSide("standing");
                 places.openDesigns();
                 void openFile(file);
               }
@@ -1049,7 +1075,7 @@ function App() {
           <>
             <Slot name="end">
               <Menu
-                label="More"
+                label={sides.isListBehind ? "Actions" : "More"}
                 className="button secondary in-bar"
                 buttonRef={projectButton}
                 items={[
@@ -1067,6 +1093,7 @@ function App() {
             </Slot>
             {(file || !project) && (
               <WorkspaceToolbar
+                sides={sides}
                 file={file}
                 modalOpen={modalOpen}
                 saving={source.saving}
@@ -1154,8 +1181,11 @@ function App() {
               />
             ) : (
               <WorkArea
+                side={side}
                 text={
                   <SourcePane
+                    side={side}
+                    onSide={sides.setSide}
                     below={phone && statusBar}
                     file={file}
                     path={sourcePath}
@@ -1217,6 +1247,7 @@ function App() {
                 }
                 results={
                   <AnalysisPane
+                    isAlone={side !== "both"}
                     project={project}
                     file={file}
                     value={value}

@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
-import { finding, editAs } from "./studio-places.ts";
+import { editAs, finding, showSide } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-declaration-restart-"));
 const original =
@@ -208,6 +208,7 @@ try {
     .getByRole("button", { name: "Add to editor and check", exact: true })
     .click();
   await expect(dialog).toHaveCount(0);
+  await showSide(page, "Results");
   await expect(finding(page, "U001")).toBeVisible();
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), original);
   console.log(

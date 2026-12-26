@@ -66,6 +66,18 @@ export function useBlockEditorFocus({
       (block) => block.title === request.name,
     );
     if (index >= visible) return;
+    const target =
+      index >= 0
+        ? [
+            ...rootRef.current.querySelectorAll<HTMLElement>("[data-block-id]"),
+          ].find((node) => node.dataset.blockId === document.blocks[index]!.id)
+        : null;
+    // What was applied is seen, also by someone who has gone on meanwhile.
+    let parent = target?.parentElement;
+    while (parent && parent !== rootRef.current) {
+      if (parent instanceof HTMLDetailsElement) parent.open = true;
+      parent = parent.parentElement;
+    }
     const active = window.document.activeElement;
     if (
       active &&
@@ -75,18 +87,7 @@ export function useBlockEditorFocus({
       appliedFocusHandled();
       return;
     }
-    const target =
-      index >= 0
-        ? [
-            ...rootRef.current.querySelectorAll<HTMLElement>("[data-block-id]"),
-          ].find((node) => node.dataset.blockId === document.blocks[index]!.id)
-        : null;
     if (target) {
-      let parent = target.parentElement;
-      while (parent && parent !== rootRef.current) {
-        if (parent instanceof HTMLDetailsElement) parent.open = true;
-        parent = parent.parentElement;
-      }
       target.focus();
       target.scrollIntoView({ block: "nearest" });
     } else

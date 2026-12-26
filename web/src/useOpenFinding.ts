@@ -4,6 +4,7 @@
 // the same finding that stays open (finding-list.ts), if it is still there.
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -56,7 +57,7 @@ export function useOpenFinding(
   function select(name: string | null) {
     setOpen(name);
     const place = places().find((one) => one.name === name);
-    // Below the text it opens in its place alone: the page does not move.
+    // Without the text beside it, it opens alone: one is where one was there.
     if (place?.finding.span.file === file && !isAnalysisStacked())
       follow?.(place.finding.span);
   }
@@ -67,11 +68,23 @@ export function useOpenFinding(
     follows: true,
   });
   useEffect(() => {
-    if (gone?.to?.finding && !gone.in && !isAnalysisStacked())
+    if (gone?.to?.finding && !gone.in)
       list.current
         ?.querySelector(".is-open")
         ?.scrollIntoView({ block: "nearest" });
   }, [gone, list]);
+  // Without the text beside it the key of the text goes through the rows.
+  const stepRows = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "F8" || event.defaultPrevented) return;
+    if (!isAnalysisStacked() || !list.current?.getClientRects().length) return;
+    event.preventDefault();
+    keys.step(event.shiftKey ? -1 : 1);
+  });
+  useEffect(() => {
+    const pressed = (event: KeyboardEvent) => stepRows(event);
+    window.addEventListener("keydown", pressed);
+    return () => window.removeEventListener("keydown", pressed);
+  }, []);
   // What goes with the focus on it hands it on; after the last row it is not
   // lost to the page.
   const held = useRef<Element | null>(null);

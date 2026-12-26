@@ -36,6 +36,23 @@ export async function editText(page: Page, action: string) {
 export async function editAs(page: Page, mode: "Text" | "Blocks") {
   await press(page, "button", mode);
 }
+/** What is seen of the open design, where the window has room for one side. */
+export async function showSide(
+  page: Page,
+  side: "Results" | "Text" | "Blocks",
+) {
+  await page
+    .getByRole("group", { name: "What is seen of the design" })
+    .getByRole("button", { name: side, exact: true })
+    .click();
+}
+/** The list of the designs, where it is behind the name of the open one. */
+export async function openDesignList(page: Page) {
+  await page
+    .getByRole("heading", { name: /^Design editor: / })
+    .getByRole("button")
+    .press("Enter");
+}
 /** What the behaviour of the chosen entry is asked, beside the likeliest. */
 export async function askBehaviour(
   page: Page,

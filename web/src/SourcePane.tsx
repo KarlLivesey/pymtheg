@@ -3,6 +3,7 @@
 // editor's block menu, navigation and format actions, and the interface hint.
 import type React from "react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
+import type { Side } from "../../src/studio/designs-layout";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import type { EditorOffsets } from "../../src/studio/editor-offsets";
 import type { RangeDraft } from "../../src/studio/range-data";
@@ -18,6 +19,7 @@ import { SourceLine } from "./SourceLine";
 import { InStatusBar } from "./StatusBar";
 import { Slot } from "./Slots";
 import { Segmented } from "./ui/Segmented";
+import { usePhone } from "./useCompactArchitecture";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 type Range = SourceRange | null;
@@ -26,6 +28,8 @@ const editorModes = [
   ["text", "Text"],
   ["blocks", "Blocks"],
 ] as const;
+/** Where they take turns the results are one more way to see it. */
+const oneSided = [["results", "Results"], ...editorModes] as const;
 
 function lineCount(value: string) {
   let lines = 1;
@@ -35,6 +39,8 @@ function lineCount(value: string) {
 }
 
 export function SourcePane({
+  side,
+  onSide,
   below,
   file,
   path,
@@ -78,6 +84,9 @@ export function SourcePane({
   appliedFocus,
   onAppliedFocus,
 }: {
+  /** What is seen of the design. The tools of the text are there with it. */
+  side: Side | "both";
+  onSide: (side: Side) => void;
   /** The status bar where it has no place of its own: under the text. */
   below: ReactNode;
   file: string;
@@ -170,97 +179,121 @@ export function SourcePane({
     ? (backwards: boolean) => editorActions.current?.finding(backwards)
     : undefined;
   const blockPicker = useRef<HTMLDialogElement>(null);
+  const isPhone = usePhone();
+  const pickBlock = () => blockPicker.current?.showModal();
   const [blockInsertion, setBlockInsertion] = useState<{
     serial: number;
     template: string;
     documentId: string;
   } | null>(null);
+  function chooseMode(mode: "text" | "blocks") {
+    if (mode === editorMode) return;
+    setEditorMode(mode);
+    if (mode === "blocks" && (!ownCheck || !checkedCurrent)) onCheck();
+  }
   return (
     <section className="source-pane">
-      <Slot name="filter">
-        <Segmented
-          label="Editor mode"
-          options={editorModes}
-          value={editorMode}
-          onChange={(mode) => {
-            if (mode === editorMode) return;
-            setEditorMode(mode);
-            if (mode === "blocks" && (!ownCheck || !checkedCurrent)) onCheck();
-          }}
-        />
-        {editorMode === "text" && (
-          <>
-            <button
-              type="button"
-              className="button secondary"
-              aria-haspopup="dialog"
-              aria-label="Add a block"
-              title="Add a block"
-              disabled={frozen}
-              onClick={() => blockPicker.current?.showModal()}
-            >
-              Add
-            </button>
-            <dialog
-              key={documentId}
-              ref={blockPicker}
-              className="block-picker"
-              aria-labelledby="block-picker-title"
-              onClick={(event) => {
-                if (event.target === event.currentTarget)
-                  event.currentTarget.close();
-              }}
-            >
-              <div>
-                <header>
-                  <h2 id="block-picker-title">Insert a block</h2>
-                  <button
-                    type="button"
-                    className="text-link"
-                    onClick={() => blockPicker.current?.close()}
-                  >
-                    Cancel
-                  </button>
-                </header>
-                <div className="block-options">
-                  {blocks.map((block) => (
-                    <button
-                      key={block.name}
-                      type="button"
-                      className="block-option"
-                      disabled={frozen}
-                      onClick={() => {
-                        blockPicker.current?.close();
-                        setBlockInsertion((previous) => ({
-                          serial: (previous?.serial ?? 0) + 1,
-                          template: block.template,
-                          documentId,
-                        }));
-                      }}
-                    >
-                      <strong>{block.title}</strong>
-                      <span>{block.detail}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </dialog>
-            <EditMenu
-              actions={editorActions}
-              frozen={frozen}
-              symbol={hintSymbol()}
-              isCurrent={checkedCurrent}
-              auto={auto}
-              onAuto={setAuto}
-              onFormat={onFormat}
-              onDefinition={() => onNavigate(cursor, false)}
-              onReferences={() => onNavigate(cursor, true)}
-              onEditInterface={onEditInterface}
-              onFinding={goToFinding}
+      {side !== "both" && (
+        <Slot name="views">
+          <Segmented
+            label="What is seen of the design"
+            options={oneSided}
+            value={side === "results" ? side : editorMode}
+            onChange={(chosen) => {
+              if (chosen === "results") return onSide(chosen);
+              onSide("text");
+              chooseMode(chosen);
+            }}
+          />
+        </Slot>
+      )}
+      {side !== "results" && (
+        <Slot name="filter">
+          {side === "both" && (
+            <Segmented
+              label="Editor mode"
+              options={editorModes}
+              value={editorMode}
+              onChange={chooseMode}
             />
-          </>
-        )}
-      </Slot>
+          )}
+          {editorMode === "text" && (
+            <>
+              {!isPhone && (
+                <button
+                  type="button"
+                  className="button secondary"
+                  aria-haspopup="dialog"
+                  aria-label="Add a block"
+                  title="Add a block"
+                  disabled={frozen}
+                  onClick={pickBlock}
+                >
+                  Add
+                </button>
+              )}
+              <dialog
+                key={documentId}
+                ref={blockPicker}
+                className="block-picker"
+                aria-labelledby="block-picker-title"
+                onClick={(event) => {
+                  if (event.target === event.currentTarget)
+                    event.currentTarget.close();
+                }}
+              >
+                <div>
+                  <header>
+                    <h2 id="block-picker-title">Insert a block</h2>
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => blockPicker.current?.close()}
+                    >
+                      Cancel
+                    </button>
+                  </header>
+                  <div className="block-options">
+                    {blocks.map((block) => (
+                      <button
+                        key={block.name}
+                        type="button"
+                        className="block-option"
+                        disabled={frozen}
+                        onClick={() => {
+                          blockPicker.current?.close();
+                          setBlockInsertion((previous) => ({
+                            serial: (previous?.serial ?? 0) + 1,
+                            template: block.template,
+                            documentId,
+                          }));
+                        }}
+                      >
+                        <strong>{block.title}</strong>
+                        <span>{block.detail}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </dialog>
+              <EditMenu
+                actions={editorActions}
+                frozen={frozen}
+                symbol={hintSymbol()}
+                isCurrent={checkedCurrent}
+                auto={auto}
+                onAuto={setAuto}
+                onFormat={onFormat}
+                onDefinition={() => onNavigate(cursor, false)}
+                onReferences={() => onNavigate(cursor, true)}
+                onEditInterface={onEditInterface}
+                onFinding={goToFinding}
+                onAdd={isPhone ? pickBlock : undefined}
+              />
+            </>
+          )}
+        </Slot>
+      )}
       {!frozen && deleted && (
         <div className="message" role="status">
           This file was deleted on disk. Your editor copy is preserved.
@@ -348,7 +381,7 @@ export function SourcePane({
           onResource={onResource}
           onOperation={onOperation}
           onCreate={onCreate}
-          appliedFocus={appliedFocus}
+          appliedFocus={side === "results" ? undefined : appliedFocus}
           onAppliedFocus={onAppliedFocus}
           onUndo={() => {
             editorActions.current?.undo();
