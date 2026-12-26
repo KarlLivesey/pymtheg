@@ -250,7 +250,11 @@ export function ArchitectureViewBrowser({
             }
             failure={{
               reason: error,
-              retry,
+              // The button goes with what it says.
+              retry: () => {
+                search.current?.focus();
+                retry();
+              },
               retryLabel: "Retry document search",
             }}
           />
@@ -264,7 +268,7 @@ export function ArchitectureViewBrowser({
             {pending ? "Loading matches…" : "Show more documents"}
           </button>
         )}
-        <AttachmentsPanel key={index.id} revision={index.id} />
+        <AttachmentsPanel revision={index.id} />
         {workspaceFiles.length > 0 && (
           <details>
             <summary>Workspace data files ({workspaceFiles.length})</summary>
