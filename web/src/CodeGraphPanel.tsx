@@ -445,6 +445,10 @@ export function CodeGraphPanel({
             key={selected.id}
             id={selected.id}
             after={details.last}
+            onShow={() => {
+              const { name, file } = details.last!;
+              onFocus({ id: selected.id, name, file }, "in");
+            }}
           />
         )}
       {fan && <FanTable fan={fan} />}

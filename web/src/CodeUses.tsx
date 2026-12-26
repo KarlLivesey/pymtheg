@@ -11,6 +11,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import type { MayUse } from "../../src/graph/may-use";
 import type { Use, Uses, UseSite } from "../../src/graph/uses";
 import type { CodeLines } from "../../src/studio/code-graph";
 import { MOST_USES_LISTED, USES_LISTED } from "../../src/shared/graph-pages";
@@ -20,6 +21,7 @@ import { CodeLine } from "./CodeLine";
 import { CopyLocation, NumberedSource } from "./DeclarationSource";
 import { GraphReadError } from "./GraphReadError";
 import { isPlainKey } from "./search-keys";
+import { SameName, Why } from "./may-words";
 import { useRowKeys } from "./ui/useRowKeys";
 import { usePanelRead } from "./usePanelRead";
 import "./code-uses.css";
@@ -33,9 +35,16 @@ const useRoom = () =>
     },
     () => roomy.matches,
   );
+type Doubt = "may" | "not known";
+/** A user in its part of the list: one line can stand in two, with a call
+ * that is certain and one that is not. */
+type Row = Use & { part?: string };
+const inPart = (part: string, uses: readonly Use[]): Row[] =>
+  uses.map((use) => ({ ...use, part: `${part} ` }));
+
 /** A line of the list by what it is of: it is found again after a read. */
-const spot = (use: Use, site: UseSite) =>
-  `use:${use.id ?? use.file}@${site.file}:${site.line}`;
+const spot = (use: Row, site: UseSite) =>
+  `use:${use.part ?? ""}${use.id ?? use.file}@${site.file}:${site.line}`;
 const count = (n: number, one: string, more = one + "s") =>
   `${n.toLocaleString("en")} ${n === 1 ? one : more}`;
 /** A call needs no word: nearly all are. */
@@ -58,7 +67,7 @@ export function CodeUses({
   onGo,
   onLeave,
   codeChanges,
-  uncertain,
+  notes,
   about,
 }: {
   target: FocusTarget;
@@ -77,15 +86,14 @@ export function CodeUses({
   /** Escape with no line open. */
   onLeave: () => void;
   codeChanges: number;
-  /** What is told of calls that are not certain, given what is listed: that
-   * is read first. */
-  uncertain: (listed: Uses) => ReactNode;
+  /** What the answer cannot know. */
+  notes: ReactNode;
   /** Beside the list while no line is open. */
   about: ReactNode;
 }) {
   const room = useRoom();
   const list = useRef<HTMLDivElement>(null);
-  const { rows = USES_LISTED, tests } = listed;
+  const { rows = USES_LISTED, tests, named } = listed;
   const question = `code-graph/uses?id=${encodeURIComponent(target.id)}&direction=${direction}&under=${encodeURIComponent(under)}`;
   const read = usePanelRead<Uses>(
     `${question}&limit=${rows}${tests === undefined ? "" : `&tests=${tests}`}`,
@@ -94,9 +102,31 @@ export function CodeUses({
     question,
   );
   const found = read.last;
-  const uses = found?.uses ?? [];
-  const code = uses.filter((use) => !use.test),
-    inTests = uses.filter((use) => use.test);
+  const certain = found?.uses ?? [];
+  const code = certain.filter((use) => !use.test),
+    inTests = certain.filter((use) => use.test);
+  // Asked for once the certain ones are there: one reader answers both.
+  const uncertain = usePanelRead<MayUse | null>(
+    found && direction === "in"
+      ? `code-graph/may-use?id=${encodeURIComponent(target.id)}&under=${encodeURIComponent(under)}${named ? "&named=1" : ""}`
+      : "",
+    found ?? "",
+    "",
+    `${question} may`,
+  );
+  // Not beside a list that could not be read again: it may be of before.
+  const may = read.error || uncertain.error ? null : uncertain.last;
+  const reasons = (may?.reasons ?? []).map((reason) => ({
+    ...reason,
+    uses: inPart(`${reason.match} ${reason.of}`, reason.uses),
+  }));
+  const sameName = inPart("name", may?.named.uses ?? []);
+  const uncertainHere = !!may && (reasons.length > 0 || may.named.calls > 0);
+  const uses: Row[] = [
+    ...certain,
+    ...reasons.flatMap((reason) => reason.uses),
+    ...sameName,
+  ];
   const hasTests = tests === undefined ? inTests.length > 0 : tests > 0;
   const open = uses
     .flatMap((use) => use.sites.map((site) => ({ use, site })))
@@ -127,7 +157,10 @@ export function CodeUses({
     if (!document.activeElement?.closest(".code-graph-search, dialog"))
       keys.focus(undefined, { preventScroll: !open });
   });
-  const isRead = !!found;
+  // The line one left may be among those that are read second.
+  const isRead =
+    !!found &&
+    (!selected || !!open || direction === "out" || !!may || !!uncertain.error);
   useLayoutEffect(() => {
     if (isRead) arrive();
   }, [isRead, target.id, direction]);
@@ -152,7 +185,7 @@ export function CodeUses({
     use.id === null
       ? null
       : () => onGo({ id: use.id!, name: use.name, file: use.file }, from);
-  function line(use: Use, site: UseSite, first: boolean) {
+  function line(use: Row, site: UseSite, first: boolean, doubt?: Doubt) {
     const mine = spot(use, site);
     const isOpen = mine === selected;
     return (
@@ -167,6 +200,7 @@ export function CodeUses({
         >
           <CodeLine
             name={first ? nameOf(use) : undefined}
+            doubt={doubt}
             how={how[site.kind] ?? site.kind}
             line={site.line}
             text={site.text}
@@ -188,12 +222,12 @@ export function CodeUses({
     );
   }
   /** One row for each user; its other lines once one of them is open. */
-  const row = (use: Use) => {
+  const row = (use: Row, doubt?: Doubt) => {
     const isOpen = open?.use === use;
     const [first, ...others] = use.sites;
     return (
       <li key={use.id ?? use.file}>
-        {line(use, first!, true)}
+        {line(use, first!, true, doubt)}
         {isOpen && others.map((site) => line(use, site, false))}
         {isOpen && use.lines > use.sites.length && (
           <small className="muted">
@@ -203,19 +237,21 @@ export function CodeUses({
       </li>
     );
   };
-  const byFile = (part: Use[]) => {
-    const files = new Map<string, Use[]>();
+  const byFile = (part: Row[], doubt?: Doubt) => {
+    // Under a reason a file is one step further in.
+    const Heading = doubt ? "h3" : "h2";
+    const files = new Map<string, Row[]>();
     for (const use of part)
       files.set(use.file, [...(files.get(use.file) ?? []), use]);
     return [...files].map(([file, part]) => {
       const cut = file.lastIndexOf("/") + 1;
       return (
         <div key={file} className="use-file">
-          <h2>
+          <Heading>
             {file.slice(cut)}{" "}
             <small>{file.slice(0, Math.max(0, cut - 1))}</small>
-          </h2>
-          <ul role="list">{part.map(row)}</ul>
+          </Heading>
+          <ul role="list">{part.map((use) => row(use, doubt))}</ul>
         </div>
       );
     });
@@ -279,9 +315,61 @@ export function CodeUses({
           asked={rows}
           onMore={(most) => showMore(false, most)}
         />
-        {found && !read.error && direction === "in" && (
-          <div className="use-others">{uncertain(found)}</div>
+        {may && (
+          <section className="use-may" aria-label="Calls that may lead here">
+            {may.early && (
+              <p>
+                The first index has not finished, so no call was followed yet.
+              </p>
+            )}
+            {reasons.map((reason) => (
+              <Fragment key={reason.match + reason.of}>
+                <h2>
+                  {reason.calls}
+                  {may.atLeast && " or more"} may: <Why {...reason} />.
+                </h2>
+                {byFile(reason.uses, "may")}
+              </Fragment>
+            ))}
+            {may.named.calls > 0 ? (
+              <button
+                type="button"
+                className="use-line more quiet"
+                data-row=""
+                aria-expanded={!!named}
+                onClick={() => onListed({ ...listed, named: named ? 0 : 1 })}
+              >
+                {named ? "▾" : "▸"}{" "}
+                <SameName
+                  may={may}
+                  under={under}
+                  isMore={uses.length > sameName.length || !!found?.tests}
+                />
+              </button>
+            ) : (
+              !may.reasons.length &&
+              !may.early && (
+                <p className="muted">
+                  {!may.atLeast &&
+                    `No uncertain call${under && ` in ${under}`} names it.`}
+                </p>
+              )
+            )}
+            {byFile(sameName, "not known")}
+            {may.atLeast && (
+              <p className="muted">
+                Only the first {may.looked.toLocaleString("en")} uncertain calls
+                were looked at
+                {under && !uncertainHere && `: none of them is in ${under}`}.
+              </p>
+            )}
+          </section>
         )}
+        <GraphReadError
+          error={uncertain.error}
+          label="Retry uncertain calls"
+          retry={uncertain.retry}
+        />
         {!!found?.tests && (
           <button
             type="button"
@@ -304,6 +392,7 @@ export function CodeUses({
             onMore={(most) => showMore(true, most)}
           />
         )}
+        {found && <div className="use-notes">{notes}</div>}
       </div>
       {open && room ? (
         <section aria-label={`Code of ${nameOf(open.use)}`}>

@@ -32,7 +32,7 @@ try {
       "export interface Shelf { find(id: string): string }\n" +
       "export class Drawer implements Shelf { find(id: string) { return id; } }\n" +
       'export function ask(shelf: Shelf) { const find = shelf.find("a"); return find; }\n' +
-      "export function guess(any: any) { return any.find(); }\n" +
+      'export function guess(shelf: Shelf, any: any) { return shelf.find("b") + any.find(); }\n' +
       "export function twice() {\n  readValue();\n  return readValue();\n}\n",
   );
   await writeFile(
@@ -118,20 +118,41 @@ try {
   await page.getByRole("option", { name: /Drawer\.find/ }).click();
   const may = panel.getByRole("region", { name: "Calls that may lead here" });
   await expect(may).toContainText(
-    "No call leads here for certain. 1 may: call of Shelf.find, which this answers.",
+    "No call leads here for certain. 2 may: calls of Shelf.find, which this answers.",
   );
   // One that only shares the name is no reason to think so, but is told.
   await expect(may.locator(".muted")).toHaveText(
     "1 more call uses the name find; what it calls is not known.",
   );
-  await may.getByText("Show the calls").click();
-  await expect(may.getByRole("listitem").first()).toContainText(
-    'line 6export function ask(shelf: Shelf) { const find = shelf.find("a"); return find; }',
+  // They are rows as the certain ones are, those with a reason first.
+  await may.getByRole("button", { name: "Show the calls" }).click();
+  const finders = graph.getByRole("region", { name: "Who uses find" });
+  await expect(finders).toContainText("Nothing uses it for certain.");
+  await expect(finders).toContainText(
+    "2 may: calls of Shelf.find, which this answers.",
+  );
+  const asks = finders.getByRole("button", { name: /^may: ask/ });
+  await expect(asks).toContainText(
+    'export function ask(shelf: Shelf) { const find = shelf.find("a"); return find; }',
   );
   // The call is marked, not the variable of its name.
-  await expect(may.locator("mark + span").first()).toHaveText(
-    '("a"); return find; }',
-  );
+  await expect(asks.locator("mark + span")).toHaveText('("a"); return find; }');
+  await finders.getByRole("button", { name: /^▸ 1 more call uses/ }).click();
+  const guess = finders.getByRole("button", { name: /^not known: guess/ });
+  // The same line stands under a reason too: only this one opens.
+  await guess.press("Enter");
+  await expect(finders.locator('[aria-current="true"]')).toHaveCount(1);
+  await expect(
+    graph.getByRole("region", { name: "Code of guess" }),
+  ).toContainText("sample.ts:7");
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    graph.getByRole("region", { name: "Who uses guess" }),
+  ).toBeVisible();
+  await back.click();
+  await expect(guess).toBeFocused();
+  await back.click();
+  await expect(may).toBeVisible();
   // Several calls of one function are one row, opened to each; tests are told
   // by their number, and by name once asked for.
   await search.fill("readValue");

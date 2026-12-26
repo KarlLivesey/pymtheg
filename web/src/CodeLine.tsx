@@ -6,6 +6,7 @@ import "./code-line.css";
 
 export function CodeLine({
   name,
+  doubt,
   how,
   line,
   text,
@@ -15,6 +16,8 @@ export function CodeLine({
 }: {
   /** Whose line it is; not said again under the first of several. */
   name?: string | undefined;
+  /** It is not certain: told by a ring and in words. */
+  doubt?: "may" | "not known" | undefined;
   /** How it uses what is marked, where that is not plain. */
   how?: string | undefined;
   line: number;
@@ -29,6 +32,12 @@ export function CodeLine({
     <>
       {name !== undefined && (
         <span className="use-name">
+          {doubt && (
+            <>
+              <i className={`use-doubt ${doubt === "may" ? "may" : ""}`} />
+              <span className="sr-only">{doubt}: </span>
+            </>
+          )}
           {name} {how && <small>{how}</small>}
         </span>
       )}
