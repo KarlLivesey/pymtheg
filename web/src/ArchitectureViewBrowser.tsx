@@ -260,7 +260,7 @@ export function ArchitectureViewBrowser({
             {pending ? "Loading matches…" : "Show more documents"}
           </button>
         )}
-        <AttachmentsPanel key={index.id} revision={index.id} />
+        <AttachmentsPanel revision={index.id} />
         {workspaceFiles.length > 0 && (
           <details>
             <summary>Workspace data files ({workspaceFiles.length})</summary>

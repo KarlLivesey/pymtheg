@@ -44,15 +44,20 @@ const stateText = {
 export function AttachmentsPanel({ revision }: { revision: string }) {
   const path =
     "architecture/attachments?revision=" + encodeURIComponent(revision);
-  const summary = usePanelRead<unknown>(path + "&summary=1", revision);
-  const count = summarySchema.safeParse(summary.data).data?.count;
-  // Keep the list and selected page when collapsed. A new revision mounts
-  // a new panel, so it starts with only the recorded count again.
+  // Of another revision the last answer stays until the new one is there.
+  const summary = usePanelRead<unknown>(
+    path + "&summary=1",
+    revision,
+    "",
+    "summary",
+  );
+  const count = summarySchema.safeParse(summary.last).data?.count;
+  // Keep the list and selected page when collapsed.
   const [opened, setOpened] = useState(false);
-  const list = usePanelRead<unknown>(opened ? path : "", revision);
+  const list = usePanelRead<unknown>(opened ? path : "", revision, "", "list");
   const attachments = useMemo(
-    () => attachmentSchema.array().safeParse(list.data).data,
-    [list.data],
+    () => attachmentSchema.array().safeParse(list.last).data,
+    [list.last],
   );
   const [selection, select] = useState<{
     attachment: Attachment;
@@ -75,11 +80,18 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
   const read = usePanelRead<unknown>(
     selection ? file + "&offset=" + (turn?.target.offset ?? 0) : "",
     selection ?? revision,
-    revision,
+    "",
+    selection
+      ? JSON.stringify([
+          selection.attachment.sourceId,
+          selection.attachment.path,
+          turn?.target.offset ?? 0,
+        ])
+      : "",
   );
-  const busy = !!selection && read.data === undefined && !read.error;
+  const busy = !!selection && read.last === undefined && !read.error;
   const result =
-    read.data === undefined ? undefined : pageSchema.safeParse(read.data);
+    read.last === undefined ? undefined : pageSchema.safeParse(read.last);
   // Until the turn succeeds, navigate from the page still on screen.
   // A reply reporting a changed or missing file replaces that page too.
   const page = result?.data ?? turn?.page;
@@ -101,7 +113,7 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
   }
   const pageError =
     read.error || (result?.error && "Unexpected attachment page.");
-  if (summary.error || (summary.data !== undefined && count === undefined))
+  if (summary.error || (summary.last !== undefined && count === undefined))
     return (
       <p role="alert">
         {summary.error || "Unexpected attachment count."}{" "}
@@ -125,7 +137,7 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
         </p>
         {opened &&
           !attachments &&
-          (list.error || list.data !== undefined ? (
+          (list.error || list.last !== undefined ? (
             <p role="alert">
               {list.error || "Unexpected attachment list."}{" "}
               <button className="text-link" onClick={list.retry}>

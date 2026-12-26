@@ -32,7 +32,9 @@ export function LinkedTargetComparison({
     records?: { before: TargetRecord | null; after: TargetRecord | null };
     error: string;
   } | null>(null);
-  const current = loaded?.request === request ? loaded : null;
+  // The same comparison with a newer version keeps what it shows until then.
+  const same = [target, beforeTarget, before].join("\u0000") + "\u0000";
+  const current = loaded?.request.startsWith(same) ? loaded : null;
   const records = current?.records,
     error = current?.error ?? "";
   useEffect(() => {

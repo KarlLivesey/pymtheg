@@ -339,6 +339,37 @@ try {
   await expect(documents.first()).toBeFocused();
   await page.keyboard.press("PageDown");
   await expect(documents.nth(10)).toBeFocused();
+  // Another writer saves: all that was found stays, with the focus, until as
+  // much of it is read again.
+  await page.evaluate(() => {
+    const seen = window as unknown as { fewest: number };
+    const list = document.querySelector(".architecture-rows")!;
+    seen.fewest = list.childElementCount;
+    new MutationObserver(() => {
+      seen.fewest = Math.min(seen.fewest, list.childElementCount);
+    }).observe(list, { childList: true });
+  });
+  const lastRead = page.waitForResponse(/search-page\?.*offset=100/);
+  await studio.editArchitectureDocument(
+    app.service,
+    (await studio.architectureHead(app.service))!,
+    "doc000.md",
+    "# Design 0\nSearchneedle 0 mentions B13. See SEARCHNEEDLE again.\n",
+    "Change the first one",
+    new AbortController().signal,
+    false,
+    undefined,
+    "Test",
+  );
+  await (await lastRead).finished();
+  await expect(count).toHaveText("Showing 125 of 125 documents");
+  await expect(documents.nth(10)).toBeFocused();
+  assert.equal(
+    await page.evaluate(
+      () => (window as unknown as { fewest: number }).fewest,
+    ),
+    125,
+  );
   await page.keyboard.press("Escape");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("Searchneedle");

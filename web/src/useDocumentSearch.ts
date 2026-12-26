@@ -8,23 +8,32 @@ import { useSearchSubmission } from "./useSearchSubmission";
 type Page = import("zod").infer<typeof searchPageSchema>;
 
 /** Only a successful read advances the offset. A retry keeps the query
- * and earlier matches, just like the design records list. */
+ * and earlier matches, just like the design records list. When the design
+ * changes, the matches stay until as many of the new ones are there. */
 export function useDocumentSearch(
   revision: string,
   query: string,
   wanted: number,
 ) {
-  const [listing, setListing] = useState<{ page: Page | null; error: string }>({
-    page: null,
-    error: "",
-  });
-  const { page, error } = listing;
+  const [listing, setListing] = useState<{
+    page: Page | null;
+    error: string;
+    /** The same search as the design was before. */
+    kept?: Page | null | undefined;
+  }>({ page: null, error: "" });
+  const { page, error, kept } = listing;
+  const queryChanged = useChanged([query]);
   const revisionChanged = useChanged([revision]);
   const { changed, typing, ...submission } = useSearchSubmission(
     query,
     revisionChanged,
   );
-  if (changed) setListing({ page: null, error: "" });
+  if (changed)
+    setListing({
+      page: null,
+      error: "",
+      kept: queryChanged ? null : (kept ?? page),
+    });
 
   const offset = page ? page.nextOffset : 0;
   const path =
@@ -62,6 +71,7 @@ export function useDocumentSearch(
               ? { ...next, matches: [...page.matches, ...next.matches] }
               : next,
             error: "",
+            kept,
           };
         });
       })
@@ -71,20 +81,21 @@ export function useDocumentSearch(
           reason instanceof Error ? reason.message : String(reason);
         setListing((current) =>
           current === listing
-            ? { page, error: message || "The request failed." }
+            ? { page, error: message || "The request failed.", kept }
             : current,
         );
       });
     return () => request.abort();
-  }, [typing, path, offset, listing, page]);
+  }, [typing, path, offset, listing, page, kept]);
+  const renewing = !!kept && (!!path || !!error);
   return {
-    page,
+    page: renewing ? kept : page,
     error,
-    pending: !!path,
+    pending: !!path && !renewing,
     ...submission,
     retry: () => {
       submission.setSubmittedKey(null);
-      setListing({ page, error: "" });
+      setListing({ page, error: "", kept });
     },
   };
 }
