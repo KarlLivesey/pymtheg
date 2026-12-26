@@ -10,22 +10,45 @@ import { GRAPH_HEAP_MB } from "../dist/graph/worker-heap.js";
 import { statistics } from "../dist/graph/languages/typescript/index.js";
 import { sharingTesting } from "../dist/graph/languages/typescript/shared-projects.js";
 
-test("a broken config fails only the files it governs and is never silently ignored", async () => {
+test("a broken config fails only the files it governs, one whose base is not there stands for the rest, and neither is silently ignored", async () => {
   await project(
     {
       "tsconfig.json": JSON.stringify({
         extends: "./tsconfig.base.json",
-        compilerOptions: {},
+        compilerOptions: { target: "es2018" },
       }),
       "a.ts": "export const a = 1;\n",
+      "lib/f.ts": "export function f() {}\n",
+      "node_modules/dep/package.json":
+        '{"name":"dep","version":"1.0.0","exports":{".":{"types":"./new.d.ts"}},"types":"./old.d.ts"}',
+      "node_modules/dep/new.d.ts": "export declare function now(): number[];\n",
+      "node_modules/dep/old.d.ts": "export declare function then(): void;\n",
+      "use.ts":
+        'import { now } from "dep";\nimport { f } from "./lib/f";\nimport { f as g } from "$lib/f";\nf();\nnow().at(0);\ng();\n',
     },
     async (graph, report) => {
       assert.deepEqual(report.analysisErrors, []);
-      assert.deepEqual(report.failed, ["a.ts"]);
+      assert.deepEqual(report.failed, []);
+      const { status, diagnostics } = graphStore.getFile(
+        graph.store,
+        "a.ts",
+      ).result;
+      assert.equal(status, "partial");
       assert.match(
-        graphStore.getFile(graph.store, "a.ts").result.diagnostics[0].message,
-        /extends "\.\/tsconfig\.base\.json".*missing/,
+        diagnostics[0].message,
+        /tsconfig\.json extends "\.\/tsconfig\.base\.json", which is not there/,
       );
+      // What nobody says is as for files without a config: how packages are
+      // found, and the language's library. A name only the base could lead
+      // somewhere stays open.
+      const call = (name) => graph.link("use.ts", name, "calls");
+      assert.equal(graph.target(call("f")), "lib/f.ts#f");
+      assert.equal(call("now").data.libraryFacts[0].symbol, "now");
+      assert.equal(
+        call("at").data.libraryFacts[0].symbol,
+        "Array.prototype.at",
+      );
+      assert.equal(call("g").resolution, "unresolved");
       // Adding the base repairs the analysis.
       await graph.write("tsconfig.base.json", "{}");
       await graph.write(
@@ -38,7 +61,7 @@ test("a broken config fails only the files it governs and is never silently igno
       // A malformed config.
       await graph.write("tsconfig.json", "{ broken");
       const malformed = await graph.reindex();
-      assert.deepEqual(malformed.failed, ["a.ts"]);
+      assert.deepEqual(malformed.failed, ["a.ts", "lib/f.ts", "use.ts"]);
       assert.match(
         graphStore.getFile(graph.store, "a.ts").result.diagnostics[0].message,
         /Unreadable TypeScript config tsconfig\.json/,
@@ -50,7 +73,7 @@ test("a broken config fails only the files it governs and is never silently igno
       );
       await graph.write("tsconfig.base.json", "{ nope");
       const badBase = await graph.reindex();
-      assert.deepEqual(badBase.failed, ["a.ts"]);
+      assert.deepEqual(badBase.failed, ["a.ts", "lib/f.ts", "use.ts"]);
       assert.match(
         graphStore.getFile(graph.store, "a.ts").result.diagnostics[0].message,
         /extends tsconfig\.base\.json, which is unreadable/,
@@ -100,16 +123,6 @@ const twoPackages = (overrides) => ({
   ...overrides,
 });
 for (const [name, overrides, cause] of [
-  [
-    "a missing extends",
-    {
-      "packages/a/tsconfig.json": JSON.stringify({
-        extends: "./tsconfig.missing.json",
-        include: ["src"],
-      }),
-    },
-    /extends "\.\/tsconfig\.missing\.json", which is missing/,
-  ],
   [
     "an unparsable package manifest",
     { "packages/a/package.json": "{ not json" },
