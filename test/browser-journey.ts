@@ -139,6 +139,18 @@ function watchPage(page: Page) {
   page.on("console", (message) =>
     event("console:" + message.type(), message.text().slice(0, 2000)),
   );
+  // Taking a page's last route away loses requests that are just being asked:
+  // the browser never sends them and never says so (49 of 1,360, none of 3,840
+  // where a route stayed). Once a journey has a route, this one stays.
+  const route = page.route.bind(page);
+  let isKept = false;
+  page.route = async (...args) => {
+    if (!isKept) {
+      isKept = true;
+      await route("https://kept.invalid/", (kept) => kept.abort());
+    }
+    return route(...args);
+  };
   page.on("request", (request) => {
     if (pending.size < 1000)
       pending.set(request, {
