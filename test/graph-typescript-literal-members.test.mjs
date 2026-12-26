@@ -118,6 +118,19 @@ test("a call on a member of a type literal links to that member, as an interface
         'export function g({ query: ask }: import("./api").Api) {',
         "  ask();",
         "}",
+        'import * as space from "./gone";',
+        "export async function h(own: any) {",
+        '  const { late, named: by } = await import("./gone");',
+        "  late();",
+        "  by();",
+        '  const all = await import("./gone");',
+        "  const { through } = all;",
+        "  through();",
+        "  const { member } = space;",
+        "  member();",
+        "  const { loose } = own;",
+        "  loose();",
+        "}",
         "",
       ].join("\n"),
     },
@@ -138,6 +151,12 @@ test("a call on a member of a type literal links to that member, as an interface
     "go();": "src/api.ts#Api.[type].run",
     // So is one destructured from a parameter with a written type.
     "ask();": "src/api.ts#Api.[type].query",
+    // The member of a module that is not found is not the name it is given.
+    "late();": "unresolved:missing-module",
+    "by();": "unresolved:missing-module",
+    "through();": "unresolved:missing-module",
+    "member();": "unresolved:missing-module",
+    "loose();": "src/use.ts#h.[local].loose",
   });
 });
 
