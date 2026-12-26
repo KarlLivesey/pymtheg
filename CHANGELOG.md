@@ -28,7 +28,7 @@ Upgrading from 0.9.18 does not change your planning database. Your code is index
 - `pymtheg graph callers` and the MCP server now put possible calls through an interface before those that only match by name, so a small limit is less likely to cut them off. A call that certainly leads to a method is no longer listed a second time as uncertain (#2812).
 - When a person has to choose between two versions of a record, the `pymtheg link` commands now have `person-must-choose` in `error.code`, as `pymtheg plan` does. The exit code is still 3 (#2810).
 - After creating a requirement, `record.document` names the page of the plan it went to. In a plan of several pages it always named the first (#2810).
-- For scripts that use Studio's HTTP interface: when a source file was changed on disk, the 409 answer now has `conflictKind: "source-file"`. It was `"request"`. A place that does not exist in a file, such as `main.ts:0`, is now answered with 400 instead of 500 (#2814).
+- For scripts that use Studio's HTTP interface: when a source file was changed on disk, the 409 answer now has `conflictKind: "source-file"`. It was `"request"`. A code link to `main.ts:0`, for example, now returns 400 instead of 500 (#2814).
 - In the same interface, `/api/code-graph/may-use` replaces `/api/code-graph/possible-callers`, which is gone. The possible callers are in `reasons[].uses`, and `named.calls` is the number that only share the name; with `named=1` their rows are in `named.uses` (#2812).
 
 ### TypeScript and JavaScript
