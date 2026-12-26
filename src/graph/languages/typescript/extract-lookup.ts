@@ -389,19 +389,8 @@ export function nameLookups(state: ExtractionState) {
     at: ts.Identifier,
     symbol: ts.Symbol | undefined,
   ): Lookup | undefined {
-    const element = symbol?.declarations?.[0];
-    if (
-      ex.limited ||
-      !symbol ||
-      symbol === LIMIT ||
-      symbol.declarations!.length !== 1 ||
-      !element ||
-      !ts.isBindingElement(element) ||
-      !ts.isObjectBindingPattern(element.parent) ||
-      anchorOf(element) ||
-      insideWith(at)
-    )
-      return undefined;
+    const element = destructuredName(at, symbol);
+    if (!element || !symbol) return undefined;
     const holder = element.parent.parent;
     const name = requiredProperty(element);
     if (name === undefined) return undefined;
@@ -434,6 +423,80 @@ export function nameLookups(state: ExtractionState) {
       return { symbol: member, name, memberCall: true, owner: holder };
     return undefined;
   }
+  /** The binding of such a name. */
+  function destructuredName(at: ts.Identifier, symbol: ts.Symbol | undefined) {
+    const element = symbol?.declarations?.[0];
+    return !ex.limited &&
+      symbol &&
+      symbol !== LIMIT &&
+      symbol.declarations!.length === 1 &&
+      element &&
+      ts.isBindingElement(element) &&
+      ts.isObjectBindingPattern(element.parent) &&
+      !anchorOf(element) &&
+      !insideWith(at)
+      ? element
+      : undefined;
+  }
+  /**
+   * Why the value such a `const` is taken from is not known, where it comes
+   * out of an import that was not found: the name then stands for a member no
+   * one can name, and is not itself what a call through it runs.
+   */
+  function destructuredUnfound(
+    at: ts.Identifier,
+    symbol: ts.Symbol | undefined,
+  ): string | undefined {
+    const element = destructuredName(at, symbol);
+    const holder = element?.parent.parent;
+    return holder &&
+      requiredProperty(element) !== undefined &&
+      ts.isVariableDeclaration(holder) &&
+      holder.initializer &&
+      holder.parent.flags & ts.NodeFlags.Const &&
+      checker.getTypeAtLocation(holder.initializer).flags & ts.TypeFlags.Any
+      ? unfound(holder.initializer)
+      : undefined;
+  }
+  /** The reason of the import that a value comes out of, if that was not
+   * found: through members, calls, `await` and constants of this file. */
+  function unfound(value: ts.Expression, depth = 0): string | undefined {
+    let from = unwrap(value);
+    for (;;) {
+      if (ts.isAwaitExpression(from)) from = unwrap(from.expression);
+      else if (
+        ts.isPropertyAccessExpression(from) ||
+        ts.isElementAccessExpression(from) ||
+        ts.isNewExpression(from)
+      )
+        from = unwrap(from.expression);
+      else if (ts.isCallExpression(from)) {
+        const [specifier] = from.arguments;
+        if (
+          specifier &&
+          (isDynamicImportCallee(from.expression) || requireForm(from))
+        )
+          return ex.bindingModuleReason(specifier);
+        from = unwrap(from.expression);
+      } else break;
+    }
+    if (!ts.isIdentifier(from) || depth > 16) return undefined;
+    const symbol = symbolOf(from);
+    if (!symbol || symbol === LIMIT) return undefined;
+    if (symbol.flags & ts.SymbolFlags.Alias) return ex.bindingReason(symbol);
+    const [declaration] = symbol.declarations ?? [];
+    const holder =
+      declaration && ts.isBindingElement(declaration)
+        ? rootDeclaration(declaration)
+        : declaration;
+    return holder &&
+      ts.isVariableDeclaration(holder) &&
+      holder.initializer &&
+      holder.parent.flags & ts.NodeFlags.Const &&
+      holder.getSourceFile() === file
+      ? unfound(holder.initializer, depth + 1)
+      : undefined;
+  }
   /** Whether a member is declared in place in a type as it is written. */
   const writtenIn = (type: ts.TypeNode, member: ts.Symbol) =>
     !!member.declarations?.some((declaration) =>
@@ -460,6 +523,7 @@ export function nameLookups(state: ExtractionState) {
   }
   return {
     destructuredMember,
+    destructuredUnfound,
     symbolOf,
     receiverOf,
     rootOf,
