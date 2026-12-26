@@ -6,7 +6,8 @@
  * happened. Source-only links stand wherever there is no answer.
  */
 import type { DerivedFor } from "./toolchain-derives.js";
-import { countedNow, keepList, keptList } from "./toolchain-list.js";
+import { countedNow } from "./toolchain-list.js";
+import { runWithEnough } from "./toolchain-enough.js";
 import type { KeptList } from "./toolchain-counted-files.js";
 import { nestedAnswers } from "./toolchain-nested.js";
 import type { NestedFolder, FurtherInputs } from "./toolchain-cache.js";
@@ -20,7 +21,6 @@ import type {
   ToolchainRequest,
 } from "../../types.js";
 import { contentHash } from "../../identity.js";
-import { hashParts } from "../../../shared/identity.js";
 import type { LibraryImpls } from "./library-impls.js";
 import type { JoinOutcome } from "./toolchain-join.js";
 import type { MacroItems } from "./toolchain-macro-items.js";
@@ -211,28 +211,6 @@ export async function rustRoute(
 
 export type RunRoute = typeof route;
 
-const EVERYTHING = "everything";
-const SCRIPT = "script ";
-const lacks = (failed: ReadonlySet<string>) =>
-  failed.has(EVERYTHING) ? Infinity : failed.size;
-/** The build scripts and macros that failed, and what else a run lacks; none
- * known where it was ended or never came to that. */
-function failedIn(
-  run: Awaited<ReturnType<typeof runAnalyzer>>,
-): Set<string> | undefined {
-  if ("unavailable" in run)
-    return run.unfit && !endedFromOutside(run.unavailable)
-      ? new Set([EVERYTHING, run.unavailable])
-      : undefined;
-  if (!("scip" in run)) return undefined;
-  return new Set([
-    ...run.partial,
-    ...run.scriptGaps.map((gap) => SCRIPT + gap.package),
-    ...Object.entries(run.withheld).map((each) => each.join(" ")),
-    ...(run.expansions.failed ?? []).map((macro) => JSON.stringify(macro)),
-  ]);
-}
-
 async function route(
   request: ToolchainRequest,
   projectId: string,
@@ -391,39 +369,14 @@ async function route(
     );
     return { base, run };
   };
-  const list = await keptList(workDir);
-  let { base, run } = await runOf(await keyWith(list), { completing: true });
-  // No rule knows all that a build reads: where something fails, one more run
-  // has more files, and its list is the project's if less fails with it.
-  const failed = "declared" in run ? undefined : failedIn(run);
-  if ("declared" in run) {
-    const more = { ...list, declared: [...list.declared, ...run.declared] };
-    await keepList(workDir, more);
-    ({ base, run } = await runOf(await keyWith(more), {}));
-  } else if (failed?.size && !list.wide && !previous && !onlyKept) {
-    const others = [...base.counted.files].flatMap(([path, state]) =>
-      state.startsWith("captured") ? [] : [path],
-    );
-    const tried = hashParts(install.identity, ...others, ...failed);
-    const wide = { ...list, wide: true as const };
-    const wider = list.tried === tried ? undefined : await keyWith(wide);
-    if (wider && wider.counted.digest !== base.counted.digest) {
-      const { key } = known;
-      const onlyScripts = [...failed].every((each) => each.startsWith(SCRIPT));
-      const second = await runOf(
-        wider,
-        onlyScripts ? { fewerScripts: failed.size } : {},
-      );
-      const still = "noBetter" in second.run ? failed : failedIn(second.run);
-      if (still && lacks(still) < lacks(failed)) {
-        await keepList(workDir, wide);
-        ({ base, run } = second);
-      } else {
-        if (still) await keepList(workDir, { ...list, tried });
-        if (key !== undefined) known.key = key;
-      }
-    }
-  }
+  const { base, run } = await runWithEnough(
+    workDir,
+    install.identity,
+    !previous && !onlyKept,
+    keyWith,
+    runOf,
+  );
+  known.key = base.key;
   if ("declared" in run || "noBetter" in run)
     return unavailable("its build scripts ask for more");
   if ("pending" in run && sub) {
