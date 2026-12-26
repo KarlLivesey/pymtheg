@@ -7,6 +7,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { editText } from "./studio-places.ts";
 // Wait for observed UI state; the outer helper owns the resource budget.
 const expect = baseExpect.configure({ timeout: 0 });
 const dir = await mkdtemp(join(tmpdir(), "pym-authoring-"));
@@ -58,7 +59,7 @@ try {
     await page.keyboard.press("ArrowRight");
   await page.keyboard.press("F12");
   await expect(page.locator(".where")).toContainText("lib.pym");
-  await page.getByRole("button", { name: "References", exact: true }).click();
+  await editText(page, "References");
   await expect(page.getByRole("dialog")).toContainText("References to score");
   await page.locator(".reference-row").click();
   await expect(page.locator(".where")).toContainText("main.pym");
@@ -91,12 +92,15 @@ try {
     .getByRole("button", { name: "Keep my buffer", exact: true })
     .click();
   await expect(page.locator(".cm-content")).toContainText("unsaved note");
-  await page.getByRole("button", { name: "Reload disk", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: "Revert to saved…", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Use disk version", exact: true })
     .click();
   await expect(page.locator(".cm-content")).toContainText("externallyChanged");
-  await page.getByRole("button", { name: "Format", exact: true }).click();
+  await editText(page, "Format");
   await expect(page.locator(".cm-content")).toContainText("externallyChanged");
   await expect(page.locator(".where")).not.toContainText("Unsaved");
   console.log(

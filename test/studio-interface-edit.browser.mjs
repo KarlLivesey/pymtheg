@@ -9,7 +9,7 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
-import { allNotices } from "./studio-places.ts";
+import { allNotices, editText } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-interface-edit-ui-"));
 const source =
@@ -27,9 +27,7 @@ try {
   ).newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page
-    .getByRole("button", { name: "Edit inputs and output", exact: true })
-    .click();
+  await editText(page, "Edit inputs and output");
   console.log("Opened interface");
   let dialog = page.getByRole("dialog", {
     name: "Inputs and output for quote",
@@ -71,9 +69,7 @@ try {
   console.log("Applied and persisted first edit");
   await page.reload();
   await expect(page.locator(".cm-content")).toContainText("customer: Customer");
-  await page
-    .getByRole("button", { name: "Edit inputs and output", exact: true })
-    .click();
+  await editText(page, "Edit inputs and output");
   dialog = page.getByRole("dialog", { name: "Inputs and output for quote" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel("Input 2 name", { exact: true })).toHaveValue(
@@ -93,9 +89,7 @@ try {
       .replace("quantity: Nat", "quantity: Nat, customer: Customer")
       .replace("quantity > 0", "quantity > 5"),
   );
-  await page
-    .getByRole("button", { name: "Edit inputs and output", exact: true })
-    .click();
+  await editText(page, "Edit inputs and output");
   dialog = page.getByRole("dialog", { name: "Inputs and output for quote" });
   await expect(dialog).toBeVisible();
   await dialog

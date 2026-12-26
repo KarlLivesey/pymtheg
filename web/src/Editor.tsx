@@ -124,6 +124,10 @@ export type EditorActions = {
   redo: () => void;
 };
 
+export interface CaretPlace {
+  line: number;
+  column: number;
+}
 export function Editor(props: {
   documentId: string;
   initialCursor?: number;
@@ -149,7 +153,7 @@ export function Editor(props: {
   goTo: { finding: Finding } | null;
   onGoTo: (finding: Finding) => void;
   faultMessage: (message: OpenMessage, close: () => void) => ReactNode;
-  onCursor: (offset: number) => void;
+  onCursor: (offset: number, place: CaretPlace) => void;
   hover: (offset: number) => string | null;
   onActions?: (actions: EditorActions | null) => void;
 }) {
@@ -336,8 +340,14 @@ export function Editor(props: {
               update.state.doc,
               update.changes,
             );
-          if (update.selectionSet)
-            latest.current.onCursor(update.state.selection.main.from);
+          if (update.selectionSet) {
+            const { from } = update.state.selection.main;
+            const line = update.state.doc.lineAt(from);
+            latest.current.onCursor(from, {
+              line: line.number,
+              column: from - line.from + 1,
+            });
+          }
           if (update.docChanged && !applying.current) {
             const doc = update.state.doc;
             const value = doc.toString();

@@ -9,6 +9,7 @@ import { mkdtemp, rm, readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { openMap } from "./studio-places.ts";
+import { editText } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-first-journey-"));
 let app, browser;
@@ -56,11 +57,13 @@ try {
   await page
     .getByRole("button", { name: "Create and check", exact: true })
     .click();
+  await editText(page, "What goes in and comes back");
   await expect(page.locator(".interface-hint")).toContainText("customer");
   await expect(page.locator(".interface-hint")).toContainText(
     "whole number, zero or greater",
   );
   await expect(page.locator(".interface-hint")).toContainText("true or false");
+  await page.keyboard.press("Escape");
   await expect(page.locator(".finding-card")).toContainText(
     "A design decision is still missing",
   );

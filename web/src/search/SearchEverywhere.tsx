@@ -12,6 +12,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
+import { withMod } from "../ui/keys";
 import {
   matchedLetters,
   matchPassage,
@@ -54,8 +55,7 @@ function kindNamed(word: string): RowKind | undefined {
   return named.length === 1 ? (named[0]![0] as RowKind) : undefined;
 }
 
-const apple = /Mac|iPhone|iPad/.test(navigator.platform);
-export const searchKeys = apple ? "⌘ K" : "Ctrl K";
+export const searchKeys = withMod("K");
 
 const glass = (
   <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">

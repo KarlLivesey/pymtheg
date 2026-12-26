@@ -25,9 +25,7 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await expect(
-    page.getByRole("button", { name: "Edit inputs and output", exact: true }),
-  ).toBeVisible();
+  await expect(page.locator(".statusbar")).toContainText("completed");
   await page
     .getByRole("button", { name: "New design file", exact: true })
     .click();

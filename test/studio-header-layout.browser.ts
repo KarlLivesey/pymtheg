@@ -113,17 +113,6 @@ try {
     await resize(page, { width, height });
     await page.locator(".cm-content").focus();
     await page.keyboard.press("ControlOrMeta+Home");
-    await expect(page.locator(".interface-hint")).toBeVisible();
-    if (width === 768 || width === 1280) {
-      const details = page.locator(".interface-hint details");
-      if (
-        !(await details.evaluate(
-          (el) => el instanceof HTMLDetailsElement && el.open,
-        ))
-      )
-        await details.locator("summary").click();
-      await expect(details).toHaveAttribute("open", "");
-    }
     // Clipping ancestors and the viewport matter; a tall off-screen editor
     // does not supply usable visible lines. Do not let focus hide the defect.
     await page.evaluate(() => {

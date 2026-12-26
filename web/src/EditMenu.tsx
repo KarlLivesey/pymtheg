@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: MIT
+// What one does with the text of a design, beside typing: each with its key.
+import { useRef, type RefObject } from "react";
+import type { SymbolView } from "../../src/studio/protocol";
+import type { EditorActions } from "./Editor";
+import { InterfaceHint } from "./InterfaceHint";
+import { withMod } from "./ui/keys";
+import { Menu } from "./ui/Menu";
+
+const noComponent = "Put the caret in a component that was checked";
+
+export function EditMenu({
+  actions,
+  frozen,
+  symbol,
+  isCurrent,
+  auto,
+  onAuto,
+  onFormat,
+  onDefinition,
+  onReferences,
+  onEditInterface,
+}: {
+  actions: RefObject<EditorActions | null>;
+  /** The text of an earlier check: it is only read. */
+  frozen: boolean;
+  /** The component the caret is in. */
+  symbol: SymbolView | undefined;
+  /** The check is of the text shown. */
+  isCurrent: boolean;
+  auto: boolean;
+  onAuto: (auto: boolean) => void;
+  onFormat: () => void;
+  onDefinition: () => void;
+  onReferences: () => void;
+  onEditInterface: (() => void) | undefined;
+}) {
+  const hint = useRef<HTMLDialogElement>(null);
+  const component = symbol?.callable ? symbol : undefined;
+  const reason = component ? undefined : noComponent;
+  return (
+    <>
+      <Menu
+        label="Edit"
+        className="button secondary in-bar edit-text"
+        items={[
+          {
+            label: "Find in source",
+            keys: withMod("F"),
+            onSelect: () => actions.current?.find(),
+          },
+          {
+            label: "Go to line",
+            onSelect: () => actions.current?.goToLine(),
+          },
+          { label: "Definition", keys: "F12", onSelect: onDefinition },
+          { label: "References", keys: "Shift F12", onSelect: onReferences },
+          { label: "Format", disabled: frozen, onSelect: onFormat },
+          {
+            label: "What goes in and comes back",
+            reason,
+            onSelect: () => hint.current?.showModal(),
+          },
+          {
+            label: "Edit inputs and output",
+            reason:
+              reason ??
+              (onEditInterface ? undefined : "Not while another form is open"),
+            onSelect: () => onEditInterface?.(),
+          },
+          {
+            label: auto
+              ? "Stop checking as I edit"
+              : "Start checking as I edit",
+            disabled: frozen,
+            onSelect: () => onAuto(!auto),
+          },
+        ]}
+      />
+      {component && (
+        <InterfaceHint symbol={component} current={isCurrent} dialog={hint} />
+      )}
+    </>
+  );
+}

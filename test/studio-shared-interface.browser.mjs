@@ -9,6 +9,7 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
+import { editText } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-interface-edit-ui-"));
 const source =
@@ -28,9 +29,7 @@ try {
   ).newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page
-    .getByRole("button", { name: "Edit inputs and output", exact: true })
-    .click();
+  await editText(page, "Edit inputs and output");
   let dialog = page.getByRole("dialog", {
     name: "Inputs and output for quote",
   });
@@ -105,9 +104,7 @@ try {
   assert.equal(await readFile(join(root, "types.pym"), "utf8"), typesSource);
   await page.reload();
   await expect(page.locator(".cm-content")).toContainText("match result");
-  await page
-    .getByRole("button", { name: "Edit inputs and output", exact: true })
-    .click();
+  await editText(page, "Edit inputs and output");
   await expect(page.getByRole("dialog")).toBeVisible();
   await page
     .locator("summary")

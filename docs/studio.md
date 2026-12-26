@@ -81,7 +81,8 @@ shows the others.
    the same run keeps your page.
    Select the Findings count to clear the filters and start at the first page.
    Open **What to do next & evidence** to page through related declarations.
-   In Text mode, **Find in source** searches the open file, including a
+   In Text mode, **Edit** holds what one does with the text. **Find in source**
+   searches the open file, including a
    read-only snapshot. With the editor focused, Ctrl/⌘ F opens the same search.
    Choose **Go to line**, enter a line number and press Enter to jump there.
    **Next finding** (F8) and **Previous finding** (Shift+F8) step through all
@@ -91,7 +92,8 @@ shows the others.
    number: a disc for a fault, a diamond for what is worth a look. **Check
    design** opens the first fault's message under its line; F8 or a click on a
    sign opens another one, and Escape closes it.
-   These controls appear when the text matches the checked snapshot and the file
+   Their buttons are in the bottom line, beside the number of faults. They
+   appear when the text matches the checked snapshot and the file
    has findings. If the selected finding identifies a single recorded
    counterexample, choose **Open trace** beside its message in the editor.
    Definition/F12 and
@@ -178,7 +180,7 @@ leave an old snapshot. Run History keeps ten sessions; cost comparison retains
 each run's assumptions. It does not combine incompatible scopes into one proof.
 
 External edits cannot be silently accepted by Save: expected-hash conflicts leave
-your buffer intact. Reload disk lets you inspect the external text and choose
+your buffer intact. **Revert to saved…** in **More** lets you inspect the external text and choose
 “Keep my buffer” or “Use disk version.” The latter explicitly replaces the edit
 buffer. Expand **First differing line** to compare the disk and editor text.
 Choose **Keep and edit here** to jump to the difference in your draft.

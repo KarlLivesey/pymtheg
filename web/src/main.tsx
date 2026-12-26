@@ -105,6 +105,7 @@ import { Notice } from "./ui/Notice";
 import { session } from "./session";
 import { NoSession } from "./NoSession";
 import { UndoLine } from "./ui/UndoLine";
+import { useCheckAsIEdit } from "./useCheckAsIEdit";
 
 function App() {
   const [editorMode, setEditorMode] = useState<"text" | "blocks">("text");
@@ -141,7 +142,6 @@ function App() {
     [recoveryNotice, setRecoveryNotice] = useState(""),
     [recoveryReview, setRecoveryReview] = useState<RecoveryView | null>(null),
     [copyPath, setCopyPath] = useState(""),
-    [auto, setAuto] = useState(false),
     /** The last check that was asked for, and whether it was shown. */
     [asked, setAsked] = useState<{ id: string; isShown: boolean }>(),
     [help, setHelp] = useState(false),
@@ -524,22 +524,15 @@ function App() {
       })),
     observeCode,
   });
-  // Recheck the edit when the timer fires. A manual run may have started
-  // in the meantime, or the user may be inspecting another file or snapshot.
-  const editToCheck = useEffectEvent(() => {
-    const target = fileRef.current;
-    const key = target + ":" + revisionRef.current;
-    return !frozen && target && key !== lastRunRequest.current ? key : null;
+  const checkAsIEdit = useCheckAsIEdit({
+    revision,
+    unchecked: () => {
+      const target = fileRef.current;
+      const key = target + ":" + revisionRef.current;
+      return !frozen && target && key !== lastRunRequest.current ? key : null;
+    },
+    check: () => void runCheck(),
   });
-  const checkAfterEdit = useEffectEvent(() => void runCheck());
-  useEffect(() => {
-    const edit = auto && editToCheck();
-    if (!edit) return;
-    const timer = setTimeout(() => {
-      if (editToCheck() === edit) checkAfterEdit();
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [revision, auto]);
   const {
     projectButton,
     reportInput,
@@ -590,7 +583,7 @@ function App() {
     setRecipeDraft({ ...draft, path });
     setNewFile(false);
     setNewDesign(null);
-    setAuto(true);
+    checkAsIEdit.turnOn();
     await runCheck("check", path);
   }
   const { refused, asks, noPlan } = useLastPlan(planningChange.count, () =>
@@ -1042,9 +1035,8 @@ function App() {
                 buttonRef={projectButton}
                 items={[
                   {
-                    label: "Revert to saved…",
-                    disabled: !dirty || frozen,
-                    title: dirty ? undefined : "Nothing is unsaved.",
+                    label: dirty ? "Revert to saved…" : "Read again from disk",
+                    disabled: frozen,
                     onSelect: () => void reloadFile(),
                   },
                   {
@@ -1157,8 +1149,8 @@ function App() {
                   setCursor={external ? setSnapshotCursor : setEditorCursor}
                   range={range}
                   setRange={setRange}
-                  auto={auto}
-                  setAuto={setAuto}
+                  auto={checkAsIEdit.isOn}
+                  setAuto={checkAsIEdit.choose}
                   onUnfreeze={() => {
                     setFrozen(false);
                     setRange(null);
@@ -1173,7 +1165,6 @@ function App() {
                   onNavigate={navigate}
                   onTrace={selection.openTrace}
                   onFormat={() => void formatBuffer()}
-                  onReload={() => void reloadFile()}
                   onReviewDeleted={() => source.rememberDeletedFile(file)}
                   hintSymbol={authoringSymbol}
                   onEditInterface={

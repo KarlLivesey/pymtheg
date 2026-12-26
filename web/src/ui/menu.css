@@ -46,6 +46,14 @@
   color: var(--ink-2);
   cursor: default;
 }
+.menu-keyed {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.menu-keyed kbd {
+  color: var(--ink-2);
+}
 .menu-intro {
   max-width: 32ch;
   padding: var(--space-1) var(--space-2) var(--space-2);
