@@ -20,8 +20,35 @@ type Asked = readonly [before: ts.Node[], after: ts.Node[]];
 /** The function a statement is in, of both texts. */
 type Within = readonly [ts.Node, ts.Node] | undefined;
 
-/** Undefined where others could see the edit. */
-export function unseenEdit(
+/** Whether two texts alone say that nobody outside can see the edit. */
+export function unseenByText(
+  before: ts.SourceFile,
+  after: ts.SourceFile,
+): boolean {
+  for (const source of [before, after]) binder.bindSourceFile(source, {});
+  return unseenEdit(before, after)?.flat().length === 0;
+}
+/** Whether nobody outside can see the edit of a file in a program: `before`
+ * and `after` differ in its text alone. False where that cannot be told. */
+export function unseenInProgram(
+  before: ts.Program,
+  after: ts.Program,
+  fileName: string,
+): boolean {
+  const programs = [before, after];
+  // Made first: the binder has then read both texts.
+  const checkers = programs.map((program) => program.getTypeChecker());
+  const [old, now] = programs.map((program) => program.getSourceFile(fileName));
+  const asked = old && now && unseenEdit(old, now);
+  return (
+    !!asked &&
+    checkers.every((checker, at) => answeredUnseen(checker, asked[at]!))
+  );
+}
+
+/** What is left to ask about an edit of two bound texts. Undefined where
+ * others could see it. */
+function unseenEdit(
   before: ts.SourceFile,
   after: ts.SourceFile,
 ): Asked | undefined {
@@ -42,7 +69,7 @@ export function unseenEdit(
         x !== body
           ? same(x, y)
           : alone
-            ? [body, other].every(tellsCaptures)
+            ? captured(a) === captured(b)
             : unseen(x, y, [a, b], false),
       );
     }
@@ -96,7 +123,7 @@ export function unseenEdit(
 }
 
 /** Whether the checker's answers leave nothing that others could see. */
-export function answeredUnseen(
+function answeredUnseen(
   checker: ts.TypeChecker,
   asked: readonly ts.Node[],
 ): boolean {
@@ -144,6 +171,10 @@ export function answeredUnseen(
   });
 }
 
+/** Does nothing for a text it has read. */
+const binder = ts as typeof ts & {
+  bindSourceFile(file: ts.SourceFile, options: ts.CompilerOptions): void;
+};
 const hasStatements = (
   node: ts.Node,
 ): node is ts.Block | ts.CaseOrDefaultClause =>
@@ -199,23 +230,22 @@ const isWritten = (node: ts.Node): boolean =>
   !!syntax.getAssignmentTargetKind(node);
 
 /**
- * Whether what a body assigns can be told to be what it assigned: a variable
- * of a function around it that is, is not narrowed in others. Both texts have
- * the same assignments, but a name in one can mean another variable now where
- * the body has one like it too.
+ * The variables from around a function that its body assigns, in order: one
+ * that is, is not narrowed in other functions. Both texts have the same
+ * assignments, but a name can mean another variable where one of its own came.
  */
-function tellsCaptures(body: ts.Node): boolean {
-  const around = namesIn(
-    body.getSourceFile(),
-    isDeclared,
-    (at) =>
-      at === body ||
-      (ts.isFunctionLike(at) && (at.end <= body.pos || at.pos >= body.end)),
-  );
-  const own = namesIn(body, isDeclared);
-  return ![...namesIn(body, isWritten)].some(
-    (name) => own.has(name) && around.has(name),
-  );
+function captured(fn: ts.Node): string {
+  const names: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) && isWritten(node)) {
+      let at = node as ts.Node & { locals?: ReadonlyMap<string, unknown> };
+      while (at !== fn && !at.locals?.has(node.text)) at = at.parent;
+      if (!at.locals?.has(node.text)) names.push(node.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(fn);
+  return names.join();
 }
 
 /** What the compiler follows from one line to the next beside assignments:

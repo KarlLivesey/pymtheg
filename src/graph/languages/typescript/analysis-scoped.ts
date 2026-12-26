@@ -45,7 +45,7 @@ import {
   wholeFileSurface,
   surfaceSource,
 } from "./scoped.js";
-import { unseenEdit } from "./scoped-unseen.js";
+import { unseenByText } from "./scoped-unseen.js";
 import { reproducedJavaScriptFailure } from "./syntax-retry.js";
 import { receiverStatistics } from "./receiver-arms-walk.js";
 import {
@@ -432,7 +432,7 @@ export function scopedCandidate(attempt: ScopedAttempt):
       !dependents &&
       outside.length === 0 &&
       (sameSyntax() ||
-        (unseenEdit(previousSource, currentSource)?.flat().length === 0 &&
+        (unseenByText(previousSource, currentSource) &&
           sameNames(
             previousSource,
             currentSource,
