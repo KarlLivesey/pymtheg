@@ -159,11 +159,11 @@ export async function captureTree(
 /**
  * The key a file read now is kept under. Its change time counts for "racy" as
  * well: a copy can give a file the modification time that it had. Where the
- * system has no file number or change time (FAT, some network drives) a change
- * could keep the key, and the file is read each time.
+ * system has no file number or change time (Windows gives a negative one for
+ * none) a change could keep the key, and the file is read each time.
  */
 const recordedKey = (key: string, file: FileTimes): string =>
-  file.ino && file.ctimeNs
+  file.ino && file.ctimeNs > 0
     ? settledKey(key, file.ctimeNs > file.mtimeNs ? file.ctimeNs : file.mtimeNs)
     : "";
 
