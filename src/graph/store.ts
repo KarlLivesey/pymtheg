@@ -46,3 +46,4 @@ export {
   verifiedCommandState,
 } from "./store-runs.js";
 export { withReadCheckpoint } from "./store-today.js";
+export type { SymbolWords } from "./store-symbols.js";

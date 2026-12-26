@@ -128,9 +128,9 @@ export const symbolWordRows = (store: NumberedStore) =>
       .prepare(
         `SELECT ${symbolId("s")} AS id,s.id AS symbol,s.name,${identity} AS identity,s.kind,s.start,s.stop,
          json_extract(s.data,'$.doc') AS doc
-       FROM ${rows.symbol} s JOIN file f ON f.id=${fileOfKey("s.id")}
+       FROM ${rows.symbol} s
        WHERE NOT ${ANONYMOUS} AND NOT ${scoped}
-       ORDER BY f.path,s.start,s.public`,
+       ORDER BY s.id`,
       )
       .iterate())
       yield {

@@ -47,6 +47,9 @@ export interface WordCount {
   found: ReadonlyMap<string, number>;
   length: number;
 }
+/** What `wordsOf` divides no further than itself: letters, digits, `_`, `$`,
+ * and all that is not ASCII, which it takes apart where it must. */
+const runs = /[\w$\u0080-\uffff]+/g;
 /** Identifiers remembered with what they hold: a program repeats them. */
 const remembered = 50_000;
 
@@ -93,7 +96,7 @@ export function wordCounter(words: Iterable<string>) {
     const found = new Map<string, number>();
     let length = 0;
     for (const text of texts)
-      for (const [identifier] of text.matchAll(/[\p{L}\p{N}_$]+/gu)) {
+      for (const identifier of text.match(runs) ?? []) {
         const held = heldIn(identifier);
         length += held.length;
         for (const [word, factor] of held.found)

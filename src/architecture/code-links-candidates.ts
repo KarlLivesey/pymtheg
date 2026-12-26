@@ -42,30 +42,25 @@ import * as graphStore from "../graph/store.js";
 import { nearLinkedCode } from "./code-links-near.js";
 import { planRecord, planRowsFresh } from "./plan-rows.js";
 import { claimLanguage, discoverLanguages } from "../graph/registry.js";
-import {
-  namedIn,
-  wordCounter,
-  wordsOf,
-  type WordCount,
-} from "./code-words.js";
+import { namedIn, wordCounter, wordsOf, type WordCount } from "./code-words.js";
 
 /** Candidates kept per record. */
 export const candidatesPerRecord = 5;
 /** What the record's planned structure adds: a symbol it points to
  * directly (a member, caller or callee of linked code, or that code
  * itself), or a word match in the file of a linked part or sibling. */
-const nearSymbolBonus = 8;
+const nearSymbolBonus = 2;
 /** A record whose title or note names a declaration exactly (a compound
  * identifier such as `planItemsIn` or `tab_width_at`). */
-const namedBonus = 8;
+const namedBonus = 4;
 
-const nearFileBonus = 3;
+const nearFileBonus = 1;
 /** Evidence about code that does not implement what a record describes
  * counts for less: test code (by its language's own rule) for a record
  * that is not a test, and a data member (a field, variable or constant)
  * for a record that names no code (a requirement, decision, …). */
-const testCodeFactor = 0.4;
-const dataMemberFactor = 0.5;
+const testCodeFactor = 0.25;
+const dataMemberFactor = 0.25;
 const dataMembers = new Set([
   "field",
   "property",
@@ -93,6 +88,10 @@ const placeNames = Object.keys(places) as Place[];
 const enoughSaid = 2;
 /** What the note's words weigh beside the title's. */
 const noteFactor = 0.5;
+/** A suggestion fits clearly from this much on, one word of the title that a
+ * single declaration has being 1. On six projects the right one was among
+ * the first five of 57 in 100 lists from here on, of 22 in 100 below. */
+const clearFit = 0.7;
 
 export interface LinkCandidatesInput extends CodeLinkOptions {
   /** One record (ID or exact title); default the first records with no
@@ -139,6 +138,9 @@ export interface RecordCandidates {
   id: string;
   title: string;
   kind: string;
+  /** Whether the first of them fits clearly; else they are only what comes
+   * nearest. */
+  clear: boolean;
   candidates: LinkCandidate[];
 }
 export interface LinkCandidatesResult {
@@ -180,8 +182,8 @@ const ranking = (a: Placed, b: Placed) =>
 
 /** A path without its folders and extension: a module named by its file
  * is named by the file, not by every folder above it. */
-const baseName = (name: string) =>
-  name.includes("/")
+const baseName = ({ name, file }: { name: string; file: string }) =>
+  name.includes("/") || name === file
     ? name.slice(name.lastIndexOf("/") + 1).replace(/\.[^.]*$/, "")
     : name;
 
@@ -230,28 +232,30 @@ function saidBy(
   count: (texts: Iterable<string>) => WordCount,
   { row, own }: Declaration,
 ): Record<Place, WordCount> {
-  const name = baseName(row.name);
+  const name = baseName(row);
   const inName = new Set(wordsOf(name));
+  // Its text begins with its name: that is said already.
+  const [head = "", ...rest] = own;
+  // A module is named by its file, and its identity is its path.
+  const module = row.name.includes("/") || row.name === row.file;
+  const path = row.file.replace(/\.[^./]*$/, "");
   return {
     name: count([name]),
-    // A module's identity is its path.
     owner: count(
-      row.name.includes("/")
-        ? []
-        : wordsOf(row.identity).filter((word) => !inName.has(word)),
+      module ? [] : wordsOf(row.identity).filter((word) => !inName.has(word)),
     ),
     doc: count([row.doc]),
-    body: count(own),
-    path: count([row.file.replace(/\.[^./]*$/, "")]),
+    body: count([head.replace(row.name, " "), ...rest]),
+    path: count([module ? path.slice(0, path.lastIndexOf("/") + 1) : path]),
   };
 }
 
 const placeSaid: Record<Place, string> = {
-  name: "name has",
-  owner: "owner has",
-  doc: "comment has",
-  body: "code has",
-  path: "path has",
+  name: "its name has",
+  owner: "what it belongs to has",
+  doc: "its comment has",
+  body: "its text has",
+  path: "its path has",
 };
 /** Why it is suggested: the two strongest reasons, each with the words that
  * say most. */
@@ -325,12 +329,14 @@ export async function linkCandidates(
       ranked: Ranked[][],
       graph: GraphSummary | null,
       summarize: (id: string) => SymbolSummary | undefined,
+      clear = Infinity,
     ): LinkCandidatesResult => ({
       schema: codeLinkSchema,
       candidateRecords: chosen.map((r, index) => ({
         id: r.id,
         title: r.name,
         kind: r.kind,
+        clear: (ranked[index]?.[0]?.score ?? 0) >= clear,
         candidates: (ranked[index] ?? []).flatMap((c) => {
           const symbol = summarize(c.id);
           return symbol
@@ -462,11 +468,10 @@ export async function linkCandidates(
           for (const word of has) having.set(word, (having.get(word) ?? 0) + 1);
         }
         const usual = (place: Place) => total[place] / (saying[place] || 1);
+        /** How much a word weighs that so many declarations have. */
+        const rare = (n: number) => Math.log(1 + (all - n + 0.5) / (n + 0.5));
         const rarity = new Map(
-          [...having].map(([word, n]) => [
-            word,
-            Math.log(1 + (all - n + 0.5) / (n + 0.5)) * planWeight(word),
-          ]),
+          [...having].map(([word, n]) => [word, rare(n) * planWeight(word)]),
         );
         // Pass 2: each record's best few declarations.
         // Code near each record's linked parent, parts, siblings and
@@ -612,10 +617,15 @@ export async function linkCandidates(
           }
         }
         const view = graphView(graph, summary.failedFiles);
-        return result(ranked, summary, (id) => {
-          const symbol = graphStore.getSymbol(graph, id);
-          return symbol ? view.summarize(symbol) : undefined;
-        });
+        return result(
+          ranked,
+          summary,
+          (id) => {
+            const symbol = graphStore.getSymbol(graph, id);
+            return symbol ? view.summarize(symbol) : undefined;
+          },
+          clearFit * rare(1),
+        );
       });
     } finally {
       graphStore.close(graph);

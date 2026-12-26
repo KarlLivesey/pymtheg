@@ -503,9 +503,14 @@ try {
   await page.locator(".plan-row").filter({ hasText: "Start counting" }).click();
   const suggested = linked.getByRole("region", { name: "Candidate code" });
   const candidate = suggested.getByRole("listitem");
-  // Folded, with how many there are, until asked for.
-  await expect(candidate).toBeHidden();
-  await linked.getByText("Link its code · 1 suggestion").click();
+  // Of three declarations none stands out: that is said, and what comes
+  // nearest is shown when asked for.
+  await linked.getByText("Link its code", { exact: true }).click();
+  await expect(suggested).toContainText("No code clearly fits this record.");
+  await expect(candidate).toHaveCount(0);
+  await suggested
+    .getByRole("button", { name: "see what comes nearest" })
+    .click();
   await expect(candidate).toContainText("start (function) in app.ts:1");
   // Retry a failed preview in place, without linking or losing focus.
   await page.setViewportSize({ width: 320, height: 640 });
@@ -530,7 +535,7 @@ try {
   ).toBeFocused();
   await page.setViewportSize({ width: 1280, height: 800 });
   // Why it is suggested on a line of its own, apart from where it is.
-  await expect(candidate.locator("small")).toHaveText("name has start");
+  await expect(candidate.locator("small")).toHaveText("its name has start");
   const selector = await candidate
     .getByRole("button", { name: "Copy selector (app.ts:1)" })
     .getAttribute("title");
