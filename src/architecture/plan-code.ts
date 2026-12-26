@@ -18,7 +18,11 @@ import type {
 } from "./code-links-types.js";
 import { ownedMembers } from "./plan-ownership.js";
 import { jsonReadable, readFresh } from "./plan-rows.js";
-import { fingerprintHash, type ItemLink } from "./plan-versions.js";
+import {
+  fingerprintHash,
+  type ItemLink,
+  type LinkPlace,
+} from "./plan-versions.js";
 import { madeByCall } from "../graph/symbol-code.js";
 import * as graphStore from "../graph/store.js";
 import type { SqliteGraphStore } from "../graph/store.js";
@@ -30,8 +34,9 @@ export interface PlanCode {
   /** Each of `items`' links as linksOf gives them, read in one query (one
    * chunk of a version's entries). */
   linksNear: (items: readonly string[]) => Map<string, ItemLink[]>;
-  /** Every active code link, grouped by record in key order. */
-  records: () => Generator<{ record: string; links: ItemLink[] }>;
+  /** Every active code link, grouped by record in key order: how it stands,
+   * without a fingerprint of its code, which reads all of that. */
+  records: () => Generator<{ record: string; links: LinkPlace[] }>;
   /** The graph snapshot the links were resolved against; null without one. */
   graph: SqliteGraphStore | null;
   view: GraphView | null;
@@ -80,6 +85,13 @@ export function heldCode(
   return fingerprintHash(members.length ? [own, members] : own);
 }
 
+const linkPlace = (r: ResolvedCodeLink): LinkPlace => ({
+  id: r.link.id,
+  state: r.state,
+  identity: r.current?.identity ?? r.link.symbol.identity,
+  path: r.current?.path ?? r.link.symbol.path,
+  graphId: r.current?.graphId ?? null,
+});
 /** The current code of a resolved link, so built-ness sees a change since a
  * baseline. */
 function itemLink(
@@ -93,14 +105,7 @@ function itemLink(
       ? graphStore.getSymbol(graph, r.current.graphId)
       : undefined;
   if (symbol && view && graph) fingerprint = heldCode(graph, view, symbol);
-  return {
-    id: r.link.id,
-    state: r.state,
-    fingerprint,
-    identity: r.current?.identity ?? r.link.symbol.identity,
-    path: r.current?.path ?? r.link.symbol.path,
-    graphId: r.current?.graphId ?? null,
-  };
+  return { ...linkPlace(r), fingerprint };
 }
 
 /**
@@ -111,15 +116,20 @@ function itemLink(
  * for the graph it was resolved on, and nothing is kept while the graph
  * has no published completion. Bounded; the oldest entries go first.
  */
-const resolvedLinks: { graph: string | null; links: Map<string, ItemLink> } = {
+const resolvedLinks: {
+  graph: string | null;
+  links: Map<string, ItemLink>;
+  /** Those only looked up. */
+  places: Map<string, LinkPlace>;
+} = {
   graph: null,
   links: new Map(),
+  places: new Map(),
 };
 const resolvedLimit = 50_000;
-function rememberLink(key: string, link: ItemLink) {
-  if (resolvedLinks.links.size >= resolvedLimit)
-    resolvedLinks.links.delete(resolvedLinks.links.keys().next().value!);
-  resolvedLinks.links.set(key, link);
+function remember<T>(kept: Map<string, T>, key: string, link: T) {
+  if (kept.size >= resolvedLimit) kept.delete(kept.keys().next().value!);
+  kept.set(key, link);
 }
 
 /** Runs `use` with code links readable a record at a time. The graph is
@@ -189,14 +199,18 @@ export async function withPlanCode<T>(
   );
   const keyPrefix = (item: string) =>
     JSON.stringify(["plan:" + item]).slice(0, -1) + ",";
-  const resolve = (view: GraphView | null, link: StoredCodeLink) =>
+  const resolve = (
+    view: GraphView | null,
+    link: StoredCodeLink,
+    recordPresent: boolean,
+  ) =>
     view
-      ? resolveOne(link, view, summary.failedFiles, present(link.record))
+      ? resolveOne(link, view, summary.failedFiles, recordPresent)
       : ({
           link,
           // Not indexed yet: the link cannot be checked; the code may be there.
           state: "unverifiable",
-          recordPresent: present(link.record),
+          recordPresent,
           current: null,
           differs: [],
           suggestions: [],
@@ -206,18 +220,36 @@ export async function withPlanCode<T>(
         } satisfies ResolvedCodeLink);
   // The graph this call reads, as published; null means nothing is reused.
   let graphKey: string | null = null;
-  const linkOf = (view: GraphView | null, row: Record<string, unknown>) => {
+  // What is kept is shared between calls, so never changed after it is made.
+  const readLink = (row: Record<string, unknown>) => {
     const link = toLink(row);
+    const there = present(link.record);
     const key =
       graphKey === null
         ? null
-        : `${String(row.id)}\u0000${String(row.body)}\u0000${present(link.record)}`;
+        : `${String(row.id)}\u0000${String(row.body)}\u0000${there}`;
+    return { link, there, key };
+  };
+  const linkOf = (view: GraphView | null, row: Record<string, unknown>) => {
+    const { link, there, key } = readLink(row);
     const known = key === null ? undefined : resolvedLinks.links.get(key);
     if (known) return known;
-    // Shared between calls, so never changed after it is made.
-    const resolved = Object.freeze(itemLink(resolve(view, link), graph, view));
-    if (key !== null) rememberLink(key, resolved);
+    const resolved = Object.freeze(
+      itemLink(resolve(view, link, there), graph, view),
+    );
+    if (key !== null) remember(resolvedLinks.links, key, resolved);
     return resolved;
+  };
+  const placeOf = (view: GraphView | null, row: Record<string, unknown>) => {
+    const { link, there, key } = readLink(row);
+    const known =
+      key === null
+        ? undefined
+        : (resolvedLinks.links.get(key) ?? resolvedLinks.places.get(key));
+    if (known) return { record: link.record, place: known };
+    const place = Object.freeze(linkPlace(resolve(view, link, there)));
+    if (key !== null) remember(resolvedLinks.places, key, place);
+    return { record: link.record, place };
   };
   const linksOf = (view: GraphView | null, item: string) => {
     const prefix = keyPrefix(item);
@@ -238,20 +270,19 @@ export async function withPlanCode<T>(
     },
     records: function* () {
       let record = "";
-      let links: ItemLink[] = [];
+      let links: LinkPlace[] = [];
       for (const row of db
         .prepare(
           "SELECT id, key, body FROM code_links WHERE removed = 0 ORDER BY key",
         )
         .iterate()) {
-        const resolved = linkOf(view, row);
-        const linkRecord = toLink(row).record;
+        const { record: linkRecord, place } = placeOf(view, row);
         if (linkRecord !== record && links.length) {
           yield { record, links };
           links = [];
         }
         record = linkRecord;
-        links.push(resolved);
+        links.push(place);
       }
       if (links.length) yield { record, links };
     },
@@ -274,6 +305,7 @@ export async function withPlanCode<T>(
       if (graphKey !== resolvedLinks.graph) {
         resolvedLinks.graph = graphKey;
         resolvedLinks.links.clear();
+        resolvedLinks.places.clear();
       }
       return use(code(graphView(graph, summary.failedFiles)));
     });
