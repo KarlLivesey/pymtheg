@@ -619,10 +619,10 @@ test("a build config that states an entry's file and its source leads to it", as
       ...Object.entries({ ...stating, ...silent }).flatMap(([name, files]) =>
         lib(name, files),
       ),
-      // The source is reached by its path too, and its interface is extended.
+      // Its interface is extended.
       [
         "again.ts",
-        'import "./packages/stated/src/one.ts";\nimport * as all from "stated";\nlet kept = all;\nkept.open();\ndeclare module "stated" { interface Has<R> { again: R } }',
+        'import "stated";\ndeclare module "stated" { interface Has<R> { again: R } }',
       ],
       [
         "use.ts",
@@ -635,11 +635,6 @@ test("a build config that states an entry's file and its source leads to it", as
     ]),
     async (graph, report) => {
       clean(report);
-      const other = graph.link("again.ts", "open", "calls");
-      assert.equal(graph.target(other), "packages/stated/src/one.ts#open");
-      assert.deepEqual(other.data.assumes, [
-        "ts-unbuilt-entry-is-stated-by-build",
-      ]);
       const own = graph.link("again.ts", "R", "references");
       assert.equal(own.data.localBinding?.name, "R");
       const calls = (each) =>

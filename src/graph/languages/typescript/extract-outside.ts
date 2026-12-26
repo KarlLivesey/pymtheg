@@ -527,10 +527,10 @@ export function outsideTargets(state: ExtractionState) {
         !declaration ||
         !ts.isVariableDeclaration(declaration) ||
         declaration.type ||
-        !declaration.initializer
+        !declaration.initializer ||
+        !(declaration.parent.flags & ts.NodeFlags.Const)
       )
         return;
-      // Its type is that of what it was declared with, whatever it gets later.
       value = declaration.initializer;
     }
   }
