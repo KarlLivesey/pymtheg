@@ -218,6 +218,8 @@ try {
   assert.ok(selected);
   await waitForRecovery(app, (r) => r.context?.selectedRun, selected);
   await writeFile(join(root, "a.pym"), "flow broken( {");
+  // Changed by whomever, its result is marked at once.
+  await expect(page.locator(".run-state")).toHaveText("Source changed");
   await page.reload();
   await expect(bar).toHaveAttribute("data-run-id", selected);
   await expect(page.locator(".run-state")).toHaveText("Source changed");

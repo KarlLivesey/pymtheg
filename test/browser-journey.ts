@@ -104,6 +104,14 @@ function watchPage(page: Page) {
         title: document.title,
         active: document.activeElement?.outerHTML.slice(0, 2000),
         status: document.querySelector(".statusbar")?.textContent,
+        window: [innerWidth, innerHeight],
+        // Whatever is scrolled: a wait for a place says nothing else.
+        scrolled: [...document.querySelectorAll("*")]
+          .filter((part) => part.scrollTop)
+          .map(
+            (part) =>
+              `${part.localName}.${part.classList[0] ?? ""}: ${Math.round(part.scrollTop)} of ${part.scrollHeight - part.clientHeight}`,
+          ),
         html: document.documentElement.outerHTML.slice(0, 50000),
       }));
       state.url = page.url();

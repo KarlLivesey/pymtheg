@@ -45,6 +45,7 @@ import * as architectureImports from "./service-architecture-imports.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import * as studioWorkspace from "./service-workspace.js";
 import * as studioRunner from "./service-runs.js";
+import { closeDesignKnowledge } from "./design-known.js";
 import * as projectFiles from "./service-files.js";
 import * as studioRecovery from "./service-recovery.js";
 import {
@@ -875,6 +876,7 @@ async function closeResources(service: StudioService): Promise<void> {
   for (const trial of service.trials) trial.abort.abort();
   await Promise.allSettled([...service.trials].map((job) => job.done));
   await studioRunner.stop(service.runner);
+  closeDesignKnowledge(service.knowledge);
   await projectFiles.drained(service.projectFiles);
   await closePlanReader(service);
   studioRecovery.close(service.recovery);

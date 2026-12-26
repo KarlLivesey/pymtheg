@@ -43,6 +43,11 @@ import type { StudioRunner } from "./service-runs.js";
 import * as studioRunner from "./service-runs.js";
 import * as declarationQueries from "./declaration-queries.js";
 import * as studioRecovery from "./service-recovery.js";
+import {
+  createDesignKnowledge,
+  lookAtDesigns,
+  type DesignKnowledge,
+} from "./design-known.js";
 import * as projectFiles from "./service-files.js";
 
 /** A cancellable job that closing Studio aborts and awaits. */
@@ -58,6 +63,8 @@ export interface StudioWorkspace {
   readonly projectFiles: ProjectFiles;
   readonly recovery: StudioRecovery;
   readonly runner: StudioRunner;
+  /** What the last checks found of each design. */
+  readonly knowledge: DesignKnowledge;
   readonly declarationQueries: DeclarationQueries;
   readonly root: string;
   readonly initialFile: string | null;
@@ -70,7 +77,11 @@ export function createStudioWorkspace(
 ): StudioWorkspace {
   const runs: StudioRun[] = [];
   const isClosed = () => service.closed;
-  const send = (event: StudioEvent) => emit(service, event);
+  const send = (event: StudioEvent) => {
+    emit(service, event);
+    if (event.kind === "saved")
+      void lookAtDesigns(service.knowledge, event.file.path);
+  };
   const files = projectFiles.createProjectFiles(root, {
     recoveryDrafts: () => studioRecovery.recoveryView(service.recovery).drafts,
     emit: send,
@@ -90,8 +101,18 @@ export function createStudioWorkspace(
       isClosed,
       path: (name, allowNew) => path(service, name, allowNew),
       emit: send,
-      persistRun: (run) => studioRecovery.persistRun(service.recovery, run),
+      persistRun: (run) => {
+        studioRecovery.persistRun(service.recovery, run);
+        if (run.status === "completed")
+          void lookAtDesigns(service.knowledge, run);
+      },
     }),
+    knowledge: createDesignKnowledge(
+      root,
+      runs,
+      () => service.recovery.store?.runsDb ?? null,
+      (known) => send({ kind: "designs", known }),
+    ),
     declarationQueries: declarationQueries.createDeclarationQueries(root, {
       isClosed,
       path: (name, allowNew) => path(service, name, allowNew),
@@ -482,6 +503,7 @@ export async function implementationCheck(
 // Recovery, project files and events.
 export async function initializeRecovery(service: StudioWorkspace) {
   service.runs.push(...(await studioRecovery.initialize(service.recovery)));
+  void lookAtDesigns(service.knowledge);
 }
 
 export function readRecovery(service: StudioWorkspace) {
@@ -563,6 +585,7 @@ export async function project(service: StudioWorkspace): Promise<ProjectView> {
     },
     files: inventory.files,
     runs: service.runs,
+    known: await lookAtDesigns(service.knowledge, "all"),
     config,
     configHash,
     recovery: studioRecovery.recoveryView(service.recovery),
