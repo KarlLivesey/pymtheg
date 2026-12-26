@@ -23,6 +23,9 @@ try {
     viewport: { width: 1500, height: 1050 },
   });
   const page = await context.newPage();
+  // From the start: a timer begun before it could not be ended after it, and
+  // would run on where the clock stands still.
+  await page.clock.install();
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("button", { name: "New record", exact: true }).click();
@@ -268,7 +271,6 @@ try {
       .catch(() => {});
   });
   // The page's clock stands still: how long an answer takes counts below.
-  await page.clock.install();
   await page.clock.pauseAt(new Date("2100-01-01"));
   await everything.fill("Q9");
   // An ID names a record: a section of that name, first and settled, waits.

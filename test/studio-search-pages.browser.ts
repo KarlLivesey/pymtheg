@@ -596,8 +596,18 @@ try {
     await page.setViewportSize({ width, height: 844 });
     const chosen = line("Design 60");
     // A person's own scrolling: until then the page keeps its place.
+    // A turn of the wheel can arrive after what follows it: it is waited for.
     await page.mouse.move(200, 400);
+    await page.evaluate(() => {
+      (window as unknown as { turned: Promise<unknown> }).turned = new Promise(
+        (resolve) =>
+          addEventListener("scroll", resolve, { capture: true, once: true }),
+      );
+    });
     await page.mouse.wheel(0, 40);
+    await page.evaluate(
+      () => (window as unknown as { turned: Promise<unknown> }).turned,
+    );
     await page
       .getByRole("list", { name: "Design records" })
       .evaluate((list) => {
