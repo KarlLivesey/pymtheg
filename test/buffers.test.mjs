@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyseFile } from "../dist/analysis/index.js";
-import { filesAfter } from "../dist/studio/state.js";
+import { filesAfter, runToShow } from "../dist/studio/state.js";
 import { unsavedBuffers } from "../dist/studio/unsaved-buffers.js";
 
 // ---- buffers
@@ -166,4 +166,25 @@ test("in whatever order answers and events come, the newest seen of a file is wh
       assert.equal(files[1], other, label);
       assert.deepEqual(filesAfter([other], order), files, label);
     }
+});
+
+// ---- the run that is shown
+test("while a run goes on, the last one of the same file that ended is shown", () => {
+  const run = (status, file = "a.pym", report = {}) => ({
+    status,
+    report,
+    request: { file },
+  });
+  const last = run("completed");
+  for (const [now, before, isLast] of [
+    [run("running"), last, true],
+    [run("running", "b.pym"), last, false],
+    [run("superseded"), last, true],
+    [run("running"), null, false],
+    [run("running"), run("failed", "a.pym", null), false],
+    [run("completed"), last, false],
+    [run("cancelled"), last, false],
+    [null, last, false],
+  ])
+    assert.equal(runToShow(now, before), isLast ? before : now);
 });

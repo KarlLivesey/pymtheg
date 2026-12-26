@@ -65,10 +65,7 @@ export function StatusBar({
       data-recovery-revision={recovery.acknowledgedRevision ?? ""}
       data-recovery-current={recovery.currentAcknowledged}
     >
-      <i
-        className={active || previous ? "status-busy" : "status-ready"}
-        aria-hidden="true"
-      />
+      {active && <i className="status-busy" aria-hidden="true" />}
       <span aria-live="polite" className={isPlain ? "sr-only" : "run-words"}>
         {active
           ? `${runNames[active.request.kind]} · ${runProgress(active)}`

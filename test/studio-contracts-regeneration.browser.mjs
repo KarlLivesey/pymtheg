@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
+import { openView } from "./studio-places.ts";
 for (const width of [1440, 768, 390]) {
   const root = await mkdtemp(join(tmpdir(), "pym-regen-ui-")),
     expect = baseExpect.configure({ timeout: 0 });
@@ -49,7 +50,7 @@ for (const width of [1440, 768, 390]) {
     await initialRequested;
     const beforeInitial = await tabs.boundingBox();
     releaseInitial();
-    await expect(page.locator(".summary-strip")).toBeVisible();
+    await expect(page.locator(".results-head .run-scope")).toBeVisible();
     const afterInitial = await tabs.boundingBox();
     assert.equal(
       afterInitial.y,
@@ -60,6 +61,13 @@ for (const width of [1440, 768, 390]) {
     await page.unroute("**/api/run", gateInitialCheck);
     if (width === 390) {
       const region = page.locator("#analysis-content");
+      const revealed = async (label) => {
+        await expect(region).toHaveAttribute("aria-label", `${label} analysis`);
+        await expect(region).toBeFocused();
+        await expect(region).toBeInViewport();
+        const bounds = await region.boundingBox();
+        assert.ok(bounds.y >= -1 && bounds.y < 844, JSON.stringify(bounds));
+      };
       const activate = async (label, key) => {
         const button = tabs.getByRole("button", { name: label, exact: true });
         await expect(button).toHaveAttribute(
@@ -70,38 +78,33 @@ for (const width of [1440, 768, 390]) {
           await button.focus();
           await button.press(key);
         } else await button.click();
-        await expect(region).toHaveAttribute("aria-label", `${label} analysis`);
-        await expect(region).toBeFocused();
-        await expect(region).toBeInViewport();
-        const bounds = await region.boundingBox();
-        assert.ok(bounds.y >= -1 && bounds.y < 844, JSON.stringify(bounds));
+        await revealed(label);
       };
-      await activate("Structure");
-      await activate("History", "Enter");
-      await activate("Code", "Space");
+      await activate("Work");
+      await activate("Trace", "Enter");
+      await activate("Evidence", "Space");
       // The same selected tab also returns the reader to its content.
-      await activate("Code");
+      await activate("Evidence");
+      await openView(page, "Structure");
+      await revealed("Structure");
       console.log(
         "390px tab activation reveals and focuses the selected content (pointer, Enter, Space and current tab).",
       );
     }
 
-    await page.getByRole("button", { name: "Code", exact: true }).click();
+    await openView(page, "Start the code");
     await expect(page.locator(".scaffold-export")).toBeVisible();
     await expect(page.locator(".history-card")).toHaveCount(0);
-    await page.getByRole("button", { name: "History", exact: true }).click();
+    await openView(page, "History");
     await expect(page.locator(".scaffold-export")).toHaveCount(0);
     await expect(page.locator(".history-card").first()).toBeVisible();
-    await page.getByRole("button", { name: "Code", exact: true }).click();
+    await openView(page, "Start the code");
     if (width !== 1440) {
-      const history = page.getByRole("button", {
-        name: "History",
-        exact: true,
-      });
-      await history.focus();
-      await history.press("Enter");
-      await expect(history).toHaveAttribute("aria-pressed", "true");
-      await page.getByRole("button", { name: "Code", exact: true }).click();
+      await openView(page, "History");
+      await expect(
+        page.getByRole("button", { name: "More views, now History" }),
+      ).toBeVisible();
+      await openView(page, "Start the code");
       await expect(page.locator(".scaffold-export")).toBeVisible();
       assert.equal(await readFile(join(root, "main.pym"), "utf8"), original);
       console.log(
@@ -140,15 +143,14 @@ for (const width of [1440, 768, 390]) {
     ).toContainText("Declared contracts match");
     await page.locator(".cm-content").press("ControlOrMeta+a");
     await page.keyboard.insertText("op decide(value: String) -> String;");
-    const stale = page.getByText(
-      "This result is from an earlier version of your edits.",
-      { exact: false },
-    );
+    const stale = page.getByText("Before your last edit.", {
+      exact: false,
+    });
     await expect(stale).toBeVisible();
     await page.getByRole("button", { name: /Check design/ }).click();
     await expect(stale).toHaveCount(0);
     // The new run replaces the old report; wait on its visible signature, not a timer.
-    await page.getByRole("button", { name: "Code", exact: true }).click();
+    await openView(page, "Start the code");
     await page
       .getByRole("button", {
         name: "Preview types and signatures",

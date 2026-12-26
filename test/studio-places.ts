@@ -5,7 +5,7 @@ import type { Page } from "@playwright/test";
 
 const press = (
   page: Page,
-  role: "link" | "button" | "menuitem",
+  role: "link" | "button" | "menuitem" | "menuitemradio",
   name: string,
 ) => page.getByRole(role, { name, exact: true }).click();
 
@@ -43,6 +43,14 @@ export async function askBehaviour(
 ) {
   await press(page, "button", "More to ask of its behaviour");
   await press(page, "menuitem", question);
+}
+/** One of the views of a run that are in More. */
+export async function openView(
+  page: Page,
+  view: "Structure" | "Start the code" | "History" | "Compare",
+) {
+  await page.getByRole("button", { name: /^More views/ }).click();
+  await press(page, "menuitemradio", view);
 }
 export async function openSetup(page: Page) {
   await press(page, "button", "Settings");

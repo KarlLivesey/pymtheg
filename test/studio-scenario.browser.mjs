@@ -9,7 +9,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, writeFile, readFile, rm, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { askBehaviour } from "./studio-places.ts";
+import { askBehaviour, openView } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-scenario-ui-"));
 let app, browser, context;
@@ -193,7 +193,10 @@ try {
     throw Error("A run with default settings set a time budget");
   await expect(page.locator(".statusbar")).toContainText("completed");
   await expect(page.locator(".analysis-pane .run-scope")).toContainText(
-    /1 feasible input combination · [0-9]+ samples · [0-9]+ distinct states/,
+    /1 feasible input combination · [0-9]+ distinct states/,
+  );
+  await expect(page.locator(".results-head")).toContainText(
+    /No fault in [0-9,]+ samples?/,
   );
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(
@@ -282,7 +285,7 @@ try {
   );
   await page.getByRole("button", { name: "Apply scenario" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await openView(page, "Start the code");
   for (const target of ["typescript", "rust", "go"]) {
     await page.getByLabel("Scaffold language").selectOption(target);
     const waiting = page.waitForEvent("download");

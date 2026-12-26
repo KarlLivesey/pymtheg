@@ -212,77 +212,42 @@
   flex-direction: column;
   background: var(--surface-2);
 }
-.analysis-heading {
-  padding: var(--space-6) var(--space-6) var(--space-4);
+/* The four views of a run, and the others in a menu that no row clips. */
+.analysis-views {
   display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line);
+}
+.analysis-views > .tabs {
+  flex: 1;
+  border-bottom: 0;
+  container-type: inline-size;
+}
+/* Too narrow for all of it: closer together, and only the counts that call. */
+@container (max-width: 312px) {
+  .analysis-views .tab {
+    padding-inline: var(--space-1);
+  }
+  .analysis-views .tab::after {
+    inset-inline: var(--space-1);
+  }
+  .analysis-views .tab-count:not(.danger, .look) {
+    display: none;
+  }
+}
+.analysis-views .tab.chosen {
+  color: var(--action);
+  font-weight: 600;
+}
+.analysis-views .tab.chosen::after {
+  opacity: 1;
 }
 .eyebrow {
   color: var(--ink-2);
   font-size: var(--text-body);
   font-weight: 600;
 }
-.analysis-heading h2 {
-  font-size: var(--text-title);
-  font-weight: 600;
-  margin: var(--space-2) 0 var(--space-2);
-  line-height: 1.25;
-}
-.analysis-heading p {
-  font-size: var(--text-body);
-  color: var(--ink-2);
-  margin: 0;
-}
-.run-state {
-  align-self: flex-start;
-  font-size: var(--text-body);
-  border: 1px solid var(--line);
-  background: var(--selection);
-  color: var(--action);
-  border-radius: var(--corner);
-  padding: var(--space-1) var(--space-2);
-  margin-top: var(--space-1);
-}
-.run-state.working {
-  background: var(--info-bg);
-  color: var(--info);
-  border-color: var(--line);
-}
 /* One row of counts; a zero stays quiet. */
-.summary-strip {
-  display: flex;
-  flex-wrap: wrap;
-  padding: 0 var(--space-6) var(--space-3);
-  gap: var(--space-2) var(--space-4);
-}
-.summary-strip button {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  background: none;
-  border: 0;
-  padding: var(--space-1) 0;
-  text-align: left;
-}
-.summary-strip strong {
-  font-size: var(--text-lead);
-  font-weight: 600;
-}
-.summary-strip strong.zero {
-  font-weight: 400;
-  color: var(--ink-2);
-}
-.summary-strip span {
-  font-size: var(--text-body);
-  color: var(--ink-2);
-}
-.summary-strip .issue-number {
-  color: var(--danger);
-}
-.summary-strip .pending-number {
-  color: var(--lichen);
-}
 .analysis-content {
   padding: var(--space-4) var(--space-6) var(--space-8);
   overflow: auto;
@@ -844,6 +809,7 @@
   accent-color: var(--action);
 }
 .statusbar {
+  position: relative;
   display: flex;
   justify-content: space-between;
   background: var(--canvas);
@@ -882,6 +848,11 @@
 }
 .line-found:not(:disabled):hover {
   background: var(--selection);
+}
+/* The sign that stands beside the line in the text. */
+.line-found .fault-sign {
+  display: inline-block;
+  margin: 0 var(--space-2) 0 2px;
 }
 .line-faults {
   font-weight: 600;
@@ -951,15 +922,14 @@
   gap: var(--space-2);
   align-items: center;
 }
-.status-ready,
+/* A run goes on: in the margin, so nothing moves when it comes and goes. */
 .status-busy {
-  height: 5px;
+  position: absolute;
+  left: 5px;
   width: 5px;
-  background: var(--built);
+  height: 5px;
   border-radius: 50%;
-}
-.status-busy {
-  background: var(--lichen);
+  background: var(--action);
 }
 .message {
   padding: var(--space-2) var(--space-4);
@@ -1007,12 +977,7 @@
   .work-area {
     grid-template-columns: minmax(240px, 0.9fr) minmax(320px, 1.1fr);
   }
-  .analysis-heading,
   .analysis-content {
-    padding-left: var(--space-4);
-    padding-right: var(--space-4);
-  }
-  .summary-strip {
     padding-left: var(--space-4);
     padding-right: var(--space-4);
   }
@@ -1024,12 +989,6 @@
   }
   .source-pane {
     border-bottom: 1px solid var(--line);
-  }
-  .analysis-heading {
-    padding-top: var(--space-4);
-  }
-  .summary-strip {
-    padding-bottom: var(--space-3);
   }
 }
 /* Readable secondary text and controls meet the light-theme contrast target. */
@@ -1045,11 +1004,6 @@
   font-size: var(--text-body);
   color: var(--ink-2);
 }
-.summary-strip span {
-  font-size: var(--text-body);
-  color: var(--ink-2);
-}
-.analysis-heading p,
 .view-intro p,
 .cost-card p,
 .evidence-card p,
@@ -1072,9 +1026,6 @@
 }
 .badge {
   color: var(--ink-2);
-}
-.run-state {
-  color: var(--built);
 }
 .cost-card small,
 .symbol-main small {
@@ -1226,11 +1177,6 @@
   border-radius: var(--corner);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.run-state.needs-review {
-  color: var(--lichen);
-  background: var(--lichen-bg);
-  border-color: var(--lichen-line);
 }
 .dependency-map {
   margin: var(--space-3) 0 var(--space-4);

@@ -10,6 +10,7 @@ import { mkdtemp, cp, readFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as studio from "../dist/studio/service.js";
+import { openView } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-investigate-"));
 let app, browser, context;
@@ -69,7 +70,7 @@ try {
     "Still unresolved",
   );
   console.log("stage: structure");
-  await page.getByRole("button", { name: "Structure", exact: true }).click();
+  await openView(page, "Structure");
   await page.getByLabel("Search components").fill("checkout");
   await page.locator(".symbol-main").click();
   await page.getByRole("button", { name: "Explore pay", exact: true }).click();
@@ -86,7 +87,7 @@ try {
   await page.locator(".file-list .file-row").click();
   await expect(page.locator(".cm-content")).toContainText("flow quote");
   const baseline = await completed(opened);
-  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await openView(page, "Compare");
   const previous = page.getByLabel("Previous run");
   const shortcut = page.getByRole("button", { name: /Use last matching run/ });
   await expect(previous).toHaveValue("");
@@ -102,7 +103,7 @@ try {
   await page.keyboard.insertText(changed);
   await page.getByRole("button", { name: /Check design/ }).click();
   const edited = await completed(requested);
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await openView(page, "History");
   await page
     .getByRole("button", { name: /Compare with current: quote\.pym/ })
     .click();
@@ -222,7 +223,7 @@ try {
   ).toBeVisible();
   await expect(page.locator(".cm-content")).toContainText("<= 400");
   const back = page.getByRole("button", { name: "Back to comparison" });
-  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await openView(page, "Compare");
   await expect(previous).toHaveValue(partialId);
   await previous.selectOption(baseline);
   const unchanged = page.getByLabel(/Show unchanged work estimates/);

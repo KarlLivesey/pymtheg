@@ -71,7 +71,10 @@ export function CostsView({
   const search = useMemo(() => workSearch(costs, root), [costs, root]);
   const { rows: matches } = search(query.trim().toLowerCase());
   const choices = useMemo(
-    () => runs.filter((r) => r.id !== current?.id && r.report),
+    () =>
+      runs.filter(
+        (r) => r.id !== current?.id && r.status !== "running" && r.report,
+      ),
     [runs, current?.id],
   );
   const previous = choices.find((r) => r.id === baseline);

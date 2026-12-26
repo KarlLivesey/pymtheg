@@ -2,7 +2,8 @@
 // The analysis pane beside the source: run state and summary, the recipe
 // coach, input trials and the selected analysis view; and the view tabs.
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { reportStatus, uncheckedMachines } from "../../src/reporting/status";
+import { standing, type Standing } from "../../src/reporting/standing";
+import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import type {
   ProjectView,
@@ -11,10 +12,11 @@ import type {
 } from "../../src/studio/protocol";
 import { api } from "./api";
 import {
+  absolutePath,
   analysisViews,
+  counted,
   object,
   reportCounts,
-  runProgress,
   type RunCheck,
 } from "./app-helpers";
 import { CompareView } from "./CompareView";
@@ -25,6 +27,7 @@ import { FindingsView } from "./FindingsView";
 import { useReportExport } from "./useReportExport";
 import { HistoryView } from "./HistoryView";
 import type { RunContext } from "./run-context";
+import { ResultsHead } from "./ResultsHead";
 import { RecipeCoach } from "./RecipeCoach";
 import type { RecipeDraft } from "./RecipeForm";
 import { ScaffoldView } from "./ScaffoldView";
@@ -44,7 +47,8 @@ import { useChanged } from "./useChanged";
 import { canCopyScenario } from "./useScenarioSettings";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 import { Button } from "./ui/Button";
-import { Tabs } from "./ui/Tabs";
+import { Menu } from "./ui/Menu";
+import { Tabs, type TabCount } from "./ui/Tabs";
 
 export function AnalysisPane({
   project,
@@ -54,6 +58,9 @@ export function AnalysisPane({
   checkedCurrent,
   runs,
   current,
+  chosen,
+  isBefore,
+  onNewer,
   active,
   evidence,
   symbols,
@@ -71,6 +78,7 @@ export function AnalysisPane({
   runCheck,
   onRecheck,
   onVerifyEvent,
+  onVerify,
   edit,
   onJump,
   onOpenSnapshot,
@@ -87,6 +95,12 @@ export function AnalysisPane({
   checkedCurrent: boolean;
   runs: StudioRun[];
   current: StudioRun | null;
+  /** What is asked next is asked of this one. */
+  chosen: StudioRun | null;
+  /** `current` is the one before, while the chosen one goes on. */
+  isBefore: boolean;
+  /** Shows the result that came while the text of this one was read. */
+  onNewer: (() => void) | undefined;
   active: StudioRun | undefined;
   evidence: RunContext;
   symbols: SymbolView[];
@@ -105,6 +119,8 @@ export function AnalysisPane({
   /** Checks the source as it is now, wherever it was changed. */
   onRecheck: () => void;
   onVerifyEvent: ((name: string) => void) | undefined;
+  /** Tries every state of the chosen machine; undefined while it cannot. */
+  onVerify: (() => void) | undefined;
   edit: (text: string) => void;
   onJump: (span: Span) => void;
   onOpenSnapshot: (path: string) => void;
@@ -142,24 +158,24 @@ export function AnalysisPane({
         contentRef.current?.focus();
     },
   );
+  // The results are of a run that ended: one that goes on has only a part.
+  const ended = current?.status === "running" ? null : current;
+  const shown = ended?.report ?? null;
   // The default trace and an explicit link to the first trace share settings.
   // Leave the result list untouched until a trace has been selected.
   const firstTrace =
     selectedResult &&
-    traceTargets(current?.report?.results).values().next().value?.propertyId;
+    traceTargets(shown?.results).values().next().value?.propertyId;
   const traceSettings = useTraceSettings(
-    current?.id,
+    ended?.id,
     selectedResult === firstTrace ? "" : selectedResult,
   );
-  const evidenceSettings = useEvidenceSettings(
-    current?.id,
-    current?.report?.results,
-  );
-  const workSettings = useResultListSettings(current?.id);
+  const evidenceSettings = useEvidenceSettings(ended?.id, shown?.results);
+  const workSettings = useResultListSettings(ended?.id);
   const [findingStart, setFindingStart] = useState(0);
   if (
     useChanged([
-      current?.id,
+      ended?.id,
       filter,
       query,
       selection.findingFile,
@@ -168,16 +184,11 @@ export function AnalysisPane({
   )
     setFindingStart(0);
   const [summaryVisit, setSummaryVisit] = useState(0);
-  function showSummary(view: "findings" | "evidence" | "costs") {
-    if (view === "findings") {
-      selection.resetFindingFilters();
-      setFindingStart(0);
-    }
-    if (view === "evidence") evidenceSettings.reset("unresolved");
-    if (view === "costs") workSettings.reset();
+  function showEvidence(filter?: "unresolved") {
+    evidenceSettings.reset(filter);
     // Start the counted list on page one, even when it is already open.
     setSummaryVisit((visit) => visit + 1);
-    selection.selectTab(view);
+    selection.selectTab("evidence");
   }
   const comparisonSettings = useComparisonSettings(
     tab === "compare",
@@ -186,25 +197,34 @@ export function AnalysisPane({
   );
   const report = current?.report ?? null;
   const trialRunId =
-    current?.status === "completed" &&
+    chosen?.status === "completed" &&
     checkedCurrent &&
     !evidence?.warning &&
     !frozen
-      ? current.id
+      ? chosen.id
       : undefined;
   const currentScenario =
     trialRunId &&
-    current &&
+    chosen &&
     selectedEntry &&
-    canCopyScenario(current, file, selectedEntry)
-      ? current
+    canCopyScenario(chosen, file, selectedEntry)
+      ? chosen
       : undefined;
   const locate = useSnapshotLocation(
     project?.root,
-    tryOpen || tab === "evidence" ? report : null,
+    tab === "evidence" ? report : null,
   );
-  function sourceLink(span: Span, action: string, preview?: "excerpt") {
-    const location = locate(span, preview);
+  const locateTried = useSnapshotLocation(
+    project?.root,
+    tryOpen ? chosen?.report : null,
+  );
+  function sourceLink(
+    span: Span,
+    action: string,
+    preview?: "excerpt",
+    place = locate,
+  ) {
+    const location = place(span, preview);
     return location.available ? (
       <>
         <button className="text-link" onClick={() => onJump(span)}>
@@ -216,46 +236,57 @@ export function AnalysisPane({
       <p>{location.label} · source unavailable</p>
     );
   }
-  const { findings, issues, pending, estimates } = useMemo(
-    () => reportCounts(report),
-    [report],
-  );
-  const unchecked = useMemo(() => {
-    if (!report) return [];
-    const machines = symbols.filter((s) => s.kind === "machine");
-    if (!machines.length) return [];
-    const ids = new Set(
-      uncheckedMachines(
-        report,
-        machines.map((s) => s.id),
+  const stands = useMemo(
+    () =>
+      shown &&
+      standing(
+        shown,
+        symbols.filter(({ kind }) => kind === "machine"),
       ),
+    [shown, symbols],
+  );
+  /** To the first fault, or the first of what else is worth a look: in the
+   * open file, if it has one. */
+  function goTo(what: "error" | "other") {
+    const all = shown?.diagnostics.filter(
+      ({ severity }) => (severity === "error") === (what === "error"),
     );
-    return machines.filter((s) => ids.has(s.id)).map((s) => s.name);
-  }, [report, symbols]);
-  const result = useMemo(() => report && reportStatus(report), [report]);
-  // A check runs no machine events, so a clean check says nothing about behaviour.
-  const status =
-    evidence?.warning ??
-    (unchecked.length && result === "Requested checks finished"
-      ? "Behaviour not checked"
-      : result);
+    const path = absolutePath(project?.root, file);
+    const first = all?.find(({ span }) => span.file === path) ?? all?.[0];
+    if (first) onJump(first.span);
+    // A broken property that no finding tells of: its steps do.
+    else selection.selectTab("trace", true);
+  }
   return (
     <section className="analysis-pane">
-      <AnalysisTabs selection={selection} backToComparison={backToComparison} />
-      <div className="analysis-heading">
-        <div>
-          <h2>{analysisViews.find(([id]) => id === tab)?.[1] ?? "Findings"}</h2>
-          {active && <p>{runProgress(active)}</p>}
-          {evidence && <p className="run-scope">{evidence.scope}</p>}
-        </div>
-        <span
-          className={`run-state ${current?.status === "running" ? "working" : status && status !== "Requested checks finished" ? "needs-review" : ""}`}
-        >
-          {current?.status === "running"
-            ? "Running"
-            : (status ?? current?.status ?? "Ready")}
-        </span>
-      </div>
+      <AnalysisTabs
+        selection={selection}
+        report={shown}
+        stands={stands}
+        backToComparison={backToComparison}
+      />
+      <ResultsHead
+        title={analysisViews.find(([id]) => id === tab)?.[1] ?? "Findings"}
+        file={file}
+        stands={stands}
+        run={current}
+        active={active?.request.file === file ? active : undefined}
+        context={evidence}
+        isKept={isBefore}
+        onNewer={onNewer}
+        onFaults={() => goTo("error")}
+        onLooks={() => goTo("other")}
+        onUnproven={() => showEvidence("unresolved")}
+        onProven={() => showEvidence()}
+        verify={
+          onVerify &&
+          selectedEntry &&
+          stands?.untried.includes(selectedEntry.name)
+            ? { name: selectedEntry.name, onVerify }
+            : undefined
+        }
+        onCheck={onRecheck}
+      />
       {tab !== "history" && exporting.progress && (
         <div className="snapshot-banner">
           <span role="status">{exporting.progress}</span>{" "}
@@ -291,44 +322,6 @@ export function AnalysisPane({
           Run failed: {current.error}
         </div>
       )}
-      {report && (
-        <>
-          {evidence?.warning && (
-            <div className="snapshot-banner">
-              {evidence.detail}{" "}
-              <Button bar onClick={onRecheck}>
-                Check current source
-              </Button>
-            </div>
-          )}
-          <div className="summary-strip">
-            <button onClick={() => showSummary("findings")}>
-              <strong
-                className={issues ? "issue-number" : findings ? "" : "zero"}
-              >
-                {findings}
-              </strong>
-              <span>Findings</span>
-            </button>
-            <button onClick={() => showSummary("evidence")}>
-              <strong className={pending ? "pending-number" : "zero"}>
-                {pending}
-              </strong>
-              <span>Pending checks</span>
-            </button>
-            <button onClick={() => showSummary("costs")}>
-              <strong className={estimates ? "" : "zero"}>{estimates}</strong>
-              <span>Work estimates</span>
-            </button>
-          </div>
-          {unchecked.length > 0 && (
-            <div className="snapshot-banner">
-              Check covers types, effects and outcomes only. Use Verify on{" "}
-              {unchecked.join(", ")} to test its invariants.
-            </div>
-          )}
-        </>
-      )}
       {recipeDraft?.path === file && !frozen && (
         <RecipeCoach
           draft={recipeDraft}
@@ -357,14 +350,16 @@ export function AnalysisPane({
           }}
         />
       )}
-      {tryOpen && selectedEntry?.kind === "flow" && current && (
+      {tryOpen && selectedEntry?.kind === "flow" && chosen && (
         <TryInputs
           entry={selectedEntry}
-          runId={current.id}
-          current={checkedCurrent}
+          runId={chosen.id}
+          current={checkedCurrent && current === chosen}
           scenarioScope={scenarioScope}
           onDraftScenario={trialRunId ? onDraftScenario : undefined}
-          sourceLink={sourceLink}
+          sourceLink={(span, action, preview) =>
+            sourceLink(span, action, preview, locateTried)
+          }
           operations={scenarioOperations}
         />
       )}
@@ -387,7 +382,7 @@ export function AnalysisPane({
             key={summaryVisit}
             paging={{ initialRow: findingStart, onMove: setFindingStart }}
             root={project?.root}
-            report={report}
+            report={shown}
             file={file}
             filter={filter}
             onFilter={setFilter}
@@ -418,7 +413,7 @@ export function AnalysisPane({
             settings={workSettings}
             onJump={onJump}
             root={project?.root}
-            current={current}
+            current={ended}
             runs={runs}
             baseline={baseline}
             onBaseline={setBaseline}
@@ -426,8 +421,8 @@ export function AnalysisPane({
         )}
         {tab === "trace" && (
           <TraceView
-            key={current?.id}
-            report={report}
+            key={ended?.id}
+            report={shown}
             root={project?.root}
             settings={traceSettings}
             selectedResult={selectedResult}
@@ -438,16 +433,16 @@ export function AnalysisPane({
           />
         )}
         {tab === "structure" && (
-          <Structure symbols={symbols} report={report} onJump={onJump} />
+          <Structure symbols={symbols} report={shown} onJump={onJump} />
         )}
         {tab === "evidence" && (
           <EvidenceView
             pathSource={{ locate, onOpen: onJump }}
             settings={evidenceSettings}
             priorityCheck={
-              current?.request.deadlockFree
+              ended?.request.deadlockFree
                 ? "deadlock-free"
-                : current?.request.cover
+                : ended?.request.cover
                   ? "state-domains"
                   : undefined
             }
@@ -467,7 +462,7 @@ export function AnalysisPane({
             }
             projectRoot={project?.root ?? ""}
             onTrace={selection.openTrace}
-            report={report}
+            report={shown}
             symbols={symbols}
             sourceLink={sourceLink}
           />
@@ -488,7 +483,7 @@ export function AnalysisPane({
         {tab === "code" && (
           <ScaffoldView
             scaffold={scaffold}
-            current={current}
+            current={scaffold.run}
             projectTargets={project?.outputTargets}
           />
         )}
@@ -515,23 +510,64 @@ export function AnalysisPane({
 
 export function AnalysisTabs({
   selection,
+  report,
+  stands,
   backToComparison,
 }: {
   selection: AnalysisSelection;
+  report: Report | null;
+  stands: Standing | null;
   backToComparison: (() => void) | undefined;
 }) {
   const { tab, selectTab } = selection;
+  const counts = useMemo<Partial<Record<string, TabCount>>>(() => {
+    const { estimates } = reportCounts(report);
+    const { faults = 0, unproven = 0 } = stands ?? {};
+    const traces = traceTargets(report?.results).size;
+    return {
+      findings: {
+        n: faults,
+        said: counted(faults, "fault", "faults"),
+        look: "danger",
+      },
+      trace: {
+        n: traces,
+        said: counted(traces, "counterexample", "counterexamples"),
+        look: "danger",
+      },
+      costs: {
+        n: estimates,
+        said: counted(estimates, "estimate", "estimates"),
+      },
+      evidence: { n: unproven, said: `${unproven} not proven`, look: "look" },
+    };
+  }, [report, stands]);
+  const more = analysisViews.slice(4);
+  const inMore = more.find(([id]) => id === tab);
   return (
-    <Tabs
-      label="Analysis views"
-      tabs={analysisViews}
-      current={tab}
-      controls="analysis-content"
-      onChoose={(id) =>
-        id === "compare" && backToComparison
-          ? backToComparison()
-          : selectTab(id)
-      }
-    />
+    <div className="analysis-views">
+      <Tabs
+        label="Analysis views"
+        tabs={analysisViews
+          .slice(0, 4)
+          .map(([id, title]) => [id, title, counts[id]] as const)}
+        current={tab}
+        controls="analysis-content"
+        onChoose={(id) => selectTab(id)}
+      />
+      <Menu
+        label={inMore?.[1] ?? "More"}
+        ariaLabel={inMore ? `More views, now ${inMore[1]}` : "More views"}
+        className={`tab ${inMore ? "chosen" : ""}`}
+        items={more.map(([id, title]) => ({
+          label: title,
+          isChosen: id === tab,
+          onSelect: () =>
+            id === "compare" && backToComparison
+              ? backToComparison()
+              : selectTab(id, true),
+        }))}
+      />
+    </div>
   );
 }

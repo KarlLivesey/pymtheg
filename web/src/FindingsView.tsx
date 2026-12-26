@@ -281,26 +281,15 @@ export function FindingsView({
           )}
         </Empty>
       )}
-      {ordered.length === 0 && report?.session.state !== "Cancelled" && (
-        <Empty
-          title={
-            report ? "No findings in this view" : "Describe, check, refine"
-          }
-        >
+      {!report && (
+        <Empty title="Describe, check, refine">
           <p>
-            {report
-              ? "Review the evidence and pending checks to understand what was established."
-              : "Run a check to explore your design’s types, effects, lifecycles and work."}
+            Run a check to explore your design’s types, effects, lifecycles and
+            work.
           </p>
-          {!report && (
-            <button
-              className="button primary"
-              onClick={onCheck}
-              disabled={!file}
-            >
-              Check this specification
-            </button>
-          )}
+          <button className="button primary" onClick={onCheck} disabled={!file}>
+            Check this specification
+          </button>
         </Empty>
       )}
     </>

@@ -7,7 +7,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, writeFile, readFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openMap } from "./studio-places.ts";
+import { openMap, openView } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-understanding-"));
 let app, browser;
@@ -57,7 +57,7 @@ try {
   await expect(page.locator(".finding-card")).toHaveCount(0);
   if ((await readFile(join(root, "main.pym"), "utf8")) !== original)
     throw Error("Unsaved correction wrote to disk");
-  await page.getByRole("button", { name: "Structure", exact: true }).click();
+  await openView(page, "Structure");
   await expect(
     page.getByRole("region", { name: "Component dependencies" }),
   ).toBeVisible();
