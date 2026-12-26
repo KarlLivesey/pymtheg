@@ -40,7 +40,8 @@ export interface AnalyzerIndex {
   expansions: Expansions;
   /** How Cargo builds each package; unknown without the run's own build. */
   builds?: PackageBuilds[];
-  /** The most memory `rust-analyzer scip` held, where the system says it. */
+  /** The most memory `rust-analyzer scip` took, a swap file counted, where the
+   * system says it. */
   peakBytes?: number;
   /** An observation only. */
   elapsedMs: number;
@@ -128,8 +129,9 @@ export async function analyzerIndex(
   };
   let scan = built ? undefined : startScan();
   const result = await index;
-  const peakBytes = peakOf?.();
-  request.took?.(peakBytes);
+  const { held, taken: peakBytes } = peakOf?.() ?? {};
+  // Another program can have pushed the rest into the swap file.
+  request.took?.(held);
   if (result.kind !== "exited" || result.code !== 0) {
     stopScan.abort();
     await scan;
