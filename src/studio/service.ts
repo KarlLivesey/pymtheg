@@ -34,14 +34,16 @@ import * as records from "./service-architecture-records.js";
 import { designGraphLevel } from "./design-graph.js";
 import type { RecordFilters } from "./service-architecture-records.js";
 import * as edits from "../architecture/edits.js";
-import type { ArchitectureImports } from "./service-architecture-imports.js";
+import type { ArchitectureImports } from "../architecture/imports.js";
 import { savePlanItem as savePlanItemRecord } from "./service-plan-item.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceContractDetail as sourceDetail } from "./service-source-detail.js";
 import type { StudioWorkspace } from "./service-workspace.js";
 import * as sourceCatalogues from "./service-source-catalogue.js";
 import { closePlanReader } from "./plan-reader.js";
-import * as architectureImports from "./service-architecture-imports.js";
+import * as architectureImports from "../architecture/imports.js";
+import { exportArchitectureHistory as exportHistory } from "../architecture/history-file.js";
+import { architectureDocument as architectureDocumentOf } from "../architecture/store-document.js";
 import * as architectureAccess from "../architecture/access.js";
 import * as studioWorkspace from "./service-workspace.js";
 import * as studioRunner from "./service-runs.js";
@@ -104,7 +106,7 @@ export function createStudioService(
       trackTrial: (abort, done) => trackTrial(service, abort, done),
     }),
     architecture,
-    imports: architectureImports.createArchitectureImports(root, architecture),
+    imports: architectureImports.createArchitectureImports(architecture),
   });
   openStudios.add(service.draftWriter.instance);
   return service;
@@ -475,7 +477,7 @@ export async function architectureDocument(
   revision: string,
   path: string,
 ) {
-  return queries.architectureDocument(service.architecture, revision, path);
+  return architectureDocumentOf(service.architecture, revision, path);
 }
 
 export async function architectureAttachmentCount(
@@ -550,15 +552,7 @@ export async function compareArchitecture(
 /** The history archive Studio's "Export all history" downloads: a private
  * source's documents are left out. */
 export async function exportArchitectureHistory(service: StudioService) {
-  return (await queries.exportArchitectureHistory(service.architecture))
-    .archive;
-}
-/** The history archive and the private paths it left out (`design_history`). */
-export async function exportArchitectureHistoryReport(
-  service: StudioService,
-  options: { includePrivate?: boolean } = {},
-) {
-  return queries.exportArchitectureHistory(service.architecture, options);
+  return (await exportHistory(service.architecture)).archive;
 }
 
 // Architecture writes.
@@ -596,7 +590,7 @@ export async function importArchitecture(
   options?: { source: ImportSource; mode: "add" | "refresh" },
 ) {
   return architectureImports.importArchitecture(
-    service.imports,
+    service.architecture,
     label,
     documents,
     signal,
@@ -611,7 +605,7 @@ export async function importArchitectureBundle(
   signal: AbortSignal,
 ) {
   return architectureImports.importArchitectureBundle(
-    service.imports,
+    service.architecture,
     label,
     raw,
     signal,
@@ -648,7 +642,7 @@ export async function importArchitectureHistory(
   signal: AbortSignal,
 ) {
   return architectureImports.importArchitectureHistory(
-    service.imports,
+    service.architecture,
     raw,
     signal,
   );

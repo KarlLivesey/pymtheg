@@ -4,39 +4,50 @@
  * history" writes and history import reads. The MCP `design_history` tool
  * and `pymtheg history` call these with a path they have already checked,
  * so both write the same archive and import it through the same merge,
- * under the design lock (service-architecture-access.ts).
+ * under the design lock (access.ts).
  */
 import { writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
-import { architectureLimits } from "../architecture/limits.js";
-import { historyCounts } from "../architecture/history.js";
-import { inspectHistoryInWorker } from "../architecture/runner.js";
-import {
-  sourceRegistry,
-  sourceRegistryPath,
-} from "../architecture/import-merge.js";
-import { inventoryOf, inventoryPath } from "../architecture/folder-source.js";
-import { importLocation } from "../architecture/import-locations.js";
-import { exportRuns } from "../mcp/run-history.js";
+import { architectureLimits } from "./limits.js";
+import { historyCounts } from "./history.js";
+import { inspectHistoryInWorker } from "./runner.js";
+import { sourceRegistry, sourceRegistryPath } from "./import-merge.js";
+import { inventoryOf, inventoryPath } from "./folder-source.js";
+import { importLocation } from "./import-locations.js";
+import { exportRuns } from "../storage/run-history.js";
 import { externalSourceLabel } from "../storage/paths.js";
 import { readSourceBytes, SourceReadError } from "../shared/source-read.js";
-import * as studio from "./service.js";
+import { RequestError } from "../shared/request-error.js";
+import { type ArchitectureAccess, architectureHead, open } from "./access.js";
+import { importArchitectureHistory } from "./imports.js";
+import { architectureDocument } from "./store-document.js";
+import { exportStoreHistoryReport } from "./store.js";
+
+/** The history archive and how many private documents it left out. */
+export async function exportArchitectureHistory(
+  architecture: ArchitectureAccess,
+  options: { includePrivate?: boolean } = {},
+) {
+  const store = await open(architecture);
+  if (!store) throw new RequestError(404, "No architecture stored");
+  return exportStoreHistoryReport(store, options);
+}
 
 /** Writes the archive to `file`, which must not exist yet; `shown` is the
  * path as the caller names it in messages. */
 export async function exportHistoryFile(
-  service: studio.StudioService,
+  architecture: ArchitectureAccess,
   file: string,
   shown: string,
   includePrivate: boolean,
 ) {
-  const report = await studio.exportArchitectureHistoryReport(service, {
+  const report = await exportArchitectureHistory(architecture, {
     includePrivate,
   });
   const omittedPrivate = report.omittedPrivate;
   const { archive, runs } = await withVerificationRuns(
-    service,
+    architecture,
     report.archive,
     includePrivate,
   );
@@ -111,7 +122,7 @@ export async function inspectHistoryFile(
 
 /** Merge what the project lacks, refusing conflicting changes on both sides. */
 export async function importHistoryFile(
-  service: studio.StudioService,
+  architecture: ArchitectureAccess,
   file: string,
   shown: string,
   signal: AbortSignal,
@@ -119,7 +130,7 @@ export async function importHistoryFile(
   const raw = await readHistoryFile(file, shown, signal);
   return {
     file: shown,
-    ...(await studio.importArchitectureHistory(service, raw, signal)),
+    ...(await importArchitectureHistory(architecture, raw, signal)),
   };
 }
 
@@ -132,12 +143,12 @@ export async function importHistoryFile(
  * import limit. `leftOut` says how many stay here, and why.
  */
 export async function withVerificationRuns<T extends object>(
-  service: studio.StudioService,
+  architecture: ArchitectureAccess,
   archive: T,
   includePrivate: boolean,
 ) {
-  const places = await privatePlaces(service);
-  const found = exportRuns(service.root, {
+  const places = await privatePlaces(architecture);
+  const found = exportRuns(architecture.root, {
     includePrivate,
     home: homedir(),
     isPrivate: (file) =>
@@ -181,17 +192,19 @@ export async function withVerificationRuns<T extends object>(
  * folder in the project, or the recorded location of one outside it. The
  * registry is read from the store; an exported archive shares it without
  * the private sources. */
-async function privatePlaces(service: studio.StudioService): Promise<string[]> {
-  const head = await studio.architectureHead(service);
+async function privatePlaces(
+  architecture: ArchitectureAccess,
+): Promise<string[]> {
+  const head = await architectureHead(architecture);
   let text: string | undefined;
   if (head)
     try {
       text = (
-        await studio.architectureDocument(service, head, sourceRegistryPath)
+        await architectureDocument(architecture, head, sourceRegistryPath)
       ).text;
     } catch (error) {
       // No registry: nothing was imported into this design.
-      if (!(error instanceof studio.StudioError)) throw error;
+      if (!(error instanceof RequestError)) throw error;
     }
   const places: string[] = [];
   for (const source of sourceRegistry(
@@ -202,13 +215,13 @@ async function privatePlaces(service: studio.StudioService): Promise<string[]> {
     const path = inventoryPath(source.id);
     const location =
       head && source.documents.some((d) => d.path === path)
-        ? inventoryOf(await studio.architectureDocument(service, head, path))
+        ? inventoryOf(await architectureDocument(architecture, head, path))
             .source
         : source.label;
     const place =
       location === externalSourceLabel
-        ? await importLocation(service.root, source.id)
-        : join(service.root, location);
+        ? await importLocation(architecture.root, source.id)
+        : join(architecture.root, location);
     if (place) places.push(place);
   }
   return places;
