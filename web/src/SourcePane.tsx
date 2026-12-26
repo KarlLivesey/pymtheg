@@ -17,9 +17,15 @@ import { EditMenu } from "./EditMenu";
 import { SourceLine } from "./SourceLine";
 import { InStatusBar } from "./StatusBar";
 import { Slot } from "./Slots";
+import { Segmented } from "./ui/Segmented";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 type Range = SourceRange | null;
+
+const editorModes = [
+  ["text", "Text"],
+  ["blocks", "Blocks"],
+] as const;
 
 function lineCount(value: string) {
   let lines = 1;
@@ -172,32 +178,16 @@ export function SourcePane({
   return (
     <section className="source-pane">
       <Slot name="filter">
-        <div
-          role="group"
-          aria-label="Editor mode"
-          className="source-mode-switch"
-        >
-          {/* One switch, not a second set of views: off edits the text,
-              on edits the same file as blocks. */}
-          <button
-            role="switch"
-            aria-checked={editorMode === "blocks"}
-            className="mode-switch"
-            onClick={() => {
-              if (editorMode === "blocks") {
-                setEditorMode("text");
-                return;
-              }
-              setEditorMode("blocks");
-              if (!ownCheck || !checkedCurrent) onCheck();
-            }}
-          >
-            <span className="mode-switch-track" aria-hidden="true">
-              <span className="mode-switch-thumb" />
-            </span>
-            Blocks
-          </button>
-        </div>
+        <Segmented
+          label="Editor mode"
+          options={editorModes}
+          value={editorMode}
+          onChange={(mode) => {
+            if (mode === editorMode) return;
+            setEditorMode(mode);
+            if (mode === "blocks" && (!ownCheck || !checkedCurrent)) onCheck();
+          }}
+        />
         {editorMode === "text" && (
           <>
             <button

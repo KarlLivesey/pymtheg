@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
+import { askBehaviour, editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-data-events-ui-"));
 const source = `// Preserve this design note.
@@ -34,7 +35,7 @@ try {
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("machine Counter");
   await page.getByLabel("Check as I edit").uncheck();
-  await page.getByRole("switch", { name: "Blocks" }).check();
+  await editAs(page, "Blocks");
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   await blocks
     .locator(".visual-definition")
@@ -69,7 +70,11 @@ try {
     const places = (globalThis.places = new Set());
     const note = () =>
       places.add(
-        [...controls.querySelectorAll("button:not(.stop), select")]
+        [
+          ...controls.querySelectorAll(
+            "button:not(.stop, [role^=menuitem]), select",
+          ),
+        ]
           .map((e) => `${e.offsetLeft},${e.offsetTop} ${e.disabled}`)
           .join("; "),
       );
@@ -81,7 +86,7 @@ try {
     });
     note();
   });
-  await page.getByRole("button", { name: /Simulate/ }).click();
+  await askBehaviour(page, "Simulate");
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(
     page.getByText("Counterexample found", { exact: true }),
@@ -94,7 +99,7 @@ try {
   await expect(blocks.getByRole("status")).toContainText(
     "Blocks match the current source",
   );
-  await page.getByRole("button", { name: /Simulate/ }).click();
+  await askBehaviour(page, "Simulate");
   await expect(
     page
       .locator("article.evidence-card")

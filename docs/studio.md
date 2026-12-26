@@ -131,9 +131,11 @@ shows the others.
    **Derivation & assumptions** in Work or Compare to see recorded budget checks,
    reasons and any example inputs. A symbolic budget can hold even without a
    numeric maximum. Costs count declared metrics, not elapsed time.
-5. Choose a flow or machine. If it has saved scenarios, select one in **Run scope**
-   beside the entry, then choose **Simulate** or **Verify**. **Custom scope**
-   returns to your own settings. Open **Scenario** to edit finite inputs,
+5. Choose a flow or machine. The button beside it asks the likeliest question:
+   **Try inputs** for a flow, **Verify** for a machine. Its menu has the others,
+   **Simulate** among them. If there are saved scenarios, choose one there as
+   the scope first; **Scope: custom** returns to your own settings. Open
+   **Scenario…** in the same menu to edit finite inputs,
    results, seed, steps and sample count. Simulate uses the built-in
    seeded sampler. Verify uses the built-in exhaustive search on the same
    source-derived model. By default, **Trace** opens the first available
@@ -164,7 +166,7 @@ shows the others.
    pins the one you just left. **Unpin step** restores the previous-step comparison.
    The pin stays across tabs and clears on a new property or run.
    **Next change** and **Previous change** still follow individual transitions.
-   For a machine, choose **Check for deadlocks** to verify that every
+   For a machine, choose **Check for deadlocks** in that menu to verify that every
    reachable state enables an event. In Evidence, open the **Deadlock freedom**
    trace and choose **Run stops** to inspect where the machine got stuck.
    Use ordinary **Verify** when stopping is intentional.
@@ -180,7 +182,8 @@ leave an old snapshot. Run History keeps ten sessions; cost comparison retains
 each run's assumptions. It does not combine incompatible scopes into one proof.
 
 External edits cannot be silently accepted by Save: expected-hash conflicts leave
-your buffer intact. **Revert to saved…** in **More** lets you inspect the external text and choose
+your buffer intact. **Save** beside the file's name then reads **Compare…**: it
+lets you inspect the external text, as **Revert to saved…** in **More** does, and choose
 “Keep my buffer” or “Use disk version.” The latter explicitly replaces the edit
 buffer. Expand **First differing line** to compare the disk and editor text.
 Choose **Keep and edit here** to jump to the difference in your draft.

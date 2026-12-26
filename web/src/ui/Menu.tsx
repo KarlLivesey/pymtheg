@@ -20,6 +20,8 @@ export interface MenuAction {
   /** Why it cannot be used now: said below its name, as a phone shows no
    * title. */
   reason?: string | undefined;
+  /** One choice of several: whether it is the one now. */
+  isChosen?: boolean | undefined;
   /** The keys that do the same: shown beside it, no part of its name. */
   keys?: string | undefined;
 }
@@ -67,7 +69,7 @@ export function Menu({
   useEffect(() => {
     if (!open) return;
     menu.current
-      ?.querySelector<HTMLButtonElement>("[role=menuitem]:not(:disabled)")
+      ?.querySelector<HTMLButtonElement>("[role^=menuitem]:not(:disabled)")
       ?.focus();
     const outside = (event: MouseEvent) => {
       const target = event.target as Node;
@@ -80,7 +82,7 @@ export function Menu({
   const onKeyDown = (event: React.KeyboardEvent) => {
     const all = [
       ...(menu.current?.querySelectorAll<HTMLButtonElement>(
-        "[role=menuitem]:not(:disabled)",
+        "[role^=menuitem]:not(:disabled)",
       ) ?? []),
     ];
     const at = all.indexOf(document.activeElement as HTMLButtonElement);
@@ -132,7 +134,8 @@ export function Menu({
             <button
               key={item.label}
               type="button"
-              role="menuitem"
+              role={item.isChosen === undefined ? "menuitem" : "menuitemradio"}
+              aria-checked={item.isChosen}
               disabled={!item.reason && (disabled || item.disabled)}
               title={item.title}
               aria-disabled={!!item.reason || undefined}

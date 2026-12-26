@@ -1092,7 +1092,10 @@ function App() {
                     project?.configHash ?? null,
                   );
                 }}
+                isStale={source.staleBuffer}
+                hasFailed={source.hasFailedSave}
                 onSave={() => void save()}
+                onCompare={() => void reloadFile()}
                 onRun={(kind) => void checkNow(kind)}
                 onCheckDeadlocks={() =>
                   void runCheck("verify", fileRef.current, {

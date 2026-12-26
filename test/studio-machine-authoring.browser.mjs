@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
+import { askBehaviour, editAs } from "./studio-places.ts";
 
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-machine-form-"));
@@ -30,7 +31,7 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await page.getByRole("switch", { name: "Blocks" }).check();
+  await editAs(page, "Blocks");
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   await blocks
     .getByRole("button", { name: "Add to this design", exact: true })
@@ -146,7 +147,7 @@ try {
   await expect(dialog).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.getByLabel("Behaviour entry point").selectOption("Attempts");
-  await page.getByRole("button", { name: /Simulate/ }).click();
+  await askBehaviour(page, "Simulate");
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(
     page.getByText("Counterexample found", { exact: true }),
@@ -163,7 +164,7 @@ try {
   await expect(blocks.getByRole("status")).toContainText(
     "Blocks match the current source",
   );
-  await page.getByRole("button", { name: /Simulate/ }).click();
+  await askBehaviour(page, "Simulate");
   await expect(
     page
       .locator("article.evidence-card")

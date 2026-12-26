@@ -332,6 +332,7 @@ export function useSourceFiles({
         return;
       }
       bufferBase.loaded(bufferBases, target, fresh.hash);
+      saves.refuse(target, null);
       files.set(target, fresh);
       for (const source of sourceFilesRef.current) {
         if (!Object.hasOwn(buffersRef.current, source.path)) continue;
@@ -433,6 +434,7 @@ export function useSourceFiles({
   // Replace the buffer with the disk version of a conflicting file.
   function takeDiskVersion(disk: StudioFile) {
     bufferBase.loaded(bufferBases, disk.path, disk.hash);
+    saves.refuse(disk.path, null);
     setProject((p) =>
       p
         ? {
@@ -467,6 +469,7 @@ export function useSourceFiles({
     revision,
     setRevision,
     saving: !frozen && saves.savingPaths.has(file),
+    hasFailedSave: saves.refusals.get(file) === "failed",
     lastSave: saves.lastSave,
     diskConflict,
     setDiskConflict,
@@ -490,7 +493,9 @@ export function useSourceFiles({
     createSourceFile,
     takeDiskVersion,
     dirty,
-    staleBuffer,
+    // A refused save tells it too, before the list of files does.
+    staleBuffer:
+      staleBuffer || (dirty && saves.refusals.get(file) === "changed"),
     unsavedDrafts,
     unsavedPaths,
   };

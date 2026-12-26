@@ -51,18 +51,27 @@ try {
   await page.goto(app.url + "&view=editor");
   await page.getByLabel("Check as I edit").uncheck();
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("alpha");
-  const scope = page.getByLabel("Run scope", { exact: true });
-  const verify = page.getByRole("button", { name: "Verify", exact: true });
-  const deadlocks = page.getByRole("button", { name: "Check for deadlocks" });
-  await expect(deadlocks).toHaveCount(0);
-  await expect(scope.locator("option")).toHaveText([
-    "Choose scope · 2 saved",
-    "Small · 1 input combination",
-    "Full · 2 input combinations",
-    "Custom scope",
+  const more = page.getByRole("button", {
+    name: "More to ask of its behaviour",
+    exact: true,
+  });
+  const scope = (name) =>
+    page.getByRole("menuitemradio", { name: `Scope: ${name}`, exact: true });
+  const verify = page.getByRole("menuitem", { name: /^Verify/ });
+  await more.click();
+  await expect(page.getByRole("menuitemradio")).toHaveText([
+    "Scope: Small · 1 input combination",
+    "Scope: Full · 2 input combinations",
+    "Scope: custom",
   ]);
+  await expect(page.getByRole("menu")).toContainText("2 saved");
   await expect(verify).toBeDisabled();
-  await scope.selectOption({ label: "Full · 2 input combinations" });
+  await scope("Full · 2 input combinations").click();
+  await more.click();
+  await expect(scope("Full · 2 input combinations")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
   const verifying = page.waitForResponse(
     (r) =>
       r.url().endsWith("/api/run") &&
@@ -77,11 +86,14 @@ try {
   assert.deepEqual(verified().report.diagnostics, []);
   const summary = page.locator(".analysis-pane .run-scope");
   await expect(summary).toContainText("2 feasible input combinations");
-  await scope.selectOption({ label: "Small · 1 input combination" });
+  await more.click();
+  await scope("Small · 1 input combination").click();
   await expect(summary).toContainText("2 feasible input combinations");
   await page.getByLabel("Behaviour entry point").selectOption("beta");
-  await expect(scope).toHaveCount(0);
+  await more.click();
   await expect(verify).toBeEnabled();
+  await expect(page.getByRole("menuitemradio")).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("beta");
   const response = page.waitForResponse(
     (r) =>
@@ -127,13 +139,19 @@ try {
     }),
   );
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("Worker");
-  await expect(deadlocks).toBeEnabled();
+  await more.click();
+  await expect(
+    page.getByRole("menuitem", { name: /^Check for deadlocks/ }),
+  ).toBeEnabled();
+  await page.keyboard.press("Escape");
   // A clean check of a machine does not claim its behaviour was checked.
   await expect(page.locator(".run-state")).toHaveText("Behaviour not checked");
   await expect(page.locator(".snapshot-banner")).toContainText(
     "Use Verify on Worker",
   );
-  await verify.press("Enter");
+  await page
+    .getByRole("button", { name: "Verify", exact: true })
+    .press("Enter");
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   const evidence = page.locator(".evidence-summary");
   await expect(evidence).toContainText(
@@ -211,7 +229,9 @@ try {
     .getByRole("button", { name: /a.pym/ })
     .click();
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("alpha");
+  await more.click();
   await expect(verify).toBeDisabled();
+  await page.keyboard.press("Escape");
   // Reopening restores the last selected result, even after its input changes.
   await expect(bar).toContainText("completed");
   const selected = await bar.getAttribute("data-run-id");

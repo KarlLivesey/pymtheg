@@ -9,7 +9,7 @@ import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { startStudio } from "../dist/studio/server.js";
 import { writeFile, mkdir } from "node:fs/promises";
-import { openSetup } from "./studio-places.ts";
+import { askBehaviour, openSetup } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-a11y-"));
 let browser, context, app, typedRoot;
@@ -79,7 +79,13 @@ try {
       "History",
       "Compare",
     ].map((tab) => [tab.toLowerCase(), () => button(tab).click()]),
-    ["scenario", () => dialog("Scenario")],
+    [
+      "scenario",
+      async () => {
+        await askBehaviour(page, "Scenario…");
+        await page.getByRole("dialog").first().waitFor();
+      },
+    ],
     ["guide", () => dialog(/Guide/)],
     ["agent", () => dialog("Connect agent")],
     ["settings", () => dialog("Settings")],

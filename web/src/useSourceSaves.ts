@@ -47,6 +47,19 @@ export function useSourceSaves({
     [lastSave, setLastSave] = useState<{ path: string; newer: boolean } | null>(
       null,
     );
+  /** The files whose last save came to nothing: another version is on disk,
+   * or it did not get there. */
+  const [refusals, setRefusals] = useState<
+    ReadonlyMap<string, "changed" | "failed">
+  >(new Map());
+  const refuse = (path: string, why: "changed" | "failed" | null) =>
+    setRefusals((all) => {
+      if ((all.get(path) ?? null) === why) return all;
+      const next = new Map(all);
+      if (why) next.set(path, why);
+      else next.delete(path);
+      return next;
+    });
   const pendingSaves = useRef(new Map<string, PendingSave>());
 
   function warnIfSaving(path: string) {
@@ -119,6 +132,7 @@ export function useSourceSaves({
         .finally(finishWrite);
       const saved = readSourceFile(result);
       acknowledgeSave(saved, pending.expectedHash);
+      refuse(target, null);
       const latest = pendingSaves.current.get(target);
       if (latest === pending)
         setLastSave({
@@ -138,12 +152,15 @@ export function useSourceSaves({
       if (!isLatest()) return;
       setLastSave((last) => (last?.path === target ? null : last));
       const saveError = String(e);
-      setError(saveError);
+      const isChanged = saveError.includes("File changed on disk");
+      refuse(target, isChanged ? "changed" : "failed");
+      // The comparison says it; the notice of the file keeps saying it.
+      if (!isChanged) setError(saveError);
       if (saveError.includes("File was deleted on disk")) {
         rememberDeletedFile(target);
         return;
       }
-      if (saveError.includes("File changed on disk")) {
+      if (isChanged) {
         const stillCurrent = () => fileRef.current === target && isLatest();
         try {
           // The project listing can omit the text of a file outside its preload limit.
@@ -153,7 +170,7 @@ export function useSourceSaves({
           if (!stillCurrent()) return;
           const reason = error instanceof Error ? error.message : String(error);
           setError((current) =>
-            current === saveError || current === reloadWaitMessage(target)
+            current === "" || current === reloadWaitMessage(target)
               ? `File changed on disk. Your buffer is preserved. Could not compare ${target} (${reason}). Choose Revert to saved… to try again.`
               : current,
           );
@@ -175,6 +192,8 @@ export function useSourceSaves({
     pendingSaves,
     savingPaths,
     lastSave,
+    refusals,
+    refuse,
     warnIfSaving,
   };
 }

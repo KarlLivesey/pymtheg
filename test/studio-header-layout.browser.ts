@@ -184,7 +184,7 @@ try {
     assert.equal((await savedResponse).status(), 200);
     await expect(
       page.getByRole("button", { name: "Save", exact: true }),
-    ).toBeDisabled();
+    ).toHaveCount(0);
     assert.ok(
       (await readFile(join(root, "design.pym"), "utf8")).includes(
         `// viewport edit ${width}x${height}`,

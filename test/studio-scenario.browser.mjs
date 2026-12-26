@@ -9,6 +9,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, writeFile, readFile, rm, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { askBehaviour } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-scenario-ui-"));
 let app, browser, context;
@@ -45,7 +46,7 @@ try {
     page.getByRole("button", { name: "Add list item" }),
   ).toBeFocused();
   await trial.click();
-  await page.getByRole("button", { name: "Scenario", exact: true }).click();
+  await askBehaviour(page, "Scenario…");
   const reader = page
     .locator("fieldset")
     .filter({ has: page.locator("legend").filter({ hasText: "reader" }) });
@@ -174,7 +175,7 @@ try {
     (r) =>
       r.url().endsWith("/api/run") && r.postDataJSON()?.kind === "simulate",
   );
-  await page.getByRole("button", { name: /Simulate/ }).click();
+  await askBehaviour(page, "Simulate");
   const request = (await sent).postDataJSON();
   if (request.seed !== "9223372036854775807")
     throw Error("The scenario lost the simulation seed");
@@ -206,7 +207,7 @@ try {
       })
       .getByText("No violation in sampled runs", { exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Scenario", exact: true }).click();
+  await askBehaviour(page, "Scenario…");
   await mkdir(browserEvidence("recovery"), { recursive: true });
   await page.screenshot({
     path: browserEvidence("product-audit/post-eighth/guided-scenario.png"),

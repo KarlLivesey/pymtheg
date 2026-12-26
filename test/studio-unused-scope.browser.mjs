@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
+import { askBehaviour } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-unused-scope-ui-"));
 let app, browser, context;
@@ -45,7 +46,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
-  await page.getByRole("button", { name: "Scenario", exact: true }).click();
+  await askBehaviour(page, "Scenario…");
   const saved = page.getByLabel("Project scenario", { exact: true });
   await saved.selectOption("Retired");
   await expect(page.getByRole("dialog")).toContainText(
@@ -109,7 +110,7 @@ try {
   await expect(create).toHaveCount(0);
   await expect(trial).toBeFocused();
   await toggle.click();
-  await page.getByRole("button", { name: /Simulate/ }).click();
+  await askBehaviour(page, "Simulate");
   await expect(page.getByText("B014", { exact: true })).toBeVisible();
   await expect(page.getByText("B010", { exact: true })).toBeVisible();
   const edit = page.getByRole("button", { name: "Edit run scenario" });

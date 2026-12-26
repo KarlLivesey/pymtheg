@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
+import { editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-save-basics-"));
 let app, browser;
@@ -36,7 +37,7 @@ try {
   }
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await page.getByRole("switch", { name: "Blocks" }).check();
+  await editAs(page, "Blocks");
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   await blocks.getByLabel("Result", { exact: true }).fill("2");
   const save = page.waitForResponse((r) => r.url().endsWith("/api/save"));
@@ -92,7 +93,7 @@ try {
     )
     .toBe(true);
   assert.match(await readFile(join(root, "main.pym"), "utf8"), /return 2;/);
-  await page.getByRole("switch", { name: "Blocks" }).uncheck();
+  await editAs(page, "Text");
   const editor = page.locator(".cm-content");
   await editor.press("ControlOrMeta+a");
   await page.keyboard.insertText("flow calc() -> Nat { return 7; }\n");
@@ -108,7 +109,7 @@ try {
     .click();
   await expect(editor).toContainText("return 2;");
   await expect(editor).toBeFocused();
-  await page.getByRole("switch", { name: "Blocks" }).check();
+  await editAs(page, "Blocks");
   await blocks
     .getByRole("button", { name: "Add to this design", exact: true })
     .click();
