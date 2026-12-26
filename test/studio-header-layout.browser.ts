@@ -48,6 +48,19 @@ try {
     }),
     page = await context.newPage();
   page.setDefaultTimeout(0);
+  /** Between the caret's row and what stands lowest over or under it. */
+  const roomBelowCaret = () => {
+    const top = (what: string) =>
+      document.querySelector(what)!.getBoundingClientRect().top;
+    const row = document
+      .querySelector(".cm-activeLine")!
+      .getBoundingClientRect();
+    const line = top(".statusbar");
+    return (
+      Math.min(line < row.top ? Infinity : line, top(".rail"), innerHeight) -
+      row.bottom
+    );
+  };
   const visibleEditor = () =>
     page.locator(".cm-scroller").evaluate((el) => {
       const bounds = el.getBoundingClientRect();
@@ -113,17 +126,6 @@ try {
     await resize(page, { width, height });
     await page.locator(".cm-content").focus();
     await page.keyboard.press("ControlOrMeta+Home");
-    await expect(page.locator(".interface-hint")).toBeVisible();
-    if (width === 768 || width === 1280) {
-      const details = page.locator(".interface-hint details");
-      if (
-        !(await details.evaluate(
-          (el) => el instanceof HTMLDetailsElement && el.open,
-        ))
-      )
-        await details.locator("summary").click();
-      await expect(details).toHaveAttribute("open", "");
-    }
     // Clipping ancestors and the viewport matter; a tall off-screen editor
     // does not supply usable visible lines. Do not let focus hide the defect.
     await page.evaluate(() => {
@@ -144,6 +146,33 @@ try {
       JSON.stringify({ width, viewportHeight: height, ...measure }),
     );
     await page.locator(".cm-content").focus();
+    // Where the page scrolls, nothing at its lower edge covers a row one goes
+    // to, also with the keyboard of a phone open and at the ends of the text.
+    if (width === 390) {
+      const text = await page.locator(".cm-content").innerText();
+      await resize(page, { width, height: 560 });
+      for (const rows of [21, 60]) {
+        await page.keyboard.press("ControlOrMeta+a");
+        await page.keyboard.insertText("// a row\n".repeat(rows));
+        await page.keyboard.press("ControlOrMeta+Home");
+        await page.evaluate(() => {
+          scrollTo(0, 0);
+        });
+        for (const key of ["ArrowDown", "ArrowUp"])
+          for (let row = 0; row < rows; row++) {
+            await page.keyboard.press(key);
+            // The editor scrolls in the frames after the key.
+            await expect
+              .poll(() => page.evaluate(roomBelowCaret), {
+                message: `room below the caret, ${key} ${row + 1} of ${rows}`,
+              })
+              .toBeGreaterThanOrEqual(0);
+          }
+      }
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.insertText(text);
+      await resize(page, { width, height });
+    }
     await page.keyboard.press("ControlOrMeta+End");
     await page.keyboard.press("Enter");
     await page.keyboard.type(`// viewport edit ${width}x${height}`);

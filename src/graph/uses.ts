@@ -5,7 +5,12 @@
 // that are certain; `command-possible.ts` has the others.
 import { shownName } from "../shared/symbol-names.js";
 import { compareText } from "../shared/order.js";
-import { graphLocations, lineRange, locate } from "./command-locations.js";
+import {
+  graphLocations,
+  lineRange,
+  locate,
+  type GraphLocations,
+} from "./command-locations.js";
 import * as graphStore from "./store.js";
 import type { LinkSite, SqliteGraphStore } from "./store.js";
 import { isTestPath } from "./test-paths.js";
@@ -16,6 +21,8 @@ export interface UseSite {
   file: string;
   line: number;
   text: string;
+  /** Where in the text the use begins. */
+  from: number;
 }
 /** A user, or for `out` what is used. */
 export interface Use {
@@ -123,15 +130,29 @@ export function usesOf(
       file: first.file,
       test,
       count: sites.length,
-      sites: sites.slice(0, SITES).map(({ kind, at, start }) => {
-        const { line } = locate(locations, at, { start, end: start });
-        const range = lineRange(locations, at, line);
-        const text = range
-          ? locations.files.get(at)!.text.slice(range.start, range.end)
-          : "";
-        return { kind, file: at, line, text: text.trim().slice(0, WIDTH) };
-      }),
+      sites: sites.slice(0, SITES).map(({ kind, at, start }) => ({
+        kind,
+        file: at,
+        ...lineAt(locations, at, start),
+      })),
     })),
+  };
+}
+
+/** The number and the text of the line at an offset, and where in that text
+ * the offset is. */
+export function lineAt(locations: GraphLocations, file: string, start: number) {
+  const { line } = locate(locations, file, { start, end: start });
+  const range = lineRange(locations, file, line);
+  const whole = range
+    ? locations.files.get(file)!.text.slice(range.start, range.end)
+    : "";
+  const text = whole.trim().slice(0, WIDTH);
+  const before = whole.length - whole.trimStart().length;
+  return {
+    line,
+    text,
+    from: Math.max(0, start - (range?.start ?? start) - before),
   };
 }
 

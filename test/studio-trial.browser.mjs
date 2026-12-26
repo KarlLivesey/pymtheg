@@ -5,6 +5,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { editText } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-trial-ui-"));
 let app, browser;
@@ -43,17 +44,17 @@ try {
   await page.keyboard.insertText(
     "\n// Keep input guidance visible during edits",
   );
-  await expect(
-    page.getByRole("complementary", { name: "Inputs and output" }),
-  ).toContainText("Last checked interface");
-  await expect(
-    page.getByRole("complementary", { name: "Inputs and output" }),
-  ).toContainText("age");
+  await editText(page, "What goes in and comes back");
+  const inputs = page.getByRole("dialog", { name: /what goes in/ });
+  await expect(inputs).toContainText("As last checked");
+  await expect(inputs).toContainText("age");
+  await page.keyboard.press("Escape");
+  await expect(inputs).toBeHidden();
   await page.locator(".cm-content").press("ControlOrMeta+f");
   await expect(page.locator(".cm-search")).toBeVisible();
   await page.locator('.cm-search input[name="search"]').fill("eligible");
   console.log(
-    "First-use decision: 17 returns false, 18 returns true; last-checked inputs stay visible while editing; editor Find opens.",
+    "First-use decision: 17 returns false, 18 returns true; last-checked inputs can be read while editing; editor Find opens.",
   );
 } finally {
   await browser?.close();

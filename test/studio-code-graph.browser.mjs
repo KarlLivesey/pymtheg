@@ -103,10 +103,9 @@ try {
     "1 more call uses the name find; what it calls is not known.",
   );
   await may.getByText("Show the calls").click();
-  await expect(may).toContainText("sample.ts:6");
-  await may.getByRole("button", { name: "ask", exact: true }).click();
-  await expect(panel.getByRole("heading", { level: 2 })).toHaveText("ask");
-  await expect(may).toHaveCount(0);
+  await expect(may.getByRole("listitem").first()).toContainText(
+    'line 6export function ask(shelf: Shelf) { return shelf.find("a"); }',
+  );
   // Several calls of one function are one row, opened to each; tests are told
   // by their number, and by name once asked for.
   await search.fill("readValue");
@@ -128,7 +127,6 @@ try {
   await expect(panel.getByRole("heading", { level: 2 })).toHaveText(
     "readValue",
   );
-  await back.click();
   await back.click();
   await expect(may).toBeVisible();
   await back.click();

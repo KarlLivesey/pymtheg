@@ -48,7 +48,6 @@ export function CodeGraphPanel({
   onOpen,
   onSelect,
   onFocus,
-  onShow,
   uncertainListed,
   onShowInFile,
   onOpenProblem,
@@ -70,7 +69,6 @@ export function CodeGraphPanel({
   onFocus: (node: FocusTarget, direction: "out" | "in") => void;
   onOpenProblem: (path: string) => void;
   onProblemRead: ((section: HTMLElement | null) => void) | null;
-  onShow: (path: string, id: string) => void;
   /** The list beside it tells of the calls that are not certain. */
   uncertainListed: boolean;
   onShowInFile: ((path: string, id: string) => void) | null;
@@ -435,12 +433,11 @@ export function CodeGraphPanel({
           onOpen={planning.onOpenRecord}
         />
       )}
-      {selected.type === "symbol" && !uncertainListed && (
+      {selected.type === "symbol" && details.last && !uncertainListed && (
         <PossibleCallers
           key={selected.id}
           id={selected.id}
-          codeChanges={codeChanges}
-          onShow={onShow}
+          after={details.last}
         />
       )}
       {fan && <FanTable fan={fan} />}

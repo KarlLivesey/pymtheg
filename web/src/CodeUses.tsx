@@ -16,6 +16,7 @@ import {
 import type { Use, Uses, UseSite } from "../../src/graph/uses";
 import type { CodeLines } from "../../src/studio/code-graph";
 import type { FocusTarget } from "./CodeGraphPanel";
+import { CodeLine } from "./CodeLine";
 import { CopyLocation, NumberedSource } from "./DeclarationSource";
 import { GraphReadError } from "./GraphReadError";
 import { isPlainKey, pageStep } from "./search-keys";
@@ -73,8 +74,9 @@ export function CodeUses({
   /** Escape with no line open. */
   onLeave: () => void;
   codeChanges: number;
-  /** What is told of calls that are not certain. */
-  uncertain: ReactNode;
+  /** What is told of calls that are not certain, given what is listed: that
+   * is read first. */
+  uncertain: (listed: Uses) => ReactNode;
   /** Beside the list while no line is open. */
   about: ReactNode;
 }) {
@@ -97,7 +99,6 @@ export function CodeUses({
     .flatMap((use) => use.sites.map((site) => ({ use, site })))
     .find(({ use, site }) => spot(use, site) === selected);
   const [at, setAt] = useState<string | null>(selected);
-
   const lines = () => [
     ...(list.current?.querySelectorAll<HTMLButtonElement>("[data-line]") ?? []),
   ];
@@ -115,6 +116,17 @@ export function CodeUses({
     if (room && selected && spot)
       resting.current = setTimeout(() => onSelect(spot), 90);
   };
+  // More were asked for: the first of them takes the focus of the button.
+  const next = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const use = next.current === null ? undefined : uses[next.current];
+    if (!use) return;
+    next.current = null;
+    const mine = spot(use, use.sites[0]!);
+    lines()
+      .find((line) => line.dataset.spot === mine)
+      ?.focus();
+  });
   // The list is where one works: the focus comes to it, or back to the line
   // one left, unless it is somewhere already.
   const arrive = useEffectEvent(() => {
@@ -163,7 +175,6 @@ export function CodeUses({
   function line(use: Use, site: UseSite, first: boolean) {
     const mine = spot(use, site);
     const isOpen = mine === selected;
-    const more = first && use.count > 1;
     return (
       <Fragment key={mine}>
         <button
@@ -182,20 +193,15 @@ export function CodeUses({
             else goTo(use)?.();
           }}
         >
-          {first && (
-            <span className="use-name">
-              {nameOf(use)}{" "}
-              {how[site.kind] !== "" && (
-                <small>{how[site.kind] ?? site.kind}</small>
-              )}
-            </span>
-          )}
-          <span className="use-at">
-            <span className="sr-only">line </span>
-            {site.line}
-          </span>
-          <code>{marked(site.text, target.name, direction, use.name)}</code>
-          {more && <small className="use-more">{use.count} times</small>}
+          <CodeLine
+            name={first ? nameOf(use) : undefined}
+            how={how[site.kind] ?? site.kind}
+            line={site.line}
+            text={site.text}
+            from={site.from}
+            mark={direction === "in" ? target.name : use.name}
+            times={first ? use.count : 1}
+          />
         </button>
         {isOpen && !room && (
           <CodeHere use={use} site={site} name={nameOf(use)} onGo={goTo(use)} />
@@ -291,12 +297,17 @@ export function CodeUses({
             className="use-line more"
             data-line
             tabIndex={-1}
-            onClick={() => setLimit(limit * 4)}
+            onClick={() => {
+              next.current = uses.length;
+              setLimit(limit * 4);
+            }}
           >
             Show more: {rest.toLocaleString("en")} are not listed yet
           </button>
         )}
-        {found && uncertain && <div className="use-others">{uncertain}</div>}
+        {found && direction === "in" && (
+          <div className="use-others">{uncertain(found)}</div>
+        )}
         {!!found?.tests && (
           <button
             type="button"
@@ -344,26 +355,6 @@ function summary(found: Uses, direction: "in" | "out", under: string) {
   ].join(" ");
 }
 
-/** The name in the line, where it stands by itself. */
-function marked(
-  text: string,
-  target: string,
-  direction: "in" | "out",
-  used: string,
-): ReactNode {
-  const name = (direction === "in" ? target : used).split(/[.:]+/).at(-1)!;
-  const at = name ? text.indexOf(name) : -1;
-  return at < 0 ? (
-    text
-  ) : (
-    <>
-      {text.slice(0, at)}
-      <mark>{name}</mark>
-      {text.slice(at + name.length)}
-    </>
-  );
-}
-
 /** The code at a line, with that line in the middle. */
 function CodeHere({
   use,
@@ -386,6 +377,8 @@ function CodeHere({
     const box = code.current?.querySelector("pre");
     const line = box?.querySelector<HTMLElement>("strong");
     if (box && line) box.scrollTop = line.offsetTop - box.clientHeight / 2;
+    // Under the last row in view it would open out of sight.
+    if (hasRead) code.current?.scrollIntoView({ block: "nearest" });
   }, [hasRead, site.line, site.file]);
   return (
     <div className="use-code" ref={code}>

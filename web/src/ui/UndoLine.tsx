@@ -3,6 +3,7 @@
 // The button works everywhere; Ctrl/Cmd Z only where it was done, and never
 // while someone types or edits: text and blocks have their own.
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { withMod } from "./keys";
 import { IconButton } from "./IconButton";
 import {
   doneThings,
@@ -107,7 +108,7 @@ export function UndoLine({
           className="undo-button"
           onClick={() => leave(last, () => void takeBack(last))}
         >
-          Undo <kbd>{/Mac|iP/.test(navigator.platform) ? "⌘ Z" : "Ctrl Z"}</kbd>
+          Undo <kbd>{withMod("Z")}</kbd>
         </button>
       )}
       {last && (

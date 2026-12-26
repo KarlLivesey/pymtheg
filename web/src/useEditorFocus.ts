@@ -79,7 +79,13 @@ export function useAppliedFocusReturn({
     }
   }
   useEffect(() => {
-    if (textFocusRequests && document.activeElement === document.body)
+    // Not from where someone has gone meanwhile: only from nowhere, or from
+    // the menu the form was opened with.
+    const at = document.activeElement;
+    if (
+      textFocusRequests &&
+      (at === document.body || at?.closest(".edit-text"))
+    )
       document
         .querySelector<HTMLElement>(
           ".text-editor-container:not([hidden]) .cm-content",

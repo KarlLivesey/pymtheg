@@ -4,31 +4,31 @@
 // Without any of either, nothing is said.
 import { Fragment } from "react";
 import type { PossibleCallers as Read } from "../../src/studio/code-graph-callers";
+import { CodeLine } from "./CodeLine";
 import { GraphReadError } from "./GraphReadError";
 import { usePanelRead } from "./usePanelRead";
 
 const reasons = {
-  "target-hint": "that name it as one of several",
+  "target-hint": "with a hint in the code to this one, which is not confirmed",
   "receiver-qualified": "by its name and type, which is not confirmed",
 };
 
 export function PossibleCallers({
   id,
-  codeChanges,
-  onShow,
+  after,
   listed = false,
 }: {
   id: string;
-  codeChanges: number;
-  /** Shows a declaration in its file. */
-  onShow: (path: string, id: string) => void;
+  /** What is read of the declaration: its code is shown first, as one reader
+   * answers both. */
+  after: object;
   /** The certain ones are listed beside it, so they are not said again; that
    * there are no others is. */
   listed?: boolean;
 }) {
   const { last, error, retry } = usePanelRead<Read | null>(
     "code-graph/possible-callers?id=" + encodeURIComponent(id),
-    codeChanges,
+    after,
   );
   if (error)
     return (
@@ -42,7 +42,6 @@ export function PossibleCallers({
   if (!last.calls.length && !last.early)
     return <p className="muted">No uncertain call names it.</p>;
   const { definite, may, named, name, atLeast, early, why, calls } = last;
-  const more = atLeast ? " or more" : "";
   const certain = early
     ? "The first index has not finished, so no call was followed yet."
     : definite
@@ -52,7 +51,7 @@ export function PossibleCallers({
     <section aria-label="Calls that may lead here">
       <p>
         {(!listed || early) && certain}
-        {may > 0 && ` ${may}${more} may: `}
+        {may > 0 && ` ${may}${atLeast ? " or more" : ""} may: `}
         {why.map(({ match, of, count }, i) => (
           <Fragment key={match + of}>
             {i > 0 && "; "}
@@ -71,28 +70,27 @@ export function PossibleCallers({
       </p>
       {named > 0 && (
         <p className="muted">
-          {named}
-          {more} {definite || may ? "more " : ""}
-          {named === 1 ? "call uses" : "calls use"} the name <code>{name}</code>
-          ; what {named === 1 ? "it calls" : "they call"} is not known.
+          {named.toLocaleString("en")}{" "}
+          {atLeast
+            ? "calls or more use"
+            : `${definite || may ? "more " : ""}${named === 1 ? "call uses" : "calls use"}`}{" "}
+          the name <code>{name}</code>; what{" "}
+          {named === 1 ? "it calls" : "they call"} is not known.
         </p>
       )}
       <details>
         <summary>Show the calls</summary>
-        <ul>
-          {calls.map(({ id, name, file, line }, i) => (
-            <li key={i}>
-              <button
-                type="button"
-                className="text-link"
-                disabled={!id}
-                onClick={() => id && onShow(file, id)}
-              >
-                {name}
-              </button>{" "}
-              <code>
-                {file}:{line}
-              </code>
+        <ul role="list" className="code-lines">
+          {calls.map(({ name: who, file, line, text, from }, i) => (
+            <li key={i} className="use-line">
+              <CodeLine
+                name={who}
+                how={file}
+                line={line}
+                text={text}
+                from={from}
+                mark={name}
+              />
             </li>
           ))}
         </ul>

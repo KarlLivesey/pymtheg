@@ -1,0 +1,92 @@
+/* SPDX-License-Identifier: MIT */
+/* One row wherever lines of code are listed; what holds them says how wide
+   it is (`container: code-lines / inline-size`). */
+.code-lines {
+  container: code-lines / inline-size;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.use-line {
+  display: grid;
+  grid-template-columns: minmax(8rem, 13rem) 3.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--row);
+  padding: 0 var(--space-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  transition: background var(--quick);
+}
+li.use-line {
+  padding-inline: 0;
+}
+.use-line.again .use-at {
+  grid-column: 2;
+}
+.use-line.more {
+  display: block;
+  color: var(--action);
+}
+.use-line:hover {
+  background: var(--surface-2);
+}
+.use-line[aria-current] {
+  background: var(--selection);
+}
+.use-line:focus-visible {
+  outline-offset: -2px;
+}
+.use-name,
+.use-line code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.use-at {
+  color: var(--ink-2);
+  font: var(--text-caption) var(--mono);
+  text-align: right;
+}
+.use-name small,
+.use-line .use-more {
+  color: var(--ink-2);
+  font-weight: 400;
+  font-size: var(--text-caption);
+}
+.use-line code {
+  font-size: var(--text-caption);
+}
+.use-line mark {
+  background: color-mix(in srgb, var(--action) 16%, transparent);
+  color: inherit;
+  border-radius: 2px;
+}
+/* Narrow: who, and the line below. */
+@container code-lines (max-width: 560px) {
+  .use-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 var(--space-2);
+    padding-block: var(--space-2);
+  }
+  .use-line code {
+    grid-area: 2 / 1;
+  }
+  .use-line .use-more {
+    grid-area: 2 / 2;
+  }
+  .use-line.again .use-at {
+    grid-column: 2;
+  }
+  .use-line.again code {
+    grid-area: 1 / 1;
+  }
+}
+@media (pointer: coarse) {
+  .use-line {
+    min-height: 44px;
+  }
+}

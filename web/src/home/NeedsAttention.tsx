@@ -5,7 +5,7 @@ import { useRef } from "react";
 import type { PlanList } from "../../../src/shared/plan-list";
 import type { DesignKnown } from "../../../src/studio/protocol";
 import { shownRecordId } from "../display";
-import { basename } from "../app-helpers";
+import { basename, counted } from "../app-helpers";
 import { ReindexCode } from "../ReindexCode";
 import { keepFocus, NotRead } from "./NotRead";
 import { RecordLink } from "./RecordLink";
@@ -156,8 +156,6 @@ const checked = {
   verify: "verified",
 } as const;
 const running = { simulate: "simulating", verify: "verifying" } as const;
-const counted = (n: number, one: string, more: string) =>
-  `${n.toLocaleString("en")} ${n === 1 ? one : more}`;
 /** "1 finding, verifying outer failed: 1 finding in lib.pym, 3 checks not
  * settled, not verified since it changed" */
 const saidOf = ({ findings, elsewhere, unsettled, changed }: DesignKnown) =>

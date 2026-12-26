@@ -20,7 +20,13 @@ export interface MenuAction {
   /** Why it cannot be used now: said below its name, as a phone shows no
    * title. */
   reason?: string | undefined;
+  /** The keys that do the same: shown beside it, no part of its name. */
+  keys?: string | undefined;
 }
+
+/** "⌘ F" as the attribute has it: "Meta+F". */
+const ariaKeys = (keys: string | undefined) =>
+  keys?.replace("⌘", "Meta").replace("Ctrl", "Control").replaceAll(" ", "+");
 
 /** Opens below its button, moves with the arrow keys over the actions it
  * offers now, closes with Escape, Tab or a click outside, and returns focus
@@ -130,6 +136,7 @@ export function Menu({
               disabled={!item.reason && (disabled || item.disabled)}
               title={item.title}
               aria-disabled={!!item.reason || undefined}
+              aria-keyshortcuts={ariaKeys(item.keys)}
               onClick={() => {
                 if (item.reason) return;
                 setOpen(false);
@@ -138,7 +145,13 @@ export function Menu({
                 item.onSelect();
               }}
             >
-              {item.label}
+              {item.keys ? (
+                <span className="menu-keyed">
+                  {item.label} <kbd aria-hidden="true">{item.keys}</kbd>
+                </span>
+              ) : (
+                item.label
+              )}
               {item.reason && <small>{item.reason}</small>}
             </button>
           ))}

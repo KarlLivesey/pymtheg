@@ -246,6 +246,7 @@ export function CodeGraphView({
     setLevel({ type: "file", path }, id);
     graph.current?.focus();
   };
+  const failed = (status?.counts?.failed ?? 0) + (status?.counts?.partial ?? 0);
   const leftOut = data && "focus" in data && data.leftOut && (
     <p className="muted">{data.leftOut}</p>
   );
@@ -268,7 +269,6 @@ export function CodeGraphView({
               }
             : null
         }
-        onShow={show}
         uncertainListed={listed?.direction === "in"}
         onShowInFile={
           panelNode?.type === "file" ||
@@ -602,20 +602,18 @@ export function CodeGraphView({
           onGo={(to) => focusOn(to, listed.direction)}
           onLeave={() => show(listed.file, listed.id)}
           codeChanges={codeChanges}
-          uncertain={
-            listed.direction === "in" && (
-              <>
-                {" "}
-                <PossibleCallers
-                  id={listed.id}
-                  codeChanges={codeChanges}
-                  onShow={show}
-                  listed
-                />
-                {leftOut}
-              </>
-            )
-          }
+          uncertain={(after) => (
+            <>
+              <PossibleCallers id={listed.id} after={after} listed />
+              {failed > 0 && (
+                <p className="muted">
+                  {failed === 1 ? "1 file" : `${short(failed)} files`} could not
+                  be read whole: a call in there may be missing.
+                </p>
+              )}
+              {leftOut}
+            </>
+          )}
           about={about}
         />
       ) : (

@@ -482,6 +482,9 @@ export const unresolvedCallHints = (
       if (indexes.length) yield { link: hint.link(), targets: indexes };
     }
   });
+/** A scan of every open link takes long enough to be in the way of another
+ * read: where it may be called off, it asks so often. */
+const SLICES = 32;
 interface Hint {
   id: string;
   targets: number[];
@@ -503,13 +506,21 @@ function storedHints(
           AND CASE WHEN hint.type='object' THEN json_extract(hint.value,'$.key') END=?)))
       AND f.module=${wordOf}) AS t${i}`,
   );
-  return Array.from(
-    statement(
-      store,
-      `SELECT * FROM (SELECT l.id,l.public,${relevant.join(",")} FROM decided_link l CROSS JOIN file f ON f.id=${fileOfKey("l.id")}
-         WHERE l.state<2 AND l.state=0${kinds ? ` AND l.kind IN ${wordsOf}` : ""})
-       WHERE ${targets.map((_, i) => `t${i}`).join(" OR ")}`,
-    ).iterate(
+  const open = statement(
+    store,
+    `SELECT * FROM (SELECT l.id,l.public,${relevant.join(",")} FROM decided_link l CROSS JOIN file f ON f.id=${fileOfKey("l.id")}
+       WHERE l.state<2 AND l.state=0 AND l.id>=? AND l.id<?${kinds ? ` AND l.kind IN ${wordsOf}` : ""})
+     WHERE ${targets.map((_, i) => `t${i}`).join(" OR ")}`,
+  );
+  const { files } = statement(
+    store,
+    "SELECT coalesce(max(id),0)+1 AS files FROM file",
+  ).get() as { files: number };
+  const slices = store.readCheckpoint ? Math.min(SLICES, files) : 1;
+  const found: Hint[] = [];
+  for (let slice = 0; slice < slices; slice++) {
+    store.readCheckpoint?.();
+    const rowsHere = open.iterate(
       ...targets.flatMap((t) => [
         t.name,
         t.id,
@@ -518,14 +529,18 @@ function storedHints(
         t.key,
         textColumn(t.module),
       ]),
+      firstKey(Math.floor((files * slice) / slices)),
+      firstKey(Math.floor((files * (slice + 1)) / slices)),
       ...(kinds ? [JSON.stringify(kinds)] : []),
-    ),
-    (row) => ({
-      id: linkId(store, rows, row),
-      targets: targets.flatMap((_, i) => (row[`t${i}`] ? [i] : [])),
-      link: () => decidedById(store, rows, "l.id=?", [Number(row.id)])[0]!,
-    }),
-  );
+    );
+    for (const row of rowsHere)
+      found.push({
+        id: linkId(store, rows, row),
+        targets: targets.flatMap((_, i) => (row[`t${i}`] ? [i] : [])),
+        link: () => decidedById(store, rows, "l.id=?", [Number(row.id)])[0]!,
+      });
+  }
+  return found;
 }
 /** The same from the parsed files, each read only if it holds such a text. */
 function parsedHints(
