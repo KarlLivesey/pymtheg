@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { composedHooks } from "../dist/architecture/design-composed.js";
 import { inWords } from "../dist/architecture/design-belongs.js";
 import { mergeList } from "../dist/architecture/design-lists.js";
 import { describe, test as nodeTest } from "node:test";
@@ -64,7 +65,10 @@ import {
   reviewStatus,
 } from "../dist/architecture/review-gate-store.js";
 import { reviewAnswer } from "../dist/mcp/plan-reviews.js";
-import { designFilesReport } from "../dist/architecture/design-sync.js";
+import {
+  designFilesReport,
+  keepDesign,
+} from "../dist/architecture/design-sync.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { authoredDocuments } from "../dist/architecture/work.js";
 import {
@@ -4538,6 +4542,47 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       );
       assert.equal((await inFile("RX1")).parent, "plan:TW10");
       await pym(root, "plan", "add", "RX1", "--parent", "none");
+      // Three with long IDs: the step's name has room for some of them. Where
+      // the end of a choice is refused, the plan is as it was before it, and
+      // waits for the choice as before.
+      const long = [1, 2, 3].map((n) => `TW-${"A-LONG-NAME-".repeat(3)}${n}0`);
+      await chmod(blocked, 0o500);
+      await assert.rejects(
+        add(...long.map((item) => ({ item, title: "Mine " + item }))),
+        { code: "EACCES" },
+      );
+      await chmod(blocked, 0o700);
+      const theirs = await readFile(twin, "utf8");
+      for (const id of long)
+        await writeFile(
+          join(blocked, id + ".json"),
+          theirs.replace('"TW8"', JSON.stringify(id)),
+        );
+      composedHooks.beforeEnd = () => {
+        throw Error("Refused for good.");
+      };
+      try {
+        await assert.rejects(
+          keepDesign(root, () => "both"),
+          /could not be kept: Refused for good\. .*waits for a choice as before/,
+        );
+      } finally {
+        composedHooks.beforeEnd = undefined;
+      }
+      assert.match(
+        (await pym(root, "plan", "status")).stderr,
+        /Two new records are called TW-A-LONG-NAME-/,
+      );
+      const three = await pym(root, "plan", "keep", "both");
+      assert.equal(three.code, 0, three.stderr);
+      for (const id of long) {
+        assert.equal((await inFile(id)).title, "Made outside");
+        const next = id.replace(/0$/, "1");
+        assert.equal((await inFile(next)).title, "Mine " + id);
+        assert.match(three.stdout, new RegExp(`${id} saved here is ${next}`));
+        for (const item of [id, next])
+          await removePlanRecord({ root, source: "Test", item });
+      }
       // Renamed here and changed in the files: one record, with both.
       await chmod(blocked, 0o500);
       await assert.rejects(add({ item: "TW11", renameFrom: "TW10" }), {

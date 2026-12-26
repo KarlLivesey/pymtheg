@@ -3,6 +3,7 @@
  * store first, over the folder as it was read: the store then holds a change
  * the folder lacks, as after any save, and the folder is written, or a write
  * that stopped is finished, as after any save (design-sync.ts). */
+import { isFileError } from "../shared/file-errors.js";
 import { loadSource } from "./design-contained-edit.js";
 import { localPaths, withLocalDesign } from "./design-local.js";
 import {
@@ -34,7 +35,7 @@ import {
 import { storeDesignContent, storeHeadDocuments } from "./design-next.js";
 import { writeOwn } from "./design-own.js";
 import { designText, parseDesignText, type DesignText } from "./design-text.js";
-import { sourceRegistry } from "./import-merge.js";
+import { ArchitectureConflict, sourceRegistry } from "./import-merge.js";
 import type { ArchitectureDocument } from "./schema.js";
 import { replaceDesignData } from "./store-design.js";
 import {
@@ -61,16 +62,25 @@ export interface NotKeptOnce {
 export const notKeptSoFar = (store: ArchitectureStore) =>
   JSON.parse(meta(store, leftOut) ?? "[]") as NotKeptOnce[];
 
+const label = "Put together with .pymtheg/design",
+  longestLabel = 160;
 /** The name of the step in the history: also where a record that had to give
- * way to another says which ID it had. */
+ * way to another says which ID it had. As many as there is room for; the
+ * answer to the choice names them all. */
 function labelOf(moved: readonly { name: string; to: string }[]) {
-  const label = "Put together with .pymtheg/design";
   if (!moved.length) return label;
-  const more = moved.length > 3 ? ` and ${moved.length - 3} more` : "";
-  return `${label}: ${moved
-    .slice(0, 3)
-    .map(({ name, to }) => `the new ${name} is ${to}`)
-    .join(", ")}${more}`;
+  let named = "";
+  for (const [i, { name, to }] of moved.entries()) {
+    const next = `${named}${i ? ", " : ""}the new ${name} is ${to}`,
+      left = moved.length - i - 1;
+    const said = `${label}: ${next}${left ? ` and ${left} more` : ""}`;
+    if (said.length > longestLabel)
+      return i
+        ? `${label}: ${named} and ${moved.length - i} more`
+        : `${label}: ${moved.length} new with another ID`;
+    named = next;
+  }
+  return `${label}: ${named}`;
 }
 
 function parsed(store: ArchitectureStore, text: DesignText) {
@@ -95,8 +105,37 @@ export const composedDocuments = (
   text: DesignText,
 ): ArchitectureDocument[] => parsed(store, text).documents;
 
-/** Saves `text`, with `first` as a step in the history before it. The choice
- * is kept with that step: one that stops between the two goes on to `text`. */
+/** The files in which one text differs from another. */
+type Changes = (readonly [path: string, text: string | null])[];
+const changesTo = (text: DesignText, from: DesignText): Changes =>
+  [...new Set([...text.keys(), ...from.keys()])]
+    .filter((path) => text.get(path) !== from.get(path))
+    .map((path) => [path, text.get(path) ?? null] as const);
+function changed(from: DesignText, changes: Changes): DesignText {
+  const text: DesignText = new Map(from);
+  for (const [path, now] of changes)
+    if (now === null) text.delete(path);
+    else text.set(path, now);
+  return text;
+}
+const storeText = (store: ArchitectureStore): DesignText =>
+  new Map(designText(storeDesignContent(store)));
+
+/** A choice between its two steps (`composing`): what is still to be saved,
+ * and the way back. */
+interface Half {
+  label: string;
+  /** The folder the choice was made over. */
+  folder: string;
+  /** From the first step to the end, and to the plan before the choice. */
+  rest: Changes;
+  back: Changes;
+  lost: readonly NotKept[];
+}
+
+/** Saves `text`, with `first` as a step in the history before it. Until the
+ * end is saved the folder and the store stay marked as apart, so a stop
+ * between the two goes on, or back, from there (`finishComposed`). */
 export async function saveComposed(
   store: ArchitectureStore,
   manifest: Manifest,
@@ -107,8 +146,74 @@ export async function saveComposed(
   /** The records that got another ID. */
   moved: readonly { name: string; to: string }[],
 ) {
-  const digest = stateDigest(state),
-    label = labelOf(moved);
+  const name = labelOf(moved);
+  if (!first) return saveEnd(store, manifest, state, text, name, lost);
+  const half: Half = {
+    label: name,
+    folder: stateDigest(state),
+    rest: changesTo(text, first),
+    back: changesTo(storeText(store), first),
+    lost,
+  };
+  await saveOver(store, label, first, { [composing]: JSON.stringify(half) });
+  const refused = await finishComposed(store, manifest, state);
+  if (refused)
+    throw new ArchitectureConflict(
+      `This choice could not be kept: ${refused.message} The plan is as it was before, and waits for a choice as before.`,
+      { cause: refused },
+    );
+}
+
+const isStoreError = (error: unknown) =>
+  /^(?:ERR_SQLITE|ABORT_ERR|disk-full)/.test(
+    String((error as { code?: unknown }).code),
+  );
+
+/** Test seam: called before the second step of a choice is saved. */
+export const composedHooks: { beforeEnd?: (() => void) | undefined } = {};
+
+/** Goes on where `saveComposed` stopped between its two steps. Where that is
+ * refused, or the folder is another by now, the plan is made again what it was
+ * before the choice: the question is then asked again, and nothing is stuck.
+ * Returns why it was refused. */
+export async function finishComposed(
+  store: ArchitectureStore,
+  manifest: Manifest,
+  state: FolderState,
+): Promise<Error | undefined> {
+  const held = meta(store, composing);
+  if (held === undefined) return undefined;
+  const { label: name, folder, rest, back, lost } = JSON.parse(held) as Half;
+  const first = storeText(store);
+  let refused: Error | undefined;
+  if (stateDigest(state) === folder)
+    try {
+      composedHooks.beforeEnd?.();
+      const text = changed(first, rest);
+      await saveEnd(store, manifest, state, text, name, lost);
+      return undefined;
+    } catch (error) {
+      // A full disk, or a store in use: the next command goes on.
+      if (isFileError(error) || isStoreError(error)) throw error;
+      refused = error as Error;
+    }
+  await saveOver(store, `${label}: taken back`, changed(first, back), {
+    [composing]: null,
+  });
+  return refused;
+}
+
+/** Saves what a choice ends in: the store and the folder were then last the
+ * same at the folder as it was read. */
+async function saveEnd(
+  store: ArchitectureStore,
+  manifest: Manifest,
+  state: FolderState,
+  text: DesignText,
+  name: string,
+  lost: readonly NotKept[],
+) {
+  const digest = stateDigest(state);
   // The files that stay as they are though the store would write them otherwise.
   const own = new Map<string, string>();
   for (const [path, made] of designText(parsed(store, text).shared)) {
@@ -116,11 +221,8 @@ export async function saveComposed(
     if (file !== undefined && file !== made && file === text.get(path))
       own.set(path, fileDigest(made));
   }
-  const hold = () => {
-    writeManifest(store.db, manifest, manifestOf(state), digest);
-    writeOwn(store.db, digest, { all: true, put: own });
-  };
-  const held = {
+  const marks = {
+    [composing]: null,
     [written]: digest,
     [writtenRevision]: null,
     [heldRule]: loadRule,
@@ -137,45 +239,17 @@ export async function saveComposed(
         }
       : {}),
   };
-  if (!first) return saveOver(store, label, text, held, hold);
-  const rest = [...new Set([...text.keys(), ...first.keys()])]
-    .filter((path) => text.get(path) !== first.get(path))
-    .map((path) => [path, text.get(path) ?? null] as const);
-  await saveOver(
-    store,
-    labelOf([]),
-    first,
-    { ...held, [composing]: JSON.stringify({ label, rest } satisfies Rest) },
-    hold,
-  );
-  await finishComposed(store);
-}
-
-/** The second of its steps: the files in which it differs from the first. */
-interface Rest {
-  label: string;
-  rest: (readonly [path: string, text: string | null])[];
-}
-
-/** Goes on where `saveComposed` stopped between its two steps. Returns whether
- * it had. */
-export async function finishComposed(store: ArchitectureStore) {
-  const held = meta(store, composing);
-  if (held === undefined) return false;
-  const { label, rest } = JSON.parse(held) as Rest;
-  const text: DesignText = new Map(designText(storeDesignContent(store)));
-  for (const [path, now] of rest)
-    if (now === null) text.delete(path);
-    else text.set(path, now);
-  await saveOver(store, label, text, { [composing]: null });
-  return true;
+  await saveOver(store, name, text, marks, () => {
+    writeManifest(store.db, manifest, manifestOf(state), digest);
+    writeOwn(store.db, digest, { all: true, put: own });
+  });
 }
 
 /** Saves `text` in one transaction with `marks` and `also`, as a change the
  * folder lacks. */
 async function saveOver(
   store: ArchitectureStore,
-  label: string,
+  name: string,
   text: DesignText,
   marks: Record<string, string | null>,
   also?: () => void,
@@ -190,7 +264,7 @@ async function saveOver(
   if (documents.length)
     await keepStoreCheckpoint(
       store,
-      label,
+      name,
       loadSource,
       documents,
       undefined,

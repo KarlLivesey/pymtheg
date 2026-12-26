@@ -1565,7 +1565,7 @@ async function reconcile(
   digest: string,
   choice: Choice,
 ) {
-  await finishComposed(store);
+  await finishComposed(store, readManifest(store.db), state);
   const manifest = readManifest(store.db),
     seen = trackedChanges(store.db);
   // Both changed: put together in the store, then written as any save is.
