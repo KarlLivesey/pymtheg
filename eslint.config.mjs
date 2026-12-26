@@ -66,7 +66,7 @@ export default defineConfig(
         "error",
         {
           selector:
-            "ImportExpression[source.value=/[\\u002F](studio|mcp|cli)[\\u002F]/]",
+            "ImportExpression[source.value=/[\\u002F](studio|mcp|cli)[\\u002F]/], ImportExpression > TemplateLiteral > TemplateElement[value.raw=/[\\u002F](studio|mcp|cli)[\\u002F]/]",
           message:
             "The CLI, the MCP server and Studio use this code, not the other way round: move what is shared below them.",
         },

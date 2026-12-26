@@ -60,6 +60,18 @@ export interface CreateRequirementResult {
   checkpoint: string;
 }
 
+/** A refused save as the link commands tell it. */
+function refusedSave(error: unknown): never {
+  const mapped = lockError(error);
+  if (mapped !== error) throw mapped;
+  if (error instanceof ArchitectureConflict)
+    throw retryableWhenStale(
+      new CodeLinkError("record-conflict", error.message),
+      error,
+    );
+  throw error;
+}
+
 /** Creates a planning record through the same save Studio uses (a new checkpoint
  * of `architecture/plan.json`), so IDs, history and integrity rules are shared. */
 export async function createRequirement(
@@ -76,31 +88,24 @@ export async function createRequirement(
   const saved = await withArchitectureAccess(
     root,
     undefined,
-    async (plan) =>
-      savePlanItem(
+    async (plan) => {
+      // The current revision ID only: no index is built for it.
+      const revision = (await architectureHead(plan)) ?? "";
+      return savePlanItem(
         plan,
         {
-          // The current revision ID only: no index is built for it.
-          revision: (await architectureHead(plan)) ?? "",
+          revision,
           item,
           label: `Add ${item.kind} ${item.id}`,
           source: input.source,
         },
         input.signal ?? new AbortController().signal,
-      ),
+      ).catch(refusedSave);
+    },
     // D22: the answer recorded when this write initialises the project, which
     // it does only once the item has validated and is being saved.
     { initialize: true, trust: input.trust },
-  ).catch((error: unknown) => {
-    const mapped = lockError(error);
-    if (mapped !== error) throw mapped;
-    if (error instanceof ArchitectureConflict)
-      throw retryableWhenStale(
-        new CodeLinkError("record-conflict", error.message),
-        error,
-      );
-    throw error;
-  });
+  );
   return {
     schema: codeLinkSchema,
     status: "created",

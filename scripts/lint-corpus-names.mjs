@@ -60,7 +60,8 @@ function literals(text) {
     const after = text.slice(match.index + match[0].length);
     if (
       /\bnew URL\(\s*$/.test(before) &&
-      /^\s*,\s*import\.meta\.url\b/.test(after)
+      /^\.\.?\//.test(match.groups.body) &&
+      /^\s*,\s*import\.meta\.url,?\s*\)/.test(after)
     )
       continue;
     const line = text.slice(0, match.index).split("\n").length;
