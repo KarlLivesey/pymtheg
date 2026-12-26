@@ -342,8 +342,13 @@ export function nodeVisitor(state: ExtractionState) {
       const lookupResult = ex.lookup(at);
       let found = ex.targetsOf(lookupResult, "type");
       const declarations = lookupResult.symbol?.declarations;
+      // Each part of a merged interface has its own: that of the part this is in.
       const parameter =
-        declarations?.length === 1 ? declarations[0] : undefined;
+        declarations?.length === 1
+          ? declarations[0]
+          : declarations?.find((each) =>
+              ts.findAncestor(node, (at) => at === each.parent),
+            );
       const extra: { [key: string]: Json } = {};
       if (
         found.reason === "local" &&

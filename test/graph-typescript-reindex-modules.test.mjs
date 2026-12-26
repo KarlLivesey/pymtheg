@@ -239,6 +239,14 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
   // A package whose entry leads where its build config says.
   const stating = (input, rest = "") =>
     `import { out } from "./shared.js";\nexport default { input: ${input}, output: { file: out } };\n${rest}`;
+  const manifest = (exports) =>
+    JSON.stringify({
+      name: "stated",
+      type: "module",
+      exports,
+      scripts: { build: "node ./build.js" },
+    });
+  const paired = { own: "./src/two.ts", default: "./dist/two.js" };
   const leadsTo = (file) => (store) => {
     for (const from of ["src/direct.ts", "src/through.ts"]) {
       const { data } = graphStore
@@ -249,12 +257,7 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
   };
   return equalAfterEdits(
     {
-      "packages/stated/package.json": JSON.stringify({
-        name: "stated",
-        type: "module",
-        exports: "./dist/main.js",
-        scripts: { build: "node ./build.js" },
-      }),
+      "packages/stated/package.json": manifest("./dist/main.js"),
       "packages/stated/tool.config.js": stating('"src/one.ts"'),
       "packages/stated/shared.js": 'export const out = "dist/main.js";\n',
       "packages/stated/build.js": "export {};\n",
@@ -375,6 +378,19 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
         ["shared.js", 'export const out = "dist/a.js";\n', undefined, false],
         ["shared.js", 'export const out = "dist/main.js";\n', "two", false],
         ["tool.config.js", stating("find()"), undefined, false],
+        // One entry of package.json names both files, and then the build the
+        // source; then two sources; then the output is built, and gone.
+        ["package.json", manifest(paired), undefined, false],
+        ["tool.config.js", stating('{ two: "src/two.ts" }'), "two", false],
+        [
+          "package.json",
+          manifest({ ...paired, other: "./src/one.ts" }),
+          undefined,
+          false,
+        ],
+        ["package.json", manifest(paired), "two", false],
+        ["dist/two.d.ts", "export function open(): void;\n", undefined, false],
+        ["dist/two.d.ts", null, "two", false],
       ].map(([file, text, source, scoped], at) => ({
         name: `an edit of what a build config states (${at}: ${file})`,
         edit: { [`packages/stated/${file}`]: text },

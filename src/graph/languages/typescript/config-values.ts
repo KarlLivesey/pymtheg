@@ -237,7 +237,17 @@ export function configValues(
         visit(expression.right);
     return found;
   }
-  return { valueOf, pathOf, propertiesOf, objectsOf };
+  /** Every text that is written in a config. */
+  function textsIn(config: string): string[] {
+    const found: string[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isStringLiteralLike(node)) found.push(node.text);
+      else ts.forEachChild(node, visit);
+    };
+    visit(treeOf(config));
+    return found;
+  }
+  return { valueOf, pathOf, propertiesOf, objectsOf, textsIn };
 }
 
 /** The file that a specifier names from another, as it is written. */

@@ -7,6 +7,9 @@
  * - a folder and a file name with `[name]` in it, which the key written
  *   beside the source fills.
  *
+ * Or where its `exports` names both in one entry, and a build config names
+ * that source.
+ *
  * The config is read as text and never run, whatever tool it is for. An
  * object with a computed value where a source could stand states nothing.
  */
@@ -20,6 +23,9 @@ import { below } from "./workspace-entries-configs.js";
 
 const configName = /\.config\.[cm]?[jt]s$/;
 const code = /\.[cm]?[jt]sx?$/;
+const typed = /(?<!\.d)\.[cm]?tsx?$/;
+const stem = (file: string) =>
+  posix.basename(file).replace(/(?:\.d)?\.[cm]?[jt]sx?$/, "");
 
 /** That a config names a source for an output file. */
 interface Statement {
@@ -164,8 +170,15 @@ function readerOf(
     const found: Statement[] = [];
     let unreadable = false;
     const configs = configsOf(root);
+    const paired = pairedIn(root);
     for (const config of configs)
       try {
+        if (paired.length) {
+          const named = values.textsIn(config);
+          for (const each of paired)
+            if (named.some((text) => posix.resolve(root, text) === each.source))
+              found.push({ config, ...each });
+        }
         for (const object of values.objectsOf(config))
           for (const each of statedIn(root, object))
             found.push({ config, ...each });
@@ -173,6 +186,35 @@ function readerOf(
         unreadable = true;
       }
     return { found, configured: configs.size > 0, unreadable };
+  }
+
+  /** The files that are not there beside the one source of their entry in
+   * `exports`. Alone this proves nothing: a condition can lead to a stand-in,
+   * for tests for example. */
+  function pairedIn(root: string): Omit<Statement, "config">[] {
+    const { exports } = manifestOf(root).json;
+    const entries =
+      exports &&
+      typeof exports === "object" &&
+      Object.keys(exports).some((key) => key.startsWith("."))
+        ? (Object.values(exports) as unknown[])
+        : [exports];
+    return entries.flatMap((entry) => {
+      const files: string[] = [];
+      const pending = [entry];
+      for (const value of pending)
+        if (value && typeof value === "object")
+          pending.push(...(Object.values(value) as unknown[]));
+        else if (typeof value === "string" && code.test(value))
+          files.push(posix.resolve(root, value));
+      const [source, ...more] = new Set(
+        files.filter((file) => typed.test(file) && has(file)),
+      );
+      if (!source || more.length || !below(source, root)) return [];
+      return files
+        .filter((file) => !has(file) && stem(file) === stem(source))
+        .map((output) => ({ output, source }));
+    });
   }
 
   /** The packages with a config that is this file or may take a name from
