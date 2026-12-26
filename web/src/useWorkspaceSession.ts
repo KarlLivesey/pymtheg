@@ -155,6 +155,7 @@ export function useWorkspaceSession({
         for (const file of disk) files.set(file.path, file);
         return {
           ...old,
+          known: data.known,
           files: [...files.values()].sort((a, b) =>
             a.path.localeCompare(b.path),
           ),
@@ -173,6 +174,8 @@ export function useWorkspaceSession({
         observePlanning(event.revision);
       } else if (event.kind === "code")
         observeCode(event.unfinished ? undefined : event.revision);
+      else if (event.kind === "designs")
+        setProject((old) => (old ? { ...old, known: event.known } : old));
       else {
         const pending = pendingSaves.current.get(event.file.path);
         if (pending?.text === event.file.text)
