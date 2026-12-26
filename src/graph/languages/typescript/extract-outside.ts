@@ -24,6 +24,7 @@ import {
   type Lookup,
   type Meaning,
   requiredProperty,
+  syntax,
   type Targets,
 } from "./extract-context.js";
 
@@ -231,6 +232,49 @@ export function outsideTargets(state: ExtractionState) {
     return [...units.values()];
   }
 
+  /** The names that this file gives a value more than once: assigned to, or
+   * declared twice in one function (the compiler keeps two symbols for two
+   * `require`s). By name alone, whichever variable is meant. */
+  let givenAgain: Set<string> | undefined;
+  function namesGivenAgain(): Set<string> {
+    const again = new Set<string>();
+    const declared = new Set<string>();
+    const visit = (node: ts.Node): void => {
+      if (ts.isIdentifier(node)) {
+        const { text, parent } = node;
+        if (syntax.getAssignmentTargetKind(node) || text === "eval")
+          again.add(text);
+        if (
+          (ts.isVariableDeclaration(parent) ||
+            ts.isBindingElement(parent) ||
+            ts.isParameter(parent) ||
+            ts.isFunctionDeclaration(parent)) &&
+          parent.name === node
+        ) {
+          const within = ts.findAncestor(
+            parent.parent,
+            (at) => ts.isFunctionLike(at) || ts.isSourceFile(at),
+          );
+          const key = `${within?.pos} ${text}`;
+          if (declared.has(key)) again.add(text);
+          declared.add(key);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+    return again;
+  }
+  /** Whether a variable is what it was declared with wherever it is read: a
+   * constant, or one of this file that nothing in it gives another value. */
+  function keepsValue(list: ts.Node, variable: ts.Symbol): boolean {
+    if (list.flags & ts.NodeFlags.Const) return true;
+    if (!ts.isVariableDeclarationList(list) || list.getSourceFile() !== file)
+      return false;
+    givenAgain ??= namesGivenAgain();
+    return !givenAgain.has(variable.name) && !givenAgain.has("eval");
+  }
+
   /** Follow a lexical import or immutable bindings back to a literal loader. */
   function missingBinding(
     found: Lookup,
@@ -335,7 +379,7 @@ export function outsideTargets(state: ExtractionState) {
       } else if (
         ts.isVariableDeclaration(declaration) &&
         !declaration.type &&
-        declaration.parent.flags & ts.NodeFlags.Const
+        keepsValue(declaration.parent, binding)
       ) {
         specifier = requireSpecifier(declaration.initializer);
         moduleObject = true;
@@ -361,7 +405,7 @@ export function outsideTargets(state: ExtractionState) {
         }
       } else if (ts.isBindingElement(declaration)) {
         const owner = rootDeclaration(declaration);
-        if (!owner || !(owner.parent.flags & ts.NodeFlags.Const)) continue;
+        if (!owner || !keepsValue(owner.parent, binding)) continue;
         let hasDefault = false;
         for (
           let element: ts.Node = declaration;
