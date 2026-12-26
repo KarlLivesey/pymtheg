@@ -17,6 +17,8 @@
  *    different, which is refused with nothing changed (design-together.ts).
  * After a write, `saveDesignText` writes the changed files and the digest. */
 import { lstat, realpath } from "node:fs/promises";
+import { dirname } from "node:path";
+import { fileErrorText, isFileError, rootsOf } from "../shared/file-errors.js";
 import { localPaths, withLocalDesign } from "./design-local.js";
 import {
   findProjectRoot,
@@ -94,7 +96,7 @@ import {
   notKeptSoFar,
   type NotKeptOnce,
 } from "./design-composed.js";
-import { refuseUnasked } from "./design-question.js";
+import { AskAPerson, refuseUnasked } from "./design-question.js";
 import { putTogether, type Choice } from "./design-together.js";
 import type { Choose } from "./design-belongs.js";
 import {
@@ -1098,6 +1100,8 @@ const ended = async (running: RunningCheck, signal?: AbortSignal) =>
 export interface LastPlan {
   /** Why the design files cannot be loaded; null when they are. */
   refused: string | null;
+  /** They could be, and a person has to choose which of two texts goes on. */
+  asks: boolean;
   /** Whether there is an earlier plan, which is then shown. */
   shown: boolean;
   /** Counts what is said here: a higher one is newer. 0 while the files were
@@ -1128,6 +1132,7 @@ const sharedLookMs = 1000;
 export function readWhileRefused(root: string): () => void {
   const screen = screens.get(root) ?? {
     refused: null,
+    asks: false,
     shown: true,
     count: 0,
     users: 0,
@@ -1143,16 +1148,22 @@ export function readWhileRefused(root: string): () => void {
 }
 /** Whether the plan that is read is an older one, as the last read found it. */
 export function lastPlanRead(root: string): LastPlan {
-  const { refused, shown, count } = screens.get(root) ?? {
+  const { refused, asks, shown, count } = screens.get(root) ?? {
     refused: null,
+    asks: false,
     shown: true,
     count: 0,
   };
-  return { refused, shown, count };
+  return { refused, asks, shown, count };
 }
-function sayLastPlan(screen: Screen, refused: string | null, shown: boolean) {
+function sayLastPlan(
+  screen: Screen,
+  refused: string | null,
+  shown: boolean,
+  asks = false,
+) {
   if (screen.refused !== refused || screen.shown !== shown) screen.count++;
-  Object.assign(screen, { refused, shown });
+  Object.assign(screen, { refused, asks, shown });
 }
 
 /** The folder as it is, by its files' stat keys where they are known. */
@@ -1242,7 +1253,7 @@ export async function loadDesignTextForRead(
   } catch (error) {
     if (!(error instanceof ArchitectureConflict)) throw error;
     const shown = await hasPlan(root);
-    sayLastPlan(screen, error.message, shown);
+    sayLastPlan(screen, error.message, shown, error instanceof AskAPerson);
     Object.assign(screen, { folder, at: vouchClock(), notices });
     if (!shown) throw error;
     return "current";
@@ -1544,9 +1555,28 @@ async function reconcile(
   // Both changed: put together in the store, then written as any save is.
   const bothChanged = async () => {
     refuseConflicted(text);
-    if (await putTogether(store, manifest, seen, state, text, choice)) {
+    let isChosen = false;
+    const told: Choice = {
+      ...choice,
+      report: (paths, lost) => {
+        isChosen = paths.length > 0;
+        choice.report(paths, lost);
+      },
+    };
+    if (await putTogether(store, manifest, seen, state, text, told)) {
       // Files changed outside again since are the next command's.
-      await saveDesignText(store);
+      await saveDesignText(store).catch((error: unknown) => {
+        if (!isFileError(error)) throw error;
+        const { code, syscall, path } = error;
+        const file = path?.endsWith(".tmp") ? dirname(path) : path;
+        throw Object.assign(
+          Error(
+            `${isChosen ? "What you chose is kept" : "Both changes are put together"} in Pymtheg. The design files could not be written: ${fileErrorText({ code, syscall, ...(file ? { path: file } : {}) }, rootsOf(store.projectRoot))} The next command writes them once that is mended; nothing has to be chosen again.`,
+            { cause: error },
+          ),
+          { code },
+        );
+      });
       return "rebuilt" as const;
     }
     // What the two were last the same as is not known, but the folder holds

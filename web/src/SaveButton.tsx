@@ -9,7 +9,7 @@ import { Button } from "./ui/Button";
 export const SavingWaits = createContext<string | undefined>(undefined);
 export const useSavingWaits = () => useContext(SavingWaits);
 /** The same in a menu, where each entry has a line for it. */
-export const menuReason = "Not until the design files are mended";
+export const menuReason = "Not while the design files wait to be settled";
 
 export function SaveButton(props: ComponentProps<typeof Button>) {
   const reason = useSavingWaits();

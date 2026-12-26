@@ -6,6 +6,7 @@
 import { loadSource } from "./design-contained-edit.js";
 import { localPaths, withLocalDesign } from "./design-local.js";
 import {
+  fileDigest,
   manifestOf,
   stateDigest,
   writeManifest,
@@ -65,14 +66,18 @@ const label = "Put together with .pymtheg/design";
 function parsed(store: ArchitectureStore, text: DesignText) {
   // Private sources' documents are this store's own and stay.
   const local = storeHeadDocuments(store);
-  const { documents, design } = parseDesignText(
+  const shared = parseDesignText(
     text,
     localPaths(
       sourceRegistry(local),
       local.map(({ path }) => path),
     ),
   );
-  return { documents: withLocalDesign(documents, local), design };
+  return {
+    documents: withLocalDesign(shared.documents, local),
+    design: shared.design,
+    shared,
+  };
 }
 /** The documents a save of `text` would hold. */
 export const composedDocuments = (
@@ -91,9 +96,16 @@ export async function saveComposed(
   lost: readonly NotKept[],
 ) {
   const digest = stateDigest(state);
+  // The files that stay as they are though the store would write them otherwise.
+  const own = new Map<string, string>();
+  for (const [path, made] of designText(parsed(store, text).shared)) {
+    const file = state.get(path)?.text;
+    if (file !== undefined && file !== made && file === text.get(path))
+      own.set(path, fileDigest(made));
+  }
   const hold = () => {
     writeManifest(store.db, manifest, manifestOf(state), digest);
-    writeOwn(store.db, digest, { all: true, put: new Map() });
+    writeOwn(store.db, digest, { all: true, put: own });
   };
   const held = {
     [written]: digest,

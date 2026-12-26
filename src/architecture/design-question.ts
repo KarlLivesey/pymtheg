@@ -3,6 +3,7 @@
  * (design-together.ts), and how they answer. */
 import {
   changedName,
+  isVersion,
   deletedWords,
   versionsChoice,
   type Choose,
@@ -26,27 +27,50 @@ const more = (all: readonly unknown[]) =>
     : "";
 
 /** A person has to choose: nothing was changed. */
-class AskAPerson extends ArchitectureConflict {
+export class AskAPerson extends ArchitectureConflict {
   /** What an agent is told to do next. */
   readonly action =
     "Call again once the person has chosen. No complete answer is claimed.";
+}
+
+/** What is planned waits as a whole: which version each side is open in. */
+function openWords({ saved, files }: OtherVersions) {
+  const isSame = saved === files;
+  const what = !isSame
+    ? "not the same version is open"
+    : saved === null
+      ? "both finished the open version"
+      : `each went on to ${saved} by itself`;
+  const goesOn = (id: string | null, as: string) =>
+    `${id ?? "none"}${isSame ? as : ""}`;
+  return `What is planned was changed in both, and ${what}: \`keep saved\` goes on with ${goesOn(saved, " as it was saved")}, \`keep files\` with ${goesOn(files, " as it is in the files")} (alone: \`keep saved ${versionsChoice}\`).`;
 }
 
 /** Both changed the same, each its own way. */
 export class DesignChangedTwice extends AskAPerson {
   constructor({
     paths,
+    links,
     deleted,
     versions,
     circles,
   }: {
     /** The files with two texts. */
     paths: readonly string[];
+    /** The records with two texts of a code link, by their files. */
+    links: readonly string[];
     deleted: readonly DeletedRecord[];
     versions: OtherVersions | undefined;
     circles: readonly Circle[];
   }) {
-    const names = [...new Set(paths.map(changedName))];
+    const names = [
+      ...new Set([
+        ...paths.map((path) =>
+          isVersion(path) ? `Version ${changedName(path)}` : changedName(path),
+        ),
+        ...links.map((path) => `a code link of ${changedName(path)}`),
+      ]),
+    ];
     const said = [
       names.length &&
         `Two versions of ${names.slice(0, most).join(", ")}${more(names)}: Pymtheg saved one, and a pull, a checkout or an editor changed the files in .pymtheg/design/ before it was written there.`,
@@ -63,8 +87,7 @@ export class DesignChangedTwice extends AskAPerson {
           ({ saved, files }) =>
             `${saved.join(", ")} was put here, ${files.join(", ")} in the files: only one of the two can be.`,
         ),
-      versions &&
-        `What is planned was changed in both, and not the same version is open: \`keep saved\` goes on with ${versions.saved ?? "none"}, \`keep files\` with ${versions.files ?? "none"} (alone: \`keep saved ${versionsChoice}\`).`,
+      versions && openWords(versions),
     ];
     super(
       `${said.filter(Boolean).join(" ")} Nothing is lost yet; nothing is saved until one is kept. ${howToKeep}${forEach}`,

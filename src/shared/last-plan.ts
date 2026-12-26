@@ -6,6 +6,8 @@ export const lastPlanHeader = "x-pymtheg-last-plan";
 export interface SaidLastPlan {
   /** Why the design files cannot be read; null when they can. */
   refused: string | null;
+  /** They can, and a person has to choose which of two texts goes on. */
+  asks: boolean;
   /** Whether there is an earlier plan, which is then shown. */
   shown: boolean;
   /** A higher one was said later. */
@@ -14,15 +16,13 @@ export interface SaidLastPlan {
 const longest = 2000;
 
 /** For a header: ASCII, and of a length every browser takes. */
-export const writeLastPlan = ({ refused, shown, count }: SaidLastPlan) =>
+export const writeLastPlan = ({ refused, asks, shown, count }: SaidLastPlan) =>
   encodeURIComponent(
-    JSON.stringify([count, shown, refused?.slice(0, longest) ?? null]),
+    JSON.stringify([count, shown, refused?.slice(0, longest) ?? null, asks]),
   );
 export function readLastPlan(header: string): SaidLastPlan {
-  const [count, shown, refused] = JSON.parse(decodeURIComponent(header)) as [
-    number,
-    boolean,
-    string | null,
-  ];
-  return { count, shown, refused };
+  const [count, shown, refused, asks] = JSON.parse(
+    decodeURIComponent(header),
+  ) as [number, boolean, string | null, boolean];
+  return { count, shown, refused, asks };
 }

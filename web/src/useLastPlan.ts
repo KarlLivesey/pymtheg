@@ -14,7 +14,10 @@ export function useLastPlan(
   /** The files can be read again: what is shown is still the older plan. */
   onMended: () => void,
 ) {
-  const { refused, shown } = useSyncExternalStore(onLastPlan, lastPlanSaid);
+  const { refused, asks, shown } = useSyncExternalStore(
+    onLastPlan,
+    lastPlanSaid,
+  );
   const mended = useEffectEvent(onMended);
   // The answer says it, as every answer does.
   useEffect(() => void api("last-plan").catch(() => {}), [changes]);
@@ -38,5 +41,5 @@ export function useLastPlan(
       mended();
     };
   }, [isRefused]);
-  return { refused, noPlan: isRefused && !shown };
+  return { refused, asks, noPlan: isRefused && !shown };
 }

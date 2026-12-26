@@ -46,6 +46,10 @@ import {
   type Choose,
   type OneSide,
   type Side,
+  isInHistory,
+  isVersion,
+  recordFile,
+  recordsIn,
 } from "./design-belongs.js";
 import { isList, mergeList } from "./design-lists.js";
 import {
@@ -59,6 +63,7 @@ import {
   type DesignText,
 } from "./design-text.js";
 import { ArchitectureConflict } from "./import-merge.js";
+import { jsonProblem } from "./plan-text.js";
 import { prepareSave } from "./prepared-save.js";
 import {
   readStoreDocument,
@@ -89,6 +94,12 @@ function compose(
     twice.push(path);
     return choose(path);
   };
+  // A code link is chosen by its record.
+  const recordOf = (link: string) => {
+    const from = sides.saved.digests.has(link) ? sides.saved : sides.files,
+      [record] = link.startsWith("links/") ? recordsIn(link, from) : [];
+    return record === undefined ? link : recordFile(record);
+  };
   const paths = new Set([
     ...base.keys(),
     ...mine.digests.keys(),
@@ -104,7 +115,7 @@ function compose(
     settled,
     sideOf,
   );
-  open.push(...settleLinks(base, sides, both, settled, sideOf));
+  const links = settleLinks(base, sides, both, settled, sideOf);
   const changedLists: string[] = [];
   for (const path of paths) {
     const was = base.get(path),
@@ -117,8 +128,9 @@ function compose(
       continue;
     }
     if (other !== was) {
-      const side = sideOf(path);
-      if (!side) open.push(path);
+      const asked = recordOf(path),
+        side = sideOf(asked);
+      if (!side) (asked === path ? open : links).push(asked);
       if (side !== "saved") continue;
     }
     if (ours === undefined) both.delete(path);
@@ -152,9 +164,16 @@ function compose(
     if (side === "saved") [lead, follow] = [storeOrder, folderOrder];
   }
   const circles = settleCircles(base, sides, paths, both, sideOf);
-  if (open.length || deleted.length || versions || circles.length)
+  if (
+    open.length ||
+    links.length ||
+    deleted.length ||
+    versions ||
+    circles.length
+  )
     throw new DesignChangedTwice({
       paths: open.sort(),
+      links,
       deleted,
       versions,
       circles,
@@ -186,8 +205,8 @@ function compose(
   return { both, twice: [...new Set(twice)] };
 }
 
-/** What is not kept and in no revision: entries of versions and code links, of
- * the side that is not kept. */
+/** What is not kept and in no revision: versions, their entries and code links,
+ * of the side that is not kept. */
 const notKept = (
   base: ReadonlyMap<string, string>,
   sides: Readonly<Record<Side, OneSide>>,
@@ -196,10 +215,16 @@ const notKept = (
   (["saved", "files"] as const).flatMap((side) =>
     [...sides[side].digests].flatMap(([path, digest]) => {
       if (digest === base.get(path)) return [];
-      if (!/^(?:versions|links)\//.test(path)) return [];
+      // A recorded change names what was changed, and has no text of it.
+      if (isInHistory(path) || path.startsWith("history/")) return [];
       const text = sides[side].textOf(path),
-        said = text === both.get(path) ? undefined : inWords(path, text);
-      return said === undefined ? [] : [{ side, path, said, text }];
+        kept = both.get(path);
+      if (text === kept) return [];
+      const said = inWords(path, text);
+      // Of a version only its title and note are anyone's words.
+      if (isVersion(path) && kept !== undefined && inWords(path, kept) === said)
+        return [];
+      return [{ side, path, said, text }];
     }),
   );
 
@@ -287,6 +312,7 @@ export async function putTogether(
     [...manifest].map(([path, file]) => [path, file.digest]),
   );
   if (folderDigest(base) !== meta(store, written)) return false;
+  refuseBroken(base, state, text);
   let whole: NextText | undefined;
   const changes = changedNextText(
       store,
@@ -311,6 +337,9 @@ export async function putTogether(
   let { both, twice } = composed(choose);
   const problem = composedProblem(store, both);
   if (problem) {
+    // A side that does not hold alone is no choice: the files are mended first.
+    const broken = loadProblem(text);
+    if (broken) throw mendFirst(broken);
     // Each part fits its side only: the whole of one goes on, once that is
     // what the person means.
     const all: Record<Side, DesignText> = {
@@ -345,6 +374,30 @@ export async function putTogether(
   report(twice, lost);
   await saveComposed(store, manifest, state, both, first, lost);
   return true;
+}
+
+const mendFirst = (problem: string) =>
+  new ArchitectureConflict(
+    `The design files cannot be loaded: ${problem} Mend it in the files, then run the command again. What Pymtheg saved beside it is kept. Nothing was changed.`,
+  );
+/** Refuses a changed file that is no JSON, by its name: nothing can be chosen
+ * before it is mended. */
+function refuseBroken(
+  base: ReadonlyMap<string, string>,
+  state: FolderState,
+  text: DesignText,
+) {
+  for (const [path, { digest }] of state) {
+    if (digest === base.get(path) || !/^(?!documents\/).*\.json$/.test(path))
+      continue;
+    try {
+      JSON.parse(text.get(path)!);
+    } catch (error) {
+      throw mendFirst(
+        `${path} is not valid JSON${jsonProblem(text.get(path)!, error)}.`,
+      );
+    }
+  }
 }
 
 /** A document of the design when store and folder were last the same. */

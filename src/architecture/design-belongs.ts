@@ -9,6 +9,10 @@ import { fileName, type DesignText } from "./design-text.js";
 export const orderFile = "plan/order";
 const recordFolder = "plan/records/",
   versionFolder = "versions/";
+const versionFile = /^versions\/[^/]+\/version\.json$/;
+export const isVersion = (path: string) => versionFile.test(path);
+/** The file of a record, by its name there. */
+export const recordFile = (name: string) => `${recordFolder}${name}.json`;
 /** What a person says for the choice between the versions of both. */
 export const versionsChoice = "versions";
 
@@ -18,10 +22,13 @@ export type Side = "saved" | "files";
 /** The side chosen for a file both changed; undefined while none is. */
 export type Choose = (path: string) => Side | undefined;
 
-/** The record a design file is of, by its ID; the file's path for any other. */
+/** What a design file is of, by its ID: a record, or a version; the file's
+ * path for any other. */
 export function changedName(path: string): string {
   const record =
-    /^(?:plan\/records|versions\/[^/]+\/entries)\/(.+)\.json$/.exec(path)?.[1];
+    /^(?:plan\/records|versions\/[^/]+\/entries)\/(.+)\.json$/.exec(
+      path,
+    )?.[1] ?? /^versions\/([^/]+)\/version\.json$/.exec(path)?.[1];
   try {
     return record === undefined ? path : decodeURIComponent(record);
   } catch {
@@ -65,7 +72,7 @@ const recordNamed = (id: unknown) =>
 /** The records a design file belongs to or leads to, by their file names: a
  * record's own, its parent's and those it is connected with; that of a
  * version's entry; that of a code link. */
-function recordsIn(path: string, side: OneSide): (string | undefined)[] {
+export function recordsIn(path: string, side: OneSide): (string | undefined)[] {
   const own = /^(?:plan\/records|versions\/[^/]+\/entries)\/(.+)\.json$/.exec(
     path,
   )?.[1];
@@ -114,7 +121,6 @@ export function settleDeleted(
       ),
     );
     if (!gone.size) continue;
-    const recordPath = (name: string) => `${recordFolder}${name}.json`;
     /** What either changed of each record. */
     const belongs = new Map<string, Set<string>>();
     const inQuestion = new Set<string>();
@@ -129,21 +135,21 @@ export function settleDeleted(
         if (
           !settled.has(path) &&
           own !== undefined &&
-          gone.has(recordPath(own))
+          gone.has(recordFile(own))
         )
           belongs.set(own, (belongs.get(own) ?? new Set()).add(path));
         if (side === from)
           for (const name of [own, ...leadsTo])
-            if (name !== undefined && gone.has(recordPath(name)))
+            if (name !== undefined && gone.has(recordFile(name)))
               inQuestion.add(name);
       }
     // A record that may stay needs those it leads to: they are asked for, too.
     for (const name of inQuestion)
-      for (const other of recordsIn(recordPath(name), sides[from]))
-        if (other !== undefined && gone.has(recordPath(other)))
+      for (const other of recordsIn(recordFile(name), sides[from]))
+        if (other !== undefined && gone.has(recordFile(other)))
           inQuestion.add(other);
     for (const name of inQuestion) {
-      const path = recordPath(name),
+      const path = recordFile(name),
         side = sideOf(path);
       if (!side) {
         const isChanged = sides[from].digests.get(path) !== base.get(path);
@@ -271,9 +277,14 @@ export function settleCircles(
 export const isContent = (path: string) =>
   path.startsWith(recordFolder) || /^documents\/(?!\.pymtheg-)/.test(path);
 
-/** What a version's entry or a code link says, in words, for one that is not
- * kept: the history has the texts of records and documents only. */
-export function inWords(path: string, text: string): string | undefined {
+/** Whether the revisions of the history have a design file's text: those of
+ * the plan and of the documents. */
+export const isInHistory = (path: string) => /^(?:plan|documents)\//.test(path);
+
+/** What a design file says that is in no revision, in words: a version, an
+ * entry of one, or a code link. Throws for a file nothing is known of: what it
+ * says would go without a word. */
+export function inWords(path: string, text: string): string {
   const [, version, name] =
     /^versions\/([^/]+)\/entries\/(.+)\.json$/.exec(path) ?? [];
   const said = read(text);
@@ -287,7 +298,18 @@ export function inWords(path: string, text: string): string | undefined {
       .filter(Boolean)
       .join(", ");
   }
-  if (!path.startsWith("links/")) return undefined;
+  if (versionFile.test(path)) {
+    const { title, note } = said;
+    return [
+      `Version ${changedName(path)}`,
+      title ? `with the title ${JSON.stringify(title)}` : "",
+      note ? `with the note ${JSON.stringify(note)}` : "",
+    ]
+      .filter(Boolean)
+      .join(", ");
+  }
+  if (!path.startsWith("links/"))
+    throw Error(`What ${path} says would be lost by this choice.`);
   const { record, symbol, note } = (said.body ?? {}) as {
     record?: string;
     symbol?: { identity?: string; path?: string };
@@ -296,11 +318,11 @@ export function inWords(path: string, text: string): string | undefined {
   return `the code link of ${record?.replace(/^plan:/, "")} with ${symbol?.identity} in ${symbol?.path}${note ? `, with the note ${JSON.stringify(note)}` : ""}`;
 }
 
-const versionFile = /^versions\/[^/]+\/version\.json$/;
 /** The versions, and what is planned in them, of one side where which version
  * is open changed on one side and the other changed anything of theirs: a
- * finished version would get records, or two be open. Returns the choice that
- * is still to be made, if any. */
+ * finished version would get records, or two be open. So it is, too, where both
+ * went on to a version of the same name: each decided there what goes on.
+ * Returns the choice that is still to be made, if any. */
 export function settleVersions(
   base: ReadonlyMap<string, string>,
   sides: Readonly<Record<Side, OneSide>>,
@@ -330,7 +352,21 @@ export function settleVersions(
     return null;
   };
   const open = { saved: openIn("saved"), files: openIn("files") };
-  if (open.saved === open.files) return undefined;
+  // The same one is open: the one both had, unless both finished it.
+  const isFinished = (path: string, side: Side) =>
+    versionFile.test(path) &&
+    isChanged(path, side) &&
+    sides[side].digests.has(path) &&
+    read(sides[side].textOf(path)).status === "finished";
+  if (
+    open.saved === open.files &&
+    !changed.some(
+      (path) => isFinished(path, "saved") && isFinished(path, "files"),
+    ) &&
+    (open.saved === null ||
+      base.has(`${versionFolder}${fileName(open.saved)}/version.json`))
+  )
+    return undefined;
   const side = sideOf(versionsChoice);
   for (const path of changed) {
     settled.add(path);
