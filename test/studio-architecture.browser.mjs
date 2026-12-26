@@ -217,7 +217,6 @@ try {
   ).toBeDisabled();
   answer();
   await expect(form).toHaveCount(0);
-  await page.unroute(lookup);
   const openCartStore = async () => {
     await page.getByLabel("Search architecture").fill("Cart store");
     await page.locator(".plan-row").filter({ hasText: "Cart store" }).click();
@@ -265,8 +264,20 @@ try {
   await page.reload();
   await restore.click();
   await expect(requiresParts).not.toBeChecked();
+  // From the save until the saved record is shown, the one before it is not
+  // offered for an edit, however long its draft takes to clear.
+  let clear;
+  const cleared = new Promise((resolve) => (clear = resolve));
+  await page.route("**/api/architecture/draft", async (route) => {
+    await cleared;
+    await route.continue();
+  });
   await save.click();
   await expect(form).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Edit planning record", exact: true }),
+  ).toHaveCount(0);
+  clear();
   // Changed and changed back is clean again: no draft is kept on Cancel.
   await editRecord();
   await expect(requiresParts).not.toBeChecked();

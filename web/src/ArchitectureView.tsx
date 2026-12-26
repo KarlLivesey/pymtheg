@@ -330,9 +330,13 @@ export function ArchitectureView({
     setNotice(message);
     setError("");
     setRecoveryWarning("");
+    // Read at once: what is on screen is the revision before, and an edit
+    // begun there would open the record as it was.
+    const reading = load();
+    reading.catch(() => {}); // said below
     const warning = await draft.afterCommit();
     try {
-      const loaded = await load();
+      const loaded = await reading;
       if (id && !left) {
         clearRecordFilters();
         setView("records");
