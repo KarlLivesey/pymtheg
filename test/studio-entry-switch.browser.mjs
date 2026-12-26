@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { startStudio } from "../dist/studio/server.js";
+import { openView } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-entry-switch-"));
 let app, browser, context;
@@ -148,13 +149,12 @@ try {
   ).toBeEnabled();
   await page.keyboard.press("Escape");
   // A clean check of a machine does not claim its behaviour was checked.
-  await expect(page.locator(".run-state")).toHaveText("Behaviour not checked");
-  await expect(page.locator(".snapshot-banner")).toContainText(
-    "Use Verify on Worker",
-  );
-  await page
-    .getByRole("button", { name: "Verify", exact: true })
-    .press("Enter");
+  const head = page.locator(".results-head");
+  await expect(head).toContainText("No faults found");
+  await expect(head).not.toContainText("proven");
+  await expect(head).toContainText("Behaviour of Worker not checked");
+  await head.getByRole("button", { name: "Verify Worker" }).press("Enter");
+  await expect(head).toContainText("every state tried");
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   const evidence = page.locator(".evidence-summary");
   await expect(evidence).toContainText(
@@ -202,7 +202,7 @@ try {
   await expect(
     page.getByRole("button", { name: /finish · step 1 · Open source/ }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await openView(page, "Compare");
   await page.getByLabel("Previous run").selectOption(plain);
   const comparison = page.getByRole("region", { name: "Event comparison" });
   await comparison.getByLabel("Show event differences only").check();
@@ -242,15 +242,12 @@ try {
   await waitForRecovery(app, (r) => r.context?.selectedRun, selected);
   await writeFile(join(root, "a.pym"), "flow broken( {");
   // Changed by whomever, its result is marked at once.
-  await expect(page.locator(".run-state")).toHaveText("Source changed");
+  await expect(head).toContainText("Changed since: a.pym");
   await page.reload();
   await expect(bar).toHaveAttribute("data-run-id", selected);
-  await expect(page.locator(".run-state")).toHaveText("Source changed");
-  await expect(page.locator(".snapshot-banner")).toContainText("a.pym");
-  await page
-    .getByRole("button", { name: "Check current source" })
-    .press("Enter");
-  await expect(page.locator(".run-state")).toHaveText("Needs attention");
+  await expect(head).toContainText("Changed since: a.pym");
+  await page.getByRole("button", { name: "Check again" }).press("Enter");
+  await expect(head).toContainText(/\d+ faults?/);
   await expect(page.getByText("P002", { exact: true }).first()).toBeVisible();
   console.log(
     "Flow and machine switching selects the current entry; an explicit second-flow selection survives rechecking.",

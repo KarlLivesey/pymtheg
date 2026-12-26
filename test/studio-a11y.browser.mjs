@@ -9,7 +9,7 @@ import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { startStudio } from "../dist/studio/server.js";
 import { writeFile, mkdir } from "node:fs/promises";
-import { askBehaviour, openSetup } from "./studio-places.ts";
+import { askBehaviour, openSetup, openView } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-a11y-"));
 let browser, context, app, typedRoot;
@@ -70,15 +70,14 @@ try {
   };
   const views = [
     ["workspace", async () => {}],
-    ...[
-      "Work",
-      "Trace",
-      "Structure",
-      "Code",
-      "Evidence",
-      "History",
-      "Compare",
-    ].map((tab) => [tab.toLowerCase(), () => button(tab).click()]),
+    ...["Work", "Trace", "Evidence"].map((tab) => [
+      tab.toLowerCase(),
+      () => button(tab).click(),
+    ]),
+    ...["Structure", "Start the code", "History", "Compare"].map((view) => [
+      view.toLowerCase().replaceAll(" ", "-"),
+      () => openView(page, view),
+    ]),
     [
       "scenario",
       async () => {
@@ -141,7 +140,7 @@ try {
   await app.close();
   app = await startStudio({ path: typed });
   await page.goto(app.url + "&view=editor");
-  await expect(page.locator(".summary-strip")).toBeVisible();
+  await expect(page.locator(".results-head .run-scope")).toBeVisible();
   // The page's heading is the view's title; the file it edits heads the
   // editing area.
   await expect(
@@ -179,13 +178,12 @@ try {
     .getByRole("button", { name: "Cancel" })
     .click();
   await expect(recipes).toHaveCount(0);
-  // The summary counts every finding, warnings too, and opens the list of
-  // just those.
-  const summaryFindings = page
-    .locator(".summary-strip button")
-    .filter({ hasText: "Findings" });
-  const counted = Number(await summaryFindings.locator("strong").innerText());
-  if (counted < 1) throw Error(`Findings counted ${counted}, with a warning`);
+  // The head counts what is worth a look too, and leads to it.
+  const counted = await page.locator(".finding-card").count();
+  const looks = page
+    .locator(".results-head")
+    .getByRole("button", { name: `${counted} worth a look` });
+  await expect(looks).toBeVisible();
   const search = page.getByLabel("Search findings");
   await search.fill("no matching finding");
   const findings = page.getByRole("region", { name: "Findings analysis" });
@@ -196,14 +194,6 @@ try {
     .getByRole("button", { name: "Clear all filters" })
     .press("Enter");
   await expect(search).toBeFocused();
-  await expect(search).toHaveValue("");
-  await expect(page.locator(".finding-card")).toHaveCount(counted);
-  await search.fill("no matching finding");
-  await expect(page.locator(".finding-card")).toHaveCount(0);
-  await summaryFindings.press("Enter");
-  await expect(
-    page.getByRole("region", { name: "Findings analysis" }),
-  ).toBeFocused();
   await expect(search).toHaveValue("");
   await expect(page.locator(".finding-card")).toHaveCount(counted);
   await page.setViewportSize(wide);
@@ -218,6 +208,8 @@ try {
       violations: audit.violations,
     });
   }
+  await looks.press("Enter");
+  await expect(page.locator(".source-finding")).toBeVisible();
   await mkdir(browserEvidence("studio"), { recursive: true });
   await writeFile(
     browserEvidence("studio/accessibility.json"),

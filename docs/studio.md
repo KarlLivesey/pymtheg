@@ -79,7 +79,10 @@ shows the others.
    and trace filters.
    **Clear file filter** keeps your search. Returning to the Findings tab in
    the same run keeps your page.
-   Select the Findings count to clear the filters and start at the first page.
+   The line above the findings says how the last check stands: its faults, what
+   is worth a look, and what is not proven or not tried. Each number leads
+   to what it counts. After an edit the line says that it is from before, with
+   **Check again** beside it.
    Open **What to do next & evidence** to page through related declarations.
    In Text mode, **Edit** holds what one does with the text, and its keys.
    **Find in source** searches the open file, including a read-only snapshot;
@@ -102,7 +105,9 @@ shows the others.
    through the list.
    Completion is Ctrl/⌘ Space; Format normalises indentation and excess blank
    lines while retaining tokens and comments. Save is Ctrl/⌘ S in either editor.
-4. Look at Work for multiplied calls and assumptions; Structure for declarations,
+4. Structure, Start the code, History and Compare are under **More** at the end
+   of the views.
+   Look at Work for multiplied calls and assumptions; Structure for declarations,
    lifecycle transitions and reverse dependencies; Evidence for each property's
    completion, method and remaining obligations. Searching Evidence opens
    matching assumptions and shows the first matching page of assumptions

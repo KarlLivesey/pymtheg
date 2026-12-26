@@ -64,6 +64,12 @@ export function SourceLine({
           }
           onClick={next}
         >
+          {!!(faults + looks) && (
+            <i
+              className={`fault-sign ${isCurrent ? (faults ? "fault" : "look") : "old"}`}
+              aria-hidden="true"
+            />
+          )}
           {(!!faults || !looks) && (
             <span className={faults ? "line-faults" : ""}>
               {faults ? counted(faults, "fault", "faults") : "No faults found"}

@@ -156,13 +156,14 @@ export const relativePath = (root: string | undefined, name: string) =>
   root !== undefined && name.startsWith(root + "/")
     ? name.slice(root.length + 1)
     : name;
+/** The first four are what a run found; the others are in More. */
 export const analysisViews = [
   ["findings", "Findings"],
-  ["costs", "Work"],
   ["trace", "Trace"],
-  ["structure", "Structure"],
-  ["code", "Code"],
+  ["costs", "Work"],
   ["evidence", "Evidence"],
+  ["structure", "Structure"],
+  ["code", "Start the code"],
   ["history", "History"],
   ["compare", "Compare"],
 ] as const;

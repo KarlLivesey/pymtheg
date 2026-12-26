@@ -1229,6 +1229,11 @@ function App() {
                       void openFile(file);
                     else void checkNow();
                   }}
+                  onVerify={
+                    connected && !scopes.needsScope
+                      ? () => void checkNow("verify")
+                      : undefined
+                  }
                   onVerifyEvent={
                     connected && !active && !scopes.needsScope
                       ? (name) => void runCheck("verify", file, { cover: name })

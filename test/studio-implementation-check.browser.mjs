@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
 import assert from "node:assert/strict";
+import { openView } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-check-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser, releasePreview;
@@ -27,7 +28,7 @@ try {
   await expect
     .poll(() => app.service.runs.some((run) => run.status === "completed"))
     .toBe(true);
-  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await openView(page, "Start the code");
   await page.getByLabel("Output purpose").selectOption("contracts");
   const check = page.getByRole("region", {
     name: "Check a handwritten implementation",
