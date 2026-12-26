@@ -219,6 +219,8 @@ export interface ProjectModel {
   memo: ModelMemo | undefined;
   /** The parses a scoped run keeps for the next, if any (`KeptParses`). */
   keptParses: (most: number) => KeptParses | undefined;
+  /** Whether it began with files parsed for the edit before. */
+  beganWithKept: boolean;
   /** What its programs share, for a model after it (`scopedParses`). */
   readonly parses: SharedParses;
   dependencyLimit(group: ProjectGroup): boolean;
@@ -805,6 +807,7 @@ export function projectModel(
     memoBytes += heapBound([key, answers.map((answer) => [...answer])]);
   return {
     keptParses: (most) => keptParses(state.parses, most),
+    beganWithKept: state.parses.kept.size > 0,
     parses: state.parses,
     memo: memo && {
       fresh: detached(freshKey),
