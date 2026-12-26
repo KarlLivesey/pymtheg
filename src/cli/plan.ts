@@ -9,6 +9,9 @@ import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { useGraphRunner } from "../architecture/code-links.js";
 import { plannedItemSchema } from "../architecture/plan-item-input.js";
+import { projectRoot } from "../architecture/code-links-store.js";
+import { keepDesign, keptAside } from "../architecture/design-sync.js";
+import { chosenIn } from "../architecture/design-question.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
@@ -82,6 +85,13 @@ ${nextUsage}
                                          of 8+ characters), saved as a new checkpoint; refused
                                          while a record it would delete has a code link or is
                                          planned in the open version; versions and links stay
+  keep saved|files [ID...]               after a record was changed twice, here and in the
+                                         files (a pull, an editor): which text goes on; for
+                                         each its own: keep saved R1 R4 files D2;
+                                         --whole: the whole design of that side, where
+                                         the two do not go together
+  keep left-out                          what choices did not keep and no checkpoint has:
+                                         entries of versions and code links
   finish NEXT_ID [--title TEXT] [--note TEXT] [--rest carry|drop]
                                          exit 1 while items are neither built, accepted, dropped nor carried;
                                          --rest carries or drops every item left, in the same change
@@ -246,6 +256,7 @@ export async function planCommand(
       if (!next && (arg === "--json" || arg === "--no-sync")) continue;
       if (
         (sub === "status" && (arg === "--all" || arg === "--to-build")) ||
+        (sub === "keep" && arg === "--whole") ||
         (next && ["--ready", "--waiting", "--json", "--no-sync"].includes(arg))
       ) {
         if (flags.has(arg)) throw usage("Duplicate " + arg);
@@ -416,6 +427,43 @@ export async function planCommand(
           ? `Checkpoint ${restored.restored} already matches the current plan; nothing was saved.`
           : `Restored ${restored.restored}; new checkpoint ${restored.checkpoint.slice(0, 12)}.`,
       ];
+    } else if (sub === "keep" && positional.join() === "left-out") {
+      const choices = await keptAside(await projectRoot(common.root));
+      data = { schema: planVersionsSchema, leftOut: choices };
+      lines = choices.length
+        ? choices.flatMap(({ at, items }) => [
+            `Not kept on ${at.slice(0, 16).replace("T", " ")} UTC:`,
+            ...items.map(
+              ({ side, said }) =>
+                `  ${side === "saved" ? "saved here" : "in the files"}: ${said}`,
+            ),
+          ])
+        : ["Every choice so far kept, or has in the history, all there was."];
+    } else if (sub === "keep") {
+      const chosen = chosenIn(positional);
+      if (!chosen)
+        throw usage(
+          "plan keep takes saved or files, alone or each with the IDs it is for: plan keep saved R1 R4 files D2",
+        );
+      const { asked, lost } = await keepDesign(
+        await projectRoot(common.root),
+        chosen.choose,
+        { named: chosen.named.keys(), whole: flags.has("--whole") },
+        undefined,
+        signal,
+      );
+      data = { schema: planVersionsSchema, kept: asked, lost };
+      lines = asked
+        ? [
+            "Kept. The records and documents of the other side are in the history.",
+            ...(lost.length
+              ? [
+                  "Not kept, and not in the history (again: pymtheg plan keep left-out):",
+                ]
+              : []),
+            ...lost.map((said) => "  " + said),
+          ]
+        : ["Nothing was changed twice; there is nothing to choose."];
     } else if (sub === "remove") {
       const removed = await removePlanRecord({
         ...common,

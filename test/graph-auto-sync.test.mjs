@@ -5,7 +5,7 @@
 // wait is on an answer, never on a time.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import {
+import fs, {
   chmodSync,
   existsSync,
   cpSync,
@@ -20,6 +20,7 @@ import {
   writeFileSync,
   realpathSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -380,6 +381,16 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
         ? captureLive(liveInventory(root, registry, filter, knownPath), signal)
         : walkedSource(root, registry, rules, record).capture(signal));
     };
+    const { lstatSync } = fs;
+    const changeTimeFollows = (follows) => {
+      fs.lstatSync = (path, options) => {
+        const info = lstatSync(path, options);
+        if (options?.bigint) info.ctimeNs = info.mtimeNs;
+        return info;
+      };
+      if (!follows) fs.lstatSync = lstatSync;
+      syncBuiltinESMExports();
+    };
     let fresh = false;
     let turn = 0;
     const later = new Date("2002-01-01T00:00:00Z");
@@ -403,6 +414,15 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
         // A command that is to read all does.
         [() => (fresh = true), files.length, 0],
         [() => (fresh = false), 0],
+        // The change time is a copy of the modification time, as on FAT.
+        [
+          () => {
+            rmSync(knownPath, { force: true });
+            changeTimeFollows(true);
+          },
+          files.length,
+        ],
+        [() => changeTimeFollows(false), files.length, 0],
         [() => writeFileSync(knownPath, "{"), files.length],
       ])
         for (const warm of [false, true]) {
@@ -438,6 +458,7 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
         ),
       );
     } finally {
+      changeTimeFollows(false);
       t.mock.timers.reset();
     }
     rmSync(join(knownPath, ".."), { recursive: true, force: true });

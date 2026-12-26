@@ -45,6 +45,14 @@ export function readOwn(
   );
 }
 
+/** The entries, when they describe the folder the store holds. */
+export function ownHeld(db: Database): ReadonlyMap<string, string> {
+  const held = db
+    .prepare("SELECT value FROM meta WHERE key = ?")
+    .get(heldMark)?.value;
+  return readOwn(db, typeof held === "string" ? held : undefined) ?? new Map();
+}
+
 /** Changes the entries in the caller's transaction: with `all`, they are
  * replaced by `put`; otherwise `drop` goes and `put` is added. Marked as
  * describing the folder of digest `digest`. */

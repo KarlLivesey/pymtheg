@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { chromium, firefox, webkit } from "@playwright/test";
-import type { Browser, BrowserType, LaunchOptions } from "@playwright/test";
+import type {
+  Browser,
+  BrowserType,
+  LaunchOptions,
+  Page,
+} from "@playwright/test";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
@@ -149,4 +154,20 @@ export function browserLaunchOptions(
         }
       : {}),
   };
+}
+
+/** Gives the page another size and waits until it is drawn in it: what the
+ * page arranges itself, such as the header of a phone, follows a frame after
+ * the styles. */
+export async function resize(
+  page: Page,
+  size: { width: number; height: number },
+) {
+  await page.setViewportSize(size);
+  await page.evaluate(
+    () =>
+      new Promise((drawn) =>
+        requestAnimationFrame(() => requestAnimationFrame(drawn)),
+      ),
+  );
 }
