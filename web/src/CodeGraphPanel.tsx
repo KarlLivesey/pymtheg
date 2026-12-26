@@ -9,6 +9,7 @@ import { usePanelRead } from "./usePanelRead";
 import { stateWord, type PlanStatus } from "./code-graph-plan";
 import { PlanDrift, PlanProgress } from "./CodeGraphPlan";
 import { PlannedNotes, type NoteVersion } from "./PlannedNotes";
+import { PossibleCallers } from "./PossibleCallers";
 import { LinkedRecords, type LinkedPage } from "./LinkedRecords";
 import { CodeGraphLinkHint } from "./CodeGraphLinkHint";
 import { GraphReadError } from "./GraphReadError";
@@ -47,6 +48,7 @@ export function CodeGraphPanel({
   onOpen,
   onSelect,
   onFocus,
+  onShow,
   onShowInFile,
   onOpenProblem,
   onProblemRead,
@@ -67,6 +69,7 @@ export function CodeGraphPanel({
   onFocus: (node: FocusTarget, direction: "out" | "in") => void;
   onOpenProblem: (path: string) => void;
   onProblemRead: ((section: HTMLElement | null) => void) | null;
+  onShow: (path: string, id: string) => void;
   onShowInFile: ((path: string, id: string) => void) | null;
   pathStart: FocusTarget | null;
   onPathStart: (node: FocusTarget) => void;
@@ -429,6 +432,14 @@ export function CodeGraphPanel({
           onOpen={planning.onOpenRecord}
         />
       )}
+      {selected.type === "symbol" && (
+        <PossibleCallers
+          key={selected.id}
+          id={selected.id}
+          codeChanges={codeChanges}
+          onShow={onShow}
+        />
+      )}
       {fan && <FanTable fan={fan} />}
       {detail?.handedOver && (
         <section aria-label="Possible targets">
@@ -457,9 +468,7 @@ export function CodeGraphPanel({
 
 function FanTable({ fan }: { fan: FanCount[] }) {
   if (!fan.length)
-    return (
-      <p className="muted">No links recorded in or out (nesting aside).</p>
-    );
+    return <p className="muted">No certain links in or out (nesting aside).</p>;
   const kinds = [...new Set(fan.map((f) => f.kind))].sort();
   const count = (direction: string, kind: string, cls?: string) =>
     fan

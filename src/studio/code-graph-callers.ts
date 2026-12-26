@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+// Calls that may lead to a declaration without its being certain: what
+// `pymtheg graph callers` and the MCP server answer, summed up for its page.
+import { shownName } from "../shared/symbol-names.js";
+import { CALLER_COUNT_BOUND, queryGraph } from "../graph/command-queries.js";
+import type { PossibleMatch } from "../graph/command-possible.js";
+import type { GraphLink, GraphSymbol } from "../graph/types.js";
+import type { SqliteGraphStore } from "../graph/store.js";
+import * as graphStore from "../graph/store.js";
+
+const CALLS = 50;
+const strongest: readonly PossibleMatch[] = [
+  "interface-method",
+  "target-hint",
+  "receiver-qualified",
+  "name-only",
+];
+type Call = GraphLink & {
+  line: number;
+  matchKind: PossibleMatch;
+  source: GraphSymbol | null;
+  target: GraphSymbol | null;
+};
+export type PossibleCallers = NonNullable<ReturnType<typeof possibleCallers>>;
+
+export function possibleCallers(store: SqliteGraphStore, id: string) {
+  const bound = CALLER_COUNT_BOUND;
+  const { status, data } = queryGraph(store, "callers", [id], 1, bound);
+  if (status !== "ok") return null;
+  const calls = (data.possibleCallers as Call[]).toSorted(
+    (a, b) => strongest.indexOf(a.matchKind) - strongest.indexOf(b.matchKind),
+  );
+  // `of`: what they call for certain, which this declaration may answer.
+  const why: { match: PossibleMatch; of: string; count: number }[] = [];
+  for (const { matchKind: match, target, targetName } of calls) {
+    const called = target ? shownName(target) : targetName;
+    const of = match === "interface-method" ? called : "";
+    const same = why.find((one) => one.match === match && one.of === of);
+    if (same) same.count++;
+    else why.push({ match, of, count: 1 });
+  }
+  return {
+    ...(data.classCounts as { definite: number; unresolved: number }),
+    /** Counting stopped: there can be more. */
+    atLeast: data.countsTruncated as boolean,
+    /** The first index has not finished: no call was followed yet. */
+    early: graphStore.atSyntaxLevel(store),
+    why,
+    calls: calls.slice(0, CALLS).map(({ source, file, line }) => ({
+      id: source?.id,
+      name: source ? shownName(source) : "The file itself",
+      file,
+      line,
+    })),
+  };
+}

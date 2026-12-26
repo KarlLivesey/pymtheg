@@ -100,6 +100,8 @@ function request(url: URL): CodeGraphRequest | null {
     }
     case "/api/code-graph/source":
       return { op: "source", id: parameter(url, "id") };
+    case "/api/code-graph/possible-callers":
+      return { op: "possible-callers", id: parameter(url, "id") };
     case "/api/code-graph/focus":
       return {
         op: "focus",

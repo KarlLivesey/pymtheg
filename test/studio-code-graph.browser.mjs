@@ -28,7 +28,10 @@ try {
     join(root, "sample.ts"),
     '/// <reference types="missing-env" />\n' +
       "export function readValue() { return Math.max(1, 2) + Math.min(3, 4); }\n" +
-      'export function other() { unknownCall(); return import("./missing"); }',
+      'export function other() { unknownCall(); return import("./missing"); }\n' +
+      "export interface Shelf { find(id: string): string }\n" +
+      "export class Drawer implements Shelf { find(id: string) { return id; } }\n" +
+      'export function ask(shelf: Shelf) { return shelf.find("a"); }\n',
   );
   await executeGraph({ command: "index", root });
   app = await startStudio({ path: root });
@@ -76,6 +79,26 @@ try {
   await expect(
     graph.getByRole("region", { name: "Unresolved module import" }),
   ).toContainText("./missing on line 3");
+  await back.click();
+  await expect(showAffected).toBeVisible();
+  // A method called through its interface alone: that nobody calls it for
+  // certain is not all that is known.
+  const panel = page.locator(".code-graph-panel");
+  await page
+    .getByRole("combobox", { name: "Search the code graph" })
+    .fill("Drawer.find");
+  await page.getByRole("option", { name: /Drawer\.find/ }).click();
+  const may = panel.getByRole("region", { name: "Calls that may lead here" });
+  await expect(may).toContainText(
+    "No call leads here for certain. 1 may: call of Shelf.find, which this answers.",
+  );
+  await may.getByText("Show the calls").click();
+  await expect(may).toContainText("sample.ts:6");
+  await may.getByRole("button", { name: "ask", exact: true }).click();
+  await expect(panel.getByRole("heading", { level: 2 })).toHaveText("ask");
+  await expect(may).toHaveCount(0);
+  await back.click();
+  await expect(may).toBeVisible();
   await back.click();
   await expect(showAffected).toBeVisible();
   // Search with the keyboard, keeping focus in the field while choosing.
@@ -214,7 +237,6 @@ try {
   await graph.getByRole("button", { name: "Open inside" }).click();
   await total.focus();
   await page.keyboard.press(" ");
-  const panel = page.locator(".code-graph-panel");
   await expect(panel.locator(".code-graph-source")).toContainText(
     "func ComputeTotal",
   );
