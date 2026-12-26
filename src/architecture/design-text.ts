@@ -24,6 +24,7 @@ import {
   rmSync,
   unlinkSync,
   writeFileSync,
+  readdirSync,
 } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, join, sep } from "node:path";
@@ -816,6 +817,23 @@ export async function writeDesignChanges(
     throw error;
   }
   return [...written];
+}
+
+const stagedName = /^\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp$/;
+/** Removes what a write of the design that was killed had staged. Under the
+ * design lock: no other write is on its way. */
+export function removeStaged(root: string) {
+  const top = join(root, designFolder);
+  let entries;
+  try {
+    entries = readdirSync(top, { recursive: true, withFileTypes: true });
+  } catch {
+    // No folder, or one that cannot be read: the write says so.
+    return;
+  }
+  for (const entry of entries)
+    if (entry.isFile() && stagedName.test(entry.name))
+      rmSync(join(entry.parentPath, entry.name), { force: true });
 }
 
 /** A file to remove or replace was changed outside since the save read it. */

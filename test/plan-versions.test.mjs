@@ -4,6 +4,7 @@ import { inWords } from "../dist/architecture/design-belongs.js";
 import { mergeList } from "../dist/architecture/design-lists.js";
 import { describe, test as nodeTest } from "node:test";
 
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { packedText, unpackText } from "../dist/storage/packed-text.js";
 import {
@@ -4403,11 +4404,16 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     assert.deepEqual(await designFilesReport(root), {});
     const blocked = join(root, ".pymtheg/design/plan/records");
     await chmod(blocked, 0o500);
-    assert.equal(
-      (await pym(root, "plan", "add", "RX1", "--title", "Stopped")).code,
-      3,
+    const stopped = await pym(root, "plan", "add", "RX1", "--title", "Stopped");
+    assert.equal(stopped.code, 3);
+    assert.match(
+      stopped.stderr,
+      /This change is saved in Pymtheg, but not in all of the design files \(without it: .*RX1\)/,
     );
     await chmod(blocked, 0o700);
+    // As a write that was killed leaves its own.
+    const staged = join(blocked, `.${randomUUID()}.tmp`);
+    await writeFile(staged, "{");
     assert.match(
       (await designFilesReport(root)).designFiles?.message ?? "",
       /A design write stopped before all the shared design files/,
@@ -4438,6 +4444,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     assert.equal(besides.code, 0, besides.stdout + besides.stderr);
     assert.equal(await readFile(other, "utf8"), handEdited);
     assert.match(await readFile(taken, "utf8"), /"Stopped"/);
+    await assert.rejects(readFile(staged), { code: "ENOENT" });
     assert.equal((await designFilesReport(root)).designFiles, undefined);
     // The same record changed in both: nothing is saved until one is kept, and
     // the other is a step in the history.
