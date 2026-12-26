@@ -134,7 +134,8 @@ function App() {
     revision: null as string | null,
     at: 0,
   });
-  const { selectedRun, setSelectedRun, beginRun } = useRunSelection();
+  const runSelection = useRunSelection();
+  const { selectedRun, setSelectedRun, beginRun } = runSelection;
   const [runs, setRuns] = useState<StudioRun[]>([]),
     [frozen, setFrozen] = useState(false),
     [range, setRange] = useState<SourceRange | null>(null),
@@ -160,7 +161,11 @@ function App() {
     [referenceSymbol, setReferenceSymbol] = useState<SymbolView | null>(null);
   // What is said of a run, its places in the text and the text itself are all
   // of `current`, also while the chosen one goes on.
-  const { chosen, current, isBefore } = useShownRun(runs, selectedRun, frozen);
+  const { chosen, current, isBefore, isHeld } = useShownRun(
+    runs,
+    runSelection,
+    frozen,
+  );
   const report = current?.report ?? null;
   const selection = useAnalysisSelection(current?.id, editorOpen);
   const { tab, setTab, resetFindingFilters } = selection;
@@ -1221,6 +1226,14 @@ function App() {
                     current={current}
                     chosen={chosen}
                     isBefore={isBefore}
+                    onNewer={
+                      isHeld
+                        ? () => {
+                            setFrozen(false);
+                            setRange(null);
+                          }
+                        : undefined
+                    }
                     active={otherRun ? undefined : active}
                     evidence={evidence}
                     symbols={symbols}

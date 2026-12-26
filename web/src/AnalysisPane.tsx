@@ -59,6 +59,7 @@ export function AnalysisPane({
   current,
   chosen,
   isBefore,
+  onNewer,
   active,
   evidence,
   symbols,
@@ -98,6 +99,8 @@ export function AnalysisPane({
   chosen: StudioRun | null;
   /** `current` is the one before, while the chosen one goes on. */
   isBefore: boolean;
+  /** Shows the result that came while the text of this one was read. */
+  onNewer: (() => void) | undefined;
   active: StudioRun | undefined;
   evidence: RunContext;
   symbols: SymbolView[];
@@ -263,6 +266,7 @@ export function AnalysisPane({
         active={ownActive}
         context={evidence}
         isBefore={isBefore}
+        onNewer={onNewer}
         isOlder={isOlder}
         onFaults={() => goTo("error")}
         onLooks={() => goTo("other")}

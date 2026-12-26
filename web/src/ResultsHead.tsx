@@ -18,6 +18,7 @@ export function ResultsHead({
   active,
   context,
   isBefore,
+  onNewer,
   isOlder,
   onFaults,
   onLooks,
@@ -38,6 +39,8 @@ export function ResultsHead({
   context: RunContext;
   /** It is of the run before, while the chosen one goes on. */
   isBefore: boolean;
+  /** To the result that came while this one was read. */
+  onNewer: (() => void) | undefined;
   /** That, or not of the text as it is now. */
   isOlder: boolean;
   onFaults: () => void;
@@ -99,10 +102,16 @@ export function ResultsHead({
                   .join(" · ")}
               </span>
             )}
-        {(again || hasFailed) && (
-          <Button bar onClick={onCheck}>
-            {hasFailed ? "Try again" : "Check again"}
+        {onNewer ? (
+          <Button bar onClick={onNewer}>
+            Show the newer result
           </Button>
+        ) : (
+          (again || hasFailed) && (
+            <Button bar onClick={onCheck}>
+              {hasFailed ? "Try again" : "Check again"}
+            </Button>
+          )
         )}
       </p>
       {!!open?.length && (
