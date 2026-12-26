@@ -387,12 +387,12 @@ export function ArchitectureView({
         // One that is only being opened says itself that it is gone.
         if (
           again?.kind === "document" &&
-          (again === target ||
-            at?.documents.some((d) => d.path === again.path))
+          (again === target || at?.documents.some((d) => d.path === again.path))
         )
           return openDocument(again.path, again.fragment, at);
         if (again?.kind === "record" && at) {
-          const kept = again === target || (await lookupEntity(at.id, again.id));
+          const kept =
+            again === target || (await lookupEntity(at.id, again.id));
           if (goneOn()) return;
           if (kept) return inspect(again.id, at, again.label);
         }
