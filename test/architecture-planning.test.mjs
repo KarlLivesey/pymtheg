@@ -832,6 +832,21 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
       ).items[1].id,
       "REQ-3",
     );
+    // Only a record that alone had an ID says that it had it.
+    const renamed = await studioService.savePlanItem(
+      app,
+      fixed.id,
+      { ...second, id: "REQ-4" },
+      "Rename",
+      signal,
+      { document: file, originalId: "REQ-3" },
+    );
+    assert.deepEqual(
+      JSON.parse(
+        (await studioService.architectureDocument(app, renamed.id, file)).text,
+      ).items.map((i) => i.previousIds),
+      [undefined, ["REQ-3"]],
+    );
     // A new record sent without an ID gets the first one no record has or
     // a conflict claims, as the whole index names them: R1 is claimed by
     // two conflicting definitions only, R2 by an imported record.

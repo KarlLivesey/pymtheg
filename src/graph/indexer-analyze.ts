@@ -119,9 +119,9 @@ const changedOwnContexts = (run: AnalysisRun, module: LanguageModule) =>
  * Whether `module` keeps its stored analysis without being run: it may
  * reuse it (the run's completion record, `reusing`), the run's settings
  * are those the stored graph was completed under (`settingsUnchanged`: a
- * toolchain route turned off leaves facts only a run can remove), it has
- * no toolchain route (whose facts are not in the snapshot), no recorded
- * input only it can check (`verifiedOnlyByModule`) unless, in a sync, it
+ * toolchain route turned off leaves facts only a run can remove), what its
+ * toolchain route gave, if it has one, still holds (`toolchainStands`: those
+ * facts are not in the snapshot), no recorded input only it can check (`verifiedOnlyByModule`) unless, in a sync, it
  * says those still hold (`derivedInputsCurrent`), and none of its inputs
  * changed: its claimed files are the ones it had, none changed or is held,
  * no context it owns changed or failed, and no dependency input changed.
@@ -139,9 +139,6 @@ async function unchangedModule(
     return false;
   // Which files there are is something it reads.
   if (run.removedFiles && !module.readsOwnFilesOnly) return false;
-  const setting = run.options.toolchains?.[module.id];
-  if (setting !== undefined && setting !== false && setting !== null)
-    return false;
   const claimedPaths = new Set(claimed);
   const old = run.oldFiles.filter((file) => file.module === module.id);
   if (
@@ -155,12 +152,17 @@ async function unchangedModule(
     )
   )
     return false;
+  const setting = run.options.toolchains?.[module.id];
+  const toolchain =
+    setting !== undefined && setting !== false && setting !== null;
+  if (toolchain && !(await run.options.toolchainStands?.(module.id)))
+    return false;
   const recorded = run.dependencies.get(module.id) ?? [];
   // An input only the module can check (a lock it derived) needs its run,
   // unless a sync's module confirms it holds.
   if (
     verifiedOnlyByModule(recorded) &&
-    !(await derivedInputsHold(run, module, recorded))
+    !(await derivedInputsHold(run, module, recorded, toolchain))
   )
     return false;
   const checked = checkDependencyInputs(run.root, recorded, { retry: true });
@@ -180,14 +182,20 @@ async function unchangedModule(
 /**
  * Whether a sync's module confirms its recorded derived inputs still hold
  * (`derivedInputsCurrent`). An explicit index asks the package managers
- * again, so it runs the module; so does any answer but `true`.
+ * again, so it runs the module; so does any answer but `true`. Where its
+ * toolchain's key holds, they are asked as for an index that finds nothing
+ * changed: the key has the sources they come from.
  */
 async function derivedInputsHold(
   run: AnalysisRun,
   module: LanguageModule,
   recorded: readonly ContextFile[],
+  toolchain: boolean,
 ): Promise<boolean> {
-  if (run.options.refreshDependencies !== false || !module.derivedInputsCurrent)
+  if (
+    (run.options.refreshDependencies !== false && !toolchain) ||
+    !module.derivedInputsCurrent
+  )
     return false;
   const kept = run.keptAccess.kept(module);
   try {
@@ -197,6 +205,7 @@ async function derivedInputsHold(
         contextFiles: run.contexts.filter((file) => ownsContext(module, file)),
         recorded,
         fetchDependencies: run.options.fetchDependencies !== false,
+        ...(toolchain ? { explicitIndex: { toolchain } } : {}),
         ...(kept ? { kept } : {}),
       })) === true;
     if (holds) count(`analyze.${module.id}.derivedInputsHold`);

@@ -14,7 +14,12 @@ import {
   type InventoryListing,
   type StaleFile,
 } from "./command-snapshot.js";
-import { goToolchainKey, rustToolchainKey } from "./command-toolchain.js";
+import {
+  furtherHold,
+  goToolchainKey,
+  rustToolchainKey,
+  type ToolchainModuleState,
+} from "./command-toolchain.js";
 import type { GraphRequest } from "./commands.js";
 import type { CommandSettings } from "./commands-settings.js";
 import {
@@ -152,6 +157,55 @@ async function derivedInputsCurrent(
   return true;
 }
 
+/** Whether a Rust route came to its end and has nothing to run again: then what
+ * it gave stands while its key is the recorded one, and so does that it gave
+ * nothing where rust-analyzer crashed. */
+export const rustSettled = (rust: ToolchainModuleState | undefined): boolean =>
+  (rust?.state === "used" &&
+    !rust.roots?.some(({ again }) => again) &&
+    !!rust.key &&
+    !!rust.rustProbe &&
+    !!rust.cacheIdentity &&
+    (rust.allFeatures?.state ?? "used") === "used") ||
+  (rust?.state === "unavailable" && !!rust.crashed && !!rust.key);
+
+/** The Rust route's key as it is now, in the place of the recorded one; null
+ * where a further run read something that has changed. */
+export const rustKeyNow = async (
+  {
+    root,
+    registry,
+    inventory,
+    settings,
+    toolchainDirectory,
+    signal,
+  }: Omit<RouteInputs, "toolsDirectory" | "toolchainCall">,
+  recorded: ToolchainModuleState,
+  /** Whether the kept run has to be the very one that was used. */
+  exact = true,
+): Promise<string | null> =>
+  (await furtherHold(
+    recorded,
+    settings.toolchains.rust!,
+    root,
+    toolchainDirectory,
+    signal,
+  ))
+    ? rustToolchainKey(
+        root,
+        settings.toolchains.rust!,
+        inventory,
+        registry.modules.find((module) => module.id === "rust")?.contextFiles ??
+          [],
+        toolchainDirectory,
+        signal,
+        recorded.state === "used" ? recorded.rustProbe : undefined,
+        settings.rustManifest,
+        settings.rustInputs,
+        exact && recorded.state === "used" ? recorded.cacheIdentity : undefined,
+      )
+    : null;
+
 /** A concurrent writer can advance the revision as soon as verification ends. */
 export interface VerifiedCompletion {
   checkpoint: CommandCheckpoint;
@@ -238,14 +292,8 @@ export async function verifiedCompletion(
     toolchains.rust !== undefined &&
     !rustLater &&
     !(
-      (rust?.state === "used" &&
-        !rust.roots?.some(({ again }) => again) &&
-        rust.key &&
-        rust.rustProbe &&
-        rust.cacheIdentity &&
-        (rust.allFeatures?.state ?? "used") === "used") ||
-      (rust?.state === "unavailable" &&
-        (rust.crashed || rust.key?.startsWith("unavailable:")))
+      rustSettled(rust) ||
+      (rust?.state === "unavailable" && rust.key?.startsWith("unavailable:"))
     )
   )
     return null;
@@ -266,21 +314,7 @@ export async function verifiedCompletion(
   if (
     toolchains.rust !== undefined &&
     !rustLater &&
-    (await route.toolchainCall(() =>
-      rustToolchainKey(
-        root,
-        toolchains.rust!,
-        inventory,
-        registry.modules.find((module) => module.id === "rust")?.contextFiles ??
-          [],
-        route.toolchainDirectory,
-        signal,
-        rust!.state === "used" ? rust!.rustProbe : undefined,
-        settings.rustManifest,
-        settings.rustInputs,
-        rust!.state === "used" ? rust!.cacheIdentity : undefined,
-      ),
-    )) !== rust!.key
+    (await route.toolchainCall(() => rustKeyNow(route, rust!))) !== rust!.key
   )
     return null;
   // Another command may have replaced the completion while the keys were
@@ -306,7 +340,7 @@ export async function routesCurrent(
   route: RouteInputs,
   recorded: CommandCheckpoint["toolchain"],
 ): Promise<{ current: boolean; invalidatedRustKey: string | undefined }> {
-  const { root, registry, inventory, settings, signal } = route;
+  const { root, inventory, settings, signal } = route;
   const { toolchains } = settings;
   let invalidatedRustKey: string | undefined;
   const routeCurrent = async (id: "go" | "rust"): Promise<boolean> => {
@@ -333,17 +367,7 @@ export async function routesCurrent(
               signal,
               route.toolsDirectory,
             )
-          : rustToolchainKey(
-              root,
-              setting,
-              inventory,
-              registry.modules.find((m) => m.id === "rust")?.contextFiles ?? [],
-              route.toolchainDirectory,
-              signal,
-              rust?.state === "used" ? rust.rustProbe : undefined,
-              settings.rustManifest,
-              toolchains.rust !== undefined ? settings.rustInputs : undefined,
-            ),
+          : rustKeyNow(route, recorded!.rust!, false),
       )) === key;
     if (!current && id === "rust" && recorded?.rust?.state === "used")
       invalidatedRustKey = key;

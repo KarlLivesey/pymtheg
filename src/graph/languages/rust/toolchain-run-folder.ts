@@ -6,20 +6,17 @@
 import { existsSync } from "node:fs";
 import {
   chmod,
-  copyFile,
   cp,
   link,
-  lstat,
   mkdir,
   readdir,
   readFile,
-  realpath,
   rm,
   stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { Unavailable } from "./toolchain-install.js";
 import { lockRun } from "../../../storage/process-lock.js";
 import { pathDependencies } from "./toolchain-prepare.js";
@@ -185,59 +182,6 @@ export async function sweepStaleRuns(workDir: string): Promise<number> {
     await rm(lockPath, { force: true }).catch(() => {});
   }
   return removed;
-}
-
-/**
- * Copies the project for a run (C-43 review): directories and regular files
- * only, owner-writable; a FIFO, socket or device is not copied; a symbolic
- * link is copied only when it resolves inside the project, as a relative
- * link inside the copy; an unreadable file or folder is left out. Returns
- * what was left out. The snapshot's Rust files are written over the copy
- * afterwards, so an unreadable Rust file the index captured is still there.
- */
-export async function copyProject(
-  root: string,
-  to: string,
-  signal?: AbortSignal,
-): Promise<string[]> {
-  const left: string[] = [];
-  const inside = (path: string) => path === root || path.startsWith(root + sep);
-  const walk = async (dir: string, rel: string, out: string) => {
-    signal?.throwIfAborted();
-    await mkdir(out, { recursive: true, mode: 0o700 });
-    let entries;
-    try {
-      entries = await readdir(dir, { withFileTypes: true });
-    } catch {
-      left.push(`${rel || "."}/ (unreadable)`);
-      return;
-    }
-    for (const entry of entries) {
-      const source = join(dir, entry.name);
-      const target = join(out, entry.name);
-      const path = rel ? `${rel}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) {
-        if (!skipped(source, entry.name, rel === ""))
-          await walk(source, path, target);
-      } else if (entry.isFile()) {
-        try {
-          const mode = (await lstat(source)).mode;
-          await copyFile(source, target);
-          await chmod(target, 0o600 | (mode & 0o111));
-        } catch {
-          left.push(`${path} (unreadable)`);
-        }
-      } else if (entry.isSymbolicLink()) {
-        const real = await realpath(source).catch(() => null);
-        if (real && inside(real)) {
-          const there = join(to, relative(root, real));
-          await symlink(relative(dirname(target), there) || ".", target);
-        } else left.push(`${path} (a link out of the project)`);
-      } else left.push(`${path} (not a file or folder)`);
-    }
-  };
-  await walk(root, "", to);
-  return left;
 }
 
 /**

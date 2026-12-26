@@ -261,8 +261,11 @@ const SCANNED_WRITES = new Set<SurfacePart>([
 function scannedWrites(parts: readonly [SurfacePart, string][] | undefined) {
   const names = new Set(
     parts
-      ?.filter(([part]) => SCANNED_WRITES.has(part))
-      .flatMap(([, text]) => text.match(/[\p{ID_Continue}$]+/gu) ?? []),
+      // An assignment's value is read in this file: only what it writes to.
+      ?.filter(([part]) => SCANNED_WRITES.has(part) && part !== "assign")
+      .flatMap(
+        ([, text]) => text.match(/[\p{ID_Start}$_][\p{ID_Continue}$]*/gu) ?? [],
+      ),
   );
   const kept: string[][] = [];
   /** Whether each open scope declares such a name. */
