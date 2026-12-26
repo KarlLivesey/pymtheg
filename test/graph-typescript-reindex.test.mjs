@@ -1206,6 +1206,8 @@ export class Plain { run() { /*9*/ } }
   const inside = (text) => ({ "src/common.js": common.replace("/*0*/", text) });
   // The compiler reads its `module` under another name (rename.ts).
   const suite = `import { module } from "./suite.js";\nmodule("a");\nexport function check() { const list = [1]; /*0*/ return list; }\ncheck();\n`;
+  const needs = (body) =>
+    `var path = require("path");\nconst lib = {};\npath.join("a");\nfunction later() {\n  ${body}\n}\nlater();\n`;
   const checked = (text) => ({ "src/check.js": suite.replace("/*0*/", text) });
   const quiet = { scoped: true };
   await equalAfterEdits(
@@ -1237,6 +1239,7 @@ every.yes();
       "src/uses.js":
         'const { first, second, third } = require("./common");\nfirst();\nsecond();\nthird();\n',
       "src/apart.ts": "export function apart() {}\napart();\n",
+      "src/needs.js": needs(""),
       "src/suite.js": "export function module(name) { return name; }\n",
       "src/check.js": suite,
       "src/checked.js":
@@ -1266,6 +1269,15 @@ every.yes();
       { name: "what that gives", edit: at(8, 'if (named) return "";') },
       { name: "a comment", edit: at(6, "// note\n") },
       { name: "all undone again", edit: { "src/lib.js": lib } },
+      ...[
+        ["a module's variable given another value", "path = lib;"],
+        ["and not", ""],
+        ["one of that name in the function", "var path = lib;"],
+        ["the module's again", ""],
+      ].map(([name, body]) => ({
+        name,
+        edit: { "src/needs.js": needs(body) },
+      })),
       {
         name: "a statement above a member",
         edit: at(11, "void 1;"),
