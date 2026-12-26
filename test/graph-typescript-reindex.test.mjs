@@ -682,7 +682,7 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
     `import { fail } from "./fail";\nexport function named() {\n  void 0;\n}\nexport class Late {\n  kind;\n  constructor() {\n    ${made}\n  }\n  leave() {\n    ${body}\n  }\n}\nexport function leave() {\n  ${body}\n}\nexport const quit = () => {\n  ${body}\n};\nexport function isLate(value: unknown) {\n  void fail;\n  return ${check};\n}\nexport function sure(value: unknown): asserts value is Late {\n  ${sure}\n}\n`;
   // No module: what it declares is global.
   const script = (made) =>
-    `class Wide {\n  go() {}\n}\nclass Wider {\n  go() {}\n}\nfunction makeWide() {\n  return ${made};\n}\nvar shared = { go() {} };\n`;
+    `class Wide {\n  go() {}\n}\nclass Wider {\n  go() {}\n}\nfunction makeWide() {\n  return ${made};\n}\nconst box = { shared: { go() {} } };\nconst shared = box.shared;\n`;
   const old = (member, given) =>
     `function Old() {\n  this.name = "";\n  ${member}\n}\nfunction init() {\n  ${given}\n}\ninit();\nexports.Old = Old;\nexports.first = "";\n`;
   const inner = (gives, stops) =>
@@ -711,9 +711,8 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
       "src/far.ts": 'import { Job } from "./f";\nnew Job().run(true);\n',
       "src/look.ts":
         'import { pick } from "./f";\nconst other = { go() {} };\nconst one = Math.random() ? pick() : other;\none.go();\n',
-      // One of its literals can be written by any file.
-      "src/shares.ts":
-        "const other = { go() {} };\nconst one = Math.random() ? shared : other;\none.go();\nexport {};\n",
+      // Any file can write what it looks up, if only by mistake.
+      "src/shares.ts": "const one = shared;\none.go();\nexport {};\n",
       "src/apart.ts":
         "function made() {}\nconst tools = { run: made };\ntools.run();\n",
       "src/inner.ts": inner("return make();", ""),
