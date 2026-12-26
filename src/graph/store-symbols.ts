@@ -95,26 +95,31 @@ export function searchSymbols(
       ${order}`);
   }
 }
-/** Each declaration's words, one row at a time: its name, kind, file and
- * documentation comment. Generated and block-local symbols are left out. */
-export function* symbolWordRows(db: DatabaseSync): Generator<{
+/** What a declaration is called, where it stands, and its documentation
+ * comment. */
+export interface SymbolWords {
   id: string;
   name: string;
   identity: string;
   kind: string;
   file: string;
   start: number;
+  end: number;
   doc: string;
-}> {
+}
+/** Each declaration's words, one row at a time, file by file. Generated and
+ * block-local symbols are left out. */
+export function* symbolWordRows(db: DatabaseSync): Generator<SymbolWords> {
   for (const row of db
     .prepare(
       `SELECT id,name,kind,file,json_extract(body,'$.identity') AS identity,
         json_extract(body,'$.range.start') AS start,
+        json_extract(body,'$.range.end') AS end,
         json_extract(body,'$.data.doc') AS doc
       FROM graph_symbols
       WHERE NOT COALESCE(json_extract(body,'$.data.anonymous'),0)
         AND NOT COALESCE(json_extract(body,'$.data.scoped'),0)
-      ORDER BY id`,
+      ORDER BY file,start,id`,
     )
     .iterate())
     yield {
@@ -124,6 +129,7 @@ export function* symbolWordRows(db: DatabaseSync): Generator<{
       kind: row.kind as string,
       file: row.file as string,
       start: Number(row.start ?? 0),
+      end: Number(row.end ?? 0),
       doc: typeof row.doc === "string" ? row.doc : "",
     };
 }

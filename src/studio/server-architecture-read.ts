@@ -468,6 +468,7 @@ export async function architectureReadRoutes({
       throw error;
     });
     const view: RecordCandidates = {
+      clear: found.candidateRecords[0]?.clear ?? false,
       candidates: (found.candidateRecords[0]?.candidates ?? []).map((c) => ({
         ref: c.graphId,
         name: c.name,

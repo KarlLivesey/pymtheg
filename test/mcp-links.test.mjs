@@ -581,28 +581,35 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     await graph("index");
     await link("requirement", { id: "R9", title: "Save a value" });
     const candidates = (await link("candidates", { record: "R9" })).items[0];
+    assert.equal(candidates.clear, false);
     // Equal scores, in a stable order: by path (a.go was moved to moved.go).
     assert.deepEqual(
       candidates.candidates.map((c) => [c.identity, c.reason]),
       [
-        ["save_rs", "name has save"],
-        ["SaveTS", "name has save"],
-        ["SaveGo", "name has save"],
-        ["SaveValueLimit", "name has save, value"],
-        ["TestSaveValue", "name has save, value"],
+        ["save_rs", "its name has save"],
+        ["SaveTS", "its name has save"],
+        ["SaveGo", "its name has save"],
+        ["TestSaveValue", "its name has value, save; its path has value, save"],
+        ["SaveValueLimit", "its name has value, save"],
       ],
     );
     // A record whose note names the code exactly points to it.
     await link("requirement", {
       id: "R13",
-      title: "Wrapper for totals",
+      title: "Limitations of totals",
       text: "Implemented by CallerGo.",
     });
-    const named = (await link("candidates", { record: "R13" })).items[0]
-      .candidates[0];
+    const wrapper = (await link("candidates", { record: "R13" })).items[0];
+    assert.equal(wrapper.clear, true);
+    const named = wrapper.candidates[0];
+    // The reason has the word as the code has it.
+    assert.equal(
+      wrapper.candidates.find((c) => c.identity === "SaveValueLimit").reason,
+      "its name has limit; its path has limit",
+    );
     assert.deepEqual(
       [named.identity, named.named, named.reason],
-      ["CallerGo", true, "the record names it; name has caller"],
+      ["CallerGo", true, "the record names it; its name has caller"],
     );
     // A record that calls a linked one is near that code's callers, even
     // with no word in common.
