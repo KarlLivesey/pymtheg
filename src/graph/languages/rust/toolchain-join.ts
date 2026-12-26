@@ -41,6 +41,7 @@ import {
   type LibraryImpls,
   libraryStruct,
 } from "./library-impls.js";
+import { groupEnd, withoutTexts } from "./macro-builds.js";
 import { parseSymbol, type ScipDocument } from "./scip.js";
 import { cargoVersion, fromElsewhere } from "./toolchain-cargo.js";
 import {
@@ -264,20 +265,36 @@ function globbed(text: string, link: JoinFile["result"]["links"][number]) {
     : undefined;
 }
 
+/** A macro call up to its bracket; a name in its text, and what follows. */
+const MACRO_CALL = /[\w$]\s*!\s*(?:\w+\s*)?(?=[([{])/g;
+const NAME_IN_CALL = /(?<![\w$"']|::\s*|(?<!\.)\.\s*)([\p{ID_Start}_]\w*)\s*(::)?/gu;
+
 /**
  * How a file uses the names it writes alone or first in a path: only before
  * `::` (`path`), which is what a module is for, or in another way too. An
- * import can bring a function or a macro of a module's name with it.
+ * import can bring a function or a macro of a module's name with it. In a macro
+ * call's text no link says what a name is.
  */
 function usesOfNames(f: JoinFile): Map<string, "path" | "other"> {
   const out = new Map<string, "path" | "other">();
+  const note = (name: string, path: boolean) => {
+    if (!path) out.set(name, "other");
+    else if (!out.has(name)) out.set(name, "path");
+  };
   for (const { kind, targetName } of f.result.links) {
     if (kind === "imports" || kind === "contains") continue;
     const [, name, more] =
       /^\s*(?:r#)?([\p{ID_Start}_]\w*)\s*(::)?/u.exec(targetName) ?? [];
-    if (!name) continue;
-    if (!more) out.set(name, "other");
-    else if (!out.has(name)) out.set(name, "path");
+    if (name) note(name, !!more);
+  }
+  let after = 0;
+  for (const { index, 0: opening } of f.text.matchAll(MACRO_CALL)) {
+    if (index < after) continue;
+    const from = index + opening.length;
+    after = groupEnd(f.text, from);
+    const call = withoutTexts(f.text.slice(from, after));
+    for (const [, name, more] of call.matchAll(NAME_IN_CALL))
+      note(name!, !!more);
   }
   return out;
 }
@@ -528,10 +545,12 @@ export function joinScip(
         if ((defCount.get(best.key) ?? 0) > 1) return "filter:collision";
         if (link.kind === "imports" && cat === "module" && !glob) {
           const alias = (link.data as { alias?: string } | undefined)?.alias;
-          if (usesOf(alias ?? lastSegment(link.targetName)) === "other")
+          if (usesOf(alias ?? lastSegment(link.targetName)) !== "path")
             return "filter:import-names-module";
         }
-        if (!allowed.has(cat)) return "filter:kind-incompatible";
+        // Before `::*` stands a module or an enum.
+        if (!allowed.has(cat) || (glob && cat !== "module" && cat !== "type"))
+          return "filter:kind-incompatible";
         if (
           cat !== "macro" &&
           cat !== "attr-macro" &&

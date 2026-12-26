@@ -230,6 +230,8 @@ mod unread { elsewhere!(W); }
       ["imports", "std::io::*", "io"],
       ["calls", "fs::read"],
       ["macros", "env"],
+      ["imports", "std::fmt", "fmt"],
+      ["macros", "tap!(fmt)"],
     ];
     let line = 0;
     const imports = joinScip(
@@ -266,7 +268,7 @@ mod unread { elsewhere!(W); }
     ).libraryAnswers.get("src/lib.rs");
     assert.deepEqual(
       uses.map((_, index) => imports.get(index)?.symbol),
-      ["fs", undefined, "io", undefined, undefined],
+      ["fs", undefined, "io", ...Array(4).fill(undefined)],
     );
   } finally {
     await rm(sysroot, { recursive: true, force: true });

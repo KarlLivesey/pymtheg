@@ -270,7 +270,8 @@ export function checkoutFound(st: RustResolver, l: GraphLink, d: Data): Found {
                 : "value"
               : l.kind === "types" && d.structLiteral
                 ? "importType"
-                : ["types", "implements"].includes(l.kind)
+                : ["types", "implements"].includes(l.kind) ||
+                    (l.kind === "imports" && d.glob)
                   ? "type"
                   : "import";
         if (l.kind === "calls") {
