@@ -207,11 +207,13 @@ export const includedConfigs = (text: string): string[] => [
 const README = ["README", "README.md", "README.txt"];
 
 /**
- * What manifests and Cargo's configuration name in the checkout: `packages`,
- * the folders of packages, also of those that no index captured (Git ignores
- * them, say), and `paths`.
+ * What manifests and Cargo's configuration name in the checkout: `folders`,
+ * those with a manifest, also of those that no index captured (Git ignores
+ * them, say), of them the `packages` (a workspace's root need be none), and
+ * `paths`.
  */
 export function namedByCargo(root: string, contexts: readonly Text[]) {
+  const folders = new Set<string>();
   const packages = new Set<string>();
   const paths = new Set<string>();
   const seen = new Set<string>();
@@ -231,7 +233,8 @@ export function namedByCargo(root: string, contexts: readonly Text[]) {
     const at = (from: string, written: string) =>
       posix.join(from, written.replace(/(?:^|\/)[^/]*[*{?[].*$/, ""));
     if (posix.basename(path) === "Cargo.toml") {
-      packages.add(folder);
+      folders.add(folder);
+      if (/^\s*\[?\s*["']?package\b/m.test(text)) packages.add(folder);
       for (const [, , written] of text.matchAll(
         /\bpath\s*=\s*(["'])([^"'\n]+)\1/g,
       ))
@@ -254,5 +257,5 @@ export function namedByCargo(root: string, contexts: readonly Text[]) {
         paths.add(at(folderOf(folder), written));
   }
   paths.delete(".");
-  return { packages: [...packages], paths: [...paths] };
+  return { folders: [...folders], packages, paths: [...paths] };
 }

@@ -43,7 +43,8 @@ const ELSEWHERE =
 
 /** Data and templates, which can hold the names of others. */
 const HOLDS_NAMES = /\.(?:json5?|toml|ya?ml|html?|txt|xml)$/i;
-const OF_TYPESCRIPT = /(?:^|\/)(?:[^/]*[tj]sconfig[^/]*|package|deno)\.jsonc?$/;
+const OF_TYPESCRIPT =
+  /(?:^|\/)(?:(?:[^/]*[tj]sconfig[^/]*|package|deno)\.jsonc?|pnpm-workspace\.yaml|[^/]*[.-]lock\.(?:json|yaml))$/;
 /** Longer ones are data. */
 const MOST_WITH_NAMES = 1024 * 1024;
 
@@ -145,7 +146,7 @@ function rule(
   { named, list, captured, contexts, from }: Asked,
 ) {
   const cargo = namedByCargo(root, contexts);
-  const packages = new Set(cargo.packages);
+  const packages = new Set(cargo.folders);
   const names: Names = {
     paths: new Set([...named.paths, ...cargo.paths, ...list.declared]),
     endings: new Map(
@@ -159,7 +160,7 @@ function rule(
   const nearest = [...packages].sort((a, b) => b.length - a.length);
   /** Folders of packages that no index captured: what is there counts as if
    * Git did not ignore it. */
-  const own = cargo.packages.filter(
+  const own = cargo.folders.filter(
     (folder) => !captured.has(posix.join(folder, "Cargo.toml")),
   );
   const withSource = new Set(
@@ -240,7 +241,7 @@ function rule(
     !captured.has(path) &&
     HOLDS_NAMES.test(path) &&
     counts({ path, ignored }) &&
-    ((packages.has(folderOf(path)) && !OF_TYPESCRIPT.test(path)) ||
+    ((cargo.packages.has(folderOf(path)) && !OF_TYPESCRIPT.test(path)) ||
       isNamed(path, false));
   return {
     counts: (entry: Entry) => [...pathsOf(entry)].some(counts),
