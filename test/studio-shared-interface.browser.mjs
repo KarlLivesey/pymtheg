@@ -99,9 +99,11 @@ try {
         ?.text.includes("OutcomeUnknown"),
     true,
   );
-  await expect(
-    page.locator(".finding-rows [data-row*=OutcomeUnknown]").first(),
-  ).toBeVisible();
+  await page
+    .locator(".finding-rows [data-row*=OutcomeUnknown]")
+    .first()
+    .click();
+  await expect(page.locator(".finding-detail")).toContainText("OutcomeUnknown");
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
   assert.equal(await readFile(join(root, "types.pym"), "utf8"), typesSource);
   await page.reload();

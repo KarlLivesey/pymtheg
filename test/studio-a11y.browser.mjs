@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import assert from "node:assert/strict";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import { mkdtemp, cp, rm } from "node:fs/promises";
@@ -215,6 +216,56 @@ try {
   }
   await looks.press("Enter");
   await expect(page.locator(".source-finding")).toBeVisible();
+  await page.setViewportSize(wide);
+  // Asked for again, a row that was closed opens again.
+  const opened = places.and(page.locator("[aria-expanded=true]"));
+  const first = await opened.getAttribute("data-row");
+  await opened.press("Escape");
+  await expect(opened).toHaveCount(0);
+  await looks.press("Enter");
+  await expect(opened).toHaveAttribute("data-row", first);
+  // What one had looked for gives way to what is asked for from the head.
+  await search.fill("W001");
+  await expect(places).toHaveCount(5);
+  await places.last().click();
+  await looks.press("Enter");
+  await expect(search).toHaveValue("");
+  await expect(opened).toHaveAttribute("data-row", first);
+  // The line between the sides says the width there is, and moves from it.
+  const line = page.getByRole("separator", { name: "Width of the results" });
+  const widths = () =>
+    line.evaluate((one) => ({
+      said: Number(one.ariaValueNow),
+      most: Number(one.ariaValueMax),
+      shown: Math.round(one.nextElementSibling.getBoundingClientRect().width),
+      room: one.parentElement.clientWidth,
+      window: innerWidth,
+    }));
+  /** Once the page has followed the window, what is said is what is shown. */
+  const settled = async (width) => {
+    await expect
+      .poll(async () => {
+        const { said, shown, most, room, window } = await widths();
+        return window === width && said === shown && most === room - 320;
+      })
+      .toBe(true);
+    return (await widths()).shown;
+  };
+  for (const width of [921, 1024, 1440]) {
+    await page.evaluate(() => localStorage.removeItem("pymtheg.results"));
+    await page.setViewportSize({ width, height: 900 });
+    await page.reload();
+    const before = await settled(width);
+    await line.press("ArrowRight");
+    await expect.poll(async () => (await widths()).shown).toBe(before - 24);
+    await line.press("ArrowLeft");
+    await expect.poll(async () => (await widths()).shown).toBe(before);
+  }
+  // As wide as there is room for, also once the window has become narrower.
+  for (let i = 0; i < 20; i++) await line.press("ArrowLeft");
+  const widest = await settled(1440);
+  await page.setViewportSize({ width: 921, height: 900 });
+  assert.ok((await settled(921)) < widest);
   await mkdir(browserEvidence("studio"), { recursive: true });
   await writeFile(
     browserEvidence("studio/accessibility.json"),

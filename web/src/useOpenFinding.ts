@@ -14,6 +14,7 @@ import {
   type FindingGroup,
 } from "../../src/reporting/finding-list";
 import type { Span } from "../../src/shared/identity";
+import type { SourceRange } from "./run-navigation";
 import { isAnalysisStacked } from "./useAnalysisSelection";
 import { useRowKeys } from "./ui/useRowKeys";
 
@@ -28,8 +29,8 @@ export function useOpenFinding(
   }: {
     /** The one in the editor: the text goes along only within it. */
     file: string;
-    /** The finding the text went to last, by its span. */
-    goneTo: Span | undefined;
+    /** Where the text went last; another object each time. */
+    goneTo: SourceRange | null;
     /** Takes the text along; undefined where it is of another version. */
     follow: ((span: Span) => void) | undefined;
     /** Escape with no row open, or the last row went with the focus on it. */
@@ -43,12 +44,14 @@ export function useOpenFinding(
     if (open) setOpen(sameFinding(open, last, groups));
   }
   const places = () => groups.flatMap((group) => group.places);
-  const [gone, setGone] = useState<Span>();
-  if (goneTo !== gone) {
-    setGone(goneTo);
-    const place =
-      goneTo && places().find(({ finding }) => finding.span === goneTo);
+  // Asked for again it opens again. One that a filter hides opens once that has
+  // given way to it.
+  const [gone, setGone] = useState<{ to: SourceRange | null; in: unknown }>();
+  if (goneTo !== gone?.to || (gone.in && gone.in !== groups)) {
+    const span = goneTo?.finding;
+    const place = span && places().find(({ finding }) => finding.span === span);
     if (place) setOpen(place.name);
+    setGone({ to: goneTo, in: span && !place ? groups : undefined });
   }
   function select(name: string | null) {
     setOpen(name);
@@ -64,7 +67,7 @@ export function useOpenFinding(
     follows: true,
   });
   useEffect(() => {
-    if (goneTo && !isAnalysisStacked())
+    if (goneTo?.finding && !isAnalysisStacked())
       list.current
         ?.querySelector(".is-open")
         ?.scrollIntoView({ block: "nearest" });

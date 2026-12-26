@@ -20,7 +20,7 @@ import {
   type RunCheck,
 } from "./app-helpers";
 import { CompareView } from "./CompareView";
-import type { InspectComparison } from "./run-navigation";
+import type { InspectComparison, SourceRange } from "./run-navigation";
 import { CostsView } from "./CostsView";
 import { EvidenceView } from "./EvidenceView";
 import { FindingsView } from "./FindingsView";
@@ -123,8 +123,8 @@ export function AnalysisPane({
   onVerify: (() => void) | undefined;
   edit: (text: string) => void;
   onJump: (span: Span, isAlong?: boolean) => void;
-  /** The finding the text went to last, by its span. */
-  goneTo: Span | undefined;
+  /** Where the text went last; another object each time. */
+  goneTo: SourceRange | null;
   onOpenSnapshot: (path: string) => void;
   // Show an earlier run's frozen snapshot, from History or at a compared span.
   onHistoryInspect: (run: StudioRun) => void;

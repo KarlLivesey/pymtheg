@@ -31,14 +31,16 @@ export function useKeptWidth(widths: Widths) {
 export function Divider({
   label,
   widths,
-  width,
+  width: asked,
   setWidth,
 }: {
   label: string;
   widths: Widths;
+  /** As it was chosen; what there is room for of it is shown. */
   width: number;
   setWidth: (width: number) => void;
 }) {
+  const width = within(asked, widths);
   const from = useRef<{ x: number; width: number } | null>(null);
   const keep = (next: number) => {
     setWidth(next);

@@ -17,7 +17,9 @@ export function WorkArea({
   results: ReactNode;
 }) {
   const [area, setArea] = useState<HTMLElement | null>(null);
-  const [half, setHalf] = useState(narrowest);
+  // As wide as the page shows them while none was chosen: that is the
+  // stylesheet's to say.
+  const [shown, setShown] = useState(narrowest);
   const widths: Widths = {
     key: "pymtheg.results",
     narrowest,
@@ -30,10 +32,11 @@ export function WorkArea({
       ref={(element) => {
         if (!element) return;
         setArea(element);
+        const pane = element.lastElementChild!;
         const room = new ResizeObserver(() =>
-          setHalf(Math.round(element.clientWidth / 2)),
+          setShown(Math.round(pane.getBoundingClientRect().width)),
         );
-        room.observe(element);
+        room.observe(pane);
         return () => room.disconnect();
       }}
       style={
@@ -46,7 +49,7 @@ export function WorkArea({
       <Divider
         label="Width of the results"
         widths={widths}
-        width={width ?? half}
+        width={width ?? shown}
         setWidth={setWidth}
       />
       {results}

@@ -54,7 +54,7 @@ try {
   await page.locator(".cm-content").press("ControlOrMeta+a");
   await page.keyboard.insertText(original.replace("save(true)", "save(1)"));
   await page.getByRole("button", { name: /Check design/ }).click();
-  await expect(wrong).toHaveCount(0);
+  await expect(page.locator(".finding-rows [data-code]")).toHaveCount(0);
   if ((await readFile(join(root, "main.pym"), "utf8")) !== original)
     throw Error("Unsaved correction wrote to disk");
   await openView(page, "Structure");

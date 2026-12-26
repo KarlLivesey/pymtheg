@@ -26,9 +26,15 @@ try {
   // The counterexample records the earlier operation in its own assumptions.
   assert.ok(report.diagnostics.some((one) => one.code === "C004"));
   await writeFile(join(root, "types.pym"), "type Count = Nat;");
+  // Enough findings for the filter, which the import has to clear.
+  const earlier = 10;
   await writeFile(
     file,
-    'import "types.pym"; flow main() -> Bool { return missing; }',
+    'import "types.pym"; flow main() -> Bool { return missing; }' +
+      Array.from(
+        { length: earlier - 1 },
+        (_, i) => `\nflow m${i}() -> Bool { return missing; }`,
+      ).join(""),
   );
   app = await startStudio({ path: root });
   browser = await browserType().launch({
@@ -51,6 +57,8 @@ try {
   await includeSource.check();
   await page.getByLabel("Keep original paths").check();
   await page.getByRole("button", { name: "Findings", exact: true }).click();
+  await page.getByLabel("Search findings").fill("previous design");
+  await expect(finding(page, "N002")).toHaveCount(0);
   // The menu opens from the keyboard on its first action that can be used.
   await page.getByRole("button", { name: "More", exact: true }).focus();
   await page.keyboard.press("Enter");
@@ -155,13 +163,13 @@ try {
     name: "Findings for this file · main.pym",
   });
   await expect(fileFindings).toHaveAccessibleDescription(
-    `${report.diagnostics.length} new, 1 no longer reported`,
+    `${report.diagnostics.length} new, ${earlier} no longer reported`,
   );
   await fileFindings.press("Enter");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
   await expect(page.locator(".comparison-finding")).toHaveCount(
-    report.diagnostics.length + 1,
+    report.diagnostics.length + earlier,
   );
   await page
     .getByRole("combobox", { name: "Finding changes", exact: true })
@@ -178,8 +186,10 @@ try {
   const errors = page.getByRole("button", { name: /^Faults/ });
   await errors.press("Enter");
   await group.selectOption("notReported");
-  await expect(page.locator(".comparison-finding")).toHaveCount(1);
-  await expect(page.locator(".comparison-finding")).toContainText("N002");
+  await expect(page.locator(".comparison-finding")).toHaveCount(earlier);
+  await expect(page.locator(".comparison-finding").first()).toContainText(
+    "N002",
+  );
   await search.fill("t002");
   await expect(page.getByText("No matching findings.")).toBeVisible();
   await group.selectOption("added");

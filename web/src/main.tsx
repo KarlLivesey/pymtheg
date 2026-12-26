@@ -1270,7 +1270,7 @@ function App() {
                     }
                     edit={edit}
                     onJump={jumpToSource}
-                    goneTo={range?.finding}
+                    goneTo={range}
                     onOpenSnapshot={(path) => {
                       if (!current) return;
                       setEditorMode("text");

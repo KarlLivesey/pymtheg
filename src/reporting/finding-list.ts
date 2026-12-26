@@ -14,8 +14,10 @@ export interface FindingPlace {
   column: number | null;
   /** What stands there, or what is said of it where there is nothing. */
   words: string;
-  /** The line's text: it tells alike findings apart after an edit. */
+  /** The line's text, and that of the whole file as it was checked: they tell
+   * alike findings apart after an edit. */
   text: string;
+  source: string;
   /** Another place of the group is on that line. */
   isShared: boolean;
 }
@@ -32,6 +34,7 @@ const alike = ({ code, span, message }: Finding) =>
 export function groupFindings(
   findings: readonly Finding[],
   explain: (finding: Finding) => ExplainedFinding,
+  sourceAt: (finding: Finding) => string | undefined,
 ): FindingGroup[] {
   const groups = new Map<string, FindingGroup>(),
     alikes = new Map<string, number>();
@@ -63,6 +66,7 @@ export function groupFindings(
       column,
       words: words?.trim() || finding.message,
       text: excerpt?.split("\n")[0]?.trim() ?? "",
+      source: sourceAt(finding) ?? "",
       isShared: false,
     });
   }
@@ -78,9 +82,21 @@ export function groupFindings(
   return [...groups.values()];
 }
 
-/** The place in `after` of the finding `name` of `before`: alike, and on a line
- * of the same text wherever that stands now. If its own line was edited, it is
- * the one that no other finding from before explains. Null: it is gone. */
+/** How much two texts have in common at their start, and then at their end. */
+function common(before: string, after: string) {
+  const most = Math.min(before.length, after.length);
+  let start = 0,
+    end = 0;
+  while (start < most && before[start] === after[start]) start++;
+  while (end < most - start && before.at(-1 - end) === after.at(-1 - end))
+    end++;
+  return { start, end };
+}
+
+/** The place in `after` of the finding `name` of `before`; null: it is gone.
+ * What stands before or after all that was edited has only moved with its text.
+ * In between it is told by its line; one that was there before and has its own
+ * finding still is never taken for it. */
 export function sameFinding(
   name: string,
   before: readonly FindingGroup[],
@@ -95,15 +111,29 @@ export function sameFinding(
     alike(finding) === alike(was.finding);
   const then = old.filter(isAlike),
     now = all(after).filter(isAlike);
-  const onText = (places: FindingPlace[]) =>
+  if (!now[0]) return null;
+  const { start, end } = common(was.source, now[0].source);
+  const at = ({ finding }: FindingPlace) => finding.span.start;
+  const isMoved = (place: FindingPlace) =>
+    at(place) < start || at(place) >= place.source.length - end;
+  if (isMoved(was)) {
+    const by = at(was) < start ? 0 : now[0].source.length - was.source.length;
+    return now.find((place) => at(place) === at(was) + by)?.name ?? null;
+  }
+  const edited = then.filter((place) => !isMoved(place)),
+    found = now.filter((place) => !isMoved(place));
+  const onLine = (places: FindingPlace[]) =>
     places.filter(({ text }) => text === was.text);
-  const there = onText(now);
-  if (there.length)
-    return there[Math.min(onText(then).indexOf(was), there.length - 1)]!.name;
-  const others = new Set(
-    then.filter((place) => place !== was).map(({ text }) => text),
-  );
-  return now.find(({ text }) => !others.has(text))?.name ?? null;
+  // As many as before, each is what it was; first of those on such a line.
+  for (const [one, other] of [
+    [onLine(edited), onLine(found)],
+    [edited, found],
+  ] as const)
+    if (one.length === other.length) return other[one.indexOf(was)]!.name;
+  // Some were mended, or are new: the only one on a line of no other.
+  const lines = new Set(edited.map(({ text }) => text));
+  const fresh = found.filter(({ text }) => !lines.has(text));
+  return fresh.length === 1 && !onLine(found).length ? fresh[0]!.name : null;
 }
 
 /** The first `most` of a list, and one further down that has to be there. One

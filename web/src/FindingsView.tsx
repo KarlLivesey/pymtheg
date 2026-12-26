@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: MIT
 // The findings of a run: their rows, a filter where there are many, and at the
 // end those of the files that use this one.
-import { useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   findingPresenter,
   scenarioGuidance,
@@ -21,6 +28,7 @@ import {
   selectFindings,
 } from "./FindingFilters";
 import { FindingRows } from "./FindingRows";
+import type { SourceRange } from "./run-navigation";
 import { narrowingSearch } from "./narrowing-search";
 import { findingTraces, TraceLink, traceTargets } from "./TraceLink";
 import { Empty } from "./ui/Empty";
@@ -69,8 +77,8 @@ export function FindingsView({
   file: string;
   /** It is not of the text as it is now. */
   isOlder: boolean;
-  /** The finding the text went to last, by its span. */
-  goneTo: Span | undefined;
+  /** Where the text went last; another object each time. */
+  goneTo: SourceRange | null;
   /** Whether the text goes along with the open row. */
   isFollowed: boolean;
   /** Escape with no row open. */
@@ -127,23 +135,41 @@ export function FindingsView({
   const { rows: findings } = search(query.toLowerCase());
   const filtered =
     filter !== "all" || findingFile !== null || query !== "" || tracedOnly;
-  const explain = useMemo(
-    () =>
-      report
-        ? findingPresenter(report, snapshotSource(root, report.snapshot.files))
-        : null,
+  const sourceAt = useMemo(
+    () => snapshotSource(root, report?.snapshot.files),
     [report, root],
   );
-  const own = useMemo(
-    () => (explain ? groupFindings(findings, explain) : []),
-    [findings, explain],
+  const explain = useMemo(
+    () => (report ? findingPresenter(report, sourceAt) : null),
+    [report, sourceAt],
   );
+  const grouped = useCallback(
+    (of: readonly Finding[]) =>
+      explain
+        ? groupFindings(of, explain, ({ span }) => sourceAt(span)?.text)
+        : [],
+    [explain, sourceAt],
+  );
+  const own = useMemo(() => grouped(findings), [grouped, findings]);
   const ofUsers = useMemo(
-    () => (explain ? groupFindings(consumers?.diagnostics ?? [], explain) : []),
-    [consumers, explain],
+    () => grouped(consumers?.diagnostics ?? []),
+    [grouped, consumers],
   );
   const everyone = useMemo(() => [...own, ...ofUsers], [own, ofUsers]);
   const list = useRef<HTMLDivElement>(null);
+  // Asked for from the head or the text, a finding is not kept back by what one
+  // had looked for before.
+  const wentTo = useRef(goneTo);
+  const giveWay = useEffectEvent(() => {
+    const span = goneTo?.finding;
+    const isIt = (one: Finding) => one.span === span;
+    if (span && all.some(isIt) && !findings.some(isIt)) onResetFilters();
+  });
+  useEffect(() => {
+    if (wentTo.current === goneTo) return;
+    wentTo.current = goneTo;
+    giveWay();
+  }, [goneTo]);
   // Its rows are there only while they are seen: the keys go to what is.
   const [areUsersOpen, setUsersOpen] = useState(false);
   const { open, select, keys } = useOpenFinding(list, everyone, {

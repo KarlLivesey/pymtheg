@@ -382,6 +382,7 @@ test("the same title is said once, faults first, and an open finding is found ag
         };
       }),
       explain,
+      () => source,
     );
   };
   const before = listOf(
@@ -410,12 +411,25 @@ test("the same title is said once, faults first, and an open finding is found ag
     5,
   );
   const bad = (n) => Array(n).fill(["N", "bad"]);
-  const at = (place, source, n) => {
+  const at = (place, source, n, from = before) => {
     const after = listOf(source, ...bad(n));
-    const name = sameFinding(place.name, before, after);
+    const name = sameFinding(place.name, from, after);
     const now = after.flatMap((g) => g.places).find((p) => p.name === name);
     return now ? `${now.line}:${now.column}` : null;
   };
+  // Two alike on lines alike: only where they stand tells them apart.
+  const twins = "a bad;\nx\na bad;\ny";
+  const pair = listOf(twins, ...bad(2));
+  const [upper, lower] = pair[0].places;
+  for (const [what, place, source, n, expected] of [
+    ["a note on its line", lower, "a bad; // n\nx\na bad; // n\ny", 2, "3:3"],
+    ["on the lower alone", lower, "a bad;\nx\na bad; // n\ny", 2, "3:3"],
+    ["the upper stays that", upper, "a bad;\nx\na bad; // n\ny", 2, "1:3"],
+    ["the lower is mended", lower, "a bad;\nx\na;\ny", 1, null],
+    ["the upper is mended", lower, "a;\nx\na bad;\ny", 1, "3:3"],
+    ["mended, and one above", lower, "z\na bad;\nx\na;\ny!", 1, null],
+  ])
+    assert.equal(at(place, source, n, pair), expected, what);
   for (const [what, place, source, n, expected] of [
     ["lines put above", second, "\n\none bad\ntwo bad bad", 3, "4:5"],
     ["an alike one above mended", second, "one\ntwo bad bad", 2, "2:5"],
