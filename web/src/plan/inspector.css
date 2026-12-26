@@ -122,3 +122,7 @@
     padding-right: 0;
   }
 }
+/* What takes the focus comes into view with its ring. */
+.architecture-detail :is(a, button, input, textarea, summary) {
+  scroll-margin-block: 6px;
+}

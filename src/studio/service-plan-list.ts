@@ -428,7 +428,7 @@ function nextList(reading: Reading): Listed {
             }
           : awaited
             ? {
-                brief: `${Number(awaited)} ${awaited === 1 ? "version" : "wait"} for it`,
+                brief: `${Number(awaited)} ${awaited === 1 ? "waits" : "wait"} for it`,
                 more: 0,
                 waits: true,
               }
