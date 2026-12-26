@@ -12,6 +12,8 @@ import {
 } from "react";
 import type { ProjectView } from "../../src/studio/protocol";
 import { basename } from "./app-helpers";
+import { designWords } from "./design-words";
+import "./fault-marks.css";
 import { narrowingSearch } from "./narrowing-search";
 import { Button } from "./ui/Button";
 import { IconButton } from "./ui/IconButton";
@@ -122,22 +124,27 @@ export function FileExplorer({
   // when folder grouping inserts it above previously visible files.
   const pageFocus = useRef<string | undefined>(undefined);
   const focusNewRow = useCallback((row: HTMLButtonElement | null) => {
-    if (row && row.title === pageFocus.current) {
+    if (row && row.ariaLabel === pageFocus.current) {
       pageFocus.current = undefined;
       row.focus();
     }
   }, []);
+  const known = project?.known;
+  const wordOf = useMemo(() => designWords(known), [known]);
   function fileButton(path: string, label = basename(path)) {
+    const { words, sign } = wordOf(path);
     return (
       <button
         ref={focusNewRow}
         className={`file-row ${file === path ? "selected" : ""}`}
         onClick={() => onOpen(path)}
         aria-current={file === path ? "true" : undefined}
-        title={path}
+        title={`${path}: ${words}`}
         aria-label={path}
+        aria-description={words}
       >
         <strong>{label}</strong>
+        {sign && <i className={`fault-sign ${sign}`} aria-hidden="true" />}
         {draftPaths.has(path) && (
           <i className="dirty-dot" aria-label="Unsaved changes" />
         )}

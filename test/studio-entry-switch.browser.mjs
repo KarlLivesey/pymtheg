@@ -24,7 +24,7 @@ try {
   // Small breaks its invariant; Big has more states than are tried at once.
   await writeFile(
     join(root, "c.pym"),
-    'import "d.pym";\nop pick() -> Bool ensures result;\nmachine Small { state done: Bool = false; event finish when !done { done = true; } invariant open = !done; }\nmachine Big { state a: Nat in 0..900 = 0; state b: Nat in 0..900 = 0; state c: Nat in 0..900 = 0; event left when a < 900 { a = a + 1; } event right when b < 900 { b = b + 1; } event up when c < 900 { c = c + 1; } invariant fine = a <= 900; }',
+    'import "d.pym";\nrule pick(n: Nat) -> Nat ensures result >= n = n * n;\nmachine Small { state done: Bool = false; event finish when !done { done = true; } invariant open = !done; }\nmachine Big { state a: Nat in 0..900 = 0; state b: Nat in 0..900 = 0; state c: Nat in 0..900 = 0; event left when a < 900 { a = a + 1; } event right when b < 900 { b = b + 1; } event up when c < 900 { c = c + 1; } invariant fine = a <= 900; }',
   );
   const small = {
     file: "a.pym",

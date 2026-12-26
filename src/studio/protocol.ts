@@ -83,11 +83,16 @@ export interface DesignKnown {
   file: string;
   /** What the checks found in the file as it is, each finding once. */
   findings: number;
+  /** How many of them are faults, the others being worth a look; null where a
+   * check kept by an earlier version does not say it. */
+  faults: number | null;
   /** What running a flow or machine of it found in other files. */
   elsewhere: {
     check: "simulate" | "verify";
     entry: string;
     findings: number;
+    /** As `faults` above: without one it did not fail. */
+    faults: number | null;
     files: string[];
   }[];
   /** Their questions that are still without an answer. */
@@ -99,6 +104,9 @@ export interface DesignKnown {
 }
 export interface DesignsKnown {
   designs: DesignKnown[];
+  /** Those of the others that were checked as they are now: nothing was found.
+   * Of a design in neither, no check says anything. */
+  clean: string[];
   /** The files each kept run read that are another now. */
   changed: Record<string, string[]>;
 }

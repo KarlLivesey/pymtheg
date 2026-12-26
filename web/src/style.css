@@ -91,6 +91,10 @@
   font-family: var(--mono);
   flex-shrink: 0;
 }
+.file-row > .fault-sign {
+  flex-shrink: 0;
+  margin: 0 2px 0 auto;
+}
 .dirty-dot {
   background: var(--lichen);
   width: 6px;
@@ -98,6 +102,9 @@
   border-radius: 50%;
   margin-left: auto;
   flex-shrink: 0;
+}
+.fault-sign + .dirty-dot {
+  margin-left: 0;
 }
 [aria-labelledby="record-code-links"] .text-link[aria-disabled="true"] {
   color: var(--ink-2);

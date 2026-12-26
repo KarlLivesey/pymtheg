@@ -344,6 +344,40 @@ test("each design keeps what its last check of each kind found, until it is mend
       ["m.pym", 1, []],
     ];
     assert.deepEqual(await known(), found);
+    // Faults and what is worth a look apart; clean only what was checked as it
+    // is now; of one never checked, nothing.
+    const facts = async () => {
+      const { designs, clean } = (await studio.project(app.service)).known;
+      return [
+        designs.map((d) => `${d.file} ${d.faults} of ${d.findings}`),
+        clean,
+      ];
+    };
+    await put("never.pym", source);
+    await put(
+      "look.pym",
+      "op read() -> Unit effects(remote.Store) stable;\nflow f(n: Nat) -> Unit effects(remote.Store) bound n <= 3 { for i in n { call read(); } }",
+    );
+    await run("look.pym");
+    const [withMore, clean] = await facts();
+    assert.deepEqual(withMore.slice(0, 2), ["bad.pym 1 of 1", "m.pym 1 of 1"]);
+    assert.match(withMore[2], /^look\.pym 0 of [1-9]/);
+    assert.deepEqual(clean, ["good.pym"]);
+    // What is trusted is not open, and what is broken is not open as well.
+    await put("given.pym", "op pick() -> Bool ensures result;");
+    await run("given.pym");
+    await put("wrong.pym", "flow f() -> Nat { return false; }");
+    await run("wrong.pym");
+    const { designs } = (await studio.project(app.service)).known;
+    assert.ok((await facts())[1].includes("given.pym"));
+    assert.equal(designs.find((d) => d.file === "wrong.pym").unsettled, 0);
+    await rm(join(dir, "given.pym"));
+    await rm(join(dir, "wrong.pym"));
+    await put("good.pym", source + "\n");
+    assert.deepEqual((await facts())[1], []);
+    await put("good.pym", source);
+    assert.deepEqual((await facts())[1], ["good.pym"]);
+    await rm(join(dir, "look.pym"));
     await app.close();
     app = await startStudio({ path: dir });
     assert.deepEqual(await known(), found);
@@ -361,6 +395,29 @@ test("each design keeps what its last check of each kind found, until it is mend
     await run("uses.pym");
     found.push(["uses.pym", 0, [], "verify outer: lib.pym 1"]);
     assert.deepEqual(await known(), found);
+    // What it met there is a fault only where it is one.
+    const met = async (file) =>
+      (await studio.project(app.service)).known.designs.find(
+        (d) => d.file === file,
+      ).elsewhere[0];
+    assert.equal((await met("uses.pym")).faults, 1);
+    await put(
+      "calm.pym",
+      "op read() -> Unit effects(remote.Store) stable;\nflow f() -> Unit effects(remote.Store) { call read(); }\nflow inner() -> Unit {}",
+    );
+    await put(
+      "calls.pym",
+      'import "calm.pym"; flow outer() -> Unit { call inner(); }',
+    );
+    const calls = await run("calls.pym");
+    await run("calls.pym", {
+      kind: "verify",
+      entry: calls.symbols.find((s) => s.name === "outer").id,
+    });
+    const { findings, faults } = await met("calls.pym");
+    assert.deepEqual([findings, faults], [1, 0]);
+    await rm(join(dir, "calls.pym"));
+    await rm(join(dir, "calm.pym"));
     // A result that cannot be read is as if it had never been, once the run
     // it was of is kept no longer.
     for (let i = 0; i < 3; i++) await run("good.pym");
@@ -371,8 +428,14 @@ test("each design keeps what its last check of each kind found, until it is mend
     cache.exec(
       "UPDATE design_results SET payload = substr(payload, 1, 20) WHERE key LIKE '%uses.pym%'",
     );
+    // One of an earlier version does not say which are faults.
+    cache.exec(
+      `UPDATE design_results SET payload = json_remove(payload, '$.found."bad.pym".faults') WHERE key LIKE '%bad.pym%'`,
+    );
     cache.close();
     app = await startStudio({ path: dir });
+    const [earlier] = await facts();
+    assert.ok(earlier.includes("bad.pym null of 1"), earlier.join());
     found.pop();
     assert.deepEqual(await known(), found);
     // An import that was not there and is made later is another text, too.
