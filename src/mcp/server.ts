@@ -25,6 +25,8 @@ import { output } from "./server-shared.js";
 import { registerDesignTools } from "./server-design.js";
 import { registerInterfaceTool } from "./server-interface.js";
 import { registerResultTools } from "./server-results.js";
+import { AskAPerson } from "../architecture/design-question.js";
+import { refusal } from "./operation-errors.js";
 import * as agentWorkspace from "./workspace.js";
 import { withReaderLeases } from "../studio/service-architecture-access.js";
 export function createAgentServer(
@@ -55,6 +57,9 @@ export function createAgentServer(
           try {
             return await handler(...a);
           } catch (error) {
+            // The same answer from every tool: no call of theirs is at fault.
+            if (error instanceof AskAPerson)
+              return output({ error: refusal(error, workspace.root) }, true);
             throw publicError(error, workspace.root);
           }
         }, undefined),

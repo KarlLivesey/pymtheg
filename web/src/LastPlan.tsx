@@ -1,18 +1,33 @@
 // SPDX-License-Identifier: MIT
 // The design files cannot be read as they are, mostly for a pull that met a
 // change: the plan is shown as it was before, and this says so.
+import { Button } from "./ui/Button";
 import { Notice } from "./ui/Notice";
 
 export const LastPlanNotice = ({
   refused,
-  asks,
+  questions,
+  onLook,
 }: {
   refused: string;
-  asks: boolean;
+  /** How many wait for a person's choice. */
+  questions: number;
+  onLook: () => void;
 }) => (
-  <Notice level="first" role="alert">
-    You see the plan as it was last read. Saving waits until{" "}
-    {asks ? "you have chosen" : "the design files are mended"}. {refused}
+  <Notice
+    level="first"
+    role="alert"
+    actions={
+      questions > 0 && (
+        <Button bar onClick={onLook}>
+          Look at both
+        </Button>
+      )
+    }
+  >
+    {questions > 0
+      ? `Saving waits for ${questions === 1 ? "one choice" : `${questions.toLocaleString("en")} choices`}: the plan was changed here and in the files. Until then neither you nor an agent can save. You can go on reading the plan as it was saved here.`
+      : `You see the plan as it was last read. Saving waits until the design files are mended. ${refused}`}
   </Notice>
 );
 

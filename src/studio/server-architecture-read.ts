@@ -45,7 +45,7 @@ import {
   viewFilters,
   type PlanListView,
 } from "../shared/plan-list.js";
-import { lastPlan, studioOverview } from "./service-overview.js";
+import { designWaiting, lastPlan, studioOverview } from "./service-overview.js";
 import { entitiesById, resolveTarget } from "./service-revision-index.js";
 
 const planId = (key: string) =>
@@ -215,6 +215,8 @@ export async function architectureReadRoutes({
         Number(url.searchParams.get("limit") ?? 20),
       ),
     );
+  if (req.method === "GET" && url.pathname === "/api/design-waiting")
+    return send(await designWaiting(service, abortOnClose(res).signal));
   if (req.method === "GET" && url.pathname === "/api/last-plan")
     return send(await lastPlan(service, abortOnClose(res).signal));
   if (req.method === "GET" && url.pathname === "/api/overview")
@@ -466,6 +468,7 @@ export async function architectureReadRoutes({
       throw error;
     });
     const view: RecordCandidates = {
+      clear: found.candidateRecords[0]?.clear ?? false,
       candidates: (found.candidateRecords[0]?.candidates ?? []).map((c) => ({
         ref: c.graphId,
         name: c.name,
