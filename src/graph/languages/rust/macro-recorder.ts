@@ -11,7 +11,8 @@
  * gives another context is not kept, nor is one it puts where the name may
  * still be dropped or rewritten: under a condition or in a macro call. Only
  * `#[cfg(test)]` changes nothing: rust-analyzer reads the project with `test`
- * on, and a name that comes out once has nothing in its place without it.
+ * on, and a name that comes out once has nothing in its place without it, but
+ * where the macro gives other code for a build without tests.
  */
 import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
@@ -311,6 +312,8 @@ function expansionRecord(
   // rust-analyzer's index gives an item in a function the symbol of one
   // outside it by that name: which of the two is meant is not told.
   const made = new Set<string>();
+  /** The words of each condition. */
+  const said = new Map<Enclosure, string[]>();
   const out = new Map<
     string,
     { context: number; text: string; over: readonly Enclosure[] }[]
@@ -319,12 +322,19 @@ function expansionRecord(
     response.tree,
     response.span_data_table,
   )) {
+    const condition = over.at(-1);
+    if (condition && isCondition(condition.path))
+      said.set(condition, [...(said.get(condition) ?? []), text]);
     const same = out.get(place(span));
     const name = { context: span[4]!, text, over };
     if (declared && span[4]! < FIRST_ROOT) made.add(text);
     if (same) same.push(name);
     else out.set(place(span), [name]);
   }
+  // Code for a build without `test`, beside that for one with it.
+  const without = [...said.values()].some(
+    (words) => words.includes("not") && words.includes("test"),
+  );
   const kept: WrittenName[] = [];
   const lost: WrittenName[] = [];
   const taken: WrittenName[] = [];
@@ -359,7 +369,8 @@ function expansionRecord(
       found[0]!.context === context;
     const written = new Set(over.map(keyOf));
     const added = (once ? found[0]!.over : []).filter(
-      (enclosure) => !written.has(keyOf(enclosure)) && !enclosure.forTests,
+      (enclosure) =>
+        !written.has(keyOf(enclosure)) && (without || !enclosure.forTests),
     );
     const unknown = added.filter(
       ({ kind, path }) => kind === "attribute" && !leavesItem(path),
