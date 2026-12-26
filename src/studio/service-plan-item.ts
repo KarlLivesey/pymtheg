@@ -444,8 +444,14 @@ export async function savePlanItem(
       }
     if (Object.keys(linkBaselines).length) item.linkBaselines = linkBaselines;
     else delete item.linkBaselines;
-    // Renamed here as by `renameFrom`: it says which ID it had.
-    if (target && now && item.id !== originalId)
+    // Renamed as by `renameFrom`: it says which ID it had, unless that is still
+    // another's, whom this one gave way to.
+    if (
+      target &&
+      now &&
+      item.id !== originalId &&
+      !current.items.some((i, at) => at !== position && i.id === originalId)
+    )
       item.previousIds = renamedRecord(now, item.id).previousIds;
     updateDecision(now, item, headId ?? "");
     if (position < 0) current.items.push(item);
