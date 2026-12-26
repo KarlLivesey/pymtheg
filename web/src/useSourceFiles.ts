@@ -212,7 +212,11 @@ export function useSourceFiles({
         const changedBuffer =
           buffer !== undefined &&
           buffer !== (prior?.loaded === false ? loaded.text : prior?.text);
-        if (changedBuffer && prior?.hash !== loaded.hash) {
+        if (
+          changedBuffer &&
+          bufferBase.expected(bufferBases, path, prior?.hash ?? null) !==
+            loaded.hash
+        ) {
           // Keep the old base until the user explicitly resolves both versions.
           showConflict(loaded);
           if (!check) return false;
