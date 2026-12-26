@@ -57,6 +57,10 @@ import { labelPositions } from "../dist/graph/languages/rust/positions.js";
 import { until } from "./until.ts";
 import { registrySource } from "./graph-rust-macro-lock.ts";
 import { statistics } from "../dist/graph/languages/typescript/index.js";
+import {
+  keptParses,
+  sharedParses,
+} from "../dist/graph/languages/typescript/project-parses.js";
 import ts from "typescript";
 import v8 from "node:v8";
 
@@ -997,6 +1001,26 @@ test("an edit of a caller, in a project the called file never reads, settles the
   } finally {
     graphStore.close(store);
   }
+});
+
+test("parsed files are kept up to the bound: installed ones first, then those just used", () => {
+  const parsed = (name) => {
+    const text = " ".repeat(1000);
+    return [name, { key: "", text, file: ts.createSourceFile(name, text, 99) }];
+  };
+  const [own, installed, before] = [
+    parsed("/src/a.ts"),
+    parsed("/node_modules/x/i.d.ts"),
+    parsed("/src/before.ts"),
+  ];
+  const shared = sharedParses({ files: new Map([before]), bytes: 0 }, true);
+  shared.recorded = new Map([own, installed]);
+  const kept = (most) => [...keptParses(shared, most).files.keys()];
+  // A declaration file of 1,000 characters takes 20 KB, a source 34 KB.
+  assert.deepEqual(kept(100_000), [installed[0], own[0], before[0]]);
+  assert.deepEqual(kept(60_000), [installed[0], own[0]]);
+  assert.deepEqual(kept(30_000), [installed[0]]);
+  assert.deepEqual(kept(10_000), []);
 });
 
 test("another process's complete index between the session's completion read and its baseline drops what the session kept", async () => {
