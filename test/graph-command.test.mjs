@@ -646,6 +646,23 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
       } finally {
         graphStore.close(store);
       }
+      // Git ignores it no more: it is recorded as any other.
+      await writeFile(join(root, ".gitignore"), "/ts/extra.ts\n");
+      const plain = await executeGraph({ command: "sync", root });
+      assert.equal(plain.sync.complete, true);
+      const again = openSqliteGraphStore(
+        join(root, ".pymtheg/rebuildable/code-graph.sqlite"),
+        undefined,
+        { readOnly: true },
+      );
+      try {
+        const named = graphStore
+          .contexts(again)
+          .find(({ path }) => path === "named/.gen/tsconfig.json");
+        assert.equal(named.ignored, undefined);
+      } finally {
+        graphStore.close(again);
+      }
     }
   });
 });

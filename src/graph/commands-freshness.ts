@@ -26,6 +26,7 @@ import { fetchesRustDependencies } from "./index-options.js";
 import type { DependencyAnswer } from "../shared/config.js";
 import { contentHash } from "./identity.js";
 import type { LanguageRegistry } from "./registry.js";
+import { takenByName, type SourceFilter } from "./source-filter.js";
 import { rustRouteWaits } from "./rust-route-waits.js";
 import type { SqliteGraphStore } from "./store.js";
 import { stageSync } from "./work.js";
@@ -62,6 +63,7 @@ export function staleFilesOf(
   metadata: CommandMetadata,
   registry: LanguageRegistry,
   arrivals: string[],
+  filter: SourceFilter,
 ): { stale: StaleFile[]; restamped: boolean } {
   const inputs = checkDependencyInputs(root, metadata.contexts);
   // A followed context file (a config another names) matches no pattern:
@@ -86,6 +88,10 @@ export function staleFilesOf(
       })),
       ...followed,
       ...arrivals.map((path) => ({ path, change: "context" as const })),
+      // Recorded as ignored, and Git ignores it no more.
+      ...metadata.contexts
+        .filter(({ path, ignored }) => ignored && !takenByName(filter, path))
+        .map(({ path }) => ({ path, change: "context" as const })),
     ],
     restamped: inputs.restamped,
   };

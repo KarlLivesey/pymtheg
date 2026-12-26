@@ -1183,6 +1183,20 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     revision = await synced(revision);
     if (revision === null) return;
     await equalToCold("ignore rules changed and changed back");
+    // A base named without its ending: `tsconfig.base` itself is not there and
+    // never will be. The server syncs once, and rests.
+    write(root, "tsconfig.base.json", '{"compilerOptions":{"strict":true}}');
+    write(root, "base/tsconfig.json", '{"extends":"../tsconfig.base"}');
+    write(root, "base/x.ts", "export const x = 1;\n");
+    revision = await synced(revision);
+    if (revision === null) return;
+    for (let asked = 0; asked < 5; asked++) {
+      const rested = await status();
+      assert.equal(rested.autoSync.pending, false, JSON.stringify(rested));
+      assert.equal(rested.revision, revision, JSON.stringify(rested));
+      assert.equal(rested.complete, true, JSON.stringify(rested));
+    }
+    await equalToCold("a base named without its ending");
     // A config that Git ignores is read, and watched, where another config
     // names it: when it is made, changed and removed.
     replace(".gitignore", ".gen/\n");

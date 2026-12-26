@@ -268,6 +268,8 @@ export async function startProjectSync(
       jobs.upgrade.child !== undefined,
     () => upgradeAfter(jobs.upgrade, "stale", true),
   );
+  /** The set of named files that the tree was last watched anew for. */
+  let watchedFor: string | undefined;
   const autoSync: AutoSync = startAutoSync(root, {
     registry,
     loadFilter: () => watchedSourceFilter(root),
@@ -326,8 +328,14 @@ export async function startProjectSync(
             : (job.error?.message ?? `Auto-sync ended ${job.state}`),
         );
       // A config that names a file Git ignores: from now on it is watched.
-      if (autoSync.watch?.filter && namesMoved(root, autoSync.watch.filter))
+      // Once for each set of names: one that watching anew leaves unknown to
+      // the filter must not start the next sync, and that one the next.
+      const filter = autoSync.watch?.filter;
+      const names = filter && namesMoved(root, filter);
+      if (names !== undefined && names !== watchedFor) {
+        watchedFor = names;
         void rewatch(autoSync);
+      }
     },
   });
   // The sync process shares no memory: it reads the notice count from this
