@@ -1179,7 +1179,7 @@ function App() {
                   onNavigate={navigate}
                   onTrace={selection.openTrace}
                   onFormat={() => void formatBuffer()}
-                  onReviewDeleted={() => source.rememberDeletedFile(file)}
+                  onReviewDeleted={() => source.reviewGone(file)}
                   hintSymbol={authoringSymbol}
                   onEditInterface={
                     !frozen && !interfaceForm.pendingInterface

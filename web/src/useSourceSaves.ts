@@ -8,6 +8,7 @@ import {
   api,
   ApiError,
   fetchSource,
+  goneAt,
   sourceFile as readSourceFile,
 } from "./api";
 
@@ -30,7 +31,7 @@ export function useSourceSaves({
   learn,
   setError,
   setDiskConflict,
-  rememberDeletedFile,
+  showGone,
   cancelReload,
 }: {
   bufferBases: bufferBase.SourceBufferBases;
@@ -39,7 +40,7 @@ export function useSourceSaves({
   learn: (told: readonly StudioFile[], savedOver?: string | null) => void;
   setError: SetState<string>;
   setDiskConflict: (file: StudioFile) => void;
-  rememberDeletedFile: (path: string) => void;
+  showGone: (path: string, seen: number) => void;
   cancelReload: (path: string) => void;
 }) {
   const [savingPaths, setSavingPaths] = useState(() => new Set<string>()),
@@ -159,8 +160,9 @@ export function useSourceSaves({
         fail();
         setError(saveError);
       }
-      if (saveError.includes("File was deleted on disk")) {
-        rememberDeletedFile(target);
+      const seen = goneAt(e);
+      if (seen !== undefined) {
+        showGone(target, seen);
         return;
       }
       if (isChanged) {
@@ -170,7 +172,12 @@ export function useSourceSaves({
           const latest = await fetchSource(target);
           if (latest.path === target && stillCurrent()) setDiskConflict(latest);
         } catch (error) {
+          const seen = goneAt(error);
           if (!stillCurrent()) return;
+          if (seen !== undefined) {
+            showGone(target, seen);
+            return;
+          }
           fail();
           const reason = error instanceof Error ? error.message : String(error);
           setError((current) =>

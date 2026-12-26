@@ -13,9 +13,9 @@ import {
   unsavedBuffers,
 } from "../../src/studio/unsaved-buffers";
 import {
-  ApiError,
   api,
   fetchSource,
+  goneAt,
   project as readProject,
   sourceFile as readSourceFile,
 } from "./api";
@@ -29,7 +29,7 @@ import {
   textHash,
 } from "./app-helpers";
 import * as bufferBase from "../../src/studio/buffer-base";
-import { filesAfter } from "../../src/studio/state";
+import { filesAfter, hasText } from "../../src/studio/state";
 import { useSourceRead } from "./useSourceRead";
 import { useSourceSaves } from "./useSourceSaves";
 import type { SourceRange } from "./run-navigation";
@@ -156,16 +156,16 @@ export function useSourceFiles({
   function edit(text: string) {
     if (!frozen) replaceBuffer(file, text);
   }
-  function rememberDeletedFile(path: string) {
-    const prior = currentSource(path);
-    // "Not there" has no time of its own: it is told of what is known now.
-    const missing = {
-      ...(prior ?? { path, text: "", hash: "" }),
-      exists: false,
-    };
-    keep([missing]);
-    setDiskConflict(missing);
-    return missing;
+  /** The server saw at `seen` that this file is not there. */
+  function learnGone(path: string, seen: number) {
+    const { text, hash } = currentSource(path) ?? { text: "", hash: "" };
+    learn([{ path, text, hash, exists: false, seen }]);
+  }
+  /** The same, and asks what to do with the text of it that is open. */
+  function showGone(path: string, seen: number) {
+    learnGone(path, seen);
+    const now = currentSource(path);
+    if (now?.exists === false) setDiskConflict(now);
   }
   function keep(told: readonly StudioFile[]) {
     sourceFilesRef.current = filesAfter(sourceFilesRef.current, told);
@@ -180,9 +180,8 @@ export function useSourceFiles({
   function learn(told: readonly StudioFile[], savedOver?: string | null) {
     const before = new Map(sourceFilesRef.current.map((f) => [f.path, f]));
     keep(told);
-    const isKnown = new Set(sourceFilesRef.current);
+    const known = new Map(sourceFilesRef.current.map((f) => [f.path, f]));
     for (const file of told) {
-      if (!isKnown.has(file) || file.loaded === false) continue;
       const text = buffersRef.current[file.path];
       const prior = before.get(file.path);
       if (text !== undefined && prior && !bufferBases.hashes.has(file.path))
@@ -191,60 +190,68 @@ export function useSourceFiles({
           file.path,
           prior.exists === false ? null : prior.hash,
         );
+      const now = known.get(file.path);
+      // Another one is newer, or there is no text to go by.
+      if (!hasText(file) || !hasText(now) || now.hash !== file.hash) continue;
       if (savedOver !== undefined)
         bufferBase.acknowledged(bufferBases, file.path, savedOver, file.hash);
       else bufferBase.observed(bufferBases, file, text);
     }
   }
+  /** The newest text that is known after this answer. */
+  function newestText(answer: StudioFile) {
+    learn([answer]);
+    const now = currentSource(answer.path);
+    return hasText(now) ? now : answer;
+  }
   /** Beside a text written on another version: the newest that is known. */
   function showConflict(disk: StudioFile) {
-    learn([disk]);
-    setDiskConflict(currentSource(disk.path) ?? disk);
+    const text = newestText(disk);
+    const now = currentSource(disk.path);
+    setDiskConflict(now?.exists === false ? now : text);
+  }
+  /** Opens the choices again for a file that is known not to be there. */
+  function reviewGone(path: string) {
+    setDiskConflict(currentSource(path) ?? null);
   }
   async function openFile(path: string, check = true, parent?: AbortSignal) {
     if (parent?.aborted) return;
     let notice = "";
-    if (currentSource(path)?.exists !== false) {
-      const { signal, finish } = read.start("open", path, parent);
-      try {
-        const answer = await fetchSource(path, signal);
-        if (signal.aborted) return;
-        learn([answer]);
-        const disk = currentSource(path) ?? answer;
-        const text = buffersRef.current[path];
-        const base = bufferBase.expected(bufferBases, path, disk.hash);
-        if (
-          text === undefined ||
-          text === disk.text ||
-          textHash(text) === base
-        ) {
-          // Whoever typed nothing has nothing to keep, and is not asked.
-          bufferBase.loaded(bufferBases, path, disk.hash);
-          setBuffers((old) => ({ ...old, [path]: disk.text }));
-          buffersRef.current = { ...buffersRef.current, [path]: disk.text };
-          if (text !== undefined && text !== disk.text)
-            notice = `${basename(path)} changed on disk and was read again.`;
-        } else if (base !== disk.hash) {
-          setDiskConflict(disk);
-          if (!check) return false;
-        }
-      } catch (error) {
-        if (signal.aborted) return;
-        if (
-          error instanceof ApiError &&
-          error.status === 404 &&
-          buffersRef.current[path] !== undefined
-        ) {
-          rememberDeletedFile(path);
-          setError("");
-          if (!check) return false;
-        } else {
-          setError(`Could not open ${path}. ${String(error)}`);
-          return;
-        }
-      } finally {
-        finish();
+    const { signal, finish } = read.start("open", path, parent);
+    try {
+      const answer = await fetchSource(path, signal);
+      if (signal.aborted) return;
+      const disk = newestText(answer);
+      const text = buffersRef.current[path];
+      const base = bufferBase.expected(bufferBases, path, disk.hash);
+      if (text === undefined || text === disk.text || textHash(text) === base) {
+        // Whoever typed nothing has nothing to keep, and is not asked.
+        bufferBase.loaded(bufferBases, path, disk.hash);
+        setBuffers((old) => ({ ...old, [path]: disk.text }));
+        buffersRef.current = { ...buffersRef.current, [path]: disk.text };
+        if (text !== undefined && text !== disk.text)
+          notice = `${basename(path)} changed on disk and was read again.`;
+      } else if (base !== disk.hash) {
+        setDiskConflict(disk);
+        if (!check) return false;
       }
+    } catch (error) {
+      if (signal.aborted) return;
+      const seen = goneAt(error);
+      if (seen !== undefined && buffersRef.current[path] !== undefined) {
+        // Asked once: from then on the file's own notice says it.
+        if (currentSource(path)?.exists === false) learnGone(path, seen);
+        else {
+          showGone(path, seen);
+          if (!check) return false;
+        }
+        setError("");
+      } else {
+        setError(`Could not open ${path}. ${String(error)}`);
+        return;
+      }
+    } finally {
+      finish();
     }
     selectFile(path);
     setEntry("");
@@ -293,7 +300,7 @@ export function useSourceFiles({
     learn,
     setError,
     setDiskConflict: showConflict,
-    rememberDeletedFile,
+    showGone,
     cancelReload: read.cancelReload,
   });
   async function save() {
@@ -305,48 +312,46 @@ export function useSourceFiles({
     if (saves.warnIfSaving(target)) return;
     setError("");
     const { signal, finish } = read.start("reload", target);
-    const original = sourceByPath.get(target);
-    const unsaved = () => isUnsavedBuffer(buffersRef.current[target], original);
+    // Whoever typed nothing has nothing to keep, and is not asked.
+    const hasTyped = () => {
+      const text = buffersRef.current[target];
+      const base = bufferBase.expected(bufferBases, target, null);
+      return text !== undefined && textHash(text) !== base;
+    };
     try {
       // Comparing a draft needs only this file. If the edit is undone
       // during the read, continue with the normal project refresh.
-      if (unsaved()) {
-        const disk = await fetchSource(target, signal).catch((e: unknown) => {
-          if (e instanceof ApiError && e.status === 404) return null;
-          throw e;
-        });
+      if (hasTyped()) {
+        const disk = await fetchSource(target, signal);
         if (signal.aborted || target !== fileRef.current) return;
-        if (unsaved()) {
-          if (!disk) rememberDeletedFile(target);
-          else if (disk.path === target) showConflict(disk);
-          else throw Error(`Could not confirm the disk path for ${target}.`);
+        if (disk.path !== target)
+          throw Error(`Could not confirm the disk path for ${target}.`);
+        if (hasTyped()) {
+          showConflict(disk);
           return;
         }
       }
       const data = readProject(await api("project", undefined, signal));
       if (signal.aborted) return;
       const listed = new Set(data.files.map(({ path }) => path));
-      if (!listed.has(target))
-        throw Error("File no longer exists on disk; your buffer is preserved.");
       learn(data.files);
-      let fresh = currentSource(target)!;
-      if (fresh.loaded === false) {
-        learn([await fetchSource(target, signal)]);
-        fresh = currentSource(target)!;
-      }
+      // What is asked for by name is read, whatever the list says of it.
+      const answer = await fetchSource(target, signal);
       if (signal.aborted || target !== fileRef.current) return;
-      if (unsaved()) {
-        setDiskConflict(fresh);
+      if (hasTyped()) {
+        showConflict(answer);
         return;
       }
+      const fresh = newestText(answer);
       bufferBase.loaded(bufferBases, target, fresh.hash);
       saves.settle(target);
-      // Missing paths may still have drafts, including known deletions.
+      // What the list lacks was not there, unless it was seen later. It may
+      // still have a draft.
       const files = sourceFilesRef.current.flatMap((source) =>
-        listed.has(source.path)
+        listed.has(source.path) || source.seen > data.filesSeen
           ? [source]
           : Object.hasOwn(buffersRef.current, source.path)
-            ? [{ ...source, loaded: false }]
+            ? [{ ...source, loaded: false, seen: data.filesSeen }]
             : [],
       );
       sourceFilesRef.current = files;
@@ -356,7 +361,9 @@ export function useSourceFiles({
       void runCheck("check", target);
     } catch (e) {
       if (signal.aborted) return;
-      setError(String(e));
+      const seen = goneAt(e);
+      if (seen === undefined) setError(String(e));
+      else showGone(target, seen);
     } finally {
       finish();
     }
@@ -428,8 +435,7 @@ export function useSourceFiles({
   }
   // Replace the buffer with the disk version of a conflicting file.
   function takeDiskVersion(shown: StudioFile) {
-    learn([shown]);
-    const disk = currentSource(shown.path) ?? shown;
+    const disk = newestText(shown);
     bufferBase.loaded(bufferBases, disk.path, disk.hash);
     saves.settle(disk.path);
     // An earlier open can finish while the conflict dialog is visible.
@@ -471,7 +477,7 @@ export function useSourceFiles({
     sourceFilesRef,
     runBuffers,
     edit,
-    rememberDeletedFile,
+    reviewGone,
     openFile,
     selectFile,
     navigateToFile,

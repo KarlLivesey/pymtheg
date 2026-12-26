@@ -12,13 +12,20 @@ export function mergeRun(
   );
 }
 
-/** Whether what is told of a file is news: it was not seen before what is known
- * of it. A list that has only the path tells nothing of the text. */
-function isNews(known: StudioFile | undefined, told: StudioFile): boolean {
-  if (!known) return true;
-  if (told.loaded === false)
-    return known.loaded === false || known.exists === false;
-  return (told.seen ?? Infinity) >= (known.seen ?? 0);
+/** It is there, and its text is known. */
+export const hasText = (file: StudioFile | undefined): file is StudioFile =>
+  !!file && file.loaded !== false && file.exists !== false;
+
+/** What is known of one file from two answers, whichever came first. */
+function newest(one: StudioFile, other: StudioFile): StudioFile {
+  const [old, last] = one.seen > other.seen ? [other, one] : [one, other];
+  // Listed later without its text, and not written since: the text is known.
+  return last.loaded === false &&
+    last.stamp !== undefined &&
+    last.stamp === old.stamp &&
+    hasText(old)
+    ? { ...old, seen: last.seen }
+    : last;
 }
 
 /** What is known of the files after `told`, from whatever answer or event, in
@@ -28,7 +35,9 @@ export function filesAfter(
   told: readonly StudioFile[],
 ): StudioFile[] {
   const files = new Map(known.map((file) => [file.path, file]));
-  for (const file of told)
-    if (isNews(files.get(file.path), file)) files.set(file.path, file);
+  for (const file of told) {
+    const before = files.get(file.path);
+    files.set(file.path, before ? newest(before, file) : file);
+  }
   return [...files.values()].sort((a, b) => a.path.localeCompare(b.path));
 }

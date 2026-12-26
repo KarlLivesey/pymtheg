@@ -113,6 +113,11 @@ try {
     undefined,
     "Opening an unchanged lazy source never sends an empty overlay",
   );
+  // The list does not tell its text: asked for by name, it is read.
+  await writeFile(join(root, lazy.path), "flow outside() -> Unit {}");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Read again/ }).click();
+  await expect(page.locator(".cm-content")).toContainText("flow outside");
   console.log(
     "271-file workspace opens connected, isolates unrelated failures, pages its files, and loads a deferred source without an empty overlay.",
   );

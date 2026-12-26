@@ -9,12 +9,16 @@ export interface StudioFile {
   path: string;
   text: string;
   hash: string;
+  /** False: it is not there. Its text is the last one known. */
   exists?: boolean;
+  /** False: it is there, and its text is not told. */
   loaded?: boolean;
-  /** When the server saw it so: before it began to read it, or once it had
-   * written it. Later is larger, also after a restart. Answers and events come
-   * in any order; this is the order of what they tell. */
-  seen?: number;
+  /** When the server saw it so: before it looked, or once it had written it.
+   * Answers and events come in any order; this is the order of what they
+   * tell, and it holds for the life of one server. */
+  seen: number;
+  /** Which writing of the file it is: the same as long as nobody writes it. */
+  stamp?: string;
 }
 export interface SymbolView {
   id: string;
@@ -112,6 +116,8 @@ export interface ProjectView {
   root: string;
   architectureAvailable?: boolean;
   files: StudioFile[];
+  /** When it began to list them: what the list lacks was not there then. */
+  filesSeen: number;
   runs: StudioRun[];
   /** What the last checks found (design-known.ts). */
   known: DesignsKnown;

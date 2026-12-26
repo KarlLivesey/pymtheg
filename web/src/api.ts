@@ -76,7 +76,7 @@ export function sourceFile(value: unknown): StudioFile {
     typeof value.text !== "string" ||
     typeof value.hash !== "string" ||
     (value.loaded !== undefined && typeof value.loaded !== "boolean") ||
-    (value.seen !== undefined && typeof value.seen !== "number")
+    typeof value.seen !== "number"
   )
     throw Error("Invalid source file response");
   return value as unknown as StudioFile;
@@ -86,6 +86,10 @@ export async function fetchSource(path: string, signal?: AbortSignal) {
     await api("source?file=" + encodeURIComponent(path), undefined, signal),
   );
 }
+
+/** When the server saw that the file `error` is about is not there. */
+export const goneAt = (error: unknown) =>
+  error instanceof ApiError ? error.goneAt : undefined;
 
 export function project(value: unknown): ProjectView {
   if (
@@ -112,8 +116,10 @@ export function project(value: unknown): ProjectView {
         typeof f.path === "string" &&
         typeof f.text === "string" &&
         typeof f.hash === "string" &&
+        typeof f.seen === "number" &&
         (f.loaded === undefined || typeof f.loaded === "boolean"),
     ) ||
+    typeof value.filesSeen !== "number" ||
     !Array.isArray(value.runs) ||
     !record(value.agentConnection) ||
     typeof value.agentConnection.command !== "string" ||
@@ -183,6 +189,8 @@ export class ApiError extends SaidError {
     /** Of a 409: what it is about was changed, the design files cannot be
      * loaded, or the request cannot be done now. */
     readonly conflictKind?: ConflictKind | undefined,
+    /** The file it is about is not there: when the server saw that. */
+    readonly goneAt?: number | undefined,
   ) {
     super(message);
   }
@@ -251,6 +259,9 @@ export async function apiJson(
       record(value)
         ? conflictKinds.find((kind) => kind === value.conflictKind)
         : undefined,
+      record(value) && typeof value.goneAt === "number"
+        ? value.goneAt
+        : undefined,
     );
   return value;
 }
@@ -291,7 +302,8 @@ export async function events(
       record(value.file) &&
       typeof value.file.path === "string" &&
       typeof value.file.text === "string" &&
-      typeof value.file.hash === "string"
+      typeof value.file.hash === "string" &&
+      typeof value.file.seen === "number"
     )
       onEvent(value as unknown as StudioEvent);
     else if (

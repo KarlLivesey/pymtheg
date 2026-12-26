@@ -87,6 +87,7 @@ export function useWorkspaceSession({
             text: "",
             hash: draft.baseHash ?? "",
             exists: false,
+            seen: data.filesSeen,
           });
         }
         recovered[draft.path] = draft.text;

@@ -106,6 +106,14 @@ test("in whatever order answers and events come, the newest seen of a file is wh
       : all.flatMap((one, i) =>
           orders(all.toSpliced(i, 1)).map((rest) => [one, ...rest]),
         );
+  const listed = (stamp, seen) => file("", seen, { loaded: false, stamp });
+  const gone = (seen) => file("0", seen, { exists: false });
+  const said = (known) =>
+    known.exists === false
+      ? "not there"
+      : known.loaded === false
+        ? "not known"
+        : known.text;
   const other = { path: "b.pym", text: "b", hash: "b", seen: 1 };
   for (const [what, told, text] of [
     ["a late comparison", [file("1", 1), file("2", 2), file("3", 3)], "3"],
@@ -121,9 +129,26 @@ test("in whatever order answers and events come, the newest seen of a file is wh
       "1",
     ],
     [
-      "a list with only the path",
-      [file("1", 1), { path: "a.pym", text: "", hash: "", loaded: false }],
+      "listed without its text, and not written since",
+      [file("1", 1, { stamp: "i" }), listed("i", 2)],
       "1",
+    ],
+    [
+      "listed without its text, and written by another since",
+      [file("1", 1, { stamp: "i" }), listed("ii", 2)],
+      "not known",
+    ],
+    [
+      "listed, then read",
+      [file("1", 1, { stamp: "i" }), listed("ii", 2), file("2", 3)],
+      "2",
+    ],
+    ["saved, then deleted", [file("0", 1), file("1", 2), gone(3)], "not there"],
+    ["deleted, then made again", [file("0", 1), gone(2), file("1", 3)], "1"],
+    [
+      "deleted, then listed again",
+      [file("1", 1, { stamp: "i" }), gone(2), listed("ii", 3)],
+      "not known",
     ],
   ])
     for (const order of orders(told)) {
@@ -131,18 +156,14 @@ test("in whatever order answers and events come, the newest seen of a file is wh
         (known, one) => filesAfter(known, [one]),
         [other],
       );
-      const label = `${what}: ${order.map((f) => `${f.text}@${f.seen}`)}`;
+      const label = `${what}: ${order.map((f) => `${said(f)}@${f.seen}`)}`;
       assert.deepEqual(
         files.map((f) => f.path),
         ["a.pym", "b.pym"],
         label,
       );
-      assert.equal(files[0].text, text, label);
+      assert.equal(said(files[0]), text, label);
       assert.equal(files[1], other, label);
       assert.deepEqual(filesAfter([other], order), files, label);
     }
-  // Made again after it was deleted; an answer from before says nothing.
-  const gone = file("1", 2, { exists: false });
-  assert.equal(filesAfter([gone], [file("1", 1)])[0], gone);
-  assert.equal(filesAfter([gone], [file("2", 3)])[0].text, "2");
 });
