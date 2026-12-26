@@ -50,16 +50,17 @@ export function useFindingNavigation(
       if (rows[i]!.span === target) return i;
     }
   }, [rows, target]);
-  if (!rows?.length) return;
+  if (!rows) return;
   const row = index === undefined ? undefined : rows[index];
   // A new report can arrive while a finding is selected.
   const selected =
     row && row.span.start === range?.start && row.span.end === range.end
       ? row
       : undefined;
-  const move = (position: number, backwards: boolean) => {
+  const move = (position: number, backwards: boolean, line: number) => {
     // Step through findings sharing a position in report order. Moving
-    // the caret elsewhere restarts the search from that position.
+    // the caret elsewhere restarts the search from there: going on, from the
+    // start of its line, so that what was just typed comes first.
     let next: number;
     if (
       index !== undefined &&
@@ -68,10 +69,14 @@ export function useFindingNavigation(
     ) {
       next = (index + (backwards ? -1 : 1) + rows.length) % rows.length;
     } else {
-      next = findingFromCaret(rows, offsets.source(position), backwards);
+      next = findingFromCaret(
+        rows,
+        offsets.source(backwards ? position : line),
+        backwards,
+      );
     }
     const { start, end } = rows[next]!.span;
     setRange({ ...range, start, end, focus: true, finding: next });
   };
-  return { move, selected, index, total: rows.length };
+  return { rows, move, selected, index, total: rows.length };
 }

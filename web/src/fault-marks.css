@@ -1,0 +1,90 @@
+/* SPDX-License-Identifier: MIT */
+.fault-mark {
+  text-decoration: underline 1.5px;
+  text-underline-offset: 4px;
+}
+.fault-mark.fault {
+  text-decoration-color: var(--danger);
+  text-decoration-style: wavy;
+}
+.fault-mark.look {
+  text-decoration-color: var(--lichen);
+  text-decoration-style: dotted;
+}
+.fault-mark.old {
+  text-decoration-color: var(--line-control);
+  text-decoration-style: dotted;
+}
+.fault-signs {
+  width: 18px;
+}
+.fault-signs .cm-gutterElement {
+  display: grid;
+  place-items: start center;
+  cursor: pointer;
+}
+/* A disc for a fault, a square on its corner for what is worth a look: told
+   apart without their colours. */
+.fault-sign {
+  width: 9px;
+  height: 9px;
+  margin-top: 7px;
+}
+.fault-sign.fault {
+  border-radius: 50%;
+  background: var(--danger);
+}
+.fault-sign.look {
+  border: 2px solid var(--lichen);
+  transform: rotate(45deg);
+}
+.fault-sign.old {
+  border: 2px solid var(--line-control);
+  border-radius: 50%;
+}
+/* Room inside, not a margin: the editor measures it for the line numbers. */
+.fault-room {
+  padding: 2px var(--space-3) var(--space-1) var(--space-2);
+}
+.fault-message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-left: 3px solid var(--danger);
+  background: var(--danger-bg);
+  color: var(--ink);
+  font: var(--text-body) / 1.45 var(--sans);
+  white-space: normal;
+}
+.fault-message.look {
+  border-color: var(--lichen);
+  background: var(--lichen-bg);
+}
+.fault-message.mended {
+  border-color: var(--line-control);
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.fault-message.mended > p {
+  text-decoration: line-through;
+}
+.fault-message .away {
+  visibility: hidden;
+}
+.fault-message p {
+  margin: 0;
+}
+.fault-message > p {
+  flex: 1 1 16rem;
+  overflow-wrap: anywhere;
+}
+.fault-message details[open] {
+  order: 1;
+  flex-basis: 100%;
+}
+.fault-message summary {
+  color: var(--action);
+  cursor: pointer;
+}

@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+// What was found, under its line in the editor.
+import { useMemo } from "react";
+import { findingPresenter } from "../../src/reporting/explain";
+import type { OpenMessage } from "./fault-marks";
+import { findingTraces, TraceLink } from "./TraceLink";
+import "./fault-marks.css";
+
+export function FaultMessage({
+  message: { finding: found, report, isMended },
+  isCurrent,
+  onTrace,
+  onClose,
+}: {
+  message: OpenMessage;
+  /** Its report is the one shown, so its trace can be opened. */
+  isCurrent: boolean;
+  onTrace: (propertyId: string) => void;
+  onClose: () => void;
+}) {
+  const finding = useMemo(
+    () => findingPresenter(report)({ ...found, related: [] }),
+    [report, found],
+  );
+  return (
+    <section
+      className={`fault-message ${isMended ? "mended" : finding.severity === "error" ? "fault" : "look"}`}
+      aria-label={
+        finding.severity === "error" ? "Fault in this line" : "Worth a look"
+      }
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onClose();
+      }}
+    >
+      <p>
+        <strong>
+          {isMended && <span className="sr-only">Mended: </span>}
+          {finding.title}.
+        </strong>{" "}
+        {finding.message}
+      </p>
+      <details>
+        <summary>Why, and what to do next</summary>
+        <p>{finding.why}</p>
+        <p>{finding.nextStep}</p>
+        <p>
+          <code>{finding.code}</code>
+        </p>
+      </details>
+      {/* It keeps its room: nothing moves while one types. */}
+      <span className={isCurrent ? "" : "away"}>
+        <TraceLink
+          result={findingTraces(report.results)(found)}
+          onTrace={onTrace}
+        />
+      </span>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="Close the message"
+        title="Close (Escape)"
+        onClick={onClose}
+      >
+        ×
+      </button>
+    </section>
+  );
+}
