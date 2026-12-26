@@ -11,7 +11,6 @@ import type {
   overviewSchema,
   ArchitectureIndex,
 } from "../../src/architecture/schema";
-import type { Detail, OpenedDocument } from "./ArchitectureViewData";
 import { Button } from "./ui/Button";
 
 type Revision = import("zod").infer<typeof listedRevisionSchema>;
@@ -79,8 +78,7 @@ export function ArchitectureViewRevisions({
   setBranchAudit,
   load,
   setError,
-  setDetail,
-  setDocument,
+  closeOpened,
 }: {
   /** The history itself is shown; elsewhere only what it asks for. */
   picker: boolean;
@@ -102,8 +100,7 @@ export function ArchitectureViewRevisions({
   setBranchAudit: (page: ReviewPage | null) => void;
   load: (revision?: string) => Promise<unknown>;
   setError: (message: string) => void;
-  setDetail: (detail: Detail | null) => void;
-  setDocument: (document: OpenedDocument | null) => void;
+  closeOpened: () => void;
 }) {
   const failed = (e: unknown) => {
     if (!(e instanceof Error && e.name === "AbortError")) setError(String(e));
@@ -118,8 +115,7 @@ export function ArchitectureViewRevisions({
               aria-label="Stored revision"
               value={index.id}
               onChange={(e) => {
-                setDetail(null);
-                setDocument(null);
+                closeOpened();
                 void load(e.target.value).catch(failed);
               }}
             >
