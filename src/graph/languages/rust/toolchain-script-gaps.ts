@@ -10,6 +10,11 @@
  * only when its file is in such a package, or its target or trace (every
  * binding its site passes through) is in one.
  */
+import { dirname } from "node:path";
+import { addToGroup } from "../../../shared/groups.js";
+import { parseSymbol } from "./scip.js";
+import type { Metadata } from "./toolchain-cargo.js";
+import type { AnalyzerRun } from "./toolchain.js";
 import type { JoinOutcome, TraceEntry } from "./toolchain-join.js";
 
 /** A package whose build script did not finish, and its checkout folders. */
@@ -17,6 +22,8 @@ export interface ScriptGap {
   package: string;
   /** Relative to the project; empty for a package outside the checkout. */
   folders: string[];
+  /** The folders below those of packages that are apart (`foldersApart`). */
+  apart?: string[];
   /** What the script said, if it ran and failed (toolchain-script-messages). */
   reason?: string;
   /** How many packages' scripts never started because this one failed. */
@@ -45,16 +52,72 @@ export const unfinishedScripts = (
 
 const crateKey = (name: string) => name.replace(/-/g, "_");
 
-/** The gap whose checkout folder holds `path`, if any. */
-export const gapOf = (
-  gaps: readonly ScriptGap[],
-  path: string,
-): ScriptGap | undefined =>
-  gaps.find((gap) =>
-    gap.folders.some(
-      (folder) => folder === "" || path.startsWith(`${folder}/`),
-    ),
+const holds = (folder: string, path: string) =>
+  folder === "" || path.startsWith(`${folder}/`);
+
+/**
+ * The folders of the packages that do not reach this one by a dependency of any
+ * kind: what a script would have given cannot change what they mean. In one
+ * that does, a type can be another one without a trace of it.
+ */
+export function foldersApart(
+  { packages, resolve }: Metadata,
+  failed: string,
+): string[] {
+  if (!resolve) return [];
+  const users = new Map<string, string[]>();
+  for (const { id, deps } of resolve.nodes)
+    for (const { pkg } of deps) addToGroup(users, pkg, id);
+  const reaching = new Set(
+    packages.flatMap(({ id, name }) => (name === failed ? [id] : [])),
   );
+  for (const id of reaching)
+    for (const user of users.get(id) ?? []) reaching.add(user);
+  return packages.flatMap(({ id, manifest_path: manifest }) =>
+    manifest && !reaching.has(id) ? [dirname(manifest)] : [],
+  );
+}
+
+/**
+ * The gap a file is in, if any. A package holds the folders of those below it,
+ * as one at the root does: their files are in its gap too, but for those of a
+ * package that is apart from it. It has a file in any case that
+ * rust-analyzer has in it, from whatever folder.
+ */
+export function gapsByFile({
+  scriptGaps,
+  builds,
+  documents,
+}: Pick<AnalyzerRun, "scriptGaps" | "builds" | "documents">): (
+  path: string,
+) => ScriptGap | undefined {
+  if (!scriptGaps.length) return () => undefined;
+  const packages = (builds ?? [])
+    .map(({ folder }) => folder)
+    .sort((a, b) => b.length - a.length);
+  const byCrate = new Map(
+    scriptGaps.map((gap) => [crateKey(gap.package), gap]),
+  );
+  const compiled = new Map<string, ScriptGap>();
+  for (const { path, occurrences } of documents)
+    for (const { roles, symbol } of occurrences) {
+      if (!(roles & 1) || symbol.startsWith("local ")) continue;
+      const gap = byCrate.get(crateKey(parseSymbol(symbol).crate));
+      if (gap?.folders.length) compiled.set(path, gap);
+      break;
+    }
+  return (path) => {
+    const own = packages.find((folder) => holds(folder, path));
+    return (
+      compiled.get(path) ??
+      scriptGaps.find(
+        ({ folders, apart }) =>
+          folders.some((folder) => holds(folder, path)) &&
+          !(own !== undefined && apart?.includes(own)),
+      )
+    );
+  };
+}
 
 /**
  * Removes every answer that depends on a missing build script output;
