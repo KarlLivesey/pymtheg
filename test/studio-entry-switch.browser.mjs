@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { startStudio } from "../dist/studio/server.js";
+import { openView } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-entry-switch-"));
 let app, browser, context;
@@ -18,6 +19,12 @@ try {
   await writeFile(
     join(root, "b.pym"),
     "machine Worker { state done: Bool = false; event finish when !done { done = true; } invariant valid = true; }",
+  );
+  await writeFile(join(root, "d.pym"), "flow one() -> Nat { return 1; }");
+  // Small breaks its invariant; Big has more states than are tried at once.
+  await writeFile(
+    join(root, "c.pym"),
+    'import "d.pym";\nop pick() -> Bool ensures result;\nmachine Small { state done: Bool = false; event finish when !done { done = true; } invariant open = !done; }\nmachine Big { state a: Nat in 0..900 = 0; state b: Nat in 0..900 = 0; state c: Nat in 0..900 = 0; event left when a < 900 { a = a + 1; } event right when b < 900 { b = b + 1; } event up when c < 900 { c = c + 1; } invariant fine = a <= 900; }',
   );
   const small = {
     file: "a.pym",
@@ -148,13 +155,12 @@ try {
   ).toBeEnabled();
   await page.keyboard.press("Escape");
   // A clean check of a machine does not claim its behaviour was checked.
-  await expect(page.locator(".run-state")).toHaveText("Behaviour not checked");
-  await expect(page.locator(".snapshot-banner")).toContainText(
-    "Use Verify on Worker",
-  );
-  await page
-    .getByRole("button", { name: "Verify", exact: true })
-    .press("Enter");
+  const head = page.locator(".results-head");
+  await expect(head).toContainText("No faults found");
+  await expect(head).not.toContainText("proven");
+  await expect(head).toContainText("Behaviour of Worker not checked");
+  await head.getByRole("button", { name: "Verify Worker" }).press("Enter");
+  await expect(head).toContainText("every state tried");
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   const evidence = page.locator(".evidence-summary");
   await expect(evidence).toContainText(
@@ -202,7 +208,7 @@ try {
   await expect(
     page.getByRole("button", { name: /finish · step 1 · Open source/ }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await openView(page, "Compare");
   await page.getByLabel("Previous run").selectOption(plain);
   const comparison = page.getByRole("region", { name: "Event comparison" });
   await comparison.getByLabel("Show event differences only").check();
@@ -242,16 +248,57 @@ try {
   await waitForRecovery(app, (r) => r.context?.selectedRun, selected);
   await writeFile(join(root, "a.pym"), "flow broken( {");
   // Changed by whomever, its result is marked at once.
-  await expect(page.locator(".run-state")).toHaveText("Source changed");
+  await expect(head).toContainText("Changed since: a.pym");
   await page.reload();
   await expect(bar).toHaveAttribute("data-run-id", selected);
-  await expect(page.locator(".run-state")).toHaveText("Source changed");
-  await expect(page.locator(".snapshot-banner")).toContainText("a.pym");
-  await page
-    .getByRole("button", { name: "Check current source" })
-    .press("Enter");
-  await expect(page.locator(".run-state")).toHaveText("Needs attention");
+  await expect(head).toContainText("Changed since: a.pym");
+  await page.getByRole("button", { name: "Check again" }).press("Enter");
+  await expect(head).toContainText(/\d+ faults?/);
   await expect(page.getByText("P002", { exact: true }).first()).toBeVisible();
+  // The number of what is open, and the list it leads to.
+  await page
+    .getByRole("navigation", { name: "Design files" })
+    .getByRole("button", { name: /c.pym/ })
+    .click();
+  await head.getByRole("button", { name: "1 not proven" }).press("Enter");
+  await expect(page.locator(".evidence-card")).toHaveCount(1);
+  await expect(page.locator(".evidence-card")).toContainText("pick");
+  // What was found last stays until another run has ended.
+  const entry = page.getByLabel("Behaviour entry point");
+  await entry.selectOption("Small");
+  await page.getByRole("button", { name: "Verify", exact: true }).click();
+  await expect(head).toContainText("1 fault");
+  // An edit above it: what was found is of the text before, and leads there.
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.insertText("// One more line above.\n");
+  await entry.selectOption("Big");
+  await page.getByRole("button", { name: "Verify", exact: true }).click();
+  await expect(head).toContainText(/Exploring.*1 fault.*Before this run/);
+  await expect(
+    page.getByRole("button", { name: "Findings", exact: true }),
+  ).toHaveAccessibleDescription("1 fault");
+  // Also where a link of the results has opened another file.
+  await openView(page, "Structure");
+  await page.getByRole("button", { name: /^Open one source/ }).click();
+  await expect(head).toContainText("1 fault");
+  await expect(head).toContainText("c.pym · Before this run.");
+  await page.getByRole("button", { name: "Trace", exact: true }).click();
+  await expect(page.locator(".analysis-content")).toContainText(
+    "Invariant open violated",
+  );
+  await page.getByRole("button", { name: "Show where it fails" }).click();
+  await expect(page.locator(".cm-content")).toContainText("machine Small");
+  await expect(page.locator(".cm-content")).not.toContainText("One more line");
+  await page.locator(".button.stop").click();
+  // The text one reads stays, with its results, until one goes back.
+  await expect(page.locator(".button.stop")).toHaveCount(0);
+  await expect(head).toContainText("1 fault");
+  await expect(head).toContainText("Before your last edit.");
+  await expect(page.locator(".cm-content")).not.toContainText("One more line");
+  await head.getByRole("button", { name: "Show the newer result" }).click();
+  await expect(page.locator(".cm-content")).toContainText("One more line");
+  await expect(head).toContainText("It stopped before its end");
   console.log(
     "Flow and machine switching selects the current entry; an explicit second-flow selection survives rechecking.",
   );

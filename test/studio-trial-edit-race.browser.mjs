@@ -7,7 +7,7 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { askBehaviour } from "./studio-places.ts";
+import { askBehaviour, openView } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-trial-edit-race-"));
 const responseReady = Promise.withResolvers();
@@ -159,7 +159,7 @@ try {
     page.getByRole("dialog").getByLabel("age example 1", { exact: true }),
   ).toHaveValue(JSON.parse(original).age);
   await page.getByRole("button", { name: "Apply scenario" }).click();
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await openView(page, "History");
   await page
     .locator(".history-card")
     .filter({ hasText: "main.pym" })

@@ -48,7 +48,7 @@ try {
   );
   await page.keyboard.insertText(edited);
   await expect(
-    page.getByText("This result is from an earlier version of your edits.", {
+    page.getByText("Before your last edit.", {
       exact: false,
     }),
   ).toBeVisible();

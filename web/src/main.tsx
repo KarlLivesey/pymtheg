@@ -52,6 +52,7 @@ import {
   runNavigation,
   type SourceRange,
   useRunSelection,
+  useShownRun,
 } from "./run-navigation";
 import { ScenarioDialog } from "./ScenarioDialog";
 import { useLastPlan } from "./useLastPlan";
@@ -132,7 +133,8 @@ function App() {
     revision: null as string | null,
     at: 0,
   });
-  const { selectedRun, setSelectedRun, beginRun } = useRunSelection();
+  const runSelection = useRunSelection();
+  const { selectedRun, setSelectedRun, beginRun } = runSelection;
   const [runs, setRuns] = useState<StudioRun[]>([]),
     [frozen, setFrozen] = useState(false),
     [range, setRange] = useState<SourceRange | null>(null),
@@ -156,8 +158,14 @@ function App() {
     [editorCursor, setEditorCursor] = useState(0),
     [snapshotCursor, setSnapshotCursor] = useState(0),
     [referenceSymbol, setReferenceSymbol] = useState<SymbolView | null>(null);
-  const current = runs.find((r) => r.id === selectedRun) ?? runs[0] ?? null,
-    report = current?.report ?? null;
+  // What is said of a run, its places in the text and the text itself are all
+  // of `current`, also while the chosen one goes on.
+  const { chosen, current, isBefore, isHeld } = useShownRun(
+    runs,
+    runSelection,
+    frozen,
+  );
+  const report = current?.report ?? null;
   const selection = useAnalysisSelection(current?.id, editorOpen);
   const { tab, setTab, resetFindingFilters } = selection;
   const scenarioState = useScenarioSettings();
@@ -216,7 +224,7 @@ function App() {
     reloadFile,
     dirty,
   } = source;
-  const scaffold = useScaffold(current, setError, setNotice);
+  const scaffold = useScaffold(chosen, setError, setNotice);
   const root = project?.root;
   const projectName = project
     ? (project.workspace?.name ?? basename(project.root))
@@ -338,7 +346,7 @@ function App() {
   const otherRun =
     active &&
     !(starting && active.request.clientId === clientId) &&
-    (active.id !== current?.id || active.request.file !== file)
+    (active.id !== chosen?.id || active.request.file !== file)
       ? active
       : undefined;
   const cancellation = useRunCancellation(active);
@@ -723,7 +731,7 @@ function App() {
     <StatusBar
       current={current}
       active={active}
-      previous={!!evidence?.warning}
+      previous={!!evidence?.warning && !isBefore}
       recovery={recovery}
       hasUnsavedWork={hasUnsavedWork}
     />
@@ -1174,7 +1182,11 @@ function App() {
                   onChange={edit}
                   onCheck={() => void runCheck()}
                   onCheckNow={() => void checkNow()}
-                  asked={isAsked ? current.id : undefined}
+                  asked={
+                    isAsked && current.request.kind === "check"
+                      ? current.id
+                      : undefined
+                  }
                   onSave={() => void save()}
                   onNavigate={navigate}
                   onTrace={selection.openTrace}
@@ -1206,6 +1218,16 @@ function App() {
                   checkedCurrent={checkedCurrent}
                   runs={runs}
                   current={current}
+                  chosen={chosen}
+                  isBefore={isBefore}
+                  onNewer={
+                    isHeld
+                      ? () => {
+                          setFrozen(false);
+                          setRange(null);
+                        }
+                      : undefined
+                  }
                   active={otherRun ? undefined : active}
                   evidence={evidence}
                   symbols={symbols}
@@ -1229,6 +1251,11 @@ function App() {
                       void openFile(file);
                     else void checkNow();
                   }}
+                  onVerify={
+                    connected && !scopes.needsScope
+                      ? () => void checkNow("verify")
+                      : undefined
+                  }
                   onVerifyEvent={
                     connected && !active && !scopes.needsScope
                       ? (name) => void runCheck("verify", file, { cover: name })

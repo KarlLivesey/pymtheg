@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { loadOutputRegistry } from "../dist/contracts/registry.js";
 import * as studio from "../dist/studio/service.js";
+import { openView } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-output-plugin-ui-"));
 let app, browser;
@@ -34,7 +35,7 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await openView(page, "Start the code");
   await page.getByLabel("Scaffold language").selectOption("javascript");
   await page
     .getByRole("button", { name: "Preview types and signatures", exact: true })

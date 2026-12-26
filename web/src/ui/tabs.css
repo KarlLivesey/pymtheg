@@ -35,6 +35,22 @@
 .tab[aria-pressed="true"]::after {
   opacity: 1;
 }
+.tab-count {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.tab-count.danger {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.tab-count.look {
+  background: var(--lichen-bg);
+  color: var(--lichen);
+}
 .tab:active {
   transform: translateY(1px);
 }

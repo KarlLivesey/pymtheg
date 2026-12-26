@@ -156,13 +156,14 @@ export const relativePath = (root: string | undefined, name: string) =>
   root !== undefined && name.startsWith(root + "/")
     ? name.slice(root.length + 1)
     : name;
+/** The first four are what a run found; the others are in More. */
 export const analysisViews = [
   ["findings", "Findings"],
-  ["costs", "Work"],
   ["trace", "Trace"],
-  ["structure", "Structure"],
-  ["code", "Code"],
+  ["costs", "Work"],
   ["evidence", "Evidence"],
+  ["structure", "Structure"],
+  ["code", "Start the code"],
   ["history", "History"],
   ["compare", "Compare"],
 ] as const;
@@ -210,8 +211,6 @@ export function reportCounts(report: Report | null) {
     /** Findings that are errors. */
     issues:
       report?.diagnostics.filter((d) => d.severity === "error").length ?? 0,
-    pending:
-      report?.results.filter((r) => r.completion !== "complete").length ?? 0,
     estimates:
       report?.results.filter((r) => r.analysisKind === "cost").length ?? 0,
   };

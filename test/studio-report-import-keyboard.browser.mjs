@@ -9,6 +9,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { analyseFile } from "../dist/analysis/index.js";
 import { json } from "../dist/shared/identity.js";
 import { browserEvidence } from "./browser-evidence.ts";
+import { openView } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-keyboard-import-"));
 let app, browser, context;
@@ -45,9 +46,8 @@ try {
   const baseline = await page.locator(".statusbar").getAttribute("data-run-id");
   assert.ok(baseline);
   console.log("Initial source check is ready.");
-  const history = page.getByRole("button", { name: "History", exact: true });
   const includeSource = page.getByLabel("Include source text");
-  await history.click();
+  await openView(page, "History");
   await includeSource.check();
   await page.getByLabel("Keep original paths").check();
   await page.getByRole("button", { name: "Findings", exact: true }).click();
@@ -93,7 +93,7 @@ try {
   console.log("Report file selected through the keyboard-opened chooser.");
   await page.waitForFunction(
     () =>
-      !!document.querySelector(".snapshot-banner") ||
+      !!document.querySelector(".results-head.older") ||
       !!document.querySelector(".notice.danger"),
   );
   assert.equal(
@@ -101,7 +101,7 @@ try {
     0,
     await page.locator(".notice.danger").allTextContents(),
   );
-  await expect(page.locator(".snapshot-banner")).toContainText(
+  await expect(page.locator(".results-head")).toContainText(
     "Imported report. Its recorded evidence has not been rerun in this session.",
   );
   await expect(
@@ -120,7 +120,7 @@ try {
     path: browserEvidence("product-audit/keyboard-report-import.png"),
     fullPage: true,
   });
-  await history.click();
+  await openView(page, "History");
   await expect(includeSource).not.toBeChecked();
   const paths = page.getByLabel("Keep original paths");
   await expect(paths).not.toBeChecked();
@@ -141,7 +141,7 @@ try {
   await expect(page.locator(".history-card.selected")).toContainText(
     "imported check · report.json",
   );
-  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await openView(page, "Compare");
   await page.getByLabel("Previous run").selectOption(baseline);
   const search = page.getByRole("searchbox", {
     name: "Search compared findings",

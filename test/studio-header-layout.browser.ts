@@ -14,6 +14,7 @@ import { interceptFirst } from "./browser-intercept.ts";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
+import { openView } from "./studio-places.ts";
 const engine = process.env.PYM_BROWSER_ENGINE ?? "chromium",
   engines = { chromium, firefox, webkit },
   expect = baseExpect.configure({ timeout: 0 });
@@ -235,10 +236,7 @@ try {
       }),
     );
     const analysis = page.locator("#analysis-content");
-    await page
-      .getByRole("navigation", { name: "Analysis views" })
-      .getByRole("button", { name: "Structure", exact: true })
-      .click();
+    await openView(page, "Structure");
     if (width <= 920) {
       await expect(analysis).toBeFocused();
       const hit = await analysis.evaluate((el) => {
