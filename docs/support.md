@@ -730,7 +730,7 @@ the toolchain or load other code. The result is cached in your cache folder and 
 tools, configuration and project inputs. A run works in a copy with the files that Git
 does not ignore, except TypeScript, JavaScript, pages and texts that nothing names: a
 manifest, a build script, the source in an attribute or macro call, or a configuration file
-beside a manifest. A change to one that is left out runs nothing. If a build needs it, it is
+beside a manifest (not YAML). A change to one that is left out runs nothing. If a build needs it, it is
 missing there and the links stay unresolved; so where a script or macro fails, one more run
 has every file that Git does not ignore, every Rust file and all beside a manifest, and later runs too if less fails with them. What a
 build reads elsewhere on the machine without a path dependency or `rerun-if-changed` is not

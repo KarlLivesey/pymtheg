@@ -48,8 +48,10 @@ const ELSEWHERE =
 
 /** Data and templates, which can hold the names of others. */
 const HOLDS_NAMES = /\.(?:json5?|toml|ya?ml|html?|txt|xml)$/i;
-const OF_TYPESCRIPT =
-  /(?:^|\/)(?:(?:[^/]*[tj]sconfig[^/]*|package|deno)\.jsonc?|pnpm-workspace\.yaml|[^/]*[.-]lock\.(?:json|yaml))$/;
+/** Beside a manifest, those that say nothing of its build: how checks and
+ * deployments are set up, and TypeScript's own. */
+const OF_OTHERS =
+  /(?:\.ya?ml|(?:^|\/)(?:(?:[^/]*[tj]sconfig[^/]*|package|deno)\.jsonc?|[^/]*[.-]lock\.json))$/i;
 /** Longer ones are data. */
 const MOST_WITH_NAMES = 1024 * 1024;
 
@@ -263,7 +265,7 @@ function rule(
     !captured.has(path) &&
     HOLDS_NAMES.test(path) &&
     counts({ path, ignored }) &&
-    ((cargo.packages.has(folderOf(path)) && !OF_TYPESCRIPT.test(path)) ||
+    ((cargo.packages.has(folderOf(path)) && !OF_OTHERS.test(path)) ||
       isNamed(path, false));
   return {
     read: cargo.read,
