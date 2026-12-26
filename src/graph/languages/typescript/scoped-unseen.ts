@@ -7,8 +7,9 @@
 // - any in a function whose own type nobody reads: its result is written, it
 //   gives nothing back, or it is held by something of a written type;
 // - in other functions, statements that are only run (`onlyRun`).
-// The caller has compared the syntactic surfaces (scoped.ts), which hold what
-// the whole-program scans read inside bodies: every assignment too, in order.
+// It is about types. What a body adds to the program itself, an import or a
+// write to another's object, is not told here: `syntacticSurface` and
+// `sameOutsideBodies` (scoped.ts) do, and a caller compares those first.
 import ts from "typescript";
 import { syntax } from "./extract-context.js";
 import { calledInPlace, closed, inModule } from "./scoped-contained.js";
