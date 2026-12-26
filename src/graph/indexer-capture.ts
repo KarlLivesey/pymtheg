@@ -205,7 +205,10 @@ export async function captureSources(
         .sort(compare);
       if (!next.length) break;
       for (const path of next) {
-        const capture = { ...(await read(path, false)), followedBy: module.id };
+        const capture: ContextFile = await read(path, false);
+        // One that a walk takes by its name is a context like any other.
+        if (needsContext(module, path)) capture.ignored = true;
+        else capture.followedBy = module.id;
         captures.set(path, capture);
         contexts.push(capture);
       }
@@ -234,7 +237,8 @@ export async function captureSources(
         looked.add(path);
         if (walked.has(path)) continue;
         admitNamed(filter!, [path]);
-        if (!walkTakes(root, filter, path)) continue;
+        if (!filter!.named.has(path) || !walkTakes(root, filter, path))
+          continue;
         walked.add(path);
         paths.push(path);
         found = true;

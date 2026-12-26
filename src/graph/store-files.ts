@@ -317,7 +317,8 @@ export function namingContexts(db: DatabaseSync): ContextFile[] {
   return db
     .prepare(
       `SELECT body FROM graph_contexts
-        WHERE instr(body,'"followedBy":') OR instr(body,'"missingContexts":')`,
+        WHERE instr(body,'"followedBy":') OR instr(body,'"ignored":')
+          OR instr(body,'"missingContexts":')`,
     )
     .all()
     .map((row) => JSON.parse(row.body as string) as ContextFile);
@@ -329,6 +330,7 @@ export function contextInventory(db: DatabaseSync) {
       json_extract(body,'$.status') AS status,json_extract(body,'$.diagnostics[0]') AS diagnostic,
       json_extract(body,'$.dependency') AS dependency,
       json_extract(body,'$.followedBy') AS followedBy,
+      json_extract(body,'$.ignored') AS ignored,
       json_extract(body,'$.missingContexts') AS missingContexts
       FROM graph_contexts ORDER BY path`,
     )
@@ -345,6 +347,7 @@ export function contextInventory(db: DatabaseSync) {
       ...(typeof row.followedBy === "string" && {
         followedBy: row.followedBy,
       }),
+      ...(row.ignored && { ignored: true as const }),
       ...(typeof row.missingContexts === "string" && {
         missingContexts: JSON.parse(row.missingContexts) as string[],
       }),

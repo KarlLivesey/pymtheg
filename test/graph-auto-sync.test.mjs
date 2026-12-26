@@ -1226,6 +1226,12 @@ test("a running MCP server keeps the graph equal to a cold index as files change
         await projectSourceFilter(root),
       );
       assert.deepEqual(read(), [false, resolution], step);
+      const settled = await status();
+      assert.equal(
+        settled.complete,
+        true,
+        `${step}: ${JSON.stringify(settled)}`,
+      );
     }
     rmSync(join(root, "app"), { recursive: true });
     replace(".gitignore", "");
