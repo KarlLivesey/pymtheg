@@ -137,6 +137,8 @@ export interface ProjectGroup {
   roots: string[];
   /** Limitations that make every owned file's facts partial. */
   limitations: string[];
+  /** Bases its configs name that are not there: the rest of them stands. */
+  absentBases: string[];
   /** Non-fatal config diagnostics, recorded on owned files. */
   notes: string[];
   /** Whether the config names its own `files`/`include` (not inherited or default). */
@@ -639,6 +641,7 @@ export function projectModel(
       options: forced(INFERRED),
       roots: [],
       limitations: [],
+      absentBases: [],
       notes: [],
     };
     for (const path of paths) {

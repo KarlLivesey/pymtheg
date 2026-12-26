@@ -206,9 +206,10 @@ function extractGroup(
         if (renamed.uncertain.length)
           data.dynamicScopeOccurrences = renamed.uncertain.length;
       }
-      const diagnostics: Diagnostic[] = group.limitations.map((message) => ({
-        message,
-      }));
+      const diagnostics: Diagnostic[] = [
+        ...group.limitations,
+        ...group.absentBases,
+      ].map((message) => ({ message }));
       if (renamed?.uncertain.length)
         diagnostics.push({
           message: `${renamed.uncertain.length} occurrence(s) of require/module/exports cannot be decided statically (with, direct eval, reassignment, or a createRequire base other than this file); their links are unresolved`,
