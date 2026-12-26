@@ -2,7 +2,7 @@
 import type { ProjectIR, Type } from "../semantic/core.js";
 import { memberType } from "../semantic/core-types.js";
 import { passModes, type PassMode } from "../language/ast.js";
-import { integerLessThan } from "./numeric-range.js";
+import { integerLessThan } from "../editing/numeric-range.js";
 export type ValueShape =
   | { kind: "bool" | "string" | "unit"; label: string }
   | { kind: "int" | "nat"; label: string; range?: { min: string; max: string } }

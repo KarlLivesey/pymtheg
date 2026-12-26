@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Form sections for machine time (clock and timers) and eventually rules.
-// The source writer (src/studio/machine-authoring.ts) checks every value.
-import type { MachineDefinition } from "../../src/studio/machine-data";
+// The source writer (src/editing/machine-authoring.ts) checks every value.
+import type { MachineDefinition } from "../../src/editing/machine-data";
 import { MachineForEach } from "./MachineCopies";
 import { Button } from "./ui/Button";
 

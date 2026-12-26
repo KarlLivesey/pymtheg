@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { analyseFile } from "../dist/analysis/index.js";
 import { tryFlow } from "../dist/behaviour/trial.js";
 import { tryFlowInWorker } from "../dist/behaviour/trial-runner.js";
-import { recipeSource, defaultRecipeOptions } from "../dist/studio/recipes.js";
+import { recipeSource, defaultRecipeOptions } from "../dist/editing/recipes.js";
 
 // ---- trial
 async function withSource(source, run) {

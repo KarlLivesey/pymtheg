@@ -10,7 +10,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { analyseFile } from "../dist/analysis/index.js";
 import { parse } from "../dist/language/parser.js";
-import { createDeclaration } from "../dist/studio/declaration-authoring.js";
+import { createDeclaration } from "../dist/editing/declaration-authoring.js";
 import { declarationTypeInventory } from "../dist/studio/declaration-type-inventory.js";
 import { queryDeclarationTypes } from "../dist/studio/declaration-type-runner.js";
 import { startStudio } from "../dist/studio/server.js";

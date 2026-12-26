@@ -179,7 +179,7 @@ test("a loaded but unparseable caller prevents an exhaustive impact claim", () =
       'import "pay.pym"; flow checkout( { call pay(1); }',
     );
     const { describeSignature, rewriteSignature } = await import(
-      "../dist/studio/signature.js"
+      "../dist/editing/signature.js"
     );
     const { ir, report } = analyseFile(join(root, "pay.pym"), () => {}, {
       root,

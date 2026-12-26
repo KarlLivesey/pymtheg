@@ -11,7 +11,7 @@ import {
   type DeclarationTypeInventory,
 } from "./declaration-type-protocol.js";
 import { declarationTypePage } from "./declaration-type-inventory.js";
-import { declarationTypeSelectionsSchema } from "./declaration-data.js";
+import { declarationTypeSelectionsSchema } from "../editing/declaration-data.js";
 import {
   previewDeclarationImports,
   normalizeDeclarationSymbols,

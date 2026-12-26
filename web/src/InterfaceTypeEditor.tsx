@@ -6,7 +6,7 @@ import { useContext, useState } from "react";
 import {
   appendDefinitionMember,
   type InterfaceType,
-} from "../../src/studio/interface-builder";
+} from "../../src/editing/interface-builder";
 import { Button } from "./ui/Button";
 const labels = {
   unselected: "Choose a type…",

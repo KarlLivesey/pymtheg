@@ -4,7 +4,7 @@ import { callable } from "../semantic/core.js";
 import { nodeKey } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 import { hash } from "../shared/identity.js";
-import { StudioError } from "./errors.js";
+import { RequestError } from "../shared/request-error.js";
 import { signatureParts } from "./signature-source.js";
 import { isInterfaceTypeChoice } from "./interface-search.js";
 import { typeAuthoring, rewriteTypeText } from "./type-authoring.js";
@@ -88,7 +88,7 @@ export function describeTypeDefinition(
     throw Error("Choose a record or outcome type from the checked design.");
   const source = ir.snapshot.sources.find((s) => s.file === d.span.file);
   if (!source)
-    throw new StudioError(
+    throw new RequestError(
       400,
       "Choose a type declared in a project source file.",
     );

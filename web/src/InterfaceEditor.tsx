@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
 import { useDraftState } from "./useDraftUpdate";
-import { searchInterfaces } from "../../src/studio/interface-search";
+import { searchInterfaces } from "../../src/editing/interface-search";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { api } from "./api";
 import { InterfaceTypeEditor } from "./InterfaceTypeEditor";
-import type { InterfaceType } from "../../src/studio/interface-builder";
+import type { InterfaceType } from "../../src/editing/interface-builder";
 import { RecipeFields } from "./RecipeForm";
 import {
   defaultRecipeOptions,
   type RecipeOptions,
-} from "../../src/studio/recipes";
+} from "../../src/editing/recipes";
 import {
   readSourceEditPreview,
   readTypeDefinition,
@@ -18,7 +18,7 @@ import {
   type SignatureEdit,
   type InterfaceBaseline,
   type SourceEditPreview,
-} from "../../src/studio/interface-data";
+} from "../../src/editing/interface-data";
 import { Button } from "./ui/Button";
 export function InterfaceEditor({
   description,

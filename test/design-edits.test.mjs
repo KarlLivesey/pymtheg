@@ -13,7 +13,7 @@ import { analyseFile } from "../dist/analysis/index.js";
 import {
   describeOperationContract,
   rewriteOperationContract,
-} from "../dist/studio/operation-contract.js";
+} from "../dist/editing/operation-contract.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
 

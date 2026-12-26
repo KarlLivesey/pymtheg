@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { machineDefinitionSource } from "../dist/studio/machine-authoring.js";
+import { machineDefinitionSource } from "../dist/editing/machine-authoring.js";
 
 for (const bad of [true, false])
   test(`created event model: built-in simulate and verify ${bad ? "counterexample" : "corrected safety"}`, (t) => {

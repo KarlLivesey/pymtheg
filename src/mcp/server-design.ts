@@ -10,13 +10,13 @@ import {
   trialEntry,
   agentSource,
 } from "./identities.js";
-import { describeInterfaceTypes } from "../studio/signature.js";
+import { describeInterfaceTypes } from "../editing/signature.js";
 import { tryFlowInWorker } from "../behaviour/trial-runner.js";
 import { trialScopeSchema } from "../behaviour/trial-schema.js";
 import { registerTrialResults, retainTrial } from "./trial-results.js";
-import { validateInterfaceType } from "../studio/interface-builder.js";
-import { generateRecipe } from "../studio/generate.js";
-import { recipes, defaultRecipeOptions } from "../studio/recipes.js";
+import { validateInterfaceType } from "../editing/interface-builder.js";
+import { generateRecipe } from "../editing/generate.js";
+import { recipes, defaultRecipeOptions } from "../editing/recipes.js";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { identity } from "../shared/identity.js";

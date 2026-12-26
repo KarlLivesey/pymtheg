@@ -6,7 +6,7 @@ import {
   type RangeDraft,
   type NumericRange,
 } from "../../src/studio/range-data";
-import { validateNumericRange } from "../../src/studio/numeric-range";
+import { validateNumericRange } from "../../src/editing/numeric-range";
 import { Button } from "./ui/Button";
 export function StateRangeEditor(props: {
   file: string;

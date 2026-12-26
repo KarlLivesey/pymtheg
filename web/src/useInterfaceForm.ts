@@ -9,7 +9,7 @@ import {
   type InterfaceDraft,
   type SignatureDescription,
   type SignatureEdit,
-} from "../../src/studio/interface-data";
+} from "../../src/editing/interface-data";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import { api } from "./api";
 import { object, relativePath, type RunCheck } from "./app-helpers";

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { analyseFile } from "../dist/analysis/index.js";
-import { createDeclaration } from "../dist/studio/declaration-authoring.js";
+import { createDeclaration } from "../dist/editing/declaration-authoring.js";
 
 for (const engine of ["simulate", "verify"])
   for (const guaranteed of [false, true])
