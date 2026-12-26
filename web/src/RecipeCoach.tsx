@@ -5,7 +5,7 @@ import {
   recipes,
   recipeSource,
   type RecipeOptions,
-} from "../../src/studio/recipes";
+} from "../../src/editing/recipes";
 import type { Report } from "../../src/reporting/report";
 import { RecipeFields, type RecipeDraft } from "./RecipeForm";
 export function RecipeCoach({

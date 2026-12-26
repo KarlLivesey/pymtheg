@@ -16,12 +16,12 @@ import {
   type RecipeId,
   type RecipeOptions,
   type RecipeFormDraft,
-} from "../../src/studio/recipes";
-import { appendInterfaceInput } from "../../src/studio/interface-builder";
+} from "../../src/editing/recipes";
+import { appendInterfaceInput } from "../../src/editing/interface-builder";
 import type {
   InterfaceType,
   InterfaceContext,
-} from "../../src/studio/interface-builder";
+} from "../../src/editing/interface-builder";
 import { Button } from "./ui/Button";
 function definedTypes(values: InterfaceType[]) {
   const names = new Map<string, { name: string; kind: "record" | "choice" }>();

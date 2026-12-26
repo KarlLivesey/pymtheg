@@ -5,7 +5,7 @@ import type React from "react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
-import type { SourceEditPreview } from "../../src/studio/interface-data";
+import type { SourceEditPreview } from "../../src/editing/interface-data";
 import type { ProjectView, StudioFile } from "../../src/studio/protocol";
 import {
   isUnsavedBuffer,

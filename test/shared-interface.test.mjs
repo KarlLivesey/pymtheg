@@ -9,8 +9,8 @@ import {
   describeSignature,
   rewriteSignature,
   describeTypeDefinition,
-} from "../dist/studio/signature.js";
-import { readSourceEditPreview } from "../dist/studio/interface-data.js";
+} from "../dist/editing/signature.js";
+import { readSourceEditPreview } from "../dist/editing/interface-data.js";
 
 // ---- shared-interface
 test("shared type edits retain internal comments and explain their new placement", async () => {

@@ -5,7 +5,10 @@ import { parse } from "../language/parser.js";
 import { hash } from "../shared/identity.js";
 import { decodeUtf8 } from "../shared/text.js";
 import { readSourceBytesSync } from "../shared/source-read.js";
-import { isInterfaceTypeChoice, searchInterfaces } from "./interface-search.js";
+import {
+  isInterfaceTypeChoice,
+  searchInterfaces,
+} from "../editing/interface-search.js";
 import {
   declarationTypeQuerySchema,
   type DeclarationTypeInventory,

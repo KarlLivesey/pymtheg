@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { identity } from "../shared/identity-values.js";
-import { relativeSource } from "../studio/interface-search.js";
+import { relativeSource } from "../editing/interface-search.js";
 import type { AgentWorkspace } from "./workspace.js";
 import type { AnalysisResult } from "../reporting/report.js";
 import type { ProjectIR } from "../semantic/core.js";

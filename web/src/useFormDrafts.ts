@@ -6,15 +6,15 @@ import { useState } from "react";
 import {
   declarationDraftSchema,
   type DeclarationDraft,
-} from "../../src/studio/declaration-data";
-import type { InterfaceDraft } from "../../src/studio/interface-data";
+} from "../../src/editing/declaration-data";
+import type { InterfaceDraft } from "../../src/editing/interface-data";
 import {
   operationDraftSchema,
   type OperationDraft,
-} from "../../src/studio/operation-data";
+} from "../../src/editing/operation-data";
 import type { RangeDraft } from "../../src/studio/range-data";
-import type { RecipeFormDraft } from "../../src/studio/recipes";
-import type { TypeDraft } from "../../src/studio/type-edit-data";
+import type { RecipeFormDraft } from "../../src/editing/recipes";
+import type { TypeDraft } from "../../src/editing/type-edit-data";
 import type { RecoveredContext } from "./useWorkspaceSession";
 
 export type FormDrafts = ReturnType<typeof useFormDrafts>;

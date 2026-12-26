@@ -15,11 +15,11 @@ import {
   type OperationDescription,
   type OperationDraft,
   type OperationContract,
-} from "../../src/studio/operation-data";
+} from "../../src/editing/operation-data";
 import {
   readSourceEditPreview,
   type SourceEditPreview,
-} from "../../src/studio/interface-data";
+} from "../../src/editing/interface-data";
 import { Button } from "./ui/Button";
 
 export function OperationContractEditor(props: {

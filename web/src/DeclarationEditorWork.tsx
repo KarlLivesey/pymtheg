@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { NewDeclaration } from "../../src/studio/declaration-data";
+import type { NewDeclaration } from "../../src/editing/declaration-data";
 import { Button } from "./ui/Button";
 
 type Operation = Extract<NewDeclaration, { kind: "operation" }>;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { z } from "zod";
-import type { DeclarationTypeSelection } from "../../src/studio/declaration-data";
+import type { DeclarationTypeSelection } from "../../src/editing/declaration-data";
 import type { declarationTypeItemSchema } from "../../src/studio/declaration-type-protocol";
 
 // The checked source a declaration form is written against, with its types.

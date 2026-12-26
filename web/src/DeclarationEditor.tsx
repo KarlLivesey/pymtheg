@@ -2,7 +2,7 @@
 import { useDraftState, type DraftEdit } from "./useDraftUpdate";
 import { useDeclarationFocus } from "./useDeclarationFocus";
 import { ProjectTypeContext } from "./ProjectTypeSearch";
-import { declarationTypeReferences } from "../../src/studio/declaration-references";
+import { declarationTypeReferences } from "../../src/editing/declaration-references";
 import { useEffect, useRef, useState, useEffectEvent } from "react";
 import type { z } from "zod";
 import { api } from "./api";
@@ -19,7 +19,7 @@ import {
   knownDeclarationTypes,
   withImportedType,
 } from "./DeclarationEditorTypes";
-import { defaultRecipeOptions } from "../../src/studio/recipes";
+import { defaultRecipeOptions } from "../../src/editing/recipes";
 import {
   initialDeclaration,
   declarationKinds,
@@ -29,11 +29,11 @@ import {
   type ResourceDescription,
   type NewDeclaration,
   type DeclarationDraft,
-} from "../../src/studio/declaration-data";
+} from "../../src/editing/declaration-data";
 import {
   readSourceEditPreview,
   type SourceEditPreview,
-} from "../../src/studio/interface-data";
+} from "../../src/editing/interface-data";
 import { Button } from "./ui/Button";
 
 export function DeclarationEditor({

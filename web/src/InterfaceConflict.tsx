@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
-import { mergeInterfaceEdits } from "../../src/studio/interface-merge";
+import { mergeInterfaceEdits } from "../../src/editing/interface-merge";
 import { useState } from "react";
 import type {
   InterfaceDraft,
   SignatureDescription,
   SignatureEdit,
-} from "../../src/studio/interface-data";
-import { describeDraftType } from "../../src/studio/interface-description";
+} from "../../src/editing/interface-data";
+import { describeDraftType } from "../../src/editing/interface-description";
 function signature(value: SignatureEdit | undefined) {
   if (!value) return "No saved contract baseline is available.";
   const type = describeDraftType;
