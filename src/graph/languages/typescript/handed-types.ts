@@ -222,7 +222,11 @@ export function typesHandedOver(ex: Extraction) {
     const signatures = type.getCallSignatures();
     const description = {
       id: digest(
-        unnumbered(type.symbol?.name ?? type.aliasSymbol?.name ?? ""),
+        // One without members is a function alone. Of two alike in a union the
+        // compiler keeps the one it met first, whatever they are called.
+        members.length
+          ? unnumbered(type.symbol?.name ?? type.aliasSymbol?.name ?? "")
+          : "",
         members.map(([name, { places, library }]) => [
           name,
           places,
