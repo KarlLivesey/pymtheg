@@ -9,7 +9,7 @@ import { readFile, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runProcess } from "../../../backends/process.js";
 import { cargoArtifacts, type ExpectedUnits } from "./cargo-units.js";
-import { inPackage } from "./toolchain-named-files.js";
+import { inPackage, KEPT_BY_TOOLS } from "./toolchain-named-files.js";
 import {
   capturedBinaryInputs,
   cargoFacts,
@@ -451,15 +451,17 @@ export async function buildScriptInputs(
         }
         const checkout = [join(runReal, "project"), rootReal].find(inside);
         if (checkout) {
-          const at = relative(checkout, path).split(sep).join("/");
-          if (
-            at &&
-            !inPackage(at, packages) &&
-            !/(?:^|\/)(?:\.git|\.pymtheg|node_modules)(?:\/|$)|^target\//.test(
-              at,
+          // As written too: a link there can lead elsewhere later.
+          for (const each of [path, resolve(base, declared)]) {
+            const at = relative(checkout, each).split(sep).join("/");
+            if (
+              at &&
+              !at.startsWith("..") &&
+              !inPackage(at, packages) &&
+              !KEPT_BY_TOOLS.test(at)
             )
-          )
-            named.add(at);
+              named.add(at);
+          }
         } else if (!inside(run) && !inside(runReal)) resolvedFiles.add(path);
       }
     }

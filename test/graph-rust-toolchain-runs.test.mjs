@@ -99,7 +99,11 @@ include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../in/", "x.inc"));
 fn f() { println!("../../no"); read("../../no"); }`;
     assert.deepEqual(
       namedOutside(
-        [{ path: "crates/a/src/lib.rs", text: named }],
+        [
+          { path: "crates/a/src/lib.rs", text: named },
+          // A build script reads them itself.
+          { path: "crates/a/build.rs", text: 'read("../../proto/x.proto");' },
+        ],
         ["crates/a"],
       ),
       [
@@ -109,6 +113,7 @@ fn f() { println!("../../no"); read("../../no"); }`;
         "crates/web",
         "gen/made.inc",
         "in/x.inc",
+        "proto/x.proto",
         "web",
         "web/dist",
       ],

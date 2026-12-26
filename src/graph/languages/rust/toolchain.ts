@@ -63,6 +63,7 @@ import {
   registryState,
   readAnalyzerCache,
   writeAnalyzerCache,
+  type FurtherInputs,
   type ResolvedInputs,
   type RunControls,
 } from "./toolchain-cache.js";
@@ -97,9 +98,10 @@ import {
   type SecondRunFacts,
 } from "./toolchain-second-run.js";
 import {
+  changedSince,
+  filesThere,
   namedOutside,
-  namedState,
-  packageFolders,
+  uncaptured,
 } from "./toolchain-named-files.js";
 import { copyState } from "./toolchain-nested-key.js";
 import { foldersApart, type ScriptGap } from "./toolchain-script-gaps.js";
@@ -178,6 +180,8 @@ export interface AnalyzerRun {
   /** Digest of the exact metadata and SCIP bytes used by a cached result. */
   cacheIdentity?: string;
   key: string;
+  /** What it read, to be kept with the graph if it is not the first. */
+  further?: FurtherInputs;
   /** An observation only. */
   elapsedMs: number;
   /** The same of the run whose index was read. */
@@ -270,7 +274,7 @@ async function analyzerRun(
       // checkout, or a build script's declared input, that changed since
       // makes the cached index stale: run again.
       const now = record.inputs
-        ? inputsFingerprint(root, record.inputs, install.user)
+        ? await inputsFingerprint(root, record.inputs, install.user)
         : undefined;
       const current = now === undefined ? key : hashParts(key, now);
       noteKey?.(current);
@@ -315,6 +319,15 @@ async function analyzerRun(
           cached: true,
           cacheIdentity: entry.identity,
           key: current,
+          ...(record.inputs && record.inputsFingerprint
+            ? {
+                further: {
+                  root,
+                  inputs: record.inputs,
+                  fingerprint: record.inputsFingerprint,
+                },
+              }
+            : {}),
           elapsedMs: 0,
           ...(record.analyzerMs === undefined
             ? {}
@@ -412,9 +425,14 @@ async function analyzerRun(
       );
     };
     mark("copy");
-    const packages = packageFolders(contexts);
-    const namedByCode = namedOutside(sources, packages);
-    const namedAtCopy = namedState(root, namedByCode);
+    const atStart = await filesThere(root, "", undefined, undefined, signal);
+    const { packages, others } = await uncaptured(
+      root,
+      contexts,
+      sources,
+      atStart,
+    );
+    const namedByCode = namedOutside([...sources, ...others], packages);
     // The previous run's copy, in a warm folder, is never reused, but by the
     // next nested folder of the same pass.
     const copied = !!held && nested.copy.fit === true;
@@ -725,7 +743,8 @@ async function analyzerRun(
         dir: nested.dir,
       },
     );
-    if (namedState(root, namedByCode) !== namedAtCopy)
+    const namedNow = [...new Set([...namedByCode, ...named])].sort();
+    if (await changedSince(root, namedNow, atStart))
       return {
         unavailable:
           "a file that Rust code names changed during the Rust toolchain run",
@@ -736,9 +755,7 @@ async function analyzerRun(
     const inputs: ResolvedInputs = {
       folders: [...resolvedFolders].sort(),
       files: [...resolvedFiles].sort(),
-      ...(namedByCode.length + named.size
-        ? { named: [...new Set([...namedByCode, ...named])].sort() }
-        : {}),
+      ...(namedNow.length ? { named: namedNow } : {}),
       ...(registry ? { registry } : {}),
       ...(Object.keys(built?.variables ?? {}).length
         ? { variables: built!.variables }
@@ -781,7 +798,8 @@ async function analyzerRun(
           "the declared native inputs changed during the Rust toolchain run",
       };
     // As the run was: a variable it did not pass, only named, changes the key.
-    const fingerprint = inputsFingerprint(root, inputs, {});
+    const fingerprint = await inputsFingerprint(root, inputs, {});
+    const further: FurtherInputs = { root, inputs, fingerprint };
     let cacheIdentity: string | undefined;
     // A package's checkout folders, relative to the project; a package
     // whose folder Cargo did not report cannot be scoped, so the whole
@@ -862,6 +880,7 @@ async function analyzerRun(
       cached: false,
       ...(cacheIdentity ? { cacheIdentity } : {}),
       key: hashParts(key, fingerprint),
+      further,
       elapsedMs,
       stages: stagesOf(),
     };

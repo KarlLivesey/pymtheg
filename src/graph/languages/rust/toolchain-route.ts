@@ -7,7 +7,7 @@
  */
 import type { DerivedFor } from "./toolchain-derives.js";
 import { configsAbove, nestedAnswers } from "./toolchain-nested.js";
-import type { NestedFolder } from "./toolchain-cache.js";
+import type { NestedFolder, FurtherInputs } from "./toolchain-cache.js";
 import { mkdir, realpath } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { isAbsolute, posix, relative, resolve, sep } from "node:path";
@@ -409,6 +409,7 @@ async function route(
       scripts: unfinishedScripts(run.scriptGaps),
       expansions: run.expansions,
       ...(run.builds ? { builds: run.builds } : {}),
+      ...(run.further ? { further: run.further } : {}),
       // As the freshness check resolves it: an uncached run by its base key.
       key: run.cached || run.cacheIdentity ? run.key : base.key,
       cached: run.cached,
@@ -442,6 +443,8 @@ async function route(
   // which a later run of the route makes: this one's answers are stored first.
   const configurations = new Map<string, string>();
   let allFeaturesBuilds: AnalyzerRun["builds"];
+  /** What the further runs read, whose answers are taken. */
+  const further: FurtherInputs[] = [];
   const unindexed = rust.filter(
     (file) =>
       file.result.status !== "failed" &&
@@ -488,7 +491,10 @@ async function route(
           joined,
           items,
           configurations,
-          (second) => (allFeaturesBuilds = second),
+          (second) => {
+            allFeaturesBuilds = second.builds;
+            if (second.further) further.push(second.further);
+          },
         )
       : undefined;
   const below =
@@ -551,6 +557,11 @@ async function route(
         }
       : {}),
     ...(below ? { nested: below.state as unknown as Json } : {}),
+    ...(further.length || below?.further.length
+      ? {
+          further: [...further, ...(below?.further ?? [])] as unknown as Json,
+        }
+      : {}),
     withheld: withheld as unknown as Json,
     // Why answers under attribute macros stay withheld, when none is read.
     ...(run.expansions.unavailable

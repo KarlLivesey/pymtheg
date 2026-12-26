@@ -23,7 +23,7 @@ import { removeRun } from "./toolchain-run-folder.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { JoinOutcome } from "./toolchain-join.js";
 import { openBeside, otherFeatures } from "./toolchain-beside.js";
-import type { NestedFolder } from "./toolchain-cache.js";
+import type { NestedFolder, FurtherInputs } from "./toolchain-cache.js";
 import { fileConditions } from "./toolchain-feature-gates.js";
 import { openListing } from "./toolchain-nested-key.js";
 import {
@@ -316,6 +316,7 @@ export async function nestedAnswers(
   );
   const configurations: { configuration: string; files: string[] }[] = [];
   const homes = new Map<string, string>();
+  const further: FurtherInputs[] = [];
   // One that was broken off comes last: it does not keep the others waiting.
   const lastOf = (dir: string) =>
     triesIn(cacheOf(request.workDir, dir))?.broken ? 1 : 0;
@@ -418,6 +419,7 @@ export async function nestedAnswers(
         files: own.map(({ path }) => path),
       });
       for (const { path } of own) homes.set(path, dir);
+      if (part.further) further.push({ ...part.further, probe: part.probe });
       const joint = joinRoots(
         projectId,
         [dir],
@@ -472,6 +474,7 @@ export async function nestedAnswers(
     builds: found,
     items,
     configurations,
+    further,
     folderOf: (path: string) => homes.get(path),
   };
 }

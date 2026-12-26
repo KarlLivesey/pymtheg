@@ -1,77 +1,21 @@
 // SPDX-License-Identifier: MIT
 /**
  * C-43: the route's key for a snapshot: the route and tool versions, the
- * configuration, the captured Cargo contexts and Rust files, every other
- * project file's listing and the crate cache state.
+ * configuration, the captured Cargo contexts and Rust files, what else a run
+ * can read without a word of it (toolchain-named-files.ts) and the crate cache
+ * state.
  */
 import { createHash } from "node:crypto";
-import { readdir, stat } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { join, posix, relative } from "node:path";
 import { hashParts } from "../../../shared/identity.js";
 import { ANALYZER_CONFIG, type RustInstallation } from "./toolchain-install.js";
 import { readCacheFile } from "./toolchain-cache.js";
 import type { PreparedRun } from "./toolchain-prepare.js";
-import { inPackage, packageFolders } from "./toolchain-named-files.js";
-import { skipped } from "./toolchain-run-folder.js";
+import { listing, packageFolders } from "./toolchain-named-files.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-25";
-
-/**
- * Every file in a package's folder that the index does not capture, by path,
- * size and modification time: build scripts, `include_str!` and `include!` read
- * them. A changed time only costs a re-run. What is read outside those folders
- * is recorded with the run (toolchain-named-files.ts).
- */
-async function treeListing(
-  root: string,
-  captured: ReadonlySet<string>,
-  packages: readonly string[],
-  signal?: AbortSignal,
-): Promise<string> {
-  const lines: string[] = [];
-  const walk = async (dir: string, rel: string) => {
-    signal?.throwIfAborted();
-    let entries;
-    try {
-      entries = await readdir(dir, { withFileTypes: true });
-    } catch {
-      lines.push(`${rel}/\u0000unreadable`);
-      return;
-    }
-    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    const within = (name: string) => (rel ? `${rel}/${name}` : name);
-    // Together: a package can hold ten thousands of files for its tests.
-    lines.push(
-      ...(await Promise.all(
-        entries
-          .filter((entry) => !entry.isDirectory())
-          .map(({ name }) => within(name))
-          .filter((path) => inPackage(path, packages) && !captured.has(path))
-          .map(async (path) => {
-            try {
-              const info = await stat(join(root, path));
-              return `${path}\u0000${info.size}\u0000${info.mtimeMs}`;
-            } catch {
-              return `${path}\u0000missing`;
-            }
-          }),
-      )),
-    );
-    for (const entry of entries) {
-      const folder = within(entry.name);
-      if (
-        entry.isDirectory() &&
-        (inPackage(folder, packages) ||
-          packages.some((each) => each.startsWith(`${folder}/`))) &&
-        !skipped(join(root, folder), entry.name, rel === "")
-      )
-        await walk(join(root, folder), folder);
-    }
-  };
-  await walk(root, "");
-  return lines.join("\n");
-}
+export const ROUTE_VERSION = "c43-26";
 
 /** Cargo can advance an offline Git dependency to a ref already in its cache. */
 async function gitCacheState(root: string, signal?: AbortSignal) {
@@ -174,8 +118,8 @@ export async function crateCacheState(
  * The route's key for this snapshot: the route and tool versions, the
  * configuration and build target, the Cargo configuration outside the
  * project (hashed), every captured manifest, lockfile and Cargo
- * configuration, every captured Rust file's path and content hash, every
- * other project file's path, size and time, and the crate cache state.
+ * configuration, every captured Rust file's path and content hash, what
+ * else a run can read by path, size and time, and the crate cache state.
  */
 export async function routeKey(
   root: string,
@@ -217,7 +161,7 @@ export async function routeKey(
     ...[...sources]
       .sort((a, b) => (a.path < b.path ? -1 : 1))
       .map((file) => `${file.path}\u0000${file.hash}`),
-    await treeListing(root, captured, packageFolders(contexts), signal),
+    await listing(root, captured, packageFolders(contexts), signal),
     crateCache,
   );
   return { key, crateCache, ...prepared };

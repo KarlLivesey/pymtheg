@@ -3,6 +3,7 @@
  * C-43: the rebuildable folder's cached indexes. Metadata is accepted only
  * together with the exact SCIP bytes it describes, read with bounded memory.
  */
+import type { Json } from "../../types.js";
 import type { RunWatch } from "./toolchain-memory.js";
 import type { RunLock } from "../../../storage/process-lock.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -169,12 +170,12 @@ const readdirSafe = (dir: string): string[] => {
 };
 
 /** The fingerprint of resolved inputs as they are now. */
-export function inputsFingerprint(
+export async function inputsFingerprint(
   root: string,
   inputs: ResolvedInputs,
   /** Where this process was started; empty: as the run was. */
   user: Environment,
-): string {
+): Promise<string> {
   const fileListing = (path: string): string => {
     const info = statSync(path, { throwIfNoEntry: false });
     if (!info) return "absent";
@@ -198,12 +199,25 @@ export function inputsFingerprint(
     ...[...inputs.files]
       .sort()
       .map((file) => `${file}\u0000${fileListing(file)}`),
-    ...(inputs.named ? ["named", namedState(root, inputs.named)] : []),
+    ...(inputs.named ? ["named", await namedState(root, inputs.named)] : []),
     ...(inputs.registry ? ["registry", registryState(inputs.registry)] : []),
     ...(inputs.variables
       ? ["variables", variablesNow(inputs.variables, user)]
       : []),
   );
+}
+
+/**
+ * What a run after the first one read, as it was then. The reported key is the
+ * first one's; one for code behind features or a package below the root can
+ * read other files and variables, and use another toolchain.
+ */
+export interface FurtherInputs {
+  root: string;
+  inputs: ResolvedInputs;
+  fingerprint: string;
+  /** Of a package below the root, whose folder can choose another. */
+  probe?: Json;
 }
 
 /** Metadata is accepted only together with the exact bytes it describes. */
@@ -354,7 +368,7 @@ export async function resolvedKey(
       return null;
     if (!entry) return key;
     return entry.record.inputs
-      ? hashParts(key, inputsFingerprint(root, entry.record.inputs, user))
+      ? hashParts(key, await inputsFingerprint(root, entry.record.inputs, user))
       : key;
   } catch {
     signal?.throwIfAborted();

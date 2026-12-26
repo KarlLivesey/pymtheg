@@ -249,8 +249,9 @@ export async function allFeaturesPass(
   /** The default pass's; this one adds those of the files it answers. */
   items: ReturnType<typeof macroItems>,
   configurations: Map<string, string>,
-  /** Takes how Cargo builds each package with every feature on. */
-  noteBuilds: (builds: AnalyzerRun["builds"]) => void,
+  /** Takes how Cargo builds each package with every feature on, and what the
+   * run read. */
+  noteRun: (run: Pick<AnalyzerRun, "builds" | "further">) => void,
 ): Promise<Record<string, Json>> {
   const { files } = args;
   const entry: Record<string, Json> = { files: files.length };
@@ -349,7 +350,7 @@ export async function allFeaturesPass(
     configuration,
     new Map(args.rust.map((file) => [file.path, file.result.links])),
   );
-  noteBuilds(run.builds);
+  noteRun(run);
   return {
     ...common,
     state: "used",

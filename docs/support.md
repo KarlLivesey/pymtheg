@@ -715,7 +715,9 @@ name are passed on to them if they are set, except those that would change
 the toolchain or load other code. The result is cached in your cache folder and keyed by the
 tools, configuration and project inputs. Files that are neither Rust nor Cargo's are
 among those inputs in a package's folder; elsewhere only if a build script, or the source in
-an attribute or macro call, names their path. A macro that reads another one is not seen:
+an attribute or macro call, names their path. A macro that reads another one is not seen, say
+one that always looks in a folder of its own at the workspace's root, nor is a path put
+together from parts (`join`):
 `graph index --full` runs it again. Without a root `Cargo.toml`,
 `graph.rustManifest` can select one simple binary. `pymtheg trust
 --rust-inputs FILE` can declare prepared contents for unpopulated Git
