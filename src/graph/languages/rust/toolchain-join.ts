@@ -267,7 +267,8 @@ function globbed(text: string, link: JoinFile["result"]["links"][number]) {
 
 /** A macro call up to its bracket; a name in its text, and what follows. */
 const MACRO_CALL = /[\w$]\s*!\s*(?:\w+\s*)?(?=[([{])/g;
-const NAME_IN_CALL = /(?<![\w$"']|::\s*|(?<!\.)\.\s*)([\p{ID_Start}_]\w*)\s*(::)?/gu;
+const NAME_IN_CALL =
+  /(?<![\w$"']|::\s*|(?<!\.)\.\s*)([\p{ID_Start}_]\w*)\s*(::)?/gu;
 
 /**
  * How a file uses the names it writes alone or first in a path: only before
