@@ -358,15 +358,20 @@ export const liveSource = (inventory: LiveInventory): InventorySource => ({
 });
 
 /** The tree walked at every capture: a file is read and hashed once, and
- * taken unread by later captures while its stat key is the same. */
+ * taken unread by later captures while its stat key is the same, also by those
+ * of the next command, for which what was read is kept in `record`. */
 export function walkedSource(
   root: string,
   registry: LanguageRegistry,
   filter: SourceFilter,
+  /** `fresh`: every file is read; `keep`: what was read is written there. */
+  record?: { path: string; fresh: boolean; keep: boolean },
 ): TreeSource {
-  let known: ReadonlyMap<string, KnownFile> = new Map();
+  let known: ReadonlyMap<string, KnownFile> | undefined;
   return {
     capture: async (signal) => {
+      known ??=
+        record && !record.fresh ? loadKnownFiles(record.path) : new Map();
       const listing: InventoryListing = {
         discovered: 0,
         unclaimed: [],
@@ -382,12 +387,22 @@ export function walkedSource(
         filter,
         cache,
       );
+      if (record?.keep && !sameFiles(known, next))
+        saveKnownFiles(record.path, next);
       known = next;
       const { unclaimed, ignoredSymlinks } = listing;
       return { files, unclaimed, ignoredSymlinks, notices: 0 };
     },
   };
 }
+
+/** Whether a record of these files would say what the one of those says. */
+const sameFiles = (
+  known: ReadonlyMap<string, KnownFile>,
+  next: ReadonlyMap<string, KnownFile>,
+) =>
+  [...known.keys()].every((path) => next.get(path)?.stat) &&
+  [...next].every(([path, file]) => !file.stat || known.get(path) === file);
 
 /**
  * Writes the notice count where another process reads it: whole, by a

@@ -14,7 +14,7 @@ import {
 } from "./registry.js";
 import type { CommandMetadata } from "./command-checkpoint.js";
 import { walkEntry, type SourceFilter } from "./source-filter.js";
-import { settledKey, statKey } from "../shared/file-stat.js";
+import { settledKey, statKey, type FileTimes } from "../shared/file-stat.js";
 
 export interface CapturedPath {
   path: string;
@@ -156,6 +156,17 @@ export async function captureTree(
   }
 }
 
+/**
+ * The key a file read now is kept under. Its change time counts for "racy" as
+ * well: a copy can give a file the modification time that it had. Where the
+ * system has no file number or change time (FAT, some network drives) a change
+ * could keep the key, and the file is read each time.
+ */
+const recordedKey = (key: string, file: FileTimes): string =>
+  file.ino && file.ctimeNs
+    ? settledKey(key, file.ctimeNs > file.mtimeNs ? file.ctimeNs : file.mtimeNs)
+    : "";
+
 /** One regular file's inventory entry, or undefined when no module wants it. */
 export async function captureFile(
   root: string,
@@ -259,7 +270,7 @@ export async function captureFile(
       hash = digest.digest("hex");
       if (!valid) reason = sourceEncodingError(utf16);
       cache?.next.set(path, {
-        stat: settledKey(key, info.mtimeNs),
+        stat: recordedKey(key, info),
         hash,
         utf16,
         undecodable: !valid,

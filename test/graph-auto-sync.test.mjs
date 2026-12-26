@@ -52,6 +52,7 @@ import {
   pendingPathsKept,
   writeNotices,
   readNotices,
+  walkedSource,
 } from "../dist/graph/live-inventory.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
 import * as graphJobs from "../dist/mcp/graph-jobs.js";
@@ -360,27 +361,73 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
         rmSync(flood, { recursive: true, force: true });
       }
     }
-    // A warm start takes a file read before unread while its stat key is
-    // the same; one edited meanwhile is read. Times set in the past keep
-    // the keys out of the same-tick window.
+    // A warm start and the next command take a file read before unread while
+    // its stat key is the same; one that differs in any of it is read. The
+    // clock is ahead, so that no key is of the tick its file changed in.
     const knownPath = join(mkdtempSync(join(tmpdir(), "pym-known-")), "k.json");
     const filter = () => projectSourceFilter(root);
     const past = new Date("2001-01-01T00:00:00Z");
     const files = (await captureLive(live, signal)).files.map((f) => f.path);
-    for (const path of files) utimesSync(join(root, path), past, past);
-    await captureLive(liveInventory(root, registry, filter, knownPath), signal);
-    writeFileSync(join(root, files[0]), "export const edited = 1;\n");
-    const warm = liveInventory(root, registry, filter, knownPath);
-    const trusted = graphWork.counts["inventory.filesTrusted"] ?? 0;
-    const listing = { discovered: 0, unclaimed: [], ignoredSymlinks: [] };
-    assert.deepEqual(
-      (await captureLive(warm, signal)).files,
-      await captureInventory(root, registry, signal, listing, await filter()),
-    );
-    assert.equal(
-      (graphWork.counts["inventory.filesTrusted"] ?? 0) - trusted,
-      files.length - 1,
-    );
+    const [changed] = files.map((path) => join(root, path));
+    const put = (path, text) => {
+      writeFileSync(path, text);
+      utimesSync(path, past, past);
+    };
+    const capture = async (warm) => {
+      const rules = await filter();
+      const record = { path: knownPath, fresh, keep: true };
+      return await (warm
+        ? captureLive(liveInventory(root, registry, filter, knownPath), signal)
+        : walkedSource(root, registry, rules, record).capture(signal));
+    };
+    let fresh = false;
+    let turn = 0;
+    const later = new Date("2002-01-01T00:00:00Z");
+    let time = Date.parse("2003-01-01T00:00:00Z");
+    const read = () => graphWork.counts["inventory.filesHashed"] ?? 0;
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2100-01-01") });
+    try {
+      for (const [change, expected, started = expected] of [
+        [() => rmSync(knownPath, { force: true }), files.length],
+        [() => {}, 0],
+        // The same size and time, changed in place or by another file.
+        [() => put(changed, `export const n${turn++} = 1;\n`), 1],
+        [
+          () => {
+            put(`${changed}.new`, `export const m${turn++} = 6;\n`);
+            renameSync(`${changed}.new`, changed);
+          },
+          1,
+        ],
+        [() => utimesSync(changed, later, new Date(++time)), 1],
+        // A command that is to read all does.
+        [() => (fresh = true), files.length, 0],
+        [() => (fresh = false), 0],
+        [() => writeFileSync(knownPath, "{"), files.length],
+      ])
+        for (const warm of [false, true]) {
+          await change();
+          const before = read();
+          const { files: captured } = await capture(warm);
+          assert.equal(read() - before, warm ? started : expected);
+          assert.deepEqual(
+            captured,
+            await captureInventory(root, registry, signal, undefined, await filter()),
+          );
+        }
+      // Changed again in the tick that it was read in: it is read again.
+      t.mock.timers.reset();
+      put(changed, "export const old = 1;\n");
+      await capture(false);
+      put(changed, "export const new = 2;\n");
+      const { files: last } = await capture(false);
+      assert.deepEqual(
+        last,
+        await captureInventory(root, registry, signal, undefined, await filter()),
+      );
+    } finally {
+      t.mock.timers.reset();
+    }
     rmSync(join(knownPath, ".."), { recursive: true, force: true });
     // Another process reading this auto-sync sees its first sync pending
     // until it has run (here it is held, so it has not): "watching" is
