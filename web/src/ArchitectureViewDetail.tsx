@@ -40,6 +40,7 @@ export function ArchitectureViewDetail({
   view,
   detail,
   openedDocument,
+  reading,
   documentQuery,
   byId,
   need,
@@ -66,6 +67,8 @@ export function ArchitectureViewDetail({
   view: string;
   detail: Detail | null;
   openedDocument: OpenedDocument | null;
+  /** It is being read again, or another in its place. */
+  reading: boolean;
   documentQuery: string;
   byId: Map<string, ArchitectureEntity>;
   /** Looks up the records the detail names. */
@@ -137,7 +140,7 @@ export function ArchitectureViewDetail({
           ← Back to the map
         </button>
       )}
-      {stale && (
+      {stale && !reading && (
         <p className="muted" role="status">
           Showing an earlier revision. Reopen this{" "}
           {detail ? "record" : "document"} to edit the current copy.

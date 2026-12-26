@@ -23,12 +23,18 @@ export interface SecondRunFacts {
 /**
  * Follows a process's memory. Linux keeps the highest value itself, so only
  * growth in the last second can be missed; macOS gives the value of the
- * moment. The function returned ends it and gives the most seen.
+ * moment. The function returned ends it and gives the most seen: `held` in memory,
+ * and `taken` with what stood in a swap file.
  */
-export function watchPeak(pid: number): () => number | undefined {
-  let peak = 0;
-  const seen = (kilobytes: number) => {
-    if (kilobytes > 0) peak = Math.max(peak, kilobytes * 1024);
+export function watchPeak(
+  pid: number,
+): () => { held?: number; taken?: number } {
+  let held = 0;
+  let taken = 0;
+  const seen = (kilobytes: number, swapped = 0) => {
+    if (!(kilobytes > 0)) return;
+    held = Math.max(held, kilobytes * 1024);
+    taken = Math.max(taken, (kilobytes + swapped) * 1024);
   };
   const read =
     process.platform === "linux"
@@ -38,8 +44,7 @@ export function watchPeak(pid: number): () => number | undefined {
             const now = (name: string) =>
               Number(new RegExp(`^${name}:\\s+(\\d+)`, "m").exec(status)?.[1]);
             seen(now("VmHWM"));
-            // What stands in a swap file it has taken as well.
-            seen(now("VmRSS") + now("VmSwap"));
+            seen(now("VmRSS"), now("VmSwap") || 0);
           } catch {
             // It has ended.
           }
@@ -51,13 +56,13 @@ export function watchPeak(pid: number): () => number | undefined {
             );
           }
         : undefined;
-  if (!read) return () => undefined;
+  if (!read) return () => ({});
   const timer = setInterval(read, 1000);
   timer.unref();
   read();
   return () => {
     clearInterval(timer);
-    return peak || undefined;
+    return held ? { held, taken } : {};
   };
 }
 

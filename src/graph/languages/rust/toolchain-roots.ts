@@ -179,6 +179,8 @@ export interface RootFailure {
   reason: string;
   key?: string;
   again?: boolean;
+  /** rust-analyzer crashed (toolchain-crash.ts). */
+  crashed?: boolean;
 }
 /** Whether a run was ended from outside: by a signal, for its time, or before
  * the machine ran out of memory (toolchain-memory.ts). */

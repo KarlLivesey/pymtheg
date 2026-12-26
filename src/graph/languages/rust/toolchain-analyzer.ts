@@ -26,6 +26,7 @@ import { writeProjectFile, type BuiltProject } from "./toolchain-build.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { Expansions, FailedMacro } from "./toolchain-expansions.js";
 import { inactiveRanges, procMacroFailures } from "./toolchain-macros.js";
+import { crashIn, panicIn } from "./toolchain-crash.js";
 import { watchPeak } from "./toolchain-second-run.js";
 
 /** The fresh index of a run, and why it is partial so far. */
@@ -39,7 +40,8 @@ export interface AnalyzerIndex {
   expansions: Expansions;
   /** How Cargo builds each package; unknown without the run's own build. */
   builds?: PackageBuilds[];
-  /** The most memory `rust-analyzer scip` held, where the system says it. */
+  /** The most memory `rust-analyzer scip` took, a swap file counted, where the
+   * system says it. */
   peakBytes?: number;
   /** An observation only. */
   elapsedMs: number;
@@ -127,8 +129,9 @@ export async function analyzerIndex(
   };
   let scan = built ? undefined : startScan();
   const result = await index;
-  const peakBytes = peakOf?.();
-  request.took?.(peakBytes);
+  const { held, taken: peakBytes } = peakOf?.() ?? {};
+  // Another program can have pushed the rest into the swap file.
+  request.took?.(held);
   if (result.kind !== "exited" || result.code !== 0) {
     stopScan.abort();
     await scan;
@@ -141,13 +144,16 @@ export async function analyzerIndex(
       built: undefined,
     });
   }
+  const crash = result.kind === "exited" && crashIn(result.code, result.stderr);
+  if (crash)
+    return { unavailable: toolMessage(crash, request.shorten), crashed: true };
   if (result.kind !== "exited" || result.code !== 0)
     return {
       // One that a signal ended had no time to say why.
       unavailable:
         result.kind === "exited" && result.signal
           ? `rust-analyzer was ended by ${result.signal}`
-          : `rust-analyzer ${result.kind === "exited" ? `exited ${result.code}` : result.kind}: ${toolMessage(result.stderr.trim().split("\n").slice(-3).join(" "), request.shorten)}`,
+          : `rust-analyzer ${result.kind === "exited" ? `exited ${result.code}` : result.kind}: ${toolMessage(panicIn(result.stderr) ?? result.stderr.trim().split("\n").slice(-3).join(" "), request.shorten)}`,
     };
   const expansions = await readExpansions();
   if (built && !provesMacros(built, expansions)) scan = startScan();

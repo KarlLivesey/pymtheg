@@ -66,6 +66,7 @@ import {
   type ResolvedInputs,
   type RunControls,
 } from "./toolchain-cache.js";
+import { keepCrash, keptCrash } from "./toolchain-crash.js";
 import {
   copyProject,
   crateCacheOverlay,
@@ -96,7 +97,7 @@ import {
   type SecondRunFacts,
 } from "./toolchain-second-run.js";
 import { copyState } from "./toolchain-nested-key.js";
-import type { ScriptGap } from "./toolchain-script-gaps.js";
+import { foldersApart, type ScriptGap } from "./toolchain-script-gaps.js";
 import { heldBack, runWatch } from "./toolchain-memory.js";
 import { cleanKeptMessages } from "../../kept-messages.js";
 import { shortened, toolMessage } from "../../tool-message.js";
@@ -253,10 +254,8 @@ async function analyzerRun(
             cargo: { ...ANALYZER_CONFIG.cargo, target: install.host },
           }
         : ANALYZER_CONFIG;
-  const stem = join(
-    workDir,
-    `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}${controls.allFeatures ? ALL_FEATURES : ""}`,
-  );
+  const pass = `${controls.noDefaultFeatures ? "-nodefault" : ""}${controls.allFeatures ? ALL_FEATURES : ""}`;
+  const stem = join(workDir, `scip-${key.slice(0, 32)}${pass}`);
   const entry = await readAnalyzerCache(stem, true, signal, controls);
   if (!entry) noteKey?.(key);
   if (entry) {
@@ -327,6 +326,8 @@ async function analyzerRun(
       unavailable:
         "Rust toolchain inputs changed or the cached index is no longer reusable",
     };
+  const crash = keptCrash(workDir, pass, key, controls.scriptsSince);
+  if (crash !== undefined) return { unavailable: crash, crashed: true };
   if (cacheOnly) return { pending: true };
   const short = controls.automatic && heldBack(workDir);
   if (short) return { unavailable: short };
@@ -635,7 +636,19 @@ async function analyzerRun(
       readExpansions: () => recordedExpansions(recording, project, sources),
       took: (bytes) => controls.watch?.took(bytes),
     });
-    if ("unavailable" in indexed) return indexed;
+    if ("unavailable" in indexed)
+      return indexed.crashed
+        ? {
+            unavailable: keepCrash(
+              workDir,
+              pass,
+              key,
+              install.analyzerVersion,
+              indexed.unavailable,
+            ),
+            crashed: true,
+          }
+        : indexed;
     const { scip, scipHash, missing, failures, inactive, elapsedMs } = indexed;
     const { withheld, expansions } = indexed;
     const builds = indexed.builds ? { builds: indexed.builds } : {};
@@ -767,17 +780,25 @@ async function analyzerRun(
       nested.copy.fit = copyState(copy, join(project, "Cargo.lock")) === before;
     mark("gaps");
     const scriptGaps: ScriptGap[] = [];
+    const inFolder = (dirs: readonly string[]) =>
+      dirs.map(inProject).filter((dir) => dir !== undefined);
     for (const name of missing?.scripts ?? []) {
       const dirs = packageDirs.get(name);
       if (!dirs) partial.push(`build script of ${name} did not finish`);
-      else
+      else {
+        const folders = inFolder(dirs);
+        const { metadata } = cargoRun;
+        const apart = inFolder(metadata ? foldersApart(metadata, name) : []);
+        const below = apart.filter((dir) =>
+          folders.some((own) => dir.startsWith(own && `${own}/`)),
+        );
         scriptGaps.push({
           package: name,
           ...whyUnfinished(name, built?.failures),
-          folders: dirs
-            .map(inProject)
-            .filter((dir): dir is string => dir !== undefined),
+          folders,
+          ...(below.length ? { apart: below } : {}),
         });
+      }
     }
     // Kept only when complete: a partial index or a failed proc macro may
     // come from the environment (a missing system library), which the key
