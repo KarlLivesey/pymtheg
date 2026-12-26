@@ -194,6 +194,17 @@ test("missing packages prove imports and namespace exports at their lexical bind
       "eval.cjs": `var spoken = require('path');
         eval('spoken = {}');
         spoken.join('a');`,
+      // What is written through another name of the object.
+      "stubbed.cjs": `var fs = require('fs');
+        var mock = fs;
+        mock.readFileSync = () => 'stub';
+        fs.readFileSync('a');
+        fs.existsSync('a');
+        let os = require('os');
+        let later = os;
+        later.type = () => 'stub';
+        later = {};
+        os.type();`,
     },
     async (graph, report) => {
       clean(report);
@@ -301,6 +312,11 @@ test("missing packages prove imports and namespace exports at their lexical bind
       assert.equal(Object.keys(given).length, 13);
       assert.deepEqual([...new Set(Object.values(given))], [undefined]);
       assert.equal(joined("eval.cjs")["spoken.join"], undefined);
+      assert.deepEqual(joined("stubbed.cjs"), {
+        "fs.readFileSync": undefined,
+        "fs.existsSync": "existsSync",
+        "os.type": undefined,
+      });
     },
   );
 });

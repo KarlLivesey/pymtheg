@@ -34,14 +34,14 @@ export function targetResolution(state: ExtractionState) {
   let writtenMembers: Map<ts.Symbol, Set<string | undefined>> | undefined;
   function memberBinding(identifier: ts.Identifier): ts.Symbol | undefined {
     let symbol = checker.getSymbolAtLocation(identifier);
-    // Explicit const aliases in this file can name the same module object.
+    // A variable of this file can name the same module object: also one that
+    // is given another value later, for what was written through it before.
     for (let depth = 0; symbol && depth < 16; depth++) {
       const declaration = symbol.valueDeclaration;
       if (
         !declaration ||
         declaration.getSourceFile() !== file ||
         !ts.isVariableDeclaration(declaration) ||
-        !(declaration.parent.flags & ts.NodeFlags.Const) ||
         !declaration.initializer
       )
         break;
