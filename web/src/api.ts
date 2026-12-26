@@ -75,7 +75,8 @@ export function sourceFile(value: unknown): StudioFile {
     typeof value.path !== "string" ||
     typeof value.text !== "string" ||
     typeof value.hash !== "string" ||
-    (value.loaded !== undefined && typeof value.loaded !== "boolean")
+    (value.loaded !== undefined && typeof value.loaded !== "boolean") ||
+    (value.seen !== undefined && typeof value.seen !== "number")
   )
     throw Error("Invalid source file response");
   return value as unknown as StudioFile;

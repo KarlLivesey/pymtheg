@@ -97,4 +97,8 @@
   .notice-actions {
     flex-wrap: wrap;
   }
+  /* What someone has to act on is said whole. */
+  .notice:is(.first, .danger, .look) .notice-text {
+    white-space: normal;
+  }
 }

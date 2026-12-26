@@ -32,6 +32,18 @@ export async function editText(page: Page, action: string) {
   await press(page, "button", "Edit");
   await press(page, "menuitem", action);
 }
+/** How the open design is edited. */
+export async function editAs(page: Page, mode: "Text" | "Blocks") {
+  await press(page, "button", mode);
+}
+/** What the behaviour of the chosen entry is asked, beside the likeliest. */
+export async function askBehaviour(
+  page: Page,
+  question: "Simulate" | "Scenario…" | "Verify" | "Check for deadlocks",
+) {
+  await press(page, "button", "More to ask of its behaviour");
+  await press(page, "menuitem", question);
+}
 export async function openSetup(page: Page) {
   await press(page, "button", "Settings");
   await press(page, "button", "Project setup");

@@ -3,7 +3,7 @@
 // with Ctrl/⌘ S while editing blocks, and returning focus to the text editor
 // after an applied form edit has been checked.
 import { useEffect, useEffectEvent, useState } from "react";
-import type { ProjectView, StudioRun } from "../../src/studio/protocol";
+import type { StudioRun } from "../../src/studio/protocol";
 
 export function useBlockSaveShortcut({
   editorMode,
@@ -11,7 +11,6 @@ export function useBlockSaveShortcut({
   architectureOpen,
   file,
   frozen,
-  project,
   save,
 }: {
   editorMode: "text" | "blocks";
@@ -19,26 +18,27 @@ export function useBlockSaveShortcut({
   architectureOpen: boolean;
   file: string;
   frozen: boolean;
-  project: ProjectView | null;
   save: () => Promise<void>;
 }) {
-  const saveFromShortcut = useEffectEvent(() => void save());
-  useEffect(() => {
+  // Always there, and asks at the press: put back only after a form has gone,
+  // it would miss a key pressed at once.
+  const press = useEffectEvent((event: KeyboardEvent) => {
     if (editorMode !== "blocks" || modalOpen || architectureOpen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (
-        (event.ctrlKey || event.metaKey) &&
-        !event.altKey &&
-        !event.shiftKey &&
-        event.key.toLowerCase() === "s"
-      ) {
-        event.preventDefault();
-        if (file && !frozen) saveFromShortcut();
-      }
-    };
+    if (
+      !(event.ctrlKey || event.metaKey) ||
+      event.altKey ||
+      event.shiftKey ||
+      event.key.toLowerCase() !== "s"
+    )
+      return;
+    event.preventDefault();
+    if (file && !frozen) void save();
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => press(event);
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [editorMode, modalOpen, architectureOpen, file, frozen, project]);
+  }, []);
 }
 
 // An applied form edit returns focus to the text editor once the check of

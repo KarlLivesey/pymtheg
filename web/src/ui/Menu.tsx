@@ -20,6 +20,8 @@ export interface MenuAction {
   /** Why it cannot be used now: said below its name, as a phone shows no
    * title. */
   reason?: string | undefined;
+  /** One choice of several: whether it is the one now. */
+  isChosen?: boolean | undefined;
   /** The keys that do the same: shown beside it, no part of its name. */
   keys?: string | undefined;
 }
@@ -27,6 +29,9 @@ export interface MenuAction {
 /** "⌘ F" as the attribute has it: "Meta+F". */
 const ariaKeys = (keys: string | undefined) =>
   keys?.replace("⌘", "Meta").replace("Ctrl", "Control").replaceAll(" ", "+");
+
+/** Between a menu and the side of the window. */
+const edge = 8;
 
 /** Opens below its button, moves with the arrow keys over the actions it
  * offers now, closes with Escape, Tab or a click outside, and returns focus
@@ -42,7 +47,7 @@ export function Menu({
   buttonRef,
 }: {
   label: ReactNode;
-  ariaLabel?: string;
+  ariaLabel?: string | undefined;
   title?: string;
   disabled?: boolean;
   /** The menu's button, for a caller that returns focus to it later. */
@@ -57,17 +62,22 @@ export function Menu({
   const introId = useId();
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  // Opened right-aligned under its button; where that would leave the
-  // viewport (the button wraps to the left on a narrow screen), left-aligned.
+  // Right-aligned under its button, and moved into the window where it would
+  // leave it at either side.
   useLayoutEffect(() => {
     const list = menu.current;
-    if (open && list && list.getBoundingClientRect().left < 0)
-      list.classList.add("align-start");
+    if (!open || !list) return;
+    // Its own width, as it is drawn smaller while it opens.
+    const right = list.offsetParent!.getBoundingClientRect().right;
+    const left = right - list.offsetWidth;
+    const room = document.documentElement.clientWidth - edge;
+    const shift = Math.max(edge - left, Math.min(0, room - right));
+    list.style.translate = `${shift}px`;
   }, [open]);
   useEffect(() => {
     if (!open) return;
     menu.current
-      ?.querySelector<HTMLButtonElement>("[role=menuitem]:not(:disabled)")
+      ?.querySelector<HTMLButtonElement>("[role^=menuitem]:not(:disabled)")
       ?.focus();
     const outside = (event: MouseEvent) => {
       const target = event.target as Node;
@@ -80,7 +90,7 @@ export function Menu({
   const onKeyDown = (event: React.KeyboardEvent) => {
     const all = [
       ...(menu.current?.querySelectorAll<HTMLButtonElement>(
-        "[role=menuitem]:not(:disabled)",
+        "[role^=menuitem]:not(:disabled)",
       ) ?? []),
     ];
     const at = all.indexOf(document.activeElement as HTMLButtonElement);
@@ -132,7 +142,8 @@ export function Menu({
             <button
               key={item.label}
               type="button"
-              role="menuitem"
+              role={item.isChosen === undefined ? "menuitem" : "menuitemradio"}
+              aria-checked={item.isChosen}
               disabled={!item.reason && (disabled || item.disabled)}
               title={item.title}
               aria-disabled={!!item.reason || undefined}

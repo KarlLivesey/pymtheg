@@ -696,7 +696,6 @@ function App() {
     architectureOpen: shown === "records",
     file,
     frozen,
-    project,
     save,
   });
   useAppliedFocusReturn({
@@ -1092,7 +1091,10 @@ function App() {
                     project?.configHash ?? null,
                   );
                 }}
+                isStale={source.staleBuffer}
+                hasFailed={source.hasFailedSave}
                 onSave={() => void save()}
+                onCompare={() => void reloadFile()}
                 onRun={(kind) => void checkNow(kind)}
                 onCheckDeadlocks={() =>
                   void runCheck("verify", fileRef.current, {

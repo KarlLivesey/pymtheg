@@ -7,6 +7,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
+import { editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-block-recovery-"));
 const original =
@@ -34,7 +35,7 @@ try {
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("for i in 3");
   await page.getByLabel("Check as I edit").uncheck();
-  await page.getByRole("switch", { name: "Blocks" }).check();
+  await editAs(page, "Blocks");
   const field = () => page.getByLabel("Number of repetitions", { exact: true });
   await expect(field()).toHaveValue("3");
   let release, fetched;
@@ -103,7 +104,9 @@ try {
   page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await expect(page.getByRole("switch", { name: "Blocks" })).toBeChecked();
+  await expect(
+    page.getByRole("button", { name: "Blocks", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(field()).toHaveValue("8");
   await expect(
     page.getByLabel("What still needs deciding?", { exact: true }),

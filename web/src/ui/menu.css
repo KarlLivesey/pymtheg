@@ -10,6 +10,7 @@
   z-index: 50;
   display: flex;
   flex-direction: column;
+  width: max-content;
   min-width: 200px;
   max-width: calc(100vw - 16px);
   padding: var(--space-1);
@@ -21,12 +22,7 @@
   transform-origin: top right;
   animation: menu-in var(--quick);
 }
-.menu-list.align-start {
-  right: auto;
-  left: 0;
-  transform-origin: top left;
-}
-.menu-list [role="menuitem"] {
+.menu-list [role^="menuitem"] {
   min-height: var(--control);
   padding: var(--space-1) var(--space-2);
   border: 0;
@@ -34,17 +30,20 @@
   background: none;
   color: inherit;
   text-align: left;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
-.menu-list [role="menuitem"]:is(:hover, :focus-visible):not(:disabled) {
+.menu-list [role^="menuitem"]:is(:hover, :focus-visible):not(:disabled) {
   background: var(--selection);
 }
-.menu-list [role="menuitem"] small {
+.menu-list [role^="menuitem"] small {
   display: block;
 }
-.menu-list [role="menuitem"]:is(:disabled, [aria-disabled="true"]) {
+.menu-list [role^="menuitem"]:is(:disabled, [aria-disabled="true"]) {
   color: var(--ink-2);
   cursor: default;
+}
+.menu-list [aria-checked="true"]::after {
+  content: " ✓" / "";
 }
 .menu-keyed {
   display: flex;

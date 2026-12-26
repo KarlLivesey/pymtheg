@@ -8,7 +8,9 @@ import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import { basename, object } from "./app-helpers";
 import { api } from "./api";
 import { Slot } from "./Slots";
-import { Button } from "./ui/Button";
+import { RunMenu } from "./RunMenu";
+import { SaveByName } from "./SaveByName";
+import { withMod } from "./ui/keys";
 
 // Count only explicitly supplied whole input domains. Nested examples
 // and source-derived domains need the engine to determine their size.
@@ -102,10 +104,13 @@ export function WorkspaceToolbar({
   tryOpen,
   onTryToggle,
   onScenario,
-  scopes: { saved, needsScope },
+  scopes,
   scopeName,
   onScope,
+  isStale,
+  hasFailed,
   onSave,
+  onCompare,
   onRun,
   onCheckDeadlocks,
   connected,
@@ -128,7 +133,11 @@ export function WorkspaceToolbar({
   scopes: ReturnType<typeof useRunScopes>;
   scopeName: string | undefined;
   onScope: (name: string | undefined) => void;
+  /** The file on disk changed since these edits began. */
+  isStale: boolean;
+  hasFailed: boolean;
   onSave: () => void;
+  onCompare: () => void;
   onRun: (kind?: "check" | "simulate" | "verify") => void;
   onCheckDeadlocks: () => void;
   connected: boolean;
@@ -161,20 +170,15 @@ export function WorkspaceToolbar({
     ),
     [entry, entries, selectedEntry, onEntry],
   );
-  const savedHere = lastSave?.path === file;
-  function saveAnnouncement() {
-    const name = basename(file);
-    if (saving) return `Saving ${name}…`;
-    if (!dirty) return savedHere ? `Saved ${name}` : "";
-    if (savedHere && lastSave.newer)
-      return `Saved ${name}; newer edits remain in your buffer.`;
-    return `Unsaved changes in ${name}`;
-  }
-  const canRun = file && selectedEntry && connected && !needsScope;
+  const canRun = file && selectedEntry && connected && !scopes.needsScope;
   return (
     <>
       <Slot name="where">
-        <span className="file-icon">p</span>
+        <i
+          className="unsaved-dot"
+          data-on={dirty && !frozen ? "" : undefined}
+          aria-hidden="true"
+        />
         {/* Named for a screen reader in full; no hidden text, which reads
             as a clipped name. */}
         <h2
@@ -184,32 +188,23 @@ export function WorkspaceToolbar({
         >
           {basename(file) || "Open a specification"}
         </h2>
-        <span
-          className="file-save-state muted"
-          role={!modalOpen && (saving || savedHere) ? "status" : undefined}
-        >
-          <span aria-hidden="true">
-            {saving ? "Saving…" : dirty ? "Unsaved" : savedHere ? "Saved" : ""}
-          </span>
-          <span className="sr-only">{saveAnnouncement()}</span>
-        </span>
+        {!frozen && file && (
+          <SaveByName
+            key={file}
+            file={file}
+            facts={{
+              dirty,
+              saving,
+              isStale,
+              hasFailed,
+              saved: lastSave?.path === file ? lastSave : null,
+            }}
+            isQuiet={modalOpen}
+            onSave={onSave}
+            onCompare={onCompare}
+          />
+        )}
         {frozen && <span className="badge snapshot">Text of the check</span>}
-      </Slot>
-      <Slot name="views">
-        <Button
-          bar
-          title="Save (Ctrl / ⌘ S)"
-          onClick={() => onSave()}
-          reason={
-            frozen
-              ? "This is the text of an earlier check."
-              : dirty
-                ? undefined
-                : "Nothing has changed since the last save."
-          }
-        >
-          Save
-        </Button>
       </Slot>
       <Slot name="actions">
         <div
@@ -219,88 +214,28 @@ export function WorkspaceToolbar({
           aria-label="Design run controls"
           tabIndex={-1}
         >
+          {entryPicker}
+          <RunMenu
+            entry={selectedEntry}
+            canRun={!!canRun}
+            scopes={scopes}
+            scopeName={scopeName}
+            onScope={onScope}
+            tryOpen={tryOpen}
+            onTryToggle={onTryToggle}
+            onRun={onRun}
+            onCheckDeadlocks={onCheckDeadlocks}
+            onScenario={onScenario}
+          />
           <button
-            className="button primary"
+            className="button primary check-design"
+            aria-label="Check design"
+            title={`Check design (${withMod("Enter")})`}
             onClick={() => onRun()}
             disabled={!file || !connected}
           >
-            Check design
+            Check <kbd aria-hidden="true">{withMod("⏎")}</kbd>
           </button>
-          <div
-            className="behaviour-controls"
-            role="group"
-            aria-label="Behaviour"
-          >
-            {entryPicker}
-            {/* Always there: what a check finds out must not move the rest. */}
-            <Button
-              aria-pressed={tryOpen}
-              onClick={onTryToggle}
-              reason={
-                selectedEntry?.kind === "flow"
-                  ? undefined
-                  : "Choose a flow to try inputs on."
-              }
-            >
-              Try inputs
-            </Button>
-            {saved.length > 0 && (
-              <select
-                aria-label="Run scope"
-                value={
-                  needsScope
-                    ? ""
-                    : scopeName === undefined
-                      ? "custom"
-                      : "saved:" + scopeName
-                }
-                onChange={(event) => {
-                  const value = event.target.value;
-                  onScope(value === "custom" ? undefined : value.slice(6));
-                }}
-              >
-                {needsScope && (
-                  <option value="" disabled>
-                    Choose scope · {saved.length} saved
-                  </option>
-                )}
-                {saved.map(({ name, label }) => (
-                  <option key={name} value={"saved:" + name}>
-                    {label}
-                  </option>
-                ))}
-                <option value="custom">Custom scope</option>
-              </select>
-            )}
-            <button className="button secondary" onClick={onScenario}>
-              Scenario
-            </button>
-            <button
-              className="button secondary"
-              onClick={() => onRun("simulate")}
-              disabled={!canRun}
-            >
-              Simulate
-            </button>
-            <button
-              className="button secondary"
-              onClick={() => onRun("verify")}
-              disabled={!canRun}
-              title="Exhaustive finite-state checking"
-            >
-              Verify
-            </button>
-            {selectedEntry?.kind === "machine" && (
-              <button
-                className="button secondary"
-                onClick={onCheckDeadlocks}
-                disabled={!canRun}
-                title="Verify that every reachable state enables an event"
-              >
-                Check for deadlocks
-              </button>
-            )}
-          </div>
         </div>
       </Slot>
       <Slot name="run">
@@ -316,7 +251,10 @@ export function WorkspaceToolbar({
             onClick={cancellation.cancel}
             aria-disabled={cancellation.pending}
           >
-            {cancellation.pending ? "Cancelling…" : "■ Cancel"}
+            <span className="stop-sign">■</span>
+            <span className="stop-word">
+              {cancellation.pending ? "Cancelling…" : " Cancel"}
+            </span>
           </button>
         )}
       </Slot>

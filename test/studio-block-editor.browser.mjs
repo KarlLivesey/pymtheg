@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
+import { editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-block-ui-"));
 const original = `op touch(value: Nat) -> Unit cost calls exact 1;
@@ -36,7 +37,7 @@ try {
   const source = page.locator(".cm-content");
   await expect(source).toContainText("flow main");
   await page.getByLabel("Check as I edit").uncheck();
-  await page.getByRole("switch", { name: "Blocks" }).check();
+  await editAs(page, "Blocks");
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   await expect(
     blocks.getByLabel("Number of repetitions", { exact: true }),
@@ -55,11 +56,11 @@ try {
   console.log("Changing the repeat count causes a real budget finding");
   await blocks.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(source).toContainText("for i in 3");
-  await page.getByRole("switch", { name: "Blocks" }).uncheck();
+  await editAs(page, "Text");
   await expect(source).toBeVisible();
   await expect(source).toContainText("the comment belongs to this repeat");
   await expect(source).toContainText("rule other()");
-  await page.getByRole("switch", { name: "Blocks" }).check();
+  await editAs(page, "Blocks");
   await expect(
     blocks.getByLabel("Number of repetitions", { exact: true }),
   ).toHaveValue("3");
