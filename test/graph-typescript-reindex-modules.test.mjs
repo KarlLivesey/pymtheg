@@ -663,7 +663,8 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       [`p${at}/tsconfig.json`, at ? loose(Math.min(at, 9)) : tsconfig(["."])],
       [
         `p${at}/use.ts`,
-        'import { pick } from "../lib/f";\ndeclare function see(x: string): { left(): void };\ndeclare function see(x: string | null): { right(): void };\nconst seen = see(pick(true, "a"));\nseen.left();\nseen.right();\n',
+        // Three of the four have no global that `lib/env.ts` declares.
+        `${at < 9 || at > 11 ? 'import "../lib/env";\n' : ""}import { pick } from "../lib/f";\ndeclare function see(x: string): { left(): void };\ndeclare function see(x: string | null): { right(): void };\nconst seen = see(pick(true, "a"));\nseen.left();\nseen.right();\npick(true, "a").toUpperCase();\n`,
       ],
     ]).flat(),
   );
@@ -773,8 +774,17 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       ["beside that import", { "lib/f.ts": f("void 6;\n  ") }, 4],
       ["one with other settings", { "p12/tsconfig.json": tsconfig(["."]) }],
       ["which sees the edit", { "lib/f.ts": f("void 6;\n  ", "text") }, 0],
-      ["with the same settings", { "p12/tsconfig.json": loose(9) }],
+      [
+        "with the same settings, and without that import",
+        {
+          "p12/tsconfig.json": loose(9),
+          "p12/only.ts": null,
+          "p12/use.ts": projects["p12/use.ts"],
+        },
+      ],
       ["together again", { "lib/f.ts": f("void 7;\n  ", "text") }, 4],
+      ["a global that one of them has", { "lib/f.ts": f("", "buildMode") }, 4],
+      ["which is read no more", { "lib/f.ts": f("", "text") }, 4],
     ].map(([name, files, together]) => ({ name, files, together })),
   ];
   const set = ({ group = "none", hangs = "" } = {}) => {
@@ -791,6 +801,8 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
         "p0/large.ts": `export {};\n// ${"-".repeat(2_000_000)}\n`,
         "lib/tsconfig.json": loose(20),
         "lib/f.ts": f(""),
+        "lib/env.ts":
+          "export {};\ndeclare global {\n  var buildMode: string;\n}\n",
       },
       steps.map((step, at) => ({
         name: step.name,

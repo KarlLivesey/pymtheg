@@ -226,7 +226,11 @@ function serve(input: WorkerInput): void {
         model.syntaxFailures.set(path, failure);
       for (const [path, cause] of message.parseFailures)
         model.parseFailures.set(path, cause);
-      compare = compareTogether(model, programComparison(model, message.edit));
+      compare = compareTogether(
+        model,
+        message.edit,
+        programComparison(model, message.edit),
+      );
       round = message.round;
       toCompare.length = 0;
     }

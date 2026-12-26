@@ -828,7 +828,7 @@ export async function scopedAnalysis(
     if (!result) return undefined;
     const changed =
       changeHere(true) ??
-      (await workers.finish(compareTogether(model, compare)));
+      (await workers.finish(compareTogether(model, edit, compare)));
     if (changed) return declined(changed);
     return finished(result);
   } finally {

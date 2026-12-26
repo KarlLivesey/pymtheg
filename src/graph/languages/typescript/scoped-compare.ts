@@ -75,12 +75,13 @@ export function comparedTogether(
 
 /** Compares projects with `compare`, those together that a full analysis puts
  * into one program (shared-projects.ts): their files get the same answers
- * there. It is asked with the text after the edit and holds for the one before:
- * an edit that is compared for what its file says (not `followed`) changes no
- * import of it and nothing it declares for others. */
+ * there, with the text after the edit and with the one before: an edit that is
+ * compared for what its file says (not `followed`) changes no import of it and
+ * nothing it declares for others, and the names of both texts are looked at. */
 export const compareTogether =
   (
     model: ProjectModel,
+    { path, before }: ComparedEdit,
     compare: (group: ProjectGroup) => Comparison,
   ): ((groups: readonly ProjectGroup[]) => Comparison) =>
   (groups) => {
@@ -88,7 +89,15 @@ export const compareTogether =
     const programs =
       groups.length < 2
         ? groups
-        : sharedProjects(model, groups).map(({ members, answers }) =>
+        : sharedProjects(
+            model,
+            groups,
+            parsedWithinLimit(
+              toVirtual(path),
+              model.renamesOf(path, before).text,
+              ts.ScriptTarget.Latest,
+            ),
+          ).map(({ members, answers }) =>
             members.length > 1
               ? model.sharedGroup(members, answers)
               : members[0]!,
