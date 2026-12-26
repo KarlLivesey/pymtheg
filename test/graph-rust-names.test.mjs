@@ -184,7 +184,7 @@ test("raw local bindings shadow and type-check under either identifier spelling"
 test("glob visibility is evaluated for the importing module", async () => {
   const g = await graph(
     lib(
-      `mod a{fn drop(x:u8){}struct String;pub fn g(){}pub(crate) fn c(){}pub(super) fn s(){}pub(in crate::a) fn restricted(){}mod child{use super::*;fn run(){drop(1);restricted();}}}mod b{use crate::a::*;fn run(x:String){drop(x);g();c();s();restricted();}}`,
+      `mod a{fn drop(x:u8){}struct String;pub fn g(){}pub(crate) fn c(){}pub(super) fn s(){}pub(in crate::a) fn restricted(){}mod child{use super::*;fn run(){drop(1);restricted();}}}mod b{use crate::a::*;fn run(x:String){drop(x);g();c();s();restricted();}}fn a(){}`,
     ),
   );
   const drops = g.targets("drop");
@@ -194,6 +194,9 @@ test("glob visibility is evaluated for the importing module", async () => {
   g.one("g", "a::g");
   g.one("c", "a::c");
   g.one("s", "a::s");
+  // A glob leads to the module that it is of, never to a function `a`.
+  g.one("super::*", "a", "imports");
+  g.one("crate::a::*", "a", "imports");
   assert.deepEqual(
     g.targets("restricted").map((ts) => ts.map((s) => s.identity)),
     [["a::restricted"], []],

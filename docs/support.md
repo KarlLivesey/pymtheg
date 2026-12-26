@@ -511,7 +511,7 @@ definite only where they hold in every build that can contain the site.
 
 - **Definite:** modules and file modules (including `#[path]` and
   `cfg_attr` alternatives); paths from proven bindings, imports, re-exports
-  and globs; associated calls on a proven inherent impl (`A::new`); written
+  and globs (a glob, as an import of a module, leads to the module); associated calls on a proven inherent impl (`A::new`); written
   `impl Trait for Type`; local bindings, parameters and generic parameters
   (recorded in `data.localBinding` or `data.typeParameter`); macros from
   `macro_rules!` in scope, `#[macro_export]` across the project, and calls
