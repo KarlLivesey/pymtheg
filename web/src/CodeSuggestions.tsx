@@ -48,15 +48,20 @@ export function CodeSuggestions({
         </>
       ) : (
         <p>
-          No code clearly fits this record. Search for it below, or{" "}
-          <button
-            type="button"
-            className="text-link"
-            aria-expanded={asked}
-            onClick={() => setAsked(!asked)}
-          >
-            {asked ? "hide what comes nearest" : "see what comes nearest"}
-          </button>
+          No code clearly fits this record. Search for it below
+          {candidates.length > 0 && (
+            <>
+              , or{" "}
+              <button
+                type="button"
+                className="text-link"
+                aria-expanded={asked}
+                onClick={() => setAsked(!asked)}
+              >
+                {asked ? "hide what comes nearest" : "see what comes nearest"}
+              </button>
+            </>
+          )}
           .
         </p>
       )}

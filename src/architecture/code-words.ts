@@ -45,6 +45,8 @@ export function namedIn(text: string): Set<string> {
  * at its factor; and how many words the text has in all. */
 export interface WordCount {
   found: ReadonlyMap<string, number>;
+  /** Each of those as the text has it: `post` where `postal` is wanted. */
+  as: ReadonlyMap<string, string>;
   length: number;
 }
 /** What `wordsOf` divides no further than itself: letters, digits, `_`, `$`,
@@ -57,8 +59,10 @@ const remembered = 50_000;
 export function wordCounter(words: Iterable<string>) {
   const beginnings = new Map<string, string[]>();
   const wanted = new Set(words);
+  let longest = 0;
   for (const word of wanted) {
     const letters = [...word];
+    longest = Math.max(longest, letters.length);
     for (let n = shortestBeginning; n < letters.length; n++) {
       const beginning = letters.slice(0, n).join("");
       const longer = beginnings.get(beginning);
@@ -70,23 +74,36 @@ export function wordCounter(words: Iterable<string>) {
   const matches = (token: string) => {
     const found: [string, number][] = [];
     if (wanted.has(token)) found.push([token, 1]);
-    const letters = [...token];
+    // No beginning longer than the longest wanted word can be one: data
+    // written into the code is a single word of any length.
+    const letters = [...token.slice(0, 2 * (longest + 1))];
     if (letters.length < shortestBeginning) return found;
     for (const word of beginnings.get(token) ?? [])
       found.push([word, beginningFactor]);
-    for (let n = shortestBeginning; n < letters.length; n++) {
+    const end = Math.min(letters.length, longest + 1);
+    for (let n = shortestBeginning; n < end; n++) {
       const beginning = letters.slice(0, n).join("");
       if (wanted.has(beginning)) found.push([beginning, beginningFactor]);
     }
     return found;
   };
-  type Held = { length: number; found: [string, number][] };
+  type Held = {
+    length: number;
+    found: [word: string, factor: number, as: string][];
+  };
   const known = new Map<string, Held>();
   const heldIn = (identifier: string): Held => {
     let held = known.get(identifier);
     if (!held) {
       const own = wordsOf(identifier);
-      held = { length: own.length, found: own.flatMap(matches) };
+      held = { length: own.length, found: own.flatMap((token) =>
+          matches(token).map(([word, factor]): Held["found"][number] => [
+            word,
+            factor,
+            token,
+          ]),
+        ),
+      };
       if (known.size >= remembered) known.clear();
       known.set(identifier, held);
     }
@@ -94,14 +111,18 @@ export function wordCounter(words: Iterable<string>) {
   };
   return (texts: Iterable<string>): WordCount => {
     const found = new Map<string, number>();
+    const as = new Map<string, string>();
     let length = 0;
     for (const text of texts)
       for (const identifier of text.match(runs) ?? []) {
         const held = heldIn(identifier);
         length += held.length;
-        for (const [word, factor] of held.found)
+        for (const [word, factor, token] of held.found) {
           found.set(word, (found.get(word) ?? 0) + factor);
+          // The word itself, where the text has that too.
+          if (token === word || !as.has(word)) as.set(word, token);
+        }
       }
-    return { found, length };
+    return { found, as, length };
   };
 }

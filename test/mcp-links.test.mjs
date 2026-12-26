@@ -596,12 +596,17 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     // A record whose note names the code exactly points to it.
     await link("requirement", {
       id: "R13",
-      title: "Wrapper for totals",
+      title: "Limitations of totals",
       text: "Implemented by CallerGo.",
     });
     const wrapper = (await link("candidates", { record: "R13" })).items[0];
     assert.equal(wrapper.clear, true);
     const named = wrapper.candidates[0];
+    // The reason has the word as the code has it.
+    assert.equal(
+      wrapper.candidates.find((c) => c.identity === "SaveValueLimit").reason,
+      "its name has limit",
+    );
     assert.deepEqual(
       [named.identity, named.named, named.reason],
       ["CallerGo", true, "the record names it; its name has caller"],

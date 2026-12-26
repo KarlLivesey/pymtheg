@@ -165,6 +165,8 @@ interface Ranked {
   score: number;
   /** The record's words by where they were found, the strongest first. */
   words: Record<Place, string[]>;
+  /** The same as the declaration writes them. */
+  written: Record<Place, string[]>;
   /** Those places, the strongest first. */
   strongest: Place[];
   named: boolean;
@@ -280,7 +282,7 @@ function reasonOf(c: Ranked): string {
     ...(c.planned ? [c.planned] : []),
     ...(c.near ? [c.near] : []),
     ...c.strongest.map(
-      (place) => `${placeSaid[place]} ${c.words[place].slice(0, 3).join(", ")}`,
+      (place) => `${placeSaid[place]} ${c.written[place].slice(0, 3).join(", ")}`,
     ),
   ]
     .slice(0, 2)
@@ -625,6 +627,16 @@ export async function linkCandidates(
               ...place,
               id: row.id,
               words: found,
+              written: Object.fromEntries(
+                placeNames.map((where) => [
+                  where,
+                  [
+                    ...new Set(
+                      found[where].map((word) => said[where].as.get(word)!),
+                    ),
+                  ],
+                ]),
+              ) as Ranked["written"],
               strongest: placeNames
                 .filter((where) => found[where].length)
                 .sort((a, b) => inAll(b) - inAll(a)),
