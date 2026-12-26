@@ -150,14 +150,16 @@ export function fingerprintHash(fingerprint: unknown) {
 }
 
 /** One active code link of an item, as the code-link resolver sees it now. */
-export interface ItemLink {
+export interface LinkPlace {
   id: string;
   state: CodeLinkState;
-  fingerprint: string;
   identity: string;
   path: string;
   /** Current graph symbol for ok/changed/moved links; null otherwise. */
   graphId: string | null;
+}
+export interface ItemLink extends LinkPlace {
+  fingerprint: string;
 }
 
 export type EntryProgressState =

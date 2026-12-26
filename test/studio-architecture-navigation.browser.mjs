@@ -558,11 +558,21 @@ try {
   await expect(alone.locator("html")).toHaveAttribute("data-theme", "dark");
   // An address that names no session leaves the tab the one it has. That of
   // another start of Studio is told of, and does not stay in the address.
+  // Its own connection, made after that, does not take the message away.
+  let connect;
+  const connecting = new Promise((r) => (connect = r));
+  await alone.route("**/api/project", async (route) => {
+    await connecting;
+    await route.continue();
+  });
   await alone.goto(new URL(app.url).origin + "/?again#token=");
   await expect(
     alone.getByRole("heading", { level: 1, name: "Plan" }),
   ).toBeVisible();
   await alone.evaluate(() => (location.hash = "#token=another"));
+  const connected = alone.waitForResponse("**/api/project");
+  connect();
+  await (await connected).finished();
   await expect(
     alone.getByText(/^Studio is open under a new address\./),
   ).toBeVisible();

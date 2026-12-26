@@ -118,7 +118,7 @@ export function VersionDrift({
         </>
       )}
       {page && (
-        <div aria-busy={!read.data}>
+        <div aria-busy={!read.data && !read.error}>
           {pages > 1 && (
             <div className="code-graph-actions">
               <Button
