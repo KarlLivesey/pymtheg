@@ -4528,8 +4528,14 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       const inFile = async (id) =>
         JSON.parse(await readFile(join(blocked, id + ".json"), "utf8"));
       assert.equal((await inFile("TW8")).title, "Made outside");
+      // It is no renamed TW8, which it would be taken for later: only the
+      // history says which ID it had.
       const { title, previousIds } = await inFile("TW10");
-      assert.deepEqual([title, previousIds], ["Made here", ["TW8"]]);
+      assert.deepEqual([title, previousIds], ["Made here", undefined]);
+      assert.match(
+        (await pym(root, "plan", "item", "TW10")).stdout,
+        /Put together with \.pymtheg\/design: the new TW8 is TW10/,
+      );
       assert.equal((await inFile("RX1")).parent, "plan:TW10");
       await pym(root, "plan", "add", "RX1", "--parent", "none");
       // Renamed here and changed in the files: one record, with both.
@@ -4548,7 +4554,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       const said = await inFile("TW11");
       assert.deepEqual(
         [said.title, said.previousIds],
-        ["Said better", ["TW8", "TW10"]],
+        ["Said better", ["TW10"]],
       );
       await assert.rejects(readFile(old), { code: "ENOENT" });
       for (const item of ["TW8", "TW11"])

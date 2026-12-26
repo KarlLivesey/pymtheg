@@ -5,6 +5,7 @@
 // planning-integrity regression.
 import { updateDecision } from "../architecture/decision-text.js";
 import { renameInGates } from "../architecture/review-gate.js";
+import { renamedRecord } from "../architecture/plan-records.js";
 import { storedDocument } from "../architecture/stored-document.js";
 import { hash, json } from "../shared/identity.js";
 import {
@@ -443,6 +444,9 @@ export async function savePlanItem(
       }
     if (Object.keys(linkBaselines).length) item.linkBaselines = linkBaselines;
     else delete item.linkBaselines;
+    // Renamed here as by `renameFrom`: it says which ID it had.
+    if (target && now && item.id !== originalId)
+      item.previousIds = renamedRecord(now, item.id).previousIds;
     updateDecision(now, item, headId ?? "");
     if (position < 0) current.items.push(item);
     else current.items[position] = item;

@@ -11,6 +11,7 @@ import {
   type Side,
 } from "./design-belongs.js";
 import { moveRecord, recordName, type Move } from "./design-moves.js";
+import { ArchitectureConflict } from "./import-merge.js";
 import { reviewBookkeeping } from "./plan-entity.js";
 import { planItemsOf } from "./plan-text.js";
 import type { PlanItem } from "./schema.js";
@@ -129,11 +130,19 @@ export function idsUsed({ db }: ArchitectureStore): (id: string) => boolean {
  * does not end in a number is the first of its name: N1a, N1a-2. */
 function nextFree(id: string, isTaken: (id: string) => boolean): string {
   const [, start = id + "-", digits = "1"] = /^(.*?)(\d+)$/.exec(id) ?? [];
-  for (let n = Number(digits) + 1; ; n++) {
-    const next = start + String(n).padStart(digits.length, "0");
+  // Digits of any length: a time stamp has more than a number holds.
+  const first = BigInt(digits) + 1n;
+  for (let n = first; n < first + mostTried; n++) {
+    const next = start + n.toString().padStart(digits.length, "0");
+    if (next.length > longestId) break;
     if (!isTaken(next)) return next;
   }
+  throw new ArchitectureConflict(
+    `Two new records are called ${id}, and no free ID follows it. Nothing was changed. Give one of them another ID in the design files, then run the command again.`,
+  );
 }
+const mostTried = 1_000_000n,
+  longestId = 120;
 
 /** Decides each pair as chosen: "both" gives one of them its new ID on the
  * side it is of. One side alone means that the two are one record: the choice

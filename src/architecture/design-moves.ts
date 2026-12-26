@@ -10,7 +10,6 @@ import {
 } from "./design-belongs.js";
 import { fileDigest } from "./design-folder.js";
 import { fileName, recordText, type DesignText } from "./design-text.js";
-import { renamedRecord } from "./plan-records.js";
 import { renameInGates, reviewGateFolder } from "./review-gate.js";
 import type { PlanItem } from "./schema.js";
 
@@ -19,7 +18,9 @@ export interface Move {
   path: string;
   name: string;
   to: string;
-  /** All the IDs it had, if there were others than `name`. */
+  /** All the IDs it had, for one that was renamed. A new record that gives way
+   * to another with its ID was not: it would later be taken for that one, so
+   * only the history says which ID it had. */
   previousIds?: string[] | undefined;
 }
 
@@ -44,17 +45,20 @@ export function moveRecord(
   const isIt = (id: unknown) => id === "plan:" + name;
   const record = (text: string) => {
     const item = JSON.parse(text) as PlanItem,
-      { parent, links } = item;
+      { parent, links } = item,
+      { ["plan:" + name]: reviewed, ...others } = item.linkBaselines ?? {};
     const next: PlanItem = {
       ...(item.id !== name
         ? item
-        : previousIds
-          ? { ...item, id: to, previousIds }
-          : renamedRecord(item, to)),
+        : { ...item, id: to, ...(previousIds ? { previousIds } : {}) }),
       ...(isIt(parent) ? { parent: "plan:" + to } : {}),
       links: links.map((link) =>
         isIt(link.target) ? { ...link, target: "plan:" + to } : link,
       ),
+      // What was last reviewed of it goes with it, as in any rename.
+      ...(reviewed === undefined
+        ? {}
+        : { linkBaselines: { ...others, ["plan:" + to]: reviewed } }),
     };
     return recordText(next);
   };

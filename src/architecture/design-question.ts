@@ -18,8 +18,8 @@ import { ArchitectureConflict } from "./import-merge.js";
 /** Asked of a choice: which side goes on whole. */
 export const everything = "*";
 
-const howToKeep =
-  "Ask the person whose design it is which to keep, then run `pymtheg plan keep saved` (what Pymtheg saved) or `pymtheg plan keep files` (what the files say).";
+const howToKeep = (isBoth: boolean) =>
+  `Ask the person whose design it is which to keep, then run \`pymtheg plan keep saved\` (what Pymtheg saved)${isBoth ? "," : " or"} \`pymtheg plan keep files\` (what the files say)${isBoth ? " or `pymtheg plan keep both` (both of two new records with one ID)" : ""}.`;
 const forEach = " To choose for each: `pymtheg plan keep saved ID… files ID…`.";
 const most = 5;
 const more = (all: readonly unknown[]) =>
@@ -59,7 +59,7 @@ function inOneSentence(question: DesignQuestion): string | undefined {
       const { name, moves, to, document } = question,
         where = moves === "saved" ? "saved here" : "in the files";
       return document
-        ? `A new record and one in ${asRead(document)} are both called ${name}: \`keep both ${name}\` keeps both, the record ${where} becomes ${to}.`
+        ? `A new record and one in ${asRead(document)} are both called ${name}: \`keep both ${name}\` keeps both, the record ${where} becomes ${to}${moves === "files" ? ` (others may have it as ${name} already)` : ""}.`
         : `Two new records are called ${name}: \`keep both ${name}\` keeps both, the one ${where} becomes ${to}; \`keep saved ${name}\` or \`keep files ${name}\` if it is one record, with that text.`;
     }
     default:
@@ -109,7 +109,7 @@ export class DesignChangedTwice extends AskAPerson {
         `So it is with${more(sentences).slice(4)} others.`,
     ];
     super(
-      `${said.filter(Boolean).join(" ")} Nothing is lost yet; nothing is saved until one is kept. ${howToKeep}${forEach}`,
+      `${said.filter(Boolean).join(" ")} Nothing is lost yet; nothing is saved until one is kept. ${howToKeep(questions.some(({ of }) => of === "twins"))}${forEach}`,
       questions,
     );
   }

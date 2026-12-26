@@ -61,7 +61,17 @@ export interface NotKeptOnce {
 export const notKeptSoFar = (store: ArchitectureStore) =>
   JSON.parse(meta(store, leftOut) ?? "[]") as NotKeptOnce[];
 
-const label = "Put together with .pymtheg/design";
+/** The name of the step in the history: also where a record that had to give
+ * way to another says which ID it had. */
+function labelOf(moved: readonly { name: string; to: string }[]) {
+  const label = "Put together with .pymtheg/design";
+  if (!moved.length) return label;
+  const more = moved.length > 3 ? ` and ${moved.length - 3} more` : "";
+  return `${label}: ${moved
+    .slice(0, 3)
+    .map(({ name, to }) => `the new ${name} is ${to}`)
+    .join(", ")}${more}`;
+}
 
 function parsed(store: ArchitectureStore, text: DesignText) {
   // Private sources' documents are this store's own and stay.
@@ -94,8 +104,11 @@ export async function saveComposed(
   text: DesignText,
   first: DesignText | null,
   lost: readonly NotKept[],
+  /** The records that got another ID. */
+  moved: readonly { name: string; to: string }[],
 ) {
-  const digest = stateDigest(state);
+  const digest = stateDigest(state),
+    label = labelOf(moved);
   // The files that stay as they are though the store would write them otherwise.
   const own = new Map<string, string>();
   for (const [path, made] of designText(parsed(store, text).shared)) {
@@ -124,29 +137,37 @@ export async function saveComposed(
         }
       : {}),
   };
-  if (!first) return saveOver(store, text, held, hold);
+  if (!first) return saveOver(store, label, text, held, hold);
   const rest = [...new Set([...text.keys(), ...first.keys()])]
     .filter((path) => text.get(path) !== first.get(path))
     .map((path) => [path, text.get(path) ?? null] as const);
   await saveOver(
     store,
+    labelOf([]),
     first,
-    { ...held, [composing]: JSON.stringify(rest) },
+    { ...held, [composing]: JSON.stringify({ label, rest } satisfies Rest) },
     hold,
   );
   await finishComposed(store);
 }
 
+/** The second of its steps: the files in which it differs from the first. */
+interface Rest {
+  label: string;
+  rest: (readonly [path: string, text: string | null])[];
+}
+
 /** Goes on where `saveComposed` stopped between its two steps. Returns whether
  * it had. */
 export async function finishComposed(store: ArchitectureStore) {
-  const rest = meta(store, composing);
-  if (rest === undefined) return false;
+  const held = meta(store, composing);
+  if (held === undefined) return false;
+  const { label, rest } = JSON.parse(held) as Rest;
   const text: DesignText = new Map(designText(storeDesignContent(store)));
-  for (const [path, now] of JSON.parse(rest) as [string, string | null][])
+  for (const [path, now] of rest)
     if (now === null) text.delete(path);
     else text.set(path, now);
-  await saveOver(store, text, { [composing]: null });
+  await saveOver(store, label, text, { [composing]: null });
   return true;
 }
 
@@ -154,6 +175,7 @@ export async function finishComposed(store: ArchitectureStore) {
  * folder lacks. */
 async function saveOver(
   store: ArchitectureStore,
+  label: string,
   text: DesignText,
   marks: Record<string, string | null>,
   also?: () => void,

@@ -507,7 +507,7 @@ export async function putTogether(
     );
   const lost = notKept(since, compared, both);
   report(twice, lost, moved);
-  await saveComposed(store, manifest, state, both, first, lost);
+  await saveComposed(store, manifest, state, both, first, lost, moved);
   return true;
 }
 
