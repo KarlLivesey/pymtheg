@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import type { Json } from "../../types.js";
+import { isDynamicImportCallee } from "./import-syntax.js";
 import { fromVirtual } from "./project.js";
 import { anchorOf, rootDeclaration, isJsFile, unwrap } from "./symbols.js";
 import {
