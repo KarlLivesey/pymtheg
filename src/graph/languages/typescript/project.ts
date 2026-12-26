@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { AbsentBase } from "./absent-base.js";
 import { posix } from "node:path";
 import ts from "typescript";
 import { compare } from "../../identity.js";
@@ -137,6 +138,8 @@ export interface ProjectGroup {
   roots: string[];
   /** Limitations that make every owned file's facts partial. */
   limitations: string[];
+  /** Bases its configs name that are not there: the rest of them stands. */
+  absentBases: AbsentBase[];
   /** Non-fatal config diagnostics, recorded on owned files. */
   notes: string[];
   /** Whether the config names its own `files`/`include` (not inherited or default). */
@@ -639,6 +642,7 @@ export function projectModel(
       options: forced(INFERRED),
       roots: [],
       limitations: [],
+      absentBases: [],
       notes: [],
     };
     for (const path of paths) {

@@ -29,6 +29,23 @@ export const INFERRED: ts.CompilerOptions = {
   resolveJsonModule: false,
 };
 
+/** Settings that nobody says, where a base that could say them is not there:
+ * as for files without a config. The compiler's own defaults find packages in
+ * the oldest way, which no base would leave (a quarter of the calls of a
+ * project went to a wrong place). */
+function fillUnsaid(options: ts.CompilerOptions) {
+  const { module, moduleResolution } = options;
+  for (const [name, value] of Object.entries(INFERRED)) options[name] ??= value;
+  // Said for another kind of module, that one's own way of finding them stands.
+  if (
+    moduleResolution === undefined &&
+    module !== undefined &&
+    (module < ts.ModuleKind.ES2015 || module > ts.ModuleKind.ESNext)
+  )
+    delete options.moduleResolution;
+  if (!options.lib && !options.noLib) options.lib = ["lib.esnext.full.d.ts"];
+}
+
 /** Options the snapshot analysis always overrides; recorded in the change note. */
 export function forced(
   options: ts.CompilerOptions,
@@ -214,6 +231,7 @@ export function readConfigs(
       options: forced(INFERRED),
       roots: [],
       limitations: [],
+      absentBases: [],
       notes: [],
     };
     groups.push(group);
@@ -303,10 +321,12 @@ export function readConfigs(
           continue;
         }
         if (!context) {
-          fail(
-            `TypeScript config ${from} extends "${base}", which is missing from the snapshot`,
-          );
-          break;
+          group.absentBases.push({
+            config: from,
+            named: base,
+            path: path ?? target,
+          });
+          continue;
         }
         if (seen.has(context.path)) continue;
         seen.add(context.path);
@@ -416,7 +436,8 @@ export function readConfigs(
                 "node_modules is never captured, so those settings are missing",
               ),
           );
-        if (!group.limitations.length) {
+        const known = !group.limitations.length && !group.absentBases.length;
+        if (known) {
           parsedConfigs.set(toVirtual(config.path), parsed);
           if (emitPathsScoped) emitConfigs.set(toVirtual(config.path), parsed);
         } else incompleteConfigs.add(toVirtual(config.path));
@@ -435,12 +456,10 @@ export function readConfigs(
                 `${config.path}: ${ts.flattenDiagnosticMessageText(error.messageText, " ")}`,
             ),
         );
-        group.options = forced(
-          parsed.options,
-          emitPathsScoped && !group.limitations.length,
-        );
+        if (group.absentBases.length) fillUnsaid(parsed.options);
+        group.options = forced(parsed.options, emitPathsScoped && known);
         group.explicitTypes = parsed.options.types !== undefined;
-        if (!group.limitations.length)
+        if (known)
           for (const output of [
             parsed.options.outDir,
             parsed.options.declarationDir,
