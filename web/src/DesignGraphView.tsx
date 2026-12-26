@@ -470,41 +470,41 @@ export function DesignGraphView({
 
   const place = (
     <>
-        {focus ? (
-          <nav
-            key="history"
-            ref={historyNav}
-            aria-label="Graph history"
-            className="design-history"
-          >
-            <button className="text-link" onClick={() => setTrail([])}>
-              Return to {label}
-            </button>
-          </nav>
-        ) : (
-          <nav aria-label="Graph level" className="code-graph-crumbs">
-            {level.group ? (
-              <>
-                <button className="text-link" onClick={allGroups}>
-                  {top.label}
-                </button>
-                {" / "}
-                <strong aria-current="location">{label}</strong>
-              </>
-            ) : (
-              <strong aria-current="location">{top.label}</strong>
-            )}
-          </nav>
-        )}
-        {!focus && data && data.total > 0 && (
-          <p className="muted">
-            {level.group
-              ? `${level.group === DESIGN ? "Declarations" : "Records"} ${data.offset + 1}–${data.offset + data.nodes.filter((n) => n.type === "record" || n.type === "declaration").length} of ${data.total}`
-              : data.total === 1
-                ? "1 group"
-                : `${data.total} groups`}
-          </p>
-        )}
+      {focus ? (
+        <nav
+          key="history"
+          ref={historyNav}
+          aria-label="Graph history"
+          className="design-history"
+        >
+          <button className="text-link" onClick={() => setTrail([])}>
+            Return to {label}
+          </button>
+        </nav>
+      ) : (
+        <nav aria-label="Graph level" className="code-graph-crumbs">
+          {level.group ? (
+            <>
+              <button className="text-link" onClick={allGroups}>
+                {top.label}
+              </button>
+              {" / "}
+              <strong aria-current="location">{label}</strong>
+            </>
+          ) : (
+            <strong aria-current="location">{top.label}</strong>
+          )}
+        </nav>
+      )}
+      {!focus && data && data.total > 0 && (
+        <p className="muted">
+          {level.group
+            ? `${level.group === DESIGN ? "Declarations" : "Records"} ${data.offset + 1}–${data.offset + data.nodes.filter((n) => n.type === "record" || n.type === "declaration").length} of ${data.total}`
+            : data.total === 1
+              ? "1 group"
+              : `${data.total} groups`}
+        </p>
+      )}
     </>
   );
   const addFunction = !focus && canAddFunction(data?.rootKind);
@@ -517,7 +517,11 @@ export function DesignGraphView({
     >
       {views}
       {/* On a phone the header holds the views: this stands with the map. */}
-      {phone ? <div className="map-place">{place}</div> : <Slot name="where">{place}</Slot>}
+      {phone ? (
+        <div className="map-place">{place}</div>
+      ) : (
+        <Slot name="where">{place}</Slot>
+      )}
       <Slot name="filter">
         <DesignSearch follow={follow} planningChanges={recordChanges} />
         {!focus && (

@@ -295,9 +295,13 @@
     clip-path: inset(50%);
   }
   /* Who reads a record has the record; the list's tools come back with it. */
-  .stage:has(.main-workspace > div:not([hidden]) > * > .record-reader.plan-records)
+  .stage:has(
+      .main-workspace > div:not([hidden]) > * > .record-reader.plan-records
+    )
     > .tools,
-  .stage:has(.main-workspace > div:not([hidden]) > * > .record-reader.plan-records)
+  .stage:has(
+      .main-workspace > div:not([hidden]) > * > .record-reader.plan-records
+    )
     > .where
     > :not(h1) {
     display: none;
@@ -307,7 +311,9 @@
   ) {
     grid-template-rows: 0 0 auto auto;
   }
-  .stage:has(.main-workspace > div:not([hidden]) > * > .record-reader.plan-records)
+  .stage:has(
+      .main-workspace > div:not([hidden]) > * > .record-reader.plan-records
+    )
     > .where {
     position: absolute;
     clip-path: inset(50%);
@@ -368,6 +374,17 @@
   /* Room for the outcome alone; the button's name says the file. */
   .run-mark-file {
     display: none;
+  }
+  /* Beside the views its sign alone, or it would make a second line as it
+     comes and move the page; its menu and its name say the rest. */
+  .where:has(.where-slot .segmented) > .where-end {
+    --run-mark: 48px;
+  }
+  .where:has(.where-slot .segmented) .run-mark-said {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    clip-path: inset(50%);
   }
   .tools-end {
     margin-left: auto;
@@ -448,4 +465,16 @@
 }
 .architecture-overview {
   order: 1;
+}
+/* The narrowest phones: four views, search and the mark in one line. */
+@media (max-width: 359px) {
+  .where:has(.where-slot .segmented) {
+    gap: 0;
+  }
+  .where .where-slot .segmented {
+    gap: 0;
+  }
+  .where .where-slot .segmented button {
+    padding-inline: var(--space-1);
+  }
 }
