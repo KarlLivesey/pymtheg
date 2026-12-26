@@ -283,6 +283,12 @@ export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
 
   const ofTheLibrary = (source: ts.SourceFile) =>
     now.isSourceFileDefaultLibrary(source);
+  /** Marks a name of another file's own as touched. */
+  const touchIn = (file: string, name: string) => {
+    const known = inside.get(file) ?? new Map<string, boolean>();
+    inside.set(file, known.set(name, true));
+    queue.add(file);
+  };
   const reach = (name: string) => {
     if (globals.has(name)) return;
     globals.add(name);
@@ -327,9 +333,7 @@ export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
             ?.declarations ?? []) {
             const other = declaration.getSourceFile().fileName;
             if (other === file) continue;
-            const known = inside.get(other) ?? new Map<string, boolean>();
-            inside.set(other, known.set(name, true));
-            queue.add(other);
+            touchIn(other, name);
           }
         } else {
           reach(name);
@@ -347,7 +351,12 @@ export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
           const added =
             file === edited ? undefined : membersOf(node, [before, now]);
           if (!added) return undefined;
-          for (const member of added) reach(member);
+          for (const member of added.names) reach(member);
+          for (const constant of added.constants) {
+            const { name: own } = constant as ts.NamedDeclaration;
+            if (!own || !ts.isIdentifier(own)) return undefined;
+            touchIn(constant.getSourceFile().fileName, own.text);
+          }
         }
       }
     }
@@ -365,17 +374,31 @@ const ASKED_FOR = new Set(["then", "next", "return", "throw", "done", "value"]);
 function membersOf(
   node: ts.Node,
   programs: readonly ts.Program[],
-): Set<string> | undefined {
+): { names: Set<string>; constants: ts.Declaration[] } | undefined {
   // Only an interface adds members to a type. A variable or a function is had
   // by its own name.
   if (ts.isVariableDeclaration(node) || ts.isFunctionDeclaration(node))
-    return new Set();
+    return { names: new Set(), constants: [] };
   if (!ts.isInterfaceDeclaration(node)) return undefined;
   const names = new Set<string>();
+  const constants: ts.Declaration[] = [];
   for (const { name } of node.members) {
-    if (!name || !(ts.isIdentifier(name) || ts.isStringLiteral(name)))
+    if (!name) return undefined;
+    if (ts.isIdentifier(name) || ts.isStringLiteral(name)) {
+      names.add(name.text);
+      continue;
+    }
+    // Named by a constant: whoever has the member writes that, or its value.
+    if (!ts.isComputedPropertyName(name) || !ts.isIdentifier(name.expression))
       return undefined;
-    names.add(name.text);
+    const checker = programs.at(-1)!.getTypeChecker();
+    const value = checker.getTypeAtLocation(name.expression);
+    let symbol = checker.getSymbolAtLocation(name.expression);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias)
+      symbol = checker.getAliasedSymbol(symbol);
+    if (!value.isStringLiteral() || !symbol?.valueDeclaration) return undefined;
+    names.add(value.value);
+    constants.push(symbol.valueDeclaration);
   }
   const bases = (node.heritageClauses ?? []).flatMap(({ types }) => types);
   for (const checker of programs.map((program) => program.getTypeChecker()))
@@ -394,7 +417,9 @@ function membersOf(
         names.add(name);
       }
     }
-  return [...names].some((name) => ASKED_FOR.has(name)) ? undefined : names;
+  return [...names].some((name) => ASKED_FOR.has(name))
+    ? undefined
+    : { names, constants };
 }
 
 /** The top-level statement (or the end of the file, for a comment there) that

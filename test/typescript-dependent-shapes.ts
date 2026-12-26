@@ -948,6 +948,21 @@ const SHAPES: DependentShape[] = [
     to: "foo: B;",
   },
   {
+    name: "a library type's member named by a constant",
+    files: {
+      "key.ts": 'export const KEY = "$_shape";\n',
+      "win3.ts":
+        'import type { T } from "./t";\nimport { KEY } from "./key";\ndeclare global { interface Window { [KEY]: T } }\nexport {};\n',
+      "again.ts": 'export { KEY as Again } from "./key";\n',
+      "mid.ts":
+        'import { Again as K } from "./again";\nexport const held = () => window[K];\n',
+      "use.ts":
+        'import { held } from "./mid";\nexport const r = () => held().foo.go();\n',
+    },
+    from: "foo: A;",
+    to: "foo: B;",
+  },
+  {
     name: "a member that await asks for",
     files: {
       "wait.ts":
