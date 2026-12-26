@@ -93,7 +93,8 @@ test("cache: unchanged inputs reuse the index; an edit to a Rust file, a manifes
     // its path: not one that is a text of the language, or read when it runs.
     const named = `#[embed(folder = "../../assets")] struct A;
 load!("../../web/*.html", "word"); at_root!("web/dist");
-include!("../../../gen/made.inc"); include!(concat!(env!("OUT_DIR"), "/x.rs"));
+include!("../../../gen/made.inc"); include!(concat!(env!("OUT_DIR"), "/a/x.rs"));
+include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../in/", "x.inc"));
 #[doc = "../../no"] const T: &str = include_str!("../../../README.md");
 fn f() { println!("../../no"); read("../../no"); }`;
     assert.deepEqual(
@@ -104,8 +105,10 @@ fn f() { println!("../../no"); read("../../no"); }`;
       [
         "assets",
         "crates/assets",
+        "crates/in/x.inc",
         "crates/web",
         "gen/made.inc",
+        "in/x.inc",
         "web",
         "web/dist",
       ],

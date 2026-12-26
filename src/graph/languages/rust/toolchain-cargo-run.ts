@@ -455,7 +455,9 @@ export async function buildScriptInputs(
           if (
             at &&
             !inPackage(at, packages) &&
-            !/(?:^|\/)(?:\.git|\.pymtheg|node_modules)(?:\/|$)|^target\//.test(at)
+            !/(?:^|\/)(?:\.git|\.pymtheg|node_modules)(?:\/|$)|^target\//.test(
+              at,
+            )
           )
             named.add(at);
         } else if (!inside(run) && !inside(runReal)) resolvedFiles.add(path);

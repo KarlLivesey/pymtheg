@@ -35,25 +35,53 @@ export const inPackage = (path: string, packages: readonly string[]) =>
 // after its name, any other bracket.
 const TOKEN =
   /\/\/[^\n]*|\/\*[\s\S]*?\*\/|b?r(#*)"[\s\S]*?"\1|b?"(?:\\[\s\S]|[^"\\])*"|b?'(?:\\[^']+|[^'\\])'|#!?\s*\[\s*([\w:]+)|([A-Za-z_]\w*)\s*!\s*[([{]|[([{]|[)\]}]/g;
-/** The texts given to a macro that can read a file. The language's own can only
- * read Rust code (`include!`), whose path counts too. */
+/** A bracket that is open. */
+interface Open {
+  /** It is in a macro that can read a file. */
+  reads: boolean;
+  /** The macro it belongs to. */
+  macro?: string | undefined;
+  /** What the `concat!` that it is in has put together so far. */
+  joined?: { text: string; elsewhere: boolean } | undefined;
+}
+/**
+ * The texts given to a macro that can read a file. The language's own can only
+ * read Rust code (`include!`), whose path counts too: what `include_str!` gives
+ * is a text whatever is in the file. The parts of a `concat!` are one text; one
+ * that starts where a build script writes names no file of the checkout.
+ */
 function macroTexts(code: string): string[] {
   const out: string[] = [];
-  /** Of each bracket that is open, whether it is in such a macro. */
-  const open: boolean[] = [];
+  const open: Open[] = [];
   for (const [token, , attribute, macro] of code.matchAll(TOKEN)) {
-    const reads = open.at(-1) ?? false;
+    const { reads = false, macro: within, joined } = open.at(-1) ?? {};
     if (attribute !== undefined)
       // `cfg_attr` holds attributes of any kind.
-      open.push(
-        reads || attribute === "cfg_attr" || !attributeRules.has(attribute),
-      );
+      open.push({
+        reads:
+          reads || attribute === "cfg_attr" || !attributeRules.has(attribute),
+      });
     else if (macro !== undefined)
-      open.push(reads || !isScopeNeutralMacro(macro));
-    else if (/^[([{]$/.test(token)) open.push(reads);
-    else if (/^[)\]}]$/.test(token)) open.pop();
-    else if (reads && /^b?r?#*"/.test(token))
-      out.push(token.replace(/^b?r?#*"|"#*$/g, ""));
+      open.push({
+        reads: reads || !isScopeNeutralMacro(macro),
+        macro,
+        joined:
+          macro === "concat" && !joined
+            ? { text: "", elsewhere: false }
+            : joined,
+      });
+    else if (/^[([{]$/.test(token)) open.push({ reads, joined });
+    else if (/^[)\]}]$/.test(token)) {
+      open.pop();
+      if (reads && joined && !joined.elsewhere && !open.at(-1)?.joined)
+        out.push(joined.text);
+    } else if (reads && /^b?r?#*"/.test(token)) {
+      const text = token.replace(/^b?r?#*"|"#*$/g, "");
+      if (within === "env") {
+        if (joined) joined.elsewhere ||= text !== "CARGO_MANIFEST_DIR";
+      } else if (joined) joined.text += text;
+      else out.push(text);
+    }
   }
   return out;
 }
