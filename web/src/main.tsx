@@ -117,6 +117,8 @@ function App() {
   const [architectureRefresh, setArchitectureRefresh] = useState(0);
   // Each planning store change, with the head revision it reported and
   // when it was received (a read started later sees it).
+  // The design whose line in the list has the focus next.
+  const [listFocus, setListFocus] = useState<{ file: string; count: number }>();
   const [planningChange, setPlanningChange] = useState({
     count: 0,
     revision: null as string | null,
@@ -309,9 +311,18 @@ function App() {
     !!current &&
     (current.request.clientId !== clientId ||
       current.request.revision !== revision);
+  const changedNow = project?.known.changed;
   const evidence = useMemo(
-    () => runContext(current, root, buffers, clientId, historical),
-    [current, root, buffers, clientId, historical],
+    () =>
+      runContext(
+        current,
+        root,
+        buffers,
+        clientId,
+        historical,
+        current ? changedNow?.[current.id] : undefined,
+      ),
+    [current, root, buffers, clientId, historical, changedNow],
   );
   const active = runs.find((r) => r.status === "running");
   // A different tab can start a run while this one keeps its selected report.
@@ -763,6 +774,7 @@ function App() {
               key={editorOpen ? "editor" : "background"}
               active={active}
               runs={runs}
+              root={root}
               // The editor says it over its text.
               notStarted={editorOpen ? null : notStarted}
               onSeen={() => setNotStarted(null)}
@@ -787,6 +799,7 @@ function App() {
               project={project}
               file={file}
               draftPaths={source.unsavedPaths}
+              focus={listFocus}
               modalOpen={modalOpen}
               architectureOpen={false}
               onNewDesign={openNewDesign}
@@ -863,6 +876,21 @@ function App() {
             onConnect={() => setConnectHelp(true)}
             onRecord={(id) => places.requestRecord({ id })}
             onPlan={places.openRecords}
+            designs={project?.known.designs ?? []}
+            onDesign={({ file, run }) => {
+              const kept = runs.find(({ id }) => id === run);
+              if (kept) inspectRun(kept, "findings");
+              else {
+                places.openDesigns();
+                void openFile(file);
+              }
+            }}
+            onDesigns={({ file }) => {
+              places.openDesigns();
+              void openFile(file).then(() =>
+                setListFocus((old) => ({ file, count: (old?.count ?? 0) + 1 })),
+              );
+            }}
             onCodeRead={observeCode}
             onFirstRecord={() =>
               places.requestRecord({ action: "add", title: "" })
@@ -1118,6 +1146,13 @@ function App() {
                   scaffold={scaffold}
                   importPreviousButton={importPreviousButton}
                   runCheck={runCheck}
+                  onRecheck={() => {
+                    // Changed on disk, it is read anew first: what is found
+                    // is of the text that is shown.
+                    if (current && changedNow?.[current.id]?.includes(file))
+                      void openFile(file);
+                    else void runCheck();
+                  }}
                   onVerifyEvent={
                     connected && !active && !scopes.needsScope
                       ? (name) => void runCheck("verify", file, { cover: name })
