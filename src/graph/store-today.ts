@@ -696,6 +696,8 @@ export function contextInventory(
   store.readCheckpoint?.();
   return storeHooks.contextInventory(store);
 }
+export const namingContexts = (store: SqliteGraphStore) =>
+  fileRows.namingContexts(store.db);
 export function contextInventoryUnhooked(
   store: SqliteGraphStore,
 ): ReturnType<typeof fileRows.contextInventory> {
