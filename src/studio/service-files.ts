@@ -63,7 +63,7 @@ const notFound = (name: string, seen: number) =>
   new StudioError(
     404,
     `File not found: “${name}”. Paths are relative to the project root.`,
-    seen,
+    { goneAt: seen },
   );
 
 let lastSeen = 0;
@@ -365,7 +365,11 @@ export async function save(
           : current === null
             ? "File was deleted on disk. Recreate it explicitly or save a separate copy; your buffer is preserved."
             : "File changed on disk. Reload or save a separate copy; your buffer is preserved.",
-        current === null ? seen : undefined,
+        current === null
+          ? { goneAt: seen }
+          : expectedHash === null
+            ? {}
+            : { conflict: "source-file" },
       );
     if ((await resolvePath(project, name, true)) !== path)
       throw new StudioError(

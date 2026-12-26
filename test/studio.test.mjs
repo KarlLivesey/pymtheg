@@ -191,6 +191,8 @@ test("the local API needs the token, refuses other origins and keeps saves insid
         expectedHash: project.files[0].hash,
       });
       assert.equal(stale.status, 409);
+      // By this the page knows it, not by the words of the message.
+      assert.equal((await stale.json()).conflictKind, "source-file");
       assert.equal(
         await readFile(join(dir, "main.pym"), "utf8"),
         "external edit",

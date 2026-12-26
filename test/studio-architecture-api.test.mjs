@@ -3371,6 +3371,8 @@ test("a planning record shows its requirement links to code and their state afte
       assert.equal(matches.at(-1).moreMatches, true);
     }
     const lastPage = await ok("code-graph/file?path=drift.ts&page=2");
+    // What the reader refuses keeps its status on the way from its thread.
+    assert.equal((await call("code-graph/file?path=../x")).status, 400);
     assert.deepEqual(
       lastPage.symbols.map((s) => s.name),
       ["d120"],

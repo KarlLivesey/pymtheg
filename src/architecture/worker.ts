@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import "../shared/quiet-warnings.js";
-import { errorMessage } from "../shared/error-message.js";
+import { errorMessage, validationIssues } from "../shared/error-message.js";
 import { parentPort } from "node:worker_threads";
 import { architectureWork } from "./worker-work.js";
 import type { ArchitectureWorkerMessage } from "./runner.js";
@@ -40,6 +40,7 @@ parentPort!.on(
         id,
         kind: "failed",
         message: errorMessage(error),
+        ...(validationIssues(error) ? { invalid: true as const } : {}),
         ...(error instanceof Error && error.message === staleReferences
           ? { stale: true as const }
           : {}),

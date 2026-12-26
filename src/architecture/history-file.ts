@@ -91,7 +91,8 @@ async function readHistoryFile(
     );
   } catch (error) {
     if (error instanceof SourceReadError && error.kind === "too-large")
-      throw Error(
+      throw new RequestError(
+        413,
         "History archive exceeds the 64 MiB archive limit. Nothing was imported.",
         { cause: error },
       );

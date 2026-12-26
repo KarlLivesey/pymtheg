@@ -6,9 +6,9 @@ import * as bufferBase from "../../src/studio/buffer-base";
 import type { StudioFile } from "../../src/studio/protocol";
 import {
   api,
-  ApiError,
   fetchSource,
   goneAt,
+  isChangedOnDisk,
   sourceFile as readSourceFile,
 } from "./api";
 
@@ -123,9 +123,7 @@ export function useSourceSaves({
           if (
             !isLatest() ||
             hash === undefined ||
-            !(error instanceof ApiError) ||
-            error.status !== 409 ||
-            !error.message.includes("File changed on disk") ||
+            !isChangedOnDisk(error) ||
             bufferBase.expected(bufferBases, target, null) !== hash
           )
             throw error;
@@ -154,7 +152,7 @@ export function useSourceSaves({
       if (!isLatest()) return;
       setLastSave((last) => (last?.path === target ? null : last));
       const saveError = String(e);
-      const isChanged = saveError.includes("File changed on disk");
+      const isChanged = isChangedOnDisk(e);
       // The comparison says it; the notice of the file keeps saying it.
       if (!isChanged) {
         fail();
