@@ -45,7 +45,9 @@ export function PossibleCallers({
   if (!last.calls.length && !last.early)
     return (
       <p className="muted">
-        No uncertain call{under && ` in ${under}`} names it.
+        {last.atLeast
+          ? `Only the first ${last.looked.toLocaleString("en")} uncertain calls were looked at: none of them is in ${under}.`
+          : `No uncertain call${under && ` in ${under}`} names it.`}
       </p>
     );
   const { definite, may, named, name, atLeast, early, why, calls } = last;
@@ -90,7 +92,7 @@ export function PossibleCallers({
       <details>
         <summary>Show the calls</summary>
         <ul role="list" className="code-lines">
-          {calls.map(({ name: who, file, line, text, from }, i) => (
+          {calls.map(({ name: who, file, line, text, from, to }, i) => (
             <li key={i} className="use-line">
               <CodeLine
                 name={who}
@@ -98,7 +100,7 @@ export function PossibleCallers({
                 line={line}
                 text={text}
                 from={from}
-                mark={name}
+                to={to}
               />
             </li>
           ))}

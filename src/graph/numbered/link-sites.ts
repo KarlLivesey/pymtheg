@@ -17,16 +17,18 @@ export interface LinkSite {
   file: string;
   at: string;
   kind: string;
+  /** What names it: `store.open`, `read`. */
   start: number;
+  stop: number;
 }
 const counted = `l.kind IS NOT (SELECT id FROM word WHERE text='${STRUCTURE}')`;
 const membersOf = "link l CROSS JOIN candidate c ON c.link=l.id";
 const sites = {
-  in: `SELECT l.source AS other,l.id,l.kind,l.start FROM link l WHERE l.target=:id AND ${counted}
-    UNION ALL SELECT l.source,l.id,l.kind,l.start FROM candidate c CROSS JOIN link l ON l.id=c.link
+  in: `SELECT l.source AS other,l.id,l.kind,l.start,l.stop FROM link l WHERE l.target=:id AND ${counted}
+    UNION ALL SELECT l.source,l.id,l.kind,l.start,l.stop FROM candidate c CROSS JOIN link l ON l.id=c.link
     WHERE c.symbol=:id AND ${counted}`,
-  out: `SELECT l.target AS other,l.id,l.kind,l.start FROM link l WHERE l.source=:id AND l.target IS NOT NULL AND ${counted}
-    UNION ALL SELECT c.symbol,l.id,l.kind,l.start FROM ${membersOf} WHERE l.source=:id AND ${counted}`,
+  out: `SELECT l.target AS other,l.id,l.kind,l.start,l.stop FROM link l WHERE l.source=:id AND l.target IS NOT NULL AND ${counted}
+    UNION ALL SELECT c.symbol,l.id,l.kind,l.start,l.stop FROM ${membersOf} WHERE l.source=:id AND ${counted}`,
 };
 export const linkSites = (
   store: NumberedStore,
@@ -39,7 +41,7 @@ export const linkSites = (
     const pathAt = (key: number) => fileOf(store, rows, key).path;
     return statement(
       store,
-      `SELECT ${symbolId("s")} AS other,s.id AS place,s.name,s.identity,s.kind AS symbolKind,g.id AS link,g.kind,g.start
+      `SELECT ${symbolId("s")} AS other,s.id AS place,s.name,s.identity,s.kind AS symbolKind,g.id AS link,g.kind,g.start,g.stop
        FROM (${sites[direction]}) g LEFT JOIN symbol s ON s.id=g.other ORDER BY g.id`,
     )
       .all({ id: key })
@@ -55,6 +57,7 @@ export const linkSites = (
           at,
           kind: wordAt(store, row.kind),
           start: Number(row.start),
+          stop: Number(row.stop),
         };
       });
   });

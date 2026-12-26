@@ -55,21 +55,23 @@ export function possibleCallers(
     else why.push({ match, of, count: 1 });
   }
   const locations = graphLocations(store);
+  const { name } = data.symbol as GraphSymbol;
   return {
     definite: (data.classCounts as { definite: number }).definite,
     may: calls.length - named,
     /** Calls of the same name, of which nothing more is known. */
     named,
-    name: (data.symbol as GraphSymbol).name,
+    name,
     /** Counting stopped: there can be more. */
     atLeast: data.countsTruncated as boolean,
+    looked: bound,
     /** The first index has not finished: no call was followed yet. */
     early: graphStore.atSyntaxLevel(store),
     why,
     calls: calls.slice(0, CALLS).map(({ source, file, range }) => ({
       name: source ? shownName(source) : "The file itself",
       file,
-      ...lineAt(locations, file, range.start),
+      ...lineAt(locations, file, range, name),
     })),
   };
 }

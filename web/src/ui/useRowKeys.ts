@@ -85,6 +85,9 @@ export function useRowKeys(
     },
     onKeyDown: (event: KeyboardEvent) => {
       if (!isPlainKey(event) || event.defaultPrevented) return;
+      // A field or a menu in a row has its own.
+      if ((event.target as Element).closest("input, textarea, select, [role=menu]"))
+        return;
       // Where the focus is counts, not what was still to open.
       clearTimeout(resting.current);
       if (event.key === "Escape") {
@@ -108,7 +111,9 @@ export function useRowKeys(
         row.scrollIntoView({ block: "nearest" });
         const name = row.dataset.row;
         if (follows && open && name && name !== open)
-          resting.current = setTimeout(() => onSelect(name), restMs);
+          resting.current = setTimeout(() => {
+            if (document.activeElement === row) onSelect(name);
+          }, restMs);
       }
       event.preventDefault();
       event.stopPropagation();
