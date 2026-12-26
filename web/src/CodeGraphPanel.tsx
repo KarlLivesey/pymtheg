@@ -438,12 +438,12 @@ export function CodeGraphPanel({
         details.last &&
         !error &&
         !uncertainListed && (
-        <PossibleCallers
-          key={selected.id}
-          id={selected.id}
-          after={details.last}
-        />
-      )}
+          <PossibleCallers
+            key={selected.id}
+            id={selected.id}
+            after={details.last}
+          />
+        )}
       {fan && <FanTable fan={fan} />}
       {detail?.handedOver && (
         <section aria-label="Possible targets">
