@@ -94,8 +94,7 @@ export function usesOf(
     inTests = users.filter(inTest);
   const files = new Set(code.map(([first]) => first.file));
   const locations = graphLocations(store);
-  const used =
-    direction === "in" && symbol ? symbol : { file: own };
+  const used = direction === "in" && symbol ? symbol : { file: own };
   return {
     calls: code.flat().filter(({ kind }) => kind === "calls").length,
     users: code.length,
