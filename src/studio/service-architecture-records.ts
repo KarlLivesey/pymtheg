@@ -15,8 +15,8 @@ import {
   type RecordsAsk,
   type RowsBlock,
 } from "../architecture/plan-search-rows.js";
-import type { ArchitectureAccess } from "./service-architecture-access.js";
-import * as architectureAccess from "./service-architecture-access.js";
+import type { ArchitectureAccess } from "../architecture/access.js";
+import * as architectureAccess from "../architecture/access.js";
 import { revisionView } from "./service-revision-index.js";
 
 export interface RecordFilters {

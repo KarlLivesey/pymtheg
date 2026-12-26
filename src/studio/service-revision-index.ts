@@ -21,8 +21,8 @@ import {
 } from "../architecture/store.js";
 import { asView, type ArchitectureView } from "../architecture/view.js";
 import { StudioError } from "./errors.js";
-import type { ArchitectureAccess } from "./service-architecture-access.js";
-import * as architectureAccess from "./service-architecture-access.js";
+import type { ArchitectureAccess } from "../architecture/access.js";
+import * as architectureAccess from "../architecture/access.js";
 
 /** The last view read, with the store it reads from: a view reading rows
  * holds that store's statements, so a reopened store reads again. */

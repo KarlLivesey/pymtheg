@@ -99,7 +99,7 @@ import {
 } from "../dist/architecture/plan-entities.js";
 import { prepareSave } from "../dist/architecture/prepared-save.js";
 import { prepareHeadingIdentities } from "../dist/architecture/heading-identities.js";
-import { prepareDesignSave } from "../dist/studio/prepare-design.js";
+import { prepareDesignSave } from "../dist/architecture/prepare-design.js";
 import {
   planningIntegrityRegression,
   removedRecords,

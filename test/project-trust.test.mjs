@@ -29,7 +29,7 @@ import {
 import { insideCheckout } from "../dist/project/repository-programs.js";
 import { askTrust, TrustCancelled } from "../dist/project/trust.js";
 import * as agentWorkspace from "../dist/mcp/workspace.js";
-import * as architectureAccess from "../dist/studio/service-architecture-access.js";
+import * as architectureAccess from "../dist/architecture/access.js";
 
 const cli = resolve("dist/cli/main.js");
 const settings = async (root) =>

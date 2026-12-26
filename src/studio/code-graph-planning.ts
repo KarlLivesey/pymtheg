@@ -281,7 +281,7 @@ export async function applyDriftChange(
     throw new StudioError(400, "Choose the offered plan change to apply.");
   const input = {
     root: service.root,
-    studio: service,
+    access: service.architecture,
     source: personInStudio,
     signal,
   };

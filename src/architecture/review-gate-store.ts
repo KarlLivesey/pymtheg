@@ -4,6 +4,8 @@
  * gate is the document `architecture/reviews/<id>.json` of the head
  * revision, written as one checkpoint like any design document.
  */
+import { withArchitectureAccess } from "./access.js";
+import { editArchitectureDocument } from "./edits.js";
 import {
   lockError,
   projectRoot,
@@ -529,11 +531,9 @@ async function saveGate(
   label: string,
   related?: (documents: ArchitectureDocument[]) => ArchitectureDocument[],
 ) {
-  const studio = await import("../studio/service.js");
-  const service = input.studio ?? studio.createStudioService(root);
-  try {
-    const saved = await studio.editArchitectureDocument(
-      service,
+  const saved = await withArchitectureAccess(root, input.access, (access) =>
+    editArchitectureDocument(
+      access,
       revision,
       path,
       text,
@@ -550,9 +550,7 @@ async function saveGate(
       },
       input.source,
       related,
-    );
-    return saved.id;
-  } finally {
-    if (!input.studio) await studio.close(service);
-  }
+    ),
+  );
+  return saved.id;
 }

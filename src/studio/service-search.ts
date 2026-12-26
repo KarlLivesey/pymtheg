@@ -27,7 +27,7 @@ import {
   type ArchitectureStore,
 } from "../architecture/store.js";
 import type { ArchitectureView } from "../architecture/view.js";
-import type { ArchitectureAccess } from "./service-architecture-access.js";
+import type { ArchitectureAccess } from "../architecture/access.js";
 import { recordPickerPage, repeatsRecordIds } from "./service-record-picker.js";
 import { revisionView } from "./service-revision-index.js";
 import { capture, type SourceCatalogues } from "./service-source-catalogue.js";

@@ -92,9 +92,21 @@ try {
     .getByText("Choose a different target for this link", { exact: true })
     .click();
   await form.getByLabel("Replacement target for link 1").fill(replacement.id);
+  // The only edit of the record: it can be saved while it is looked up.
+  const lookup = /architecture\/resolve/;
+  let answer;
+  const asked = new Promise((resolve) => (answer = resolve));
+  await page.route(lookup, async (route) => {
+    await asked;
+    await route.continue();
+  });
   await form
     .getByRole("button", { name: "Replace link 1", exact: true })
     .click();
+  await expect(
+    form.getByRole("button", { name: "Save planning record", exact: true }),
+  ).toBeEnabled();
+  answer();
   await expect(
     form.getByRole("region", { name: "Current linked target" }),
   ).toContainText("legacy/ops.md");

@@ -25,8 +25,8 @@ import {
 } from "../architecture/store.js";
 import type { ArchitectureView } from "../architecture/view.js";
 import { StudioError } from "./errors.js";
-import * as architectureAccess from "./service-architecture-access.js";
-import type { ArchitectureAccess } from "./service-architecture-access.js";
+import * as architectureAccess from "../architecture/access.js";
+import type { ArchitectureAccess } from "../architecture/access.js";
 
 /** Kinds a catalogue revision defines and a comparison reports. */
 const compared = new Set(["function", "type"]);

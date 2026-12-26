@@ -3,10 +3,7 @@ import { planRecord, readFresh } from "../architecture/plan-rows.js";
 import { storeActiveRevisionId } from "../architecture/store.js";
 import { functionDesignOf } from "../architecture/function-design.js";
 import { StudioError } from "./errors.js";
-import {
-  open,
-  type ArchitectureAccess,
-} from "./service-architecture-access.js";
+import { open, type ArchitectureAccess } from "../architecture/access.js";
 
 export interface Neighbour {
   id: string;
