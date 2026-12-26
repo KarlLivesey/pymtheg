@@ -16,7 +16,9 @@
  *  - both changed: put together, except what both changed to something
  *    different, which is refused with nothing changed (design-together.ts).
  * After a write, `saveDesignText` writes the changed files and the digest. */
+import type { DesignAnswer } from "../shared/design-questions.js";
 import { lstat, realpath } from "node:fs/promises";
+import type { MovedRecord } from "./design-twins.js";
 import { dirname } from "node:path";
 import { fileErrorText, isFileError, rootsOf } from "../shared/file-errors.js";
 import { localPaths, withLocalDesign } from "./design-local.js";
@@ -903,7 +905,7 @@ function refuseConflicted(text: DesignText) {
   const conflicted = conflictedFiles(text);
   if (conflicted.length)
     throw new ArchitectureConflict(
-      `Git merge conflicts in .pymtheg/design/: ${conflicted.slice(0, 20).join(", ")}${conflicted.length > 20 ? ` and ${conflicted.length - 20} more` : ""}. Resolve them: keep one side, or both under different IDs, and take out Git's marks. Nothing was changed.`,
+      `Git merge conflicts in .pymtheg/design/: ${conflicted.slice(0, 20).join(", ")}${conflicted.length > 20 ? ` and ${conflicted.length - 20} more` : ""}. Resolve them and take out Git's marks.${conflicted.some((path) => path.startsWith("plan/records/")) ? " If these are two different new records, give one of them another ID: taking one side drops the other." : ""} Nothing was changed.`,
     );
 }
 
@@ -1460,6 +1462,8 @@ export interface KeptDesign {
   /** What was not kept and is in no revision of the history, in words;
    * `keptAside` has it with its text. */
   lost: readonly string[];
+  /** The new records that got another ID, as both had taken the same. */
+  moved: readonly Pick<MovedRecord, "name" | "to" | "moves" | "mentions">[];
 }
 
 /**
@@ -1469,10 +1473,16 @@ export interface KeptDesign {
  */
 export function keepDesign(
   root: string,
-  choose: Choose,
+  choose: Choose<DesignAnswer>,
   /** The names the choice was given for; the whole design of one side is meant
    * (`Choice`). */
-  { named = [], whole }: { named?: Iterable<string>; whole?: boolean } = {},
+  {
+    named = [],
+    whole,
+  }: {
+    named?: Iterable<string>;
+    whole?: boolean;
+  } = {},
   writer?: HistoryWriter,
   signal?: AbortSignal,
 ): Promise<KeptDesign> {
@@ -1480,11 +1490,17 @@ export function keepDesign(
     root,
     async () => {
       const state = scanDesignFolder(root, noManifest(), true);
-      const kept: KeptDesign = { asked: false, lost: [] };
-      const report: Choice["report"] = (paths, lost) => {
+      const kept: KeptDesign = { asked: false, lost: [], moved: [] };
+      const report: Choice["report"] = (paths, lost, moved) => {
         refuseUnasked(named, paths);
         kept.asked = paths.length > 0;
         kept.lost = lost.map(({ said }) => said);
+        kept.moved = moved.map(({ name, to, moves, mentions }) => ({
+          name,
+          to,
+          moves,
+          mentions,
+        }));
       };
       if (!nothingToLoad(state, await storeView(root)))
         await loadUnderLock(root, state!, writer, {
@@ -1558,9 +1574,9 @@ async function reconcile(
     let isChosen = false;
     const told: Choice = {
       ...choice,
-      report: (paths, lost) => {
+      report: (paths, ...rest) => {
         isChosen = paths.length > 0;
-        choice.report(paths, lost);
+        choice.report(paths, ...rest);
       },
     };
     if (await putTogether(store, manifest, seen, state, text, told)) {

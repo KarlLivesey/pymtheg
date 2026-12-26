@@ -1501,7 +1501,7 @@ test("plan versions: built comes from code links; finish needs every item built,
       );
       await assert.rejects(
         () => codeLinkHistory(cloned),
-        /merge conflicts in \.pymtheg\/design\/: plan\/records\/R2\.json/,
+        /merge conflicts in \.pymtheg\/design\/: plan\/records\/R2\.json.*two different new records, give one of them another ID/,
       );
       assert.equal(await titleOf(), "Pulled title");
       await writeFile(r2, merged);
@@ -4471,7 +4471,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
             JSON.stringify({ ...record, parent: "plan:RX1" }, null, 2) + "\n",
           );
         },
-        /RX1 under R10 was put here, R10 under RX1 in the files/,
+        /\(RX1\) under .*\(R10\) was put here, .*\(R10\) under .*\(RX1\) in the files/,
       ],
     ]) {
       if (folder !== blocked)
@@ -4493,6 +4493,67 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     }
     assert.match(await readFile(taken, "utf8"), /"Changed here"/);
     await pym(root, "plan", "add", "RX1", "--parent", "none");
+    // Two new records with one ID: both are kept, and the one made here gets
+    // the next one that nothing had before, with what leads to it. Never the
+    // one in the files, though nothing leads to it: others have it by that ID,
+    // and what they add to it later would go to the wrong record.
+    {
+      const twin = join(blocked, "TW8.json"),
+        add = (...items) =>
+          changePlanVersion({ ...options, action: "plan", items });
+      await add({ item: "TW9", title: "Had this ID once" });
+      await removePlanRecord({ root, source: "Test", item: "TW9" });
+      await chmod(blocked, 0o500);
+      await assert.rejects(
+        add(
+          { item: "TW8", title: "Made here" },
+          { item: "RX1", parent: "TW8" },
+        ),
+        { code: "EACCES" },
+      );
+      await chmod(blocked, 0o700);
+      await writeFile(
+        twin,
+        (await readFile(join(blocked, "R10.json"), "utf8"))
+          .replace('"id": "R10"', '"id": "TW8"')
+          .replace(/"title": .*/, '"title": "Made outside",'),
+      );
+      const named = await pym(root, "plan", "status");
+      assert.match(
+        named.stderr,
+        /Two new records are called TW8: `keep both TW8` keeps both, the one saved here becomes TW10/,
+      );
+      const both = await pym(root, "plan", "keep", "both", "TW8");
+      assert.equal(both.code, 0, both.stderr);
+      const inFile = async (id) =>
+        JSON.parse(await readFile(join(blocked, id + ".json"), "utf8"));
+      assert.equal((await inFile("TW8")).title, "Made outside");
+      const { title, previousIds } = await inFile("TW10");
+      assert.deepEqual([title, previousIds], ["Made here", ["TW8"]]);
+      assert.equal((await inFile("RX1")).parent, "plan:TW10");
+      await pym(root, "plan", "add", "RX1", "--parent", "none");
+      // Renamed here and changed in the files: one record, with both.
+      await chmod(blocked, 0o500);
+      await assert.rejects(add({ item: "TW11", renameFrom: "TW10" }), {
+        code: "EACCES",
+      });
+      await chmod(blocked, 0o700);
+      const old = join(blocked, "TW10.json");
+      await writeFile(
+        old,
+        (await readFile(old, "utf8")).replace("Made here", "Said better"),
+      );
+      const joined = await pym(root, "plan", "status");
+      assert.equal(joined.code, 0, joined.stderr);
+      const said = await inFile("TW11");
+      assert.deepEqual(
+        [said.title, said.previousIds],
+        ["Said better", ["TW8", "TW10"]],
+      );
+      await assert.rejects(readFile(old), { code: "ENOENT" });
+      for (const item of ["TW8", "TW11"])
+        await removePlanRecord({ root, source: "Test", item });
+    }
     // Both finish v3 into v4, each its own way: one of the two whole, and the
     // other's title and note are kept beside it. A file in its author's own
     // form is left as it is.
