@@ -35,34 +35,25 @@ export const inPackage = (path: string, packages: readonly string[]) =>
 // after its name, any other bracket.
 const TOKEN =
   /\/\/[^\n]*|\/\*[\s\S]*?\*\/|b?r(#*)"[\s\S]*?"\1|b?"(?:\\[\s\S]|[^"\\])*"|b?'(?:\\[^']+|[^'\\])'|#!?\s*\[\s*([\w:]+)|([A-Za-z_]\w*)\s*!\s*[([{]|[([{]|[)\]}]/g;
-/** The texts that a macro is given, and whether `include!` is. */
-function macroTexts(code: string): { text: string; included: boolean }[] {
-  const out: { text: string; included: boolean }[] = [];
-  /** What is open: whether its macro can read a file, and `include!`. */
-  const open: { reads: boolean; included: boolean }[] = [];
+/** The texts given to a macro that can read a file. The language's own can only
+ * read Rust code (`include!`), whose path counts too. */
+function macroTexts(code: string): string[] {
+  const out: string[] = [];
+  /** Of each bracket that is open, whether it is in such a macro. */
+  const open: boolean[] = [];
   for (const [token, , attribute, macro] of code.matchAll(TOKEN)) {
-    const over = open.at(-1) ?? { reads: false, included: false };
+    const reads = open.at(-1) ?? false;
     if (attribute !== undefined)
-      open.push({
-        ...over,
-        // `cfg_attr` holds attributes of any kind.
-        reads:
-          over.reads ||
-          attribute === "cfg_attr" ||
-          !attributeRules.has(attribute),
-      });
+      // `cfg_attr` holds attributes of any kind.
+      open.push(
+        reads || attribute === "cfg_attr" || !attributeRules.has(attribute),
+      );
     else if (macro !== undefined)
-      open.push({
-        reads: over.reads || !isScopeNeutralMacro(macro),
-        included: over.included || macro === "include",
-      });
-    else if (/^[([{]$/.test(token)) open.push(over);
+      open.push(reads || !isScopeNeutralMacro(macro));
+    else if (/^[([{]$/.test(token)) open.push(reads);
     else if (/^[)\]}]$/.test(token)) open.pop();
-    else if (over.reads && /^b?r?#*"/.test(token))
-      out.push({
-        text: token.replace(/^b?r?#*"|"#*$/g, ""),
-        included: over.included,
-      });
+    else if (reads && /^b?r?#*"/.test(token))
+      out.push(token.replace(/^b?r?#*"|"#*$/g, ""));
   }
   return out;
 }
@@ -82,14 +73,13 @@ export function namedOutside(
   for (const { path, text } of sources) {
     const home = nearest.find((folder) => inside(path, folder)) ?? "";
     for (const each of macroTexts(text)) {
-      const written = each.text
+      const written = each
         .replace(/^\$?\{?CARGO_MANIFEST_DIR\}?/, "")
         .replace(/^\/+/, "")
         .replace(/(?:^|\/)[^/]*[*{?[].*$/, "");
       if (!/^[\w.$/@+-]{1,300}$/.test(written)) continue;
       for (const from of [folderOf(path), home, ""]) {
-        if (from !== "" && !written.includes("..")) continue;
-        if (from === "" && !written.includes("/") && !each.included) continue;
+        if (!written.includes(from === "" ? "/" : "..")) continue;
         const at = posix.join(from, written).replace(/\/$/, "");
         if (at !== "." && !at.startsWith("..") && !inPackage(at, packages))
           named.add(at);

@@ -47,6 +47,7 @@ import {
   withTrustedTools,
   writeProject,
 } from "./rust-toolchain-harness.ts";
+import { namedOutside } from "../dist/graph/languages/rust/toolchain-named-files.js";
 import * as graphStore from "../dist/graph/store.js";
 
 // "The run limit" sets the route's clock and "source first" the process's
@@ -88,6 +89,27 @@ test("cache: unchanged inputs reuse the index; an edit to a Rust file, a manifes
     writeFileSync(join(project, "data.txt"), "include_str! input");
     await index(project, root, env);
     assert.equal(runs(tools), 3);
+    // Outside every package's folder a file counts only where a macro is given
+    // its path: not one that is a text of the language, or read when it runs.
+    const named = `#[embed(folder = "../../assets")] struct A;
+load!("../../web/*.html", "word"); at_root!("web/dist");
+include!("../../../gen/made.inc"); include!(concat!(env!("OUT_DIR"), "/x.rs"));
+#[doc = "../../no"] const T: &str = include_str!("../../../README.md");
+fn f() { println!("../../no"); read("../../no"); }`;
+    assert.deepEqual(
+      namedOutside(
+        [{ path: "crates/a/src/lib.rs", text: named }],
+        ["crates/a"],
+      ),
+      [
+        "assets",
+        "crates/assets",
+        "crates/web",
+        "gen/made.inc",
+        "web",
+        "web/dist",
+      ],
+    );
     // The three runs shared one warm folder, which keeps no project copy.
     const warmFolders = readdirSync(join(root, "toolchain", "rust")).filter(
       (n) => /^warm-[0-9a-f]{32}$/.test(n),
