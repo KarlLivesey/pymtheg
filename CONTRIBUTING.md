@@ -8,6 +8,30 @@ New source files start with the line `SPDX-License-Identifier: MIT` in a
 comment (after a shebang, if any). `node scripts/spdx-tags.mjs` adds it;
 `test/licence-tags.test.mjs` checks it.
 
+## Change and test
+
+```sh
+npm ci --ignore-scripts
+npm test -- test/plan-versions.test.mjs   # build what changed, run one file
+npm test                                  # every test but the heavy ones
+```
+
+The first build takes about a minute, one after an edit a few seconds. Add
+`--test-name-pattern="some words"` to run one test of a file. Tests must run
+through this command: it gives them settings and folders of their own. A
+browser journey (`test/*.browser.mjs`) needs `npm run build`, then
+`node --import ./test/isolated-config.ts test/NAME.browser.mjs`.
+
+Where things are:
+
+| Folder in `src/` | What it holds |
+|---|---|
+| `shared`, `storage` | values used everywhere; the project's files and databases |
+| `language`, `semantic`, `analysis`, `behaviour`, `backends`, `contracts`, `reporting` | the `.pym` language: reading, checking, running and generating from a design |
+| `graph` | the code graph; each language is a folder in `graph/languages` |
+| `architecture` | documents, plans, versions and links to code |
+| `cli`, `mcp`, `studio` | the three ways in; Studio's page is in `web/src` |
+
 ## Lint
 
 `npm run lint` runs ESLint with the shared recommended rules for JavaScript,
@@ -23,31 +47,9 @@ comment that says why.
 
 ## Publishing
 
-The owner publishes by hand; no script or CI job publishes. You need an npm
-account with publish rights: `npm login`, then `npm whoami` must print it.
-
-1. Choose a version not yet on npm (`npm view pymtheg versions`); npm refuses
-   to publish a version that already exists, even one that was unpublished.
-   Set it in the three places that must agree: `version` in `package.json`,
-   both root `version` fields in `package-lock.json`, and `identity.version`
-   in `src/shared/identity-values.ts` (`test/package-version.test.mjs` fails
-   if they differ). Merge that change to `main`.
-2. From an empty directory, on a clean checkout of `main`:
-
-   ```sh
-   git clone https://github.com/KarlLivesey/pymtheg.git && cd pymtheg
-   npm ci --ignore-scripts
-   npm run build
-   npm test
-   npm pack --dry-run   # name, version and file list
-   npm publish
-   ```
-
-   Check the `npm pack --dry-run` list: it must match the file count the
-   acceptance gate's `tarball-contents` step reported for the same commit, and
-   any change from the previous release (if there is one) must be intended.
-3. From another empty directory, check the published package:
-
-   ```sh
-   npx pymtheg@<version> --version
-   ```
+The owner publishes, by pushing a version tag (`v0.9.17`): the Release
+workflow runs the tests at that commit, publishes to npm and makes the GitHub
+release. The version is `version` in `package.json`, repeated in both root
+`version` fields of `package-lock.json`;
+`npm version 0.9.18 --no-git-tag-version` sets all three
+(`test/package-version.test.mjs` fails if they differ).
