@@ -784,6 +784,7 @@
         "kind": "module"
       },
       "target": {
+        "file": "app/src/lib.rs",
         "name": "tree",
         "kind": "module"
       },
@@ -896,7 +897,11 @@
         "name": "app/src/lib.rs",
         "kind": "module"
       },
-      "target": null,
+      "target": {
+        "file": "app/src/lib.rs",
+        "name": "right",
+        "kind": "module"
+      },
       "at": "crate::right::*",
       "range": {
         "start": 1262,
@@ -1488,7 +1493,11 @@
         "name": "app/src/lib.rs",
         "kind": "module"
       },
-      "target": null,
+      "target": {
+        "file": "app/src/lib.rs",
+        "name": "left",
+        "kind": "module"
+      },
       "at": "crate::left::*",
       "range": {
         "start": 1242,
