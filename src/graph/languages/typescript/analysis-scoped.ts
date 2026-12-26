@@ -45,7 +45,7 @@ import {
   wholeFileSurface,
   surfaceSource,
 } from "./scoped.js";
-import { containedEdit } from "./scoped-contained.js";
+import { unseenEdit } from "./scoped-unseen.js";
 import { reproducedJavaScriptFailure } from "./syntax-retry.js";
 import { receiverStatistics } from "./receiver-arms-walk.js";
 import {
@@ -432,7 +432,7 @@ export function scopedCandidate(attempt: ScopedAttempt):
       !dependents &&
       outside.length === 0 &&
       (sameSyntax() ||
-        (containedEdit(previousSource, currentSource) &&
+        (unseenEdit(previousSource, currentSource)?.flat().length === 0 &&
           sameNames(
             previousSource,
             currentSource,
@@ -771,7 +771,7 @@ export async function scopedAnalysis(
   // exception) other than a quiet failed file: then no scoped result.
   const failuresBefore = new Set(model.parseFailures.keys());
   const budgetCutsBefore = receiverStatistics.budgetCuts;
-  // An edit no loading program can read otherwise (scoped-contained.ts), in
+  // An edit no loading program can read otherwise (scoped-unseen.ts), in
   // programs that stay within their source budget: with the same imports they
   // load the same files, and nothing is left to compare.
   const unread =
