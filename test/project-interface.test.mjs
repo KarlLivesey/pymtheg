@@ -8,7 +8,7 @@ import { analyseFile } from "../dist/analysis/index.js";
 import {
   describeSignature,
   rewriteSignature,
-} from "../dist/studio/signature.js";
+} from "../dist/editing/signature.js";
 import * as agentWorkspace from "../dist/mcp/workspace.js";
 import * as studioService from "../dist/studio/service.js";
 const source =

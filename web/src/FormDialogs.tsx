@@ -2,12 +2,12 @@
 // The source-editing forms shown as dialogs: interface, data shape,
 // operation contract, declaration and new design. Each applies its preview
 // to the editor buffers and keeps its draft for recovery.
-import { declarationDraftSchema } from "../../src/studio/declaration-data";
-import type { InterfaceContext } from "../../src/studio/interface-builder";
-import type { SourceEditPreview } from "../../src/studio/interface-data";
-import { operationDraftSchema } from "../../src/studio/operation-data";
+import { declarationDraftSchema } from "../../src/editing/declaration-data";
+import type { InterfaceContext } from "../../src/editing/interface-builder";
+import type { SourceEditPreview } from "../../src/editing/interface-data";
+import { operationDraftSchema } from "../../src/editing/operation-data";
 import type { ProjectView, StudioRun } from "../../src/studio/protocol";
-import { readTypeDraft } from "../../src/studio/type-edit-data";
+import { readTypeDraft } from "../../src/editing/type-edit-data";
 import { DeclarationEditor } from "./DeclarationEditor";
 import { InterfaceConflict } from "./InterfaceConflict";
 import { InterfaceEditor } from "./InterfaceEditor";

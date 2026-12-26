@@ -3,8 +3,8 @@
 // form's source first, and a newer open or close supersedes a pending one.
 import type React from "react";
 import { useRef, useState } from "react";
-import type { DeclarationDraft } from "../../src/studio/declaration-data";
-import type { OperationDraft } from "../../src/studio/operation-data";
+import type { DeclarationDraft } from "../../src/editing/declaration-data";
+import type { OperationDraft } from "../../src/editing/operation-data";
 import type { SymbolView } from "../../src/studio/protocol";
 import type { RunCheck } from "./app-helpers";
 

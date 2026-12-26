@@ -5,8 +5,8 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
-import { mergeInterfaceEdits } from "../dist/studio/interface-merge.js";
-import { searchInterfaces } from "../dist/studio/interface-search.js";
+import { mergeInterfaceEdits } from "../dist/editing/interface-merge.js";
+import { searchInterfaces } from "../dist/editing/interface-search.js";
 import * as studio from "../dist/studio/service.js";
 
 // ---- interface-api

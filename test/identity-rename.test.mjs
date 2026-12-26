@@ -23,7 +23,7 @@ test("one provisional-name definition controls discovery, imports, scenarios, re
     );
     const { scenario } = await import("../dist/shared/config.js");
     const { loadProject } = await import("../dist/language/project.js");
-    const { recipes } = await import("../dist/studio/recipes.js");
+    const { recipes } = await import("../dist/editing/recipes.js");
     const { help } = await import("../dist/cli/help.js");
     assert.equal(backendIdentity, identity);
     assert.equal(sourceFileName("component"), "component.design");

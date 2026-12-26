@@ -2,7 +2,7 @@
 // Recursive value controls shared by trials, replay copies and scenario examples.
 import { useId, useRef, type ReactNode } from "react";
 import type { ValueShape } from "../../src/studio/shapes";
-import { integerLessThan } from "../../src/studio/numeric-range";
+import { integerLessThan } from "../../src/editing/numeric-range";
 import { mapInputEntries } from "../../src/behaviour/map-input";
 import { object as record } from "./app-helpers";
 

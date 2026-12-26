@@ -9,7 +9,7 @@ import {
   recipes,
   recipeSource,
   defaultRecipeOptions,
-} from "../dist/studio/recipes.js";
+} from "../dist/editing/recipes.js";
 async function check(source) {
   const root = await mkdtemp(join(tmpdir(), "pym-recipe-"));
   try {
@@ -51,7 +51,7 @@ test("editable recipe decisions change real inferred work and budget findings", 
 });
 
 test("published recipes use the real formatter and reject reserved interface names", async () => {
-  const { generateRecipe } = await import("../dist/studio/generate.js");
+  const { generateRecipe } = await import("../dist/editing/generate.js");
   const { formatSource } = await import("../dist/language/format.js");
   for (const recipe of recipes) {
     const source = generateRecipe(recipe.id, defaultRecipeOptions);

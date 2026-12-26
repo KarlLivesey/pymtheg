@@ -6,12 +6,12 @@ import {
   describeResourceDefinition,
   rewriteResourceDefinition,
   resourceDefinitionSource,
-} from "../dist/studio/resource-authoring.js";
+} from "../dist/editing/resource-authoring.js";
 import { formatSource } from "../dist/language/format.js";
 import {
   mergeResourceDefinitions,
   resourceChanges,
-} from "../dist/studio/resource-merge.js";
+} from "../dist/editing/resource-merge.js";
 
 // ---- resource-authoring
 const file = "/tmp/pym-lifecycle-edit.pym";
@@ -131,7 +131,7 @@ test("lifecycle editing rejects stale hashes, accidental renames and invalid sta
 });
 test("saved lifecycle edits retain their original identity and incomplete fields", async () => {
   const { declarationDraftSchema } = await import(
-    "../dist/studio/declaration-data.js"
+    "../dist/editing/declaration-data.js"
   );
   const { ir } = model();
   const declaration = ir.declarations.find((d) => d.kind === "resource");

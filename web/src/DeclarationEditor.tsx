@@ -19,7 +19,7 @@ import {
   knownDeclarationTypes,
   withImportedType,
 } from "./DeclarationEditorTypes";
-import { defaultRecipeOptions } from "../../src/studio/recipes";
+import { defaultRecipeOptions } from "../../src/editing/recipes";
 import {
   initialDeclaration,
   declarationKinds,
@@ -29,11 +29,11 @@ import {
   type ResourceDescription,
   type NewDeclaration,
   type DeclarationDraft,
-} from "../../src/studio/declaration-data";
+} from "../../src/editing/declaration-data";
 import {
   readSourceEditPreview,
   type SourceEditPreview,
-} from "../../src/studio/interface-data";
+} from "../../src/editing/interface-data";
 import { Button } from "./ui/Button";
 
 export function DeclarationEditor({

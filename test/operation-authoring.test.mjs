@@ -2,8 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyseFile } from "../dist/analysis/index.js";
-import { createDeclaration } from "../dist/studio/declaration-authoring.js";
-import { declarationDraftSchema } from "../dist/studio/declaration-data.js";
+import { createDeclaration } from "../dist/editing/declaration-authoring.js";
+import { declarationDraftSchema } from "../dist/editing/declaration-data.js";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

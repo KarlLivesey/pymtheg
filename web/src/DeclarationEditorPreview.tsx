@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { SourceEditPreview } from "../../src/studio/interface-data";
+import type { SourceEditPreview } from "../../src/editing/interface-data";
 
 // Shows the source edits a declaration or lifecycle change would make.
 export function DeclarationEditorPreview({

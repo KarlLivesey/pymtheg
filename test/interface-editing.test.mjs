@@ -12,20 +12,20 @@ import {
   appendInterfaceInput,
   buildInterface,
   validateInterfaceType,
-} from "../dist/studio/interface-builder.js";
+} from "../dist/editing/interface-builder.js";
 import {
   readInterfaceDraft,
   readSignatureEdit,
   readSourceEditPreview,
-} from "../dist/studio/interface-data.js";
-import { defaultRecipeOptions } from "../dist/studio/recipes.js";
+} from "../dist/editing/interface-data.js";
+import { defaultRecipeOptions } from "../dist/editing/recipes.js";
 import {
   describeSignature,
   describeTypeDefinition,
   resumeSignature,
   rewriteSignature,
-} from "../dist/studio/signature.js";
-import { rewriteType } from "../dist/studio/type-edit.js";
+} from "../dist/editing/signature.js";
+import { rewriteType } from "../dist/editing/type-edit.js";
 import * as recoveryStore from "../dist/studio/recovery.js";
 
 const dir = "/tmp/pym-interface-editing";

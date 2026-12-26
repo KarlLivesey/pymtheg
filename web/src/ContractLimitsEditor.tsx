@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useLayoutEffect, useRef } from "react";
-import type { OperationContract } from "../../src/studio/operation-data";
+import type { OperationContract } from "../../src/editing/operation-data";
 import { Button } from "./ui/Button";
 export function ContractLimitsEditor({
   value,

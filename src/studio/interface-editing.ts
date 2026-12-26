@@ -5,24 +5,27 @@ import { relative, sep } from "node:path";
 import type { ProjectIR } from "../semantic/core.js";
 import { StudioError } from "./errors.js";
 import { describeBlocks } from "./block-model.js";
-import { declarationContext as authoringContext } from "./declaration-authoring.js";
+import { declarationContext as authoringContext } from "../editing/declaration-authoring.js";
 import {
   describeOperationContract,
   rewriteOperationContract,
-} from "./operation-contract.js";
+} from "../editing/operation-contract.js";
 import {
   describeResourceDefinition,
   rewriteResourceDefinition,
-} from "./resource-authoring.js";
+} from "../editing/resource-authoring.js";
 import {
   describeSignature,
   describeInterfaceTypes,
   describeTypeDefinition,
   resumeSignature,
   rewriteSignature,
-} from "./signature.js";
-import { readSignatureEdit, readInterfaceDraft } from "./interface-data.js";
-import { rewriteType } from "./type-edit.js";
+} from "../editing/signature.js";
+import {
+  readSignatureEdit,
+  readInterfaceDraft,
+} from "../editing/interface-data.js";
+import { rewriteType } from "../editing/type-edit.js";
 
 export async function blockDocument(
   ir: ProjectIR | undefined,

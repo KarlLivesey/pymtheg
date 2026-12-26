@@ -9,10 +9,10 @@ import {
   buildInterface,
   appendDefinitionMember,
   appendInterfaceInput,
-} from "../dist/studio/interface-builder.js";
-import { interfaceTypeSource } from "../dist/studio/interface-syntax.js";
-import { declarationDraftSchema } from "../dist/studio/declaration-data.js";
-import { createDeclaration } from "../dist/studio/declaration-authoring.js";
+} from "../dist/editing/interface-builder.js";
+import { interfaceTypeSource } from "../dist/editing/interface-syntax.js";
+import { declarationDraftSchema } from "../dist/editing/declaration-data.js";
+import { createDeclaration } from "../dist/editing/declaration-authoring.js";
 import { typecheck } from "../dist/semantic/core.js";
 import { loadProject } from "../dist/language/project.js";
 import { build } from "esbuild";
@@ -23,7 +23,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   readTypeDraft,
   mergeTypeDefinitions,
-} from "../dist/studio/type-edit-data.js";
+} from "../dist/editing/type-edit-data.js";
 import { typeChoices } from "../dist/studio/type-choices.js";
 import * as recoveryStore from "../dist/studio/recovery.js";
 

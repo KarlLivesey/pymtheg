@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { recipeSource, defaultRecipeOptions } from "../dist/studio/recipes.js";
+import { recipeSource, defaultRecipeOptions } from "../dist/editing/recipes.js";
 for (const deduplicate of [false, true])
   test(
     "real guided retry recipe " +
