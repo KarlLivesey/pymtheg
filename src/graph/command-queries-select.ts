@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { SqliteGraphStore } from "./store.js";
+import { RequestError } from "../shared/request-error.js";
 import { canSuggestSelector } from "../shared/selector-suggestions.js";
 import { lineOffset, lineRange, type Located } from "./command-locations.js";
 import type { GraphSymbol } from "./types.js";
@@ -41,13 +42,16 @@ export function selectSymbols(
     line < 1 ||
     (column !== null && (!Number.isSafeInteger(column) || column < 1))
   )
-    throw Error("Selector line and column must be positive integers");
+    throw new RequestError(
+      400,
+      "Selector line and column must be positive integers",
+    );
   if (
     path.startsWith("/") ||
     path.includes("\\") ||
     path.split("/").some((part) => !part || part === "." || part === "..")
   )
-    throw Error("Selector path must be project-relative POSIX");
+    throw new RequestError(400, "Selector path must be project-relative POSIX");
   const range = lineRange(locations, path, line);
   if (!range) return [];
   const offset =

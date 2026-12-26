@@ -2,12 +2,21 @@
 /** A refused request, whoever made it (a command, an MCP tool, Studio), with
  * the HTTP status that says why; Studio's server answers with it. */
 export class RequestError extends Error {
+  /** The file it is about is not there: when that was seen. */
+  readonly goneAt: number | undefined;
+  /** Of a 409: a source file was changed on disk since it was read. */
+  readonly conflict: "source-file" | undefined;
   constructor(
     readonly status: number,
     message: string,
-    /** The file it is about is not there: when that was seen. */
-    readonly goneAt?: number,
+    more: {
+      goneAt?: number | undefined;
+      conflict?: "source-file";
+      cause?: unknown;
+    } = {},
   ) {
-    super(message);
+    super(message, more);
+    this.goneAt = more.goneAt;
+    this.conflict = more.conflict;
   }
 }

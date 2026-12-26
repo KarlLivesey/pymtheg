@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { errorMessage } from "../shared/error-message.js";
+import { errorMessage, validationIssues } from "../shared/error-message.js";
 import { ZodError } from "zod";
 import { CodeLinkError } from "../architecture/code-links-types.js";
 import { HistoryLimitError } from "../architecture/history-space.js";
@@ -161,11 +161,7 @@ export function sendError(res: ServerResponse, error: unknown): void {
       "The architecture store is busy with another writer. Retry after that operation finishes; your request was not saved.";
   } else {
     message = errorMessage(error);
-    status = /Invalid data:/.test(message)
-      ? 400
-      : /64 MiB archive limit/.test(message)
-        ? 413
-        : 500;
+    status = validationIssues(error) ? 400 : 500;
   }
   const failure = {
     error: message,
@@ -177,7 +173,7 @@ export function sendError(res: ServerResponse, error: unknown): void {
               ? error.ofDesignFiles
                 ? "design-files"
                 : "architecture"
-              : "request",
+              : (error instanceof StudioError && error.conflict) || "request",
         }
       : {}),
   };

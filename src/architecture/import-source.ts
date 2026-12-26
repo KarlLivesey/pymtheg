@@ -4,6 +4,7 @@
 // import-architecture` and MCP `design_documents` both run it. A preview
 // reads the store (or none) and writes nothing.
 import { previewCapacity } from "./capacity.js";
+import { RequestError } from "../shared/request-error.js";
 import { realpath, stat } from "node:fs/promises";
 import type { z } from "zod";
 import {
@@ -97,7 +98,8 @@ export async function architectureBundle(
     );
   } catch (error) {
     if (error instanceof SourceReadError && error.kind === "too-large")
-      throw Error(
+      throw new RequestError(
+        413,
         "This .json file exceeds the 64 MiB archive limit; nothing was imported.",
         { cause: error },
       );
