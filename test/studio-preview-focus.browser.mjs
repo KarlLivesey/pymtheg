@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
 import { browserLaunchOptions, browserType } from "./browser-launch.ts";
+import { editText } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const engine = process.env.PYM_TEST_ENGINE ?? "chromium";
 const root = await mkdtemp(join(tmpdir(), "pym-preview-focus-"));
@@ -80,9 +81,7 @@ try {
     await expect(dialog).toHaveCount(0);
     console.log("Closed", buttonName);
   }
-  await page
-    .getByRole("button", { name: "Edit inputs and output", exact: true })
-    .click();
+  await editText(page, "Edit inputs and output");
   await verify(
     page.getByRole("dialog", {
       name: "Inputs and output for quote",

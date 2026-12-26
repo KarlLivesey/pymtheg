@@ -124,6 +124,27 @@ export type EditorActions = {
   redo: () => void;
 };
 
+/** Where the page scrolls (a phone), the editor scrolls itself and then the
+ * page, and knows nothing of what stands over the page's lower edge: the page
+ * answers for that, by the room its own stylesheet keeps there. */
+function clearOfPageEdge(view: EditorView, { head }: { head: number }) {
+  requestAnimationFrame(() => {
+    const page = document.scrollingElement;
+    const caret = view.dom.isConnected && view.coordsAtPos(head);
+    if (!page || !caret) return;
+    const kept = parseFloat(getComputedStyle(page).scrollPaddingBottom) || 0;
+    // The row is higher than its letters.
+    const bottom = caret.bottom + view.defaultLineHeight / 2;
+    const covered = bottom - (innerHeight - kept);
+    if (kept && covered > 0) page.scrollTop += covered;
+  });
+  // The editor's own scrolling goes on.
+  return false;
+}
+export interface CaretPlace {
+  line: number;
+  column: number;
+}
 export function Editor(props: {
   documentId: string;
   initialCursor?: number;
@@ -149,7 +170,7 @@ export function Editor(props: {
   goTo: { finding: Finding } | null;
   onGoTo: (finding: Finding) => void;
   faultMessage: (message: OpenMessage, close: () => void) => ReactNode;
-  onCursor: (offset: number) => void;
+  onCursor: (offset: number, place: CaretPlace) => void;
   hover: (offset: number) => string | null;
   onActions?: (actions: EditorActions | null) => void;
 }) {
@@ -195,6 +216,7 @@ export function Editor(props: {
           }
         }, messages),
         EditorView.lineWrapping,
+        EditorView.scrollHandler.of(clearOfPageEdge),
         EditorView.contentAttributes.of({
           "aria-label": "Specification source",
           // Read-only snapshots need keyboard focus for search and Escape.
@@ -336,8 +358,14 @@ export function Editor(props: {
               update.state.doc,
               update.changes,
             );
-          if (update.selectionSet)
-            latest.current.onCursor(update.state.selection.main.from);
+          if (update.selectionSet || update.docChanged) {
+            const { from } = update.state.selection.main;
+            const line = update.state.doc.lineAt(from);
+            latest.current.onCursor(from, {
+              line: line.number,
+              column: from - line.from + 1,
+            });
+          }
           if (update.docChanged && !applying.current) {
             const doc = update.state.doc;
             const value = doc.toString();

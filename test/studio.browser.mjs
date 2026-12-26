@@ -72,10 +72,15 @@ try {
   await expect(message).toHaveCount(0);
   await page.keyboard.press("z");
   await expect(fault).toHaveCount(0);
+  // The bottom line keeps what was found while one types, and leads to it.
+  const count = page.locator(".line-found");
+  await expect(count).toContainText(/faults.*before your last edit/);
+  await expect(count).toBeDisabled();
   await page.keyboard.press("Backspace");
   await expect(fault).toHaveCount(1);
   await expect(message).toHaveCount(0);
-  await page.keyboard.press("F8");
+  await editor.press("ControlOrMeta+Home");
+  await count.click();
   await expect(message).toContainText("Unknown declaration");
   // The message holds on to its own fault: it stays under that line, and is
   // struck through once it is mended, though another line has the same one.
