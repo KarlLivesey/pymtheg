@@ -4,6 +4,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { standing, type Standing } from "../../src/reporting/standing";
 import type { Report } from "../../src/reporting/report";
+import { reportToShow } from "../../src/studio/state";
 import type { Span } from "../../src/shared/identity";
 import type {
   ProjectView,
@@ -187,6 +188,14 @@ export function AnalysisPane({
     baseline,
   );
   const report = current?.report ?? null;
+  const [last, setLast] = useState<Parameters<typeof reportToShow>[1]>({
+    report: null,
+    file: undefined,
+  });
+  const shown = reportToShow(current, last);
+  if (current && shown && shown !== last.report)
+    setLast({ report: shown, file: current.request.file });
+  const isKept = !!shown && current?.status === "running";
   const trialRunId =
     current?.status === "completed" &&
     checkedCurrent &&
@@ -203,7 +212,7 @@ export function AnalysisPane({
       : undefined;
   const locate = useSnapshotLocation(
     project?.root,
-    tryOpen || tab === "evidence" ? report : null,
+    tab === "evidence" ? shown : tryOpen ? report : null,
   );
   function sourceLink(span: Span, action: string, preview?: "excerpt") {
     const location = locate(span, preview);
@@ -218,16 +227,6 @@ export function AnalysisPane({
       <p>{location.label} · source unavailable</p>
     );
   }
-  // The last result stays while the same file is checked again.
-  const [last, setLast] = useState({ report, file: current?.request.file });
-  if (report && report !== last.report)
-    setLast({ report, file: current?.request.file });
-  const isKept =
-    !report &&
-    current?.status === "running" &&
-    last.file === current.request.file &&
-    !!last.report;
-  const shown = report ?? (isKept ? last.report : null);
   const stands = useMemo(
     () =>
       shown &&
@@ -451,7 +450,7 @@ export function AnalysisPane({
             }
             projectRoot={project?.root ?? ""}
             onTrace={selection.openTrace}
-            report={report}
+            report={shown}
             symbols={symbols}
             sourceLink={sourceLink}
           />

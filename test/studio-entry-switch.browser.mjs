@@ -20,6 +20,11 @@ try {
     join(root, "b.pym"),
     "machine Worker { state done: Bool = false; event finish when !done { done = true; } invariant valid = true; }",
   );
+  // Small breaks its invariant; Big has more states than are tried at once.
+  await writeFile(
+    join(root, "c.pym"),
+    "op pick() -> Bool ensures result;\nmachine Small { state done: Bool = false; event finish when !done { done = true; } invariant open = !done; }\nmachine Big { state a: Nat in 0..900 = 0; state b: Nat in 0..900 = 0; event left when a < 900 { a = a + 1; } event right when b < 900 { b = b + 1; } invariant fine = a <= 900; }",
+  );
   const small = {
     file: "a.pym",
     entry: "alpha",
@@ -249,6 +254,27 @@ try {
   await page.getByRole("button", { name: "Check again" }).press("Enter");
   await expect(head).toContainText(/\d+ faults?/);
   await expect(page.getByText("P002", { exact: true }).first()).toBeVisible();
+  // The number of what is open, and the list it leads to.
+  await page
+    .getByRole("navigation", { name: "Design files" })
+    .getByRole("button", { name: /c.pym/ })
+    .click();
+  await head.getByRole("button", { name: "1 not proven" }).press("Enter");
+  await expect(page.locator(".evidence-card")).toHaveCount(1);
+  await expect(page.locator(".evidence-card")).toContainText("pick");
+  // What was found last stays until another run has ended.
+  const entry = page.getByLabel("Behaviour entry point");
+  await entry.selectOption("Small");
+  await page.getByRole("button", { name: "Verify", exact: true }).click();
+  await expect(head).toContainText("1 fault");
+  await entry.selectOption("Big");
+  await page.getByRole("button", { name: "Verify", exact: true }).click();
+  await expect(head).toContainText(/Exploring.*1 fault.*Before this run/);
+  await expect(
+    page.getByRole("button", { name: "Findings", exact: true }),
+  ).toHaveAccessibleDescription("1 fault");
+  await page.locator(".button.stop").click();
+  await expect(head).toContainText("It stopped before its end");
   console.log(
     "Flow and machine switching selects the current entry; an explicit second-flow selection survives rechecking.",
   );

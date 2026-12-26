@@ -20,17 +20,14 @@ export interface Standing {
   by: "derivation" | "every-state" | "samples" | "stopped" | "nothing";
   samples: number;
   /** What the design itself states (a budget, a condition, an invariant) and
-   * was derived to hold. */
+   * was derived to hold: so many, never "all", as a report does not hold what
+   * was not looked at. */
   proven: number;
 }
 
-/** What a design states itself. The rest a check derives of every design. */
-const statedKinds = new Set([
-  "budget",
-  "contracts",
-  "call-contract",
-  "behaviour",
-]);
+/** What a design states itself. The rest a check derives of every design; a
+ * call's is there also where nothing is required of it. */
+const statedKinds = new Set(["budget", "contracts", "behaviour"]);
 /** Work is counted by itself, and compared only with a stated budget. */
 const isStated = ({ analysisKind, method }: AnalysisResult) =>
   statedKinds.has(analysisKind) ||
@@ -46,6 +43,11 @@ const isSettled = (result: AnalysisResult) =>
   (result.outcome === "established" ||
     (result.outcome === "no_counterexample" &&
       (result.exhaustive === true || result.method === "simulation")));
+
+/** It was asked for and is open: neither settled nor broken. The one rule for
+ * how many there are and for the list of them. */
+export const isUnproven = (result: AnalysisResult) =>
+  !isAdvice(result) && !isBroken(result) && !isSettled(result);
 
 export function standing(
   report: Report,
@@ -79,9 +81,7 @@ export function standing(
   return {
     faults: errors.length + untold.length,
     looks: diagnostics.length - errors.length,
-    unproven: properties.filter(
-      (result) => !isBroken(result) && !isSettled(result),
-    ).length,
+    unproven: properties.filter(isUnproven).length,
     untried: machines.filter(({ id }) => untried.has(id)).map((m) => m.name),
     by: isStopped
       ? "stopped"
@@ -105,7 +105,8 @@ export function standing(
 const counted = (n: number, one: string, more: string) =>
   `${n.toLocaleString("en")} ${n === 1 ? one : more}`;
 
-/** The same in words. `rest` is said only where no fault was found. */
+/** The same in words. Where a fault was found, `rest` says only that the run
+ * did not come to its end. */
 export function standingWords(stands: Standing) {
   const { faults, looks, unproven, untried, by, samples, proven } = stands;
   const isOpen = unproven > 0 || untried.length > 0;
@@ -123,11 +124,8 @@ export function standingWords(stands: Standing) {
   return {
     faults: faults ? counted(faults, "fault", "faults") : "",
     looks: looks ? `${looks.toLocaleString("en")} worth a look` : "",
-    rest: faults ? "" : rest,
-    proven:
-      isProven && !faults
-        ? `${proven.toLocaleString("en")} of ${counted(proven, "property", "properties")} proven`
-        : "",
+    rest: faults && by !== "stopped" ? "" : rest,
+    proven: isProven && !faults ? `${proven.toLocaleString("en")} proven` : "",
     unproven: unproven ? `${unproven.toLocaleString("en")} not proven` : "",
     untried: untried.length
       ? `${unproven ? "b" : "B"}ehaviour of ${untried.join(", ")} not checked`

@@ -80,8 +80,10 @@ shows the others.
    **Clear file filter** keeps your search. Returning to the Findings tab in
    the same run keeps your page.
    The line above the findings says how the last check stands: its faults, what
-   is worth a look, and what is not proven or not tried. Each number leads
-   to what it counts. After an edit the line says that it is from before, with
+   is worth a look, and what is not proven or not tried. "3 proven" counts
+   conditions, invariants and budgets that the design states and the run
+   derived; it does not say that these are all there is. Each number leads
+   to what it counts. While a check runs, the result before it stays. After an edit the line says that it is from before, with
    **Check again** beside it.
    Open **What to do next & evidence** to page through related declarations.
    In Text mode, **Edit** holds what one does with the text, and its keys.

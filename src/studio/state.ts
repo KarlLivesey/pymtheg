@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { Report } from "../reporting/report.js";
 import type { StudioFile, StudioRun } from "./protocol.js";
 export function mergeRun(
   records: StudioRun[],
@@ -10,6 +11,16 @@ export function mergeRun(
     0,
     10,
   );
+}
+
+/** What is shown of a run: while it goes on, its report is only a part, and
+ * the last one that ended stays, if it is of the same file. */
+export function reportToShow(
+  run: StudioRun | null,
+  last: { report: Report | null; file: string | undefined },
+): Report | null {
+  if (run?.status !== "running") return run?.report ?? null;
+  return last.file === run.request.file ? last.report : null;
 }
 
 /** It is there, and its text is known. */

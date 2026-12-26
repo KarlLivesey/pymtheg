@@ -5,6 +5,7 @@ import {
   evidenceCounts,
 } from "../../src/reporting/evidence-counts";
 import type { AnalysisResult, Report } from "../../src/reporting/report";
+import { isUnproven } from "../../src/reporting/standing";
 import type { SymbolView } from "../../src/studio/protocol";
 import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
 import { AnalysisList } from "./AnalysisList";
@@ -52,8 +53,7 @@ function prepareEvidence(results: Report["results"], priorityId?: string) {
         Number(a.propertyId === priorityId) ||
       Number(b.outcome === "counterexample") -
         Number(a.outcome === "counterexample") ||
-      Number(a.completion === "complete") -
-        Number(b.completion === "complete") ||
+      Number(isUnproven(b)) - Number(isUnproven(a)) ||
       a.propertyId.localeCompare(b.propertyId),
   );
   return {
@@ -151,7 +151,7 @@ export function EvidenceView({
       (r) =>
         (method === "all" || r.method === method) &&
         (filter === "all" ||
-          (filter === "unresolved" && r.completion !== "complete") ||
+          (filter === "unresolved" && isUnproven(r)) ||
           (filter === "problems" && r.outcome === "counterexample") ||
           (filter === "trace" && traces.has(r)) ||
           (filter === "finished" && r.completion === "complete")),

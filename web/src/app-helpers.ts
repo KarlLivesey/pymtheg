@@ -211,8 +211,6 @@ export function reportCounts(report: Report | null) {
     /** Findings that are errors. */
     issues:
       report?.diagnostics.filter((d) => d.severity === "error").length ?? 0,
-    pending:
-      report?.results.filter((r) => r.completion !== "complete").length ?? 0,
     estimates:
       report?.results.filter((r) => r.analysisKind === "cost").length ?? 0,
   };

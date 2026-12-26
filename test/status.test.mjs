@@ -3,7 +3,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { reportStatus, uncheckedMachines } from "../dist/reporting/status.js";
 import { emptyReport } from "../dist/reporting/report.js";
-import { standing, standingWords } from "../dist/reporting/standing.js";
+import {
+  isUnproven,
+  standing,
+  standingWords,
+} from "../dist/reporting/standing.js";
 test("a completed session with unresolved evidence is visibly not fully checked", () => {
   const report = emptyReport("check");
   report.session.state = "Completed";
@@ -41,6 +45,8 @@ test("what is said of a run is never stronger than what it did", () => {
   const count = { ...derived, analysisKind: "cost" };
   const budget = { ...count, method: "abstract_interpretation" };
   const condition = { ...derived, analysisKind: "contracts" };
+  // A call to what requires nothing has a check of its own, with nothing in it.
+  const call = { ...derived, analysisKind: "call-contract" };
   const open = {
     ...condition,
     completion: "incomplete",
@@ -69,13 +75,7 @@ test("what is said of a run is never stronger than what it did", () => {
     // What every check derives by itself is nothing the design stated.
     ["check", [derived], plain],
     ["check", [derived, advice], plain],
-    [
-      "check",
-      [derived, count, budget, condition],
-      plain,
-      "",
-      "2 of 2 properties proven",
-    ],
+    ["check", [derived, count, budget, condition, call], plain, "", "2 proven"],
     ["check", [condition, open], plain, "1 not proven"],
     ["check", [], plain],
     ["check", [advice], plain],
@@ -138,6 +138,12 @@ test("what is said of a run is never stronger than what it did", () => {
     assert.equal(words.rest, rest, label);
     assert.equal(words.unproven, unproven, label);
     assert.equal(words.proven, proven, label);
+    // The number, and the list it leads to.
+    assert.equal(
+      results.filter(isUnproven).length,
+      Number.parseInt(unproven || "0"),
+      label,
+    );
     assert.equal(words.faults, rest ? "" : "1 fault", label);
   }
   // A plain check of a machine has tried none of its states.
@@ -150,6 +156,15 @@ test("what is said of a run is never stronger than what it did", () => {
   assert.deepEqual(
     [words.rest, words.untried],
     [plain, "Behaviour of M not checked"],
+  );
+  // A run that was stopped says so beside what it had found.
+  const stopped = emptyReport("verify");
+  stopped.session.state = "Cancelled";
+  stopped.diagnostics = [{ severity: "error" }];
+  const both = standingWords(standing(stopped));
+  assert.deepEqual(
+    [both.faults, both.rest],
+    ["1 fault", "It stopped before its end"],
   );
   // An error that tells of a broken property is one fault, not two.
   const error = { severity: "error" };
