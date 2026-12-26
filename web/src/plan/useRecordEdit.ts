@@ -120,6 +120,8 @@ export function useRecordEdit(
       { ...before.item, [field]: value },
       `Update: ${field === "title" ? value : before.item.title}`,
     );
+    // The wording agreed to before is not kept with an accepted one.
+    if (field === "status" && before.item.previousDecision) return undefined;
     return async () => {
       await write(
         { ...after, item: before.item },
@@ -167,7 +169,7 @@ export function useRecordEdit(
           settle(value);
           tellDone({
             text: `Changed the ${words[field]} of ${name}`,
-            undo: async () => {
+            undo: undo && (async () => {
               try {
                 await undo();
               } catch (error) {
@@ -176,7 +178,7 @@ export function useRecordEdit(
                   : error;
               }
               settle(was);
-            },
+            }),
             here: () => !!top.current?.getClientRects().length,
             focus: () =>
               top.current?.parentElement

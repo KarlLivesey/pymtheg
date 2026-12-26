@@ -163,6 +163,14 @@ export function Inspector({
     status === entity.status ? ownStatus : status,
     entity.kind,
   );
+  const why = whyShown(
+                  status === entity.status ? ownStatus : status,
+                  entity.kind,
+                  shown,
+                  next?.do === "read-code",
+                );
+  const shownWord = state.word;
+  const setWord = shownState(ownStatus).word;
   type Added = "detail" | "owner" | "acceptance";
   const [adding, setAdding] = useState<Added>();
   const add = (name: Added, words: string) =>
@@ -178,7 +186,7 @@ export function Inspector({
       </button>
     );
   /** Leads to what the sentence speaks of, further down. */
-  const goTo = (what: string, or = what, andPress = false) => {
+  const goTo = (what: string, or = what) => {
     const record = top.current?.parentElement;
     const at =
       record?.querySelector<HTMLElement>(what) ??
@@ -188,7 +196,6 @@ export function Inspector({
     if (folded) folded.open = true;
     at.focus({ preventScroll: true });
     at.scrollIntoView({ block: "nearest" });
-    if (andPress && at.matches(what)) at.click();
   };
   const code = (
     <RecordCodeLinks
@@ -298,6 +305,11 @@ export function Inspector({
                   savingWaits ?? `Its own status: ${shownState(ownStatus).word}`
                 }
                 disabled={blocked || !!savingWaits}
+                intro={
+                  setWord === shownWord
+                    ? undefined
+                    : `Set to ${setWord}. Shown as ${shownWord}${why && `: ${why}`}.`
+                }
                 items={planItemSchema.shape.status.options
                   .filter(
                     (word) =>
@@ -315,12 +327,7 @@ export function Inspector({
           <small className="eyebrow">
             {past
               ? "as recorded"
-              : whyShown(
-                  status === entity.status ? ownStatus : status,
-                  entity.kind,
-                  shown,
-                  next?.do === "read-code",
-                )}
+              : why}
           </small>
           {refused?.field === "status" && (
             <span role="alert" className="in-place-refused">
@@ -502,6 +509,7 @@ export function Inspector({
           </button>
         </p>
         <pre>{JSON.stringify(detail.data, null, 2)}</pre>
+      </details>
       {native && entity.conflictOf ? (
         // Delete works by ID, which names every duplicate definition.
         <p className="muted">
@@ -517,7 +525,6 @@ export function Inspector({
           onRemoved={onRemoved}
         />
       ) : null}
-      </details>
     </>
   );
 }

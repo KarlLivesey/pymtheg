@@ -87,6 +87,12 @@ export function InPlace({
       maxLength: most,
       onChange: ({ target: { value } }: { target: { value: string } }) =>
         setText(long ? value : value.replace(/\s*\n\s*/g, " ")),
+      // One goes on writing at its end.
+      onFocus: ({
+        target,
+      }: {
+        target: HTMLInputElement | HTMLTextAreaElement;
+      }) => target.setSelectionRange(target.value.length, target.value.length),
       onBlur: () => close(true, false),
       onKeyDown: (event: React.KeyboardEvent) => {
         if (isComposing(event)) return;

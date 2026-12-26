@@ -46,6 +46,11 @@
   color: var(--ink-2);
   cursor: default;
 }
+.menu-intro {
+  max-width: 32ch;
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  color: var(--ink-2);
+}
 @keyframes menu-in {
   from {
     transform: scale(0.97);
