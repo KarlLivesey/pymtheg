@@ -184,6 +184,10 @@ export interface AnalyzerRun {
 interface Declared {
   declared: string[];
 }
+/** As many build scripts fail as in the run it was to better. */
+interface NoBetter {
+  noBetter: true;
+}
 
 /**
  * rust-analyzer's SCIP index of this snapshot, from the cache or a fresh run.
@@ -191,7 +195,9 @@ interface Declared {
  */
 export async function runAnalyzer(
   ...args: Parameters<typeof analyzerRun>
-): Promise<AnalyzerRun | Unavailable | { pending: true } | Declared> {
+): Promise<
+  AnalyzerRun | Unavailable | { pending: true } | Declared | NoBetter
+> {
   const [, , , , workDir, , signal, controls] = args;
   if (controls?.inBackground) return analyzerRun(...args);
   const watch = runWatch(workDir);
@@ -225,7 +231,9 @@ async function analyzerRun(
   expectedKey?: string,
   /** Source first, or a query's sync: a miss starts no run and answers `pending`. */
   cacheOnly = false,
-): Promise<AnalyzerRun | Unavailable | { pending: true } | Declared> {
+): Promise<
+  AnalyzerRun | Unavailable | { pending: true } | Declared | NoBetter
+> {
   await mkdir(workDir, { recursive: true, mode: 0o700 });
   await cleanKeptMessages(workDir);
   const {
@@ -618,6 +626,9 @@ async function analyzerRun(
       const { declared: more } = await inputsOfScripts();
       if (more.size) return { declared: [...more.keys()] };
     }
+    const scripts = built?.missing?.scripts.length ?? 0;
+    if (scripts >= (controls.fewerScripts ?? Infinity))
+      return { noBetter: true };
     const readsCargo = !hasAnalyzerProject(project, manifest ?? "Cargo.toml");
     if (!built && !readsCargo)
       return {

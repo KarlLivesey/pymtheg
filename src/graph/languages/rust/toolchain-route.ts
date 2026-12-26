@@ -212,6 +212,7 @@ export async function rustRoute(
 export type RunRoute = typeof route;
 
 const EVERYTHING = "everything";
+const SCRIPT = "script ";
 const lacks = (failed: ReadonlySet<string>) =>
   failed.has(EVERYTHING) ? Infinity : failed.size;
 /** The build scripts and macros that failed, and what else a run lacks; none
@@ -226,7 +227,7 @@ function failedIn(
   if (!("scip" in run)) return undefined;
   return new Set([
     ...run.partial,
-    ...run.scriptGaps.map((gap) => `script ${gap.package}`),
+    ...run.scriptGaps.map((gap) => SCRIPT + gap.package),
     ...Object.entries(run.withheld).map((each) => each.join(" ")),
     ...(run.expansions.failed ?? []).map((macro) => JSON.stringify(macro)),
   ]);
@@ -358,7 +359,7 @@ async function route(
     !!sub?.cacheOnly || request.rustRefresh?.mode === "source-first";
   const runOf = async (
     base: Awaited<ReturnType<typeof keyWith>>,
-    completing: boolean,
+    more: Pick<RunControls, "completing" | "fewerScripts">,
   ) => {
     // The verified cache load reports its key and retains its exact bytes.
     known.key = base.key;
@@ -380,7 +381,7 @@ async function route(
         ...(request.rustAllFeatures === true ? { joined: true } : {}),
         ...(nested ? { nested } : {}),
         ...asRequested(request),
-        ...(completing ? { completing } : {}),
+        ...more,
       },
       (key) => {
         known.key = key;
@@ -391,14 +392,14 @@ async function route(
     return { base, run };
   };
   const list = await keptList(workDir);
-  let { base, run } = await runOf(await keyWith(list), true);
+  let { base, run } = await runOf(await keyWith(list), { completing: true });
   // No rule knows all that a build reads: where something fails, one more run
   // has more files, and its list is the project's if less fails with it.
   const failed = "declared" in run ? undefined : failedIn(run);
   if ("declared" in run) {
     const more = { ...list, declared: [...list.declared, ...run.declared] };
     await keepList(workDir, more);
-    ({ base, run } = await runOf(await keyWith(more), false));
+    ({ base, run } = await runOf(await keyWith(more), {}));
   } else if (failed?.size && !list.wide && !previous && !onlyKept) {
     const others = [...base.counted.files].flatMap(([path, state]) =>
       state.startsWith("captured") ? [] : [path],
@@ -408,8 +409,12 @@ async function route(
     const wider = list.tried === tried ? undefined : await keyWith(wide);
     if (wider && wider.counted.digest !== base.counted.digest) {
       const { key } = known;
-      const second = await runOf(wider, false);
-      const still = failedIn(second.run);
+      const onlyScripts = [...failed].every((each) => each.startsWith(SCRIPT));
+      const second = await runOf(
+        wider,
+        onlyScripts ? { fewerScripts: failed.size } : {},
+      );
+      const still = "noBetter" in second.run ? failed : failedIn(second.run);
       if (still && lacks(still) < lacks(failed)) {
         await keepList(workDir, wide);
         ({ base, run } = second);
@@ -419,7 +424,8 @@ async function route(
       }
     }
   }
-  if ("declared" in run) return unavailable("its build scripts ask for more");
+  if ("declared" in run || "noBetter" in run)
+    return unavailable("its build scripts ask for more");
   if ("pending" in run && sub) {
     sub.onPending(base.key);
     return unavailable("the root's index is not cached; an index runs it");

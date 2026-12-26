@@ -283,7 +283,7 @@ export async function allFeaturesPass(
       reason: error instanceof Error ? error.message : String(error),
     };
   }
-  if ("pending" in run || "declared" in run)
+  if ("pending" in run || "declared" in run || "noBetter" in run)
     return { ...entry, state: "pending" };
   if ("unavailable" in run)
     return { ...entry, state: "unavailable", reason: run.unavailable };

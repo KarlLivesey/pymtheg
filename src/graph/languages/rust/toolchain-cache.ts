@@ -100,6 +100,9 @@ export interface RunControls {
   /** A run whose build scripts read files that it has not says which, before
    * rust-analyzer starts; else it goes on without them. */
   completing?: boolean;
+  /** Only for the build scripts, of which fewer have to fail than these: else
+   * it ends before rust-analyzer starts. */
+  fewerScripts?: number;
   automatic?: boolean;
   /** Follows the machine's memory while the run is made. */
   watch?: RunWatch;
