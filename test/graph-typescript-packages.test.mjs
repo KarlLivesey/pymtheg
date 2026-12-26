@@ -157,7 +157,10 @@ test("missing packages prove imports and namespace exports at their lexical bind
         function local() { var local2 = require('path'); return local2.join('a'); }
         var hidden = require('path');
         hidden.join('a');
-        function hides(hidden) { hidden.resolve('a'); }`,
+        function hides(hidden) { hidden.resolve('a'); }
+        var held = require('path');
+        ({ held: 1 }).held = { held: 2 }.held;
+        held.join('a');`,
       "given.cjs": `var twice = require('path');
         var twice = { join() {} };
         twice.join('a');
@@ -293,7 +296,7 @@ test("missing packages prove imports and namespace exports at their lexical bind
       const { "hidden.resolve": hides, ...kept } = joined("kept.cjs");
       assert.equal(hides, undefined);
       assert.deepEqual([...new Set(Object.values(kept))], ["join"]);
-      assert.equal(Object.keys(kept).length, 7);
+      assert.equal(Object.keys(kept).length, 8);
       const given = joined("given.cjs");
       assert.equal(Object.keys(given).length, 13);
       assert.deepEqual([...new Set(Object.values(given))], [undefined]);

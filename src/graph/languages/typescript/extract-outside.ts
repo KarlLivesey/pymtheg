@@ -244,7 +244,13 @@ export function outsideTargets(state: ExtractionState) {
         const { text, parent } = node;
         if (syntax.getAssignmentTargetKind(node) || text === "eval")
           again.add(text);
-        if ((parent as ts.NamedDeclaration).name === node) {
+        if (
+          (ts.isVariableDeclaration(parent) ||
+            ts.isBindingElement(parent) ||
+            ts.isParameter(parent) ||
+            ts.isFunctionDeclaration(parent)) &&
+          parent.name === node
+        ) {
           const within = ts.findAncestor(
             parent.parent,
             (at) => ts.isFunctionLike(at) || ts.isSourceFile(at),
