@@ -25,6 +25,7 @@ import {
 } from "./project.js";
 import type { SyntaxFailure } from "./project-syntax.js";
 import {
+  compareTogether,
   programComparison,
   type ComparedEdit,
   type Comparison,
@@ -67,7 +68,12 @@ export type CoordinatorMessage =
       readonly syntaxFailures: [string, SyntaxFailure][];
       readonly parseFailures: [string, string][];
     }
-  | { readonly kind: "compare"; readonly index: number }
+  /** `index`: which of the comparisons it is. */
+  | {
+      readonly kind: "compare";
+      readonly index: number;
+      readonly groups: readonly number[];
+    }
   /** An edit was compared, and the analysis follows: as in a new worker, but
    * with the parses there are. It says that it is ready once more. */
   | { readonly kind: "again" }
@@ -178,26 +184,26 @@ function serve(input: WorkerInput): void {
     return memory.heapTotal + memory.external;
   };
   let largest = heapNow();
-  let compare: ReturnType<typeof programComparison> | undefined;
+  let compare: ReturnType<typeof compareTogether> | undefined;
   let round = 0;
   /** Groups to compare, and whether one is being compared. */
-  const toCompare: number[] = [];
+  const toCompare: { index: number; groups: readonly number[] }[] = [];
   let comparing = false;
   const compareNext = () => {
-    const index = comparing ? undefined : toCompare.shift();
-    if (index === undefined) return;
+    const next = comparing ? undefined : toCompare.shift();
+    if (!next) return;
     comparing = true;
-    const group = model.groups[index]!;
-    if (groupName(group) === input.comparison?.group) {
-      if (input.comparison.ends) process.kill(process.pid, "SIGKILL");
+    const groups = next.groups.map((index) => model.groups[index]!);
+    if (groups.some((group) => groupName(group) === input.comparison?.group)) {
+      if (input.comparison!.ends) process.kill(process.pid, "SIGKILL");
       else for (;;);
     }
     send(
       {
         kind: "compared",
         round,
-        index,
-        comparison: compare!(group),
+        index: next.index,
+        comparison: compare!(groups),
         failed: [...model.parseFailures],
         added: added(),
         rss: process.memoryUsage().rss,
@@ -220,12 +226,12 @@ function serve(input: WorkerInput): void {
         model.syntaxFailures.set(path, failure);
       for (const [path, cause] of message.parseFailures)
         model.parseFailures.set(path, cause);
-      compare = programComparison(model, message.edit);
+      compare = compareTogether(model, programComparison(model, message.edit));
       round = message.round;
       toCompare.length = 0;
     }
     if (message.kind === "compare") {
-      toCompare.push(message.index);
+      toCompare.push(message);
       compareNext();
     }
     if (message.kind === "again") {

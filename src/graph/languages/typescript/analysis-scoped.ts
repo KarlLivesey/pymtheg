@@ -16,6 +16,8 @@ import {
   CHECKER_SURFACE,
   namedOtherwise,
   OTHER_NAME,
+  comparedTogether,
+  compareTogether,
   programComparison,
   type ComparedEdit,
   type Comparison,
@@ -678,9 +680,20 @@ export async function scopedAnalysis(
     files.reduce((characters, { text }) => characters + text.length, 0),
   );
   const most = worthUpTo(everything);
+  const sizeOf = (group: ProjectGroup) => loaded.get(groupName(group))!;
+  const runs = dependents
+    ? inOrder.map((group) => [group])
+    : comparedTogether(model, inOrder);
+  /** What each run loads, by its largest: one put together is built once for
+   * that and once to be compared, and holds what the others load too. */
+  const loadedIn = (runs: readonly (readonly ProjectGroup[])[]) =>
+    runs.flatMap((run) => {
+      const largest = Math.max(...run.map(sizeOf));
+      return run.length > 1 ? [largest, largest, largest] : [largest];
+    });
   // An edit that no program can read otherwise is compared in none.
   const compared =
-    hooks.trustSurface || contained() ? 0 : comparing(loaded.values());
+    hooks.trustSurface || contained() ? 0 : comparing(loadedIn(runs));
   /** Whether it costs too much with these files analysed again. */
   const tooMuch = (again: Iterable<string>) => {
     let characters = 0;
@@ -788,17 +801,20 @@ export async function scopedAnalysis(
       roots.some((root) => analysedRoots.has(root)),
     ),
   );
-  const elsewhere = toCompare.filter((group) => !here.has(group));
-  const sizeOf = (group: ProjectGroup) => loaded.get(groupName(group))!;
-  elsewhere.sort((a, b) => sizeOf(b) - sizeOf(a));
+  const elsewhere = (toCompare.length ? runs : [])
+    .map((run) => run.filter((group) => !here.has(group)))
+    .filter((run) => run.length)
+    .sort((a, b) => sizeOf(b[0]!) - sizeOf(a[0]!));
+  for (const { length } of elsewhere)
+    if (length > 1) count("analyze.typescript.comparedTogether", length);
   const workers = compareInWorkers({
     model,
     files,
     contexts: context.contextFiles,
     dependencies: context.dependencyInputs,
     edit,
-    groups: elsewhere,
-    cost: comparing(elsewhere.map(sizeOf)),
+    runs: elsewhere,
+    cost: comparing(loadedIn(elsewhere)),
     workers: attempt.workers(model),
     reserved: context.reservedMemory ?? 0,
     signal: context.signal,
@@ -809,7 +825,9 @@ export async function scopedAnalysis(
     await workers.handed;
     const result = analyseAgain();
     if (!result) return undefined;
-    const changed = changeHere(true) ?? (await workers.finish(compare));
+    const changed =
+      changeHere(true) ??
+      (await workers.finish(compareTogether(model, compare)));
     if (changed) return declined(changed);
     return finished(result);
   } finally {

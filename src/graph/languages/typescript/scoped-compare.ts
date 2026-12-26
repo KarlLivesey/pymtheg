@@ -10,6 +10,7 @@ import { assumedReaches, reachText } from "./assumption-reach.js";
 import { parsedWithinLimit } from "./nesting-limit.js";
 import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
 import { checkerSurface } from "./scoped.js";
+import { projectRuns, sharedProjects } from "./shared-projects.js";
 
 export const CHECKER_SURFACE = "checker surface";
 export const OTHER_NAME = "a loading program knows the file by another name";
@@ -51,6 +52,54 @@ export const namedOtherwise = (
         fileName !== toVirtual(path) &&
         model.realName(group, fileName) === toVirtual(path),
     );
+
+/** The fewest projects that are compared in one program: what it takes to find
+ * out that they may be is more than comparing two or three. */
+const LEAST_TOGETHER = 4;
+/** The groups in runs, those that may share a program together. */
+export function comparedTogether(
+  model: ProjectModel,
+  groups: readonly ProjectGroup[],
+): (readonly ProjectGroup[])[] {
+  if (groups.length < LEAST_TOGETHER) return groups.map((group) => [group]);
+  const asked = new Set(groups);
+  return projectRuns(model).flatMap((run) => {
+    const members = run
+      .map((index) => model.groups[index]!)
+      .filter((group) => asked.has(group));
+    return members.length < LEAST_TOGETHER
+      ? members.map((group) => [group])
+      : [members];
+  });
+}
+
+/** Compares projects with `compare`, those together that a full analysis puts
+ * into one program (shared-projects.ts): their files get the same answers
+ * there. It is asked with the text after the edit and holds for the one before:
+ * an edit that is compared for what its file says (not `followed`) changes no
+ * import of it and nothing it declares for others. */
+export const compareTogether =
+  (
+    model: ProjectModel,
+    compare: (group: ProjectGroup) => Comparison,
+  ): ((groups: readonly ProjectGroup[]) => Comparison) =>
+  (groups) => {
+    const asked = new Set<string>();
+    const programs =
+      groups.length < 2
+        ? groups
+        : sharedProjects(model, groups).map(({ members, answers }) =>
+            members.length > 1
+              ? model.sharedGroup(members, answers)
+              : members[0]!,
+          );
+    for (const program of programs) {
+      const found = compare(program);
+      for (const path of found.asked) asked.add(path);
+      if (found.changed) return { changed: found.changed, asked: [...asked] };
+    }
+    return { changed: undefined, asked: [...asked] };
+  };
 
 /** Compares programs of `model`, one group at a time; `sessionOf` gives the
  * program that extracted a group's files, which it starts from. */

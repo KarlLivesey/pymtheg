@@ -648,13 +648,19 @@ test("TypeScript re-index equals cold: a project reference reads the edited file
 test("TypeScript re-index equals cold: an edit compared in several processes", async () => {
   const f = (body, result = "flag ? text : null") =>
     `export function pick(flag: boolean, text: string) {\n  ${body}return ${result};\n}\n`;
-  const loose = JSON.stringify({
-    compilerOptions: { strict: false, allowJs: true },
-    include: ["."],
-  });
+  // Each of settings of its own, but the last four: they are one program.
+  const loose = (depth) =>
+    JSON.stringify({
+      compilerOptions: {
+        strict: false,
+        allowJs: true,
+        jsxFactory: `h${depth}`,
+      },
+      include: ["."],
+    });
   const projects = Object.fromEntries(
-    Array.from({ length: 9 }, (_, at) => [
-      [`p${at}/tsconfig.json`, at ? loose : tsconfig(["."])],
+    Array.from({ length: 13 }, (_, at) => [
+      [`p${at}/tsconfig.json`, at ? loose(Math.min(at, 9)) : tsconfig(["."])],
       [
         `p${at}/use.ts`,
         'import { pick } from "../lib/f";\ndeclare function see(x: string): { left(): void };\ndeclare function see(x: string | null): { right(): void };\nconst seen = see(pick(true, "a"));\nseen.left();\nseen.right();\n',
@@ -697,8 +703,8 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       name: "where it is killed before it has any",
       group: "starting",
       edit: f("void 1;\n  ", "text"),
-      // Itself for the first attempt, then with the nine that see it.
-      extracted: 11,
+      // Itself for the first attempt, then with the thirteen that see it.
+      extracted: 15,
     },
     {
       name: "where it is stopped and takes nothing",
@@ -755,7 +761,7 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
         // The largest is compared first, there. And the sources are more than
         // a pipe holds of what nobody reads.
         "p0/large.ts": `export {};\n// ${"-".repeat(2_000_000)}\n`,
-        "lib/tsconfig.json": loose,
+        "lib/tsconfig.json": loose(20),
         "lib/f.ts": f(""),
       },
       steps.map((step, at) => ({
@@ -769,6 +775,8 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
             step.file || more("comparisonWorkers") >= 1,
             `${step.name}: compared in this process alone`,
           );
+          if (step.name === "there and here")
+            assert.equal(more("comparedTogether"), 4, step.name);
           assert.equal(more("workersHandedOn"), step.handedOn ?? 0, step.name);
           assert.deepEqual(report.analysisPaths[0].declined, step.declined);
           set(steps[at + 1]);
