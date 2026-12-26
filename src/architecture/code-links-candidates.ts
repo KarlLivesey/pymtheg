@@ -1,26 +1,25 @@
 // SPDX-License-Identifier: MIT
 /** Candidate code for planning records, found from the records' own words.
  *
- * A record's title and note are split into words and matched against each
- * declaration's name (camelCase and snake_case split into words) and its
- * documentation comment. Two words match when one begins with the other
- * (tab and tabs, normalize and normalized); an equal word weighs more than
- * one that only begins the same way. A rarer word weighs more: a name word
- * by how few names it matches, a doc word by how few doc comments it
- * matches, at six tenths of a name word's weight. A word in the rest
- * of the declaration's identity (a method's owner type) counts half a name
- * word, and one only in its folders or file name a quarter. Words are
- * compared singular (families, family), and a word most of the plan's
- * records share weighs less. A record whose title or note names a
- * declaration exactly (a compound identifier) points to it strongly.
- * A name the record's words fill
- * entirely ranks above one they only touch. Each candidate
- * names the words that matched, so an agent can judge it. Candidates are
- * suggestions to review; linking stays an explicit `add`.
+ * A record's title and note are split into words and looked for in what each
+ * declaration says of itself: its name (camelCase and snake_case split into
+ * words), the rest of its identity (a method's owner), its documentation
+ * comment, its folders and file, and its own text, without that of the
+ * declarations it holds: a module is not whatever is in it. A word weighs by
+ * how few declarations have it, so that words found everywhere say next to
+ * nothing without any list of them; one more time says less than the first;
+ * and a long text has to say a word more often than a short one (the BM25F
+ * measure of text search). The words of the title weigh twice those of the
+ * note, and a word most of the plan's records share weighs less. A record
+ * whose title or note names a declaration exactly (a compound identifier)
+ * points to it strongly, and so does what the plan says of its place.
+ * Each candidate names the words that matched, the strongest first, so that
+ * whoever reads it can judge it. Candidates are suggestions to review; linking
+ * stays an explicit `add`.
  *
- * Declarations are streamed from the graph twice (once to weigh the words,
- * once to rank), so memory holds the records' words and a few candidates
- * per record, never the program. */
+ * Declarations are streamed from the graph a file at a time, twice (once to
+ * weigh the words, once to rank), so memory holds the records' words and a few
+ * candidates per record, never the program. */
 import type { FrozenEntity } from "./schema.js";
 import { kindFits, namesCode } from "./code-links-select.js";
 import { graphView, openGraph } from "./code-links-graph.js";
@@ -43,6 +42,12 @@ import * as graphStore from "../graph/store.js";
 import { nearLinkedCode } from "./code-links-near.js";
 import { planRecord, planRowsFresh } from "./plan-rows.js";
 import { claimLanguage, discoverLanguages } from "../graph/registry.js";
+import {
+  namedIn,
+  wordCounter,
+  wordsOf,
+  type WordCount,
+} from "./code-words.js";
 
 /** Candidates kept per record. */
 export const candidatesPerRecord = 5;
@@ -54,14 +59,6 @@ const nearSymbolBonus = 8;
  * identifier such as `planItemsIn` or `tab_width_at`). */
 const namedBonus = 8;
 
-/** The compound identifiers a text names: camelCase, PascalCase with
- * more than one word, or snake_case; plain words are not names. */
-function namedIn(text: string): Set<string> {
-  const names = new Set<string>();
-  for (const [token] of text.matchAll(/[\p{L}_$][\p{L}\p{N}_$]*/gu))
-    if (/\p{Ll}\p{Lu}|[\p{L}\p{N}]_[\p{L}\p{N}]/u.test(token)) names.add(token);
-  return names;
-}
 const nearFileBonus = 3;
 /** Evidence about code that does not implement what a record describes
  * counts for less: test code (by its language's own rule) for a record
@@ -80,30 +77,22 @@ const dataMembers = new Set([
   "var",
   "variable",
 ]);
-/** Words shorter than this are not compared. */
-const shortest = 3;
-
-/** A word's singular: `families` is `family`, `records` is `record`
- * (`class`, `status` and `analysis` keep their s). Other endings (ranking,
- * normalized) are left to the prefix match. */
-function singular(word: string): string {
-  if (word.length > 4 && word.endsWith("ies")) return word.slice(0, -3) + "y";
-  if (word.length > 3 && /[^su]s$/.test(word) && !word.endsWith("is"))
-    return word.slice(0, -1);
-  return word;
-}
-
-/** The words of a text: split at camelCase and snake_case boundaries and at
- * anything that is not a letter or digit, lower-cased and singular. */
-export function wordsOf(text: string): string[] {
-  return text
-    .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
-    .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2")
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((word) => [...word].length >= shortest)
-    .map(singular);
-}
+/** What a declaration says of itself, by where it says it: how much a word
+ * weighs there, and how far a longer one has to say it more often (0 not at
+ * all, 1 in proportion). */
+const places = {
+  name: { weight: 3, long: 0.3 },
+  owner: { weight: 2, long: 0.5 },
+  doc: { weight: 1, long: 0.75 },
+  body: { weight: 0.5, long: 0.75 },
+  path: { weight: 0.5, long: 0.3 },
+};
+type Place = keyof typeof places;
+const placeNames = Object.keys(places) as Place[];
+/** How soon saying a word again adds little. */
+const enoughSaid = 2;
+/** What the note's words weigh beside the title's. */
+const noteFactor = 0.5;
 
 export interface LinkCandidatesInput extends CodeLinkOptions {
   /** One record (ID or exact title); default the first records with no
@@ -136,6 +125,8 @@ export interface LinkCandidate extends SymbolSummary {
   docWords: string[];
   /** The record's words in the folders and file the declaration is in. */
   pathWords: string[];
+  /** The record's words in the declaration's own text. */
+  bodyWords: string[];
   /** The record's title or note names the declaration exactly. */
   named: boolean;
   /** How the declaration meets the record's planned location, if it does:
@@ -169,10 +160,10 @@ interface Ranked {
   identity: string;
   start: number;
   score: number;
-  nameWords: string[];
-  ownerWords: string[];
-  docWords: string[];
-  pathWords: string[];
+  /** The record's words by where they were found, the strongest first. */
+  words: Record<Place, string[]>;
+  /** Those places, the strongest first. */
+  strongest: Place[];
   named: boolean;
   planned: string | null;
   near: string | null;
@@ -180,69 +171,12 @@ interface Ranked {
 
 /** Higher score first; equal scores by path, qualified name and offset,
  * so one commit always ranks the same way (graph IDs are not ordered). */
-const ranking = (a: Ranked, b: Ranked) =>
+type Placed = Pick<Ranked, "score" | "file" | "identity" | "start">;
+const ranking = (a: Placed, b: Placed) =>
   b.score - a.score ||
   (a.file < b.file ? -1 : a.file > b.file ? 1 : 0) ||
   (a.identity < b.identity ? -1 : a.identity > b.identity ? 1 : 0) ||
   a.start - b.start;
-
-/** A word that only begins like the record's word counts this much. */
-const prefixFactor = 0.7;
-
-/** The record words a declaration word matches (equal, or one begins with
- * the other), each with its factor: 1 when equal. */
-function matcher(words: Iterable<string>) {
-  const prefixes = new Map<string, { exact: boolean; longer: string[] }>();
-  for (const word of new Set(words)) {
-    let prefix = "";
-    let length = 0;
-    for (const letter of word) {
-      prefix += letter;
-      length++;
-      if (length < shortest) continue;
-      let entry = prefixes.get(prefix);
-      if (!entry) {
-        entry = { exact: false, longer: [] };
-        prefixes.set(prefix, entry);
-      }
-      if (prefix === word) entry.exact = true;
-      else entry.longer.push(word);
-    }
-  }
-  return (token: string): Map<string, number> => {
-    const found = new Map<string, number>();
-    for (const word of prefixes.get(token)?.longer ?? [])
-      found.set(word, prefixFactor);
-    let prefix = "";
-    let length = 0;
-    for (const letter of token) {
-      prefix += letter;
-      length++;
-      if (length < shortest) continue;
-      const entry = prefixes.get(prefix);
-      if (!entry) break;
-      if (entry.exact) found.set(prefix, prefix === token ? 1 : prefixFactor);
-      if (!entry.longer.length) break;
-    }
-    return found;
-  };
-}
-
-/** The best factor of each record word found among `tokens`. */
-function found(
-  match: (token: string) => Map<string, number>,
-  tokens: Iterable<string>,
-) {
-  const words = new Map<string, number>();
-  let matchedTokens = 0;
-  for (const token of tokens) {
-    const hits = match(token);
-    if (hits.size) matchedTokens++;
-    for (const [word, factor] of hits)
-      words.set(word, Math.max(words.get(word) ?? 0, factor));
-  }
-  return { words, matchedTokens };
-}
 
 /** A path without its folders and extension: a module named by its file
  * is named by the file, not by every folder above it. */
@@ -251,41 +185,87 @@ const baseName = (name: string) =>
     ? name.slice(name.lastIndexOf("/") + 1).replace(/\.[^.]*$/, "")
     : name;
 
-/** Only names and doc comments contribute to word frequencies. */
-function matchedNameAndDoc(
-  match: (token: string) => Map<string, number>,
-  row: { name: string; doc: string },
-) {
-  const nameTokens = wordsOf(baseName(row.name));
-  const name = found(match, nameTokens);
-  const doc = found(match, row.doc ? new Set(wordsOf(row.doc)) : []);
-  return { nameTokens, name, doc: doc.words };
+interface Declaration {
+  row: graphStore.SymbolWords;
+  /** Its text without that of the declarations it holds. */
+  own: string[];
+}
+/** Every declaration with its own text, a file at a time. */
+function* declarations(
+  graph: graphStore.SqliteGraphStore,
+): Generator<Declaration> {
+  let file: graphStore.SymbolWords[] = [];
+  for (const row of graphStore.symbolWordRows(graph)) {
+    if (file.length && file[0]!.file !== row.file) {
+      yield* ownTexts(graph, file);
+      file = [];
+    }
+    file.push(row);
+  }
+  if (file.length) yield* ownTexts(graph, file);
+}
+function* ownTexts(
+  graph: graphStore.SqliteGraphStore,
+  rows: graphStore.SymbolWords[],
+): Generator<Declaration> {
+  const text = graphStore.fileSnapshot(graph, rows[0]!.file)?.text ?? "";
+  // Each before what it holds.
+  rows.sort((a, b) => a.start - b.start || b.end - a.end);
+  for (const [i, row] of rows.entries()) {
+    const own: string[] = [];
+    let at = row.start;
+    for (let j = i + 1; j < rows.length && rows[j]!.start < row.end; j++) {
+      const held = rows[j]!;
+      if (held.start < at || held.end > row.end) continue;
+      own.push(text.slice(at, held.start));
+      at = held.end;
+    }
+    own.push(text.slice(at, row.end));
+    yield { row, own };
+  }
 }
 
-/** Which record words a declaration's name, owner and doc comment hold. */
-function matchedWords(
-  match: (token: string) => Map<string, number>,
-  row: { name: string; identity: string; doc: string },
-  /** Whose words a name fills (`filled`): by default `match`'s. */
-  fill?: (token: string) => Map<string, number>,
-) {
-  const { nameTokens, name, doc } = matchedNameAndDoc(match, row);
-  const own = new Set(nameTokens);
-  const ownerTokens = row.name.includes("/")
-    ? []
-    : wordsOf(row.identity).filter((token) => !own.has(token));
-  const owner = found(match, ownerTokens);
-  for (const word of name.words.keys()) owner.words.delete(word);
+/** What a declaration says of the counted words, by place. */
+function saidBy(
+  count: (texts: Iterable<string>) => WordCount,
+  { row, own }: Declaration,
+): Record<Place, WordCount> {
+  const name = baseName(row.name);
+  const inName = new Set(wordsOf(name));
   return {
-    name: name.words,
-    owner: owner.words,
-    doc,
-    filled: nameTokens.length
-      ? (fill
-          ? nameTokens.filter((token) => fill(token).size).length
-          : name.matchedTokens) / nameTokens.length
-      : 0,
+    name: count([name]),
+    // A module's identity is its path.
+    owner: count(
+      row.name.includes("/")
+        ? []
+        : wordsOf(row.identity).filter((word) => !inName.has(word)),
+    ),
+    doc: count([row.doc]),
+    body: count(own),
+    path: count([row.file.replace(/\.[^./]*$/, "")]),
   };
+}
+
+const placeSaid: Record<Place, string> = {
+  name: "name has",
+  owner: "owner has",
+  doc: "comment has",
+  body: "code has",
+  path: "path has",
+};
+/** Why it is suggested: the two strongest reasons, each with the words that
+ * say most. */
+function reasonOf(c: Ranked): string {
+  return [
+    ...(c.named ? ["the record names it"] : []),
+    ...(c.planned ? [c.planned] : []),
+    ...(c.near ? [c.near] : []),
+    ...c.strongest.map(
+      (place) => `${placeSaid[place]} ${c.words[place].slice(0, 3).join(", ")}`,
+    ),
+  ]
+    .slice(0, 2)
+    .join("; ");
 }
 
 export async function linkCandidates(
@@ -301,7 +281,6 @@ export async function linkCandidates(
     let left = 0;
     // The last record ranked, by its place in plan order.
     let last = -1;
-    let fillWords: Set<string> | undefined;
     if (input.record !== undefined) {
       const one = selectRecord(records, input.record);
       if (!one.ok)
@@ -316,12 +295,10 @@ export async function linkCandidates(
       // The first records with no link after the cursor, in plan order;
       // the rest are counted, not ranked: a call stays bounded however
       // large the design. A ranking is the one every record with no link
-      // ranked together would give: what a name fills (`filled`) is read
-      // against all their words, kept as a set of words alone.
+      // ranked together would give.
       const linked = new Set(links.map((l) => l.record));
       const cursor =
         input.after === undefined ? undefined : readCursor(input.after);
-      fillWords = new Set();
       // Where the cursor's record is now, and whether it names one
       // definition still (a duplicate's second is `conflictOf` it).
       let at: number | undefined;
@@ -330,8 +307,6 @@ export async function linkCandidates(
       for (const r of records.each()) {
         if (cursor && r.id === cursor.id) at = position;
         if (cursor && r.conflictOf === cursor.id) twice = true;
-        if (!linked.has(r.id) && !r.conflictOf)
-          for (const word of recordWords(r)) fillWords.add(word);
         position++;
       }
       const from = !cursor ? -1 : at !== undefined && !twice ? at : cursor.at;
@@ -362,30 +337,13 @@ export async function linkCandidates(
             ? [
                 {
                   ...symbol,
-                  reason: [
-                    c.named ? "the record names it" : "",
-                    c.planned ?? "",
-                    c.nameWords.length
-                      ? `name has ${c.nameWords.join(", ")}`
-                      : "",
-                    c.ownerWords.length
-                      ? `owner has ${c.ownerWords.join(", ")}`
-                      : "",
-                    c.near ?? "",
-                    c.docWords.length
-                      ? `doc comment has ${c.docWords.join(", ")}`
-                      : "",
-                    c.pathWords.length
-                      ? `path has ${c.pathWords.join(", ")}`
-                      : "",
-                  ]
-                    .filter(Boolean)
-                    .join("; "),
+                  reason: reasonOf(c),
                   score: Math.round(c.score * 100) / 100,
-                  nameWords: c.nameWords,
-                  ownerWords: c.ownerWords,
-                  docWords: c.docWords,
-                  pathWords: c.pathWords,
+                  nameWords: c.words.name,
+                  ownerWords: c.words.owner,
+                  docWords: c.words.doc,
+                  pathWords: c.words.path,
+                  bodyWords: c.words.body,
                   named: c.named,
                   planned: c.planned,
                   near: c.near,
@@ -418,6 +376,7 @@ export async function linkCandidates(
     if (!graph) return result([], summary, () => undefined);
     try {
       const wordsOfRecord = chosen.map(recordWords);
+      const inTitle = chosen.map((r) => new Set(wordsOf(r.name)));
       const namesOfRecord = chosen.map((r) =>
         namedIn(`${r.name}\n${r.summary}`),
       );
@@ -438,8 +397,8 @@ export async function linkCandidates(
         for (const name of [...names, plannedName[index]])
           if (name) namedBy.set(name, [...(namedBy.get(name) ?? []), index]);
       });
-      // A word most of the plan's records use (a phrase every note repeats)
-      // tells none of them apart: it weighs less, down to a tenth.
+      // A word other records of the plan use as well (a phrase every note
+      // repeats) tells them apart the less, the more of them do.
       const inRecords = new Map<string, number>();
       let planned = 0;
       for (const r of records.each())
@@ -448,10 +407,10 @@ export async function linkCandidates(
           for (const word of recordWords(r))
             inRecords.set(word, (inRecords.get(word) ?? 0) + 1);
         }
-      const planWeight = (word: string) => {
-        const share = (inRecords.get(word) ?? 0) / Math.max(planned, 1);
-        return planned < 3 || share <= 0.5 ? 1 : Math.max(0.1, 2 * (1 - share));
-      };
+      const planWeight = (word: string) =>
+        planned < 3
+          ? 1
+          : 1 - (Math.max(1, inRecords.get(word) ?? 0) - 1) / planned;
       // Each word, and the records that use it.
       const usedBy = new Map<string, number[]>();
       wordsOfRecord.forEach((words, index) => {
@@ -482,28 +441,33 @@ export async function linkCandidates(
         return test;
       };
       return graphStore.readCommandSnapshot(graph, () => {
-        const match = matcher(usedBy.keys());
-        const fill = fillWords && matcher(fillWords);
-        // Pass 1: how many declarations each word matches.
-        const inNames = new Map<string, number>();
-        const inDocs = new Map<string, number>();
-        let names = 0;
-        let docs = 0;
-        for (const row of graphStore.symbolWordRows(graph)) {
-          names++;
-          if (row.doc) docs++;
-          const { name, doc } = matchedNameAndDoc(match, row);
-          for (const word of name.words.keys())
-            inNames.set(word, (inNames.get(word) ?? 0) + 1);
-          for (const word of doc.keys())
-            inDocs.set(word, (inDocs.get(word) ?? 0) + 1);
+        const count = wordCounter(usedBy.keys());
+        // Pass 1: how many declarations have each word, and how much they say
+        // in each place.
+        const having = new Map<string, number>();
+        const total = { name: 0, owner: 0, doc: 0, body: 0, path: 0 };
+        const saying = { ...total };
+        let all = 0;
+        for (const declaration of declarations(graph)) {
+          all++;
+          const said = saidBy(count, declaration);
+          const has = new Set<string>();
+          for (const place of placeNames) {
+            const { found, length } = said[place];
+            if (!length) continue;
+            total[place] += length;
+            saying[place]++;
+            for (const word of found.keys()) has.add(word);
+          }
+          for (const word of has) having.set(word, (having.get(word) ?? 0) + 1);
         }
-        const nameWeight = (word: string) =>
-          Math.log((names + 1) / ((inNames.get(word) ?? 0) + 1));
-        // A doc comment describes the declaration in prose, as a record
-        // does: its words weigh nearly as much as name words.
-        const docWeight = (word: string) =>
-          Math.log((docs + 1) / ((inDocs.get(word) ?? 0) + 1)) * 0.6;
+        const usual = (place: Place) => total[place] / (saying[place] || 1);
+        const rarity = new Map(
+          [...having].map(([word, n]) => [
+            word,
+            Math.log(1 + (all - n + 0.5) / (n + 0.5)) * planWeight(word),
+          ]),
+        );
         // Pass 2: each record's best few declarations.
         // Code near each record's linked parent, parts, siblings and
         // planned connections (`code-links-near.ts`).
@@ -519,36 +483,34 @@ export async function linkCandidates(
             nearBy.set(id, [...(nearBy.get(id) ?? []), index]);
         });
         const ranked: Ranked[][] = chosen.map(() => []);
-        for (const row of graphStore.symbolWordRows(graph)) {
-          const hit = matchedWords(match, row, fill);
+        for (const declaration of declarations(graph)) {
+          const { row } = declaration;
+          const said = saidBy(count, declaration);
+          /** How much it says of each word, in each place and in all. */
+          const says = new Map<string, Partial<Record<Place, number>>>();
+          const sums = new Map<string, number>();
+          for (const place of placeNames) {
+            const { found, length } = said[place];
+            const { weight, long } = places[place];
+            const by = weight / (1 - long + (long * length) / usual(place));
+            for (const [word, times] of found) {
+              const much = times * by;
+              const at = says.get(word);
+              if (at) at[place] = much;
+              else says.set(word, { [place]: much });
+              sums.set(word, (sums.get(word) ?? 0) + much);
+            }
+          }
           const nearRecords = nearBy.get(row.id) ?? [];
           const naming = namedBy.get(row.name) ?? [];
-          if (
-            !hit.name.size &&
-            !hit.owner.size &&
-            !hit.doc.size &&
-            !nearRecords.length &&
-            !naming.length
-          )
-            continue;
           const touched = new Set<number>([...nearRecords, ...naming]);
-          for (const word of [
-            ...hit.name.keys(),
-            ...hit.owner.keys(),
-            ...hit.doc.keys(),
-          ])
+          for (const word of says.keys())
             for (const index of usedBy.get(word) ?? []) touched.add(index);
-          let path: Map<string, number> | undefined;
           for (const index of touched) {
             const record = chosen[index]!;
             if (linkedTo.get(record.id)?.has(row.id)) continue;
-            const words = wordsOfRecord[index]!;
-            const nameWords = [...hit.name.keys()].filter((w) => words.has(w));
-            const ownerWords = [...hit.owner.keys()].filter((w) =>
-              words.has(w),
-            );
-            const docWords = [...hit.doc.keys()].filter(
-              (w) => words.has(w) && !hit.name.has(w) && !hit.owner.has(w),
+            const words = [...wordsOfRecord[index]!].filter((word) =>
+              says.has(word),
             );
             const named = namesOfRecord[index]!.has(row.name);
             const at = plannedAt[index];
@@ -564,41 +526,22 @@ export async function linkCandidates(
                     : null;
             const nearSymbol = near[index]!.symbols.get(row.id);
             // Without a name word, two other words must match to count,
-            // unless the record's planned structure points here.
+            // unless the record's planned structure points here. A path can
+            // improve the score but cannot qualify a declaration.
             if (
               !nearSymbol &&
               !named &&
               planned !== "named as planned" &&
-              !nameWords.length &&
-              ownerWords.length + docWords.length < 2
+              !words.some((word) => says.get(word)!.name) &&
+              words.filter((word) => {
+                const { path = 0 } = says.get(word)!;
+                return sums.get(word)! > path;
+              }).length < 2
             )
               continue;
-            // A path can improve the score but cannot qualify a declaration.
-            // Match it once, only when at least one record needs a score.
-            if (!path) {
-              path = found(
-                match,
-                wordsOf(row.file.replace(/\.[^./]*$/, "")),
-              ).words;
-              for (const word of hit.name.keys()) path.delete(word);
-              for (const word of hit.owner.keys()) path.delete(word);
-            }
-            const pathWords = [...path.keys()].filter(
-              (w) => words.has(w) && !hit.doc.has(w),
-            );
             const nearFile = nearSymbol
               ? undefined
               : near[index]!.files.get(row.file);
-            const sum = (
-              list: string[],
-              weight: (w: string) => number,
-              factors: Map<string, number>,
-            ) =>
-              list.reduce(
-                (total, w) =>
-                  total + weight(w) * factors.get(w)! * planWeight(w),
-                0,
-              );
             const weight =
               (record.kind !== "test" && testCode(row.file)
                 ? testCodeFactor
@@ -606,15 +549,17 @@ export async function linkCandidates(
               (!namesCode(record.kind) && dataMembers.has(row.kind)
                 ? dataMemberFactor
                 : 1);
+            /** What a word adds: the less, the more is said of it. */
+            const worth = (word: string) =>
+              (rarity.get(word)! *
+                (inTitle[index]!.has(word) ? 1 : noteFactor)) /
+              (enoughSaid + sums.get(word)!);
             const score =
               weight *
-              (sum(nameWords, nameWeight, hit.name) +
-                sum(ownerWords, nameWeight, hit.owner) / 2 +
-                sum(docWords, docWeight, hit.doc) +
-                // Folders and file name: weak evidence of where it lives.
-                sum(pathWords, nameWeight, path) / 4 +
-                // Of two names with the same words, the one they fill.
-                hit.filled +
+              (words.reduce(
+                (sum, word) => sum + worth(word) * sums.get(word)!,
+                0,
+              ) +
                 (namesCode(record.kind) && kindFits(record.kind, row.kind)
                   ? 0.5
                   : 0) +
@@ -626,28 +571,42 @@ export async function linkCandidates(
                     ? nearFileBonus / 2
                     : 0));
             const kept = ranked[index]!;
-            const candidate: Ranked = {
-              id: row.id,
+            const place = {
               file: row.file,
               identity: row.identity,
               start: row.start,
               // Sums of the same weights in another order can differ in the
               // last bits; rounded, equal evidence ties.
               score: Math.round(score * 1e6) / 1e6,
-              nameWords,
-              ownerWords,
-              docWords,
-              pathWords,
-              named,
-              planned,
-              near: nearSymbol ?? nearFile ?? null,
             };
             if (
               kept.length === candidatesPerRecord &&
-              ranking(candidate, kept[kept.length - 1]!) >= 0
+              ranking(place, kept[kept.length - 1]!) >= 0
             )
               continue;
-            kept.push(candidate);
+            const adds = (word: string, where: Place) =>
+              worth(word) * (says.get(word)![where] ?? 0);
+            const found = Object.fromEntries(
+              placeNames.map((where) => [
+                where,
+                words
+                  .filter((word) => adds(word, where) > 0)
+                  .sort((a, b) => adds(b, where) - adds(a, where)),
+              ]),
+            ) as Ranked["words"];
+            const inAll = (where: Place) =>
+              found[where].reduce((sum, word) => sum + adds(word, where), 0);
+            kept.push({
+              ...place,
+              id: row.id,
+              words: found,
+              strongest: placeNames
+                .filter((where) => found[where].length)
+                .sort((a, b) => inAll(b) - inAll(a)),
+              named,
+              planned,
+              near: nearSymbol ?? nearFile ?? null,
+            });
             kept.sort(ranking);
             if (kept.length > candidatesPerRecord) kept.pop();
           }

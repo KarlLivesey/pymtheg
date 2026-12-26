@@ -119,18 +119,18 @@ export const searchSymbols = (
     );
   });
 
-/** Each declaration's words, one row at a time: its name, kind, file and
- * documentation comment. Generated and block-local symbols are left out. */
+/** Each declaration's words, one row at a time, file by file. Generated and
+ * block-local symbols are left out. */
 export const symbolWordRows = (store: NumberedStore) =>
   readEach(store, function* (rows) {
     // Not a kept statement: another walk may begin before this one ends.
     for (const row of store.db
       .prepare(
-        `SELECT ${symbolId("s")} AS id,s.id AS symbol,s.name,${identity} AS identity,s.kind,s.start,
+        `SELECT ${symbolId("s")} AS id,s.id AS symbol,s.name,${identity} AS identity,s.kind,s.start,s.stop,
          json_extract(s.data,'$.doc') AS doc
-       FROM ${rows.symbol} s
+       FROM ${rows.symbol} s JOIN file f ON f.id=${fileOfKey("s.id")}
        WHERE NOT ${ANONYMOUS} AND NOT ${scoped}
-       ORDER BY s.public`,
+       ORDER BY f.path,s.start,s.public`,
       )
       .iterate())
       yield {
@@ -140,6 +140,7 @@ export const symbolWordRows = (store: NumberedStore) =>
         kind: wordAt(store, row.kind),
         file: fileOf(store, rows, Number(row.symbol)).path,
         start: Number(row.start),
+        end: Number(row.stop),
         doc: typeof row.doc === "string" ? row.doc : "",
       };
   });
