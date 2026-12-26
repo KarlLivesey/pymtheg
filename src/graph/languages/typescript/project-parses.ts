@@ -23,7 +23,7 @@ import { posix } from "node:path";
 import { getHeapStatistics } from "node:v8";
 import ts from "typescript";
 import { statistics } from "./module-claims.js";
-import { detachChecker } from "./project-paths.js";
+import { detachChecker, hasNodeModulesSegment } from "./project-paths.js";
 import type { ProjectGroup } from "./project.js";
 
 export interface Parsed {
@@ -35,16 +35,25 @@ export interface Parsed {
 /** Every parse a scoped run's programs accepted, by parse key and name. */
 export interface KeptParses {
   readonly files: ReadonlyMap<string, Parsed>;
-  /** The heap they are estimated to take (`KEPT_PARSE_BYTES_PER_CHARACTER`). */
+  /** The heap they are estimated to take (`heapOf`). */
   readonly bytes: number;
 }
 /**
- * Estimated heap per character of a kept file's text: a parsed and bound
- * SourceFile took 27 to 30 times its text on vitest and the TypeScript
- * compiler repository.
+ * Estimated heap per character of a file's text: a parsed and bound
+ * SourceFile took 28 to 34 times its text on mermaid, vite, redux-toolkit,
+ * vitest and the TypeScript compiler repository, a declaration file 16 to 20.
  */
-export const KEPT_PARSE_BYTES_PER_CHARACTER = 32;
-/** Above this estimate nothing is kept. */
+const BYTES_PER_CHARACTER = 34;
+const DECLARATION_BYTES_PER_CHARACTER = 20;
+/** What a kept file and its key are estimated to take. */
+const heapOf = (key: string, { text, file }: Parsed): number =>
+  text.length *
+    (file.isDeclarationFile
+      ? DECLARATION_BYTES_PER_CHARACTER
+      : BYTES_PER_CHARACTER) +
+  64 +
+  2 * key.length;
+/** No more is kept than this, by that estimate. */
 export const KEPT_PARSE_BYTES = 512 * 1024 * 1024;
 /**
  * The most text of files kept for programs after the next: a twelfth of the
@@ -54,7 +63,7 @@ export const KEPT_PARSE_BYTES = 512 * 1024 * 1024;
  */
 const RECENT_CHARACTERS = Math.min(
   20_000_000,
-  getHeapStatistics().heap_size_limit / 12 / KEPT_PARSE_BYTES_PER_CHARACTER,
+  getHeapStatistics().heap_size_limit / 12 / BYTES_PER_CHARACTER,
 );
 
 /** The files the last program parsed and the files the current one has. */
@@ -141,27 +150,31 @@ function usedLast(
   }
 }
 
-/** What this analysis's parses would keep, if within the bound. */
+/** What is kept of this analysis's parses, and of those kept before it that it
+ * did not use, up to the bound: installed files first, which change least,
+ * then the project's own, and of each those of this analysis first. */
 export function keptParses(shared: SharedParses): KeptParses | undefined {
   if (!shared.recorded || shared.rebuilt) return undefined;
   detachCurrent(shared);
-  let characters = 0;
-  const counted = new Set<ts.SourceFile>();
-  for (const { text, file } of shared.recorded.values())
-    if (!counted.has(file)) {
-      counted.add(file);
-      characters += text.length;
-    }
-  let bytes = characters * KEPT_PARSE_BYTES_PER_CHARACTER;
-  if (bytes > KEPT_PARSE_BYTES) return undefined;
-  // Keys are copied: one built from a compiler path may share memory with
-  // a text nothing else keeps. Each counts two bytes a character.
   const files = new Map<string, Parsed>();
-  for (const [key, parsed] of shared.recorded) {
-    files.set(JSON.parse(JSON.stringify(key)) as string, parsed);
-    bytes += 64 + 2 * key.length;
-  }
-  return bytes <= KEPT_PARSE_BYTES ? { files, bytes } : undefined;
+  const counted = new Set<ts.SourceFile>();
+  let bytes = 0;
+  const keep = (from: ReadonlyMap<string, Parsed>, installed: boolean) => {
+    for (const [id, parsed] of from) {
+      if (hasNodeModulesSegment(parsed.file.fileName) !== installed) continue;
+      if (files.has(id)) continue;
+      const more = counted.has(parsed.file) ? 0 : heapOf(id, parsed);
+      if (bytes + more > KEPT_PARSE_BYTES) continue;
+      bytes += more;
+      counted.add(parsed.file);
+      // The key is copied: one built from a compiler path may share memory
+      // with a text nothing else keeps.
+      files.set(JSON.parse(JSON.stringify(id)) as string, parsed);
+    }
+  };
+  for (const installed of [true, false])
+    for (const from of [shared.recorded, shared.kept]) keep(from, installed);
+  return { files, bytes };
 }
 
 /** The compiler's internal option tables (TypeScript 5.9). */
