@@ -3,6 +3,7 @@
 // server thread. It keeps one read-only connection to the project's graph
 // store and the answers it gave for the store's current data version.
 import "../shared/quiet-warnings.js";
+import { RequestError } from "../shared/request-error.js";
 import { parentPort, threadId, workerData } from "node:worker_threads";
 import { openGraph } from "../architecture/code-links-graph.js";
 import * as graphStore from "../graph/store.js";
@@ -244,6 +245,7 @@ parentPort!.on("message", (job: CodeGraphJob) => {
     parentPort!.postMessage({
       id,
       error: error instanceof Error ? error.message : String(error),
+      ...(error instanceof RequestError ? { status: error.status } : {}),
     });
   }
 });

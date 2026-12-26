@@ -351,10 +351,9 @@ export function codeGraphRoutes(
       return send(answer);
     } catch (error) {
       if (error instanceof StudioError) throw error;
-      const message = error instanceof Error ? error.message : String(error);
       throw new StudioError(
-        /project-relative|^Selector line and column/.test(message) ? 400 : 500,
-        message,
+        500,
+        error instanceof Error ? error.message : String(error),
       );
     }
   };

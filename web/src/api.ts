@@ -87,6 +87,9 @@ export async function fetchSource(path: string, signal?: AbortSignal) {
   );
 }
 
+/** Whether a save was refused as the file was changed on disk meanwhile. */
+export const isChangedOnDisk = (error: unknown) =>
+  error instanceof ApiError && error.conflictKind === "source-file";
 /** When the server saw that the file `error` is about is not there. */
 export const goneAt = (error: unknown) =>
   error instanceof ApiError ? error.goneAt : undefined;
@@ -180,14 +183,20 @@ async function reach(path: string, options: RequestInit) {
     throw error instanceof TypeError ? new NoAnswer() : error;
   }
 }
-const conflictKinds = ["architecture", "design-files", "request"] as const;
+const conflictKinds = [
+  "architecture",
+  "design-files",
+  "source-file",
+  "request",
+] as const;
 type ConflictKind = (typeof conflictKinds)[number];
 export class ApiError extends SaidError {
   constructor(
     readonly status: number,
     message: string,
     /** Of a 409: what it is about was changed, the design files cannot be
-     * loaded, or the request cannot be done now. */
+     * loaded, a source file was changed on disk, or the request cannot be
+     * done now. */
     readonly conflictKind?: ConflictKind | undefined,
     /** The file it is about is not there: when the server saw that. */
     readonly goneAt?: number | undefined,
