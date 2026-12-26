@@ -139,7 +139,7 @@ export function projectRoutes(root: string) {
           false,
           abort.signal,
           {
-            service,
+            imports: service.imports,
             // D22: the setup dialog's answer; none records nothing.
             ...(data.trust === "trusted" || data.trust === "source-only"
               ? { trust: data.trust }

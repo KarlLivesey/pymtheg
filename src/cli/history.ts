@@ -4,6 +4,7 @@
  * to or from a file, to move it between checkouts. The MCP `design_history`
  * tool and Studio write and merge the same archive (architecture/history-file.ts);
  * an import holds the design lock, as every design write does. */
+import type { ArchitectureAccess } from "../architecture/access.js";
 import {
   historyProjectionLines,
   historyStatusLines,
@@ -241,32 +242,32 @@ export async function historyCommand(
     const { withArchitectureAccess } = await import(
       "../architecture/access.js"
     );
-    return await withArchitectureAccess(project, undefined, async (plan) => {
-      if (action === "export") {
-        const e = await history
-          .exportHistoryFile(plan, path, file, includePrivate)
-          .catch((error: unknown) => {
-            throw fileError(error, file);
-          });
-        return report(e, [
-          `Exported ${e.checkpoints} checkpoints, ${e.planVersions} plan versions, ${e.codeLinks} code links and ${e.recordedChanges} recorded changes to ${file}.`,
-          ...(e.privateSources ? [`Private sources: ${e.privateSources}`] : []),
-          `Verification runs: ${e.verificationRuns}${e.verificationRunsLeftOut ? `; ${e.verificationRunsLeftOut}` : "."}`,
-        ]);
-      }
-      const i = await history
-        .importHistoryFile(plan, path, file, signal)
-        .catch((error: unknown) => {
+    const withPlan = <T>(work: (plan: ArchitectureAccess) => Promise<T>) =>
+      withArchitectureAccess(project, undefined, work).catch(
+        (error: unknown) => {
           throw fileError(error, file);
-        });
-      return report(i, [
-        `Imported ${i.importedRevisions} checkpoints from ${file}: added ${i.design.planVersions} plan versions, ${i.design.codeLinks} code links and ${i.design.recordedChanges} recorded changes.`,
-        `Verification runs: added ${i.verificationRuns.added}, already here ${i.verificationRuns.existing}.`,
-        i.keptCurrent
-          ? "The current checkpoint stays current."
-          : `Current checkpoint: ${String(i.active).slice(0, 12)}.`,
+        },
+      );
+    if (action === "export") {
+      const e = await withPlan((plan) =>
+        history.exportHistoryFile(plan, path, file, includePrivate),
+      );
+      return report(e, [
+        `Exported ${e.checkpoints} checkpoints, ${e.planVersions} plan versions, ${e.codeLinks} code links and ${e.recordedChanges} recorded changes to ${file}.`,
+        ...(e.privateSources ? [`Private sources: ${e.privateSources}`] : []),
+        `Verification runs: ${e.verificationRuns}${e.verificationRunsLeftOut ? `; ${e.verificationRunsLeftOut}` : "."}`,
       ]);
-    });
+    }
+    const i = await withPlan((plan) =>
+      history.importHistoryFile(plan, path, file, signal),
+    );
+    return report(i, [
+      `Imported ${i.importedRevisions} checkpoints from ${file}: added ${i.design.planVersions} plan versions, ${i.design.codeLinks} code links and ${i.design.recordedChanges} recorded changes.`,
+      `Verification runs: added ${i.verificationRuns.added}, already here ${i.verificationRuns.existing}.`,
+      i.keptCurrent
+        ? "The current checkpoint stays current."
+        : `Current checkpoint: ${String(i.active).slice(0, 12)}.`,
+    ]);
   } catch (error) {
     const exitCode = signal.aborted ? 130 : 3;
     const message = error instanceof Error ? error.message : String(error);
