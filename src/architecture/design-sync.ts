@@ -34,6 +34,7 @@ import {
 } from "../storage/write-lock.js";
 import type { HistoryWriter } from "../storage/recorded-history.js";
 import {
+  ChangedOutside,
   designText,
   designTextFiles,
   designTextHash,
@@ -46,6 +47,7 @@ import {
   type DesignContent,
   type DesignText,
   type JoinedPlan,
+  removeStaged,
 } from "./design-text.js";
 import {
   blankState,
@@ -92,7 +94,7 @@ import {
   untilAborted,
   withDesignLock,
 } from "./design-lock.js";
-import { heldSave } from "./design-held-save.js";
+import { asHeld, heldSave } from "./design-held-save.js";
 import {
   finishComposed,
   notKeptSoFar,
@@ -100,7 +102,12 @@ import {
 } from "./design-composed.js";
 import { AskAPerson, refuseUnasked } from "./design-question.js";
 import { putTogether, type Choice } from "./design-together.js";
-import type { Choose } from "./design-belongs.js";
+import {
+  changedName,
+  isVersion,
+  orderFile,
+  type Choose,
+} from "./design-belongs.js";
 import {
   type FolderRead,
   type Verified,
@@ -136,7 +143,7 @@ import {
   written,
   writtenRevision,
 } from "./design-marks.js";
-import { writeOwn } from "./design-own.js";
+import { ownHeld, writeOwn } from "./design-own.js";
 import { withKnownJson } from "./json.js";
 import {
   conflictMarked,
@@ -261,8 +268,72 @@ export async function saveWrittenDesign(
   store: ArchitectureStore,
   writer?: HistoryWriter,
 ) {
+  try {
+    await writeSavedDesign(store, writer);
+  } catch (error) {
+    if (!isFileError(error)) throw error;
+    // A full disk, say. The store has the change already.
+    const { code, syscall, path } = error;
+    const file = path?.endsWith(".tmp") ? dirname(path) : path;
+    throw Object.assign(
+      Error(
+        `This change is saved in Pymtheg${notWritten(store)}. The design files could not be written: ${fileErrorText({ code, syscall, ...(file ? { path: file } : {}) }, rootsOf(store.projectRoot))} They are written as soon as that is mended; nothing has to be saved again.`,
+        { cause: error },
+      ),
+      { code },
+    );
+  }
+}
+/** ", but not in all of the design files (without it: R3, Version v2)": which
+ * files of a save are still to be written. */
+function notWritten(store: ArchitectureStore): string {
+  const isPartly = meta(store, writing) !== undefined;
+  const folder = scanDesignFolder(store.projectRoot, noManifest(), false),
+    { digests } = fullNext(store),
+    own = ownHeld(store.db),
+    held = readManifest(store.db);
+  const left = [...digests].flatMap(([path, digest]) => {
+    const file = folder?.get(path);
+    if (file && (file.digest === digest || own.get(path) === digest)) return [];
+    // Only what this store changed: another is the outside change itself.
+    const isChanged = held.get(path)?.digest !== digest;
+    return isChanged && !path.startsWith("history/") ? [fileWords(path)] : [];
+  });
+  // And those it removed that are still there.
+  for (const path of held.keys())
+    if (!digests.has(path) && folder?.has(path)) left.push(fileWords(path));
+  const names = [...new Set(left)];
+  if (!names.length) return "";
+  const more = names.length > 5 ? ` and ${names.length - 5} more` : "";
+  return `, but not in ${isPartly ? "all of " : ""}the design files (without it: ${names.slice(0, 5).join(", ")}${more})`;
+}
+const fileWords = (path: string) =>
+  isVersion(path)
+    ? `Version ${changedName(path)}`
+    : path === orderFile
+      ? "the order"
+      : path.startsWith("links/")
+        ? "a code link"
+        : changedName(path).replace(/^documents\//, "");
+
+async function writeSavedDesign(
+  store: ArchitectureStore,
+  writer?: HistoryWriter,
+) {
   if ((await saveDesignText(store)) !== "changed-outside") return;
-  await loadDesignTextForWrite(store.projectRoot, writer, undefined, true);
+  try {
+    await loadDesignTextForWrite(store.projectRoot, writer, undefined, true);
+  } catch (error) {
+    if (!(error instanceof ArchitectureConflict)) throw error;
+    // What it says it left alone is the folder: the change itself is saved.
+    const said = new ArchitectureConflict(
+      `This change is saved in Pymtheg${notWritten(store)}: the files were changed outside in the same moment, and what was changed there was left as it is. ${error.message.replace(" Nothing was changed.", "")}`,
+      { cause: error },
+    );
+    // What to do about it stays the same: ask the person, say.
+    const { code, action } = error as { code?: unknown; action?: unknown };
+    throw Object.assign(said, code ? { code } : {}, action ? { action } : {});
+  }
   if ((await saveDesignText(store)) === "changed-outside")
     throw new ArchitectureConflict(
       "The design files were changed outside Pymtheg while this was being saved, and this change is not in them. Check the current design, then save again.",
@@ -271,6 +342,8 @@ export async function saveWrittenDesign(
 
 async function save(store: ArchitectureStore, force: boolean) {
   const root = store.projectRoot;
+  // A write that was killed left its own files beside those it replaced.
+  if (meta(store, writing) !== undefined) removeStaged(root);
   // Changes are tracked from before anything is read, and the ones seen
   // now are read first: one another writer records meanwhile stays tracked.
   if (!tracksDesignChanges(store.db))
@@ -333,12 +406,19 @@ async function save(store: ArchitectureStore, force: boolean) {
   }
   // Marked first: a stop part way through is finished from the store.
   await setMeta(store, { [writing]: digest });
-  await writeDesignText(
-    root,
-    next.digests,
-    next.textOf,
-    folder && digestsOfState(folder),
-  );
+  try {
+    await writeDesignText(
+      root,
+      next.digests,
+      next.textOf,
+      folder && digestsOfState(folder),
+      (path) => asHeld(root, path, folder?.get(path), new Map()),
+    );
+  } catch (error) {
+    if (!(error instanceof ChangedOutside)) throw error;
+    if (!error.partly) await setMeta(store, { [writing]: null });
+    return "changed-outside" as const;
+  }
   // The folder now: files left as they were keep their stat; written ones
   // are read at the next check.
   const now: FolderState = new Map();
@@ -565,7 +645,8 @@ async function readCheck(
     if (held === undefined || rule !== loadRule) {
       const blank = blankFolder(root);
       return answer(
-        blank === null || (blank && marks?.get(written) === undefined)
+        !marks?.has(writing) &&
+          (blank === null || (blank && marks?.get(written) === undefined))
           ? "none"
           : undefined,
       );
@@ -1060,7 +1141,23 @@ async function loadDesign(
       const state = scanDesignFolder(root, noManifest(), true);
       // No folder, or the folder as init leaves it: nothing to load (a
       // store with design data fills the folder at its next write).
-      if (nothingToLoad(state, await storeView(root))) return "none";
+      const view = await storeView(root);
+      if (nothingToLoad(state, view)) {
+        if (!view?.marks.has(writing)) return "none";
+        // The folder went while a save wrote it, or the first save stopped
+        // before its first file: what stopped is finished. A folder removed at
+        // any other time stays so until the next save.
+        const store = await openArchitectureStore(
+          root,
+          writer ? { writer } : {},
+        );
+        try {
+          await saveDesignText(store);
+        } finally {
+          closeArchitectureStore(store);
+        }
+        return "written";
+      }
       for (const listener of readListeners) listener(state!, readAt);
       return loadUnderLock(root, state!, writer);
     },
