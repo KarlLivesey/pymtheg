@@ -10,7 +10,8 @@ import type { PossibleMatch } from "./command-possible.js";
 import type { LinkSite, SqliteGraphStore } from "./store.js";
 import * as graphStore from "./store.js";
 import type { GraphLink, GraphSymbol } from "./types.js";
-import { isUnder, rowsOf, usersIn, type Use } from "./uses.js";
+import { isTestPath } from "./test-paths.js";
+import { isUnder, rowsOf, usersIn, type Sites, type Use } from "./uses.js";
 
 /** Why a call may lead here: that only the name is the same is no reason. */
 export interface MayReason {
@@ -97,8 +98,17 @@ export function mayUse(
     });
   }
   const locations = graphLocations(store);
-  const rows = (sites: LinkSite[], most: number) =>
-    rowsOf(locations, usersIn(sites), symbol, most);
+  // Tests come last, as among the certain ones.
+  const rows = (sites: LinkSite[], most: number) => {
+    const users = usersIn(sites);
+    const [code, tests] = [false, true].map((test) =>
+      users.filter(([{ file }]) => isTestPath(file) === test),
+    ) as [Sites[], Sites[]];
+    return [
+      ...rowsOf(locations, code, symbol, most),
+      ...rowsOf(locations, tests, symbol, Math.max(0, most - code.length)),
+    ];
+  };
   const same = byReason.get("name-only ")?.sites ?? [];
   return {
     name: symbol.name,

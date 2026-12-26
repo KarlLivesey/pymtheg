@@ -27,6 +27,7 @@
 }
 .use-list > :not(.use-file, .use-may, button),
 .use-list h2,
+.use-list h3,
 .use-may > p {
   padding-inline: var(--space-4);
   margin: 0 0 var(--space-2);
@@ -37,18 +38,6 @@
 /* A part of its own, each with the mark of what is not certain. */
 .use-may {
   margin-block: var(--space-4);
-}
-.use-may .use-name::before {
-  content: "";
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: var(--space-2);
-  border: 2px dashed var(--lichen);
-  border-radius: 50%;
-}
-.use-may .quiet .use-name::before {
-  border-color: var(--ink-2);
 }
 .use-line.more.quiet {
   height: auto;
@@ -63,7 +52,8 @@
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-3);
 }
-.use-list h2 {
+.use-list h2,
+.use-list h3 {
   margin: var(--space-3) 0 0;
   font-size: var(--text-body);
 }

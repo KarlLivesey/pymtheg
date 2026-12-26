@@ -131,7 +131,7 @@ try {
   await expect(finders).toContainText(
     "1 may: call of Shelf.find, which this answers.",
   );
-  const asks = finders.getByRole("button", { name: /^ask/ });
+  const asks = finders.getByRole("button", { name: /^may: ask/ });
   await expect(asks).toContainText(
     'export function ask(shelf: Shelf) { const find = shelf.find("a"); return find; }',
   );
@@ -139,7 +139,7 @@ try {
   await expect(asks.locator("mark + span")).toHaveText('("a"); return find; }');
   await expect(finders).not.toContainText("guess");
   await finders.getByRole("button", { name: /^▸ 1 more call uses/ }).click();
-  const guess = finders.getByRole("button", { name: /^guess/ });
+  const guess = finders.getByRole("button", { name: /^not known: guess/ });
   await guess.press("Enter");
   await expect(
     graph.getByRole("region", { name: "Code of guess" }),

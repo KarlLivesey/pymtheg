@@ -38,6 +38,8 @@ const useRoom = () =>
 /** Users listed for each reason why a call may lead here. */
 const MAY_LISTED = 200;
 
+type Doubt = "may" | "not known";
+
 /** A line of the list by what it is of: it is found again after a read. */
 const spot = (use: Use, site: UseSite) =>
   `use:${use.id ?? use.file}@${site.file}:${site.line}`;
@@ -174,7 +176,7 @@ export function CodeUses({
     use.id === null
       ? null
       : () => onGo({ id: use.id!, name: use.name, file: use.file }, from);
-  function line(use: Use, site: UseSite, first: boolean, where = "") {
+  function line(use: Use, site: UseSite, first: boolean, doubt?: Doubt) {
     const mine = spot(use, site);
     const isOpen = mine === selected;
     return (
@@ -189,7 +191,8 @@ export function CodeUses({
         >
           <CodeLine
             name={first ? nameOf(use) : undefined}
-            how={where || (how[site.kind] ?? site.kind)}
+            doubt={doubt}
+            how={how[site.kind] ?? site.kind}
             line={site.line}
             text={site.text}
             from={site.from}
@@ -210,12 +213,12 @@ export function CodeUses({
     );
   }
   /** One row for each user; its other lines once one of them is open. */
-  const row = (use: Use, where = "") => {
+  const row = (use: Use, doubt?: Doubt) => {
     const isOpen = open?.use === use;
     const [first, ...others] = use.sites;
     return (
       <li key={use.id ?? use.file}>
-        {line(use, first!, true, where)}
+        {line(use, first!, true, doubt)}
         {isOpen && others.map((site) => line(use, site, false))}
         {isOpen && use.lines > use.sites.length && (
           <small className="muted">
@@ -225,7 +228,9 @@ export function CodeUses({
       </li>
     );
   };
-  const byFile = (part: Use[]) => {
+  const byFile = (part: Use[], doubt?: Doubt) => {
+    // Under a reason a file is one step further in.
+    const Heading = doubt ? "h3" : "h2";
     const files = new Map<string, Use[]>();
     for (const use of part)
       files.set(use.file, [...(files.get(use.file) ?? []), use]);
@@ -233,11 +238,11 @@ export function CodeUses({
       const cut = file.lastIndexOf("/") + 1;
       return (
         <div key={file} className="use-file">
-          <h2>
+          <Heading>
             {file.slice(cut)}{" "}
             <small>{file.slice(0, Math.max(0, cut - 1))}</small>
-          </h2>
-          <ul role="list">{part.map((use) => row(use))}</ul>
+          </Heading>
+          <ul role="list">{part.map((use) => row(use, doubt))}</ul>
         </div>
       );
     });
@@ -314,9 +319,7 @@ export function CodeUses({
                   {reason.calls}
                   {may.atLeast && " or more"} may: <Why {...reason} />.
                 </h2>
-                <ul role="list">
-                  {reason.uses.map((use) => row(use, use.file))}
-                </ul>
+                {byFile(reason.uses, "may")}
                 <Rest all={reason.calls} shown={callsOf(reason.uses)} />
               </Fragment>
             ))}
@@ -344,9 +347,7 @@ export function CodeUses({
             )}
             {named > 0 && (
               <>
-                <ul role="list" className="quiet">
-                  {may.named.uses.map((use) => row(use, use.file))}
-                </ul>
+                {byFile(may.named.uses, "not known")}
                 <Rest all={may.named.calls} shown={callsOf(may.named.uses)} />
               </>
             )}

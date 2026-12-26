@@ -31,6 +31,15 @@
 .use-line:focus-visible {
   outline-offset: -2px;
 }
+/* A broken ring: the certain ones have nothing there. */
+.use-doubt {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-2);
+  border: 2px dashed var(--lichen);
+  border-radius: 50%;
+}
 .use-name,
 .use-before,
 .use-after {
