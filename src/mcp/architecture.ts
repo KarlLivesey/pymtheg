@@ -27,7 +27,7 @@ import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import * as agentWorkspace from "./workspace.js";
 import type { AgentWorkspace } from "./workspace.js";
-import * as architectureAccess from "../studio/service-architecture-access.js";
+import * as architectureAccess from "../architecture/access.js";
 import { refusal } from "./operation-errors.js";
 import * as studio from "../studio/service.js";
 import { keptView } from "../studio/service-revision-index.js";

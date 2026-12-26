@@ -17,7 +17,7 @@ import {
 } from "../architecture/schema.js";
 import { chunks, type ArchitectureView } from "../architecture/view.js";
 import { hash } from "../shared/identity.js";
-import type { ArchitectureAccess } from "./service-architecture-access.js";
+import type { ArchitectureAccess } from "../architecture/access.js";
 import { stateOf } from "../architecture/native-rows.js";
 import {
   readStoreRevisionView,

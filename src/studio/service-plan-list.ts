@@ -46,7 +46,7 @@ import {
 } from "./plan-standing.js";
 import { architectureWorkIssues } from "./service-architecture-queries.js";
 import { architectureRecordsPage } from "./service-architecture-records.js";
-import type { ArchitectureAccess } from "./service-architecture-access.js";
+import type { ArchitectureAccess } from "../architecture/access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { revisionView } from "./service-revision-index.js";
 

@@ -2,22 +2,22 @@
 // The next design of a Studio, MCP or CLI save, prepared and indexed, and
 // refused before its transaction when a record could not be written to the
 // committed design folder.
-import { planRecordNameProblem } from "../architecture/design-text.js";
-import type { ArchitectureDocument } from "../architecture/schema.js";
-import { prepareAndIndexInWorker } from "../architecture/runner.js";
+import { planRecordNameProblem } from "./design-text.js";
+import type { ArchitectureDocument } from "./schema.js";
+import { prepareAndIndexInWorker } from "./runner.js";
 import {
   linkedHeadings,
   prepareSave,
   prepareStoreHeadings,
-} from "../architecture/prepared-save.js";
+} from "./prepared-save.js";
 import {
   checkStoredDocuments,
   nativeDocumentsOf,
   type ArchitectureStore,
-} from "../architecture/store.js";
-import { headingRegistryPath } from "../architecture/headings.js";
-import { dropUnsettled } from "../architecture/index-cache.js";
-import { StudioError } from "./errors.js";
+} from "./store.js";
+import { headingRegistryPath } from "./headings.js";
+import { dropUnsettled } from "./index-cache.js";
+import { RequestError } from "../shared/request-error.js";
 
 /** The documents at `paths`, in their order, with `edited` in place of the
  * one at its path, or added last when it is new: a save keeps the order the
@@ -50,7 +50,7 @@ export async function prepareDesign(
     prepared.index.entities,
     prepared.documents,
   );
-  if (problem) throw new StudioError(400, problem);
+  if (problem) throw new RequestError(400, problem);
   return prepared;
 }
 
@@ -96,7 +96,7 @@ export function prepareDesignSave(
       ...(registry ? [registry] : []),
     ];
     const save = prepareSave(store, head, documents, textsChecked);
-    if (save.nameProblem) throw new StudioError(400, save.nameProblem);
+    if (save.nameProblem) throw new RequestError(400, save.nameProblem);
     return { documents, save };
   } finally {
     // A save refused before its index was built keeps nothing of its draft.

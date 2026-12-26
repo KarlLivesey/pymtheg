@@ -29,7 +29,10 @@ import {
 } from "../architecture/import-merge.js";
 import { headingRegistryPath } from "../architecture/headings.js";
 import { recordsInUse } from "../architecture/planning-integrity.js";
-import { documentsWith, prepareDesignSave } from "./prepare-design.js";
+import {
+  documentsWith,
+  prepareDesignSave,
+} from "../architecture/prepare-design.js";
 import {
   documentPathProblem,
   documentSchema,
@@ -41,9 +44,9 @@ import {
 import { newRecordDocument, pageText } from "../architecture/plan-pages.js";
 import { StudioError } from "./errors.js";
 import type { StudioFile } from "./protocol.js";
-import type { ArchitectureAccess } from "./service-architecture-access.js";
+import type { ArchitectureAccess } from "../architecture/access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
-import * as architectureAccess from "./service-architecture-access.js";
+import * as architectureAccess from "../architecture/access.js";
 import * as sourceCatalogues from "./service-source-catalogue.js";
 import {
   readStoreDocument,

@@ -34,7 +34,7 @@ import {
   createArchitectureAccess,
   open as openArchitecture,
   type ArchitectureAccess,
-} from "./service-architecture-access.js";
+} from "../architecture/access.js";
 import {
   planList,
   recordIssues,

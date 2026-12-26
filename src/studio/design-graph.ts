@@ -12,8 +12,8 @@ import { readFresh } from "../architecture/plan-rows.js";
 import { hash } from "../shared/identity.js";
 import { designPageSize } from "./protocol.js";
 import { StudioError } from "./errors.js";
-import type { ArchitectureAccess } from "./service-architecture-access.js";
-import * as architectureAccess from "./service-architecture-access.js";
+import type { ArchitectureAccess } from "../architecture/access.js";
+import * as architectureAccess from "../architecture/access.js";
 
 /** Groups shown at the top level; the others are one `OTHERS` node. */
 export const GROUP_LIMIT = designPageSize;
