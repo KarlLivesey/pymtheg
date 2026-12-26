@@ -95,8 +95,8 @@ function common(before: string, after: string) {
 
 /** The place in `after` of the finding `name` of `before`; null: it is gone.
  * What stands before or after all that was edited has only moved with its text.
- * In between it is told by its line; one that was there before and has its own
- * finding still is never taken for it. */
+ * In between it is told by the text of its line, or, if that was edited, by
+ * the line's number. Told by neither, it is gone: no other takes its place. */
 export function sameFinding(
   name: string,
   before: readonly FindingGroup[],
@@ -122,18 +122,21 @@ export function sameFinding(
   }
   const edited = then.filter((place) => !isMoved(place)),
     found = now.filter((place) => !isMoved(place));
-  const onLine = (places: FindingPlace[]) =>
-    places.filter(({ text }) => text === was.text);
-  // As many as before, each is what it was; first of those on such a line.
-  for (const [one, other] of [
-    [onLine(edited), onLine(found)],
-    [edited, found],
-  ] as const)
-    if (one.length === other.length) return other[one.indexOf(was)]!.name;
-  // Some were mended, or are new: the only one on a line of no other.
-  const lines = new Set(edited.map(({ text }) => text));
-  const fresh = found.filter(({ text }) => !lines.has(text));
-  return fresh.length === 1 && !onLine(found).length ? fresh[0]!.name : null;
+  /** Of those of its line, as many as before: the one in its place. */
+  const told = (by: "text" | "line", there: readonly FindingPlace[]) => {
+    const before = edited.filter((place) => place[by] === was[by]);
+    return before.length === there.length
+      ? there[before.indexOf(was)]!.name
+      : null;
+  };
+  const sameText = found.filter(({ text }) => text === was.text);
+  if (sameText.length) return told("text", sameText);
+  // Its line was edited, where it stands: no line that was another's before.
+  const others = new Set(edited.map(({ text }) => text));
+  return told(
+    "line",
+    found.filter(({ line, text }) => line === was.line && !others.has(text)),
+  );
 }
 
 /** The first `most` of a list, and one further down that has to be there. One

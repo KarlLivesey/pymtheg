@@ -67,11 +67,11 @@ export function useOpenFinding(
     follows: true,
   });
   useEffect(() => {
-    if (goneTo?.finding && !isAnalysisStacked())
+    if (gone?.to?.finding && !gone.in && !isAnalysisStacked())
       list.current
         ?.querySelector(".is-open")
         ?.scrollIntoView({ block: "nearest" });
-  }, [goneTo, list]);
+  }, [gone, list]);
   // What goes with the focus on it hands it on; after the last row it is not
   // lost to the page.
   const held = useRef<Element | null>(null);

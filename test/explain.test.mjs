@@ -428,6 +428,7 @@ test("the same title is said once, faults first, and an open finding is found ag
     ["the lower is mended", lower, "a bad;\nx\na;\ny", 1, null],
     ["the upper is mended", lower, "a;\nx\na bad;\ny", 1, "3:3"],
     ["mended, and one above", lower, "z\na bad;\nx\na;\ny!", 1, null],
+    ["mended, and one below", upper, "a;\nx\na bad;\ny bad", 2, null],
   ])
     assert.equal(at(place, source, n, pair), expected, what);
   for (const [what, place, source, n, expected] of [
