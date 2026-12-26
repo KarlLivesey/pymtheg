@@ -121,13 +121,15 @@ function* foldersAbove(path: string) {
     yield path.slice(0, at);
 }
 
+/** Of what configs name, what may be taken though Git ignores it: whoever takes
+ * or compares names asks here. A config can name any file (`./.env`), and what
+ * Git ignores can hold secrets, so it is a `.json` alone. */
+export const mayBeNamed = (paths: Iterable<string>): Set<string> =>
+  new Set([...paths].filter((path) => path.endsWith(".json")));
 /** Has walks take these project-relative paths, and nothing beside them, where
- * Git ignores them. `graph.exclude` still leaves them out, and so does a name
- * that is no `.json`: a config can name any file (`./.env`), and what Git
- * ignores can hold secrets. */
+ * Git ignores them. `graph.exclude` still leaves them out. */
 export function admitNamed(filter: SourceFilter, paths: Iterable<string>) {
-  for (const path of paths) {
-    if (!path.endsWith(".json")) continue;
+  for (const path of mayBeNamed(paths)) {
     filter.named.add(path);
     for (const folder of foldersAbove(path)) filter.namedFolders.add(folder);
   }

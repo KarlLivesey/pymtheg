@@ -25,6 +25,7 @@ import { fetchesRustDependencies } from "./index-options.js";
 import {
   alwaysExcluded,
   loadSourceFilter,
+  mayBeNamed,
   namedContexts,
   nameOnly,
   type SourceFilter,
@@ -187,13 +188,15 @@ export async function watchedSourceFilter(root: string): Promise<SourceFilter> {
   nameOnly(filter, storedNames(root));
   return filter;
 }
-/** Whether the index has since recorded other names than `filter` knows. */
-export function namesMoved(root: string, filter: SourceFilter): boolean {
-  const names = new Set(storedNames(root));
-  return (
-    names.size !== filter.named.size ||
-    [...names].some((path) => !filter.named.has(path))
-  );
+/** The names the index has recorded since, where they are not those that
+ * `filter` knows: as one text, by which a set is known again. */
+export function namesMoved(
+  root: string,
+  filter: SourceFilter,
+): string | undefined {
+  const text = (names: ReadonlySet<string>) => [...names].sort().join("\0");
+  const now = text(mayBeNamed(storedNames(root)));
+  return now === text(filter.named) ? undefined : now;
 }
 function storedNames(root: string): string[] {
   const path = storagePath(root, "graph");

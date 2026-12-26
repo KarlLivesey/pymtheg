@@ -512,6 +512,7 @@ async function executeGraphOnce(
       metadata,
       registry,
       scan.arrivals(),
+      sourceFilter,
     );
     let stale = captured.stale;
     const restamped = captured.restamped;
