@@ -178,6 +178,14 @@
 .where-end:not(:has(.run-mark)) .run-slot:has(.button) {
   margin-right: calc(var(--run-mark) + var(--space-2));
 }
+/* A design has no such place: Cancel comes at the left of the search, and
+   neither that nor the name with its Save moves for it. */
+.where:has(.current-file-name) .where-search {
+  order: 1;
+}
+.where:has(.current-file-name) .where-end .run-slot:has(.button) {
+  margin-right: 0;
+}
 .run-mark .button {
   width: var(--run-mark);
   overflow: hidden;
@@ -353,16 +361,9 @@
   }
   /* Beside the name of a design and its Save only the sign of Cancel, in a
      place that is always kept: they stay where they are when it comes. */
-  .where:has(.current-file-name) .where-search {
-    order: 1;
-  }
   .where:has(.current-file-name) .run-slot {
     flex: none;
     width: 40px;
-    margin-right: 0;
-  }
-  .where:has(.current-file-name) .where-end .run-slot:has(.button) {
-    margin-right: 0;
   }
   .where:has(.current-file-name) .button.stop {
     width: 40px;
