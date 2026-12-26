@@ -24,7 +24,7 @@ import type {
 } from "../../src/studio/protocol";
 import { editorOffsets } from "../../src/studio/editor-offsets";
 import type { RecoveryView } from "../../src/studio/recovery";
-import { mergeRun, runToShow } from "../../src/studio/state";
+import { mergeRun } from "../../src/studio/state";
 import { AnalysisPane } from "./AnalysisPane";
 import { api, run as readRun } from "./api";
 import {
@@ -52,6 +52,7 @@ import {
   runNavigation,
   type SourceRange,
   useRunSelection,
+  useShownRun,
 } from "./run-navigation";
 import { ScenarioDialog } from "./ScenarioDialog";
 import { useLastPlan } from "./useLastPlan";
@@ -156,13 +157,15 @@ function App() {
     [editorCursor, setEditorCursor] = useState(0),
     [snapshotCursor, setSnapshotCursor] = useState(0),
     [referenceSymbol, setReferenceSymbol] = useState<SymbolView | null>(null);
-  const chosen = runs.find((r) => r.id === selectedRun) ?? runs[0] ?? null;
   // What is said of a run, its places in the text and the text itself are all
-  // of this one, also while the chosen one goes on.
-  const [last, setLast] = useState<StudioRun | null>(null);
-  if (chosen && chosen.status !== "running" && chosen !== last) setLast(chosen);
-  const current = runToShow(chosen, last),
-    report = current?.report ?? null;
+  // of `current`, also while the chosen one goes on.
+  const { chosen, current } = useShownRun(runs, selectedRun, () => {
+    if (!frozen) return;
+    // The older text that was looked at goes with its results.
+    setFrozen(false);
+    setRange(null);
+  });
+  const report = current?.report ?? null;
   const selection = useAnalysisSelection(current?.id, editorOpen);
   const { tab, setTab, resetFindingFilters } = selection;
   const scenarioState = useScenarioSettings();
@@ -221,7 +224,7 @@ function App() {
     reloadFile,
     dirty,
   } = source;
-  const scaffold = useScaffold(current, setError, setNotice);
+  const scaffold = useScaffold(chosen, setError, setNotice);
   const root = project?.root;
   const projectName = project
     ? (project.workspace?.name ?? basename(project.root))
@@ -1179,7 +1182,11 @@ function App() {
                   onChange={edit}
                   onCheck={() => void runCheck()}
                   onCheckNow={() => void checkNow()}
-                  asked={isAsked ? current.id : undefined}
+                  asked={
+                    isAsked && current.request.kind === "check"
+                      ? current.id
+                      : undefined
+                  }
                   onSave={() => void save()}
                   onNavigate={navigate}
                   onTrace={selection.openTrace}
@@ -1211,7 +1218,7 @@ function App() {
                   checkedCurrent={checkedCurrent}
                   runs={runs}
                   current={current}
-                  isBefore={current !== chosen}
+                  chosen={chosen}
                   active={otherRun ? undefined : active}
                   evidence={evidence}
                   symbols={symbols}

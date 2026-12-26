@@ -278,18 +278,21 @@ try {
   await expect(
     page.getByRole("button", { name: "Findings", exact: true }),
   ).toHaveAccessibleDescription("1 fault");
-  await page.getByRole("button", { name: "Trace", exact: true }).click();
-  await expect(page.locator(".analysis-content")).toContainText(
-    "Invariant open violated",
-  );
-  await page.getByRole("button", { name: "Show where it fails" }).click();
-  await expect(page.locator(".cm-content")).not.toContainText("One more line");
   // Also where a link of the results has opened another file.
   await openView(page, "Structure");
   await page.getByRole("button", { name: /^Open one source/ }).click();
   await expect(head).toContainText("1 fault");
   await expect(head).toContainText("c.pym · Before this run.");
+  await page.getByRole("button", { name: "Trace", exact: true }).click();
+  await expect(page.locator(".analysis-content")).toContainText(
+    "Invariant open violated",
+  );
+  await page.getByRole("button", { name: "Show where it fails" }).click();
+  await expect(page.locator(".cm-content")).toContainText("machine Small");
+  await expect(page.locator(".cm-content")).not.toContainText("One more line");
   await page.locator(".button.stop").click();
+  // The older text goes with its results.
+  await expect(page.locator(".cm-content")).toContainText("One more line");
   await expect(head).toContainText("It stopped before its end");
   console.log(
     "Flow and machine switching selects the current entry; an explicit second-flow selection survives rechecking.",
