@@ -783,7 +783,10 @@
         "name": "app/src/lib.rs",
         "kind": "module"
       },
-      "target": null,
+      "target": {
+        "name": "tree",
+        "kind": "module"
+      },
       "at": "crate::tree::*",
       "range": {
         "start": 213,
