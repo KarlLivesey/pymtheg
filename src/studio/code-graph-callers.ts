@@ -30,9 +30,16 @@ export function possibleCallers(store: SqliteGraphStore, id: string) {
   const calls = (data.possibleCallers as Call[]).toSorted(
     (a, b) => strongest.indexOf(a.matchKind) - strongest.indexOf(b.matchKind),
   );
-  // `of`: what they call for certain, which this declaration may answer.
-  const why: { match: PossibleMatch; of: string; count: number }[] = [];
+  // `of`: what they call for certain, which this declaration may answer. A
+  // call that only shares the name is no reason: it is counted apart.
+  type Reason = Exclude<PossibleMatch, "name-only">;
+  const why: { match: Reason; of: string; count: number }[] = [];
+  let named = 0;
   for (const { matchKind: match, target, targetName } of calls) {
+    if (match === "name-only") {
+      named++;
+      continue;
+    }
     const called = target ? shownName(target) : targetName;
     const of = match === "interface-method" ? called : "";
     const same = why.find((one) => one.match === match && one.of === of);
@@ -40,7 +47,11 @@ export function possibleCallers(store: SqliteGraphStore, id: string) {
     else why.push({ match, of, count: 1 });
   }
   return {
-    ...(data.classCounts as { definite: number; unresolved: number }),
+    definite: (data.classCounts as { definite: number }).definite,
+    may: calls.length - named,
+    /** Calls of the same name, of which nothing more is known. */
+    named,
+    name: (data.symbol as GraphSymbol).name,
     /** Counting stopped: there can be more. */
     atLeast: data.countsTruncated as boolean,
     /** The first index has not finished: no call was followed yet. */

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Calls that may lead to a declaration without its being certain: how many,
-// why, and where they are. Without any, nothing is said.
+// why, and where they are; and apart from them those that only share its name.
+// Without any of either, nothing is said.
 import { Fragment } from "react";
 import type { PossibleCallers as Read } from "../../src/studio/code-graph-callers";
 import { GraphReadError } from "./GraphReadError";
@@ -9,7 +10,6 @@ import { usePanelRead } from "./usePanelRead";
 const reasons = {
   "target-hint": "that name it as one of several",
   "receiver-qualified": "by its name and type, which is not confirmed",
-  "name-only": "of something with its name, nothing more is known",
 };
 
 export function PossibleCallers({
@@ -34,8 +34,9 @@ export function PossibleCallers({
         retry={retry}
       />
     );
-  if (!last?.unresolved) return null;
-  const { definite, unresolved, atLeast, early, why, calls } = last;
+  if (!last?.calls.length) return null;
+  const { definite, may, named, name, atLeast, early, why, calls } = last;
+  const more = atLeast ? " or more" : "";
   const certain = early
     ? "The first index has not finished, so no call was followed yet."
     : definite
@@ -44,8 +45,8 @@ export function PossibleCallers({
   return (
     <section aria-label="Calls that may lead here">
       <p>
-        {certain} {unresolved}
-        {atLeast && " or more"} may:{" "}
+        {certain}
+        {may > 0 && ` ${may}${more} may: `}
         {why.map(({ match, of, count }, i) => (
           <Fragment key={match + of}>
             {i > 0 && "; "}
@@ -60,8 +61,16 @@ export function PossibleCallers({
             )}
           </Fragment>
         ))}
-        .
+        {may > 0 && "."}
       </p>
+      {named > 0 && (
+        <p className="muted">
+          {named}
+          {more} {definite || may ? "more " : ""}
+          {named === 1 ? "call uses" : "calls use"} the name <code>{name}</code>
+          ; what {named === 1 ? "it calls" : "they call"} is not known.
+        </p>
+      )}
       <details>
         <summary>Show the calls</summary>
         <ul>
@@ -81,7 +90,7 @@ export function PossibleCallers({
             </li>
           ))}
         </ul>
-        {unresolved > calls.length && (
+        {may + named > calls.length && (
           <p className="muted">
             The first {calls.length}. <code>pymtheg graph callers</code> gives
             all.

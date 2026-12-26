@@ -31,7 +31,8 @@ try {
       'export function other() { unknownCall(); return import("./missing"); }\n' +
       "export interface Shelf { find(id: string): string }\n" +
       "export class Drawer implements Shelf { find(id: string) { return id; } }\n" +
-      'export function ask(shelf: Shelf) { return shelf.find("a"); }\n',
+      'export function ask(shelf: Shelf) { return shelf.find("a"); }\n' +
+      "export function guess(any: any) { return any.find(); }\n",
   );
   await executeGraph({ command: "index", root });
   app = await startStudio({ path: root });
@@ -91,6 +92,10 @@ try {
   const may = panel.getByRole("region", { name: "Calls that may lead here" });
   await expect(may).toContainText(
     "No call leads here for certain. 1 may: call of Shelf.find, which this answers.",
+  );
+  // One that only shares the name is no reason to think so, but is told.
+  await expect(may.locator(".muted")).toHaveText(
+    "1 more call uses the name find; what it calls is not known.",
   );
   await may.getByText("Show the calls").click();
   await expect(may).toContainText("sample.ts:6");
