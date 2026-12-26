@@ -11,6 +11,10 @@ export interface StudioFile {
   hash: string;
   exists?: boolean;
   loaded?: boolean;
+  /** When the server saw it so: before it began to read it, or once it had
+   * written it. Later is larger, also after a restart. Answers and events come
+   * in any order; this is the order of what they tell. */
+  seen?: number;
 }
 export interface SymbolView {
   id: string;

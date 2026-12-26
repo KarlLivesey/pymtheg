@@ -696,7 +696,6 @@ function App() {
     architectureOpen: shown === "records",
     file,
     frozen,
-    project,
     save,
   });
   useAppliedFocusReturn({

@@ -3,8 +3,7 @@
 import type React from "react";
 import { useRef, useState } from "react";
 import * as bufferBase from "../../src/studio/buffer-base";
-import type { ProjectView, StudioFile } from "../../src/studio/protocol";
-import { mergeSavedFile } from "../../src/studio/state";
+import type { StudioFile } from "../../src/studio/protocol";
 import {
   api,
   ApiError,
@@ -28,7 +27,7 @@ export function useSourceSaves({
   bufferBases,
   buffersRef,
   fileRef,
-  setProject,
+  learn,
   setError,
   setDiskConflict,
   rememberDeletedFile,
@@ -37,7 +36,7 @@ export function useSourceSaves({
   bufferBases: bufferBase.SourceBufferBases;
   buffersRef: React.RefObject<Record<string, string>>;
   fileRef: React.RefObject<string>;
-  setProject: SetState<ProjectView | null>;
+  learn: (told: readonly StudioFile[], savedOver?: string | null) => boolean;
   setError: SetState<string>;
   setDiskConflict: (file: StudioFile) => void;
   rememberDeletedFile: (path: string) => void;
@@ -69,14 +68,14 @@ export function useSourceSaves({
     return true;
   }
 
-  function acknowledgeSave(saved: StudioFile, expectedHash: string | null) {
-    bufferBase.acknowledged(bufferBases, saved.path, expectedHash, saved.hash);
-    // Refresh the buffer base in the UI even if the list is unchanged.
-    setProject((old) =>
-      old
-        ? { ...old, files: mergeSavedFile(old.files, saved, expectedHash) }
-        : old,
-    );
+  /** Saved over the version `expectedHash`; `number` of our own saves. */
+  function acknowledgeSave(
+    saved: StudioFile,
+    expectedHash: string | null,
+    number?: number,
+  ) {
+    learn([saved], expectedHash);
+    settle(saved.path, number);
   }
   async function save(target: string, diskFile: StudioFile | undefined) {
     const text = buffersRef.current[target] ?? diskFile?.text ?? "";
@@ -134,8 +133,7 @@ export function useSourceSaves({
         })
         .finally(finishWrite);
       const saved = readSourceFile(result);
-      acknowledgeSave(saved, pending.expectedHash);
-      settle(target, number);
+      acknowledgeSave(saved, pending.expectedHash, number);
       const latest = pendingSaves.current.get(target);
       if (latest === pending)
         setLastSave({

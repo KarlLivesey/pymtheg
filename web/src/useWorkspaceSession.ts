@@ -4,7 +4,7 @@
 import { useState } from "react";
 import type React from "react";
 import type { ProjectView, StudioRun } from "../../src/studio/protocol";
-import { mergeRun, mergeSavedFile } from "../../src/studio/state";
+import { mergeRun } from "../../src/studio/state";
 import { useWorkspaceConnection } from "./useWorkspaceConnection";
 import type { RunCheck } from "./app-helpers";
 import type { SourceFiles } from "./useSourceFiles";
@@ -49,6 +49,7 @@ export function useWorkspaceSession({
     pendingSaves,
     buffersRef,
     sourceFilesRef,
+    learn,
     fileRef,
     setProject,
     setBuffers,
@@ -78,13 +79,7 @@ export function useWorkspaceSession({
       for (const draft of data.recovery.drafts) {
         const index = positions.get(draft.path)!;
         if (index >= 0) {
-          if (draft.baseHash !== files[index]!.hash) {
-            conflicts++;
-            files[index] = {
-              ...files[index]!,
-              hash: draft.baseHash ?? files[index]!.hash,
-            };
-          }
+          if (draft.baseHash !== files[index]!.hash) conflicts++;
         } else {
           positions.set(draft.path, files.length);
           files.push({
@@ -146,21 +141,8 @@ export function useWorkspaceSession({
     (data) => {
       // Refresh disk evidence without restoring drafts, changing the active
       // file or replacing the base of a different, unsaved buffer.
-      const disk = data.files.filter((f) => f.loaded !== false);
-      for (const file of disk)
-        bufferBase.observed(bufferBases, file, buffersRef.current[file.path]);
-      setProject((old) => {
-        if (!old) return old;
-        const files = new Map(old.files.map((file) => [file.path, file]));
-        for (const file of disk) files.set(file.path, file);
-        return {
-          ...old,
-          known: data.known,
-          files: [...files.values()].sort((a, b) =>
-            a.path.localeCompare(b.path),
-          ),
-        };
-      });
+      learn(data.files);
+      setProject((old) => (old ? { ...old, known: data.known } : old));
       setRuns((old) => data.runs.reduceRight(mergeRun, old));
       observeExternal({ revision: data.recovery.revision });
       setRecordChanges((count) => count + 1);
@@ -178,21 +160,9 @@ export function useWorkspaceSession({
         setProject((old) => (old ? { ...old, known: event.known } : old));
       else {
         const pending = pendingSaves.current.get(event.file.path);
-        if (pending?.text === event.file.text)
-          bufferBase.acknowledged(
-            bufferBases,
-            event.file.path,
-            pending.expectedHash,
-            event.file.hash,
-          );
-        else
-          bufferBase.observed(
-            bufferBases,
-            event.file,
-            buffersRef.current[event.file.path],
-          );
-        setProject((old) =>
-          old ? { ...old, files: mergeSavedFile(old.files, event.file) } : old,
+        learn(
+          [event.file],
+          pending?.text === event.file.text ? pending.expectedHash : undefined,
         );
       }
     },

@@ -12,37 +12,23 @@ export function mergeRun(
   );
 }
 
-export function sameStudioFile(a: StudioFile, b: StudioFile) {
-  return (
-    a.path === b.path &&
-    a.hash === b.hash &&
-    a.text === b.text &&
-    a.exists === b.exists &&
-    a.loaded === b.loaded
-  );
+/** Whether what is told of a file is news: it was not seen before what is known
+ * of it. A list that has only the path tells nothing of the text. */
+function isNews(known: StudioFile | undefined, told: StudioFile): boolean {
+  if (!known) return true;
+  if (told.loaded === false)
+    return known.loaded === false || known.exists === false;
+  return (told.seen ?? Infinity) >= (known.seen ?? 0);
 }
 
-/** A save arrives both as a disk event and as a response, in either order.
- * Only the response has a precondition (null when creating a file). */
-export function mergeSavedFile(
-  files: StudioFile[],
-  saved: StudioFile,
-  expectedHash?: string | null,
+/** What is known of the files after `told`, from whatever answer or event, in
+ * whatever order they came. The one place that decides it. */
+export function filesAfter(
+  known: readonly StudioFile[],
+  told: readonly StudioFile[],
 ): StudioFile[] {
-  const known = files.find((file) => file.path === saved.path);
-  if (known) {
-    // A late response must not replace a newer disk event.
-    if (
-      expectedHash !== undefined &&
-      known.hash !== expectedHash &&
-      known.hash !== saved.hash
-    )
-      return files;
-    if (sameStudioFile(known, saved)) return files;
-  }
-  const next = files.filter((file) => file.path !== saved.path);
-  // Preserve the existing order for distinct paths that collate equally.
-  if (expectedHash === undefined) next.unshift(saved);
-  else next.push(saved);
-  return next.sort((a, b) => a.path.localeCompare(b.path));
+  const files = new Map(known.map((file) => [file.path, file]));
+  for (const file of told)
+    if (isNews(files.get(file.path), file)) files.set(file.path, file);
+  return [...files.values()].sort((a, b) => a.path.localeCompare(b.path));
 }

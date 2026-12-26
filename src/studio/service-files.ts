@@ -117,6 +117,14 @@ export async function resolvePath(
   return canonical;
 }
 
+let lastSeen = 0;
+/** No two are alike, so that a write and the read after it have an order. */
+const seenNow = () =>
+  (lastSeen = Math.max(
+    performance.timeOrigin + performance.now(),
+    lastSeen + 0.001,
+  ));
+
 export async function sourceFile(
   project: ProjectFiles,
   name: string,
@@ -128,6 +136,7 @@ export async function sourceFile(
       413,
       "Source exceeds 2 MiB; split the file before checking it",
     );
+  const seen = seenNow();
   let bytes: Buffer;
   try {
     bytes = await readSourceBytes(path, signal);
@@ -145,6 +154,7 @@ export async function sourceFile(
     text,
     hash: hash(text),
     loaded: true,
+    seen,
   };
 }
 
@@ -341,7 +351,12 @@ export async function save(
     if ((await resolvePath(project, name, true)) !== path)
       throw new StudioError(409, "The source location changed before saving.");
     await atomicWrite(path, text);
-    output = { path: relative(project.root, path), text, hash: hash(text) };
+    output = {
+      path: relative(project.root, path),
+      text,
+      hash: hash(text),
+      seen: seenNow(),
+    };
     project.host.emit({ kind: "saved", file: output });
   });
   return output!;
