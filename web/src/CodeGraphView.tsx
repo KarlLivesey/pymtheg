@@ -21,7 +21,6 @@ import { OneAction } from "./OneAction";
 import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
 import { Slot } from "./Slots";
 import { CodeUses } from "./CodeUses";
-import { PossibleCallers } from "./PossibleCallers";
 import { Popover } from "./ui/Popover";
 import { Segmented } from "./ui/Segmented";
 import type { Address } from "./address";
@@ -198,14 +197,18 @@ export function CodeGraphView({
         </p>
       </section>
     );
-  const focusOn = ({ id, name, file }: FocusTarget, direction: "out" | "in") =>
+  const focusOn = (
+    { id, name, file }: FocusTarget,
+    direction: "out" | "in",
+    depth = level.type === "focus" ? level.depth : 1,
+  ) =>
     setLevel({
       type: "focus",
       id,
       name,
       file,
       direction,
-      depth: level.type === "focus" ? level.depth : 1,
+      depth,
     });
   const tracePath = (from: FocusTarget, to: string) =>
     setLevel({
@@ -611,14 +614,8 @@ export function CodeGraphView({
           }}
           onLeave={() => show(listed.file, listed.id)}
           codeChanges={codeChanges}
-          uncertain={(after) => (
+          notes={
             <>
-              <PossibleCallers
-                id={listed.id}
-                after={after}
-                listed
-                under={listed.under ?? ""}
-              />
               {failed > 0 && (
                 <p className="muted">
                   {failed === 1 ? "1 file" : `${short(failed)} files`} could not
@@ -627,7 +624,7 @@ export function CodeGraphView({
               )}
               {leftOut}
             </>
-          )}
+          }
           about={about}
         />
       ) : (

@@ -203,7 +203,9 @@ test("checkout member chains use typed declarations and preserve open receivers"
     // An object literal's function value implements its written type's member.
     "interface Saver { persist(): void }",
     "const saver: Saver = { persist() {} };",
-    "declare const anySaver: Saver;",
+    "class Disk implements Saver { persist() {} }",
+    "declare const anySaver: Saver, both: Saver | Disk;",
+    "both.persist();",
     "anySaver.persist();",
   ].join("\n");
   await project(
@@ -280,15 +282,19 @@ test("checkout member chains use typed declarations and preserve open receivers"
         graph.target(graph.link("use.ts", "persist", "implements")),
         "use.ts#Saver.persist",
       );
-      // A call through the declared member is a possible call of the value.
-      assert.deepEqual(
-        possibleCalls(
-          graph.store,
-          graph.symbol("use.ts", "saver.persist"),
-          10,
-        ).map((call) => [call.matchKind, call.link.targetName]),
-        [["interface-method", "anySaver.persist"]],
-      );
+      // A call through the declared member is a possible call of the value; one
+      // that leads there for certain is not, and takes no room.
+      const may = (name, limit) =>
+        possibleCalls(graph.store, graph.symbol("use.ts", name), limit).map(
+          (call) => [call.matchKind, call.link.targetName],
+        );
+      assert.deepEqual(may("saver.persist", 10), [
+        ["interface-method", "both.persist"],
+        ["interface-method", "anySaver.persist"],
+      ]);
+      assert.deepEqual(may("Disk.persist", 1), [
+        ["interface-method", "anySaver.persist"],
+      ]);
     },
   );
 });
