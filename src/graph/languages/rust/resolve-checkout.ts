@@ -270,8 +270,7 @@ export function checkoutFound(st: RustResolver, l: GraphLink, d: Data): Found {
                 : "value"
               : l.kind === "types" && d.structLiteral
                 ? "importType"
-                : ["types", "implements"].includes(l.kind) ||
-                    (l.kind === "imports" && d.glob)
+                : ["types", "implements"].includes(l.kind)
                   ? "type"
                   : "import";
         if (l.kind === "calls") {
@@ -316,6 +315,14 @@ export function checkoutFound(st: RustResolver, l: GraphLink, d: Data): Found {
             ...result,
             symbols: result.symbols.filter((s) =>
               ["variant", "struct", "type", "const", "static"].includes(s.kind),
+            ),
+          };
+        // Before `::*` stands a module or an enum, whatever else has its name.
+        if (l.kind === "imports" && d.glob)
+          result = {
+            ...result,
+            symbols: result.symbols.filter((s) =>
+              ["module", "enum"].includes(s.kind),
             ),
           };
         return guard(result);
