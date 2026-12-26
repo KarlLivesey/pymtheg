@@ -12,9 +12,9 @@ import { LinkedCodeDifference } from "./LinkedCodeDifference";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
 import { LinkCodeSearch } from "./LinkCodeSearch";
 import { IndexStatusError, ReindexCode, useCodeIndex } from "./ReindexCode";
-import { Button } from "./ui/Button";
 import { StateMark } from "./ui/StateMark";
 import { shownState } from "./ui/state";
+import { SaveButton, useSavingWaits } from "./SaveButton";
 
 const errorMessage = (e: unknown) =>
   e instanceof Error ? e.message : String(e);
@@ -170,6 +170,7 @@ export function RecordCodeLinks({
     expectedTarget: string;
   }>();
   const [removing, setRemoving] = useState("");
+  const savingWaits = useSavingWaits();
   const remove = async () => {
     if (!confirming || removing || reading) return;
     heading.current?.focus({ preventScroll: true });
@@ -194,7 +195,7 @@ export function RecordCodeLinks({
     if (removing === link.id) return <span role="status">Removing link…</span>;
     const open =
       confirming?.link === link.id && confirming.expectedTarget === link.target;
-    const waits = reading || showsOther(link);
+    const waits = reading || showsOther(link) || !!savingWaits;
     const blocked = !open && (waits || !!removing);
     // Keep focus on the same button. A second activation keeps the link.
     return (
@@ -208,6 +209,7 @@ export function RecordCodeLinks({
           className="text-link"
           aria-expanded={open}
           aria-disabled={blocked}
+          title={savingWaits}
           onClick={() => {
             if (blocked) return;
             setConfirming(
@@ -279,14 +281,14 @@ export function RecordCodeLinks({
                 fallback={heading}
                 {...previewOf(`proposal ${proposedId}`)}
               >
-                <Button
+                <SaveButton
                   type="button"
                   onClick={() =>
                     void linkSymbol(proposedId, proposal.name ?? proposedId)
                   }
                 >
                   Link {proposal.kind} {proposal.name}
-                </Button>
+                </SaveButton>
               </CodeLinkActions>
             </div>
           ) : (
@@ -345,11 +347,16 @@ export function RecordCodeLinks({
                       <button
                         type="button"
                         className="text-link"
+                        title={savingWaits}
                         aria-disabled={
-                          reading || showsOther(link) || removing === link.id
+                          !!savingWaits ||
+                          reading ||
+                          showsOther(link) ||
+                          removing === link.id
                         }
                         onClick={() => {
                           if (
+                            savingWaits ||
                             reading ||
                             showsOther(link) ||
                             removing === link.id
@@ -416,7 +423,11 @@ export function RecordCodeLinks({
                     <button
                       type="button"
                       className="text-link"
-                      onClick={() => void linkSymbol(c.ref, c.name)}
+                      title={savingWaits}
+                      aria-disabled={!!savingWaits}
+                      onClick={() =>
+                        void (savingWaits || linkSymbol(c.ref, c.name))
+                      }
                     >
                       Link {c.name}
                     </button>

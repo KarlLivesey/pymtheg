@@ -11,6 +11,7 @@ import { AnalysisList } from "./AnalysisList";
 import { ImportConflicts } from "./ImportConflicts";
 import { ImportPaths } from "./ImportPaths";
 import type { ArchitectureImport } from "./ArchitectureViewImportData";
+import { SaveButton } from "./SaveButton";
 
 function count(value: number, label: string) {
   return `${value} ${label}${value === 1 ? "" : "s"}`;
@@ -325,13 +326,13 @@ export function ArchitectureViewImport({
             Conflicting revision metadata or recovery text will stop the import
             without discarding either version.
           </p>
-          <button
-            className="button primary"
+          <SaveButton
+            look="primary"
             disabled={busy}
             onClick={() => void commitHistory()}
           >
             Import reviewed history
-          </button>
+          </SaveButton>
         </section>
       )}
       {importPreview && (
@@ -408,8 +409,8 @@ export function ArchitectureViewImport({
                 />
               ),
           )}
-          <button
-            className="button primary"
+          <SaveButton
+            look="primary"
             disabled={
               busy ||
               importPreview.conflicts.length > 0 ||
@@ -418,7 +419,7 @@ export function ArchitectureViewImport({
             onClick={() => void commitImport()}
           >
             Save reviewed import
-          </button>
+          </SaveButton>
         </section>
       )}
     </section>

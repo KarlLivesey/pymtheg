@@ -5,77 +5,67 @@
  * is; what both changed to something different is a person's to choose, and
  * nothing is changed until then.
  *
- * What the store changed is written into the folder, which is then loaded as
- * any folder changed outside. Stopped at any moment, the next command finds
- * the files already written equal to the store's and goes on from there. */
-import { join } from "node:path";
-import { designFolder } from "../storage/layout.js";
+ * The result is saved into the store, and the folder written from it as after
+ * any save (design-composed.ts).
+ */
+import {
+  composedDocuments,
+  saveComposed,
+  type NotKept,
+} from "./design-composed.js";
 import {
   changedNextText,
   digestsOfState,
+  fullNext,
   type NextText,
 } from "./design-next.js";
 import {
   folderDigest,
   mapDigests,
-  readDesignFile,
   type FolderState,
   type Manifest,
 } from "./design-folder.js";
 import {
-  dirty,
   heldPlan,
   meta,
-  setMeta,
   tracked,
   trackedForm,
-  writing,
   written,
+  writtenRevision,
 } from "./design-marks.js";
+import {
+  dropEntries,
+  changedName,
+  inWords,
+  isContent,
+  orderFile,
+  settleCircles,
+  settleDeleted,
+  settleLinks,
+  settleVersions,
+  type Choose,
+  type OneSide,
+  type Side,
+} from "./design-belongs.js";
+import { isList, mergeList } from "./design-lists.js";
+import {
+  DesignApart,
+  DesignChangedTwice,
+  everything,
+} from "./design-question.js";
 import {
   parseDesignText,
   planFileProblems,
-  writeDesignChanges,
   type DesignText,
 } from "./design-text.js";
 import { ArchitectureConflict } from "./import-merge.js";
-import type { ArchitectureStore } from "./store.js";
-
-const orderFile = "plan/order";
-
-/** Which of the two texts of a file goes on: the one Pymtheg saved, or the
- * one in the folder. */
-export type Side = "saved" | "files";
-/** The side chosen for a file both changed; undefined while none is. */
-export type Choose = (path: string) => Side | undefined;
-
-/** The record a design file is of, by its ID; the file's path for any other. */
-export function changedName(path: string): string {
-  const record =
-    /^(?:plan\/records|versions\/[^/]+\/entries)\/(.+)\.json$/.exec(path)?.[1];
-  try {
-    return record === undefined ? path : decodeURIComponent(record);
-  } catch {
-    return path;
-  }
-}
-
-const howToKeep =
-  "Ask the person whose design it is which to keep, then run `pymtheg plan keep saved` (what Pymtheg saved) or `pymtheg plan keep files` (what the files say). To choose for each: `pymtheg plan keep saved ID… files ID…`.";
-
-/** Both changed the same files, each its own way: nothing was changed. */
-export class DesignChangedTwice extends ArchitectureConflict {
-  /** The records, by ID, and the other files, by path. */
-  readonly names: readonly string[];
-  constructor(readonly paths: readonly string[]) {
-    const names = [...new Set(paths.map(changedName))],
-      more = names.length - 5;
-    super(
-      `Two versions of ${names.slice(0, 5).join(", ")}${more > 0 ? ` and ${more.toLocaleString("en")} more` : ""}: Pymtheg saved one, and a pull, a checkout or an editor changed the files in .pymtheg/design/ before it was written there. Both are still there; nothing is saved until one is kept. ${howToKeep}`,
-    );
-    this.names = names;
-  }
-}
+import { prepareSave } from "./prepared-save.js";
+import {
+  readStoreDocument,
+  storeActiveRevisionId,
+  storeHasDocument,
+  type ArchitectureStore,
+} from "./store.js";
 
 /** The folder's files with what either changed, each file both changed as
  * chosen. Throws `DesignChangedTwice` for those without a choice. */
@@ -85,53 +75,148 @@ function compose(
   theirs: ReadonlyMap<string, string>,
   text: DesignText,
   choose: Choose,
+  /** A document as both last had it, where it is known. */
+  textBefore: (path: string) => string | undefined,
 ) {
   const both: DesignText = new Map(text),
     twice: string[] = [],
     open: string[] = [];
-  const chosen = (path: string) => {
-    twice.push(path);
-    const side = choose(path);
-    if (!side) open.push(path);
-    return side === "saved";
+  const sides: Record<Side, OneSide> = {
+    saved: mine,
+    files: { digests: theirs, textOf: (path) => text.get(path)! },
   };
-  for (const path of new Set([...base.keys(), ...mine.digests.keys()])) {
+  const sideOf = (path: string) => {
+    twice.push(path);
+    return choose(path);
+  };
+  const paths = new Set([
+    ...base.keys(),
+    ...mine.digests.keys(),
+    ...theirs.keys(),
+  ]);
+  const settled = new Set<string>();
+  const versions = settleVersions(base, sides, paths, both, settled, sideOf);
+  const { deleted, isKept } = settleDeleted(
+    base,
+    sides,
+    paths,
+    both,
+    settled,
+    sideOf,
+  );
+  open.push(...settleLinks(base, sides, both, settled, sideOf));
+  const changedLists: string[] = [];
+  for (const path of paths) {
     const was = base.get(path),
       ours = mine.digests.get(path),
       other = theirs.get(path);
     if (path === orderFile || ours === was || ours === other) continue;
-    if (other !== was && !chosen(path)) continue;
+    if (settled.has(path)) continue;
+    if (other !== was && ours && other && isList(path)) {
+      changedLists.push(path);
+      continue;
+    }
+    if (other !== was) {
+      const side = sideOf(path);
+      if (!side) open.push(path);
+      if (side !== "saved") continue;
+    }
     if (ours === undefined) both.delete(path);
     else both.set(path, mine.textOf(path));
   }
   const names = (order: string | undefined) =>
       (order ?? "").split("\n").filter(Boolean),
     folderOrder = names(text.get(orderFile));
-  // An order the store did not change is not made: it is the one both had.
+  // An order the store did not change is made only where a record goes back to
+  // its place in it: it is the one both had.
+  const isStoreOrder = mine.digests.get(orderFile) !== base.get(orderFile);
   const storeOrder =
-    mine.digests.get(orderFile) === base.get(orderFile)
-      ? null
-      : names(mine.digests.has(orderFile) ? mine.textOf(orderFile) : undefined);
+    (isStoreOrder || isKept) && mine.digests.has(orderFile)
+      ? names(mine.textOf(orderFile))
+      : [];
   const present = new Set(
     [...both.keys()].flatMap(
       (path) => /^plan\/records\/(.+)\.json$/.exec(path)?.[1] ?? [],
     ),
   );
-  let [lead, follow] = [folderOrder, storeOrder ?? []];
-  if (storeOrder && theirs.get(orderFile) === base.get(orderFile))
-    [lead, follow] = [storeOrder, folderOrder];
-  else if (
-    storeOrder &&
-    !sameSequence(storeOrder, folderOrder) &&
-    chosen(orderFile)
-  )
-    [lead, follow] = [storeOrder, folderOrder];
-  if (open.length) throw new DesignChangedTwice(open.sort());
+  let [lead, follow] = [folderOrder, storeOrder];
+  if (isStoreOrder) {
+    const isFolderOrder = theirs.get(orderFile) !== base.get(orderFile);
+    const side =
+      isFolderOrder && !sameSequence(storeOrder, folderOrder)
+        ? sideOf(orderFile)
+        : isFolderOrder
+          ? "files"
+          : "saved";
+    if (!side) open.push(orderFile);
+    if (side === "saved") [lead, follow] = [storeOrder, folderOrder];
+  }
+  const circles = settleCircles(base, sides, paths, both, sideOf);
+  if (open.length || deleted.length || versions || circles.length)
+    throw new DesignChangedTwice({
+      paths: open.sort(),
+      deleted,
+      versions,
+      circles,
+    });
+  const needed = dropEntries(base, both);
+  if (needed) throw new ArchitectureConflict(`${needed} Nothing was changed.`);
+  for (const list of changedLists)
+    both.set(
+      list,
+      mergeList(
+        list,
+        {
+          was: textBefore(list),
+          saved: mine.textOf(list),
+          files: text.get(list)!,
+        },
+        (document) => {
+          const path = "documents/" + document,
+            now = both.get(path);
+          if (now === undefined) return null;
+          if (mine.digests.get(path) === theirs.get(path)) return undefined;
+          return now === text.get(path) ? "files" : "saved";
+        },
+      ),
+    );
   const order = ordered(lead, follow, present);
   if (order.join("\n") !== folderOrder.join("\n"))
     both.set(orderFile, order.map((name) => name + "\n").join(""));
-  return { both, twice };
+  return { both, twice: [...new Set(twice)] };
 }
+
+/** What is not kept and in no revision: entries of versions and code links, of
+ * the side that is not kept. */
+const notKept = (
+  base: ReadonlyMap<string, string>,
+  sides: Readonly<Record<Side, OneSide>>,
+  both: DesignText,
+): NotKept[] =>
+  (["saved", "files"] as const).flatMap((side) =>
+    [...sides[side].digests].flatMap(([path, digest]) => {
+      if (digest === base.get(path)) return [];
+      if (!/^(?:versions|links)\//.test(path)) return [];
+      const text = sides[side].textOf(path),
+        said = text === both.get(path) ? undefined : inWords(path, text);
+      return said === undefined ? [] : [{ side, path, said, text }];
+    }),
+  );
+
+/** The records and documents a side changed that `both` does not have so. */
+const dropped = (
+  base: ReadonlyMap<string, string>,
+  { digests, textOf }: OneSide,
+  both: DesignText,
+) => {
+  const paths = [...new Set([...base.keys(), ...digests.keys()])].filter(
+    (path) =>
+      isContent(path) &&
+      digests.get(path) !== base.get(path) &&
+      (digests.has(path) ? textOf(path) : undefined) !== both.get(path),
+  );
+  return paths.map(changedName);
+};
 
 /** Whether the names both have stand in the same order in both. */
 function sameSequence(a: readonly string[], b: readonly string[]) {
@@ -166,46 +251,29 @@ function ordered(
   );
 }
 
-/** Makes the folder hold `next` where it holds `now`, unless one of the files
- * concerned was changed outside again. */
-async function writeFolder(root: string, now: DesignText, next: DesignText) {
-  const top = join(root, designFolder),
-    written = [...next.keys()].filter((p) => next.get(p) !== now.get(p)),
-    removed = [...now.keys()].filter((p) => !next.has(p));
-  const asRead = (path: string) => {
-    try {
-      return readDesignFile(join(top, path)) === now.get(path);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      return !now.has(path);
-    }
-  };
-  const again = [...written, ...removed].find((path) => !asRead(path));
-  if (again !== undefined)
-    throw new ArchitectureConflict(
-      `The design file ${again} was changed outside Pymtheg again just now. Nothing was changed; run the command again.`,
-    );
-  await writeDesignChanges(
-    root,
-    written,
-    removed,
-    (path) => next.get(path)!,
-    () => written,
-    false,
-    asRead,
-  );
+/** A person's choice, and what they are told once it holds. */
+export interface Choice {
+  choose: Choose;
+  /** The whole design of one side is meant where the two do not go together,
+   * without what the other changed. */
+  whole?: boolean | undefined;
+  /** What waited for the choice, by its files, and what is not kept and in no
+   * revision of the history. Called before anything is changed: it may
+   * refuse. */
+  report: (paths: readonly string[], lost: readonly NotKept[]) => void;
 }
 
 /**
- * Writes what the store changed into a folder that was changed too, under the
- * design lock, and has `load` load the folder that then holds both. False,
- * with nothing changed, when what the two were last the same as is not known.
- * Refuses, changing nothing, a file both changed that `choose` says nothing
- * of, and a design that would not load.
+ * Puts what the store changed and what the folder changed together, under the
+ * design lock: composed and checked in memory, then saved into the store. The
+ * folder is written after that as after any save, and a stop at any moment is
+ * gone on from there (design-composed.ts). False, with nothing changed, when
+ * what the two were last the same as is not known. Refuses, changing nothing,
+ * what `choose` says nothing of, and a design that would not load or that no
+ * save would take.
  *
- * Where the text Pymtheg saved is kept, the folder's own is loaded first: it
- * is then a step in the history, as the saved one is where the folder's is
- * kept.
+ * Where the text Pymtheg saved is kept, the folder's own is saved first: it is
+ * then a step in the history, as the saved one is where the folder's is kept.
  */
 export async function putTogether(
   store: ArchitectureStore,
@@ -213,90 +281,111 @@ export async function putTogether(
   seen: readonly string[],
   state: FolderState,
   text: DesignText,
-  choose: Choose,
-  load: () => Promise<unknown>,
+  { choose, whole: isWhole, report }: Choice,
 ): Promise<boolean> {
   const base = new Map(
     [...manifest].map(([path, file]) => [path, file.digest]),
   );
   if (folderDigest(base) !== meta(store, written)) return false;
-  const mine = changedNextText(
+  let whole: NextText | undefined;
+  const changes = changedNextText(
       store,
       mapDigests(base),
       meta(store, heldPlan),
       meta(store, tracked) === trackedForm ? seen : null,
     ),
+    mine: NextText = {
+      ...changes,
+      // One the store did not change is not made there: seldom asked for.
+      textOf: (path) =>
+        changes.textOf(path) ?? (whole ??= fullNext(store)).textOf(path),
+    },
     composed = (side: Choose) =>
-      compose(base, mine, digestsOfState(state), text, side);
-  const { both, twice } = composed(choose);
-  const problem = planFileProblems(both)[0] ?? unreadable(both);
-  if (problem)
-    throw new ArchitectureConflict(
-      `What Pymtheg saved and what a pull, a checkout or an editor changed in .pymtheg/design/ do not go together: ${problem} Nothing was changed. Fix it in the folder, or keep another of the two texts, then run the command again.`,
-    );
-  // Where the saved text is kept, the folder's is loaded first. One that
-  // cannot be would be gone for good.
+      compose(base, mine, digestsOfState(state), text, side, (path) =>
+        documentHeld(store, path),
+      );
+  const sides: Record<Side, OneSide> = {
+    saved: mine,
+    files: { digests: digestsOfState(state), textOf: (p) => text.get(p)! },
+  };
+  let { both, twice } = composed(choose);
+  const problem = composedProblem(store, both);
+  if (problem) {
+    // Each part fits its side only: the whole of one goes on, once that is
+    // what the person means.
+    const all: Record<Side, DesignText> = {
+      saved: new Map([...mine.digests.keys()].map((p) => [p, mine.textOf(p)])),
+      files: text,
+    };
+    const without = {
+      saved: dropped(base, sides.files, all.saved),
+      files: dropped(base, sides.saved, all.files),
+    };
+    const side = choose(everything);
+    if (!side || (!isWhole && without[side].length))
+      throw new DesignApart(problem, without);
+    both = all[side];
+    twice = [everything];
+    const still = composedProblem(store, both);
+    if (still)
+      throw new ArchitectureConflict(
+        `${side === "files" ? "The design files" : "What Pymtheg saved"} cannot be loaded: ${still} Nothing was changed.`,
+      );
+  }
+  // One that cannot be loaded would be gone for good.
   const first = twice.some((path) => choose(path) === "saved")
     ? composed(() => "files").both
     : null;
-  const lost = first && (planFileProblems(first)[0] ?? unreadable(first));
-  if (lost)
+  const unloadable = first && loadProblem(first);
+  if (unloadable)
     throw new ArchitectureConflict(
-      `The text in .pymtheg/design/ cannot be loaded, so it would be lost if the saved one took its place: ${lost} Nothing was changed. Fix it in the folder, then run the command again.`,
+      `The text in .pymtheg/design/ cannot be loaded, so it would be lost if the saved one took its place: ${unloadable} Nothing was changed. Fix it in the folder, then run the command again.`,
     );
-  // From here the folder is newer than the store, whatever stops this.
-  await setMeta(store, { [writing]: null, [dirty]: "1" });
-  const root = store.projectRoot;
-  let now = text;
-  if (first) {
-    await writeFolder(root, now, first);
-    await load();
-    now = first;
-  }
-  await writeFolder(root, now, both);
-  await load();
+  const lost = notKept(base, sides, both);
+  report(twice, lost);
+  await saveComposed(store, manifest, state, both, first, lost);
   return true;
 }
 
-function unreadable(text: DesignText): string | undefined {
+/** A document of the design when store and folder were last the same. */
+function documentHeld(store: ArchitectureStore, path: string) {
+  const revision = meta(store, writtenRevision),
+    document = path.slice("documents/".length);
+  return revision !== undefined && storeHasDocument(store, document, revision)
+    ? readStoreDocument(store, revision, document).text
+    : undefined;
+}
+
+/** Why a design cannot be loaded, if it cannot: also what holds only for all
+ * of it. */
+function loadProblem(text: DesignText): string | undefined {
+  const inFiles = planFileProblems(text)[0];
+  if (inFiles) return inFiles;
   try {
-    parseDesignText(text);
+    const { planVersions, codeLinks } = parseDesignText(text).design;
+    const open = planVersions.filter(({ status }) => status === "open");
+    if (open.length > 1)
+      return `More than one version is open: ${open.map(({ id }) => id).join(", ")}.`;
+    const links = codeLinks.filter(({ removed }) => !removed);
+    if (new Set(links.map(({ key }) => key)).size < links.length)
+      return "A record has two code links with the same symbol.";
     return undefined;
   } catch (error) {
     return (error as Error).message;
   }
 }
 
-/** The choice said in words: `saved` or `files` alone for everything, or each
- * with the records and files it is for ("saved R1 R4 files D2"). */
-export function chosenIn(words: readonly string[]): {
-  choose: Choose;
-  /** The names given, each with its side. */
-  named: ReadonlyMap<string, Side>;
-} | null {
-  const isSide = (word: string | undefined): word is Side =>
-    word === "saved" || word === "files";
-  const first = words[0];
-  if (!isSide(first)) return null;
-  if (words.length === 1) {
-    return { choose: () => first, named: new Map() };
-  }
-  const named = new Map<string, Side>();
-  let side: Side = first,
-    last = "";
-  for (const word of words) {
-    if (isSide(word)) {
-      if (isSide(last)) return null;
-      side = word;
-    } else {
-      if (named.has(word)) return null;
-      named.set(word, side);
-    }
-    last = word;
-  }
-  if (isSide(last)) return null;
-  return {
-    choose: (path) => named.get(path) ?? named.get(changedName(path)),
-    named,
-  };
+/** Why the composed design would not load, or no save would take it. */
+function composedProblem(
+  store: ArchitectureStore,
+  text: DesignText,
+): string | undefined {
+  const unloadable = loadProblem(text);
+  if (unloadable) return unloadable;
+  const { nameProblem, regression } = prepareSave(
+    store,
+    storeActiveRevisionId(store) ?? null,
+    composedDocuments(store, text),
+  );
+  return nameProblem ?? regression ?? undefined;
 }

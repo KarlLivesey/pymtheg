@@ -34,6 +34,7 @@ import {
 import { Button } from "./ui/Button";
 import { StateMark } from "./ui/StateMark";
 import { shownItemState, shownState } from "./ui/state";
+import { SaveButton } from "./SaveButton";
 
 /**
  * The selected design record with its contract, connections and possible
@@ -250,8 +251,8 @@ export function ArchitectureViewDetail({
                   </p>
                 )}
               {/* The record's main action, first; removal stays last. */}
-              <button
-                className="button primary"
+              <SaveButton
+                look="primary"
                 disabled={planBlocked || stale}
                 onClick={() => {
                   const { item, target } = planEdit(detail);
@@ -259,7 +260,7 @@ export function ArchitectureViewDetail({
                 }}
               >
                 Edit planning record
-              </button>
+              </SaveButton>
               {typeof data.originRevision === "string" && (
                 <p>
                   Based on stored revision{" "}

@@ -9,8 +9,8 @@ import { findWorkspace } from "../project/workspace.js";
 import { storageDirectory } from "../storage/local.js";
 import { vouchForReads } from "../architecture/design-vouch.js";
 import {
+  readWhileRefused,
   shareReadCheck,
-  readWhileWaiting,
 } from "../architecture/design-sync.js";
 import {
   type DesignLoad,
@@ -108,11 +108,10 @@ export async function beginStudio(
       () => designSeen(watch),
       () => designCaughtUp(watch),
     );
-    // Two versions of a record close the plan to saving, not to reading.
-    const close = readWhileWaiting(root);
+    const refuse = readWhileRefused(root);
     const withdraw = () => {
       distrust();
-      close();
+      refuse();
     };
     // The design is loaded now, by the check the first read would make, so
     // the first screen does not wait for all of it: a read arriving while

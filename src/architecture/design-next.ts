@@ -105,6 +105,7 @@ export const digestsOfState = (state: FolderState) =>
  * text on demand, whether there is any design, and the native plan's hash. */
 export interface NextText {
   digests: Map<string, string>;
+  /** The text of a file; of one that is as it was held, only of `fullNext`. */
   textOf: (path: string) => string;
   empty: boolean;
   plan: string | null;

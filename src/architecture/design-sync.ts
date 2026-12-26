@@ -90,10 +90,13 @@ import {
 } from "./design-lock.js";
 import { heldSave } from "./design-held-save.js";
 import {
-  DesignChangedTwice,
-  putTogether,
-  type Choose,
-} from "./design-together.js";
+  finishComposed,
+  notKeptSoFar,
+  type NotKeptOnce,
+} from "./design-composed.js";
+import { refuseUnasked } from "./design-question.js";
+import { putTogether, type Choice } from "./design-together.js";
+import type { Choose } from "./design-belongs.js";
 import {
   type FolderRead,
   type Verified,
@@ -138,6 +141,7 @@ import {
   loadSource,
 } from "./design-contained-edit.js";
 import { heldBefore, replaceDesignData } from "./store-design.js";
+import { activeRevisionId } from "./store-records.js";
 import {
   closeArchitectureStore,
   openArchitectureStore,
@@ -318,6 +322,7 @@ async function save(store: ArchitectureStore, force: boolean) {
   }
   if (folder && stateDigest(folder) === digest) {
     await holdFolder(store, manifest, folder, seen, {
+      [writing]: null,
       [heldPlan]: next.plan,
     });
     return "unchanged" as const;
@@ -896,7 +901,7 @@ function refuseConflicted(text: DesignText) {
   const conflicted = conflictedFiles(text);
   if (conflicted.length)
     throw new ArchitectureConflict(
-      `Git merge conflicts in .pymtheg/design/: ${conflicted.slice(0, 20).join(", ")}${conflicted.length > 20 ? ` and ${conflicted.length - 20} more` : ""}. Resolve them (keep one side, or both under different IDs), commit, and run the command again. Nothing was changed.`,
+      `Git merge conflicts in .pymtheg/design/: ${conflicted.slice(0, 20).join(", ")}${conflicted.length > 20 ? ` and ${conflicted.length - 20} more` : ""}. Resolve them: keep one side, or both under different IDs, and take out Git's marks. Nothing was changed.`,
     );
 }
 
@@ -1090,27 +1095,95 @@ const notStopped = (running: RunningCheck, check: Verified<LoadResult>) =>
 const ended = async (running: RunningCheck, signal?: AbortSignal) =>
   signal ? untilAborted(running.verified, signal) : running.verified;
 
-/** Checkouts shown on a screen: what is there can be read while two versions
- * of something wait for a person's choice (design-together.ts), and only
- * saving waits. For anyone else the read is refused, with what to do. */
-const screens = new Map<
-  string,
-  { names: readonly string[]; at: number; notices: number | undefined }
->();
-/** How long a read takes it that they still wait, without checking again,
- * while the store holds no folder and nothing was noticed of the files. */
-const stillWaitingMs = 2000;
-
-/** Has this process's reads of `root` go on as the store has it while two
- * versions wait; returns the function that ends it. */
-export function readWhileWaiting(root: string): () => void {
-  screens.set(root, { names: [], at: 0, notices: undefined });
-  return () => void screens.delete(root);
+export interface LastPlan {
+  /** Why the design files cannot be loaded; null when they are. */
+  refused: string | null;
+  /** Whether there is an earlier plan, which is then shown. */
+  shown: boolean;
+  /** Counts what is said here: a higher one is newer. 0 while the files were
+   * never refused. */
+  count: number;
 }
-/** What two versions wait of, as the last read of `root` found: records by ID,
- * other files by path. */
-export const waitingDesign = (root: string): readonly string[] =>
-  screens.get(root)?.names ?? [];
+
+/** Checkouts shown on a screen: while the folder cannot be loaded (a merge
+ * with conflicts, a file that is no JSON), the plan is shown as the store has
+ * it, with why beside it. Anyone else's read is refused: nobody acts on an
+ * older plan without knowing. Saving is refused for all. */
+interface Screen extends LastPlan {
+  users: number;
+  /** The folder that was refused, once it was looked at twice: while it is
+   * the same, and the store holds the same, it is refused still. */
+  folder: { manifest: Manifest; digest: string; held: string | null } | null;
+  /** When it was last looked at. */
+  at: number;
+  notices: number | undefined;
+}
+const screens = new Map<string, Screen>();
+/** How long reads share one look at a folder that is refused, while its watch
+ * notices nothing. Without a watch each looks for itself. */
+const sharedLookMs = 1000;
+
+/** Has this process's reads of `root` go on with the store's plan while the
+ * folder cannot be loaded; returns the function that ends it. */
+export function readWhileRefused(root: string): () => void {
+  const screen = screens.get(root) ?? {
+    refused: null,
+    shown: true,
+    count: 0,
+    users: 0,
+    folder: null,
+    at: 0,
+    notices: undefined,
+  };
+  screen.users++;
+  screens.set(root, screen);
+  return () => {
+    if (!--screen.users) screens.delete(root);
+  };
+}
+/** Whether the plan that is read is an older one, as the last read found it. */
+export function lastPlanRead(root: string): LastPlan {
+  const { refused, shown, count } = screens.get(root) ?? {
+    refused: null,
+    shown: true,
+    count: 0,
+  };
+  return { refused, shown, count };
+}
+function sayLastPlan(screen: Screen, refused: string | null, shown: boolean) {
+  if (screen.refused !== refused || screen.shown !== shown) screen.count++;
+  Object.assign(screen, { refused, shown });
+}
+
+/** The folder as it is, by its files' stat keys where they are known. */
+function folderSeen(root: string, screen: Screen): Screen["folder"] {
+  try {
+    const known = screen.folder?.manifest ?? noManifest(),
+      state = scanDesignFolder(root, known, false);
+    return (
+      state && {
+        manifest: manifestOf(state),
+        digest: stateDigest(state),
+        held: heldDigest(root),
+      }
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the store has a plan to go on with. */
+async function hasPlan(root: string) {
+  if (!(await storeExists(root))) return false;
+  const db = openDatabase(storagePath(root, "planning"), { readOnly: true });
+  try {
+    return activeRevisionId(db) !== null;
+  } catch {
+    return false;
+  } finally {
+    db.close();
+  }
+}
 
 /**
  * `loadDesignText` before a read. Reads arriving together share a check:
@@ -1133,29 +1206,45 @@ export async function loadDesignTextForRead(
   signal?: AbortSignal,
 ): Promise<LoadResult> {
   const screen = holdsDesignLock(root) ? undefined : screens.get(root);
-  if (screen?.names.length) {
+  if (!screen) return loadForRead(root, writer, signal);
+  let folder: Screen["folder"] = null;
+  if (screen.refused !== null && screen.shown) {
     await noticesSoFar(root);
-    const notices = watchMark(root)?.notices;
+    const { at, notices } = screen;
     if (
       notices !== undefined &&
-      notices === screen.notices &&
-      vouchClock() - screen.at < stillWaitingMs &&
-      heldDigest(root) === null
+      notices === watchMark(root)?.notices &&
+      vouchClock() - at < sharedLookMs
     )
       return "current";
+    // Looked at before it is loaded: a file mended in between is loaded, or
+    // is another folder at the next look.
+    folder = folderSeen(root, screen);
+    if (
+      folder &&
+      folder.digest === screen.folder?.digest &&
+      folder.held === screen.folder.held
+    ) {
+      Object.assign(screen, {
+        folder,
+        at: vouchClock(),
+        notices: watchMark(root)?.notices,
+      });
+      return "current";
+    }
   }
-  const before = screen && watchMark(root)?.notices;
+  const notices = watchMark(root)?.notices;
   try {
     const result = await loadForRead(root, writer, signal);
-    if (screen) screen.names = [];
+    sayLastPlan(screen, null, true);
+    screen.folder = null;
     return result;
   } catch (error) {
-    if (!screen || !(error instanceof DesignChangedTwice)) throw error;
-    Object.assign(screen, {
-      names: error.names,
-      at: vouchClock(),
-      notices: before,
-    });
+    if (!(error instanceof ArchitectureConflict)) throw error;
+    const shown = await hasPlan(root);
+    sayLastPlan(screen, error.message, shown);
+    Object.assign(screen, { folder, at: vouchClock(), notices });
+    if (!shown) throw error;
     return "current";
   }
 }
@@ -1342,28 +1431,58 @@ export function useLoadPageCache(kib: number) {
   loadCacheKiB = kib;
 }
 
+/** What earlier choices did not keep and no revision has, the last first. */
+export async function keptAside(root: string): Promise<NotKeptOnce[]> {
+  if (!(await storeExists(root))) return [];
+  const store = await openArchitectureStore(root, { readOnly: true });
+  try {
+    return notKeptSoFar(store);
+  } finally {
+    closeArchitectureStore(store);
+  }
+}
+
+/** What `keepDesign` did. */
+export interface KeptDesign {
+  /** Whether anything waited for a choice. */
+  asked: boolean;
+  /** What was not kept and is in no revision of the history, in words;
+   * `keptAside` has it with its text. */
+  lost: readonly string[];
+}
+
 /**
- * Keeps, of each design file changed twice (design-together.ts), the text
- * `choose` says, and what either changed beside them. Returns whether any
- * waited for a choice; one it says nothing of is refused, nothing changed.
+ * Keeps, of what was changed twice (design-together.ts), the side `choose`
+ * says, and what either changed beside it. What waits and has no choice is
+ * refused, and so is a name in `named` that waits for none: nothing is changed.
  */
 export function keepDesign(
   root: string,
   choose: Choose,
+  /** The names the choice was given for; the whole design of one side is meant
+   * (`Choice`). */
+  { named = [], whole }: { named?: Iterable<string>; whole?: boolean } = {},
   writer?: HistoryWriter,
   signal?: AbortSignal,
-): Promise<boolean> {
+): Promise<KeptDesign> {
   return withDesignLock(
     root,
     async () => {
       const state = scanDesignFolder(root, noManifest(), true);
-      if (nothingToLoad(state, await storeView(root))) return false;
-      let asked = false;
-      await loadUnderLock(root, state!, writer, (path) => {
-        asked = true;
-        return choose(path);
-      });
-      return asked;
+      const kept: KeptDesign = { asked: false, lost: [] };
+      const report: Choice["report"] = (paths, lost) => {
+        refuseUnasked(named, paths);
+        kept.asked = paths.length > 0;
+        kept.lost = lost.map(({ said }) => said);
+      };
+      if (!nothingToLoad(state, await storeView(root)))
+        await loadUnderLock(root, state!, writer, {
+          choose,
+          whole,
+          report,
+        });
+      if (!kept.asked) refuseUnasked(named, []);
+      return kept;
     },
     signal,
   );
@@ -1373,7 +1492,7 @@ async function loadUnderLock(
   root: string,
   state: FolderState,
   writer: HistoryWriter | undefined,
-  choose: Choose = () => undefined,
+  choice: Choice = { choose: () => undefined, report: () => {} },
 ) {
   const text = texts(state),
     digest = stateDigest(state),
@@ -1381,8 +1500,9 @@ async function loadUnderLock(
   // A folder write this store started and did not finish (it stopped part
   // way) is finished first (`reconcile`): that folder is its own, not an edit
   // to check.
-  const stopped = !!view?.marks.has(writing);
-  if (!stopped) refuseUnloadable(text);
+  const isOwn =
+    view?.marks.has(writing) === true || view?.marks.get(written) === digest;
+  if (!isOwn) refuseUnloadable(text);
   if (holds(view, state)) return "current";
   const store = await openArchitectureStore(root, writer ? { writer } : {});
   try {
@@ -1392,7 +1512,7 @@ async function loadUnderLock(
     // from the file page by page.
     if (loadCacheKiB !== null)
       store.db.exec(`PRAGMA cache_size=-${loadCacheKiB}`);
-    return await reconcile(store, state, text, digest, choose);
+    return await reconcile(store, state, text, digest, choice);
   } finally {
     closeArchitectureStore(store);
   }
@@ -1416,25 +1536,19 @@ async function reconcile(
   state: FolderState,
   text: DesignText,
   digest: string,
-  choose: Choose,
+  choice: Choice,
 ) {
+  await finishComposed(store);
   const manifest = readManifest(store.db),
     seen = trackedChanges(store.db);
-  // Both changed: put together, then loaded as a folder changed outside.
+  // Both changed: put together in the store, then written as any save is.
   const bothChanged = async () => {
     refuseConflicted(text);
-    const load = async () => {
-      const now = scanDesignFolder(store.projectRoot, noManifest(), true)!;
-      await loadFolder(
-        store,
-        readManifest(store.db),
-        now,
-        texts(now),
-        stateDigest(now),
-      );
-    };
-    if (await putTogether(store, manifest, seen, state, text, choose, load))
+    if (await putTogether(store, manifest, seen, state, text, choice)) {
+      // Files changed outside again since are the next command's.
+      await saveDesignText(store);
       return "rebuilt" as const;
+    }
     // What the two were last the same as is not known, but the folder holds
     // nothing this store has not held: an older state of its own design (left
     // by an earlier version's concurrent writers). The store's current design

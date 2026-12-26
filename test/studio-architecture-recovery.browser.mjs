@@ -151,8 +151,8 @@ try {
   const whole = await readFile(record);
   await writeFile(record, "{ unfinished");
   app = await startStudio({ path: root });
-  // One screen has both failures; at the other the saved draft's is still on
-  // its way when the file is repaired.
+  // The plan is shown as it was last read, and nothing can be saved. At the
+  // other screen the saved draft is still on its way when the file is repaired.
   const answer = Promise.withResolvers();
   const screens = [];
   for (const late of [false, true]) {
@@ -169,17 +169,22 @@ try {
       );
     await screen.goto(app.url);
     await screen.getByRole("link", { name: "Plan", exact: true }).click();
-    await expect(screen.locator(".notice.danger")).toHaveCount(late ? 1 : 2);
+    await expect(screen.locator(".notice.first")).toContainText(
+      "You see the plan as it was last read.",
+    );
+    await expect(
+      screen.getByRole("button", { name: "New record" }),
+    ).toHaveAttribute("aria-disabled", "true");
     screens.push(screen);
   }
   await writeFile(record, whole);
-  await expect(screens[1].locator(".notice.danger")).toHaveCount(0);
+  await expect(screens[1].locator(".notice.first")).toHaveCount(0);
   answer.resolve();
   for (const screen of screens) {
     await expect(
       screen.getByRole("button", { name: "New record" }),
     ).toBeEnabled();
-    await expect(screen.locator(".notice.danger")).toHaveCount(0);
+    await expect(screen.locator(".notice:is(.first, .danger)")).toHaveCount(0);
   }
   console.log(
     "Architecture recovery: incomplete input persisted, restored across server restart, explicitly committed and draft cleared; drafts are per tab and another tab's can be taken over.",

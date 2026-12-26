@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { mergeList } from "../dist/architecture/design-lists.js";
 import { describe, test as nodeTest } from "node:test";
 
 import assert from "node:assert/strict";
@@ -26,7 +27,7 @@ import {
 import { statusCarryHooks } from "../dist/architecture/plan-status-carry.js";
 import { storagePath } from "../dist/storage/local.js";
 import { createRequire, syncBuiltinESMExports } from "node:module";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { tmpdir } from "node:os";
 import {
   codeLinkHistory,
@@ -4213,11 +4214,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       return answer.json();
     };
     try {
-      assert.deepEqual(await read("design-waiting"), { names: ["RX1"] });
+      assert.match((await read("last-plan")).refused, /Two versions of RX1:/);
       assert.ok((await read("architecture/plan-list?view=all")).total);
       const settled = await pym(root, "plan", "keep", "saved", "RX1");
       assert.equal(settled.code, 0, settled.stderr);
-      assert.deepEqual(await read("design-waiting"), { names: [] });
+      assert.equal((await read("last-plan")).refused, null);
     } finally {
       await screen.close();
     }
@@ -4227,7 +4228,93 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       JSON.parse(steps.stdout)
         .items.slice(0, 2)
         .map(({ label }) => label),
-      ["Loaded from .pymtheg/design", "Loaded from .pymtheg/design"],
+      [
+        "Put together with .pymtheg/design",
+        "Put together with .pymtheg/design",
+      ],
+    );
+    // What belongs to a record goes with the choice for it, and so do all the
+    // versions where not the same one is open: never file by file.
+    const orderPath = join(root, ".pymtheg/design/plan/order"),
+      versionPath = join(root, ".pymtheg/design/versions/v3/version.json"),
+      entryPath = join(root, ".pymtheg/design/versions/v3/entries/RX1.json");
+    const whole = () =>
+      Promise.all(
+        [orderPath, versionPath, entryPath].map((path) =>
+          readFile(path, "utf8"),
+        ),
+      );
+    const kept = await whole();
+    for (const [folder, change, changeFiles, message] of [
+      [
+        blocked,
+        ["--title", "Changed here"],
+        async () => {
+          await rm(taken);
+          await rm(entryPath);
+          await writeFile(orderPath, kept[0].replace(/^RX1\n/m, ""));
+        },
+        /RX1 was deleted in the files and changed here: `keep saved` keeps it/,
+      ],
+      [
+        dirname(entryPath),
+        ["--group", ""],
+        () => writeFile(versionPath, kept[1].replace('"open"', '"finished"')),
+        /not the same version is open: `keep saved` goes on with v3, `keep files` with none/,
+      ],
+      // Each fits its side, and no save would take both.
+      [
+        blocked,
+        ["--parent", "R10"],
+        async () => {
+          const other = join(blocked, "R10.json");
+          const record = JSON.parse(await readFile(other, "utf8"));
+          await writeFile(
+            other,
+            JSON.stringify({ ...record, parent: "plan:RX1" }, null, 2) + "\n",
+          );
+        },
+        /RX1 under R10 was put here, R10 under RX1 in the files/,
+      ],
+    ]) {
+      if (folder !== blocked)
+        await writeFile(
+          entryPath,
+          kept[2].replace('"group":""', '"group":"late"'),
+        );
+      assert.equal((await pym(root, "plan", "status")).code, 0);
+      await chmod(folder, 0o500);
+      assert.equal((await pym(root, "plan", "add", "RX1", ...change)).code, 3);
+      await chmod(folder, 0o700);
+      await changeFiles();
+      const asked = await pym(root, "plan", "status");
+      assert.equal(asked.code, 3);
+      assert.match(asked.stderr, message);
+      const keep = await pym(root, "plan", "keep", "saved");
+      assert.equal(keep.code, 0, keep.stderr);
+      assert.deepEqual(await whole(), kept);
+    }
+    assert.match(await readFile(taken, "utf8"), /"Changed here"/);
+    await pym(root, "plan", "add", "RX1", "--parent", "none");
+    // Pymtheg's own lists take the entries of both: of a document, those of the
+    // side its text is from.
+    const headings = (...documents) =>
+      JSON.stringify({
+        documents: documents.map(([path, hash]) => ({ path, hash })),
+      });
+    assert.deepEqual(
+      JSON.parse(
+        mergeList(
+          "documents/.pymtheg-heading-identities.json",
+          {
+            was: headings(["a", 0], ["b", 0], ["gone", 0]),
+            saved: headings(["a", 1], ["b", 0], ["c", 1]),
+            files: headings(["a", 2], ["b", 2], ["gone", 0]),
+          },
+          (path) => (path === "a" ? "saved" : undefined),
+        ),
+      ).documents.map(({ path, hash }) => path + hash),
+      ["a1", "b2", "c1"],
     );
     const again = await fromDocument();
     const detail = (item) => planItemDetail({ ...options, item });

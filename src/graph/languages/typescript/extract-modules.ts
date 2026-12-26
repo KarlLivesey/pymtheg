@@ -51,7 +51,7 @@ export function moduleLinks(state: ExtractionState) {
     range,
   } = state;
 
-  const restsOn = assumptionReader(state);
+  const rests = assumptionReader(state);
   function link(
     sourceKey: string,
     kind: string,
@@ -134,6 +134,8 @@ export function moduleLinks(state: ExtractionState) {
       if (reason) facts.reasonWithoutConfig = reason;
       reason = "incomplete-config";
     }
+    if (!reason && found.targets.length && rests.withheld(kind, at, found))
+      reason = "incomplete-config";
     if (reason === "invalid-code") {
       // Failed: nothing that names a likely answer, only the broken file.
       const cause = found.cause ?? [];
@@ -197,7 +199,11 @@ export function moduleLinks(state: ExtractionState) {
         ? reason === "untyped-require"
         : found.targets.length || found.libraryFacts?.length
     )
-      assume(facts, ...restsOn(kind, at, found));
+      assume(
+        facts,
+        ...rests.labels(kind, at, found),
+        ...(found.libraryFacts?.length ? context.assumedOutside : []),
+      );
     if (found.competingTypes) facts.competingTypes = [...found.competingTypes];
     links.push({
       sourceKey,

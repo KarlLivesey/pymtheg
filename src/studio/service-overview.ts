@@ -3,8 +3,9 @@
  * is a plan, and what changed lately. A part that fails names its error and
  * leaves the rest. */
 import {
+  lastPlanRead,
+  type LastPlan,
   loadDesignTextForRead,
-  waitingDesign,
 } from "../architecture/design-sync.js";
 import { recentSaves } from "../architecture/recent-saves.js";
 import { planRowsFresh } from "../architecture/plan-rows.js";
@@ -57,14 +58,13 @@ const storeHasRecords = ({ db }: ArchitectureStore) =>
   !planRowsFresh(db) ||
   !!db.prepare("SELECT 1 FROM plan_records LIMIT 1").get();
 
-/** What two versions wait of for a person's choice. A folder that cannot be
- * read for another reason is told of where it is read. */
-export async function designWaiting(
+/** Why Studio shows an older plan than the design files hold, if it does. */
+export async function lastPlan(
   { root }: studio.StudioService,
   signal: AbortSignal,
-): Promise<{ names: readonly string[] }> {
+): Promise<LastPlan> {
   await loadDesignTextForRead(root, undefined, signal).catch(() => {});
-  return { names: waitingDesign(root) };
+  return lastPlanRead(root);
 }
 
 export async function studioOverview(
