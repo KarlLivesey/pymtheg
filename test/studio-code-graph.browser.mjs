@@ -31,8 +31,35 @@ try {
       'export function other() { unknownCall(); return import("./missing"); }\n' +
       "export interface Shelf { find(id: string): string }\n" +
       "export class Drawer implements Shelf { find(id: string) { return id; } }\n" +
-      'export function ask(shelf: Shelf) { return shelf.find("a"); }\n' +
-      "export function guess(any: any) { return any.find(); }\n",
+      'export function ask(shelf: Shelf) { const find = shelf.find("a"); return find; }\n' +
+      "export function guess(any: any) { return any.find(); }\n" +
+      "export function twice() {\n  readValue();\n  return readValue();\n}\n",
+  );
+  await writeFile(
+    join(root, "sample.test.ts"),
+    'import { readValue } from "./sample";\nimport { base } from "./busy";\n' +
+      "export function checks() { readValue(); }\nexport function checksBase() { base(); }\n",
+  );
+  // One more than a list begins with; the last calls on two lines.
+  await writeFile(
+    join(root, "busy.ts"),
+    "export function base() { return 1; }\n" +
+      Array.from(
+        { length: 50 },
+        (_, i) => `export function user${i}() { return base(); }\n`,
+      ).join("") +
+      "export function last() {\n  base() + base();\n  return base();\n}\n",
+  );
+  // Under another name, with its own inside a word beside it.
+  await writeFile(
+    join(root, "renamed.ts"),
+    'import { readValue as get } from "./sample";\n' +
+      "export function renamed(readValues: number) { return get() + readValues; }\n",
+  );
+  // More calls of a name than are looked at.
+  await writeFile(
+    join(root, "loud.ts"),
+    `export function loud(any: any) {\n${"  any.base();\n".repeat(1001)}}\n`,
   );
   await executeGraph({ command: "index", root });
   app = await startStudio({ path: root });
@@ -82,12 +109,12 @@ try {
   ).toContainText("./missing on line 3");
   await back.click();
   await expect(showAffected).toBeVisible();
+  const search = page.getByRole("combobox", { name: "Search the code graph" });
+  const results = page.getByRole("listbox", { name: "Search results" });
   // A method called through its interface alone: that nobody calls it for
   // certain is not all that is known.
   const panel = page.locator(".code-graph-panel");
-  await page
-    .getByRole("combobox", { name: "Search the code graph" })
-    .fill("Drawer.find");
+  await search.fill("Drawer.find");
   await page.getByRole("option", { name: /Drawer\.find/ }).click();
   const may = panel.getByRole("region", { name: "Calls that may lead here" });
   await expect(may).toContainText(
@@ -98,12 +125,97 @@ try {
     "1 more call uses the name find; what it calls is not known.",
   );
   await may.getByText("Show the calls").click();
-  await expect(may).toContainText("sample.ts:6");
+  await expect(may.getByRole("listitem").first()).toContainText(
+    'line 6export function ask(shelf: Shelf) { const find = shelf.find("a"); return find; }',
+  );
+  // The call is marked, not the variable of its name.
+  await expect(may.locator("mark + span").first()).toHaveText(
+    '("a"); return find; }',
+  );
+  // Several calls of one function are one row, opened to each; tests are told
+  // by their number, and by name once asked for.
+  await search.fill("readValue");
+  await results.getByRole("option", { name: /^readValue/ }).click();
+  await panel.getByRole("button", { name: "Who uses this" }).click();
+  const readers = graph.getByRole("region", { name: "Who uses readValue" });
+  await expect(readers).toContainText("3 calls in 2 files.");
+  const renamed = readers.getByRole("button", { name: /^renamed/ });
+  await expect(renamed.locator("mark")).toHaveText("get");
+  await expect(renamed.locator("mark + span")).toHaveText("() + readValues; }");
+  const twice = readers.getByRole("button", { name: /^twice/ });
+  await expect(twice).toContainText("2 times");
+  await twice.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    graph.getByRole("region", { name: "Code of twice" }),
+  ).toContainText("sample.ts:10");
+  await expect(readers).not.toContainText("checks");
+  // Going on keeps the way one looks, and the button says so.
+  await page.keyboard.press("ArrowRight");
+  await graph.getByRole("button", { name: "What it uses" }).click();
+  await graph
+    .getByRole("region", { name: "What twice uses" })
+    .getByRole("button", { name: /^readValue/ })
+    .press("Enter");
+  await graph.getByRole("button", { name: /^What readValue uses/ }).click();
+  await expect(
+    graph.getByRole("region", { name: "What readValue uses" }),
+  ).toBeVisible();
+  for (let i = 0; i < 3; i++) await back.click();
+  await readers.getByRole("button", { name: "1 use in tests" }).click();
+  await expect(readers.getByRole("button", { name: /^checks/ })).toBeVisible();
+  await back.click();
+  await expect(panel.getByRole("heading", { level: 2 })).toHaveText(
+    "readValue",
+  );
+  await back.click();
+  await expect(may).toBeVisible();
+  // Beyond the first page and in tests: all can be reached, and Back and a
+  // reload come to the same line of the same list.
+  await search.fill("base");
+  await results.getByRole("option", { name: /^base/ }).click();
+  await panel.getByRole("button", { name: "Who uses this" }).click();
+  const busy = graph.getByRole("region", { name: "Who uses base" });
+  const inTests = busy.getByRole("button", { name: /^checksBase/ });
+  // Where counting stopped, a folder without any is not said to have none.
+  await expect(busy).toContainText("1,000 calls or more use the name base");
+  await page.evaluate(() => (location.hash += "&under=service"));
+  await expect(busy).toContainText(
+    "Only the first 1,000 uncertain calls were looked at: none of them is in service.",
+  );
+  await back.click();
+  const tests = busy.getByRole("button", { name: "1 use in tests" });
+  await tests.click();
+  await expect(inTests).toBeVisible();
+  await busy.getByRole("button", { name: /^Show more: 1 is not/ }).click();
+  const last = busy.getByRole("button", { name: /^last/ });
+  await expect(last).toBeFocused();
+  await expect(last).toContainText("3 times");
+  await last.press("Enter");
+  const second = busy.getByRole("button", { name: /^line 54/ });
+  await page.keyboard.press("ArrowDown");
+  await expect(second).toHaveAttribute("aria-current", "true");
+  await expect(busy.locator('[aria-current="true"]')).toHaveCount(1);
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    graph.getByRole("region", { name: "Who uses last" }),
+  ).toBeVisible();
+  await back.click();
+  await expect(second).toBeFocused();
+  await expect(inTests).toBeVisible();
+  await page.reload();
+  await expect(second).toBeFocused();
+  await expect(inTests).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(second).toHaveCount(0);
+  await expect(last).toBeFocused();
+  await expect(busy.locator('[tabindex="0"]')).toHaveCount(1);
+  await back.click();
+  await back.click();
+  await expect(may).toBeVisible();
   await back.click();
   await expect(showAffected).toBeVisible();
   // Search with the keyboard, keeping focus in the field while choosing.
-  const search = page.getByRole("combobox", { name: "Search the code graph" });
-  const results = page.getByRole("listbox", { name: "Search results" });
   await search.fill("ComputeTotal");
   await expect(results).toContainText("ComputeTotal");
   await search.press("ArrowDown");
@@ -241,14 +353,18 @@ try {
     "func ComputeTotal",
   );
   await expect(panel.locator(".code-graph-fan")).toContainText("calls");
-  const caller = graph.locator(".code-graph-node.type-symbol", {
-    hasText: "main",
-  });
+  const users = graph.getByRole("region", { name: "Who uses ComputeTotal" });
+  const caller = users.getByRole("button", { name: /^main/ });
   const level = page.locator(".code-graph-crumbs strong");
-  // Focus: what touches ComputeTotal, one click.
-  await panel.getByRole("button", { name: "What touches this" }).click();
-  await expect(level).toHaveText("what touches ComputeTotal");
-  await expect(caller).toBeVisible();
+  // Who uses ComputeTotal, and on which line, one click.
+  await panel.getByRole("button", { name: "Who uses this" }).click();
+  await expect(level).toHaveText("who uses ComputeTotal");
+  await expect(users).toContainText("1 call in 1 file.");
+  await expect(users).toContainText("No uncertain call names it.");
+  await expect(caller).toBeFocused();
+  await expect(caller).toContainText(
+    "fmt.Println(pricing.ComputeTotal(cart.Items()))",
+  );
   // Back restores the selected declaration. Forward returns to its callers.
   await back.click();
   await expect(panel.locator(".code-graph-source")).toContainText(
@@ -256,7 +372,7 @@ try {
   );
   await expect(level).toHaveText("total.go");
   await forward.click();
-  await expect(level).toHaveText("what touches ComputeTotal");
+  await expect(level).toHaveText("who uses ComputeTotal");
   await expect(caller).toBeVisible();
   await page.screenshot({
     path: browserEvidence("product-audit/code-graph-focus.png"),
@@ -266,7 +382,29 @@ try {
   const start = graph.getByRole("group", { name: "Call path start" });
   await panel.getByRole("button", { name: "Start a call path here" }).click();
   await expect(start).toContainText("ComputeTotal");
-  await caller.press("Space");
+  // By keys alone: the call in its place, the caller's own users, and Back to
+  // the very line; Escape closes the code first, then leaves.
+  await caller.press("Enter");
+  const code = graph.getByRole("region", { name: "Code of main" });
+  await expect(
+    code.locator("strong", { hasText: "ComputeTotal" }),
+  ).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(level).toHaveText("who uses main");
+  await expect(
+    graph.getByRole("region", { name: "Who uses main" }),
+  ).toContainText("Nothing uses it for certain.");
+  await back.click();
+  await expect(code).toBeVisible();
+  await expect(caller).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(code).toHaveCount(0);
+  await expect(caller).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(level).toHaveText("total.go");
+  await back.click();
+  await caller.press("Enter");
+  await page.keyboard.press("ArrowRight");
   await panel
     .getByRole("button", { name: "Call path from ComputeTotal to here" })
     .click();
@@ -332,13 +470,16 @@ try {
   await start.getByRole("button", { name: "Clear start" }).click();
   await expect(start).toHaveCount(0);
   await back.click();
-  await expect(level).toHaveText("what touches ComputeTotal");
-  await expect(caller).toHaveAttribute("aria-pressed", "true");
-  await caller.press("Escape");
+  await expect(level).toHaveText("who uses main");
+  await back.click();
+  await expect(caller).toHaveAttribute("aria-current", "true");
+  await back.click();
+  await expect(level).toHaveText("total.go");
+  await total.press("Escape");
   await expect(
     graph.getByRole("region", { name: "Level summary" }),
   ).toBeVisible();
-  await expect(caller).toBeFocused();
+  await expect(total).toBeFocused();
   // Plan from the graph: a planned item appears as its own node.
   await graph
     .getByRole("navigation", { name: "Graph level" })
@@ -854,7 +995,7 @@ try {
     .locator(".code-graph-node", { hasText: "f0" })
     .first()
     .press("Space");
-  await graph.getByRole("button", { name: "What touches this" }).click();
+  await graph.getByRole("button", { name: "Who uses this" }).click();
   await expect(graph).toContainText("1 file has functions on very long");
   const codeChanged = await api("/api/code-graph/drift-fix", {
     revision: offered.revision,

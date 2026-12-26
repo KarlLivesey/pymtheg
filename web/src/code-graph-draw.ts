@@ -22,7 +22,10 @@ export type Level =
       name: string;
       file: string;
       direction: "out" | "in";
+      /** 1 is told as a list, more is drawn. */
       depth: number;
+      /** The list holds only what is in this folder. */
+      under?: string;
     }
   | {
       type: "path";

@@ -20,7 +20,10 @@ import { ReindexCode } from "./ReindexCode";
 import { OneAction } from "./OneAction";
 import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
 import { Slot } from "./Slots";
+import { CodeUses } from "./CodeUses";
+import { PossibleCallers } from "./PossibleCallers";
 import { Popover } from "./ui/Popover";
+import { Segmented } from "./ui/Segmented";
 import type { Address } from "./address";
 import type { Ask } from "./useAddress";
 
@@ -44,11 +47,15 @@ export function CodeGraphView({
   /** Opens a planning record (`R1`) in the architecture view. */
   onOpenRecord?: ((item: string) => void) | undefined;
 }) {
-  const { level, setLevel, selected, setSelected, goingInto } = useGraphPlace(
-    start,
-    ask,
-    onShown,
-  );
+  const {
+    level,
+    setLevel,
+    selected,
+    setSelected,
+    goingInto,
+    listed: amount,
+    setListed,
+  } = useGraphPlace(start, ask, onShown);
   const {
     status,
     initialStatusPending,
@@ -191,10 +198,12 @@ export function CodeGraphView({
         </p>
       </section>
     );
-  const focusOn = (node: FocusTarget, direction: "out" | "in") =>
+  const focusOn = ({ id, name, file }: FocusTarget, direction: "out" | "in") =>
     setLevel({
       type: "focus",
-      ...node,
+      id,
+      name,
+      file,
       direction,
       depth: level.type === "focus" ? level.depth : 1,
     });
@@ -232,7 +241,113 @@ export function CodeGraphView({
       setLevel({ type: "file", path: id.slice(5) });
   };
   const linksPending = !!data && "linksReady" in data && !data.linksReady;
-  const panelNode = drawn && selected ? panelFor(data!, drawn, selected) : null;
+  // Its direct users are a list: a drawing of them cannot be read.
+  const listed = level.type === "focus" && level.depth === 1 ? level : null;
+  const shownNode = listed ? listed.id : selected;
+  const panelNode =
+    drawn && shownNode ? panelFor(data!, drawn, shownNode) : null;
+  const show = (path: string, id: string) => {
+    setLevel({ type: "file", path }, id);
+    graph.current?.focus();
+  };
+  const failed = (status?.counts?.failed ?? 0) + (status?.counts?.partial ?? 0);
+  const leftOut = data && "focus" in data && data.leftOut && (
+    <p className="muted">{data.leftOut}</p>
+  );
+  const about = (
+    <OneAction>
+      <CodeGraphPanel
+        linksPending={linksPending}
+        codeChanges={codeChanges}
+        selected={panelNode}
+        nodes={drawn?.nodes ?? []}
+        edges={drawn?.edges ?? []}
+        onSelect={setSelected}
+        onFocus={focusOn}
+        onOpenProblem={openProblem}
+        onProblemRead={
+          problem
+            ? (section) => {
+                setProblem(null);
+                if (document.activeElement === graph.current) section?.focus();
+              }
+            : null
+        }
+        listed={listed?.direction}
+        onShowInFile={
+          panelNode?.type === "file" ||
+          level.type === "focus" ||
+          level.type === "path"
+            ? show
+            : null
+        }
+        plan={overlay ? plan : null}
+        planItems={(selected && overlay?.byNode.get(selected)?.list) || []}
+        planning={{
+          group:
+            level.type === "folder"
+              ? level.dir
+              : level.type === "file"
+                ? level.path
+                : "",
+          parent:
+            level.type === "plan"
+              ? { item: level.item, title: level.title }
+              : undefined,
+          revision: plan && "revision" in plan ? String(plan.revision) : "",
+          // Keep the requested version while its overlay is loading.
+          version:
+            showPlan && plan && viewedVersion
+              ? {
+                  id: viewedVersion,
+                  finished: viewedVersion !== openVersion?.id,
+                  showOpen: openVersion
+                    ? () => {
+                        setPlanVersion(openVersion.id);
+                        // The button goes with the choice it offered.
+                        graph.current?.focus({ preventScroll: true });
+                      }
+                    : undefined,
+                  titles: Object.fromEntries(
+                    plan.versions.map((v) => [v.id, v.title]),
+                  ),
+                }
+              : undefined,
+          // Items this level shows, to connect a new or edited one to.
+          items: overlay
+            ? [
+                ...overlay.planned,
+                ...[...overlay.byNode.values()].flatMap((n) => n.list),
+              ]
+            : [],
+          onChanged: (select) => {
+            setPlanTick((n) => n + 1);
+            if (select) {
+              // A new item belongs to the open version, even when
+              // planning from a finished one. Follow the open plan again.
+              if (plan?.version?.status === "finished") {
+                setPlanRead(null);
+                setPlanVersion("");
+              }
+              setSelected(select);
+            }
+          },
+          onOpenRecord,
+        }}
+        pathStart={pathStart}
+        onPathStart={setPathStart}
+        onPath={(to) => pathStart && tracePath(pathStart, to)}
+        onOpen={
+          selected &&
+          ((panelNode?.type === "file" &&
+            !(level.type === "file" && selected === "@file")) ||
+            (panelNode?.type === "group" && panelNode.node.type === "dir"))
+            ? () => open(selected)
+            : null
+        }
+      />
+    </OneAction>
+  );
   return (
     <section
       ref={graph}
@@ -431,26 +546,43 @@ export function CodeGraphView({
         }}
       />
       {(level.type === "focus" || level.type === "path") && (
-        <label className="code-graph-depth">
-          {level.type === "path" ? "Maximum calls" : "Links away"}{" "}
-          <select
-            value={level.depth}
-            onChange={(e) =>
-              setLevel({ ...level, depth: Number(e.target.value) })
-            }
-          >
-            {Array.from({ length: level.type === "path" ? 10 : 4 }, (_, i) => (
-              <option key={i + 1}>{i + 1}</option>
-            ))}
-          </select>
-        </label>
+        <div className="code-graph-asked">
+          {level.type === "focus" && (
+            <Segmented
+              label="Which way"
+              options={[
+                ["in", "Who uses it"],
+                ["out", "What it uses"],
+              ]}
+              value={level.direction}
+              onChange={(direction) => focusOn(level, direction)}
+            />
+          )}
+          <label className="code-graph-depth">
+            {level.type === "path" ? "Maximum calls" : "Links away"}{" "}
+            <select
+              value={level.depth}
+              onChange={(e) =>
+                setLevel({ ...level, depth: Number(e.target.value) })
+              }
+            >
+              {Array.from(
+                { length: level.type === "path" ? 10 : 4 },
+                (_, i) => (
+                  <option key={i + 1} value={i + 1}>
+                    {i + 1}
+                    {level.type === "focus" && (i ? ", drawn" : ", listed")}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+        </div>
       )}
       {level.type === "path" && data && "focus" in data && (
         <CallPathResult data={data} to={level.to} onTrace={tracePath} />
       )}
-      {data && "focus" in data && data.leftOut && (
-        <p className="muted">{data.leftOut}</p>
-      )}
+      {!listed && leftOut}
       {(linksPending || refreshingLinks) && !levelError && (
         <p className="muted" role="status">
           {refreshingLinks
@@ -458,128 +590,76 @@ export function CodeGraphView({
             : "Counting the links between these nodes…"}
         </p>
       )}
-      <div className="code-graph-body">
-        {drawn ? (
-          <CodeGraphCanvas
-            nodes={drawn.nodes}
-            edges={drawn.edges}
-            selected={selected}
-            reveal={
-              level.type === "folder" || level.type === "file"
-                ? (level.anchor ?? null)
-                : null
-            }
-            showOpen={showOpen}
-            planOnly={!!overlay && planOnly}
-            onSelect={setSelected}
-            onOpen={open}
-          />
-        ) : levelError || statusError ? null : (
-          <GraphLevelLoading
-            kind={level.type}
-            cancelled={searchCancelled}
-            cancel={cancelSearch}
-            retry={retryLevel}
-            graph={graph}
-          />
-        )}
-        <OneAction>
-          <CodeGraphPanel
-            linksPending={linksPending}
-            codeChanges={codeChanges}
-            selected={panelNode}
-            nodes={drawn?.nodes ?? []}
-            edges={drawn?.edges ?? []}
-            onSelect={setSelected}
-            onFocus={focusOn}
-            onOpenProblem={openProblem}
-            onProblemRead={
-              problem
-                ? (section) => {
-                    setProblem(null);
-                    if (document.activeElement === graph.current)
-                      section?.focus();
-                  }
-                : null
-            }
-            onShowInFile={
-              panelNode?.type === "file" ||
-              level.type === "focus" ||
-              level.type === "path"
-                ? (path, id) => {
-                    setLevel({ type: "file", path }, id);
-                    graph.current?.focus();
-                  }
-                : null
-            }
-            plan={overlay ? plan : null}
-            planItems={(selected && overlay?.byNode.get(selected)?.list) || []}
-            planning={{
-              group:
-                level.type === "folder"
-                  ? level.dir
-                  : level.type === "file"
-                    ? level.path
-                    : "",
-              parent:
-                level.type === "plan"
-                  ? { item: level.item, title: level.title }
-                  : undefined,
-              revision: plan && "revision" in plan ? String(plan.revision) : "",
-              // Keep the requested version while its overlay is loading.
-              version:
-                showPlan && plan && viewedVersion
-                  ? {
-                      id: viewedVersion,
-                      finished: viewedVersion !== openVersion?.id,
-                      showOpen: openVersion
-                        ? () => {
-                            setPlanVersion(openVersion.id);
-                            // The button goes with the choice it offered.
-                            graph.current?.focus({ preventScroll: true });
-                          }
-                        : undefined,
-                      titles: Object.fromEntries(
-                        plan.versions.map((v) => [v.id, v.title]),
-                      ),
-                    }
-                  : undefined,
-              // Items this level shows, to connect a new or edited one to.
-              items: overlay
-                ? [
-                    ...overlay.planned,
-                    ...[...overlay.byNode.values()].flatMap((n) => n.list),
-                  ]
-                : [],
-              onChanged: (select) => {
-                setPlanTick((n) => n + 1);
-                if (select) {
-                  // A new item belongs to the open version, even when
-                  // planning from a finished one. Follow the open plan again.
-                  if (plan?.version?.status === "finished") {
-                    setPlanRead(null);
-                    setPlanVersion("");
-                  }
-                  setSelected(select);
-                }
-              },
-              onOpenRecord,
-            }}
-            pathStart={pathStart}
-            onPathStart={setPathStart}
-            onPath={(to) => pathStart && tracePath(pathStart, to)}
-            onOpen={
-              selected &&
-              ((panelNode?.type === "file" &&
-                !(level.type === "file" && selected === "@file")) ||
-                (panelNode?.type === "group" && panelNode.node.type === "dir"))
-                ? () => open(selected)
-                : null
-            }
-          />
-        </OneAction>
-      </div>
-      {data && "focus" in data && data.more > 0 && (
+      {listed && drawn ? (
+        <CodeUses
+          key={`${listed.id} ${listed.direction} ${listed.under}`}
+          target={listed}
+          direction={listed.direction}
+          under={listed.under ?? ""}
+          onUnder={(folder) =>
+            folder
+              ? setLevel({ ...listed, under: folder })
+              : focusOn(listed, listed.direction)
+          }
+          listed={amount ?? {}}
+          onListed={setListed}
+          selected={selected?.startsWith("use:") ? selected : null}
+          onSelect={(line) => setSelected(line ?? listed.id)}
+          onGo={(to, from) => {
+            goingInto(from);
+            focusOn(to, listed.direction);
+          }}
+          onLeave={() => show(listed.file, listed.id)}
+          codeChanges={codeChanges}
+          uncertain={(after) => (
+            <>
+              <PossibleCallers
+                id={listed.id}
+                after={after}
+                listed
+                under={listed.under ?? ""}
+              />
+              {failed > 0 && (
+                <p className="muted">
+                  {failed === 1 ? "1 file" : `${short(failed)} files`} could not
+                  be read whole: a call in there may be missing.
+                </p>
+              )}
+              {leftOut}
+            </>
+          )}
+          about={about}
+        />
+      ) : (
+        <div className="code-graph-body">
+          {drawn ? (
+            <CodeGraphCanvas
+              nodes={drawn.nodes}
+              edges={drawn.edges}
+              selected={selected}
+              reveal={
+                level.type === "folder" || level.type === "file"
+                  ? (level.anchor ?? null)
+                  : null
+              }
+              showOpen={showOpen}
+              planOnly={!!overlay && planOnly}
+              onSelect={setSelected}
+              onOpen={open}
+            />
+          ) : levelError || statusError ? null : (
+            <GraphLevelLoading
+              kind={level.type}
+              cancelled={searchCancelled}
+              cancel={cancelSearch}
+              retry={retryLevel}
+              graph={graph}
+            />
+          )}
+          {about}
+        </div>
+      )}
+      {data && "focus" in data && !listed && data.more > 0 && (
         <p className="muted">
           {`${data.more}${data.atLeast ? " or more" : ""} more ${data.depth > 1 ? "are within reach" : data.direction === "in" ? "use it directly" : "are used directly"}; not drawn.`}
         </p>
