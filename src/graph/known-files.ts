@@ -19,7 +19,9 @@ import {
 import { basename, dirname, join } from "node:path";
 import type { KnownFile } from "./command-snapshot.js";
 
-const schema = "pymtheg.known-files/v1";
+// Records of the first form can be of a file system whose change time tells
+// nothing (`changeTimeTells`): they count for nothing.
+const schema = "pymtheg.known-files/v2";
 type Row = [
   path: string,
   stat: string,
