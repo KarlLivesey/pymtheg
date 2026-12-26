@@ -48,7 +48,6 @@ export function CodeGraphPanel({
   onOpen,
   onSelect,
   onFocus,
-  onShow,
   onShowInFile,
   onOpenProblem,
   onProblemRead,
@@ -69,7 +68,6 @@ export function CodeGraphPanel({
   onFocus: (node: FocusTarget, direction: "out" | "in") => void;
   onOpenProblem: (path: string) => void;
   onProblemRead: ((section: HTMLElement | null) => void) | null;
-  onShow: (path: string, id: string) => void;
   onShowInFile: ((path: string, id: string) => void) | null;
   pathStart: FocusTarget | null;
   onPathStart: (node: FocusTarget) => void;
@@ -432,12 +430,11 @@ export function CodeGraphPanel({
           onOpen={planning.onOpenRecord}
         />
       )}
-      {selected.type === "symbol" && (
+      {selected.type === "symbol" && details.last && (
         <PossibleCallers
           key={selected.id}
           id={selected.id}
-          codeChanges={codeChanges}
-          onShow={onShow}
+          after={details.last}
         />
       )}
       {fan && <FanTable fan={fan} />}

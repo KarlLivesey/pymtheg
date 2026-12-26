@@ -58,7 +58,6 @@ export function possibleCallers(store: SqliteGraphStore, id: string) {
     early: graphStore.atSyntaxLevel(store),
     why,
     calls: calls.slice(0, CALLS).map(({ source, file, line }) => ({
-      id: source?.id,
       name: source ? shownName(source) : "The file itself",
       file,
       line,

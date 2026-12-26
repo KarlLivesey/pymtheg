@@ -502,10 +502,6 @@ export function CodeGraphView({
                   }
                 : null
             }
-            onShow={(path, id) => {
-              setLevel({ type: "file", path }, id);
-              graph.current?.focus();
-            }}
             onShowInFile={
               panelNode?.type === "file" ||
               level.type === "focus" ||

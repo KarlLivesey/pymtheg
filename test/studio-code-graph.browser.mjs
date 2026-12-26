@@ -99,11 +99,6 @@ try {
   );
   await may.getByText("Show the calls").click();
   await expect(may).toContainText("sample.ts:6");
-  await may.getByRole("button", { name: "ask", exact: true }).click();
-  await expect(panel.getByRole("heading", { level: 2 })).toHaveText("ask");
-  await expect(may).toHaveCount(0);
-  await back.click();
-  await expect(may).toBeVisible();
   await back.click();
   await expect(showAffected).toBeVisible();
   // Search with the keyboard, keeping focus in the field while choosing.
