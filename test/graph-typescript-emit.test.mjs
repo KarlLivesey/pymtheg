@@ -548,7 +548,11 @@ test("a build config that states an entry's file and its source leads to it", as
   const here = 'resolve(import.meta.dirname, "dist/main.js")';
   const config = (text) => ({ "tool.config.js": `export default ${text};` });
   const stating = {
-    stated: { "tool.config.js": stated('"src/one.ts"', here) },
+    stated: {
+      "tool.config.js": stated('"src/one.ts"', here),
+      "src/one.ts":
+        "export function open() {}\nexport interface Has<R> { one: R }\n",
+    },
     pattern: {
       "tool.config.js":
         'import { resolve } from "node:path";\nconst here = import.meta.dirname;\nexport default { input: { main: resolve(here, "src/one.ts"), other: "src/two.ts" }, output: { dir: "dist", names: "[name].js" } };',
@@ -615,6 +619,11 @@ test("a build config that states an entry's file and its source leads to it", as
       ...Object.entries({ ...stating, ...silent }).flatMap(([name, files]) =>
         lib(name, files),
       ),
+      // The source is reached by its path too, and its interface is extended.
+      [
+        "again.ts",
+        'import "./packages/stated/src/one.ts";\nimport * as all from "stated";\nlet kept = all;\nkept.open();\ndeclare module "stated" { interface Has<R> { again: R } }',
+      ],
       [
         "use.ts",
         [...names, ...open]
@@ -626,6 +635,13 @@ test("a build config that states an entry's file and its source leads to it", as
     ]),
     async (graph, report) => {
       clean(report);
+      const other = graph.link("again.ts", "open", "calls");
+      assert.equal(graph.target(other), "packages/stated/src/one.ts#open");
+      assert.deepEqual(other.data.assumes, [
+        "ts-unbuilt-entry-is-stated-by-build",
+      ]);
+      const own = graph.link("again.ts", "R", "references");
+      assert.equal(own.data.localBinding?.name, "R");
       const calls = (each) =>
         each.map((name) => graph.link("use.ts", name, "calls"));
       const found = calls(names);
