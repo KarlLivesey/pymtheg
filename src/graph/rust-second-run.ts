@@ -179,7 +179,7 @@ function whyHeld(
   const free = usableBytes();
   return free < needs || free - growth * peakBytes < leftFree
     ? {
-        why: `${run} needs about ${gigabytes(needs)} of memory and is to leave ${gigabytes(leftFree)} free; ${gigabytes(free)} are free. It starts once there is enough${anyway}`,
+        why: `${run} needs about ${gigabytes(needs)} of memory and is to leave ${gigabytes(leftFree)} free; ${gigabytes(free)} are free. An agent's MCP server or Studio starts it once there is enough${anyway}`,
         short: true,
       }
     : undefined;
