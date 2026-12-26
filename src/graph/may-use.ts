@@ -30,8 +30,9 @@ export interface MayUse {
   reasons: MayReason[];
   /** Calls of the same name, of which nothing more is known. */
   named: { calls: number; uses: Use[] };
-  /** Counting stopped: there can be more. */
+  /** Counting stopped after `looked`: there can be more. */
   atLeast: boolean;
+  looked: number;
   /** The first index has not finished: no call was followed yet. */
   early: boolean;
 }
@@ -92,11 +93,12 @@ export function mayUse(
       at: file,
       kind,
       start: range.start,
+      stop: range.end,
     });
   }
   const locations = graphLocations(store);
   const rows = (sites: LinkSite[], most: number) =>
-    rowsOf(locations, usersIn(sites), symbol.file, most);
+    rowsOf(locations, usersIn(sites), symbol, most);
   const same = byReason.get("name-only ")?.sites ?? [];
   return {
     name: symbol.name,
@@ -113,6 +115,7 @@ export function mayUse(
     ),
     named: { calls: same.length, uses: rows(same, named) },
     atLeast: data.countsTruncated as boolean,
+    looked: CALLER_COUNT_BOUND,
     early: graphStore.atSyntaxLevel(store),
   };
 }

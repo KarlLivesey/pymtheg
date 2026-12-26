@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Durable verification history: every MCP check, simulation and verification
-// run is one row of `.pymtheg/shared/verification.sqlite`, so a run
+// Durable verification history: every check, simulation and verification run
+// of an MCP connection is one row of `.pymtheg/shared/verification.sqlite`, so a run
 // stays readable by its ID after the connection's in-memory window has moved
 // on, and across connections. Only an initialised project keeps it (a check
 // never creates `.pymtheg`). Rows are read one at a time; the typed model is
@@ -8,12 +8,21 @@
 import { existsSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { json } from "../shared/identity.js";
-import { openDatabase, storagePath } from "../storage/local.js";
-import { rolledBack } from "../storage/write-lock.js";
-import type { AgentRun } from "./workspace.js";
+import { openDatabase, storagePath } from "./local.js";
+import { rolledBack } from "./write-lock.js";
 
 /** The newest runs kept; older rows are removed as new ones are written. */
 export const historyLimit = 1000;
+
+/** What the history needs to know of a run; the rest is kept as it is. */
+export interface KeptRun {
+  id: string;
+  /** The design it checked. */
+  file: string;
+  report?: { snapshot?: { files?: readonly { file: string }[] } };
+  /** Its typed model, which is not kept. */
+  ir?: unknown;
+}
 
 /** The history of one project: its connections, opened at first use. */
 export interface RunHistory {
@@ -64,7 +73,7 @@ function readable(history: RunHistory) {
 
 /** Keeps a finished run (its report, inputs and settings; not its typed
  * model). A run that cannot be kept stays readable on this connection. */
-export function saveRun(history: RunHistory, run: AgentRun): void {
+export function saveRun(history: RunHistory, run: KeptRun): void {
   try {
     const db = connection(history);
     if (!db) return;
@@ -98,13 +107,17 @@ export function saveRun(history: RunHistory, run: AgentRun): void {
   }
 }
 
-/** A kept run by its ID, without its typed model; undefined if none. */
-export function loadRun(history: RunHistory, id: string): AgentRun | undefined {
+/** A kept run by its ID, as its writer saved it, without its typed model;
+ * undefined if none. */
+export function loadRun<Run extends KeptRun>(
+  history: RunHistory,
+  id: string,
+): (Run & { ir: null }) | undefined {
   const db = readable(history);
   const row = db?.prepare("SELECT body FROM runs WHERE id = ?").get(id) as
     | { body: string }
     | undefined;
-  return row ? { ...(JSON.parse(row.body) as AgentRun), ir: null } : undefined;
+  return row ? { ...(JSON.parse(row.body) as Run), ir: null } : undefined;
 }
 
 /** The newest kept run IDs, oldest first, and how many are kept. */
@@ -156,7 +169,7 @@ export function exportRuns(
     let omittedPrivate = 0,
       omittedLocal = 0;
     for (const row of rows) {
-      const run = JSON.parse(row.body) as AgentRun;
+      const run = JSON.parse(row.body) as KeptRun;
       const inputs = [
         run.file,
         ...(run.report?.snapshot?.files ?? []).map((f) => f.file),
@@ -195,7 +208,7 @@ export function importRuns(
       for (const run of runs) {
         if (db.prepare("SELECT 1 FROM runs WHERE id = ?").get(run.id)) continue;
         const body = run.body.split(rootMarker).join(inJson(root));
-        if ((JSON.parse(body) as AgentRun).id !== run.id)
+        if ((JSON.parse(body) as KeptRun).id !== run.id)
           throw Error("A shared run's body does not match its ID");
         const { next } = db
           .prepare("SELECT coalesce(max(sequence), 0) + 1 AS next FROM runs")

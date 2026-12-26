@@ -15,7 +15,7 @@ import {
 } from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import { planDrift } from "../architecture/plan-drift.js";
-import { driftTitles } from "./drift-titles.js";
+import { driftTitles } from "../architecture/drift-titles.js";
 import { driftHints } from "../architecture/plan-drift-hints.js";
 import {
   graphVersionChoices,

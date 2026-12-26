@@ -73,6 +73,10 @@
 .use-line code {
   font-size: var(--text-caption);
 }
+/* In a sentence it is a word, no line. */
+.use-line.more code {
+  display: inline;
+}
 .use-line mark {
   background: color-mix(in srgb, var(--action) 16%, transparent);
   color: inherit;

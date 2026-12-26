@@ -76,7 +76,7 @@ import {
   runHistory,
   saveRun,
   type RunHistory,
-} from "./run-history.js";
+} from "../storage/run-history.js";
 interface MachineChecks {
   cover?: string;
   deadlockFree?: boolean;
@@ -696,7 +696,7 @@ export async function typedModel(
 export function keptRun(workspace: AgentWorkspace, id: string): AgentRun {
   let run = workspace.runs.get(id);
   if (!run) {
-    run = loadRun(workspace.history, id);
+    run = loadRun<AgentRun>(workspace.history, id);
     if (run) remember(workspace, run);
   }
   if (!run)

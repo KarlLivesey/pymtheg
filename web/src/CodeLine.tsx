@@ -10,7 +10,7 @@ export function CodeLine({
   line,
   text,
   from,
-  mark,
+  to,
   times = 1,
 }: {
   /** Whose line it is; not said again under the first of several. */
@@ -19,19 +19,12 @@ export function CodeLine({
   how?: string | undefined;
   line: number;
   text: string;
-  /** Where in it the use begins: the name is marked from there on. */
+  /** Where in it the name is that is marked. */
   from: number;
-  /** What is used: the last part of its name is marked in the line. */
-  mark: string;
+  to: number;
   /** How often the same one does. */
   times?: number;
 }) {
-  const word = mark.split(/[.:]+/).at(-1)!;
-  // The use begins with the name, or with what the file calls it by.
-  const named = word ? text.indexOf(word, from) : -1;
-  const [used] = /^[\w$]*/.exec(text.slice(from))!;
-  const at = named < 0 ? from : named;
-  const end = at + (named < 0 ? used : word).length;
   return (
     <>
       {name !== undefined && (
@@ -46,10 +39,10 @@ export function CodeLine({
       <code>
         {/* The end gives way first, then the beginning: never the name. */}
         <span className="use-before">
-          <bdi>{text.slice(0, at)}</bdi>
+          <bdi>{text.slice(0, from)}</bdi>
         </span>
-        {end > at && <mark>{text.slice(at, end)}</mark>}
-        <span className="use-after">{text.slice(end)}</span>
+        {to > from && <mark>{text.slice(from, to)}</mark>}
+        <span className="use-after">{text.slice(to)}</span>
       </code>
       {times > 1 && <small className="use-more">{times} times</small>}
     </>

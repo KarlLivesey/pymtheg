@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 import "../shared/quiet-warnings.js";
 import { parentPort, workerData } from "node:worker_threads";
-import { compactHistory } from "../architecture/history-maintenance.js";
-import { estimatePruning } from "../architecture/history-prune.js";
+import { compactHistory } from "./history-maintenance.js";
+import { estimatePruning } from "./history-prune.js";
 
 const { root, cancelled, keep } = workerData as {
   root: string;

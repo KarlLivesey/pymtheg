@@ -21,8 +21,9 @@ export interface UseSite {
   file: string;
   line: number;
   text: string;
-  /** Where in the text the use begins. */
+  /** Where in the text the name is, as the file has it. */
   from: number;
+  to: number;
 }
 /** A user, or for `out` what is used. */
 export interface Use {
@@ -93,6 +94,8 @@ export function usesOf(
     inTests = users.filter(inTest);
   const files = new Set(code.map(([first]) => first.file));
   const locations = graphLocations(store);
+  const used =
+    direction === "in" && symbol ? symbol : { file: own };
   return {
     calls: code.flat().filter(({ kind }) => kind === "calls").length,
     users: code.length,
@@ -106,11 +109,11 @@ export function usesOf(
       under,
     ),
     uses: [
-      ...rowsOf(locations, code, own, limit),
+      ...rowsOf(locations, code, used, limit),
       ...rowsOf(
         locations,
         inTests,
-        own,
+        used,
         tests ?? (code.length ? 0 : limit),
       ).map((use) => ({ ...use, test: true })),
     ],
@@ -130,14 +133,15 @@ export function usersIn(sites: readonly LinkSite[]): Sites[] {
   }
   return [...users.values()];
 }
-/** The users nearest to a file as rows, with their lines. */
+/** The users nearest to `file` as rows, with their lines; `name` is what they
+ * use there, or without it each of them is what is used. */
 export function rowsOf(
   locations: GraphLocations,
   users: readonly Sites[],
-  own: string,
+  { file, name }: { file: string; name?: string },
   most: number,
 ): Use[] {
-  const near = nearness(own);
+  const near = nearness(file);
   return users
     .toSorted(
       ([a], [b]) =>
@@ -149,11 +153,15 @@ export function rowsOf(
     .map((sites) => {
       const [first] = sites;
       const byLine = new Map<string, UseSite>();
-      for (const { kind, at, start } of sites) {
-        const site = { kind, file: at, ...lineAt(locations, at, start) };
+      for (const { kind, at, start, stop } of sites) {
+        const range = { start, end: stop };
+        const found = lineAt(locations, at, range, name ?? first.name);
+        const site = { kind, file: at, ...found };
         const key = `${at}:${site.line}`;
         // One that calls it there may name it there as well.
-        if (!byLine.has(key) || kind === "calls") byLine.set(key, site);
+        const same = byLine.get(key);
+        if (!same || (kind === "calls" && same.kind !== "calls"))
+          byLine.set(key, site);
       }
       return {
         id: first.other,
@@ -168,22 +176,59 @@ export function rowsOf(
     });
 }
 
-/** The number and the text of the line at an offset, and where in that text
- * the offset is. A long line is cut around it. */
-export function lineAt(locations: GraphLocations, file: string, start: number) {
-  const { line } = locate(locations, file, { start, end: start });
-  const range = lineRange(locations, file, line);
-  const whole = range
-    ? locations.files.get(file)!.text.slice(range.start, range.end)
-    : "";
-  const text = whole.trim();
-  const indent = whole.length - whole.trimStart().length;
-  const from = Math.max(0, start - (range?.start ?? start) - indent);
+const NAME = "[\\p{L}\\p{N}_$]+";
+const lastName = new RegExp(`${NAME}$`, "u"),
+  firstName = new RegExp(`^${NAME}`, "u");
+/** Where in the text that names a declaration its name is: the last one of
+ * `store.open`, whatever the file calls it. What does not end in a name (a
+ * whole `impl`, a call's result) has it somewhere, or begins with one. */
+function nameIn(text: string, name: string): [from: number, to: number] {
+  // A statement (`mod store;`) ends after it.
+  const last = lastName.exec(text.replace(/\s*;$/, ""));
+  if (last) return [last.index, last.index + last[0].length];
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1))
+    if (
+      name &&
+      !lastName.test(text.slice(0, at)) &&
+      !firstName.test(text.slice(at + name.length))
+    )
+      return [at, at + name.length];
+  return [0, firstName.exec(text)?.[0].length ?? 0];
+}
+
+/** The line on which `name` is used: its number, its text, and the name in
+ * it. A long line is cut around that. */
+export function lineAt(
+  locations: GraphLocations,
+  file: string,
+  range: { start: number; end: number },
+  name: string,
+) {
+  const at = locate(locations, file, range);
+  const source = locations.files.get(file)!.text;
+  const [first, end] = nameIn(source.slice(range.start, range.end), name);
+  const start = range.start + first;
+  const { line } = first ? locate(locations, file, { start, end: start }) : at;
+  const whole = lineRange(locations, file, line)!;
+  const text = source.slice(whole.start, whole.end);
+  const indent = text.length - text.trimStart().length;
+  const from = start - whole.start - indent;
   const cut = from + WIDTH / 2 > WIDTH ? from - WIDTH / 2 : 0;
-  const shown = text.slice(cut, cut + WIDTH);
-  return cut
-    ? { line, text: `…${shown}`, from: from - cut + 1 }
-    : { line, text: shown, from };
+  // No half of a character at either end.
+  const shown = text
+    .trim()
+    .slice(cut, cut + WIDTH)
+    .replace(/^\p{Surrogate}|\p{Surrogate}$/gu, (half) =>
+      " ".repeat(half.length),
+    );
+  const before = cut ? "…" : "";
+  const begins = before.length + from - cut;
+  return {
+    line,
+    text: before + shown,
+    from: begins,
+    to: begins + end - first,
+  };
 }
 
 /** Whether a file is in a folder; "" is the project. */

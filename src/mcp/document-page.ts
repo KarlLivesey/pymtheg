@@ -2,7 +2,7 @@
 import { stateOf } from "../architecture/native-rows.js";
 import type { ArchitectureStore } from "../architecture/store.js";
 import { textPage } from "../shared/text-pages.js";
-import { documentFromStore } from "../studio/service-architecture-queries.js";
+import { documentFromStore } from "../architecture/store-document.js";
 
 // Keep one unfinished document per connection. Reopening the store or writing
 // through any connection must check the stored text and its hash again.

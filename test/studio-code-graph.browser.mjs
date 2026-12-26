@@ -50,6 +50,17 @@ try {
       ).join("") +
       "export function last() {\n  base() + base();\n  return base();\n}\n",
   );
+  // Under another name, with its own inside a word beside it.
+  await writeFile(
+    join(root, "renamed.ts"),
+    'import { readValue as get } from "./sample";\n' +
+      "export function renamed(readValues: number) { return get() + readValues; }\n",
+  );
+  // More calls of a name than are looked at.
+  await writeFile(
+    join(root, "loud.ts"),
+    `export function loud(any: any) {\n${"  any.base();\n".repeat(1001)}}\n`,
+  );
   await executeGraph({ command: "index", root });
   app = await startStudio({ path: root });
   browser = await browserType().launch({
@@ -147,7 +158,10 @@ try {
   await results.getByRole("option", { name: /^readValue/ }).click();
   await panel.getByRole("button", { name: "Who uses this" }).click();
   const readers = graph.getByRole("region", { name: "Who uses readValue" });
-  await expect(readers).toContainText("2 calls in 1 file.");
+  await expect(readers).toContainText("3 calls in 2 files.");
+  const renamed = readers.getByRole("button", { name: /^renamed/ });
+  await expect(renamed.locator("mark")).toHaveText("get");
+  await expect(renamed.locator("mark + span")).toHaveText("() + readValues; }");
   const twice = readers.getByRole("button", { name: /^twice/ });
   await expect(twice).toContainText("2 times");
   await twice.press("Enter");
@@ -156,6 +170,18 @@ try {
     graph.getByRole("region", { name: "Code of twice" }),
   ).toContainText("sample.ts:10");
   await expect(readers).not.toContainText("checks");
+  // Going on keeps the way one looks, and the button says so.
+  await page.keyboard.press("ArrowRight");
+  await graph.getByRole("button", { name: "What it uses" }).click();
+  await graph
+    .getByRole("region", { name: "What twice uses" })
+    .getByRole("button", { name: /^readValue/ })
+    .press("Enter");
+  await graph.getByRole("button", { name: /^What readValue uses/ }).click();
+  await expect(
+    graph.getByRole("region", { name: "What readValue uses" }),
+  ).toBeVisible();
+  for (let i = 0; i < 3; i++) await back.click();
   await readers.getByRole("button", { name: "1 use in tests" }).click();
   await expect(readers.getByRole("button", { name: /^checks/ })).toBeVisible();
   await back.click();
@@ -171,6 +197,13 @@ try {
   await panel.getByRole("button", { name: "Who uses this" }).click();
   const busy = graph.getByRole("region", { name: "Who uses base" });
   const inTests = busy.getByRole("button", { name: /^checksBase/ });
+  // Where counting stopped, a folder without any is not said to have none.
+  await expect(busy).toContainText("1,000 calls or more use the name base");
+  await page.evaluate(() => (location.hash += "&under=service"));
+  await expect(busy).toContainText(
+    "Only the first 1,000 uncertain calls were looked at: none of them is in service.",
+  );
+  await back.click();
   const tests = busy.getByRole("button", { name: "1 use in tests" });
   await tests.click();
   await expect(inTests).toBeVisible();

@@ -6,7 +6,7 @@ import { checkCodeLinks } from "../architecture/code-links.js";
 import { listCodeLinks } from "../architecture/code-links-list.js";
 import type { ResolvedCodeLink } from "../architecture/code-links-types.js";
 import { planDrift, type PlanDrift } from "../architecture/plan-drift.js";
-import { driftTitles } from "./drift-titles.js";
+import { driftTitles } from "../architecture/drift-titles.js";
 import { codeLinkMark } from "../architecture/code-link-changes.js";
 import { openGraph } from "../architecture/code-links-graph.js";
 import {

@@ -133,7 +133,12 @@ export function CodeUses({
     if (!next.current) return;
     const { test, index } = next.current;
     const use = (test ? inTests : code)[index];
-    if (use && keys.focus(spot(use, use.sites[0]!))) next.current = null;
+    if (!use) return;
+    next.current = null;
+    // Unless one has gone on to something else meanwhile.
+    const at = document.activeElement;
+    if (at === document.body || list.current?.contains(at))
+      keys.focus(spot(use, use.sites[0]!));
   });
   // The list is where one works: the focus comes to it, or back to the line
   // one left, unless it is somewhere already.
@@ -188,7 +193,7 @@ export function CodeUses({
             line={site.line}
             text={site.text}
             from={site.from}
-            mark={direction === "in" ? target.name : use.name}
+            to={site.to}
             times={first ? use.count : 1}
           />
         </button>
@@ -197,6 +202,7 @@ export function CodeUses({
             use={use}
             site={site}
             name={nameOf(use)}
+            direction={direction}
             onGo={goTo(use, mine)}
           />
         )}
@@ -330,7 +336,9 @@ export function CodeUses({
               !may.reasons.length &&
               !may.early && (
                 <p className="muted">
-                  No uncertain call{under && ` in ${under}`} names it.
+                  {may.atLeast
+                    ? `Only the first ${may.looked.toLocaleString("en")} uncertain calls were looked at: none of them is in ${under}.`
+                    : `No uncertain call${under && ` in ${under}`} names it.`}
                 </p>
               )
             )}
@@ -378,6 +386,7 @@ export function CodeUses({
           <CodeHere
             {...open}
             name={nameOf(open.use)}
+            direction={direction}
             onGo={goTo(open.use, selected!)}
           />
         </section>
@@ -455,17 +464,21 @@ function CodeHere({
   use,
   site,
   name,
+  direction,
   onGo,
 }: {
   use: Use;
   site: UseSite;
   name: string;
+  /** Of the list, which one goes on in. */
+  direction: "in" | "out";
   onGo: (() => void) | null;
 }) {
   const { last, error, retry } = usePanelRead<CodeLines | null>(
     `code-graph/lines?path=${encodeURIComponent(site.file)}&line=${site.line}`,
     use,
   );
+  const who = name === "The file itself" ? "it" : name;
   const code = useRef<HTMLDivElement>(null);
   const hasRead = !!last;
   useLayoutEffect(() => {
@@ -490,7 +503,7 @@ function CodeHere({
             aria-keyshortcuts="ArrowRight"
             onClick={onGo}
           >
-            Who uses {name === "The file itself" ? "it" : name}{" "}
+            {direction === "in" ? `Who uses ${who}` : `What ${who} uses`}{" "}
             <kbd className="for-keys">→</kbd>
           </button>
         )}
