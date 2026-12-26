@@ -53,8 +53,12 @@ const heapOf = (key: string, { text, file }: Parsed): number =>
       : BYTES_PER_CHARACTER) +
   64 +
   2 * key.length;
-/** No more is kept than this, by that estimate. */
-export const KEPT_PARSE_BYTES = 512 * 1024 * 1024;
+/** No more is kept than this, by that estimate: an eighth of the heap on a
+ * machine with little memory. */
+const KEPT_PARSE_BYTES = Math.min(
+  512 * 1024 * 1024,
+  getHeapStatistics().heap_size_limit / 8,
+);
 /**
  * The most text of files kept for programs after the next: a twelfth of the
  * heap this process may use, by the estimate above, and no more than was
@@ -153,7 +157,10 @@ function usedLast(
 /** What is kept of this analysis's parses, and of those kept before it that it
  * did not use, up to the bound: installed files first, which change least,
  * then the project's own, and of each those of this analysis first. */
-export function keptParses(shared: SharedParses): KeptParses | undefined {
+export function keptParses(
+  shared: SharedParses,
+  most = KEPT_PARSE_BYTES,
+): KeptParses | undefined {
   if (!shared.recorded || shared.rebuilt) return undefined;
   detachCurrent(shared);
   const files = new Map<string, Parsed>();
@@ -164,7 +171,7 @@ export function keptParses(shared: SharedParses): KeptParses | undefined {
       if (hasNodeModulesSegment(parsed.file.fileName) !== installed) continue;
       if (files.has(id)) continue;
       const more = counted.has(parsed.file) ? 0 : heapOf(id, parsed);
-      if (bytes + more > KEPT_PARSE_BYTES) continue;
+      if (bytes + more > most) continue;
       bytes += more;
       counted.add(parsed.file);
       // The key is copied: one built from a compiler path may share memory
