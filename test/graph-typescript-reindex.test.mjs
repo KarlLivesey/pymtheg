@@ -690,6 +690,41 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
     `function Old() {\n  this.name = "";\n  ${member}\n}\nfunction init() {\n  ${given}\n}\ninit();\nexports.Old = Old;\nexports.first = "";\n`;
   const inner = (gives, stops) =>
     `export function make() {\n  return { go() {} };\n}\nexport function holder() {\n  const inner = (): ReturnType<typeof make> | undefined => {\n    ${gives}\n  };\n  const stop = () => {\n    ${stops}\n  };\n  return { gate: inner(), stop };\n}\n`;
+  // What each function is without a written type rests on its body, but for
+  // what is held by something of one.
+  const seen = ({
+    open = "",
+    stop = "",
+    set = "",
+    grown = "",
+    held = "",
+    either = "return new A();",
+    later = "",
+    made = "",
+  } = {}) =>
+    `import { A, B } from "../src/f";\nimport { fail } from "../src/fail";
+export function ensure(value: unknown): asserts value is A {\n  if (!value) throw 0;\n}
+const log = (...all: unknown[]) => void all;
+export function open(value: A | B) {\n  ${open}\n  return value;\n}
+export function get() {\n  let item: A | undefined = new A();\n  const set: () => void = () => {\n    ${set}\n  };\n  set();\n  return () => item;\n}
+export function grown() {\n  const all = [];\n  ${grown}\n  return all;\n}
+type Held = (flag: boolean) => () => { a(): void };\nexport const held: Held = (flag) => () => {\n  ${held}\n  return new A();\n};
+type Either = (() => A) | (() => B);\nexport function either() {\n  const one: Either = () => {\n    ${either}\n  };\n  return one;\n}
+export async function* later() {\n  let value: A | B = new A();\n  ${later}\n  yield value;\n}
+export const stop = () => {\n  ${stop}\n};
+export const made = () => {\n  ${made}\n  return { a: new A(), b: new B() };\n};\nexport { log };\n`;
+  // Whether an edit is known to be unseen without a description of the file.
+  let steps = 0;
+  const shape = (name, body, unseen = false) => ({
+    name,
+    edit: { "strict/seen.ts": seen(body) },
+    ...(unseen && { scoped: true }),
+    check: () => {
+      const described = statistics.surfaceSteps - steps;
+      steps = statistics.surfaceSteps;
+      if (unseen) assert.equal(described, 0, name);
+    },
+  });
   // Files that see f.ts: sees.ts, far.ts, and look.ts, which looks up what
   // makes an object. Of \`end\` a caller sees whether it comes back.
   await equalAfterEdits(
@@ -936,7 +971,89 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
         name: "members a JavaScript body gives",
         edit: { "src/old.js": old("this.late = [];", "exports.more = 1;") },
       },
-      { name: "and does not", edit: { "src/old.js": old("", "") } },
+      {
+        name: "and does not, with two files more",
+        edit: {
+          "src/old.js": old("", ""),
+          "strict/tsconfig.json": JSON.stringify({
+            compilerOptions: { strict: true, types: [], lib: ["es2022"] },
+          }),
+          "strict/seen.ts": seen(),
+          "strict/types.ts": `import type { A } from "../src/f";
+import type * as seen from "./seen";
+export type Given = ReturnType<typeof seen.open>;
+export type Never = [ReturnType<typeof seen.stop>] extends [never] ? A : string;
+export type Sure = undefined extends ReturnType<ReturnType<typeof seen.get>> ? string : A;
+export type Grown = ReturnType<typeof seen.grown>[number];
+export type Held = ReturnType<ReturnType<typeof seen.held>>;
+export type Either = ReturnType<ReturnType<typeof seen.either>>;
+export type Later = ReturnType<typeof seen.later> extends AsyncGenerator<infer T> ? T : never;
+export type Made = ReturnType<typeof seen.made>["b"];
+`,
+          // By types alone: no walk of it goes into a body of seen.ts.
+          "strict/asks.ts": `import type * as types from "./types";
+declare const given: types.Given;
+given.a();
+declare const never: types.Never;
+never.a();
+declare const sure: types.Sure;
+sure.a();
+declare const grown: types.Grown;
+grown.a();
+declare const held: types.Held;
+held.a();
+declare const either: types.Either;
+either.b();
+declare const later: types.Later;
+later.a();
+declare const made: types.Made;
+made.b();
+`,
+        },
+        check: () => void (steps = statistics.surfaceSteps),
+      },
+      shape("a call added", { open: 'log("here", value);' }, true),
+      shape("another text in it", { open: 'log("there", value);' }, true),
+      shape(
+        "a constant and a function that nothing names",
+        { made: "const own = () => new B();\n  log(own());" },
+        true,
+      ),
+      shape("a call that asserts", { open: "ensure(value);" }),
+      shape("one that never comes back", { stop: "fail();" }),
+      shape("neither", {}),
+      shape("a function called in place", {
+        stop: "(() => {\n    throw 0;\n  })();",
+      }),
+      shape("a choice", { open: "log(value instanceof A && value);" }),
+      shape("a condition that narrows", {
+        open: "if (value instanceof B) return new A();",
+      }),
+      shape("another condition", {
+        open: "if (value instanceof A) return new A();",
+      }),
+      shape("an assignment to what is given back", {
+        open: "value = new A();",
+      }),
+      shape("a name of its own for it", { made: "const A = B;" }),
+      shape("a local that is assigned", { set: "item = undefined;" }),
+      shape("another one of that name", {
+        set: "let item: undefined;\n    item = undefined;",
+      }),
+      shape("the one around it again", { set: "item = undefined;" }),
+      shape("and it is read alone", { set: "log(item);" }),
+      shape("an array that grows", { grown: "all.push(new A());" }),
+      shape("by another type", { grown: "all.push(new B());" }),
+      shape("what is given back later", { later: "value = new B();" }),
+      shape("one more", { later: "yield new B();" }),
+      shape("what is waited for", { later: "await fail();" }),
+      shape("none", {}),
+      shape(
+        "in what a written type holds",
+        { held: "if (Math.random()) return { a() {} };" },
+        true,
+      ),
+      shape("in what one of two holds", { either: "return new B();" }),
     ],
     typescriptModule(),
   );

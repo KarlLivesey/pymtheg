@@ -8,8 +8,9 @@
 //   gives nothing back, or it is held by something of a written type;
 // - in other functions, statements that are only run (`onlyRun`).
 // The caller has compared the syntactic surfaces (scoped.ts), which hold what
-// the whole-program scans read inside bodies.
+// the whole-program scans read inside bodies: every assignment too, in order.
 import ts from "typescript";
+import { syntax } from "./extract-context.js";
 import { calledInPlace, closed, inModule } from "./scoped-contained.js";
 
 /** What the checker is asked, of the text before and of the one after: calls
@@ -41,7 +42,7 @@ export function unseenEdit(
         x !== body
           ? same(x, y)
           : alone
-            ? sameCaptures(body, other)
+            ? [body, other].every(tellsCaptures)
             : unseen(x, y, [a, b], false),
       );
     }
@@ -184,65 +185,34 @@ function namesIn(
   visit(node);
   return names;
 }
-const isVariable = ({ parent }: ts.Identifier): boolean =>
-  ts.isVariableDeclaration(parent) ||
-  ts.isBindingElement(parent) ||
-  ts.isParameter(parent);
-/** What an expression or a loop assigns to. */
-function assigned(node: ts.Node): ts.Node | undefined {
-  if (ts.isBinaryExpression(node))
-    return node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
-      ? node.left
-      : undefined;
-  if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node))
-    return node.operator === ts.SyntaxKind.PlusPlusToken ||
-      node.operator === ts.SyntaxKind.MinusMinusToken
-      ? node.operand
-      : undefined;
-  return (ts.isForInStatement(node) || ts.isForOfStatement(node)) &&
-    !ts.isVariableDeclarationList(node.initializer)
-    ? node.initializer
-    : undefined;
-}
+const isDeclared = (name: ts.Identifier): boolean =>
+  (name.parent as ts.NamedDeclaration).name === name &&
+  !ts.isPropertyAccessExpression(name.parent);
+/** Whether it is assigned to: by any operator, a loop or a pattern. */
+const isWritten = (node: ts.Node): boolean =>
+  (ts.isIdentifier(node) ||
+    ts.isPropertyAccessExpression(node) ||
+    ts.isElementAccessExpression(node)) &&
+  !!syntax.getAssignmentTargetKind(node);
 
 /**
- * Whether two bodies assign the same of what is declared around them: such a
- * variable is not narrowed in other functions. Not told where a body has a
- * variable of its own of that name.
+ * Whether what a body assigns can be told to be what it assigned: a variable
+ * of a function around it that is, is not narrowed in others. Both texts have
+ * the same assignments, but a name in one can mean another variable now where
+ * the body has one like it too.
  */
-function sameCaptures(a: ts.Node, b: ts.Node): boolean {
-  const captured = (body: ts.Node): string | undefined => {
-    const around = namesIn(
-      body.getSourceFile(),
-      isVariable,
-      (at) =>
-        at === body ||
-        (ts.isFunctionLike(at) && (at.end <= body.pos || at.pos >= body.end)),
-    );
-    const own = namesIn(body, isVariable);
-    const targets = new Set<string>();
-    const told = (node: ts.Node): boolean => {
-      let target = assigned(node);
-      while (
-        target &&
-        (ts.isPropertyAccessExpression(target) ||
-          ts.isElementAccessExpression(target))
-      )
-        target = target.expression;
-      const names = [...(target ? namesIn(target) : [])].filter((name) =>
-        around.has(name),
-      );
-      for (const name of names) targets.add(name);
-      return (
-        !names.some((name) => own.has(name)) &&
-        !ts.forEachChild(node, (child) => !told(child))
-      );
-    };
-    return told(body) ? [...targets].sort().join() : undefined;
-  };
-  const before = captured(a);
-  return before !== undefined && before === captured(b);
+function tellsCaptures(body: ts.Node): boolean {
+  const around = namesIn(
+    body.getSourceFile(),
+    isDeclared,
+    (at) =>
+      at === body ||
+      (ts.isFunctionLike(at) && (at.end <= body.pos || at.pos >= body.end)),
+  );
+  const own = namesIn(body, isDeclared);
+  return ![...namesIn(body, isWritten)].some(
+    (name) => own.has(name) && around.has(name),
+  );
 }
 
 /** What the compiler follows from one line to the next beside assignments:
@@ -272,7 +242,7 @@ function onlyRun(
   const calls: ts.CallExpression[] = [];
   /** `inner`: in a function written there, which is not run in line. */
   const leaves = (node: ts.Node, inner: boolean): boolean =>
-    !!assigned(node) ||
+    isWritten(node) ||
     ts.isClassLike(node) ||
     ts.isDeleteExpression(node) ||
     (!inner &&
@@ -294,7 +264,7 @@ function onlyRun(
     } else if (
       !ts.isVariableStatement(statement) ||
       !(statement.declarationList.flags & ts.NodeFlags.BlockScoped) ||
-      [...namesIn(statement, isVariable)].some((name) => others.has(name))
+      [...namesIn(statement, isDeclared)].some((name) => others.has(name))
     )
       return undefined;
   }
