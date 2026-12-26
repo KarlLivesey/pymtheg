@@ -268,6 +268,10 @@ try {
   await entry.selectOption("Small");
   await page.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(head).toContainText("1 fault");
+  // An edit above it: what was found is of the text before, and leads there.
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.insertText("// One more line above.\n");
   await entry.selectOption("Big");
   await page.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(head).toContainText(/Exploring.*1 fault.*Before this run/);
@@ -278,6 +282,8 @@ try {
   await expect(page.locator(".analysis-content")).toContainText(
     "Invariant open violated",
   );
+  await page.getByRole("button", { name: "Show where it fails" }).click();
+  await expect(page.locator(".cm-content")).not.toContainText("One more line");
   // Also where a link of the results has opened another file.
   await openView(page, "Structure");
   await page.getByRole("button", { name: /^Open one source/ }).click();

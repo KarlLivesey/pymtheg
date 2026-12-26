@@ -24,7 +24,7 @@ import type {
 } from "../../src/studio/protocol";
 import { editorOffsets } from "../../src/studio/editor-offsets";
 import type { RecoveryView } from "../../src/studio/recovery";
-import { mergeRun } from "../../src/studio/state";
+import { mergeRun, runToShow } from "../../src/studio/state";
 import { AnalysisPane } from "./AnalysisPane";
 import { api, run as readRun } from "./api";
 import {
@@ -156,7 +156,12 @@ function App() {
     [editorCursor, setEditorCursor] = useState(0),
     [snapshotCursor, setSnapshotCursor] = useState(0),
     [referenceSymbol, setReferenceSymbol] = useState<SymbolView | null>(null);
-  const current = runs.find((r) => r.id === selectedRun) ?? runs[0] ?? null,
+  const chosen = runs.find((r) => r.id === selectedRun) ?? runs[0] ?? null;
+  // What is said of a run, its places in the text and the text itself are all
+  // of this one, also while the chosen one goes on.
+  const [last, setLast] = useState<StudioRun | null>(null);
+  if (chosen && chosen.status !== "running" && chosen !== last) setLast(chosen);
+  const current = runToShow(chosen, last),
     report = current?.report ?? null;
   const selection = useAnalysisSelection(current?.id, editorOpen);
   const { tab, setTab, resetFindingFilters } = selection;
@@ -338,7 +343,7 @@ function App() {
   const otherRun =
     active &&
     !(starting && active.request.clientId === clientId) &&
-    (active.id !== current?.id || active.request.file !== file)
+    (active.id !== chosen?.id || active.request.file !== file)
       ? active
       : undefined;
   const cancellation = useRunCancellation(active);
@@ -723,7 +728,7 @@ function App() {
     <StatusBar
       current={current}
       active={active}
-      previous={!!evidence?.warning}
+      previous={!!evidence?.warning && current === chosen}
       recovery={recovery}
       hasUnsavedWork={hasUnsavedWork}
     />
@@ -1206,6 +1211,7 @@ function App() {
                   checkedCurrent={checkedCurrent}
                   runs={runs}
                   current={current}
+                  isBefore={current !== chosen}
                   active={otherRun ? undefined : active}
                   evidence={evidence}
                   symbols={symbols}

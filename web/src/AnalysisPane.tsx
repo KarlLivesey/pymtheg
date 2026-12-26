@@ -4,7 +4,6 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { standing, type Standing } from "../../src/reporting/standing";
 import type { Report } from "../../src/reporting/report";
-import { runToShow } from "../../src/studio/state";
 import type { Span } from "../../src/shared/identity";
 import type {
   ProjectView,
@@ -59,6 +58,7 @@ export function AnalysisPane({
   checkedCurrent,
   runs,
   current,
+  isBefore,
   active,
   evidence,
   symbols,
@@ -93,6 +93,8 @@ export function AnalysisPane({
   checkedCurrent: boolean;
   runs: StudioRun[];
   current: StudioRun | null;
+  /** It is the one before, while the chosen one goes on. */
+  isBefore: boolean;
   active: StudioRun | undefined;
   evidence: RunContext;
   symbols: SymbolView[];
@@ -150,30 +152,24 @@ export function AnalysisPane({
         contentRef.current?.focus();
     },
   );
-  // Everything about results below is of this one run, the head and the views.
-  const [last, setLast] = useState<StudioRun | null>(null);
-  const shownRun = runToShow(current, last);
-  if (shownRun && shownRun !== last) setLast(shownRun);
-  const shown = shownRun?.report ?? null;
-  const isKept = !!shownRun && shownRun !== current;
+  // The results are of a run that ended: one that goes on has only a part.
+  const ended = current?.status === "running" ? null : current;
+  const shown = ended?.report ?? null;
   // The default trace and an explicit link to the first trace share settings.
   // Leave the result list untouched until a trace has been selected.
   const firstTrace =
     selectedResult &&
     traceTargets(shown?.results).values().next().value?.propertyId;
   const traceSettings = useTraceSettings(
-    shownRun?.id,
+    ended?.id,
     selectedResult === firstTrace ? "" : selectedResult,
   );
-  const evidenceSettings = useEvidenceSettings(
-    shownRun?.id,
-    shown?.results,
-  );
-  const workSettings = useResultListSettings(shownRun?.id);
+  const evidenceSettings = useEvidenceSettings(ended?.id, shown?.results);
+  const workSettings = useResultListSettings(ended?.id);
   const [findingStart, setFindingStart] = useState(0);
   if (
     useChanged([
-      shownRun?.id,
+      ended?.id,
       filter,
       query,
       selection.findingFile,
@@ -210,7 +206,7 @@ export function AnalysisPane({
       : undefined;
   const locate = useSnapshotLocation(
     project?.root,
-    tab === "evidence" ? shown : tryOpen ? report : null,
+    tryOpen || tab === "evidence" ? report : null,
   );
   function sourceLink(span: Span, action: string, preview?: "excerpt") {
     const location = locate(span, preview);
@@ -261,7 +257,7 @@ export function AnalysisPane({
         run={current}
         active={active?.request.file === file ? active : undefined}
         context={evidence}
-        isKept={isKept}
+        isKept={isBefore}
         onFaults={() => goTo("error")}
         onLooks={() => goTo("other")}
         onUnproven={() => showEvidence("unresolved")}
@@ -399,7 +395,7 @@ export function AnalysisPane({
             settings={workSettings}
             onJump={onJump}
             root={project?.root}
-            current={shownRun}
+            current={ended}
             runs={runs}
             baseline={baseline}
             onBaseline={setBaseline}
@@ -407,7 +403,7 @@ export function AnalysisPane({
         )}
         {tab === "trace" && (
           <TraceView
-            key={shownRun?.id}
+            key={ended?.id}
             report={shown}
             root={project?.root}
             settings={traceSettings}
@@ -426,9 +422,9 @@ export function AnalysisPane({
             pathSource={{ locate, onOpen: onJump }}
             settings={evidenceSettings}
             priorityCheck={
-              shownRun?.request.deadlockFree
+              ended?.request.deadlockFree
                 ? "deadlock-free"
-                : shownRun?.request.cover
+                : ended?.request.cover
                   ? "state-domains"
                   : undefined
             }

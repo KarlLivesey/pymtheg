@@ -12,14 +12,17 @@ export function mergeRun(
   );
 }
 
-/** The run whose results are shown: while one goes on, its report is only a
- * part, and the last that ended stays, if it is of the same file. */
+/** The run that is looked at: while the chosen one goes on, its report is only
+ * a part, and the last that ended with one stays, if it is of the same file. */
 export function runToShow(
   run: StudioRun | null,
   last: StudioRun | null,
 ): StudioRun | null {
-  if (run?.status !== "running") return run;
-  return last?.request.file === run.request.file ? last : null;
+  return run?.status === "running" &&
+    last?.report &&
+    last.request.file === run.request.file
+    ? last
+    : run;
 }
 
 /** It is there, and its text is known. */

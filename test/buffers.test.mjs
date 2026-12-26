@@ -170,19 +170,20 @@ test("in whatever order answers and events come, the newest seen of a file is wh
 
 // ---- the run that is shown
 test("while a run goes on, the last one of the same file that ended is shown", () => {
-  const run = (status, file = "a.pym") => ({ status, request: { file } });
+  const run = (status, file = "a.pym", report = {}) => ({
+    status,
+    report,
+    request: { file },
+  });
   const last = run("completed");
-  for (const [now, before, shown] of [
-    [run("running"), last, "last"],
-    [run("running", "b.pym"), last, "none"],
-    [run("running"), null, "none"],
-    [run("completed"), last, "now"],
-    [run("cancelled"), last, "now"],
-    [run("failed"), last, "now"],
-    [null, last, "none"],
+  for (const [now, before, isLast] of [
+    [run("running"), last, true],
+    [run("running", "b.pym"), last, false],
+    [run("running"), null, false],
+    [run("running"), run("failed", "a.pym", null), false],
+    [run("completed"), last, false],
+    [run("cancelled"), last, false],
+    [null, last, false],
   ])
-    assert.equal(
-      runToShow(now, before),
-      { now, last: before, none: null }[shown],
-    );
+    assert.equal(runToShow(now, before), isLast ? before : now);
 });
