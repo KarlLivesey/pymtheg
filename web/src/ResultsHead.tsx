@@ -62,9 +62,9 @@ export function ResultsHead({
   ];
   const open = words && [
     ...(words.unproven ? [link(words.unproven, onUnproven)] : []),
-    ...(words.untried && !active ? [words.untried] : []),
+    ...(words.untried && !active && !isKept ? [words.untried] : []),
   ];
-  const again = context?.warning && !active;
+  const again = context?.warning && !active && !isKept;
   return (
     <div className={`results-head ${isOlder ? "older" : ""}`}>
       <h2 className="sr-only">{title}</h2>
@@ -81,8 +81,12 @@ export function ResultsHead({
         ) : (
           !active && "Not checked yet"
         )}
-        {active
-          ? found && <span>Before this run.</span>
+        {active || isKept
+          ? found && (
+              <span>
+                {!active && run ? `${run.request.file} · ` : ""}Before this run.
+              </span>
+            )
           : context &&
             !hasFailed && (
               <span className="run-scope">

@@ -20,10 +20,11 @@ try {
     join(root, "b.pym"),
     "machine Worker { state done: Bool = false; event finish when !done { done = true; } invariant valid = true; }",
   );
+  await writeFile(join(root, "d.pym"), "flow one() -> Nat { return 1; }");
   // Small breaks its invariant; Big has more states than are tried at once.
   await writeFile(
     join(root, "c.pym"),
-    "op pick() -> Bool ensures result;\nmachine Small { state done: Bool = false; event finish when !done { done = true; } invariant open = !done; }\nmachine Big { state a: Nat in 0..900 = 0; state b: Nat in 0..900 = 0; event left when a < 900 { a = a + 1; } event right when b < 900 { b = b + 1; } invariant fine = a <= 900; }",
+    'import "d.pym";\nop pick() -> Bool ensures result;\nmachine Small { state done: Bool = false; event finish when !done { done = true; } invariant open = !done; }\nmachine Big { state a: Nat in 0..900 = 0; state b: Nat in 0..900 = 0; state c: Nat in 0..900 = 0; event left when a < 900 { a = a + 1; } event right when b < 900 { b = b + 1; } event up when c < 900 { c = c + 1; } invariant fine = a <= 900; }',
   );
   const small = {
     file: "a.pym",
@@ -273,6 +274,15 @@ try {
   await expect(
     page.getByRole("button", { name: "Findings", exact: true }),
   ).toHaveAccessibleDescription("1 fault");
+  await page.getByRole("button", { name: "Trace", exact: true }).click();
+  await expect(page.locator(".analysis-content")).toContainText(
+    "Invariant open violated",
+  );
+  // Also where a link of the results has opened another file.
+  await openView(page, "Structure");
+  await page.getByRole("button", { name: /^Open one source/ }).click();
+  await expect(head).toContainText("1 fault");
+  await expect(head).toContainText("c.pym · Before this run.");
   await page.locator(".button.stop").click();
   await expect(head).toContainText("It stopped before its end");
   console.log(

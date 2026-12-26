@@ -4,7 +4,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { standing, type Standing } from "../../src/reporting/standing";
 import type { Report } from "../../src/reporting/report";
-import { reportToShow } from "../../src/studio/state";
+import { runToShow } from "../../src/studio/state";
 import type { Span } from "../../src/shared/identity";
 import type {
   ProjectView,
@@ -150,24 +150,30 @@ export function AnalysisPane({
         contentRef.current?.focus();
     },
   );
+  // Everything about results below is of this one run, the head and the views.
+  const [last, setLast] = useState<StudioRun | null>(null);
+  const shownRun = runToShow(current, last);
+  if (shownRun && shownRun !== last) setLast(shownRun);
+  const shown = shownRun?.report ?? null;
+  const isKept = !!shownRun && shownRun !== current;
   // The default trace and an explicit link to the first trace share settings.
   // Leave the result list untouched until a trace has been selected.
   const firstTrace =
     selectedResult &&
-    traceTargets(current?.report?.results).values().next().value?.propertyId;
+    traceTargets(shown?.results).values().next().value?.propertyId;
   const traceSettings = useTraceSettings(
-    current?.id,
+    shownRun?.id,
     selectedResult === firstTrace ? "" : selectedResult,
   );
   const evidenceSettings = useEvidenceSettings(
-    current?.id,
-    current?.report?.results,
+    shownRun?.id,
+    shown?.results,
   );
-  const workSettings = useResultListSettings(current?.id);
+  const workSettings = useResultListSettings(shownRun?.id);
   const [findingStart, setFindingStart] = useState(0);
   if (
     useChanged([
-      current?.id,
+      shownRun?.id,
       filter,
       query,
       selection.findingFile,
@@ -188,14 +194,6 @@ export function AnalysisPane({
     baseline,
   );
   const report = current?.report ?? null;
-  const [last, setLast] = useState<Parameters<typeof reportToShow>[1]>({
-    report: null,
-    file: undefined,
-  });
-  const shown = reportToShow(current, last);
-  if (current && shown && shown !== last.report)
-    setLast({ report: shown, file: current.request.file });
-  const isKept = !!shown && current?.status === "running";
   const trialRunId =
     current?.status === "completed" &&
     checkedCurrent &&
@@ -401,7 +399,7 @@ export function AnalysisPane({
             settings={workSettings}
             onJump={onJump}
             root={project?.root}
-            current={current}
+            current={shownRun}
             runs={runs}
             baseline={baseline}
             onBaseline={setBaseline}
@@ -409,8 +407,8 @@ export function AnalysisPane({
         )}
         {tab === "trace" && (
           <TraceView
-            key={current?.id}
-            report={report}
+            key={shownRun?.id}
+            report={shown}
             root={project?.root}
             settings={traceSettings}
             selectedResult={selectedResult}
@@ -421,16 +419,16 @@ export function AnalysisPane({
           />
         )}
         {tab === "structure" && (
-          <Structure symbols={symbols} report={report} onJump={onJump} />
+          <Structure symbols={symbols} report={shown} onJump={onJump} />
         )}
         {tab === "evidence" && (
           <EvidenceView
             pathSource={{ locate, onOpen: onJump }}
             settings={evidenceSettings}
             priorityCheck={
-              current?.request.deadlockFree
+              shownRun?.request.deadlockFree
                 ? "deadlock-free"
-                : current?.request.cover
+                : shownRun?.request.cover
                   ? "state-domains"
                   : undefined
             }

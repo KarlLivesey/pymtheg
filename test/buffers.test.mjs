@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyseFile } from "../dist/analysis/index.js";
-import { filesAfter, reportToShow } from "../dist/studio/state.js";
+import { filesAfter, runToShow } from "../dist/studio/state.js";
 import { unsavedBuffers } from "../dist/studio/unsaved-buffers.js";
 
 // ---- buffers
@@ -168,22 +168,21 @@ test("in whatever order answers and events come, the newest seen of a file is wh
     }
 });
 
-// ---- the report that is shown
+// ---- the run that is shown
 test("while a run goes on, the last one of the same file that ended is shown", () => {
-  const run = (status, report, file = "a.pym") => ({
-    status,
-    report,
-    request: { file },
-  });
-  const last = { report: "ended", file: "a.pym" };
+  const run = (status, file = "a.pym") => ({ status, request: { file } });
+  const last = run("completed");
   for (const [now, before, shown] of [
-    [run("running", "a part"), last, "ended"],
-    [run("running", null), last, "ended"],
-    [run("running", "a part", "b.pym"), last, null],
-    [run("completed", "new"), last, "new"],
-    [run("cancelled", "a part"), last, "a part"],
-    [run("failed", null), last, null],
-    [null, last, null],
+    [run("running"), last, "last"],
+    [run("running", "b.pym"), last, "none"],
+    [run("running"), null, "none"],
+    [run("completed"), last, "now"],
+    [run("cancelled"), last, "now"],
+    [run("failed"), last, "now"],
+    [null, last, "none"],
   ])
-    assert.equal(reportToShow(now, before), shown);
+    assert.equal(
+      runToShow(now, before),
+      { now, last: before, none: null }[shown],
+    );
 });
