@@ -155,8 +155,22 @@
   .plan-records {
     background: var(--surface);
   }
+  /* One line stays in reach: back, what it is, Edit. */
   .plan-records > .architecture-back {
-    margin: var(--space-3) var(--space-3) var(--space-1);
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    width: 68px;
+    height: 44px;
+    min-height: 44px;
+    margin: 4px 0 -48px var(--space-1);
+    padding: 0;
+    border-color: transparent;
+    background: none;
+  }
+  /* The way back above says it. */
+  .plan-records .return-to-map {
+    display: none;
   }
   .plan-records > .architecture-detail {
     border: 0;

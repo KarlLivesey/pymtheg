@@ -66,6 +66,7 @@ export function ArchitectureView({
   planningChange = { count: 0, revision: null, at: 0 },
   onOpenSource,
   onReturnToDesign,
+  fromMap,
   onGraphEditorClosed,
   onRecordEdited,
   onOpenCode,
@@ -84,6 +85,8 @@ export function ArchitectureView({
   planningChange?: { count: number; revision: string | null; at: number };
   onOpenCode: OpenCode;
   onReturnToDesign?: (() => void) | undefined;
+  /** The open record was opened from the map itself. */
+  fromMap?: boolean;
   onGraphEditorClosed: (
     request: RecordRequest,
     id?: string,
@@ -1077,6 +1080,7 @@ export function ArchitectureView({
                     returning.current = true;
                     closeSelection();
                   },
+                  onReturnToMap: fromMap ? onReturnToDesign : undefined,
                 }
               }
               documents={{

@@ -176,3 +176,10 @@
     outline-offset: -2px;
   }
 }
+.rail-more {
+  white-space: nowrap;
+}
+.rail-more .asks {
+  color: var(--lichen);
+  font-weight: 700;
+}
