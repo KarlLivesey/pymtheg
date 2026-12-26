@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 /**
  * A long-lived process's side of the shared auto-sync daemon
- * (graph-daemon.ts): it connects, starting the daemon when none answers,
+ * (mcp/graph-daemon.ts): it connects, starting the daemon when none answers,
  * and reads the tree and the sync state from it. A daemon running other
  * code, or one that cannot be reached, is not used: the caller then runs
- * auto-sync itself (graph-sync.ts). A daemon of an older release (after an
+ * auto-sync itself (mcp/graph-sync.ts). A daemon of an older release (after an
  * upgrade), or one serving a root since deleted and made again at the same
  * path, is asked to retire: it stops its sync as it does when its last
  * client leaves, closes the connection, and the client starts its own.
@@ -16,12 +16,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createConnection, type Socket } from "node:net";
 import { fileURLToPath } from "node:url";
-import type { AutoSyncStatus } from "../graph/auto-sync.js";
-import type {
-  InventorySnapshot,
-  InventorySource,
-} from "../graph/live-inventory.js";
-import { installedCodeVersion } from "./graph-jobs.js";
+import type { AutoSyncStatus } from "./auto-sync.js";
+import type { InventorySnapshot, InventorySource } from "./live-inventory.js";
+import { installedCodeVersion } from "./installed-code.js";
 
 /** The daemon's socket for a project root: short enough for any root. */
 export function daemonSocketPath(root: string): string {
@@ -123,7 +120,7 @@ export async function connectDaemon(
 
 /** Leaves the daemon; settles once the daemon has closed the connection,
  * which it does after it has stopped when this was its last client and it
- * does not linger (graph-daemon.ts). */
+ * does not linger (mcp/graph-daemon.ts). */
 export function closeDaemonClient(client: DaemonClient): Promise<void> {
   client.closed = true;
   const socket = client.socket;

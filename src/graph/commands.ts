@@ -353,7 +353,7 @@ async function indexMoved(
 
 /** Loaded only when a command writes the index. */
 const holdRunningDaemon = async (root: string) =>
-  (await import("../mcp/graph-daemon-client.js")).holdRunningDaemon(root);
+  (await import("./daemon-client.js")).holdRunningDaemon(root);
 
 /** Data-only entry point for CLI and future MCP wrappers. No stdout/stderr or module execution of project code. */
 export function executeGraph(
