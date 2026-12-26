@@ -9,14 +9,17 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { proposeContractChange } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import * as edits from "../dist/architecture/edits.js";
+import * as imports from "../dist/architecture/imports.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-retitle-ui-"));
 let app, browser;
 try {
   app = await startStudio({ path: root });
   const signal = new AbortController().signal;
-  const baseline = await studio.importArchitecture(
-    app.service,
+  const baseline = await imports.importArchitecture(
+    app.service.architecture,
     "WAL design",
     [{ path: "design.md", text: "## Write ahead log {#storage}\nUse WAL." }],
     signal,
@@ -34,8 +37,8 @@ try {
     "Decision",
     signal,
   );
-  await studio.editArchitectureDocument(
-    app.service,
+  await edits.editArchitectureDocument(
+    app.service.architecture,
     planned.id,
     "design.md",
     "## Separate journal {#storage}\nUse a separate journal.",
@@ -91,9 +94,10 @@ try {
   await expect(
     page.getByRole("heading", { name: "Nothing needs attention" }),
   ).toBeVisible();
-  const head = (await studio.architectureOverview(app.service)).index;
-  const saved = await studio.architectureRecord(
-    app.service,
+  const head = (await queries.architectureOverview(app.service.architecture))
+    .index;
+  const saved = await queries.architectureRecord(
+    app.service.architecture,
     head.id,
     "plan:D1",
   );
@@ -103,9 +107,9 @@ try {
   // agreed to before is known as it was.
   const decision = async () =>
     (
-      await studio.architectureRecord(
-        app.service,
-        (await studio.architectureOverview(app.service)).index.id,
+      await queries.architectureRecord(
+        app.service.architecture,
+        (await queries.architectureOverview(app.service.architecture)).index.id,
         "plan:D1",
       )
     ).data;

@@ -19,18 +19,18 @@
  *    as `unknown "…"` (a type as a placeholder), which the checker reports as an
  *    unknown decision, and is listed in `unresolved`. Nothing is guessed.
  * The source names the record it came from; it is returned, never saved. */
-import { parseArchitectureJson } from "../architecture/json.js";
-import type { FrozenEntity, FrozenEdge } from "../architecture/schema.js";
+import { parseArchitectureJson } from "./json.js";
+import type { FrozenEntity, FrozenEdge } from "./schema.js";
 import {
   readStoreDocument,
   readStoreViewAsync,
   type ArchitectureStore,
-} from "../architecture/store.js";
-import type { ArchitectureView } from "../architecture/view.js";
-import { StudioError } from "./errors.js";
+} from "./store.js";
+import type { ArchitectureView } from "./view.js";
+import { RequestError } from "../shared/request-error.js";
 import { builtinTypeNames, primitiveTypeNames } from "../semantic/core.js";
-import * as architectureAccess from "../architecture/access.js";
-import type { ArchitectureAccess } from "../architecture/access.js";
+import * as architectureAccess from "./access.js";
+import type { ArchitectureAccess } from "./access.js";
 
 /** The language's own type names (`semantic/core.ts`): scalars are used as
  * they are; no other built-in name is ever declared. */
@@ -218,7 +218,7 @@ export async function modelContext(
   if (last && last.index.id === revision) return last;
   const index = store ? await readStoreViewAsync(store, revision) : undefined;
   if (!store || !index)
-    throw new StudioError(404, "Architecture revision not found");
+    throw new RequestError(404, "Architecture revision not found");
   const calls = new Map<string, FrozenEdge[]>(),
     typesByKey = new Map<string, FrozenEntity[]>(),
     typeUses = new Map<string, string>();
@@ -261,7 +261,7 @@ export function recordModelIn(context: ModelContext, id: string): RecordModel {
   const { store, index, entities, typeUses } = context,
     revision = index.id;
   const entity = entities.get(id);
-  if (!entity) throw new StudioError(404, "Architecture record not found");
+  if (!entity) throw new RequestError(404, "Architecture record not found");
   // Only an imported catalogue's function: the index records one at
   // `["functions", i]` of its document (model-catalogue.ts). Source contracts
   // and planning records are indexed elsewhere and are not modelled here.
@@ -281,7 +281,7 @@ export function recordModelIn(context: ModelContext, id: string): RecordModel {
     } catch {
       schema = undefined;
     }
-    throw new StudioError(
+    throw new RequestError(
       400,
       `${id} is not a function record of an imported catalogue; the model section makes a model from one of those (an entry of a catalogue document's functions).` +
         (schema === "pymtheg.source-contracts/v1"

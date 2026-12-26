@@ -9,7 +9,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
-import * as studio from "../dist/studio/service.js";
+import * as imports from "../dist/architecture/imports.js";
 const root = await mkdtemp(join(tmpdir(), "pym-doc-reader-ui-"));
 const expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -17,8 +17,8 @@ try {
   app = await startStudio({ path: root });
   const text =
     "# Storage design\n\nWrites stay **durable**.\n\n| Operation | Result |\n| --- | --- |\n| Save | Receipt |\n\n## Inputs\n- Order\n- Idempotency key\n\n[Read the retry contract](retry.md#unknown-outcome)\n\n![Image](https://tracker.invalid/tracker.png)\n<script>globalThis.readerInjected=true</script>\n";
-  await studio.importArchitecture(
-    app.service,
+  await imports.importArchitecture(
+    app.service.architecture,
     "Readable design",
     [
       { path: "docs/plan.md", text },

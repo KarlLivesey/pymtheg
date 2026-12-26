@@ -14,6 +14,7 @@ import {
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as recoveryStore from "../dist/studio/recovery.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
 
 // ---- recovery
 const draft = {
@@ -249,7 +250,13 @@ for (const competing of [false, true])
         reload = true;
       });
       assert.equal(
-        (await studio.architectureRecord(app, saved.id, "plan:R1")).data.title,
+        (
+          await queries.architectureRecord(
+            app.architecture,
+            saved.id,
+            "plan:R1",
+          )
+        ).data.title,
         changed.title,
       );
       assert.equal(reload, competing);

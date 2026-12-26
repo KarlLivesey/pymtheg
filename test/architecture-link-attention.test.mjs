@@ -9,6 +9,10 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import * as edits from "../dist/architecture/edits.js";
+import { architectureDocument } from "../dist/architecture/store-document.js";
+import * as imports from "../dist/architecture/imports.js";
 import { loadDesignTextForRead } from "../dist/architecture/design-read.js";
 
 const signal = new AbortController().signal;
@@ -43,11 +47,12 @@ async function withService(run) {
           )
         ).id,
       record: async (rev, id) =>
-        (await studio.architectureRecord(app, rev, "plan:" + id)).data,
+        (await queries.architectureRecord(app.architecture, rev, "plan:" + id))
+          .data,
       issues: async (rev, id) =>
-        (await studio.architectureWork(app, rev)).filter(
-          (i) => i.id === "plan:" + id,
-        ),
+        (
+          await queries.architectureWork(app.architecture, app.sources, rev)
+        ).filter((i) => i.id === "plan:" + id),
       restart: async () => {
         await studio.close(app);
         app = studio.createStudioService(root);
@@ -124,7 +129,7 @@ test("reviewed and newly added links are tracked separately, and any real change
       await loadDesignTextForRead(root);
       const once = looks;
       looks = 0;
-      await studio.architectureWork(app, rev);
+      await queries.architectureWork(app.architecture, app.sources, rev);
       assert.ok(once > 0);
       assert.equal(looks, once);
     } finally {
@@ -146,16 +151,16 @@ test("a link to a locally kept fork reports upstream changes until reviewed, acr
       ],
       diverged = async (rev) =>
         (await issues(rev, "R1")).filter((w) => w.kind === "diverged-target");
-    let state = await studio.importArchitecture(
-      app,
+    let state = await imports.importArchitecture(
+      app.architecture,
       "Initial",
       payments("Retry twice."),
       signal,
       { source, mode: "add" },
     );
     const target = state.entities.find((e) => e.kind === "heading").id;
-    await studio.editArchitectureDocument(
-      app,
+    await edits.editArchitectureDocument(
+      app.architecture,
       state.id,
       "payments.md",
       "# Payments\n\nNever retry.\n",
@@ -168,10 +173,15 @@ test("a link to a locally kept fork reports upstream changes until reviewed, acr
       mode: "refresh",
     };
     const conflict = (
-      await studio.previewArchitectureImport(app, "Both", input, signal)
+      await imports.previewArchitectureImport(
+        app.imports,
+        "Both",
+        input,
+        signal,
+      )
     ).conflicts[0];
-    const ready = await studio.previewArchitectureImport(
-      app,
+    const ready = await imports.previewArchitectureImport(
+      app.imports,
       "Both",
       {
         ...input,
@@ -186,8 +196,8 @@ test("a link to a locally kept fork reports upstream changes until reviewed, acr
       },
       signal,
     );
-    state = await studio.commitPreparedArchitectureImport(
-      app,
+    state = await imports.commitPreparedArchitectureImport(
+      app.imports,
       ready.token,
       signal,
     );
@@ -198,8 +208,8 @@ test("a link to a locally kept fork reports upstream changes until reviewed, acr
     });
     assert.deepEqual(await diverged(rev), [], "a new link reviews both copies");
     rev = (
-      await studio.importArchitecture(
-        app,
+      await imports.importArchitecture(
+        app.architecture,
         "New upstream",
         payments("Retry five times."),
         signal,
@@ -209,13 +219,17 @@ test("a link to a locally kept fork reports upstream changes until reviewed, acr
     const warning = (await diverged(rev))[0];
     assert.match(warning.message, /local copy.*payments.md/);
     assert.equal(
-      (await studio.architectureDocument(app, rev, "payments.md")).text,
+      (await architectureDocument(app.architecture, rev, "payments.md")).text,
       "# Payments\n\nNever retry.\n",
       "the local choice is unchanged",
     );
     app = await restart();
     assert.ok((await diverged(rev)).length, "the warning survives restart");
-    const record = await studio.architectureRecord(app, rev, "plan:R1");
+    const record = await queries.architectureRecord(
+      app.architecture,
+      rev,
+      "plan:R1",
+    );
     rev = (
       await studio.savePlanItem(
         app,

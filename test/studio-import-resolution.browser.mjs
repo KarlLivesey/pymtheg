@@ -8,7 +8,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
-import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import * as edits from "../dist/architecture/edits.js";
+import { architectureDocument } from "../dist/architecture/store-document.js";
+import * as imports from "../dist/architecture/imports.js";
 import { interceptFirst } from "./browser-intercept.ts";
 import { openImport } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
@@ -18,15 +21,15 @@ try {
   app = await startStudio({ path: root });
   const signal = new AbortController().signal,
     source = { id: "spec", label: "Storage design", kind: "upload" };
-  let initial = await studio.importArchitecture(
-    app.service,
+  let initial = await imports.importArchitecture(
+    app.service.architecture,
     "Original",
     [{ path: "design.md", text: "Original decision" }],
     signal,
     { source, mode: "add" },
   );
-  await studio.editArchitectureDocument(
-    app.service,
+  await edits.editArchitectureDocument(
+    app.service.architecture,
     initial.id,
     "design.md",
     "Local decision",
@@ -94,16 +97,23 @@ try {
   await expect(
     page.getByText("Architecture updated.", { exact: false }),
   ).toBeVisible();
-  const index = (await studio.architectureOverview(app.service)).index;
+  const index = (await queries.architectureOverview(app.service.architecture))
+    .index;
   assert.equal(
-    (await studio.architectureDocument(app.service, index.id, "design.md"))
-      .text,
+    (
+      await architectureDocument(
+        app.service.architecture,
+        index.id,
+        "design.md",
+      )
+    ).text,
     "Local decision",
   );
   const copy = index.documents.find((d) => d.path.startsWith("imports/"));
   assert.ok(copy);
   assert.equal(
-    (await studio.architectureDocument(app.service, index.id, copy.path)).text,
+    (await architectureDocument(app.service.architecture, index.id, copy.path))
+      .text,
     "Upstream decision",
   );
   await openImport(page);
@@ -136,15 +146,27 @@ try {
   await expect(
     page.getByRole("button", { name: "Save reviewed import", exact: true }),
   ).toHaveCount(0);
-  const refreshed = (await studio.architectureOverview(app.service)).index;
+  const refreshed = (
+    await queries.architectureOverview(app.service.architecture)
+  ).index;
   assert.equal(
-    (await studio.architectureDocument(app.service, refreshed.id, "design.md"))
-      .text,
+    (
+      await architectureDocument(
+        app.service.architecture,
+        refreshed.id,
+        "design.md",
+      )
+    ).text,
     "Local decision",
   );
   assert.equal(
-    (await studio.architectureDocument(app.service, refreshed.id, copy.path))
-      .text,
+    (
+      await architectureDocument(
+        app.service.architecture,
+        refreshed.id,
+        copy.path,
+      )
+    ).text,
     "Upstream revision 3",
   );
   await page.screenshot({

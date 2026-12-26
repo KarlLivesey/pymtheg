@@ -48,7 +48,7 @@ import {
 } from "./design-load-process.js";
 import { holdPlanning } from "./planning-watch.js";
 import { preferencesRoute, withPreferences } from "./preferences.js";
-import { withReaderLeases } from "../architecture/access.js";
+import { architectureHead, withReaderLeases } from "../architecture/access.js";
 import { here, leave } from "./visit.js";
 import { lastPlanRead } from "../architecture/design-last-plan.js";
 import { lastPlanHeader, writeLastPlan } from "../shared/last-plan.js";
@@ -155,7 +155,7 @@ export async function startStudio(options: {
     // Closing ends its wait for the design lock, which another process may
     // hold for long: closing waits for a load, and a load for this.
     const revision = await withReaderLeases(
-      () => studio.architectureHead(service),
+      () => architectureHead(service.architecture),
       start.design.abort.signal,
     ).catch(() => null);
     if (start.closing) return;

@@ -43,6 +43,7 @@ import {
 } from "../dist/architecture/recent-saves.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
   closeArchitectureStore,
@@ -61,9 +62,15 @@ import {
   planningRecordsReader,
   searchListingInIndexOrder,
 } from "../dist/architecture/plan-entities.js";
-import { recordsPage } from "../dist/studio/service-architecture-records.js";
+import {
+  architectureRecordsPage,
+  recordsPage,
+} from "../dist/studio/service-architecture-records.js";
 import { revisionView } from "../dist/studio/service-revision-index.js";
-import { open as openArchitecture } from "../dist/architecture/access.js";
+import {
+  architectureHead,
+  open as openArchitecture,
+} from "../dist/architecture/access.js";
 import { planRecordsReader } from "../dist/architecture/plan-records-read.js";
 import { statusKinds } from "../dist/architecture/plan-status.js";
 import { storeNativePlan } from "../dist/architecture/plan-pages.js";
@@ -326,8 +333,8 @@ test("imported records, documents, versions, search and plans round-trip through
     // The owner choices cover the whole plan, even on a filtered page.
     // Saving a record must refresh them for the very next search.
     const ownerCount = async () => {
-      const page = await studio.architectureRecordsPage(
-        app.service,
+      const page = await architectureRecordsPage(
+        app.service.architecture,
         undefined,
         {},
         {
@@ -452,7 +459,7 @@ test("imported records, documents, versions, search and plans round-trip through
     // revision. Its mention remains, with unchanged owner counts.
     for (const revision of [undefined, imported.id]) {
       const find = (query, offset = 0, filter = {}) =>
-        studio.architectureRecordsPage(app.service, revision, codes, {
+        architectureRecordsPage(app.service.architecture, revision, codes, {
           query,
           offset,
           limit: 1,
@@ -525,8 +532,8 @@ test("imported records, documents, versions, search and plans round-trip through
               codeStatuses,
             };
             assert.deepEqual(
-              await studio.architectureRecordsPage(
-                app.service,
+              await architectureRecordsPage(
+                app.service.architecture,
                 undefined,
                 codeStatuses,
                 filters,
@@ -545,8 +552,8 @@ test("imported records, documents, versions, search and plans round-trip through
     // it answers); a query holding a lone surrogate is read whole.
     assert.ok(
       (
-        await studio.architectureRecordsPage(
-          app.service,
+        await architectureRecordsPage(
+          app.service.architecture,
           undefined,
           {},
           {
@@ -581,7 +588,7 @@ test("invalid requests, missing content and busy stores return actionable errors
       );
     const empty = async () =>
       assert.equal(
-        (await studio.architectureOverview(app.service)).index,
+        (await queries.architectureOverview(app.service.architecture)).index,
         null,
       );
     for (const [path, data, status, error] of [
@@ -895,8 +902,8 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       const saved = await save();
       assert.equal(saved.status, 200, JSON.stringify(saved.body));
 
-      const record = await studio.architectureRecord(
-        app.service,
+      const record = await queries.architectureRecord(
+        app.service.architecture,
         saved.body.id,
         "plan:R1",
       );
@@ -929,16 +936,16 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       // note is refused, its connection alone still applies.
       await studio.savePlanItem(
         app.service,
-        await studio.architectureHead(app.service),
+        await architectureHead(app.service.architecture),
         { ...newPlanItem("étape:2"), title: "Connection target" },
         "Add étape:2",
         new AbortController().signal,
       );
       const noteOf = async () =>
         (
-          await studio.architectureRecord(
-            app.service,
-            await studio.architectureHead(app.service),
+          await queries.architectureRecord(
+            app.service.architecture,
+            await architectureHead(app.service.architecture),
             "plan:R1",
           )
         ).data;
@@ -970,7 +977,7 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       // lock: both wait their turn rather than being refused. A different
       // record lands on top of the first; the same record is a conflict.
       const atOnce = async (pairs) => {
-        const base = await studio.architectureHead(app.service);
+        const base = await architectureHead(app.service.architecture);
         let release, locked;
         const isLocked = new Promise((resolve) => (locked = resolve)),
           holding = withDesignLock(
@@ -981,8 +988,8 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         const saves = [];
         let answered = false;
         for (const [id, title] of pairs) {
-          const record = await studio.architectureRecord(
-            app.service,
+          const record = await queries.architectureRecord(
+            app.service.architecture,
             base,
             "plan:" + id,
           );
@@ -1015,9 +1022,9 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       assert.equal((await noteOf()).title, "Tab A title");
       assert.equal(
         (
-          await studio.architectureRecord(
-            app.service,
-            await studio.architectureHead(app.service),
+          await queries.architectureRecord(
+            app.service.architecture,
+            await architectureHead(app.service.architecture),
             "plan:étape:2",
           )
         ).data.title,
@@ -1063,9 +1070,9 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         if (entry.isFile())
           utimesSync(join(entry.parentPath, entry.name), past, past);
       await loadDesignText(root);
-      const head = await studio.architectureHead(app.service);
-      const held = await studio.architectureRecord(
-        app.service,
+      const head = await architectureHead(app.service.architecture);
+      const held = await queries.architectureRecord(
+        app.service.architecture,
         head,
         "plan:R1",
       );
@@ -1213,7 +1220,7 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       const repaired = JSON.parse(r1Text);
       if (split) repaired.title = "Repaired";
       else repaired.items.find((i) => i.id === "R1").title = "Repaired";
-      const beforeRepair = await studio.architectureHead(app.service);
+      const beforeRepair = await architectureHead(app.service.architecture);
       await writeFile(r1File, JSON.stringify(repaired, null, 2) + "\n");
       // Loaded by Load again, or by the folder's watch first (a load it
       // waits for under the design lock): either way, what Load again shows
@@ -2381,7 +2388,7 @@ test("a planning record shows its requirement links to code and their state afte
     // Its watch's first load may still be telling its screens, by a read: held
     // up with the lock, that read and a page's would be one wait, not two.
     await until(() => !app.design.loading && !second.design.loading);
-    const headBefore = await studio.architectureHead(app.service);
+    const headBefore = await architectureHead(app.service.architecture);
     let closing;
     try {
       lockHolder.exec("BEGIN IMMEDIATE");
@@ -2865,12 +2872,13 @@ test("a planning record shows its requirement links to code and their state afte
           await readers.withReaderLeases(async () => {
             // Read without loading the design folder, which the copy lacks.
             await readers.openReader(service.architecture);
-            const head = await studio.architectureHead(service);
+            const head = await architectureHead(service.architecture);
             write(
               `PRAGMA foreign_keys=OFF; DELETE FROM checkpoints WHERE id='${head}'`,
             );
-            const { issues } = await studio.architectureWorkIssues(
-              service,
+            const { issues } = await queries.architectureWorkIssues(
+              service.architecture,
+              service.sources,
               head,
               undefined,
               true,
@@ -3463,7 +3471,11 @@ test("a planning record shows its requirement links to code and their state afte
     // Needs attention is read a page at a time, each origin's with every
     // kind's count and shared advice; MCP's work pages are the same list.
     // Both are what the whole list gives, built here in the test only.
-    const whole = await studio.architectureWork(app.service, revision);
+    const whole = await queries.architectureWork(
+      app.service.architecture,
+      app.service.sources,
+      revision,
+    );
     const drift = whole.filter((i) => i.kind === "plan-drift");
     assert.deepEqual(
       [drift.length, [...new Set(drift.map((i) => i.kindTotal))]],

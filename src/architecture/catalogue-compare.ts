@@ -11,22 +11,16 @@
  * (the same reading `architectureRecord` does): the name, the status, the
  * record's changed fields and its added and removed relationships (a
  * target by its stable ID, or by name and "(unresolved)"). */
-import { fieldChanges, type FieldChange } from "../architecture/diff.js";
-import { architectureDetail } from "../architecture/model.js";
-import { edgeTargetKind, joinsRevisions } from "../architecture/model-build.js";
-import { orderedFunctionFields } from "../architecture/model-catalogue.js";
-import type {
-  ArchitectureDocument,
-  FrozenEntity,
-} from "../architecture/schema.js";
-import {
-  readStoreDocument,
-  readStoreViewAsync,
-} from "../architecture/store.js";
-import type { ArchitectureView } from "../architecture/view.js";
-import { StudioError } from "./errors.js";
-import * as architectureAccess from "../architecture/access.js";
-import type { ArchitectureAccess } from "../architecture/access.js";
+import { fieldChanges, type FieldChange } from "./diff.js";
+import { architectureDetail } from "./model.js";
+import { edgeTargetKind, joinsRevisions } from "./model-build.js";
+import { orderedFunctionFields } from "./model-catalogue.js";
+import type { ArchitectureDocument, FrozenEntity } from "./schema.js";
+import { readStoreDocument, readStoreViewAsync } from "./store.js";
+import type { ArchitectureView } from "./view.js";
+import { RequestError } from "../shared/request-error.js";
+import * as architectureAccess from "./access.js";
+import type { ArchitectureAccess } from "./access.js";
 
 /** Kinds a catalogue revision defines and a comparison reports. */
 const compared = new Set(["function", "type"]);
@@ -87,7 +81,7 @@ export async function catalogueRevisions(
 ): Promise<string[]> {
   const store = await architectureAccess.open(architecture),
     index = store ? await readStoreViewAsync(store, revision) : undefined;
-  if (!index) throw new StudioError(404, "Architecture revision not found");
+  if (!index) throw new RequestError(404, "Architecture revision not found");
   return [...revisionFamily(index, document)]
     .filter((d) => d !== document)
     .sort();
@@ -106,12 +100,12 @@ export async function compareCatalogues(
   const store = await architectureAccess.open(architecture),
     index = store ? await readStoreViewAsync(store, revision) : undefined;
   if (!store || !index)
-    throw new StudioError(404, "Architecture revision not found");
+    throw new RequestError(404, "Architecture revision not found");
   for (const path of [from, to])
     if (!index.documents.some((d) => d.path === path))
-      throw new StudioError(404, `No document ${path} in this revision`);
+      throw new RequestError(404, `No document ${path} in this revision`);
   if (from === to || !revisionFamily(index, from).has(to))
-    throw new StudioError(
+    throw new RequestError(
       400,
       `${from} and ${to} are not two revisions of one catalogue: they share no stable function or type ID.`,
     );

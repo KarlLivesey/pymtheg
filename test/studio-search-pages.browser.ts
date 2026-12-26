@@ -10,7 +10,9 @@ import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import { planItemDetail } from "../dist/architecture/plan-item-reads.js";
-import * as studio from "../dist/studio/service.js";
+import { architectureHead } from "../dist/architecture/access.js";
+import * as edits from "../dist/architecture/edits.js";
+import * as imports from "../dist/architecture/imports.js";
 import { interceptFirst } from "./browser-intercept.ts";
 import { openList } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-search-ui-"));
@@ -18,8 +20,8 @@ const expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
 try {
   app = await startStudio({ path: root });
-  await studio.importArchitecture(
-    app.service,
+  await imports.importArchitecture(
+    app.service.architecture,
     "Search collection",
     [
       {
@@ -353,9 +355,9 @@ try {
   const lastRead = page.waitForResponse(/search-page\?.*offset=100/);
   const { service } = app;
   const change = async (words: string) =>
-    studio.editArchitectureDocument(
-      service,
-      (await studio.architectureHead(service))!,
+    edits.editArchitectureDocument(
+      service.architecture,
+      (await architectureHead(service.architecture))!,
       "doc000.md",
       `# Design 0\n${words}\n`,
       "Change the first one",

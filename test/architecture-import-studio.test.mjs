@@ -11,6 +11,10 @@ import { historyStatus } from "../dist/architecture/history-status.js";
 import { storeRetainedBytes } from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studioService from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import * as edits from "../dist/architecture/edits.js";
+import { architectureDocument } from "../dist/architecture/store-document.js";
+import * as imports from "../dist/architecture/imports.js";
 
 const signal = new AbortController().signal;
 const planPath = "architecture/plan.json";
@@ -29,9 +33,9 @@ async function inRoot(run) {
   }
 }
 const textOf = async (app, revision, path) =>
-  (await studioService.architectureDocument(app, revision, path)).text;
+  (await architectureDocument(app.architecture, revision, path)).text;
 const head = async (app) =>
-  (await studioService.architectureOverview(app)).index;
+  (await queries.architectureOverview(app.architecture)).index;
 const keep = (conflict, choice) => ({
   resolutions: [
     {
@@ -48,15 +52,15 @@ test("import preview writes nothing; only the reviewed, current preview commits"
     const app = studio(),
       source = { id: "test", label: "Existing design", kind: "upload" };
     const docs = (one, ...more) => [{ path: "one.md", text: one }, ...more];
-    const initial = await studioService.previewArchitectureImport(
-      app,
+    const initial = await imports.previewArchitectureImport(
+      app.imports,
       "Initial",
       { documents: docs("one", { path: "two.md", text: "two" }), source },
       signal,
     );
     assert.deepEqual(await readdir(root), [], "preview creates no storage");
-    let current = await studioService.commitPreparedArchitectureImport(
-      app,
+    let current = await imports.commitPreparedArchitectureImport(
+      app.imports,
       initial.token,
       signal,
     );
@@ -71,8 +75,8 @@ test("import preview writes nothing; only the reviewed, current preview commits"
       signal,
     );
     const refresh = { documents: docs("new"), source, mode: "refresh" };
-    let preview = await studioService.previewArchitectureImport(
-      app,
+    let preview = await imports.previewArchitectureImport(
+      app.imports,
       "Refresh",
       refresh,
       signal,
@@ -81,8 +85,8 @@ test("import preview writes nothing; only the reviewed, current preview commits"
     assert.deepEqual(preview.summary.removed, ["two.md"]);
     assert.ok(preview.summary.keptNative.includes(planPath));
     assert.equal(app.architecture.indexCache.has(current.id), false);
-    current = await studioService.editArchitectureDocument(
-      app,
+    current = await edits.editArchitectureDocument(
+      app.architecture,
       current.id,
       "meeting.md",
       "Later",
@@ -90,8 +94,8 @@ test("import preview writes nothing; only the reviewed, current preview commits"
       signal,
     );
     await assert.rejects(
-      studioService.commitPreparedArchitectureImport(
-        app,
+      imports.commitPreparedArchitectureImport(
+        app.imports,
         preview.token,
         signal,
       ),
@@ -101,8 +105,8 @@ test("import preview writes nothing; only the reviewed, current preview commits"
     const cancelled = new AbortController();
     cancelled.abort();
     await assert.rejects(
-      studioService.importArchitecture(
-        app,
+      imports.importArchitecture(
+        app.architecture,
         "Cancelled",
         docs("x"),
         cancelled.signal,
@@ -110,8 +114,8 @@ test("import preview writes nothing; only the reviewed, current preview commits"
       /cancelled/i,
     );
     await assert.rejects(
-      studioService.importArchitecture(
-        app,
+      imports.importArchitecture(
+        app.architecture,
         "Malformed",
         [{ path: "../outside.md", text: "x" }],
         signal,
@@ -124,8 +128,8 @@ test("import preview writes nothing; only the reviewed, current preview commits"
       "failed imports commit nothing",
     );
 
-    preview = await studioService.previewArchitectureImport(
-      app,
+    preview = await imports.previewArchitectureImport(
+      app.imports,
       "Refresh",
       refresh,
       signal,
@@ -140,15 +144,15 @@ test("import preview writes nothing; only the reviewed, current preview commits"
     }));
     try {
       await assert.rejects(
-        studioService.commitPreparedArchitectureImport(
-          app,
+        imports.commitPreparedArchitectureImport(
+          app.imports,
           preview.token,
           signal,
         ),
         /no longer room/,
       );
-      const blocked = await studioService.previewArchitectureImport(
-        app,
+      const blocked = await imports.previewArchitectureImport(
+        app.imports,
         "Refresh",
         refresh,
         signal,
@@ -173,8 +177,8 @@ test("import preview writes nothing; only the reviewed, current preview commits"
         }),
       );
     limits(2);
-    const full = await studioService.previewArchitectureImport(
-      app,
+    const full = await imports.previewArchitectureImport(
+      app.imports,
       "Refresh",
       refresh,
       signal,
@@ -188,16 +192,16 @@ test("import preview writes nothing; only the reviewed, current preview commits"
     assert.equal((await head(app)).id, current.id);
     // Exactly enough after lossless compaction.
     limits(full.capacity.retained.used + full.capacity.retained.net);
-    preview = await studioService.previewArchitectureImport(
-      app,
+    preview = await imports.previewArchitectureImport(
+      app.imports,
       "Refresh",
       refresh,
       signal,
     );
     assert.equal(preview.capacity.retained.remaining, 0);
     assert.doesNotMatch(capacitySummary(preview.capacity).join(" "), /prun/i);
-    current = await studioService.commitPreparedArchitectureImport(
-      app,
+    current = await imports.commitPreparedArchitectureImport(
+      app.imports,
       preview.token,
       signal,
     );
@@ -217,8 +221,8 @@ test("import preview writes nothing; only the reviewed, current preview commits"
       ["meeting.md", "one.md"],
     );
     await assert.rejects(
-      studioService.commitPreparedArchitectureImport(
-        app,
+      imports.commitPreparedArchitectureImport(
+        app.imports,
         preview.token,
         signal,
       ),
@@ -231,8 +235,8 @@ test("a refresh that meets a local edit shows both versions and applies only the
     const app = studio(),
       source = { id: "spec", label: "Specification", kind: "upload" },
       design = (text) => [{ path: "design.md", text }];
-    const first = await studioService.importArchitecture(
-      app,
+    const first = await imports.importArchitecture(
+      app.architecture,
       "original",
       design("original"),
       signal,
@@ -241,8 +245,8 @@ test("a refresh that meets a local edit shows both versions and applies only the
         mode: "add",
       },
     );
-    await studioService.editArchitectureDocument(
-      app,
+    await edits.editArchitectureDocument(
+      app.architecture,
       first.id,
       "design.md",
       "local",
@@ -250,8 +254,8 @@ test("a refresh that meets a local edit shows both versions and applies only the
       signal,
     );
     const input = { documents: design("upstream"), source, mode: "refresh" };
-    const pending = await studioService.previewArchitectureImport(
-      app,
+    const pending = await imports.previewArchitectureImport(
+      app.imports,
       "review",
       input,
       signal,
@@ -261,29 +265,29 @@ test("a refresh that meets a local edit shows both versions and applies only the
       [["local", "upstream"]],
     );
     await assert.rejects(
-      studioService.commitPreparedArchitectureImport(
-        app,
+      imports.commitPreparedArchitectureImport(
+        app.imports,
         pending.token,
         signal,
       ),
       /resolve|preview/i,
     );
-    const ready = await studioService.previewArchitectureImport(
-      app,
+    const ready = await imports.previewArchitectureImport(
+      app.imports,
       "review",
       { ...input, ...keep(pending.conflicts[0], "keep-local") },
       signal,
     );
-    const saved = await studioService.commitPreparedArchitectureImport(
-      app,
+    const saved = await imports.commitPreparedArchitectureImport(
+      app.imports,
       ready.token,
       signal,
     );
     assert.equal(await textOf(app, saved.id, "design.md"), "local");
     assert.equal(
       (
-        await studioService.previewArchitectureImport(
-          app,
+        await imports.previewArchitectureImport(
+          app.imports,
           "again",
           input,
           signal,
@@ -310,22 +314,25 @@ test("a refresh that meets a local edit shows both versions and applies only the
       "Local",
       signal,
     );
-    const bundle = await studioService.exportArchitecture(other, exported.id);
-    const clash = await studioService.previewArchitectureImport(
-      app,
+    const bundle = await queries.exportArchitecture(
+      other.architecture,
+      exported.id,
+    );
+    const clash = await imports.previewArchitectureImport(
+      app.imports,
       "Bring plans",
       { bundle },
       signal,
     );
     assert.equal(clash.conflicts.length, 1);
-    const both = await studioService.previewArchitectureImport(
-      app,
+    const both = await imports.previewArchitectureImport(
+      app.imports,
       "Bring plans",
       { bundle, ...keep(clash.conflicts[0], "keep-both") },
       signal,
     );
-    const merged = await studioService.commitPreparedArchitectureImport(
-      app,
+    const merged = await imports.commitPreparedArchitectureImport(
+      app.imports,
       both.token,
       signal,
     );
@@ -343,8 +350,8 @@ test("a document shared by two sources stays until its last source drops it", ()
       b = { id: "b", label: "Project B", kind: "upload" },
       shared = { path: "shared.md", text: "Shared design" },
       own = (text) => ({ path: text.toLowerCase() + ".md", text });
-    await studioService.importArchitecture(
-      app,
+    await imports.importArchitecture(
+      app.architecture,
       "A",
       [shared, own("A")],
       signal,
@@ -353,8 +360,8 @@ test("a document shared by two sources stays until its last source drops it", ()
         mode: "add",
       },
     );
-    const both = await studioService.importArchitecture(
-      app,
+    const both = await imports.importArchitecture(
+      app.architecture,
       "B",
       [shared, own("B")],
       signal,
@@ -363,21 +370,21 @@ test("a document shared by two sources stays until its last source drops it", ()
         mode: "add",
       },
     );
-    const preview = await studioService.previewArchitectureImport(
-      app,
+    const preview = await imports.previewArchitectureImport(
+      app.imports,
       "Refresh A",
       { documents: [own("A")], source: a, mode: "refresh" },
       signal,
     );
     assert.deepEqual(preview.summary.keptShared, ["shared.md"]);
     assert.ok(!preview.summary.removed.includes("shared.md"));
-    await studioService.commitPreparedArchitectureImport(
-      app,
+    await imports.commitPreparedArchitectureImport(
+      app.imports,
       preview.token,
       signal,
     );
-    let state = await studioService.importArchitecture(
-      app,
+    let state = await imports.importArchitecture(
+      app.architecture,
       "A returns",
       [shared, own("A")],
       signal,
@@ -387,8 +394,8 @@ test("a document shared by two sources stays until its last source drops it", ()
       },
     );
     await assert.rejects(
-      studioService.importArchitecture(
-        app,
+      imports.importArchitecture(
+        app.architecture,
         "Conflicting A",
         [{ ...shared, text: "Other" }],
         signal,
@@ -400,16 +407,16 @@ test("a document shared by two sources stays until its last source drops it", ()
       /another source/,
     );
     assert.equal((await head(app)).id, state.id);
-    await studioService.editArchitectureDocument(
-      app,
+    await edits.editArchitectureDocument(
+      app.architecture,
       state.id,
       "shared.md",
       "Local edit",
       "Edit",
       signal,
     );
-    state = await studioService.importArchitecture(
-      app,
+    state = await imports.importArchitecture(
+      app.architecture,
       "A unchanged",
       [shared, own("A")],
       signal,
@@ -419,20 +426,26 @@ test("a document shared by two sources stays until its last source drops it", ()
       },
     );
     assert.equal(await textOf(app, state.id, "shared.md"), "Local edit");
-    await studioService.editArchitectureDocument(
-      app,
+    await edits.editArchitectureDocument(
+      app.architecture,
       state.id,
       "shared.md",
       shared.text,
       "Revert",
       signal,
     );
-    await studioService.importArchitecture(app, "A drops", [own("A")], signal, {
-      source: a,
-      mode: "refresh",
-    });
-    const none = await studioService.importArchitecture(
-      app,
+    await imports.importArchitecture(
+      app.architecture,
+      "A drops",
+      [own("A")],
+      signal,
+      {
+        source: a,
+        mode: "refresh",
+      },
+    );
+    const none = await imports.importArchitecture(
+      app.architecture,
       "B drops",
       [own("B")],
       signal,

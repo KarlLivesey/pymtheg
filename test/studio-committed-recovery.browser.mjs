@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
 import { allNotices } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-committed-recovery-ui-"));
@@ -90,10 +91,16 @@ try {
       exact: true,
     }),
   ).toBeVisible();
-  const current = (await studio.architectureOverview(app.service)).index;
+  const current = (await queries.architectureOverview(app.service.architecture))
+    .index;
   assert.equal(
-    (await studio.architectureRecord(app.service, current.id, "plan:R1")).data
-      .title,
+    (
+      await queries.architectureRecord(
+        app.service.architecture,
+        current.id,
+        "plan:R1",
+      )
+    ).data.title,
     "Saved despite cleanup failure",
   );
   assert.equal(

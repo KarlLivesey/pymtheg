@@ -19,6 +19,7 @@ import {
 } from "../dist/project/workspace.js";
 import * as agentWorkspace from "../dist/mcp/workspace.js";
 import * as studioService from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
 
 test("initialization preserves existing configuration and concurrent initializers publish one identity", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-init-concurrent-"));
@@ -171,7 +172,7 @@ test("Studio project setup uses the same identity and imports documentation only
       preview.workspace.id,
     );
     assert.equal(
-      (await studioService.architectureOverview(studio.service)).index,
+      (await queries.architectureOverview(studio.service.architecture)).index,
       null,
     );
     const importWith = () =>
@@ -184,7 +185,7 @@ test("Studio project setup uses the same identity and imports documentation only
     await writeFile(join(root, "README.md"), "# Architecture\nChanged.");
     assert.equal((await importWith()).status, 409);
     assert.equal(
-      (await studioService.architectureOverview(studio.service)).index,
+      (await queries.architectureOverview(studio.service.architecture)).index,
       null,
     );
     await writeFile(
@@ -196,7 +197,7 @@ test("Studio project setup uses the same identity and imports documentation only
     assert.equal((await imported.json()).documentation.status, "imported");
     assert.equal(
       (
-        await studioService.architectureOverview(studio.service)
+        await queries.architectureOverview(studio.service.architecture)
       ).index.documents.some((d) => d.path === "README.md"),
       true,
     );

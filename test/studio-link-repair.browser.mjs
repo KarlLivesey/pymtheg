@@ -14,7 +14,7 @@ import {
 import { prepareHeadingIdentities } from "../dist/architecture/heading-identities.js";
 import { proposeContractChange } from "../dist/architecture/planning.js";
 import { startStudio } from "../dist/studio/server.js";
-import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
 const root = await mkdtemp(join(tmpdir(), "pym-link-repair-")),
   expect = baseExpect.configure({ timeout: 0 });
 let store, app, browser;
@@ -121,8 +121,13 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  const head = (await studio.architectureOverview(app.service)).index,
-    saved = await studio.architectureRecord(app.service, head.id, "plan:D1");
+  const head = (await queries.architectureOverview(app.service.architecture))
+      .index,
+    saved = await queries.architectureRecord(
+      app.service.architecture,
+      head.id,
+      "plan:D1",
+    );
   assert.equal(saved.data.links[0].target, replacement.id);
   console.log(
     "Moved-and-edited heading stays unresolved until explicit repair; old and chosen content remain comparable and the repaired plan persists.",

@@ -78,6 +78,9 @@ import {
 import { editPlanned } from "../dist/studio/code-graph-planning.js";
 import { driftTitles } from "../dist/architecture/drift-titles.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import { architectureHead } from "../dist/architecture/access.js";
+import * as edits from "../dist/architecture/edits.js";
 import { planShownStates } from "../dist/architecture/plan-shown-state.js";
 import { answerPlan, closePlan } from "../dist/studio/plan-reader.js";
 import { codeAttentionHooks } from "../dist/studio/code-attention.js";
@@ -2681,8 +2684,8 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
         const app = studio.createStudioService(root);
         try {
           await assert.rejects(
-            studio.editArchitectureDocument(
-              app,
+            edits.editArchitectureDocument(
+              app.architecture,
               head,
               edited,
               JSON.stringify(page, null, 2),
@@ -4258,7 +4261,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           closeArchitectureStore(s);
           await studio.savePlanItem(
             app,
-            await studio.architectureHead(app),
+            await architectureHead(app.architecture),
             { ...record, status },
             "Edit",
             signal,
@@ -5026,9 +5029,9 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     // follows it in the same checkpoint.
     const app = studio.createStudioService(root);
     try {
-      const head = () => studio.architectureHead(app);
-      await studio.editArchitectureDocument(
-        app,
+      const head = () => architectureHead(app.architecture);
+      await edits.editArchitectureDocument(
+        app.architecture,
         await head(),
         "additional-plan.json",
         JSON.stringify({
@@ -5067,7 +5070,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         points: { C1: 5 },
         round: 1,
       });
-      const r3 = await studio.architectureRecord(app, await head(), "plan:R3");
+      const r3 = await queries.architectureRecord(
+        app.architecture,
+        await head(),
+        "plan:R3",
+      );
       await studio.savePlanItem(
         app,
         await head(),

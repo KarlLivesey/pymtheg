@@ -9,6 +9,9 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import { architectureHead } from "../dist/architecture/access.js";
+import * as edits from "../dist/architecture/edits.js";
+import * as imports from "../dist/architecture/imports.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-work-ui-"));
 let app, browser;
@@ -32,8 +35,8 @@ try {
         ],
       }),
     });
-  const baseline = await studio.importArchitecture(
-    app.service,
+  const baseline = await imports.importArchitecture(
+    app.service.architecture,
     "Initial",
     [
       catalogue("Nat"),
@@ -76,8 +79,8 @@ try {
       undefined,
       "Test",
     );
-  await studio.editArchitectureDocument(
-    app.service,
+  await edits.editArchitectureDocument(
+    app.service.architecture,
     state.id,
     "catalogue.json",
     catalogue("Int").text,
@@ -222,10 +225,10 @@ try {
       },
     ]),
   ]) {
-    const revision = await studio.architectureHead(app.service);
+    const revision = await architectureHead(app.service.architecture);
     assert.ok(revision);
-    await studio.editArchitectureDocument(
-      app.service,
+    await edits.editArchitectureDocument(
+      app.service.architecture,
       revision,
       document.path,
       document.text,
