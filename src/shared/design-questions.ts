@@ -2,13 +2,15 @@
 /** What a person is asked when a design changed in two places
  * (architecture/design-together.ts), as Studio shows it. */
 
+import type { SavedBy } from "./recent-saves.js";
+
 /** The one Pymtheg saved, or the one in the design files. */
 export type DesignSide = "saved" | "files";
 /** An answer. "both": the changes of both. "saved-first" and "files-first": the
  * text of that side, with what only the other changed. */
 export type DesignAnswer = DesignSide | "both" | `${DesignSide}-first`;
 
-/** `path`: what an answer is given for. */
+/** `path`: what an answer is given for (`DesignAnswers`). */
 export type DesignQuestion = { path: string } & (
   | {
       /** A record or another file with two texts; null where a side has none. */
@@ -85,3 +87,13 @@ export type DesignQuestion = { path: string } & (
       without: Readonly<Record<DesignSide, readonly string[]>>;
     }
 );
+export type DesignAnswers = Record<string, DesignAnswer>;
+
+/** What waits for a person (`GET /api/design-waiting`). */
+export interface DesignWaiting {
+  questions: readonly DesignQuestion[];
+  /** Another whenever one of them is: an answer to others changes nothing. */
+  seen: string;
+  /** Who saved the records last that are asked for, by the question's path. */
+  saved: Readonly<Record<string, { by: SavedBy; created: string }>>;
+}

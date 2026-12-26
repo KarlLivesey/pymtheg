@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { keepAnswers } from "./service-overview.js";
 import { personInStudio } from "../architecture/recent-saves.js";
 import { architectureLimits } from "../architecture/limits.js";
 import { revisionIndex } from "./service-revision-index.js";
@@ -50,6 +51,10 @@ export async function architectureWriteRoutes({
   service,
   send,
 }: StudioRoute): Promise<boolean> {
+  if (req.method === "POST" && url.pathname === "/api/design-keep")
+    return send(
+      await keepAnswers(service, await body(req), abortOnClose(res).signal),
+    );
   if (req.method === "POST" && url.pathname.startsWith("/api/architecture/")) {
     const upload =
       url.pathname === "/api/architecture/import-preview" ||

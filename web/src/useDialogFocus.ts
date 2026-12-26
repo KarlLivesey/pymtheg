@@ -21,6 +21,7 @@ export type OpenDialogs = {
   recoveryReview: unknown;
   keysOpen: boolean;
   preferencesOpen: boolean;
+  versionsOpen: boolean;
 };
 
 /** Gives back what a dialog calls when its result, not what opened it, is
@@ -43,6 +44,7 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
     recoveryReview,
     keysOpen,
     preferencesOpen,
+    versionsOpen,
   } = dialogs;
   const escape = useEffectEvent(onEscape);
   // What had the focus before the first of dialogs that follow each other.
@@ -65,7 +67,8 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
       !interfaceConflict &&
       !recoveryReview &&
       !keysOpen &&
-      !preferencesOpen
+      !preferencesOpen &&
+      !versionsOpen
     )
       return;
     const previous =
@@ -119,7 +122,11 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
       if (document.activeElement === previous || !previous?.isConnected)
         opener.current = null;
       if (previous?.isConnected) return;
-      if (document.activeElement === document.body) fallback?.focus();
+      if (document.activeElement === document.body)
+        if (fallback) fallback.focus();
+        // What opened it is gone once all is chosen, and nothing follows it.
+        else if (versionsOpen)
+          document.querySelector("main")?.focus({ preventScroll: true });
     };
   }, [
     setupOpen,
@@ -138,6 +145,7 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
     recoveryReview,
     keysOpen,
     preferencesOpen,
+    versionsOpen,
   ]);
   return () => {
     leaving.current = true;
