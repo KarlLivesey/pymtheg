@@ -8,7 +8,8 @@ import type { GraphFile } from "../../types.js";
 // In thousand million instructions, measured in December 2026 on
 // react-hook-form, vite and astro (own source per program: 0.27, 1.49 and 2.65
 // million characters; one comparison: 0.6, 2.2 and 3.2). What a program loads
-// of packages comes on top, on both sides: the whole way builds it too.
+// of packages comes on top, on both sides: the whole way builds it too, but in
+// several processes at once (`quickerWhole`).
 /** Building a program before and after the edit, and describing the file in
  * both: for each program, */
 const COMPARISON = 0.32;
@@ -27,6 +28,12 @@ const WHOLE_PER_MILLION = 75;
 /** The comparisons may take this part of it: that each of their processes
  * (scoped-workers.ts) reads the sources again comes on top. */
 const PART = 1 / 2;
+/** Building one program, for each million characters it loads of packages
+ * (trpc: 48 programs of 12 million on average took 230). */
+const PACKAGES_PER_MILLION = 0.45;
+/** How many processes the whole way is counted with, where this one analyses
+ * the files again alone. It has more in most projects. */
+const PROCESSES = 2;
 /** Less than this is always worth it: any index takes some twenty. */
 const LITTLE = 5;
 
@@ -69,3 +76,22 @@ export const describable = (everything: number, programs: number) =>
     ((Math.max(LITTLE, everything) / DESCRIBING_PER_MILLION) * 1e6) /
       (2 * programs),
   );
+/** Whether analysing everything is done sooner: files of so many characters are
+ * analysed again here, in so many programs, one after another, while others
+ * compare the edit in those that load it. Each program loads so much of
+ * packages, as far as the first one tells. */
+export function quickerWhole(
+  packages: number,
+  everything: number,
+  again: { characters: number; programs: number },
+  compared: { cost: number; programs: number },
+  programs: number,
+): boolean {
+  const program = (PACKAGES_PER_MILLION * packages) / 1e6;
+  const here = analysing(again.characters) + program * again.programs;
+  return (
+    here > LITTLE &&
+    PROCESSES * here + compared.cost + program * compared.programs >
+      everything + program * programs
+  );
+}

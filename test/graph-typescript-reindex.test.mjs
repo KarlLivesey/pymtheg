@@ -14,6 +14,7 @@ import {
   analysing,
   comparing,
   loadedCharacters,
+  quickerWhole,
   worthUpTo,
 } from "../dist/graph/languages/typescript/scoped-cost.js";
 import {
@@ -524,6 +525,19 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
   assert.equal(worth(138, 270_000, 2_590_000), true);
   assert.equal(worth(619, 2_650_000, 9_110_000), false);
   assert.equal(worth(15, 500, 2_000), true);
+  // Many files again in many programs that load much of packages, one after
+  // another, take longer than everything does in several processes: trpc's 71
+  // projects, of which 48 load the edited file.
+  const whole = (characters, programs) =>
+    quickerWhole(
+      8_800_000,
+      analysing(5_770_000),
+      { characters, programs },
+      { cost: 50, programs: 48 },
+      71,
+    );
+  assert.equal(whole(2_200_000, 30), true);
+  assert.equal(whole(60_000, 3), false);
   const loads = (text, ...loadedBy) => ({
     text,
     result: { data: { loadedBy } },

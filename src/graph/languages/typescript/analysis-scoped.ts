@@ -10,7 +10,12 @@ import type {
   ScopedAnalysis,
 } from "../../types.js";
 import { dropTouching } from "./added-types.js";
-import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
+import {
+  fromVirtual,
+  toVirtual,
+  type ProjectGroup,
+  type ProjectModel,
+} from "./project.js";
 import { sameNames } from "./assumption-reach.js";
 import {
   CHECKER_SURFACE,
@@ -28,6 +33,7 @@ import {
   comparing,
   describable,
   loadedCharacters,
+  quickerWhole,
   worthUpTo,
 } from "./scoped-cost.js";
 import { compilerLimited } from "./stored-summary.js";
@@ -681,11 +687,32 @@ export async function scopedAnalysis(
   // An edit that no program can read otherwise is compared in none.
   const compared =
     hooks.trustSurface || contained() ? 0 : comparing(loaded.values());
-  /** Whether it costs too much with these files analysed again. */
-  const tooMuch = (again: Iterable<string>) => {
+  const charactersOf = (again: Iterable<string>) => {
     let characters = 0;
     for (const path of again) characters += lengths.get(path) ?? 0;
-    return compared + analysing(characters) > most;
+    return characters;
+  };
+  /** Whether it costs too much with these files analysed again. */
+  const tooMuch = (again: Iterable<string>) =>
+    compared + analysing(charactersOf(again)) > most;
+  /** Whether everything is analysed sooner, now that one of the programs is
+   * built and shows what they load of packages; `built`: how many are built
+   * here beside those of the files analysed again. */
+  const wholeIsSooner = (one: ts.Program, built: number) => {
+    let packages = 0;
+    for (const { fileName, text } of one.getSourceFiles())
+      if (!lengths.has(fromVirtual(fileName) ?? "")) packages += text.length;
+    const roots = new Set([path, ...also].map(toVirtual));
+    const opened = model.groups.filter((group) =>
+      group.roots.some((root) => roots.has(root)),
+    ).length;
+    return quickerWhole(
+      packages,
+      everything,
+      { characters: charactersOf(also), programs: opened + built },
+      { cost: compared, programs: compared ? inOrder.length : 0 },
+      model.groups.length,
+    );
   };
   if (tooMuch(walkers)) return declined(TOO_MUCH);
   // Files extracted with the edited one: the walkers, and after an edit of
@@ -720,7 +747,8 @@ export async function scopedAnalysis(
         seeing.add(other);
         if (other !== path && known.has(other)) also.add(other);
       }
-      if (tooMuch(also)) return declined(TOO_MUCH);
+      if (tooMuch(also) || wholeIsSooner(program, inOrder.length))
+        return declined(TOO_MUCH);
     }
     const names = new Set(loadedBy);
     // A receiver walk or an object-producer lookup in a file that cannot see
@@ -749,7 +777,11 @@ export async function scopedAnalysis(
     broken: false,
     // A type that changed shows in the file's own project.
     goesOn() {
-      changedHere = dependents ? undefined : changeHere(false);
+      changedHere = dependents
+        ? undefined
+        : wholeIsSooner(scope.sessions.get(owners[0]!)!.program, 0)
+          ? TOO_MUCH
+          : changeHere(false);
       return !changedHere;
     },
   };
