@@ -2,6 +2,7 @@
 import {
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -114,7 +115,7 @@ export interface OpenedDocument {
   since: string;
 }
 
-type SelectionTarget =
+export type SelectionTarget =
   | { kind: "record"; id: string; label: string; revision: string }
   | { kind: "document"; path: string; fragment: string; revision: string };
 
@@ -185,8 +186,22 @@ export function useArchitectureOverview({
   /** What the last overview that could not be read said. */
   const unread = useRef("");
   const selection = useRef<AbortController | null>(null);
-  /** What is being opened. */
+  /** What is being opened, and what is open: known at once, not first when it
+   * is drawn. A reading that ends in between would close it again. */
   const underWay = useRef<SelectionTarget | null>(null);
+  const opened = useRef<SelectionTarget | null>(null);
+  /** Closes it as part of drawing; what is noted follows with the drawing. */
+  function hideOpened() {
+    setDetail(null);
+    setDocument(null);
+  }
+  function closeOpened() {
+    opened.current = null;
+    hideOpened();
+  }
+  useLayoutEffect(() => {
+    if (!detail && !openedDocument) opened.current = null;
+  }, [detail, openedDocument]);
   const [opening, setOpening] = useState<{
     target: SelectionTarget;
     opener: Element | null;
@@ -204,8 +219,7 @@ export function useArchitectureOverview({
     return request;
   }
   function clearOverviewView() {
-    setDetail(null);
-    setDocument(null);
+    closeOpened();
     setDifference(null);
     setBaseline("");
     setOverviewPending(true);
@@ -274,7 +288,7 @@ export function useArchitectureOverview({
     }
   }
   /** Reads the newest overview while the shown one stays on screen, with what
-   * was then being opened; null when a later load replaced this one. It
+   * was being opened until then; null when a later load replaced this one. It
    * replaces any load under way, so it settles that load's pending overview
    * too, as the load would have. */
   async function refreshLatest() {
@@ -350,6 +364,7 @@ export function useArchitectureOverview({
       if (target.kind === "record") {
         const record = await readRecord(target.revision, target.id, signal);
         if (signal.aborted) return;
+        opened.current = { ...target, id: record.entity.id };
         setImpactCount(30);
         setDetail(record);
         setDocument(null);
@@ -366,6 +381,7 @@ export function useArchitectureOverview({
           ),
         );
         if (signal.aborted) return;
+        opened.current = target;
         setDocument((old) => ({
           ...doc,
           fragment,
@@ -454,9 +470,11 @@ export function useArchitectureOverview({
     localDocuments,
     privateConflicts,
     detail,
-    setDetail,
     openedDocument,
-    setDocument,
+    closeOpened,
+    hideOpened,
+    /** What someone last asked to see, and has not closed. */
+    wanted: () => underWay.current ?? opened.current,
     baseline,
     difference,
     impactCount,
