@@ -66,7 +66,8 @@ export function CodeGraphPanel({
   edges: DrawnEdge[];
   onOpen: (() => void) | null;
   onSelect: (id: string) => void;
-  onFocus: (node: FocusTarget, direction: "out" | "in") => void;
+  /** Without `depth` as many links away as now; 1 is the list. */
+  onFocus: (node: FocusTarget, direction: "out" | "in", depth?: number) => void;
   onOpenProblem: (path: string) => void;
   onProblemRead: ((section: HTMLElement | null) => void) | null;
   /** The list beside it: of its users, with those that are not certain, or of
@@ -445,6 +446,10 @@ export function CodeGraphPanel({
             key={selected.id}
             id={selected.id}
             after={details.last}
+            onShow={() => {
+              const { name, file } = details.last!;
+              onFocus({ id: selected.id, name, file }, "in", 1);
+            }}
           />
         )}
       {fan && <FanTable fan={fan} />}

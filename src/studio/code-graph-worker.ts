@@ -7,6 +7,7 @@ import { parentPort, threadId, workerData } from "node:worker_threads";
 import { openGraph } from "../architecture/code-links-graph.js";
 import * as graphStore from "../graph/store.js";
 import type { SqliteGraphStore } from "../graph/store.js";
+import { mayUse } from "../graph/may-use.js";
 import { usesOf } from "../graph/uses.js";
 import {
   fileView,
@@ -21,7 +22,6 @@ import {
   folderNodes,
   type FolderNodes,
 } from "./code-graph-folders.js";
-import { possibleCallers } from "./code-graph-callers.js";
 import { nodeDetail, searchNodes, symbolSource } from "./code-graph-detail.js";
 import {
   type FocusLocations,
@@ -84,8 +84,8 @@ function read(
       return usesOf(store, request.id, request);
     case "lines":
       return linesAround(store, request.path, request.line, state.source);
-    case "possible-callers":
-      return possibleCallers(store, request.id, request.under);
+    case "may-use":
+      return mayUse(store, request.id, request);
     case "detail":
       return nodeDetail(
         store,

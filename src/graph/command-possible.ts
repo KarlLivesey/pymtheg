@@ -92,26 +92,29 @@ export function possibleCallsOf(
   limit: number,
   kinds: readonly string[] | undefined = ["calls"],
 ): PossibleCall[][] {
-  const found: PossibleCall[][] = targets.map(() => []);
-  let open = targets.length;
+  // Calls through an interface have a reason and come first: those of the same
+  // name can be any number, and must not take their room.
+  const found =
+    kinds === undefined || kinds.includes("calls")
+      ? targets.map((target) => interfaceCalls(store, target, limit))
+      : targets.map((): PossibleCall[] => []);
   const wanted = (i: number) => found[i]!.length < limit;
-  const hints = graphStore.unresolvedCallHints(store, targets, kinds, wanted);
-  if (limit > 0)
-    for (const row of hints) {
+  let open = targets.filter((_, i) => wanted(i)).length;
+  if (open)
+    for (const row of graphStore.unresolvedCallHints(
+      store,
+      targets,
+      kinds,
+      wanted,
+    )) {
       for (const i of row.targets) {
         const matchKind = possibleMatch(row.link, targets[i]!, kinds);
         if (!matchKind) continue;
         found[i]!.push({ link: row.link, matchKind });
-        if (found[i]!.length >= limit) open--;
+        if (!wanted(i)) open--;
       }
       if (!open) break;
     }
-  if (kinds === undefined || kinds.includes("calls"))
-    targets.forEach((target, i) => {
-      found[i]!.push(
-        ...interfaceCalls(store, target, limit - found[i]!.length),
-      );
-    });
   return found;
 }
 
@@ -134,6 +137,12 @@ function traitName(written: string): string {
   }
   return plain.split("::").at(-1)!.trim();
 }
+
+/** The most that one read of links gives (`queryLimit`). */
+const MOST_READ = 10_001;
+/** Whether a call leads to this symbol, alone or among several. */
+const leadsTo = (call: GraphLink, id: string) =>
+  call.targetId === id || call.candidates.some((one) => one.id === id);
 
 /** Every symbol an `implements` link names (one target or a set; a Go
  * structural match keeps the interface in its data). */
@@ -240,7 +249,17 @@ function interfaceCalls(
   ) => {
     if (seen.has(member) || found.size >= limit) return;
     seen.add(member);
-    add(graphStore.callLinks(store, member, "incoming", limit), matchKind);
+    // A call of an interface's member or the target's (`m: Shelf | Drawer`)
+    // leads to the target for certain, and takes no room here.
+    for (let read = 0, most = limit; ; most = Math.min(2 * most, MOST_READ)) {
+      const calls = graphStore.callLinks(store, member, "incoming", most);
+      add(
+        calls.slice(read).filter((call) => !leadsTo(call, target.id)),
+        matchKind,
+      );
+      read = calls.length;
+      if (found.size >= limit || read < most || most === MOST_READ) return;
+    }
   };
   // The library traits rust-analyzer named, by their last name, that have a
   // member of the target's name, each with that member's path.
