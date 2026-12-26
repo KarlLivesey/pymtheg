@@ -730,7 +730,7 @@ does not ignore, except TypeScript, JavaScript, pages and texts that nothing nam
 manifest, a build script, the source in an attribute or macro call, or a configuration file
 beside a manifest. A change to one that is left out runs nothing. If a build needs it, it is
 missing there and the links stay unresolved; so where a script or macro fails, one more run
-has every file that Git does not ignore, and later runs too if less fails with them. What a
+has every file that Git does not ignore and every Rust file, and later runs too if less fails with them. What a
 build reads elsewhere on the machine without a path dependency or `rerun-if-changed` is not
 seen. Without a root `Cargo.toml`,
 `graph.rustManifest` can select one simple binary. `pymtheg trust

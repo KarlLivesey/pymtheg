@@ -223,13 +223,18 @@ export function stateNow(path: string): string {
  * them, say), of them the `packages` (a workspace's root need be none),,
  * `paths`, and `read`, the files that no index captured with their states.
  */
-export function namedByCargo(root: string, contexts: readonly Text[]) {
+export function namedByCargo(
+  root: string,
+  contexts: readonly Text[],
+  /** Cargo's configurations there, also those that no index captured. */
+  configs: readonly string[],
+) {
   const folders = new Set<string>();
   const packages = new Set<string>();
   const paths = new Set<string>();
   const read = new Map<string, string>();
   const seen = new Set<string>();
-  const queue = contexts.map(({ path }) => path);
+  const queue = [...contexts.map(({ path }) => path), ...configs];
   const captured = new Map(contexts.map(({ path, text }) => [path, text]));
   for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
     if (seen.has(path) || path.startsWith("..")) continue;

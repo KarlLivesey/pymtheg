@@ -38,6 +38,9 @@ type Text = { path: string; text?: string | undefined };
 /** Rust's and Cargo's own files. */
 const OF_RUST =
   /\.rs$|(?:^|\/)(?:Cargo\.(?:toml|lock)|rust-toolchain(?:\.toml)?)$|(?:^|\/)\.cargo(?:\/|$)/;
+const CONFIG = /(?:^|\/)\.cargo\/config(?:\.toml)?$/;
+/** Where Cargo looks in a package by itself. */
+const CARGO_LOOKS_IN = /^(?:src|tests|benches|examples)\//;
 /** Kinds that Rust's tools read only where something names the file: other
  * languages' code, pages and texts. */
 const ELSEWHERE =
@@ -114,7 +117,8 @@ export async function walkCheckout(checkout: string, signal?: AbortSignal) {
 export interface KeptList {
   /** What build scripts said they read. */
   declared: string[];
-  /** Everything that Git does not ignore: something failed without. */
+  /** Everything that Git does not ignore, and all of Rust's and Cargo's:
+   * something failed without. */
   wide?: true;
   /** What failed, and with what, where the wide list was no better. */
   tried?: string;
@@ -138,10 +142,17 @@ export interface Asked {
 
 /** Whether a file counts, by its path or one that a link gives it. */
 function rule(
-  { root, links }: Walked,
+  { root, files, links }: Walked,
   { named, list, captured, contexts, from }: Asked,
 ) {
-  const cargo = namedByCargo(root, contexts);
+  const configs = [
+    ...files.map(({ path }) => path),
+    // Behind a link they have no path of their own.
+    ...[...links.keys()].flatMap((link) =>
+      ["", "/config", "/config.toml"].map((name) => link + name),
+    ),
+  ].filter((path) => CONFIG.test(path));
+  const cargo = namedByCargo(root, contexts, configs);
   const packages = new Set(cargo.folders);
   const names: Names = {
     paths: new Set([...named.paths, ...cargo.paths, ...list.declared]),
@@ -159,13 +170,23 @@ function rule(
   const own = cargo.folders.filter(
     (folder) => !captured.has(posix.join(folder, "Cargo.toml")),
   );
+  /** With captured Rust files, or one that a manifest names (`[lib] path`). */
   const withSource = new Set(
-    [...captured.keys()].filter((path) => path.endsWith(".rs")).map(folderOf),
+    [...captured.keys(), ...cargo.paths]
+      .filter((path) => path.endsWith(".rs"))
+      .map(folderOf),
   );
-  /** Beside a manifest or a captured Rust file, or below its folder where that
-   * is not a package's whole folder: a module that is made there, or a lock,
-   * and not kept in Git. */
+  /** Where a package's source is: in a folder that Cargo looks in, beside a
+   * manifest or such a file, or below its folder where that is not a
+   * package's whole folder. A module can be made there, or a lock, and not kept
+   * in Git. */
   const beside = (path: string) => {
+    const home = homeOf(path);
+    if (
+      home !== undefined &&
+      CARGO_LOOKS_IN.test(path.slice(home ? home.length + 1 : 0))
+    )
+      return true;
     let at = folderOf(path);
     if (withSource.has(at) || packages.has(at)) return true;
     for (; at; at = folderOf(at))
@@ -225,7 +246,7 @@ function rule(
   const counts = ({ path, ignored }: Entry) => {
     if (isNamed(path)) return true;
     const left = ignored && !own.some((folder) => inside(path, folder));
-    if (list.wide && !left) return true;
+    if (list.wide && (!left || OF_RUST.test(path))) return true;
     if (!inScope(path)) return false;
     return OF_RUST.test(path)
       ? !left || path.includes(".cargo/") || beside(path)
