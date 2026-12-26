@@ -385,6 +385,7 @@ export async function runCommandIndex(
       metadata,
       registry,
       scan.arrivals(),
+      input.sourceFilter,
     );
     const whole =
       input.rustSettingsCurrent() &&

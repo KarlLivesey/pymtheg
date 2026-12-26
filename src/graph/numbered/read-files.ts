@@ -286,5 +286,7 @@ export const hasFilesUnder = (store: NumberedStore, folder: string): boolean =>
 
 /** The context files are kept as in the store in use. */
 export { contexts, selectedContexts } from "../store-today.js";
+export const namingContexts = (store: NumberedStore) =>
+  read(store, () => storedFiles.namingContexts(store.db));
 export const contextInventory = (store: NumberedStore) =>
   read(store, () => storedFiles.contextInventory(store.db));

@@ -407,7 +407,9 @@ replacing the graph can change symbol references.
 work tree the index reads the files Git would list (`.gitignore`, nested
 ignores, `.git/info/exclude` and the global excludes file; Git is not run),
 minus `graph.exclude` patterns in `.pymtheg/settings.json`, and always skips
-`.git`, `node_modules` and `.pymtheg`. Every answer lists each language
+`.git`, `node_modules` and `.pymtheg`. A config that another config names
+(`extends`, `references`) is read though Git ignores it, that file alone; what
+it includes from an ignored folder is not. Every answer lists each language
 module's version (`modules`); a changed version makes the next query re-index.
 
 **Auto-sync.** While an MCP server or Studio runs, the index is kept current:
