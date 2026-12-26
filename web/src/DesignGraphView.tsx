@@ -26,6 +26,7 @@ import { useChanged } from "./useChanged";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { usePhone } from "./useCompactArchitecture";
 import { Menu } from "./ui/Menu";
+import { menuReason, SaveButton, useSavingWaits } from "./SaveButton";
 import {
   followRecord,
   mapAddress,
@@ -193,6 +194,7 @@ export function DesignGraphView({
   }
   const graph = useRef<HTMLElement>(null);
   const phone = usePhone();
+  const reason = useSavingWaits() && menuReason;
   const historyNav = useFocusOnRemoval(graph);
   const [answer, setAnswer] = useState<{
     /** The page it is of, and that page as it was read. */
@@ -427,12 +429,12 @@ export function DesignGraphView({
     !level.group &&
     shown &&
     (!shown.planned || shown.current) && (
-      <button
-        className={data ? "button secondary" : "button primary"}
+      <SaveButton
+        look={data ? "secondary" : "primary"}
         onClick={() => inspect({ action: "add-module" })}
       >
         Add module
-      </button>
+      </SaveButton>
     );
 
   const views = (
@@ -541,6 +543,7 @@ export function DesignGraphView({
                 ? [
                     {
                       label: "Add function",
+                      reason,
                       onSelect: () =>
                         inspect({ id: level.group, action: "add-function" }),
                     },
@@ -550,6 +553,7 @@ export function DesignGraphView({
                 ? [
                     {
                       label: "Add module",
+                      reason,
                       onSelect: () => inspect({ action: "add-module" }),
                     },
                   ]
@@ -560,14 +564,14 @@ export function DesignGraphView({
           <>
             {addModule}
             {addFunction && (
-              <button
-                className="button primary"
+              <SaveButton
+                look="primary"
                 onClick={() =>
                   inspect({ id: level.group, action: "add-function" })
                 }
               >
                 Add function
-              </button>
+              </SaveButton>
             )}
           </>
         )}

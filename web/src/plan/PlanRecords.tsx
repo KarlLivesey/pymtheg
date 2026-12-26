@@ -174,6 +174,20 @@ export function PlanRecords({
     const list = back.current?.parentElement?.querySelector(".plan-list");
     if (isOpen && !list?.getClientRects().length) back.current?.focus();
   }, [isOpen]);
+  // Another record opened from within this one takes the focus along: what
+  // was pressed is gone with it.
+  const pressedIn = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    if (!pressedIn.current || !selected || pressedIn.current === selected)
+      return;
+    const heading = box.current?.querySelector<HTMLElement>(
+      ".architecture-detail h2",
+    );
+    if (!heading) return;
+    pressedIn.current = undefined;
+    if (document.activeElement === document.body)
+      heading.focus({ preventScroll: true });
+  });
   let line: PlanListRow | undefined;
   for (const rows of shown?.pages.values() ?? [])
     line ??= rows.find((row) => row.id === selected);
@@ -181,6 +195,13 @@ export function PlanRecords({
     <div
       ref={box}
       className={`architecture-browser plan-records ${selected === undefined ? "record-index" : "record-reader"}`}
+      onClickCapture={(event) => {
+        pressedIn.current = (event.target as Element).closest(
+          ".architecture-detail",
+        )
+          ? selected
+          : undefined;
+      }}
       onKeyDown={(event) => {
         // Out of the open record.
         const at = event.target as Element;

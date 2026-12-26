@@ -109,6 +109,7 @@
 }
 @media (max-width: 700px) {
   .plan-records > .architecture-detail:has(> .inspector-top) {
+    max-height: none;
     padding-top: 0;
     overflow: visible;
   }
