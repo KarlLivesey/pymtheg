@@ -54,6 +54,15 @@ export interface ProgramLoad {
   refused: Map<string, string>;
 }
 
+/** How an installed declaration file is parsed: with no nodes for its comments,
+ * half of its text, which say nothing the compiler asks it for. */
+const withoutComments = (
+  parse: ts.ScriptTarget | ts.CreateSourceFileOptions,
+): ts.CreateSourceFileOptions => ({
+  ...(typeof parse === "object" ? parse : { languageVersion: parse }),
+  jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+});
+
 /**
  * What a program of several projects parsed and resolved, for the programs
  * built from the same projects after it (shared-projects.ts): their files
@@ -220,7 +229,12 @@ export function createHost(
         }
         // As an unreadable dependency file: absent, when it nests past
         // this index's limit (nesting-limit.ts).
-        const parsed = parseWithinLimit(name, text, languageVersion, true);
+        const parsed = parseWithinLimit(
+          name,
+          text,
+          withoutComments(languageVersion),
+          true,
+        );
         if ("failure" in parsed) return undefined;
         const source = parsed.source;
         if (
