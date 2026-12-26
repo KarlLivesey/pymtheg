@@ -155,23 +155,22 @@ export function recoveredBaseline(result: ParseResult): boolean {
   );
 }
 /**
- * Whether this file's receiver walks in `project` may have read a file of
- * `paths`: its recorded reads (receiver-arms-walk.ts) name one, or it walked
- * there with no record of what it read (a store from before the record).
+ * Whether this file's receiver walks and object-producer lookups in `project`
+ * may have read a file of `paths`: its recorded reads name one, or there is no
+ * record of them.
  */
-export function walkMayRead(
+export function mayRead(
   result: ParseResult,
   project: string,
   paths: ReadonlySet<string>,
 ): boolean {
   const data = result.data as
     | {
-        receiverReads?: string[];
-        byProject?: Record<string, { receiverReads?: string[] }>;
+        followedInto?: string[];
+        byProject?: Record<string, { followedInto?: string[] }>;
       }
     | undefined;
-  const reads =
-    data?.byProject?.[project]?.receiverReads ?? data?.receiverReads;
+  const reads = data?.byProject?.[project]?.followedInto ?? data?.followedInto;
   return !reads || reads.some((read) => paths.has(read));
 }
 /** The owning programs whose extraction walked a receiver in this file. */
@@ -379,7 +378,7 @@ export function scopedCandidate(attempt: ScopedAttempt):
       for (const project of receiverWalkProjects(file.result))
         if (loaders.has(project)) {
           sharedReceiverPrograms.add(project);
-          if (walkMayRead(file.result, project, own)) readers.add(file.path);
+          if (mayRead(file.result, project, own)) readers.add(file.path);
         }
     }
   // With the edited file's tokens unchanged, a full analysis walks
@@ -393,23 +392,27 @@ export function scopedCandidate(attempt: ScopedAttempt):
       receiverSurface(path, current.text, currentSource)
       ? readers
       : undefined;
-  // An object-producer lookup follows values from any file, imported or not.
+  const scanned =
+    (inside || dependents) &&
+    scannedSurface(path, previous.text, previousSource) !==
+      scannedSurface(path, current.text, currentSource);
+  // An object-producer lookup follows values from any file, imported or not:
+  // those that read this one, or may newly find a write in it.
   const lookups = new Set(
     inside || dependents
       ? files
           .filter(
             (file) =>
               file.path !== path &&
-              lookupProjects(file.result).some((project) =>
-                loaders.has(project),
+              lookupProjects(file.result).some(
+                (project) =>
+                  loaders.has(project) &&
+                  (scanned || mayRead(file.result, project, own)),
               ),
           )
           .map((file) => file.path)
       : [],
   );
-  const scanned = () =>
-    scannedSurface(path, previous.text, previousSource) !==
-    scannedSurface(path, current.text, currentSource);
   return {
     path,
     previous,
@@ -418,9 +421,9 @@ export function scopedCandidate(attempt: ScopedAttempt):
     sameSyntax,
     outside,
     walkers: new Set([...(walkers ?? []), ...lookups]),
-    ...(dependents && { dependents: { scanned: scanned() } }),
+    ...(dependents && { dependents: { scanned } }),
     // Where the checker tells other files something else after all.
-    ...(!dependents && { otherwise: { scanned: false } }),
+    ...(!dependents && { otherwise: { scanned } }),
     // Only positions moved, or no other file can read what changed.
     // An assumption can reach a file by a name it writes, in a body too.
     contained: () =>
@@ -691,10 +694,10 @@ export async function scopedAnalysis(
   if (dependents) {
     const virtual = toVirtual(path);
     const known = new Set(files.map((file) => file.path));
-    // Files that are not in the graph (a package's declarations that import
-    // the edited file by a link) hold nothing to analyse again. Who sees the
-    // edited file through them is among the dependents.
-    const others = new Set<string>();
+    // With files that are not in the graph (a package's declarations that
+    // import the edited file by a link), which hold nothing to analyse again.
+    // Who sees the edited file through them is among the dependents.
+    const seeing = new Set([path]);
     for (const group of inOrder) {
       const host = model.host(group);
       const program = ts.createProgram({
@@ -711,24 +714,28 @@ export async function scopedAnalysis(
       }
       if (namedOtherwise(model, path, group, program))
         return declined(OTHER_NAME);
-      const seeing = dependentFiles(program, new Set([virtual]), true);
-      if (!seeing) return declined(BEYOND_ITSELF);
-      for (const other of seeing)
-        if (other !== path) (known.has(other) ? also : others).add(other);
+      const found = dependentFiles(program, new Set([virtual]), true);
+      if (!found) return declined(BEYOND_ITSELF);
+      for (const other of found) {
+        seeing.add(other);
+        if (other !== path && known.has(other)) also.add(other);
+      }
       if (tooMuch(also)) return declined(TOO_MUCH);
     }
     const names = new Set(loadedBy);
-    // A receiver walk in a file that cannot see the edited one still reads
-    // it, or a file whose types follow it, where a program-wide scan finds a
-    // write or a use there: extracted again too.
-    const seeing = new Set([...also, ...others, path]);
+    // A receiver walk or an object-producer lookup in a file that cannot see
+    // the edited one still reads it, or a file whose types follow it, where a
+    // program-wide scan finds a write or a use there: extracted again too.
     for (const file of files)
       if (
         !seeing.has(file.path) &&
-        receiverWalkProjects(file.result).some(
+        [
+          ...receiverWalkProjects(file.result),
+          ...lookupProjects(file.result),
+        ].some(
           (project) =>
             names.has(project) &&
-            (dependents.scanned || walkMayRead(file.result, project, seeing)),
+            (dependents.scanned || mayRead(file.result, project, seeing)),
         )
       )
         also.add(file.path);
