@@ -53,11 +53,12 @@ export function loadKnownFiles(path: string): Map<string, KnownFile> {
   return known;
 }
 
-/** Replaces the record whole (a reader sees the old one or the new one). */
+/** Replaces the record whole (a reader sees the old one or the new one), and
+ * says whether it could. */
 export function saveKnownFiles(
   path: string,
   known: ReadonlyMap<string, KnownFile>,
-): void {
+): boolean {
   const files: Row[] = [];
   for (const [file, entry] of known)
     if (entry.stat)
@@ -72,6 +73,7 @@ export function saveKnownFiles(
   try {
     writeFileSync(staged, JSON.stringify({ schema, files }), { mode: 0o600 });
     renameSync(staged, path);
+    return true;
   } catch {
     // An optimisation only: without it the next start reads every file.
     try {
@@ -79,5 +81,6 @@ export function saveKnownFiles(
     } catch {
       // Not written.
     }
+    return false;
   }
 }
