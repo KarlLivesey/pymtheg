@@ -7,12 +7,11 @@ import { z } from "zod";
 import type { DesignWaiting } from "../shared/design-questions.js";
 import {
   designWaits,
-  keepDesign,
-  type KeptDesign,
   lastPlanRead,
   type LastPlan,
-  loadDesignTextForRead,
-} from "../architecture/design-sync.js";
+} from "../architecture/design-last-plan.js";
+import { keepDesign, type KeptDesign } from "../architecture/design-load.js";
+import { loadDesignTextForRead } from "../architecture/design-read.js";
 import { lastSaved, recentSaves } from "../architecture/recent-saves.js";
 import { planRowsFresh } from "../architecture/plan-rows.js";
 import {

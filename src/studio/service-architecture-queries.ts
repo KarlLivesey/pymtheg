@@ -52,7 +52,7 @@ import { sourcePlanningIssues } from "../architecture/source-work.js";
 import { StudioError } from "./errors.js";
 import { settledByStatus } from "../architecture/plan-progress.js";
 import { planQuestionAnswers } from "../architecture/plan-versions-store.js";
-import { loadDesignTextForRead } from "../architecture/design-sync.js";
+import { loadDesignTextForRead } from "../architecture/design-read.js";
 import type { ArchitectureAccess } from "../architecture/access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceAttention } from "./service-source-attention.js";

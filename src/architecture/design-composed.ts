@@ -2,7 +2,7 @@
 /** A design put together from two changes (design-together.ts) goes into the
  * store first, over the folder as it was read: the store then holds a change
  * the folder lacks, as after any save, and the folder is written, or a write
- * that stopped is finished, as after any save (design-sync.ts). */
+ * that stopped is finished, as after any save (design-save.ts). */
 import { isFileError } from "../shared/file-errors.js";
 import { loadSource } from "./design-contained-edit.js";
 import { localPaths, withLocalDesign } from "./design-local.js";

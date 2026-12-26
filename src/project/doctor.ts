@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { identity } from "../shared/identity.js";
 import { packageVersion } from "../shared/package-version.js";
 import { rustRouteCheck } from "./doctor-rust-route.js";
-import { checkDesignText } from "../architecture/design-sync.js";
+import { checkDesignText } from "../architecture/design-refuse.js";
 import { privateDesignCheck } from "./doctor-private-design.js";
 import { analyseFile } from "../analysis/index.js";
 import { runBackend, type BackendOptions } from "../backends/adapter.js";

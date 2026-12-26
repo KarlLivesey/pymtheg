@@ -4,7 +4,7 @@
 import { readFile, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { importResolutionSchema } from "../architecture/schema.js";
-import { designFilesReport } from "../architecture/design-sync.js";
+import { designFilesReport } from "../architecture/design-report.js";
 import { identity, json } from "../shared/identity.js";
 import {
   architectureBundle,

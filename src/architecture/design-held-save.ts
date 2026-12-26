@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** The design-folder write of a save from the folder state the store holds
- * (its manifest), with no walk of the folder (design-sync.ts). */
+ * (its manifest), with no walk of the folder (design-save.ts). */
 import { lstatSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { settledKey, statKey } from "../shared/file-stat.js";

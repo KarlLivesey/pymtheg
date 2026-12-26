@@ -50,7 +50,7 @@ import { holdPlanning } from "./planning-watch.js";
 import { preferencesRoute, withPreferences } from "./preferences.js";
 import { withReaderLeases } from "../architecture/access.js";
 import { here, leave } from "./visit.js";
-import { lastPlanRead } from "../architecture/design-sync.js";
+import { lastPlanRead } from "../architecture/design-last-plan.js";
 import { lastPlanHeader, writeLastPlan } from "../shared/last-plan.js";
 import { stopCodeWatch, watchCode } from "./code-watch.js";
 import type { DesignOutcome, DesignWatch } from "./design-watch.js";

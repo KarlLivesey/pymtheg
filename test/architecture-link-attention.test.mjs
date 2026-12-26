@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
-import { loadDesignTextForRead } from "../dist/architecture/design-sync.js";
+import { loadDesignTextForRead } from "../dist/architecture/design-read.js";
 
 const signal = new AbortController().signal;
 const planPath = "architecture/plan.json";
