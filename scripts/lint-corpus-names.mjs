@@ -3,7 +3,8 @@
 // project, crate, package or module from the sweep corpora. Fails when a
 // string literal in src/graph/ (tests excluded) is, or has a path part that
 // is, the name of a pinned repository or its owner. Import specifiers are
-// Pymtheg's own dependencies and are skipped. Run by `npm run lint`.
+// Pymtheg's own dependencies, and `new URL("…", import.meta.url)` names one of
+// its own files: both are skipped. Run by `npm run lint`.
 // Usage: node scripts/lint-corpus-names.mjs [files...]
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -46,7 +47,8 @@ function sources(directory) {
   });
 }
 
-/** String literals outside comments and import specifiers, with their line. */
+/** String literals outside comments, import specifiers and URLs of own files,
+ * with their line. */
 function literals(text) {
   const found = [];
   const pattern =
@@ -55,6 +57,12 @@ function literals(text) {
     if (!match.groups?.quote) continue;
     const before = text.slice(Math.max(0, match.index - 24), match.index);
     if (/(?:\bfrom|\bimport\s*\(?)\s*$/.test(before)) continue;
+    const after = text.slice(match.index + match[0].length);
+    if (
+      /\bnew URL\(\s*$/.test(before) &&
+      /^\s*,\s*import\.meta\.url\b/.test(after)
+    )
+      continue;
     const line = text.slice(0, match.index).split("\n").length;
     found.push({ value: match.groups.body, line });
   }
