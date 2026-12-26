@@ -1225,7 +1225,7 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     for (const [step, text, resolution] of [
       ["made", generated("../lib/*"), "resolved"],
       ["changed", generated("../gone/*"), "unresolved"],
-      ["removed", null, undefined],
+      ["removed", null, "unresolved"],
       ["made again", generated("../lib/*"), "resolved"],
     ]) {
       if (text === null) rmSync(join(root, "app/.gen"), { recursive: true });
