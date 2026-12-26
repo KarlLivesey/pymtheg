@@ -3,11 +3,12 @@
 // unsaved markers, the new-design button and the workspace guide link.
 import { isPlainKey } from "./search-keys";
 import {
-  type KeyboardEvent,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
 } from "react";
 import type { ProjectView } from "../../src/studio/protocol";
 import { basename } from "./app-helpers";
@@ -40,6 +41,7 @@ export function FileExplorer({
   project,
   file,
   draftPaths,
+  focus,
   modalOpen,
   architectureOpen,
   onNewDesign,
@@ -48,6 +50,8 @@ export function FileExplorer({
   project: ProjectView | null;
   file: string;
   draftPaths: ReadonlySet<string>;
+  /** The open file, whose line gets the focus; another `count` each time. */
+  focus?: { file: string; count: number } | undefined;
   modalOpen: boolean;
   architectureOpen: boolean;
   onNewDesign: () => void;
@@ -56,6 +60,19 @@ export function FileExplorer({
   const [fileQuery, setFileQuery] = useState(""),
     [filterPaths, setFilterPaths] = useState<ReadonlySet<string> | null>(null),
     [fileLimit, setFileLimit] = useState(200);
+  const list = useRef<HTMLDivElement>(null);
+  const focused = useRef(0);
+  useEffect(() => {
+    if (!focus || focus.count === focused.current || focus.file !== file)
+      return;
+    const row = list.current?.querySelector<HTMLElement>(
+      '.file-row[aria-current="true"]',
+    );
+    if (!row) return;
+    focused.current = focus.count;
+    row.scrollIntoView({ block: "nearest" });
+    row.focus({ preventScroll: true });
+  });
   const sources = project?.files;
   const ordered = useMemo(
     () => [...(sources ?? [])].sort((a, b) => comparePaths(a.path, b.path)),
@@ -190,6 +207,7 @@ export function FileExplorer({
         </IconButton>
       </div>
       <div
+        ref={list}
         className="file-list"
         role="navigation"
         aria-label="Design files"

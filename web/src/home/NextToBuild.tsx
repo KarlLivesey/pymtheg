@@ -49,7 +49,7 @@ export function NextToBuild({
   noRecords: boolean;
   onOpen: (record: string) => void;
   onAll: () => void;
-  onVersion: (toForm: boolean) => void;
+  onVersion: (inForm: boolean) => void;
   onDocuments: () => void;
   onRetry: () => void;
 }) {
@@ -199,7 +199,7 @@ function NoneLeft({
 }: {
   version: PlanListVersion | undefined;
   noRecords: boolean;
-  onVersion: (toForm: boolean) => void;
+  onVersion: (inForm: boolean) => void;
   onDocuments: () => void;
 }) {
   const [title, say, act] = nextStep(version, noRecords);

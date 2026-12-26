@@ -1002,7 +1002,7 @@ export function ArchitectureView({
               onOpenCode={onOpenCode}
               changes={planningChange.count}
               changedAt={planningChange.at}
-              toForm={openView?.toForm ? openView.count : 0}
+              goTo={openView?.at && { at: openView.at, count: openView.count }}
               onChanged={() => {
                 void load().catch(failed);
               }}

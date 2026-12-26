@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Plan versions: what each version planned, what is built (from code links),
  * the open version's actions, and drift between planned and code connections. */
+import type { ViewPart } from "./usePlaces";
 import { Activity, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   versionItemsPath,
@@ -76,15 +77,15 @@ export function PlanVersionsPanel({
   onOpenCode,
   changes = 0,
   changedAt = 0,
-  toForm = 0,
+  goTo,
 }: {
   onChanged: () => void;
   onOpenRecord: (item: string) => void;
   onOpenCode: OpenCode;
   changes?: number;
   changedAt?: number;
-  /** Another number each time someone comes to finish or start a version. */
-  toForm?: number;
+  /** Where someone comes to; another `count` each time. */
+  goTo?: { at: ViewPart; count: number } | undefined;
 }) {
   const [selected, setSelected] = useState("");
   const [toBuildOnly, setToBuildOnly] = useState(false);
@@ -97,14 +98,18 @@ export function PlanVersionsPanel({
   const [busy, setBusy] = useState(false);
   const [nextId, setNextId] = useState("");
   const [nextTitle, setNextTitle] = useState("");
-  // The form stands once the versions are read.
+  // Both stand once the versions are read.
   const nextName = useRef<HTMLInputElement>(null);
+  const reviews = useRef<HTMLHeadingElement>(null);
   const cameTo = useRef(0);
   useEffect(() => {
-    if (!nextName.current || cameTo.current === toForm) return;
-    cameTo.current = toForm;
-    nextName.current.focus();
-  }, [toForm, status]);
+    if (!goTo || cameTo.current === goTo.count) return;
+    const part = goTo.at === "form" ? nextName.current : reviews.current;
+    if (!part || !status) return;
+    cameTo.current = goTo.count;
+    part.scrollIntoView({ block: "start" });
+    part.focus({ preventScroll: true });
+  }, [goTo, status]);
   const [marking, setMarking] = useState<ScopeDraft | null>(null);
   const [adding, setAdding] = useState<PickedRecord | null>(null);
   const [addGroup, setAddGroup] = useState("");
@@ -468,7 +473,11 @@ export function PlanVersionsPanel({
           </Button>
         </form>
       ) : null}
-      <ReviewGates reads={reads} onOpenRecord={onOpenRecord} />
+      <ReviewGates
+        reads={reads}
+        heading={reviews}
+        onOpenRecord={onOpenRecord}
+      />
       {status && (
         <VersionDrift
           reads={reads}
