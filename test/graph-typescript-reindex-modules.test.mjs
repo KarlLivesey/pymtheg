@@ -693,17 +693,17 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
     return controller.signal;
   };
   const steps = [
-    { name: "there and here", edit: f("void 0;\n  "), extracted: 1 },
+    { name: "there and here", edit: f("if (flag) void 0;\n  "), extracted: 1 },
     {
       name: "where it is killed on the first",
       group: "p0/tsconfig.json",
-      edit: f("void 1;\n  "),
+      edit: f("if (flag) void 1;\n  "),
       extracted: 1,
     },
     {
       name: "where it is killed before it has any",
       group: "starting",
-      edit: f("void 1;\n  ", "text"),
+      edit: f("if (flag) void 1;\n  ", "text"),
       // Itself for the first attempt, then with the thirteen that see it.
       extracted: 15,
     },
@@ -711,14 +711,14 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       name: "where it is stopped and takes nothing",
       group: "starting",
       hangs: "1",
-      edit: f("void 3;\n  ", "text"),
+      edit: f("if (flag) void 3;\n  ", "text"),
       extracted: 1,
     },
     {
       name: "where the first never ends",
       group: "p0/tsconfig.json",
       hangs: "1",
-      edit: f("void 2;\n  ", "text"),
+      edit: f("if (flag) void 2;\n  ", "text"),
       declined: ["a comparison without an end"],
     },
     {
@@ -729,7 +729,7 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
     },
     {
       name: "where the full analysis goes on in it",
-      edit: f("void 2;\n  "),
+      edit: f("if (flag) void 2;\n  "),
       declined: ["a dependent declares beyond itself"],
       handedOn: 1,
     },
@@ -738,7 +738,7 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       name: "where the full analysis begins and it never ends",
       group: "p0/tsconfig.json",
       hangs: "1",
-      edit: f("void 2;\n  ", "1"),
+      edit: f("if (flag) void 2;\n  ", "1"),
       declined: ["a dependent declares beyond itself"],
       handedOn: 1,
     },
@@ -746,7 +746,7 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       // Its own project sees another type, when the index is cancelled.
       name: "after one that was cancelled as it compared",
       cancelled: whenStarted,
-      edit: f("void 2;\n  ", "[1]"),
+      edit: f("if (flag) void 2;\n  ", "[1]"),
       declined: ["no previous facts"],
     },
     // What an edit changes of which projects may be compared together. With a
@@ -760,9 +760,9 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
         },
       ],
       ["without it", { "lib/f.ts": f("") }],
-      ["together", { "lib/f.ts": f("void 4;\n  ") }, 4],
+      ["together", { "lib/f.ts": f("if (flag) void 4;\n  ") }, 4],
       ["one a script", { "p12/use.ts": "function see() {}\nsee();\n" }],
-      ["beside a script", { "lib/f.ts": f("void 5;\n  ") }, 0],
+      ["beside a script", { "lib/f.ts": f("if (flag) void 5;\n  ") }, 0],
       [
         "a module again, with an import that it alone finds",
         {
@@ -771,9 +771,13 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
           "p12/use.ts": `import "./only";\n${projects["p12/use.ts"]}"a".own();\n`,
         },
       ],
-      ["beside that import", { "lib/f.ts": f("void 6;\n  ") }, 4],
+      ["beside that import", { "lib/f.ts": f("if (flag) void 6;\n  ") }, 4],
       ["one with other settings", { "p12/tsconfig.json": tsconfig(["."]) }],
-      ["which sees the edit", { "lib/f.ts": f("void 6;\n  ", "text") }, 0],
+      [
+        "which sees the edit",
+        { "lib/f.ts": f("if (flag) void 6;\n  ", "text") },
+        0,
+      ],
       [
         "with the same settings, and without that import",
         {
@@ -782,7 +786,7 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
           "p12/use.ts": projects["p12/use.ts"],
         },
       ],
-      ["together again", { "lib/f.ts": f("void 7;\n  ", "text") }, 4],
+      ["together again", { "lib/f.ts": f("if (flag) void 7;\n  ", "text") }, 4],
       ["a global that one of them has", { "lib/f.ts": f("", "buildMode") }, 4],
       ["which is read no more", { "lib/f.ts": f("", "text") }, 4],
     ].map(([name, files, together]) => ({ name, files, together })),

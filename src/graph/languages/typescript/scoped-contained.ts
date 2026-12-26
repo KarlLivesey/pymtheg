@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Whether an edit stays inside function bodies no other file can see into,
-// decided from the two texts alone (C-38). Where it does, the checker
-// surface (scoped-checker.ts) is the same in every program, so a scoped
-// analysis need not build each loading program twice to compare it.
+// What other files can read of a function's body, by its text alone (C-38):
+// an edit is inside bodies nobody sees into, or not (scoped-unseen.ts).
 import ts from "typescript";
 
 type Body = ts.FunctionLikeDeclaration & { body: ts.Block };
@@ -10,19 +8,24 @@ type Body = ts.FunctionLikeDeclaration & { body: ts.Block };
 /**
  * A function whose callers read nothing of its body: its return type is
  * written, so neither that type nor a type predicate is inferred from it, or
- * it gives nothing back, or they see its overloads instead. Not a function called where it is written, whose
- * body the compiler joins to the flow around it.
+ * it gives nothing back, or they see its overloads instead. Not a function
+ * called where it is written (`calledInPlace`).
  */
-function closed(node: ts.Node): node is Body {
+export function closed(node: ts.Node): node is Body {
   if (!ts.isFunctionLike(node)) return false;
   const { body } = node as { body?: ts.Node };
   if (!body || !ts.isBlock(body)) return false;
   if (!node.type && !givesNothing(node as Body) && !implementsOverloads(node))
     return false;
+  return !calledInPlace(node);
+}
+/** Whether a function is called where it is written: the compiler joins its
+ * body to the flow around it. */
+export function calledInPlace(node: ts.Node): boolean {
   let outer: ts.Node = node;
   while (ts.isParenthesizedExpression(outer.parent)) outer = outer.parent;
   // Any use as a callee's part (`(() => {})()`, `(function () {}).call(x)`).
-  return !(
+  return (
     (ts.isFunctionExpression(node) || ts.isArrowFunction(node)) &&
     (ts.isCallExpression(outer.parent) ||
       ts.isNewExpression(outer.parent) ||
@@ -98,47 +101,19 @@ function givesNothing(node: Body): boolean {
   return !returns(node.body);
 }
 
-/**
- * Whether two texts of one TypeScript module have the same tokens outside
- * the bodies of its outermost `closed` functions. The caller has compared
- * their syntactic surfaces (scoped.ts), which hold what the whole-program
- * scans read inside bodies, each in the scopes that give its names meaning.
- */
-export function containedEdit(
-  before: ts.SourceFile,
-  after: ts.SourceFile,
-): boolean {
-  // In JavaScript the binder declares members from statements in bodies.
-  // A module by a statement: `import.meta` in a body can make one.
-  for (const source of [before, after])
-    if (
-      source.flags & ts.NodeFlags.JavaScriptFile ||
-      !ts.isExternalModule(source) ||
-      !source.statements.some(
-        (statement) =>
-          ts.isImportDeclaration(statement) ||
-          ts.isExportDeclaration(statement) ||
-          ts.isExportAssignment(statement) ||
-          (ts.canHaveModifiers(statement) &&
-            ts
-              .getModifiers(statement)
-              ?.some((item) => item.kind === ts.SyntaxKind.ExportKeyword)),
-      )
-    )
-      return false;
-  /** `open`: no function encloses the nodes yet. */
-  const same = (a: ts.Node, b: ts.Node, open: boolean): boolean => {
-    if (a.kind !== b.kind) return false;
-    const skip = open && closed(a) && closed(b);
-    const inside = open && !(ts.isFunctionLike(a) && !skip);
-    const left = a.getChildren(before);
-    const right = b.getChildren(after);
-    if (left.length !== right.length) return false;
-    if (!left.length) return a.getText(before) === b.getText(after);
-    return left.every(
-      (child, index) =>
-        (skip && child === a.body) || same(child, right[index]!, inside),
-    );
-  };
-  return same(before, after, true);
-}
+/** Whether a text is a TypeScript module by a statement: `import.meta` in a
+ * body can make one. In JavaScript the binder declares members from statements
+ * in bodies. */
+export const inModule = (source: ts.SourceFile): boolean =>
+  !(source.flags & ts.NodeFlags.JavaScriptFile) &&
+  ts.isExternalModule(source) &&
+  source.statements.some(
+    (statement) =>
+      ts.isImportDeclaration(statement) ||
+      ts.isExportDeclaration(statement) ||
+      ts.isExportAssignment(statement) ||
+      (ts.canHaveModifiers(statement) &&
+        ts
+          .getModifiers(statement)
+          ?.some((item) => item.kind === ts.SyntaxKind.ExportKeyword)),
+  );
