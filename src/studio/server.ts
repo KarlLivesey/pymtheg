@@ -50,6 +50,8 @@ import { holdPlanning } from "./planning-watch.js";
 import { preferencesRoute, withPreferences } from "./preferences.js";
 import { withReaderLeases } from "./service-architecture-access.js";
 import { here, leave } from "./visit.js";
+import { lastPlanRead } from "../architecture/design-sync.js";
+import { lastPlanHeader, writeLastPlan } from "../shared/last-plan.js";
 import { stopCodeWatch, watchCode } from "./code-watch.js";
 import type { DesignOutcome, DesignWatch } from "./design-watch.js";
 import { beginStudio, endStudioStart, type StudioStart } from "./start.js";
@@ -213,6 +215,13 @@ export async function startStudio(options: {
           !timingSafeEqual(Buffer.from(auth), Buffer.from(expected))
         )
           throw new StudioError(401, "Studio session token required");
+        // Each answer, however it is sent, says whether it is of an older plan.
+        const head = res.writeHead.bind(res) as (...a: unknown[]) => typeof res;
+        res.writeHead = (...args: unknown[]) => {
+          const last = lastPlanRead(service.root);
+          if (last.count) res.setHeader(lastPlanHeader, writeLastPlan(last));
+          return head(...args);
+        };
         if (req.method === "GET" && url.pathname === "/api/events") {
           res.writeHead(200, { "Content-Type": "application/x-ndjson" });
           res.write(json({ kind: "connected" }).replace(/\n/g, "") + "\n");

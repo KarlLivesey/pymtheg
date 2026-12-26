@@ -26,13 +26,14 @@ import { fetchesRustDependencies } from "./index-options.js";
 import type { DependencyAnswer } from "../shared/config.js";
 import { contentHash } from "./identity.js";
 import type { LanguageRegistry } from "./registry.js";
+import { takenByName, type SourceFilter } from "./source-filter.js";
 import { rustRouteWaits } from "./rust-route-waits.js";
 import type { SqliteGraphStore } from "./store.js";
 import { stageSync } from "./work.js";
 import * as graphStore from "./store.js";
 
 /** Collect arrivals from the same filtered walk as the sources. Never open
- * a missing candidate directly: it may be ignored or behind a symlink. */
+ * a missing candidate directly: it may be left out or behind a symlink. */
 export function contextListing(metadata: CommandMetadata, full = false) {
   const missing = new Set<string>();
   for (const file of metadata.contexts)
@@ -62,6 +63,7 @@ export function staleFilesOf(
   metadata: CommandMetadata,
   registry: LanguageRegistry,
   arrivals: string[],
+  filter: SourceFilter,
 ): { stale: StaleFile[]; restamped: boolean } {
   const inputs = checkDependencyInputs(root, metadata.contexts);
   // A followed context file (a config another names) matches no pattern:
@@ -86,6 +88,10 @@ export function staleFilesOf(
       })),
       ...followed,
       ...arrivals.map((path) => ({ path, change: "context" as const })),
+      // Recorded as ignored, and Git ignores it no more.
+      ...metadata.contexts
+        .filter(({ path, ignored }) => ignored && !takenByName(filter, path))
+        .map(({ path }) => ({ path, change: "context" as const })),
     ],
     restamped: inputs.restamped,
   };

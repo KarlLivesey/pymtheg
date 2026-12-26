@@ -11,6 +11,7 @@ import { Button } from "./ui/Button";
 import { StateMark } from "./ui/StateMark";
 import { shownItemState, shownState } from "./ui/state";
 import { tellDone } from "./ui/undo";
+import { menuReason, SaveButton, useSavingWaits } from "./SaveButton";
 
 /** Sends a change to the plan's versions; `done` gets the server's answer. */
 export type ChangeVersion = (
@@ -53,6 +54,7 @@ export function PlannedRecords({
   const open = first.status === "open";
   const records = useVersionItems(first, toBuildOnly, revision);
   const { page, offset } = records;
+  const waits = useSavingWaits();
   const table = useRef<HTMLTableElement>(null);
   /** The record that was opened from here: the focus comes back to it. */
   const returning = useRef<string | null>(null);
@@ -150,27 +152,27 @@ export function PlannedRecords({
     const disable = () => changeScope(record, "disable", "Left out");
     if (state === "disabled")
       return (
-        <Button
+        <SaveButton
           disabled={busy}
           onClick={() => changeScope(record, "select", "Selected")}
         >
           Select
-        </Button>
+        </SaveButton>
       );
     if (state === "dropped" || state === "carried")
       return (
-        <Button
+        <SaveButton
           disabled={busy}
           onClick={() => changeScope(record, "replan", "Planned again:")}
         >
           Plan again
-        </Button>
+        </SaveButton>
       );
     if (state === "built" || state === "accepted")
       return (
-        <Button disabled={busy} onClick={disable}>
+        <SaveButton disabled={busy} onClick={disable}>
           Disable (optional)
-        </Button>
+        </SaveButton>
       );
 
     if (draft?.item !== item)
@@ -189,7 +191,11 @@ export function PlannedRecords({
               label: "Drop",
               onSelect: () => setDraft({ item, action: "drop", reason: "" }),
             },
-            { label: "Disable (optional)", onSelect: disable },
+            {
+              label: "Disable (optional)",
+              onSelect: disable,
+              reason: waits && menuReason,
+            },
           ]}
         />
       );
@@ -219,9 +225,9 @@ export function PlannedRecords({
             }
           />
         </label>{" "}
-        <Button type="submit" disabled={busy}>
+        <SaveButton type="submit" disabled={busy}>
           {label}
-        </Button>{" "}
+        </SaveButton>{" "}
         <Button
           type="button"
           onClick={() => {

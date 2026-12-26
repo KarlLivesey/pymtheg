@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DesignFocus, Neighbour } from "../../src/studio/design-focus";
 import { api } from "./api";
 import { RecordPicker, type PickedRecord } from "./RecordPicker";
+import { SaveButton } from "./SaveButton";
 
 // Keep both endpoints and the revision as seen when the dialog opened.
 export interface CallChange {
@@ -113,14 +114,14 @@ export function DesignCall({
           Cancel
         </button>
         {target && (
-          <button
-            className="button primary"
+          <SaveButton
+            look="primary"
             autoFocus={!remove}
             disabled={busy}
             onClick={() => void save()}
           >
             {busy ? "Saving…" : remove ? "Remove call" : "Save call"}
-          </button>
+          </SaveButton>
         )}
       </div>
     </dialog>

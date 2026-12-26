@@ -481,7 +481,7 @@ async function captureWatched(
 }
 
 /** Watches again under rules that have changed. */
-async function rewatch(sync: AutoSync): Promise<void> {
+export async function rewatch(sync: AutoSync): Promise<void> {
   if (!sync.watch) return;
   closeWatch(sync.watch);
   sync.watch = undefined;

@@ -16,6 +16,7 @@ import {
   autoSyncStatus,
   holdAutoSync,
   noticedSoFar,
+  rewatch,
   startAutoSync,
   stopAutoSync,
   watchedSource,
@@ -37,7 +38,7 @@ import {
   type DaemonClient,
 } from "./graph-daemon-client.js";
 import type { WorkerInventory } from "./graph-worker.js";
-import { projectSourceFilter } from "../graph/commands-settings.js";
+import { namesMoved, watchedSourceFilter } from "../graph/commands-settings.js";
 import { discoverLanguages } from "../graph/registry.js";
 import { usableMemory } from "../graph/usable-memory.js";
 import { findProjectRoot, storagePath } from "../storage/local.js";
@@ -269,7 +270,7 @@ export async function startProjectSync(
   );
   const autoSync: AutoSync = startAutoSync(root, {
     registry,
-    loadFilter: () => projectSourceFilter(root),
+    loadFilter: () => watchedSourceFilter(root),
     leasePath: storagePath(root, "graphSync"),
     knownPath: storagePath(root, "knownFiles"),
     // The Rust toolchain route indexes the whole tree in its own process
@@ -324,6 +325,9 @@ export async function startProjectSync(
             ? job.error
             : (job.error?.message ?? `Auto-sync ended ${job.state}`),
         );
+      // A config that names a file Git ignores: from now on it is watched.
+      const filter = autoSync.watch?.filter;
+      if (filter && namesMoved(root, filter)) void rewatch(autoSync);
     },
   });
   // The sync process shares no memory: it reads the notice count from this

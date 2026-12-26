@@ -13,3 +13,6 @@
 .empty-state p {
   margin: 0 0 var(--space-3);
 }
+.empty-state code {
+  white-space: nowrap;
+}

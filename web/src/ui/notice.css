@@ -43,8 +43,13 @@
   max-width: 100%;
   gap: var(--space-2);
 }
+.notice.first {
+  order: -3;
+}
 .notice.danger {
   order: -2;
+}
+.notice:is(.first, .danger) {
   background: var(--danger-bg);
   color: var(--danger);
 }
@@ -58,7 +63,8 @@
 }
 /* One line: the first of the most important ones. */
 .notice-line:not([data-open]) {
-  .notices:has(> .danger) > :not(.danger),
+  .notices:has(> .first) > :not(.first),
+  .notices:has(> .danger) > :not(.danger, .first),
   .notices:not(:has(> .danger)):has(> .look) > :not(.look),
   .danger ~ .danger,
   .look ~ .look,
