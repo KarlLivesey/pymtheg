@@ -87,6 +87,10 @@ shows the others.
    **Next finding** (F8) and **Previous finding** (Shift+F8) step through all
    findings in the open file in source order and wrap at either end. Select
    a finding in the Findings list to continue from it in the editor.
+   What a check found is underlined at its line, with a sign beside the line
+   number: a disc for a fault, a diamond for what is worth a look. **Check
+   design** opens the first fault's message under its line; F8 or a click on a
+   sign opens another one, and Escape closes it.
    These controls appear when the text matches the checked snapshot and the file
    has findings. If the selected finding identifies a single recorded
    counterexample, choose **Open trace** beside its message in the editor.
