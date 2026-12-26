@@ -179,6 +179,7 @@ test("while a run goes on, the last one of the same file that ended is shown", (
   for (const [now, before, isLast] of [
     [run("running"), last, true],
     [run("running", "b.pym"), last, false],
+    [run("superseded"), last, true],
     [run("running"), null, false],
     [run("running"), run("failed", "a.pym", null), false],
     [run("completed"), last, false],

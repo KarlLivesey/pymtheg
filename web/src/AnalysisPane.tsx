@@ -58,6 +58,7 @@ export function AnalysisPane({
   runs,
   current,
   chosen,
+  isBefore,
   active,
   evidence,
   symbols,
@@ -93,9 +94,10 @@ export function AnalysisPane({
   checkedCurrent: boolean;
   runs: StudioRun[];
   current: StudioRun | null;
-  /** What is asked next is asked of this one; `current` is the one before,
-   * while it goes on. */
+  /** What is asked next is asked of this one. */
   chosen: StudioRun | null;
+  /** `current` is the one before, while the chosen one goes on. */
+  isBefore: boolean;
   active: StudioRun | undefined;
   evidence: RunContext;
   symbols: SymbolView[];
@@ -223,7 +225,6 @@ export function AnalysisPane({
     );
   }
   const ownActive = active?.request.file === file ? active : undefined;
-  const isBefore = current !== chosen;
   const isOlder = isBefore || !!ownActive || !!evidence?.warning;
   const stands = useMemo(
     () =>
