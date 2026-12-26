@@ -3265,19 +3265,21 @@ test("a planning record shows its requirement links to code and their state afte
     ]);
     assert.deepEqual(await nextRows("first"), [["plan:N1", "waits for N2"]]);
     // The record says it too, by name.
-    const inVersion = (id) =>
-      ok("architecture/record-in-version?id=plan:" + id);
+    const inVersion = async (id) => {
+      const { waitsFor, waits, next } = await ok(
+        "architecture/record-in-version?id=plan:" + id,
+      );
+      return { waitsFor, waits, next };
+    };
     assert.deepEqual(await inVersion("N1"), {
-      version: "v1",
-      work: "implement",
       waitsFor: [{ id: "plan:N2", name: "second planned" }],
       waits: 1,
+      next: { do: "wait" },
     });
     assert.deepEqual(await inVersion("N2"), {
-      version: "v1",
-      work: "implement",
       waitsFor: [],
       waits: 0,
+      next: { do: "build" },
     });
     // Progress and what to build next are one reading of the entries: a
     // dropped entry leaves both together. N1 still needs N2.

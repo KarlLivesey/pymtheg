@@ -152,7 +152,6 @@ export function ArchitectureViewDetail({
           detail={detail}
           status={displayStatus}
           drift={drifted}
-          shown={state}
           revision={index.id}
           byId={byId}
           impactCount={impactCount}

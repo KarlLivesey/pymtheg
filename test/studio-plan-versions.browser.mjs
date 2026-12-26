@@ -735,8 +735,8 @@ try {
     );
     await expect(linked).toContainText("code changed");
     await expect(linked).not.toContainText("Updating linked code…");
-    const decisions = ["Accept change to total", "Remove link to total"].map(
-      (name) => linked.getByRole("button", { name }),
+    const decisions = ["total still fits", "Remove link to total"].map((name) =>
+      linked.getByRole("button", { name }),
     );
     for (const decision of decisions)
       await expect(decision).toHaveAttribute("aria-disabled", "true");

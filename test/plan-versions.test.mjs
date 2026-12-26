@@ -3497,6 +3497,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           part("OPEN1", "OPEN"),
           component("GONE"),
           part("GONE1", "GONE"),
+          component("HOLLOW"),
+          part("HOLLOW1", "HOLLOW"),
           component("LEFT"),
           part("LEFT1", "LEFT"),
           { item: "Q", title: "Which?", kind: "question" },
@@ -3512,7 +3514,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       });
       for (const record of ["F", "OWN"])
         await createCodeLink({ ...at, record, selector: "start" });
-      for (const item of ["GONE", "QGONE"])
+      for (const item of ["GONE", "QGONE", "HOLLOW1"])
         await changePlanVersion({ ...at, action: "drop", item });
       await changePlanVersion({ ...at, action: "disable", item: "LEFT" });
       const { states: why } = await planShownStates(at, [
@@ -3542,6 +3544,97 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           ["D", "accepted", "status"],
         ],
       );
+      // And what to do next, told from the same reads.
+      const held = {};
+      const service = studio.createStudioService(reasoned);
+      const next = async (...ids) => {
+        const told = {};
+        for (const id of ids) {
+          const { next } = await answerPlan(
+            service,
+            held,
+            { what: "version", id: "plan:" + id },
+            new AbortController().signal,
+          );
+          told[id] = next;
+        }
+        return told;
+      };
+      try {
+        assert.deepEqual(
+          await next("R", "OPEN", "GONE", "LEFT", "HOLLOW", "F"),
+          {
+            R: { do: "build", owner: undefined },
+            OPEN: { do: "wait" },
+            GONE: { do: "nothing", why: "dropped", version: "v1" },
+            LEFT: { do: "nothing", why: "left-out", version: "v1" },
+            HOLLOW: { do: "no-parts-left" },
+            F: { do: "nothing", why: "done" },
+          },
+        );
+        // A later version: what was dropped or left out was so in the one
+        // before; a finished component has work again with a new part.
+        await changePlanVersion({
+          ...at,
+          action: "finish",
+          next: { id: "v2" },
+          rest: "carry",
+          reason: "later",
+        });
+        await changePlanVersion({
+          ...at,
+          action: "plan",
+          items: [
+            { item: "NEW", title: "New part", parent: "MADE", owner: "ann" },
+            { item: "F", note: "Said in other words." },
+          ],
+        });
+        await changePlanVersion({ ...at, action: "drop", item: "F" });
+        await changePlanVersion({ ...at, action: "drop", item: "OWN1" });
+        assert.deepEqual(await next("GONE", "LEFT", "MADE", "NEW", "OWN"), {
+          GONE: { do: "nothing", why: "dropped", version: "v1" },
+          LEFT: { do: "nothing", why: "left-out", version: "v1" },
+          MADE: {
+            do: "parts",
+            parts: [{ id: "plan:NEW", name: "New part" }],
+            more: 0,
+          },
+          NEW: { do: "build", owner: "ann" },
+          OWN: { do: "nothing", why: "done" },
+        });
+        // Only the record changed: its code is not said to have changed.
+        await editPlanned(
+          service,
+          {
+            item: "OWN",
+            note: "Said in other words.",
+          },
+          new AbortController().signal,
+        );
+        assert.deepEqual(await next("OWN"), {
+          OWN: { do: "still-fits", code: "start", more: 0 },
+        });
+        await changePlanVersion({
+          ...at,
+          action: "plan",
+          items: [{ item: "OWN" }],
+        });
+        await changePlanVersion({ ...at, action: "drop", item: "OWN" });
+        // Dropped, it asks for no work, whatever its link says.
+        assert.deepEqual(await next("OWN"), {
+          OWN: { do: "nothing", why: "dropped", version: "v2" },
+        });
+        // Code that was never read is neither changed nor gone.
+        await changePlanVersion({ ...at, action: "replan", item: "F" });
+        await closePlan(held);
+        await rm(storagePath(reasoned, "graph"), { force: true });
+        assert.deepEqual(await next("F"), {
+          F: { do: "read-code", code: "start", more: 0 },
+        });
+      } finally {
+        await closePlan(held);
+        await studio.close(service);
+      }
     } finally {
       await rm(reasoned, { recursive: true, force: true });
     }

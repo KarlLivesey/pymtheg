@@ -148,16 +148,27 @@ export function RecordCodeLinks({
   };
   // A done change is told by the code's name, not the link's ID; any other
   // answer (unchanged, refused) as the server words it.
-  const told =
-    (done: string, name: string, notice: (name: string) => string) =>
-    (value: unknown) => {
+  const told = (
+    done: string,
+    name: string,
+    notice: (name: string) => string,
+  ) => {
+    const inside = section.current?.contains(document.activeElement);
+    return (value: unknown) => {
       const answer = value as { status: string; message: string };
       setNotice(answer.status === done ? notice(name) : answer.message);
-      // What was pressed goes with what it was about.
-      if (section.current?.contains(document.activeElement))
+      // What was pressed goes with what it was about, often before the
+      // answer: the change is announced first.
+      const { activeElement } = document;
+      if (
+        inside &&
+        (activeElement === document.body ||
+          section.current?.contains(activeElement))
+      )
         heading.current?.focus({ preventScroll: true });
       reload();
     };
+  };
   // Accept a changed link after review (the CLI and MCP refresh), as shown.
   const accept = (link: Links["links"][number]) =>
     api("architecture/code-links/refresh", {
@@ -165,13 +176,7 @@ export function RecordCodeLinks({
       expectedTarget: link.target,
       expectedSource: link.sourceDigest,
     })
-      .then(
-        told(
-          "refreshed",
-          link.name,
-          (n) => `Accepted the change to ${n}: it is the reviewed code now.`,
-        ),
-      )
+      .then(told("refreshed", link.name, (n) => `Said that ${n} still fits.`))
       .catch(failed);
   // Link a proposed or candidate symbol the user chose (never automatic).
   const linkSymbol = (ref: string, name: string) =>
@@ -390,8 +395,11 @@ export function RecordCodeLinks({
                           void accept(link);
                         }}
                       >
-                        Accept change to {link.name}
-                      </button>
+                        {link.name} still fits
+                      </button>{" "}
+                      <small className="muted">
+                        Changes after this are shown again.
+                      </small>
                     </>
                   )}
                 {link.state === "changed" && (

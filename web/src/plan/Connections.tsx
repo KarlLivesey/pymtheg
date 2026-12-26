@@ -11,6 +11,7 @@ import {
 import type { WorkIssue } from "../../../src/architecture/work";
 import type { Detail, PlanTarget } from "../ArchitectureViewData";
 import { api } from "../api";
+import { shownRecordId } from "../display";
 import { LinkedTargetComparison } from "../LinkedTargetComparison";
 import { tellDone } from "../ui/undo";
 
@@ -154,8 +155,11 @@ export function Connections({
               if (!saving) void stillFits();
             }}
           >
-            {changed.length === 1 ? "It still fits" : "They all still fit"}
-          </button>
+            {changed.length === 1
+              ? `${shownRecordId(changed[0]!.target!)} still fits`
+              : `All ${changed.length} still fit`}
+          </button>{" "}
+          <small>Changes after this are shown again.</small>
           {error && <span role="alert"> Not saved: {error}</span>}
         </p>
       )}

@@ -967,7 +967,7 @@ try {
     "**/api/architecture/design-graph?*",
     async (route) => {
       await mapRead.promise;
-      await route.continue();
+      await route.fulfill({ json: { planned: true, current: false } });
     },
   );
   await changePlanVersion({
@@ -978,8 +978,11 @@ try {
   });
   await mapAsked;
   await expect(inside).toBeFocused();
-  await page.keyboard.press("Enter");
+  // Nor when it is told that the plan is only being brought up to date.
   mapRead.resolve();
+  await expect(design).toContainText("is being brought up to date");
+  await expect(inside).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(
     record.getByRole("heading", { name: "Zone part 61" }),
   ).toBeFocused();

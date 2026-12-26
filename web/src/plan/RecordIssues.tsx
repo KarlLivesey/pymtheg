@@ -81,7 +81,7 @@ export function RecordIssues({
       className={loud ? "record-issues" : "record-issues quiet"}
       aria-label="What needs attention"
     >
-      <h3>What needs attention</h3>
+      <h3 tabIndex={-1}>What needs attention</h3>
       <ul>
         {issues.map((issue, i) => (
           <li key={i}>

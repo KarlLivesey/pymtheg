@@ -2,14 +2,13 @@
 // The open record of the plan, beside the list: what it is and how it stands,
 // when it is done, its code, why it is so, what it needs and what needs it.
 // A part with nothing in it is offered in one line at the end, not shown.
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   planItemSchema,
   type ArchitectureEntity,
 } from "../../../src/architecture/schema";
 import { statusSettled } from "../../../src/architecture/plan-progress";
 import { functionDesignOf } from "../../../src/architecture/function-design";
-import type { ShownState } from "../../../src/architecture/plan-shown-state";
 import type { PlanItemDetail } from "../../../src/architecture/plan-item-reads";
 import { object, planEdit, type Detail } from "../ArchitectureViewData";
 import { api } from "../api";
@@ -26,10 +25,11 @@ import { RecordTitle } from "../RecordTitle";
 import { RemovePlanRecord } from "../RemovePlanRecord";
 import { Button } from "../ui/Button";
 import { drifted, shownItemState } from "../ui/state";
-import { nextStep, setInVain, whyShown } from "./why-shown";
+import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
 import { besideLink, Connections } from "./Connections";
-import { RecordIssues, useRecordIssues } from "./RecordIssues";
+import { Named, NextStep } from "./NextStep";
+import { RecordIssues } from "./RecordIssues";
 import "./inspector.css";
 
 /** Links shown before one asks for all of them. */
@@ -39,7 +39,6 @@ export function Inspector({
   detail,
   status,
   drift,
-  shown,
   revision,
   byId,
   impactCount,
@@ -58,8 +57,6 @@ export function Inspector({
   /** Its state as the list shows it. */
   status: string;
   drift: boolean;
-  /** What its state comes from. */
-  shown: ShownState | undefined;
   /** The revision shown; null when the record was read from another. */
   revision: string;
   byId: Map<string, ArchitectureEntity>;
@@ -99,23 +96,25 @@ export function Inspector({
   const question = entity.kind === "question";
   const state = shownItemState(status, entity.kind);
   const native = entity.document === "architecture/plan.json";
-  // Of the plan as it is: a number would be of the one before for a moment
-  // after each save.
-  const waitsAsked =
-    entity.id.startsWith("plan:") && !entity.conflictOf && !past
-      ? "architecture/record-in-version?" +
-        new URLSearchParams({ id: entity.id }).toString()
-      : null;
-  const inVersion = useRead<RecordInVersion>(
-    waitsAsked,
-    changes,
-    waitsAsked && entity.id,
-  ).value;
-  // The plan as it is without a revision: right after a save that would be
-  // an earlier one.
-  const issuesRead = useRecordIssues(entity.id, past ? revision : "", changes);
+  // All of it from one reading, so that nothing on the page denies another.
+  // The plan as it is has no revision here: right after a save the one shown
+  // is an earlier one.
+  const [again, setAgain] = useState(0);
+  const read = useRead<RecordInVersion>(
+    "architecture/record-in-version?" +
+      new URLSearchParams({
+        ...(past ? { revision } : {}),
+        id: entity.id,
+      }).toString(),
+    changes + again,
+    entity.id,
+  );
+  const stands = read.value;
+  const shown = stands?.shown;
+  const next = stands?.next;
+  const issues = stands?.issues ?? [];
   // Said beside what they are about, or offered at the end: not twice.
-  const wrong = (issuesRead.issues ?? []).filter(
+  const wrong = issues.filter(
     (issue) =>
       issue.kind !== "linked-code" &&
       !["missing-criteria", "open-decision", "open-question"].includes(
@@ -123,25 +122,29 @@ export function Inspector({
       ) &&
       !besideLink(issue, needs),
   );
-  const step =
-    inVersion &&
-    shown &&
-    issuesRead.issues &&
-    nextStep({
-      kind: entity.kind,
-      state: status,
-      shown,
-      inVersion,
-      issues: issuesRead.issues,
-      parts: parts.length > 0,
-      reworded: object(data.previousDecision),
-    });
+  const top = useRef<HTMLParagraphElement>(null);
+  /** Leads to what the sentence speaks of, further down. */
+  const goTo = (what: string, or = what) => {
+    const record = top.current?.parentElement;
+    const at =
+      record?.querySelector<HTMLElement>(what) ??
+      record?.querySelector<HTMLElement>(or);
+    if (!at) return;
+    const folded = at.matches("summary") && at.closest("details");
+    if (folded) folded.open = true;
+    at.focus({ preventScroll: true });
+    at.scrollIntoView({ block: "nearest" });
+  };
   const code = (
     <RecordCodeLinks
       onOpenCode={onOpenCode}
       record={entity.id}
       changes={changes}
-      loud={step?.about === "code"}
+      loud={
+        next?.do === "relink" ||
+        next?.do === "tell-apart" ||
+        next?.do === "look-at-code"
+      }
       never={question || statusSettled.has(entity.kind)}
     />
   );
@@ -164,7 +167,7 @@ export function Inspector({
   );
   return (
     <>
-      <p className="inspector-top">
+      <p className="inspector-top" ref={top}>
         <code title={id}>{id}</code>
         <span>{entity.kind.replaceAll("-", " ")}</span>
         <CopyId
@@ -186,27 +189,17 @@ export function Inspector({
       <h2 tabIndex={-1}>
         <RecordTitle record={entity} />
       </h2>
-      {step && (
-        <p className="next-step" aria-label="What to do next">
-          {step.text}
-          {step.waits &&
-            inVersion.waitsFor.map((other, i) => (
-              <Fragment key={other.id}>
-                {i > 0 ? ", " : " "}
-                <button
-                  type="button"
-                  className="text-link"
-                  onClick={() => void inspect(other.id)}
-                >
-                  <Named id={other.id} record={other} />
-                </button>
-              </Fragment>
-            ))}
-          {step.waits &&
-            (inVersion.waits > inVersion.waitsFor.length
-              ? ` and ${inVersion.waits - inVersion.waitsFor.length} more.`
-              : ".")}
-        </p>
+      {next && stands && (
+        <NextStep
+          next={next}
+          stands={stands}
+          edit={planEdit(detail)}
+          revision={revision}
+          blocked={blocked}
+          onEdit={onEdit}
+          inspect={inspect}
+          goTo={goTo}
+        />
       )}
       {entity.conflictOf && (
         <p role="alert" className="message error-message">
@@ -222,7 +215,9 @@ export function Inspector({
             <StateMark state={drift ? drifted(state) : state} />
           </span>
           <small className="eyebrow">
-            {past ? "as recorded" : whyShown(status, entity.kind, shown)}
+            {past
+              ? "as recorded"
+              : whyShown(status, entity.kind, shown, next?.do === "read-code")}
           </small>
         </dd>
         {parent && (
@@ -256,16 +251,20 @@ export function Inspector({
         </>
       )}
       {code}
-      {(wrong.length > 0 || issuesRead.error) && (
+      {(wrong.length > 0 || read.error) && (
         <RecordIssues
-          read={{ ...issuesRead, issues: wrong }}
-          loud={step?.about === "issue"}
+          read={{
+            issues: wrong,
+            error: read.error,
+            retry: () => setAgain((n) => n + 1),
+          }}
+          loud={next?.do === "differs"}
           onOpenCopy={onOpenCopy}
         />
       )}
       <Connections
         edges={needs}
-        issues={issuesRead.issues ?? []}
+        issues={issues}
         revision={revision}
         edit={planEdit(detail)}
         editable={!blocked && !past && !entity.conflictOf}
@@ -362,29 +361,13 @@ export function Inspector({
   );
 }
 
-const Named = ({
-  id,
-  record,
-}: {
-  id: string;
-  record:
-    | { name?: string; key?: string; kind?: string; document?: string }
-    | undefined;
-}) => (
-  <>
-    {id.startsWith("plan:") && <code>{shownRecordId(id)}</code>}{" "}
-    {record?.name || record?.key || (id.startsWith("plan:") ? "" : id)}
-    {record?.kind === "heading" && ` (section of ${record.document})`}
-  </>
-);
-
 /** A list with a heading; the first few, then all when asked. */
 function Few({ label, children }: { label: string; children: ReactNode[] }) {
   const [all, setAll] = useState(false);
   const shown = all ? children : children.slice(0, atFirst);
   return (
     <section aria-label={label} className="inspector-links">
-      <h3>
+      <h3 tabIndex={-1}>
         {label}
         {children.length > atFirst && <small> {children.length}</small>}
       </h3>
