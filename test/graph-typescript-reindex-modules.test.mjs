@@ -381,7 +381,12 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
         // One entry of package.json names both files, and then the build the
         // source; then two sources; then the output is built, and gone.
         ["package.json", manifest(paired), undefined, false],
-        ["tool.config.js", stating('{ two: "src/two.ts" }'), "two", false],
+        [
+          "tool.config.js",
+          'export default { input: { two: "src/two.ts" }, dir: "dist" };\n',
+          "two",
+          false,
+        ],
         [
           "package.json",
           manifest({ ...paired, other: "./src/one.ts" }),

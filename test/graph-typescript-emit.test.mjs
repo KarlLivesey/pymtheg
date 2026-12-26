@@ -547,12 +547,13 @@ test("a build config that states an entry's file and its source leads to it", as
   ];
   const here = 'resolve(import.meta.dirname, "dist/main.js")';
   const config = (text) => ({ "tool.config.js": `export default ${text};` });
-  const paired = (name) => ({
-    "package.json": JSON.stringify({
-      name,
-      exports: { ".": { own: "./src/main.ts", default: "./dist/main.js" } },
-    }),
+  const paired = (
+    name,
+    entry = { own: "./src/main.ts", import: { default: "./dist/main.js" } },
+  ) => ({
+    "package.json": JSON.stringify({ name, exports: { ".": entry } }),
   });
+  const building = 'input: { main: "src/main.ts" }, output: { dir: "dist" }';
   const stating = {
     stated: {
       "tool.config.js": stated('"src/one.ts"', here),
@@ -568,10 +569,11 @@ test("a build config that states an entry's file and its source leads to it", as
       "tool.config.js":
         'const base = tool({ input: "src/main.ts", file: "dist/main.js" });\nexport default { ...base, input: "src/two.ts" };',
     },
-    // The entry in package.json names both files, and the build the source.
+    // The entry in package.json names both files, and the build the source and
+    // the folder that give this output.
     paired: {
       ...paired("paired"),
-      ...config('{ input: { main: "src/main.ts" }, dir: "dist", warn }'),
+      "tool.config.js": `export default [{ ${building}, warn }];\nfunction warn() {}`,
     },
   };
   const file = 'output: { file: "dist/main.js" }';
@@ -581,6 +583,34 @@ test("a build config that states an entry's file and its source leads to it", as
     unpaired: {
       ...paired("unpaired"),
       ...config('{ input: "src/one.ts", dir: "dist" }'),
+    },
+    // Named, but not as what is built; or built to another place.
+    ignored: {
+      ...paired("ignored"),
+      ...config('[{ ignores: ["src/main.ts"], dir: "dist" }]'),
+    },
+    placed: {
+      ...paired("placed"),
+      ...config('{ input: { main: "src/main.ts" }, dir: "lib" }'),
+    },
+    // The source of another branch.
+    branches: {
+      ...paired("branches", {
+        browser: {
+          development: "./browser/main.ts",
+          default: "./dist/browser/main.js",
+        },
+        default: "./dist/node/main.js",
+      }),
+      "browser/main.ts": "export function open() {}",
+      "node/main.ts": "export function open() {}",
+      ...config(
+        '[{ input: "browser/main.ts", dir: "dist/browser" }, { input: "node/main.ts", dir: "dist/node" }]',
+      ),
+    },
+    unfinished: {
+      ...paired("unfinished"),
+      "tool.config.js": `export default { ${building}`,
     },
     // Computed, or found by a pattern.
     computed: { "tool.config.js": stated("find()", here) },
@@ -676,7 +706,13 @@ test("a build config that states an entry's file and its source leads to it", as
       for (const link of calls(open))
         assert.deepEqual(
           [link.resolution, link.data.reason, link.data.assumes],
-          ["unresolved", "workspace-entry-source-not-stated", undefined],
+          [
+            "unresolved",
+            link.targetName === "unfinished"
+              ? "workspace-build-config-unreadable"
+              : "workspace-entry-source-not-stated",
+            undefined,
+          ],
           link.targetName,
         );
     },

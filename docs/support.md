@@ -565,7 +565,8 @@ sees the installed `@types` packages and those its nearest config names in
   included, has `ts-unbuilt-entry-is-compiler-emit` in `data.assumes`.
   So can one whose build config names, in plain values, the entry's file and
   one source file for it (`ts-unbuilt-entry-is-stated-by-build`), or whose
-  `exports` name both in one entry while its build config names the source.
+  `exports` pair both while its build config names the source and the folder
+  that give this file.
   A path into an output folder that is not there leads to the source that
   the same settings name for it, when they name one only.
 - **Library targets:** web and JavaScript declarations, installed package

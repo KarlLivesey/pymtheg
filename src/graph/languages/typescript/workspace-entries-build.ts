@@ -7,8 +7,9 @@
  * - a folder and a file name with `[name]` in it, which the key written
  *   beside the source fills.
  *
- * Or where its `exports` names both in one entry, and a build config names
- * that source.
+ * Or where its `exports` pairs both, and one object of a build config names
+ * that source and a folder which give the same output: `dist` and
+ * `{ index: "src/main.ts" }` give `dist/index`.
  *
  * The config is read as text and never run, whatever tool it is for. An
  * object with a computed value where a source could stand states nothing.
@@ -24,8 +25,7 @@ import { below } from "./workspace-entries-configs.js";
 const configName = /\.config\.[cm]?[jt]s$/;
 const code = /\.[cm]?[jt]sx?$/;
 const typed = /(?<!\.d)\.[cm]?tsx?$/;
-const stem = (file: string) =>
-  posix.basename(file).replace(/(?:\.d)?\.[cm]?[jt]sx?$/, "");
+const bare = (file: string) => file.replace(/(?:\.d)?\.[cm]?[jt]sx?$/, "");
 
 /** That a config names a source for an output file. */
 interface Statement {
@@ -173,14 +173,11 @@ function readerOf(
     const paired = pairedIn(root);
     for (const config of configs)
       try {
-        if (paired.length) {
-          const named = values.textsIn(config);
-          for (const each of paired)
-            if (named.some((text) => posix.resolve(root, text) === each.source))
-              found.push({ config, ...each });
-        }
         for (const object of values.objectsOf(config))
-          for (const each of statedIn(root, object))
+          for (const each of [
+            ...statedIn(root, object),
+            ...(paired.length ? builtTo(root, object, paired) : []),
+          ])
             found.push({ config, ...each });
       } catch {
         unreadable = true;
@@ -188,33 +185,78 @@ function readerOf(
     return { found, configured: configs.size > 0, unreadable };
   }
 
-  /** The files that are not there beside the one source of their entry in
-   * `exports`. Alone this proves nothing: a condition can lead to a stand-in,
-   * for tests for example. */
+  /** The missing files that `exports` puts beside a source: in the same
+   * object, or in one below it that has no source itself. Alone this proves
+   * nothing: a condition can lead to a stand-in, for tests for example. */
   function pairedIn(root: string): Omit<Statement, "config">[] {
-    const { exports } = manifestOf(root).json;
-    const entries =
-      exports &&
-      typeof exports === "object" &&
-      Object.keys(exports).some((key) => key.startsWith("."))
-        ? (Object.values(exports) as unknown[])
-        : [exports];
-    return entries.flatMap((entry) => {
-      const files: string[] = [];
-      const pending = [entry];
-      for (const value of pending)
-        if (value && typeof value === "object")
-          pending.push(...(Object.values(value) as unknown[]));
-        else if (typeof value === "string" && code.test(value))
-          files.push(posix.resolve(root, value));
-      const [source, ...more] = new Set(
+    const found: Omit<Statement, "config">[] = [];
+    const visit = (value: unknown, above?: string): void => {
+      if (!value || typeof value !== "object") return;
+      const parts = Object.values(value) as unknown[];
+      const files = parts.flatMap((part) =>
+        typeof part === "string" && code.test(part)
+          ? [posix.resolve(root, part)]
+          : [],
+      );
+      const sources = new Set(
         files.filter((file) => typed.test(file) && has(file)),
       );
-      if (!source || more.length || !below(source, root)) return [];
-      return files
-        .filter((file) => !has(file) && stem(file) === stem(source))
-        .map((output) => ({ output, source }));
-    });
+      const [only] = sources;
+      const source = sources.size
+        ? sources.size > 1
+          ? undefined
+          : only
+        : above;
+      if (source !== undefined && below(source, root))
+        for (const output of files)
+          if (!has(output)) found.push({ output, source });
+      for (const part of parts) visit(part, source);
+    };
+    const { exports } = manifestOf(root).json;
+    // The entries of a package are apart from one another.
+    if (exports && typeof exports === "object")
+      if (Object.keys(exports).some((key) => key.startsWith(".")))
+        for (const entry of Object.values(exports) as unknown[]) visit(entry);
+      else visit(exports);
+    return found;
+  }
+
+  /** Those of `paired` that an object of a config builds: it names the source,
+   * and a folder in which the build leaves it as that output, by the key that
+   * stands beside it or its own name. A source in a list is not one it names. */
+  function builtTo(
+    root: string,
+    object: ts.ObjectLiteralExpression,
+    paired: readonly Omit<Statement, "config">[],
+  ): Omit<Statement, "config">[] {
+    const own = values.propertiesOf(object);
+    if (!own || ![...own.values()].every(writtenOut)) return [];
+    const named: { key?: string; path: string }[] = [];
+    for (const node of own.values()) {
+      const path = values.pathOf(node);
+      if (path !== undefined) named.push({ path });
+      const inner = ts.isIdentifier(node) ? values.valueOf(node) : node;
+      if (inner && ts.isObjectLiteralExpression(inner))
+        for (const [key, each] of values.propertiesOf(inner) ?? []) {
+          const at = values.pathOf(each);
+          if (at !== undefined) named.push({ key, path: at });
+        }
+    }
+    const folders = named.filter(({ path }) => !code.test(path));
+    return paired.filter(({ output, source }) =>
+      named.some(
+        ({ key, path }) =>
+          posix.resolve(root, path) === source &&
+          folders.some(
+            (folder) =>
+              posix.resolve(
+                root,
+                folder.path,
+                key ?? bare(posix.basename(source)),
+              ) === bare(output),
+          ),
+      ),
+    );
   }
 
   /** The packages with a config that is this file or may take a name from
@@ -330,7 +372,7 @@ function readerOf(
   /** Whether a value is written out, a function, or a yes or no: nothing
    * computed that could be the source. */
   function writtenOut(node: ts.Node): boolean {
-    if (values.pathOf(node) !== undefined) return true;
+    if (values.pathOf(node) !== undefined || namesFunction(node)) return true;
     const value = ts.isIdentifier(node) ? values.valueOf(node) : node;
     return (
       !!value &&
@@ -361,6 +403,13 @@ const COMPARED = new Set([
   ts.SyntaxKind.ExclamationEqualsToken,
   ts.SyntaxKind.ExclamationEqualsEqualsToken,
 ]);
+const namesFunction = (node: ts.Node) =>
+  ts.isIdentifier(node) &&
+  node
+    .getSourceFile()
+    .statements.some(
+      (each) => ts.isFunctionDeclaration(each) && each.name?.text === node.text,
+    );
 const isYesOrNo = (node: ts.Node) =>
   (ts.isPrefixUnaryExpression(node) &&
     node.operator === ts.SyntaxKind.ExclamationToken) ||

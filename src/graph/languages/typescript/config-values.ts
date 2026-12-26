@@ -64,18 +64,22 @@ export function configValues(
   textOf: (path: string) => string,
 ) {
   const trees = new Map<string, ts.SourceFile>();
+  /** A file's tree; throws where its text is no whole program. */
   function treeOf(file: string) {
     let tree = trees.get(file);
-    if (!tree)
-      trees.set(
+    if (!tree) {
+      tree = ts.createSourceFile(
         file,
-        (tree = ts.createSourceFile(
-          file,
-          textOf(file),
-          ts.ScriptTarget.Latest,
-          true,
-        )),
+        textOf(file),
+        ts.ScriptTarget.Latest,
+        true,
       );
+      const { parseDiagnostics } = tree as ts.SourceFile & {
+        parseDiagnostics?: readonly unknown[];
+      };
+      if (parseDiagnostics?.length) throw Error(`${file} does not parse`);
+      trees.set(file, tree);
+    }
     return tree;
   }
 
@@ -237,17 +241,7 @@ export function configValues(
         visit(expression.right);
     return found;
   }
-  /** Every text that is written in a config. */
-  function textsIn(config: string): string[] {
-    const found: string[] = [];
-    const visit = (node: ts.Node): void => {
-      if (ts.isStringLiteralLike(node)) found.push(node.text);
-      else ts.forEachChild(node, visit);
-    };
-    visit(treeOf(config));
-    return found;
-  }
-  return { valueOf, pathOf, propertiesOf, objectsOf, textsIn };
+  return { valueOf, pathOf, propertiesOf, objectsOf };
 }
 
 /** The file that a specifier names from another, as it is written. */
