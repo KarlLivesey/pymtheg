@@ -67,8 +67,8 @@ export function PossibleCallers({
           {atLeast
             ? "calls or more use"
             : `${definite || may ? "more " : ""}${named === 1 ? "call uses" : "calls use"}`}{" "}
-          the name <code>{name}</code>
-          ; what {named === 1 ? "it calls" : "they call"} is not known.
+          the name <code>{name}</code>; what{" "}
+          {named === 1 ? "it calls" : "they call"} is not known.
         </p>
       )}
       <details>
