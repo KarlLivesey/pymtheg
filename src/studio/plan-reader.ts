@@ -52,7 +52,7 @@ export type PlanAsk =
   | { what: "list"; ask: PlanListAsk }
   /** Everything the checks say about one record. */
   | { what: "issues"; id: string; revision?: string | undefined }
-  /** What one record of the open version waits for. */
+  /** How one record stands in the open version. */
   | { what: "version"; id: string; revision?: string | undefined };
 
 /** A plan opened to be read. */

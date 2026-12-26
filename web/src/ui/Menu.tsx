@@ -4,6 +4,7 @@
 import type React from "react";
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -31,6 +32,7 @@ export function Menu({
   disabled,
   className,
   items,
+  intro,
   buttonRef,
 }: {
   label: ReactNode;
@@ -41,9 +43,12 @@ export function Menu({
   buttonRef?: React.MutableRefObject<HTMLButtonElement | null> | undefined;
   /** The button's class (its look where the menu sits). */
   className: string;
+  /** What one has to know before choosing: a line above the actions. */
+  intro?: string | undefined;
   items: readonly MenuAction[];
 }) {
   const [open, setOpen] = useState(false);
+  const introId = useId();
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   // Opened right-aligned under its button; where that would leave the
@@ -108,9 +113,15 @@ export function Menu({
           aria-label={
             ariaLabel ?? (typeof label === "string" ? label : undefined)
           }
+          aria-describedby={intro ? introId : undefined}
           className="menu-list"
           onKeyDown={onKeyDown}
         >
+          {intro && (
+            <small id={introId} role="presentation" className="menu-intro">
+              {intro}
+            </small>
+          )}
           {items.map((item) => (
             <button
               key={item.label}
