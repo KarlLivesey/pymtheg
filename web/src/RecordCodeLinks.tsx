@@ -444,10 +444,13 @@ export function RecordCodeLinks({
             </div>
           ) : !candidates.found ? (
             <p role="status">Reading code suggestions…</p>
-          ) : candidates.found.candidates.length ? (
+          ) : candidates.found.candidates.length ||
+            // That nothing fits is said where nothing is linked.
+            (!shownLinks?.links.length && codeIndex.indexExists !== false) ? (
             <CodeSuggestions
               key={record}
               found={candidates.found}
+              linked={!!shownLinks?.links.length}
               lost={reading ? [] : (links?.links.filter(lost) ?? [])}
               onOpenCode={onOpenCode}
               fallback={heading}

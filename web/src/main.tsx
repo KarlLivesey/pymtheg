@@ -57,6 +57,8 @@ import { ScenarioDialog } from "./ScenarioDialog";
 import { useLastPlan } from "./useLastPlan";
 import { LastPlanNotice, NoPlanToShow } from "./LastPlan";
 import { SavingWaits } from "./SaveButton";
+import { TwoVersions } from "./two-versions/TwoVersions";
+import { useDesignWaiting } from "./two-versions/useDesignWaiting";
 import { StatusBar } from "./StatusBar";
 import { RunMark, type NotStarted } from "./RunMark";
 import { Shell } from "./Shell";
@@ -577,6 +579,9 @@ function App() {
       at: performance.now(),
     })),
   );
+  const waiting = useDesignWaiting(refused, planningChange.count);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  if (versionsOpen && !waiting) setVersionsOpen(false);
   const openDialogs = {
     setupOpen,
     help,
@@ -594,6 +599,7 @@ function App() {
     recoveryReview,
     keysOpen,
     preferencesOpen,
+    versionsOpen,
   };
   const modalOpen = Object.values(openDialogs).some(Boolean);
   const editDifference = useCallback(
@@ -621,6 +627,7 @@ function App() {
     setRecoveryReview(null);
     setKeysOpen(false);
     setPreferencesOpen(false);
+    setVersionsOpen(false);
   };
   const goOnFromDialog = useDialogFocus(openDialogs, closeDialogs);
   // Back and Forward leave a dialog as Escape does: its form is kept.
@@ -863,7 +870,13 @@ function App() {
           onChange={onImport}
         />
         {previousInput}
-        {refused && !noPlan && <LastPlanNotice refused={refused} asks={asks} />}
+        {refused && !noPlan && (
+          <LastPlanNotice
+            refused={refused}
+            questions={waiting?.questions.length ?? 0}
+            onLook={() => setVersionsOpen(true)}
+          />
+        )}
         {importMessage}
         {connectionMessage && (
           <Notice
@@ -1215,6 +1228,13 @@ function App() {
         )}
       </Shell>
       <UndoLine blocked={modalOpen} />
+      {versionsOpen && waiting && (
+        <TwoVersions
+          waiting={waiting}
+          onClose={() => setVersionsOpen(false)}
+          onAnswered={waiting.readAgain}
+        />
+      )}
       {keysOpen && <KeysDialog onClose={() => setKeysOpen(false)} />}
       {preferencesOpen && (
         <SettingsDialog

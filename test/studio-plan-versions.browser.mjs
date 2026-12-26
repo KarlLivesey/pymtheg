@@ -489,6 +489,11 @@ try {
   );
   assert.equal(staleDelete.status, 409, await staleDelete.text());
   await page.locator(".plan-row").filter({ hasText: "Report" }).click();
+  // Nothing shares a word with it: that is said too.
+  await linked.getByText("Link its code", { exact: true }).click();
+  await expect(linked).toContainText(
+    "No code clearly fits this record. Search for it below.",
+  );
   await detail.getByRole("button", { name: "Delete planning record" }).click();
   await detail
     .getByRole("group", { name: "Delete R4?" })

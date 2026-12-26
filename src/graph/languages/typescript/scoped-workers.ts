@@ -32,6 +32,10 @@ const LEAST_PROGRAMS = 8;
 /** And what they cost, at least, in thousand million instructions: a start is
  * some three on a small project, and with the sources to parse 10 to 25. */
 const LEAST_COST = 8;
+/** The same where this process kept what it parsed for the last edit: a worker
+ * parses all of that first. On mermaid (54 by the count) one made it 8 s of
+ * work and 4.6 s of time, and none 2.5 s of both. */
+const LEAST_COST_BESIDE_KEPT = 100;
 /** How many programs a worker has before it, so that it does not wait for
  * this process, which is busy with a program of its own. */
 const AHEAD = 3;
@@ -74,14 +78,18 @@ interface Worker {
 
 /** How many processes of a full analysis's `workers` compare so many
  * programs in the memory there is, and the heap of each in MiB. */
-function processes({ workers, reserved, groups, cost }: Comparing) {
+function processes({ model, workers, reserved, groups, cost }: Comparing) {
   const least = Math.ceil((2 * process.memoryUsage().heapUsed) / MIB);
   const budget = memoryBudget(reserved) / MIB;
   const many = Math.min(
     workers,
     Math.floor(groups.length / LEAST_PROGRAMS),
     // Tests have small projects.
-    testHooks().comparison ? workers : Math.floor(cost / LEAST_COST),
+    testHooks().comparison
+      ? workers
+      : Math.floor(
+          cost / (model.beganWithKept ? LEAST_COST_BESIDE_KEPT : LEAST_COST),
+        ),
     Math.floor(budget / (least + OUTSIDE_HEAP_MB)),
   );
   // As in the full analysis, which may follow in them: twice their share.

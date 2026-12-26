@@ -2,12 +2,18 @@
 /** What Home shows beside the plan's list (overview-protocol.ts): whether there
  * is a plan, and what changed lately. A part that fails names its error and
  * leaves the rest. */
+import type { SavedBy } from "../shared/recent-saves.js";
+import { z } from "zod";
+import type { DesignWaiting } from "../shared/design-questions.js";
 import {
+  designWaits,
+  keepDesign,
+  type KeptDesign,
   lastPlanRead,
   type LastPlan,
   loadDesignTextForRead,
 } from "../architecture/design-sync.js";
-import { recentSaves } from "../architecture/recent-saves.js";
+import { lastSaved, recentSaves } from "../architecture/recent-saves.js";
 import { planRowsFresh } from "../architecture/plan-rows.js";
 import {
   hasPlanVersionTables,
@@ -66,6 +72,59 @@ export async function lastPlan(
   await loadDesignTextForRead(root, undefined, signal).catch(() => {});
   return lastPlanRead(root);
 }
+
+/** What waits for a person's choice. */
+export async function designWaiting(
+  { root, architecture }: studio.StudioService,
+  signal: AbortSignal,
+): Promise<DesignWaiting> {
+  await loadDesignTextForRead(root, undefined, signal).catch(() => {});
+  const waits = designWaits(root),
+    store =
+      waits.questions.length > 0 &&
+      (await architectureAccess.open(architecture)),
+    savedOf = store ? lastSaved(store.db) : () => undefined;
+  const saved: Record<string, { by: SavedBy; created: string }> = {};
+  for (const question of waits.questions) {
+    const last =
+      question.path.startsWith("plan/records/") &&
+      "name" in question &&
+      savedOf(question.name);
+    // What came from the files was not saved here.
+    if (last && last.by !== "files") saved[question.path] = last;
+  }
+  return { ...waits, saved };
+}
+/** Keeps what the person chose of each. */
+export async function keepAnswers(
+  { root }: studio.StudioService,
+  raw: unknown,
+  signal: AbortSignal,
+): Promise<Pick<KeptDesign, "lost" | "moved">> {
+  const parsed = answersSchema.safeParse(raw);
+  if (!parsed.success)
+    throw new studio.StudioError(400, "Choose one side of each.");
+  const { answers, seen } = parsed.data;
+  // The page said what a whole side goes on without.
+  const { lost, moved } = await keepDesign(
+    root,
+    (path) => (Object.hasOwn(answers, path) ? answers[path] : undefined),
+    { seen, whole: true },
+    undefined,
+    signal,
+  );
+  return { lost, moved };
+}
+const answersSchema = z
+  .object({
+    /** By the path of each question. */
+    answers: z.record(
+      z.string(),
+      z.enum(["saved", "files", "both", "saved-first", "files-first"]),
+    ),
+    seen: z.string(),
+  })
+  .strict();
 
 export async function studioOverview(
   service: studio.StudioService,

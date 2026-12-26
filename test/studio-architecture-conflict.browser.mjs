@@ -2,9 +2,12 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import { startStudio } from "../dist/studio/server.js";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import assert from "node:assert/strict";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-arch-conflict-"));
@@ -97,6 +100,86 @@ try {
   const restored = await third.getByLabel("Short title").inputValue();
   if (![titles[0], "Other session"].includes(restored))
     throw Error("The taken-over draft is not either tab's: " + restored);
+  // Two records changed here, before their files could be written, and in the
+  // files: a person chooses for each, and what fits together is offered whole.
+  const change = (action, items) =>
+    changePlanVersion({ root, source: "Test", id: "v1", action, items });
+  const records = [
+    { item: "R1", title: "Sign in with a password", kind: "requirement" },
+    {
+      item: "R2",
+      title: "Send a summary",
+      kind: "requirement",
+      note: "Daily.",
+    },
+  ];
+  await change("start", records);
+  const folder = join(root, ".pymtheg/design/plan/records");
+  await chmod(folder, 0o500);
+  await assert.rejects(
+    change("plan", [
+      { item: "R1", title: "Sign in with a passkey" },
+      { item: "R2", title: "Send a letter" },
+      { item: "R3", title: "Pay by card" },
+    ]),
+    { code: "EACCES" },
+  );
+  // While the folder is closed: Studio would finish the write once it can.
+  const inFile = async (id, from, to) => {
+    const path = join(folder, id + ".json"),
+      text = await readFile(path, "utf8");
+    assert.ok(text.includes(from), text);
+    await writeFile(path, text.replace(from, to));
+  };
+  await inFile("R1", "a password", "a key");
+  await inFile("R2", "Daily.", "Weekly.");
+  const another = await readFile(join(folder, "R1.json"), "utf8");
+  // At once, before Studio can finish its write in the open folder.
+  chmodSync(folder, 0o700);
+  writeFileSync(
+    join(folder, "R3.json"),
+    another.replace('"id": "R1"', '"id": "R3"'),
+  );
+  await third.goto(app.url + "&view=home");
+  await third.reload();
+  await third.getByRole("button", { name: "Look at both" }).click();
+  const asked = third.getByRole("dialog");
+  // One question at a time; none is answered beforehand.
+  const next = asked.getByRole("button", { name: "Next" });
+  await expect(asked).toContainText("Question 1 of 3");
+  await expect(next).toHaveAttribute("aria-disabled", "true");
+  await expect(asked).toContainText("Two new records are called R3");
+  await asked
+    .getByRole("radio", {
+      name: /^Keep both: “Pay by card” becomes R4, “.*” stays R3/,
+    })
+    .check();
+  await next.press("Enter");
+  await expect(
+    asked.getByRole("radio", { name: "Keep both changes" }),
+  ).toHaveCount(0);
+  await asked.getByRole("radio", { name: /^Saved here/ }).check();
+  await next.press("Enter");
+  await expect(asked).toContainText("Question 3 of 3");
+  await asked.getByRole("radio", { name: /^Keep both changes/ }).check();
+  await next.press("Enter");
+  await expect(asked.getByRole("listitem")).toHaveText([
+    /R3.*Both: “Pay by card” becomes R4/,
+    /^R1 .*Saved here/,
+    /^R2 .*Both changes/,
+  ]);
+  await asked.getByRole("button", { name: "Keep these" }).press("Enter");
+  await expect(asked).toHaveCount(0);
+  await expect(third.locator("main")).toBeFocused();
+  await expect(third.getByRole("button", { name: "Look at both" })).toHaveCount(
+    0,
+  );
+  assert.match(await readFile(join(folder, "R1.json"), "utf8"), /a passkey/);
+  assert.match(await readFile(join(folder, "R4.json"), "utf8"), /Pay by card/);
+  assert.match(
+    await readFile(join(folder, "R2.json"), "utf8"),
+    /a letter[^]*Weekly\./,
+  );
   console.log(
     "Architecture drafts per tab: two tabs keep their own drafts; a write into a tab's draft from another session is refused with the local text downloadable after a failed discard; a new tab takes a draft over and restores it.",
   );
