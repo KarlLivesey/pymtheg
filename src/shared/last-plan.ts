@@ -18,11 +18,11 @@ const longest = 2000;
 /** For a header: ASCII, and of a length every browser takes. */
 export const writeLastPlan = ({ refused, asks, shown, count }: SaidLastPlan) =>
   encodeURIComponent(
-    JSON.stringify([count, shown, refused?.slice(0, longest) ?? null, asks]),
+    JSON.stringify([count, shown, asks, refused?.slice(0, longest) ?? null]),
   );
 export function readLastPlan(header: string): SaidLastPlan {
-  const [count, shown, refused, asks] = JSON.parse(
+  const [count, shown, asks, refused] = JSON.parse(
     decodeURIComponent(header),
-  ) as [number, boolean, string | null, boolean];
+  ) as [number, boolean, boolean, string | null];
   return { count, shown, refused, asks };
 }
