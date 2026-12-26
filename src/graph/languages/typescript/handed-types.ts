@@ -146,14 +146,18 @@ export function typesHandedOver(ex: Extraction) {
     if (at === undefined) typePlaces.set(type, (at = types.push(type) - 1));
     return at;
   }
-  const units = new Map<Unit, number>();
+  /** By their text: a type described for another project of the same program
+   * has other objects for them. */
+  const units = new Map<string, { at: number; target: Unit["target"] }>();
   /** A type as this file hands it over: its description, with the places its
    * units and types have in this file. */
   function handedType(type: ts.Type): HandedType {
     const { id, members, gives } = descriptionOf(type);
     const unitAt = (unit: Unit): number => {
-      let at = units.get(unit);
-      if (at === undefined) units.set(unit, (at = units.size));
+      const known = units.get(unit.text);
+      if (known) return known.at;
+      const at = units.size;
+      units.set(unit.text, { at, target: unit.target });
       return at;
     };
     /** Whether they say more than that one is not known. */
@@ -274,7 +278,7 @@ export function typesHandedOver(ex: Extraction) {
     nameTypes(described);
     return {
       types: described,
-      units: [...units.keys()].map(({ target }) => target),
+      units: [...units.values()].map(({ target }) => target),
     };
   }
   return { partsOf, inOrder, placeOf, described };

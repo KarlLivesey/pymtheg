@@ -688,6 +688,11 @@ const alikeProjects = (apart) => {
     "one/use.ts": `import { model } from "${model}";\nmodel.base();\n`,
     "two/tsconfig.json": config(),
     "two/use.ts": `import { model } from "${model}";\nmodel.base();\n`,
+    // Both hand over a type of one library, and one of them another beside it.
+    "shared/take.js": "export function take(value) { value.clear(); }\n",
+    "one/give.ts": 'import { take } from "../shared/take";\ntake("a");\n',
+    "two/give.ts":
+      'import { take } from "../shared/take";\ntake("a");\ntake(/a/);\n',
     // Sees neither the script's name nor the member another project adds.
     "three/tsconfig.json": config(),
     "three/use.ts": `import { model } from "${model}";\nmodel.added();\nmarker();\nglobal.flag();\n`,
