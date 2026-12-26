@@ -35,7 +35,9 @@ export function whyShown(
           ? "something accepted or built answers it"
           : "what satisfies it is done";
     case "parts":
-      return state === "planned" ? "not all its parts are done" : "its parts are done";
+      return state === "planned"
+        ? "not all its parts are done"
+        : "its parts are done";
     case "nothing":
       return kind === "question"
         ? "nothing answers it yet"
@@ -91,7 +93,9 @@ export function nextStep({
     case "review":
       return { text: "Say how it stands: accept it once it is settled." };
     case "answer":
-      return { text: "Answer it: link a decision or record that satisfies it." };
+      return {
+        text: "Answer it: link a decision or record that satisfies it.",
+      };
     case "evidence":
       return { text: "Add the evidence, or link the code that gives it." };
     case "design":
@@ -116,7 +120,10 @@ export function nextStep({
       about: "code",
     };
   if (wrong === "plan-drift")
-    return { text: "Code and plan differ: change the one or the other.", about: "issue" };
+    return {
+      text: "Code and plan differ: change the one or the other.",
+      about: "issue",
+    };
   if (
     issues.some(({ kind }) =>
       ["changed-target", "moved-target", "retitled-target"].includes(kind),
@@ -129,11 +136,15 @@ export function nextStep({
     case "superseded":
       return { text: "Nothing to do: it has been replaced." };
     case "dropped":
-      return { text: `Nothing to do: dropped from ${version ?? "the version"}.` };
+      return {
+        text: `Nothing to do: dropped from ${version ?? "the version"}.`,
+      };
     case "carried":
       return { text: "Nothing to do now: a later version has it." };
     case "disabled":
-      return { text: `Nothing to do: left out of ${version ?? "the version"}.` };
+      return {
+        text: `Nothing to do: left out of ${version ?? "the version"}.`,
+      };
     case "built":
     case "accepted":
     case "answered":

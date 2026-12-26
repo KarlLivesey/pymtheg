@@ -387,8 +387,7 @@ export function ArchitectureView({
         // One that is only being opened says itself that it is gone.
         if (
           again?.kind === "document" &&
-          (again === target ||
-            at?.documents.some((d) => d.path === again.path))
+          (again === target || at?.documents.some((d) => d.path === again.path))
         )
           return openDocument(again.path, again.fragment, at);
         if (again?.kind === "record" && at) {
@@ -591,7 +590,10 @@ export function ArchitectureView({
     // Back from an earlier version: said once it is known what stays open.
     settled:
       renewing !== "back" &&
-      (!opening || onlyAgain) && !viewDue && !recordDue && !graphDue,
+      (!opening || onlyAgain) &&
+      !viewDue &&
+      !recordDue &&
+      !graphDue,
     address: {
       view: view === "documents" ? "documents" : "plan",
       show: showOf(view) ?? "",

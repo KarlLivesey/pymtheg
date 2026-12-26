@@ -70,19 +70,17 @@ export function RecordIssues({
     return (
       <p role="alert">
         What is wrong here could not be read. {error}{" "}
-        <button
-          type="button"
-          className="text-link"
-          onClick={retry}
-        >
+        <button type="button" className="text-link" onClick={retry}>
           Try again
         </button>
       </p>
     );
   if (!issues?.length) return null;
   return (
-    <section className={loud ? "record-issues" : "record-issues quiet"}
-      aria-label="What needs attention">
+    <section
+      className={loud ? "record-issues" : "record-issues quiet"}
+      aria-label="What needs attention"
+    >
       <h3>What needs attention</h3>
       <ul>
         {issues.map((issue, i) => (

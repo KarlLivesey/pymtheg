@@ -275,7 +275,14 @@ export function* openWork(
 }> {
   const open = table.openVersion(db);
   if (!open) return;
-  const { sequence, waits, order, position } = readOrder(db, plan, code, open.id, {}, reading);
+  const { sequence, waits, order, position } = readOrder(
+    db,
+    plan,
+    code,
+    open.id,
+    {},
+    reading,
+  );
   const awaited = new Map<string, number>();
   for (const on of waits.values())
     for (const item of on.keys())

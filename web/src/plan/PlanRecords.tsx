@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The plan's list with its tools, beside the record that is open.
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   pastViews,
   type PlanList as Answer,

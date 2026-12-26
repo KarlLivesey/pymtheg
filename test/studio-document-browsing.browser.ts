@@ -295,9 +295,15 @@ try {
     },
     [long, recordId],
   );
-  await expect(page.getByRole("heading", { name: "Retain decisions" })).toBeVisible();
-  await page.getByRole("button", { name: "Back to the current version" }).click();
-  await expect(page).toHaveURL(new RegExp(`#view=plan&record=plan:${recordId}$`));
+  await expect(
+    page.getByRole("heading", { name: "Retain decisions" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Back to the current version" })
+    .click();
+  await expect(page).toHaveURL(
+    new RegExp(`#view=plan&record=plan:${recordId}$`),
+  );
   // So is whatever else scrolls, by one's own press and by Forward and Back:
   // the list of documents, which the open one hides, and the source editor.
   await studio.importArchitecture(

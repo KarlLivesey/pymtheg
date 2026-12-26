@@ -99,7 +99,11 @@ export function ArchitectureViewDetail({
     createOnly: boolean,
   ) => void;
 }) {
-  const state = useShownState(past ? index.id : "", detail?.entity.id, planningChanges);
+  const state = useShownState(
+    past ? index.id : "",
+    detail?.entity.id,
+    planningChanges,
+  );
   const data = detail && object(detail.data) ? detail.data : {};
   const calls = detail?.edges ?? [];
   useEffect(() => {

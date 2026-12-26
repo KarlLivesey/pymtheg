@@ -6,7 +6,6 @@ import { useRef, useState, type ReactNode } from "react";
 import { waitsForTarget } from "../../../src/architecture/waiting-kinds";
 import {
   linkComparisonBase,
-
   type PlanItem,
 } from "../../../src/architecture/schema";
 import type { WorkIssue } from "../../../src/architecture/work";
@@ -101,14 +100,13 @@ export function Connections({
     return (
       <li key={i}>
         {!needs && <small className="verb">{words} </small>}
-        {link(
-          edge.to,
-          needs && edge.kind !== "depends-on" ? words : undefined,
-        )}
+        {link(edge.to, needs && edge.kind !== "depends-on" ? words : undefined)}
         {about && (
           <small className="link-changed">
             {said[about.kind]} since{" "}
-            {about.linkReview === "reviewed" ? "it was looked at" : "it was connected"}
+            {about.linkReview === "reviewed"
+              ? "it was looked at"
+              : "it was connected"}
             .{" "}
             <button
               type="button"
@@ -164,4 +162,3 @@ export function Connections({
     </>
   );
 }
-

@@ -106,7 +106,8 @@ export function* shownStates<T extends Judged>(
     if (r.status === "superseded" || statusSettled.has(r.kind))
       return { state: r.status, ...because(() => "status") };
     const status = byCode.status(r);
-    if (status) return { state: status, ...because(() => byCode.because(r.id)) };
+    if (status)
+      return { state: status, ...because(() => byCode.because(r.id)) };
     return end && !setSince(r, end)
       ? { state: end.state, endedIn: end.version, ...because(() => "ended") }
       : { state: r.status, ...because(() => "status") };
