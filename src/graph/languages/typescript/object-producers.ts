@@ -195,6 +195,9 @@ export interface KnownWrites {
   bindings: Map<ts.Symbol, (ts.Expression | null)[]>;
   properties: Map<string, Set<ts.Expression>>;
   openProperties: Set<ts.Expression>;
+  /** The files that a key's name led through: that of the write, and those that
+   * declare the name. What they say decides which member is written. */
+  followedKeys: Set<ts.SourceFile>;
 }
 /** Read when it is first asked for, once for a program's files. */
 export function programWrites(
@@ -203,12 +206,16 @@ export function programWrites(
   isWrite: (node: ts.Node) => number,
 ): () => KnownWrites {
   let writes: KnownWrites | undefined;
+  const followedKeys = new Set<ts.SourceFile>();
   function writtenKey(expression: ts.Expression): string | undefined {
     const key = unwrap(expression);
     if (!ts.isIdentifier(key)) return literalKey(key);
+    followedKeys.add(key.getSourceFile());
     let symbol = checker.getSymbolAtLocation(key);
     if (symbol && symbol.flags & ts.SymbolFlags.Alias)
       symbol = checker.getAliasedSymbol(symbol);
+    for (const each of symbol?.declarations ?? [])
+      followedKeys.add(each.getSourceFile());
     const declaration = symbol?.valueDeclaration;
     if (
       declaration &&
@@ -268,7 +275,7 @@ export function programWrites(
     // program-reader: object-producers (scoped-readers.ts PROGRAM_READERS)
     for (const file of program.getSourceFiles())
       if (!file.isDeclarationFile) scan(file);
-    return { bindings, properties, openProperties };
+    return { bindings, properties, openProperties, followedKeys };
   }
   return () => (writes ??= scanned());
 }
@@ -302,6 +309,8 @@ export function objectProducers(
   /** The write targets of each key, and the open writes, indexed (`mayWrite`). */
   const namedTargets = new Map<string, WriteTargets<ts.Expression, Producer>>();
   let openTargets: WriteTargets<ts.Expression, Producer> | undefined;
+  /** The names whose writes were counted at the depth limit. */
+  const countedWrites = new Set<string>();
   const returns = new WeakMap<Callable, ReturnValues>();
   function combine<T>(
     inputs: readonly T[],
@@ -404,13 +413,22 @@ export function objectProducers(
     // receiver is opaque. A different proven literal does not alias it.
     // The targets are read in program order through their indexes
     // (object-producers-writes.ts).
-    const { properties, openProperties } = knownWrites();
+    const { properties, openProperties, followedKeys } = knownWrites();
     const named = properties.get(name);
+    // Any of these writes can come to be one of this name, or cease to be:
+    // nothing else says that this lookup rests on them.
+    for (const file of followedKeys) noteFileRead(file);
     noteDepth(cutState, depth);
     if (depth >= MAX_DEPTH) {
       noteDepthCut(cutState);
       // Every read is cut before it starts: the first write of this key
-      // stops the scan, or every open write is cut.
+      // stops the scan, or every open write is cut. Which there are counts,
+      // though none is read.
+      if (!countedWrites.has(name)) {
+        countedWrites.add(name);
+        for (const target of [...(named ?? []), ...openProperties])
+          noteFileRead(target);
+      }
       if (named?.size) {
         producerStatistics.cuts++;
         return true;
