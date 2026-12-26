@@ -16,6 +16,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import * as sourceCatalogues from "../dist/studio/service-source-catalogue.js";
+import * as edits from "../dist/architecture/edits.js";
+import { architectureDocument } from "../dist/architecture/store-document.js";
 import { revisionView } from "../dist/studio/service-revision-index.js";
 
 const signal = new AbortController().signal;
@@ -71,7 +75,12 @@ test("source changes, deletions and parse failures each ask for the right attent
           )
         ).id;
       assert.deepEqual(
-        await studio.architectureWork(service, revision, signal),
+        await queries.architectureWork(
+          service.architecture,
+          service.sources,
+          revision,
+          signal,
+        ),
         [],
       );
       // The work page finds the records linked to a source by their edges
@@ -98,7 +107,12 @@ test("source changes, deletions and parse failures each ask for the right attent
         "flow keep() -> Bool { return true; } flow refundOnce() -> Bool { return false; }",
       );
       await unlink(join(root, "types.pym"));
-      const work = await studio.architectureWork(service, revision, signal);
+      const work = await queries.architectureWork(
+        service.architecture,
+        service.sources,
+        revision,
+        signal,
+      );
       const kinds = (id) =>
         work
           .filter((w) => w.id === `plan:${id}`)
@@ -119,12 +133,12 @@ test("source changes, deletions and parse failures each ask for the right attent
       );
       assert.deepEqual(kinds("P6"), []);
 
-      const record = await studio.architectureRecord(
-        service,
+      const record = await queries.architectureRecord(
+        service.architecture,
         revision,
         "plan:P1",
       );
-      const snapshot = await studio.captureSourceContracts(service, signal);
+      const snapshot = await sourceCatalogues.capture(service.sources, signal);
       revision = (
         await studio.savePlanItem(
           service,
@@ -135,7 +149,12 @@ test("source changes, deletions and parse failures each ask for the right attent
           { document: record.entity.document, originalId: "P1" },
         )
       ).id;
-      const after = await studio.architectureWork(service, revision, signal);
+      const after = await queries.architectureWork(
+        service.architecture,
+        service.sources,
+        revision,
+        signal,
+      );
       assert.ok(!after.some((w) => w.id === "plan:P1"), JSON.stringify(after));
 
       // Lone surrogates, which SQLite stores as U+FFFD, read as a whole
@@ -157,11 +176,16 @@ test("source changes, deletions and parse failures each ask for the right attent
         )
       ).id;
       // Two IDs a planning save refuses as one: added by a document edit.
-      const { path, text } = await studio.architectureDocument(
-        service,
+      const { path, text } = await architectureDocument(
+        service.architecture,
         revision,
-        (await studio.architectureRecord(service, revision, "plan:S1")).entity
-          .document,
+        (
+          await queries.architectureRecord(
+            service.architecture,
+            revision,
+            "plan:S1",
+          )
+        ).entity.document,
       );
       const plan = JSON.parse(text);
       for (const id of ["R\uD800", "R\uD801"])
@@ -169,8 +193,8 @@ test("source changes, deletions and parse failures each ask for the right attent
           item(id, [{ kind: "depends-on", target: "source:quiet.pym#quiet" }]),
         );
       revision = (
-        await studio.editArchitectureDocument(
-          service,
+        await edits.editArchitectureDocument(
+          service.architecture,
           revision,
           path,
           JSON.stringify(plan, null, 2) + "\n",
@@ -194,7 +218,12 @@ test("source changes, deletions and parse failures each ask for the right attent
       );
       // Each of the two records asks for its own review, once.
       const surrogates = (
-        await studio.architectureWork(service, revision, signal)
+        await queries.architectureWork(
+          service.architecture,
+          service.sources,
+          revision,
+          signal,
+        )
       ).filter(
         (w) => w.target === "source:quiet.pym#quiet" && w.id !== "plan:P6",
       );
@@ -222,8 +251,8 @@ test("detaching one source link drops only that link's expectations and keeps th
         "Plan",
         signal,
       );
-      const original = await studio.architectureRecord(
-        service.current,
+      const original = await queries.architectureRecord(
+        service.current.architecture,
         saved.id,
         "plan:P",
       );
@@ -242,8 +271,8 @@ test("detaching one source link drops only that link's expectations and keeps th
       );
       await studio.close(service.current);
       service.current = studio.createStudioService(root);
-      const { data } = await studio.architectureRecord(
-        service.current,
+      const { data } = await queries.architectureRecord(
+        service.current.architecture,
         updated.id,
         "plan:P",
       );
@@ -256,8 +285,9 @@ test("detaching one source link drops only that link's expectations and keeps th
         data.sourceExpectations["source:a.pym#a"],
         expected["source:a.pym#a"],
       );
-      const issues = await studio.architectureWork(
-        service.current,
+      const issues = await queries.architectureWork(
+        service.current.architecture,
+        service.current.sources,
         updated.id,
         signal,
       );

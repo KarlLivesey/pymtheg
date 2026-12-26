@@ -12,7 +12,8 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import { architectureDocument } from "../dist/architecture/store-document.js";
 import { openHistory, openImport, openList } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-arch-import-"));
@@ -40,7 +41,10 @@ try {
     .getByRole("button", { name: "Preview import", exact: true })
     .click();
   await expect(page.getByRole("alert")).toContainText("not valid UTF-8");
-  assert.equal((await studio.architectureOverview(app.service)).index, null);
+  assert.equal(
+    (await queries.architectureOverview(app.service.architecture)).index,
+    null,
+  );
   const original =
     '\uFEFF{"types":{},"functions":[{"id":"service.run","name":"run","owner":"service","metadata":"Retain café exactly"}]}';
   await files.setInputFiles({
@@ -51,7 +55,10 @@ try {
   await page
     .getByRole("button", { name: "Preview import", exact: true })
     .click();
-  assert.equal((await studio.architectureOverview(app.service)).index, null);
+  assert.equal(
+    (await queries.architectureOverview(app.service.architecture)).index,
+    null,
+  );
   await page
     .getByRole("button", { name: "Save reviewed import", exact: true })
     .click();
@@ -59,10 +66,15 @@ try {
   await expect(
     page.locator(".plan-row").filter({ hasText: "service.run" }),
   ).toBeVisible();
-  const state = await studio.architectureOverview(app.service);
+  const state = await queries.architectureOverview(app.service.architecture);
   assert.equal(
-    (await studio.architectureDocument(app.service, state.index.id, "bom.json"))
-      .text,
+    (
+      await architectureDocument(
+        app.service.architecture,
+        state.index.id,
+        "bom.json",
+      )
+    ).text,
     original,
   );
   await page.locator(".plan-row").filter({ hasText: "service.run" }).click();
@@ -80,19 +92,24 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(proposal).toHaveCount(0);
-  const saved = await studio.architectureOverview(app.service);
+  const saved = await queries.architectureOverview(app.service.architecture);
   const decision = saved.index.entities.find((e) => e.kind === "decision");
   assert.ok(decision);
-  const record = await studio.architectureRecord(
-    app.service,
+  const record = await queries.architectureRecord(
+    app.service.architecture,
     saved.index.id,
     decision.id,
   );
   assert.equal(record.data.originRevision, state.index.id);
   assert.equal(record.data.links[0].target, "function:service.run");
   assert.equal(
-    (await studio.architectureDocument(app.service, saved.index.id, "bom.json"))
-      .text,
+    (
+      await architectureDocument(
+        app.service.architecture,
+        saved.index.id,
+        "bom.json",
+      )
+    ).text,
     original,
   );
 

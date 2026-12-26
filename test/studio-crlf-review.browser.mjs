@@ -9,6 +9,9 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { proposeContractChange } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import * as edits from "../dist/architecture/edits.js";
+import * as imports from "../dist/architecture/imports.js";
 const root = await mkdtemp(join(tmpdir(), "pym-crlf-review-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -17,8 +20,8 @@ try {
   const signal = new AbortController().signal;
   const text =
     "## Backups\nKeep `pg_dump` output\nfor thirty days.\n\n```yaml\nbackup:\n  enabled: true\n```\n";
-  const base = await studio.importArchitecture(
-      app.service,
+  const base = await imports.importArchitecture(
+      app.service.architecture,
       "Original",
       [{ path: "design.md", text }],
       signal,
@@ -35,8 +38,8 @@ try {
     "Decision",
     signal,
   );
-  const updated = await studio.editArchitectureDocument(
-    app.service,
+  const updated = await edits.editArchitectureDocument(
+    app.service.architecture,
     planned.id,
     "design.md",
     text.replaceAll("\n", "\r\n"),
@@ -44,9 +47,13 @@ try {
     signal,
   );
   assert.ok(
-    !(await studio.architectureWork(app.service, updated.id)).some(
-      (w) => w.kind === "changed-target",
-    ),
+    !(
+      await queries.architectureWork(
+        app.service.architecture,
+        app.service.sources,
+        updated.id,
+      )
+    ).some((w) => w.kind === "changed-target"),
   );
   browser = await browserType().launch({
     headless: true,
@@ -79,8 +86,8 @@ try {
     fullPage: true,
   });
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
-  await studio.editArchitectureDocument(
-    app.service,
+  await edits.editArchitectureDocument(
+    app.service.architecture,
     updated.id,
     "design.md",
     text.replace("enabled: true", "enabled: false").replaceAll("\n", "\r\n"),

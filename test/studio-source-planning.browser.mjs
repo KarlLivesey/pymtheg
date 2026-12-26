@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { startStudio } from "../dist/studio/server.js";
 import assert from "node:assert/strict";
-import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
 const root = await mkdtemp(join(tmpdir(), "pym-source-plan-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -51,7 +51,7 @@ try {
     .click();
   await expect(form).toHaveCount(0);
   console.log("Saved source-linked plan");
-  const saved = await studio.architectureOverview(app.service);
+  const saved = await queries.architectureOverview(app.service.architecture);
   const entity = saved.index.entities.find((e) => e.kind === "requirement");
   assert.ok(entity);
   assert.ok(
@@ -122,11 +122,15 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  const reviewed = await studio.architectureOverview(app.service);
+  const reviewed = await queries.architectureOverview(app.service.architecture);
   assert.ok(
-    !(await studio.architectureWork(app.service, reviewed.index.id)).some(
-      (w) => w.kind === "changed-target",
-    ),
+    !(
+      await queries.architectureWork(
+        app.service.architecture,
+        app.service.sources,
+        reviewed.index.id,
+      )
+    ).some((w) => w.kind === "changed-target"),
   );
   await page.getByRole("button", { name: "Attention", exact: true }).click();
   await expect(

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Read-only architecture queries for Studio: revisions and versions, records
 // and documents, search, open work, planning impact, exports and comparison.
+import { workPage } from "../architecture/work-page.js";
 import { createHash } from "node:crypto";
 import { evidenceHistory, evidenceTargets } from "./evidence-history.js";
 import { keptCodeAttention } from "./code-attention.js";
@@ -469,6 +470,47 @@ export async function architectureWork(
 ) {
   return [...everyIssue((await architectureWorkIssues(...args)).issues)];
 }
+/** One page of the work issues (only `origin`'s, when given), with every
+ * kind's count and shared advice (`workPage`). */
+export async function architectureWorkPage(
+  architecture: ArchitectureAccess,
+  sources: SourceCatalogues,
+  revision: string,
+  page: {
+    origin?: "authored" | "imported" | undefined;
+    /** The first page's `key`: a later page is refused when it changed. */
+    key?: string | undefined;
+    offset: number;
+    limit: number;
+  },
+  signal?: AbortSignal,
+  designLoaded = false,
+  report?: (progress: string) => void,
+) {
+  const { key, issues } = await architectureWorkIssues(
+    architecture,
+    sources,
+    revision,
+    signal,
+    designLoaded,
+    page.origin,
+    report,
+  );
+  // A later page continues the first only while the issues are made from
+  // the same state: else its offsets may overlap or skip.
+  if (page.key !== undefined && page.key !== key)
+    throw new StudioError(
+      409,
+      "The work to review changed since its first page was read; read it again from the start.",
+    );
+  return {
+    revision,
+    origin: page.origin ?? null,
+    key,
+    ...workPage(issues, page.offset, page.limit),
+  };
+}
+
 /** The work issues of `revision` (only `origin`'s, when given), given one
  * at a time as they are found, and the key of what they are made from: the walk of the plan runs as they are read,
  * and none is kept, so a caller pages or counts them without holding them

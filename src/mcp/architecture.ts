@@ -29,7 +29,13 @@ import * as agentWorkspace from "./workspace.js";
 import type { AgentWorkspace } from "./workspace.js";
 import * as architectureAccess from "../architecture/access.js";
 import { refusal } from "./operation-errors.js";
-import * as studio from "../studio/service.js";
+import * as queries from "../studio/service-architecture-queries.js";
+import * as sourceCatalogues from "../studio/service-source-catalogue.js";
+import { sourceContractDetail } from "../studio/service-source-detail.js";
+import { recordModel } from "../architecture/record-model.js";
+import { catalogueContracts } from "../architecture/catalogue-contracts.js";
+import { compareCatalogues } from "../architecture/catalogue-compare.js";
+import { architectureDocument } from "../architecture/store-document.js";
 import { keptView } from "../studio/service-revision-index.js";
 import { designBoundary } from "../architecture/design-local.js";
 import { loadDesignTextForRead } from "../architecture/design-read.js";
@@ -224,8 +230,8 @@ export function registerArchitectureTools(
           else await loadDesignTextForRead(root, undefined, ctx.mcpReq.signal);
           if (a.section === "source_contracts")
             return output(
-              await studio.sourceContractPage(
-                access,
+              await sourceCatalogues.page(
+                access.sources,
                 {
                   ...(a.sourceSnapshotId
                     ? { snapshotId: a.sourceSnapshotId }
@@ -247,15 +253,16 @@ export function registerArchitectureTools(
             const snapshotId =
               a.sourceSnapshotId ??
               (
-                await studio.sourceContractPage(
-                  access,
+                await sourceCatalogues.page(
+                  access.sources,
                   { targets: [a.id], limit: 1 },
                   ctx.mcpReq.signal,
                 )
               ).snapshotId;
             return output(
-              await studio.sourceContractDetail(
-                access,
+              await sourceContractDetail(
+                access.sources,
+                access.architecture,
                 {
                   id: a.id,
                   snapshotId,
@@ -286,7 +293,12 @@ export function registerArchitectureTools(
             });
           // Branches and revisions are read a page at a time from the store.
           const branchesIn = (state: BranchState) =>
-            studio.architectureBranches(access, state, a.offset, a.limit);
+            queries.architectureBranches(
+              access.architecture,
+              state,
+              a.offset,
+              a.limit,
+            );
           const all = await branchesIn("all");
           const common = {
             boundary,
@@ -317,14 +329,14 @@ export function registerArchitectureTools(
           // Planning records come from the store's rows when they are current;
           // read them before the next await (see architecturePlanningRecords).
           const planningRecords = () =>
-            studio.architecturePlanningRecords(access, index);
+            queries.architecturePlanningRecords(access.architecture, index);
           switch (a.section) {
             case "branch_withdrawals":
               if (!a.id) throw Error("Choose a branch acknowledgement ID");
               return output({
                 ...common,
-                ...(await studio.branchWithdrawalHistory(
-                  access,
+                ...(await queries.branchWithdrawalHistory(
+                  access.architecture,
                   a.id,
                   a.offset,
                   a.limit,
@@ -333,8 +345,8 @@ export function registerArchitectureTools(
             case "branch_reviews":
               return output({
                 ...common,
-                ...(await studio.branchReviewHistory(
-                  access,
+                ...(await queries.branchReviewHistory(
+                  access.architecture,
                   a.id ?? index.id,
                   a.offset,
                   a.limit,
@@ -356,8 +368,9 @@ export function registerArchitectureTools(
               // document walked only where the page reaches it).
               const page = workPage(
                 (
-                  await studio.architectureWorkIssues(
-                    access,
+                  await queries.architectureWorkIssues(
+                    access.architecture,
+                    access.sources,
                     index.id,
                     ctx.mcpReq.signal,
                     true,
@@ -380,7 +393,11 @@ export function registerArchitectureTools(
                   branchesIn("unreviewed"),
                   branchesIn("unknown"),
                   branchesIn("reviewed"),
-                  studio.architectureRevisionPage(access, a.offset, a.limit),
+                  queries.architectureRevisionPage(
+                    access.architecture,
+                    a.offset,
+                    a.limit,
+                  ),
                 ],
               );
               const planningDocuments = new Set(
@@ -536,8 +553,8 @@ export function registerArchitectureTools(
                 (d) => d.path === sourceRegistryPath,
               )
                 ? (
-                    await studio.architectureDocument(
-                      access,
+                    await architectureDocument(
+                      access.architecture,
                       index.id,
                       sourceRegistryPath,
                     )
@@ -557,14 +574,19 @@ export function registerArchitectureTools(
               // Large files a folder import kept by path, size and hash, each
               // with whether its file still holds that content.
               return output(
-                paged(await studio.architectureAttachments(access, index.id)),
+                paged(
+                  await queries.architectureAttachments(
+                    access.architecture,
+                    index.id,
+                  ),
+                ),
               );
             case "attachment":
               if (!a.path) throw Error("Choose a recorded attachment path");
               return output({
                 ...common,
-                ...(await studio.architectureAttachmentPage(
-                  access,
+                ...(await queries.architectureAttachmentPage(
+                  access.architecture,
                   index.id,
                   a.path,
                   a.source,
@@ -573,8 +595,8 @@ export function registerArchitectureTools(
               });
             case "record": {
               if (!a.id) throw Error("Choose a record ID");
-              const record = await studio.architectureRecord(
-                access,
+              const record = await queries.architectureRecord(
+                access.architecture,
                 index.id,
                 a.id,
                 true,
@@ -624,12 +646,12 @@ export function registerArchitectureTools(
                 throw Error("model takes id: a catalogue function record's ID");
               return output({
                 ...common,
-                ...(await studio.recordModel(access, index.id, a.id)),
+                ...(await recordModel(access.architecture, index.id, a.id)),
                 next: "Check source with check_design (file and buffers, e.g. file record-model.pym with buffers {'record-model.pym': source}); every unknown is a fact the catalogue does not give (unresolved). Refine it into your design; the record stays the source.",
               });
             case "contracts": {
-              const page = await studio.contractAgreement(
-                access,
+              const page = await catalogueContracts(
+                access.architecture,
                 index.id,
                 a.offset,
                 a.limit,
@@ -651,8 +673,8 @@ export function registerArchitectureTools(
                 );
               return output({
                 ...common,
-                ...(await studio.compareCatalogues(
-                  access,
+                ...(await compareCatalogues(
+                  access.architecture,
                   index.id,
                   a.path,
                   a.toPath,
@@ -699,8 +721,8 @@ export function registerArchitectureTools(
                 recordMatches: matches.items,
                 recordTotal: matches.total,
                 nextRecordOffset: matches.nextOffset,
-                ...(await studio.searchArchitecturePage(
-                  access,
+                ...(await queries.searchArchitecturePage(
+                  access.architecture,
                   index.id,
                   a.query,
                   a.offset,
@@ -713,8 +735,8 @@ export function registerArchitectureTools(
               return output({
                 ...common,
                 previous: a.previous,
-                ...(await studio.compareArchitecture(
-                  access,
+                ...(await queries.compareArchitecture(
+                  access.architecture,
                   index.id,
                   a.previous,
                 )),

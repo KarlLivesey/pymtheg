@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import * as studio from "../dist/studio/service.js";
+import * as sourceCatalogues from "../dist/studio/service-source-catalogue.js";
 const root = await mkdtemp(join(tmpdir(), "pym-selection-cache-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -42,8 +42,8 @@ try {
   ).toContainText("flow charge");
   for (let i = 1; i <= 4; i++) {
     await writeFile(file, source.replace("return 0", "return " + i));
-    await studio.sourceContractPage(
-      app.service,
+    await sourceCatalogues.page(
+      app.service.sources,
       {},
       new AbortController().signal,
     );

@@ -14,7 +14,7 @@ import {
 } from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
-import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
 import { interceptFirst } from "./browser-intercept.ts";
 import { openHistory, openImport } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
@@ -110,7 +110,10 @@ try {
   await expect(incoming).toContainText("2 named revisions · 1 active document");
   await incoming.getByText("Archive checkpoint and document hash").click();
   await expect(incoming).toContainText(second.id);
-  assert.equal((await studio.architectureOverview(app.service)).index, null);
+  assert.equal(
+    (await queries.architectureOverview(app.service.architecture)).index,
+    null,
+  );
   await page
     .getByRole("button", { name: "Import reviewed history", exact: true })
     .click();

@@ -16,6 +16,14 @@ import {
   type StudioRoute,
 } from "./server-http.js";
 import * as studio from "./service.js";
+import * as queries from "./service-architecture-queries.js";
+import * as sourceCatalogues from "./service-source-catalogue.js";
+import { sourceContractDetail } from "./service-source-detail.js";
+import { architectureHead } from "../architecture/access.js";
+import { architectureRecordsPage } from "./service-architecture-records.js";
+import { compareCatalogues } from "../architecture/catalogue-compare.js";
+import { catalogueRevisions } from "../architecture/catalogue-compare.js";
+import { architectureDocument } from "../architecture/store-document.js";
 import { withVerificationRuns } from "../architecture/history-file.js";
 import {
   codeLinkDifference,
@@ -35,7 +43,7 @@ import type {
 import { linkCandidates } from "../architecture/code-links-candidates.js";
 import { CodeLinkError } from "../architecture/code-links-types.js";
 import { designFocus } from "./design-focus.js";
-import { designRecordPage } from "./design-graph.js";
+import { designGraphLevel, designRecordPage } from "./design-graph.js";
 import { recordPickerPage } from "./service-record-picker.js";
 import { askPlan } from "./plan-reader.js";
 import { planShownStates } from "../architecture/plan-shown-state.js";
@@ -99,7 +107,9 @@ export async function architectureReadRoutes({
       offset < 0
     )
       throw new StudioError(400, "Invalid design graph level");
-    return send(await studio.designGraph(service, group, offset, anchor));
+    return send(
+      await designGraphLevel(service.architecture, group, offset, anchor),
+    );
   }
   if (
     req.method === "GET" &&
@@ -107,8 +117,8 @@ export async function architectureReadRoutes({
   ) {
     const cancel = abortOnClose(res);
     return send(
-      await studio.sourceContractPage(
-        service,
+      await sourceCatalogues.page(
+        service.sources,
         {
           ...(url.searchParams.has("snapshotId")
             ? { snapshotId: url.searchParams.get("snapshotId")! }
@@ -137,8 +147,8 @@ export async function architectureReadRoutes({
     if (!object(data) || typeof data.snapshotId !== "string")
       throw new StudioError(400, "Choose a checked source snapshot.");
     return send(
-      studio.sourceSelection(
-        service,
+      sourceCatalogues.selection(
+        service.sources,
         data.snapshotId,
         sourceTargetsSchema.parse(data.targets),
       ),
@@ -156,7 +166,12 @@ export async function architectureReadRoutes({
       );
     const cancel = abortOnClose(res);
     return send(
-      await studio.sourceContractDetail(service, parsed.data, cancel.signal),
+      await sourceContractDetail(
+        service.sources,
+        service.architecture,
+        parsed.data,
+        cancel.signal,
+      ),
     );
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/draft") {
@@ -170,8 +185,8 @@ export async function architectureReadRoutes({
     // `summary=1`: counts instead of every record and relationship (Studio
     // pages records from records-page and looks them up by ID).
     return send(
-      await studio.architectureOverview(
-        service,
+      await queries.architectureOverview(
+        service.architecture,
         url.searchParams.get("revision") ?? undefined,
         url.searchParams.get("summary") === "1",
         url.searchParams.get("load") === "1",
@@ -199,8 +214,8 @@ export async function architectureReadRoutes({
     url.pathname === "/api/architecture/review-history"
   )
     return send(
-      await studio.branchReviewHistory(
-        service,
+      await queries.branchReviewHistory(
+        service.architecture,
         url.searchParams.get("revision") ?? "",
         Number(url.searchParams.get("offset") ?? 0),
         Number(url.searchParams.get("limit") ?? 20),
@@ -208,8 +223,8 @@ export async function architectureReadRoutes({
     );
   if (req.method === "GET" && url.pathname === "/api/architecture/withdrawals")
     return send(
-      await studio.branchWithdrawalHistory(
-        service,
+      await queries.branchWithdrawalHistory(
+        service.architecture,
         url.searchParams.get("id") ?? "",
         Number(url.searchParams.get("offset") ?? 0),
         Number(url.searchParams.get("limit") ?? 20),
@@ -235,8 +250,9 @@ export async function architectureReadRoutes({
       return n;
     };
     return sendCheck({ req, res, send }, (report) =>
-      studio.architectureWorkPage(
-        service,
+      queries.architectureWorkPage(
+        service.architecture,
+        service.sources,
         url.searchParams.get("revision") ?? "",
         {
           origin,
@@ -252,16 +268,18 @@ export async function architectureReadRoutes({
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/search")
     return send(
-      await studio.searchArchitecture(
-        service,
-        url.searchParams.get("revision") ?? "",
-        url.searchParams.get("q") ?? "",
-      ),
+      (
+        await queries.searchArchitecturePage(
+          service.architecture,
+          url.searchParams.get("revision") ?? "",
+          url.searchParams.get("q") ?? "",
+        )
+      ).matches,
     );
   if (req.method === "GET" && url.pathname === "/api/architecture/search-page")
     return send(
-      await studio.searchArchitecturePage(
-        service,
+      await queries.searchArchitecturePage(
+        service.architecture,
         url.searchParams.get("revision") ?? "",
         url.searchParams.get("q") ?? "",
         Number(url.searchParams.get("offset") ?? 0),
@@ -296,8 +314,8 @@ export async function architectureReadRoutes({
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/record")
     return send(
-      await studio.architectureRecord(
-        service,
+      await queries.architectureRecord(
+        service.architecture,
         url.searchParams.get("revision") ?? "",
         url.searchParams.get("id") ?? "",
       ),
@@ -320,8 +338,8 @@ export async function architectureReadRoutes({
       signal: cancel.signal,
     });
     return send(
-      await studio.architectureRecordsPage(
-        service,
+      await architectureRecordsPage(
+        service.architecture,
         param("revision"),
         statuses,
         {
@@ -349,7 +367,7 @@ export async function architectureReadRoutes({
         throw new StudioError(400, `${name} must be 0..${max}`);
       return n;
     };
-    const head = await studio.architectureHead(service);
+    const head = await architectureHead(service.architecture);
     if (!head) return send(null);
     // What a view cannot do is refused, never left out of the answer.
     for (const name of ["state", "conflicts", "withoutCheck"] as const)
@@ -417,7 +435,7 @@ export async function architectureReadRoutes({
     if (!ids.length)
       return send(await headCodeStatuses(service, revision, options));
     // An earlier revision shows what it recorded.
-    const head = await studio.architectureHead(service);
+    const head = await architectureHead(service.architecture);
     return send(
       head && (!revision || revision === head)
         ? Object.fromEntries(
@@ -539,8 +557,8 @@ export async function architectureReadRoutes({
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/revisions")
     return send(
-      await studio.architectureRevisionPage(
-        service,
+      await queries.architectureRevisionPage(
+        service.architecture,
         Number(url.searchParams.get("offset") ?? 0),
         Math.min(Number(url.searchParams.get("limit") ?? 100), 500),
         url.searchParams.get("q") ?? "",
@@ -552,8 +570,8 @@ export async function architectureReadRoutes({
     url.pathname === "/api/architecture/catalogue-revisions"
   )
     return send({
-      revisions: await studio.catalogueRevisions(
-        service,
+      revisions: await catalogueRevisions(
+        service.architecture,
         url.searchParams.get("revision") ?? "",
         url.searchParams.get("path") ?? "",
       ),
@@ -563,8 +581,8 @@ export async function architectureReadRoutes({
     url.pathname === "/api/architecture/catalogue-compare"
   )
     return send(
-      await studio.compareCatalogues(
-        service,
+      await compareCatalogues(
+        service.architecture,
         url.searchParams.get("revision") ?? "",
         url.searchParams.get("from") ?? "",
         url.searchParams.get("to") ?? "",
@@ -577,8 +595,8 @@ export async function architectureReadRoutes({
     );
   if (req.method === "GET" && url.pathname === "/api/architecture/document")
     return send(
-      await studio.architectureDocument(
-        service,
+      await architectureDocument(
+        service.architecture,
         url.searchParams.get("revision") ?? "",
         url.searchParams.get("path") ?? "",
       ),
@@ -590,14 +608,19 @@ export async function architectureReadRoutes({
     const revision = url.searchParams.get("revision") ?? "";
     return send(
       url.searchParams.get("summary") === "1"
-        ? { count: await studio.architectureAttachmentCount(service, revision) }
-        : await studio.architectureAttachments(service, revision),
+        ? {
+            count: await queries.architectureAttachmentCount(
+              service.architecture,
+              revision,
+            ),
+          }
+        : await queries.architectureAttachments(service.architecture, revision),
     );
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/attachment")
     return send(
-      await studio.architectureAttachmentPage(
-        service,
+      await queries.architectureAttachmentPage(
+        service.architecture,
         url.searchParams.get("revision") ?? "",
         url.searchParams.get("path") ?? "",
         url.searchParams.get("source") ?? undefined,
@@ -648,15 +671,15 @@ export async function architectureReadRoutes({
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/export")
     return send(
-      await studio.exportArchitecture(
-        service,
+      await queries.exportArchitecture(
+        service.architecture,
         url.searchParams.get("revision") ?? "",
       ),
     );
   if (req.method === "GET" && url.pathname === "/api/architecture/compare")
     return send(
-      await studio.compareArchitecture(
-        service,
+      await queries.compareArchitecture(
+        service.architecture,
         url.searchParams.get("current") ?? "",
         url.searchParams.get("previous") ?? "",
       ),
