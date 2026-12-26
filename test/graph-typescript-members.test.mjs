@@ -790,6 +790,12 @@ test("what every caller in the project hands over settles an untyped parameter",
       "export const other = globalThis.other;\nexport function apart(plugin) { void plugin; }\n",
   });
   for (const name of ["inside", "later"]) delete files[`lib/${name}.js`];
+  // Two function types alike but for what they give two calls on.
+  files["lib/deep.js"] =
+    "export function deep(make) { make()().start(); }\nexport function keep(any) { any.none(); }\n";
+  for (const kind of ["X", "Y"])
+    files[`use/deep-${kind}.ts`] =
+      `import { deep, keep } from "../lib/deep.js";\nimport { ${kind} } from "../lib/kinds.js";\ninterface Factory${kind} { (): ${kind} }\ndeclare const make: Factory${kind};\nkeep(new ${kind}());\nkeep(make);\ndeep(() => make);\n`;
   await project(files, async (graph) => {
     const file = {
       inside: "lib/inside.ts",
@@ -797,14 +803,19 @@ test("what every caller in the project hands over settles an untyped parameter",
     };
     const targets = (link) =>
       link.data.targets?.map(({ key }) => key.replace("method:", "")) ?? [];
-    // The compiler numbers such names as they come: not the same elsewhere.
+    // Functions alone have no name here: which one the compiler gives them, and
+    // how it numbers it, is not the same elsewhere.
     const { types } = JSON.parse(
       graphStore.getFile(graph.store, "use/steps.js").result.data.handed,
     );
     assert.deepEqual(
       types.map(({ id }) => id.split(" ")[0]),
-      ["__@iterator", "#go"],
+      ["", ""],
     );
+    assert.deepEqual(targets(graph.link("lib/deep.js", "start", "calls")), [
+      "X.start",
+      "Y.start",
+    ]);
     for (const [name, [, kinds]] of Object.entries(ways)) {
       const link = graph.link(file[name] ?? `lib/${name}.js`, "start", "calls");
       const said = JSON.stringify(link.data);
