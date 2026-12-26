@@ -3781,7 +3781,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
               held,
               { what: "version", id: "plan:" + id },
               signal,
-            ),
+              // One defined twice has no page under its own ID.
+            ).catch((error) => error.message),
           );
         return views;
       };

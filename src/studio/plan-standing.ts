@@ -104,7 +104,7 @@ export interface PlanStanding {
     | undefined;
   /** The plan the last whole or carried check was made of, and where it
    * differs from the code: some 200 at most, whatever its size. */
-  compared: { revision: string; differ: Differences | null } | undefined;
+  comparison: { revision: string; differ: Differences | null } | undefined;
 }
 
 export function createPlanStanding(
@@ -136,7 +136,7 @@ export function createPlanStanding(
     progress: emptyCounts(),
     wrong: undefined,
     checked: undefined,
-    compared: undefined,
+    comparison: undefined,
   };
 }
 
@@ -449,7 +449,7 @@ export async function checkStanding(standing: PlanStanding, first: boolean) {
     return;
   const revision = storeActiveRevisionId(store) ?? "";
   if (await checkSaved(standing, revision, key, state, first)) return;
-  standing.compared = undefined;
+  standing.comparison = undefined;
   let issues: WorkIssue[] = [],
     failed: string | undefined;
   try {
@@ -457,7 +457,7 @@ export async function checkStanding(standing: PlanStanding, first: boolean) {
     ({ issues } = checks);
     if (!checks.complete)
       failed = "The plan could not be compared with the code.";
-    else standing.compared = { revision, differ: checks.differ };
+    else standing.comparison = { revision, differ: checks.differ };
   } catch (error) {
     failed = error instanceof Error ? error.message : String(error);
   }
@@ -483,8 +483,8 @@ async function checkSaved(
   state: string | null,
   first: boolean,
 ): Promise<boolean> {
-  const { root, store, checked, compared } = standing;
-  if (!checked || checked.failed || !compared) return false;
+  const { root, store, checked, comparison } = standing;
+  if (!checked || checked.failed || !comparison) return false;
   const [now, then] = key ? [key, checked.key] : [state, checked.state];
   if (
     !now ||
@@ -494,15 +494,16 @@ async function checkSaved(
     (!key && first && performance.now() - checked.at >= lookAgainMs)
   )
     return false;
-  const saved = savedRecords(store, compared.revision, revision);
+  const saved = savedRecords(store, comparison.revision, revision);
   if (typeof saved === "string" || !comparesAsBefore(saved)) return false;
   const records = toldAnew(
-    compared.differ,
+    comparison.differ,
     saved.map(({ id }) => "plan:" + id),
   );
-  let issues: WorkIssue[];
+  let issues: WorkIssue[] = [];
   try {
-    issues = await codeChecksOf(root, records, compared.differ);
+    if (records.length)
+      issues = await codeChecksOf(root, records, comparison.differ);
   } catch {
     // Said by the whole check, if it fails there too.
     return false;
@@ -523,7 +524,7 @@ async function checkSaved(
     .prepare(`SELECT issue FROM temp.code_issues ${some} ORDER BY id, place`)
     .all(list)
     .map((row) => String(row.issue));
-  standing.compared = { ...compared, revision };
+  standing.comparison = { ...comparison, revision };
   standing.checked = {
     ...checked,
     key,
