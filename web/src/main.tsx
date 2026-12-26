@@ -67,6 +67,7 @@ import { designFileRow } from "./search/found-rows";
 import { SearchEverywhere } from "./search/SearchEverywhere";
 import { useDesignsAddress } from "./useDesignsAddress";
 import { useScrollMemory } from "./useScrollMemory";
+import { usePhone } from "./useCompactArchitecture";
 import { useDeclarationForms } from "./useDeclarationForms";
 import { useDialogFocus } from "./useDialogFocus";
 import { useAppliedFocusReturn, useBlockSaveShortcut } from "./useEditorFocus";
@@ -105,6 +106,7 @@ function App() {
   const [tryOpen, setTryOpen] = useState(false);
   const places = usePlaces();
   const { ask, shown } = places;
+  const phone = usePhone();
   const editorOpen = shown === "designs";
   const main = useRef<HTMLElement>(null);
   useScrollMemory(main, ask, shown);
@@ -684,6 +686,7 @@ function App() {
     else resetFindingFilters();
     selection.selectTab(view, true);
   }
+  const asksTrust = project?.trust === "unanswered";
   return (
     <>
       <Shell
@@ -696,6 +699,17 @@ function App() {
         onGo={places.go}
         onKeys={() => setKeysOpen(true)}
         foot={[
+          // On a phone the header has no room for it.
+          ...(asksTrust && phone
+            ? [
+                {
+                  label: "Trust this repository?",
+                  icon: footSigns.guide,
+                  asks: true,
+                  onSelect: () => setSetupOpen(true),
+                },
+              ]
+            : []),
           {
             label: "Connect agent",
             icon: footSigns.agent,
@@ -755,7 +769,7 @@ function App() {
         }
         end={
           <>
-            {project?.trust === "unanswered" && (
+            {asksTrust && !phone && (
               // D22: a checkout with no trust answer on this machine (a clone)
               // runs nothing until the question is answered.
               <Button

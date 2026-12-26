@@ -290,6 +290,9 @@ export function PlanRecords({
           <span className="back-sign" aria-hidden="true">
             ×
           </span>
+          <span className="back-arrow" aria-hidden="true">
+            ←
+          </span>
         </button>
       )}
       {selected !== undefined && <Divider width={width} setWidth={setWidth} />}

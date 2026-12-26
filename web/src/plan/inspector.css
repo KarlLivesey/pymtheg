@@ -108,8 +108,19 @@
   border-bottom: 1px solid var(--line);
 }
 @media (max-width: 700px) {
+  .plan-records > .architecture-detail:has(> .inspector-top) {
+    padding-top: 0;
+    overflow: visible;
+  }
   .inspector-top {
-    padding-right: 0;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    min-height: 52px;
+    margin-inline: calc(-1 * var(--space-3));
+    padding: 0 var(--space-3) 0 60px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
   }
 }
 /* What to do next: the first thing one reads after what it is called. */

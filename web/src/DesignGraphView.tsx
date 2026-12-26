@@ -24,6 +24,8 @@ import { GraphReadError } from "./GraphReadError";
 import { PageNavigation } from "./GraphPages";
 import { useChanged } from "./useChanged";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
+import { usePhone } from "./useCompactArchitecture";
+import { Menu } from "./ui/Menu";
 import {
   followRecord,
   mapAddress,
@@ -190,6 +192,7 @@ export function DesignGraphView({
       ]);
   }
   const graph = useRef<HTMLElement>(null);
+  const phone = usePhone();
   const historyNav = useFocusOnRemoval(graph);
   const [answer, setAnswer] = useState<{
     /** The page it is of, and that page as it was read. */
@@ -463,15 +466,8 @@ export function DesignGraphView({
       </section>
     );
 
-  return (
-    <section
-      ref={graph}
-      tabIndex={-1}
-      className="code-graph-view design-graph"
-      aria-label="Design graph"
-    >
-      {views}
-      <Slot name="where">
+  const place = (
+    <>
         {focus ? (
           <nav
             key="history"
@@ -507,7 +503,19 @@ export function DesignGraphView({
                 : `${data.total} groups`}
           </p>
         )}
-      </Slot>
+    </>
+  );
+  const addFunction = !focus && canAddFunction(data?.rootKind);
+  return (
+    <section
+      ref={graph}
+      tabIndex={-1}
+      className="code-graph-view design-graph"
+      aria-label="Design graph"
+    >
+      {views}
+      {/* On a phone the header holds the views: this stands with the map. */}
+      {phone ? <div className="map-place">{place}</div> : <Slot name="where">{place}</Slot>}
       <Slot name="filter">
         <DesignSearch follow={follow} planningChanges={recordChanges} />
         {!focus && (
@@ -523,14 +531,45 @@ export function DesignGraphView({
         )}
       </Slot>
       <Slot name="actions">
-        {addModule}
-        {!focus && canAddFunction(data?.rootKind) && (
-          <button
-            className="button primary"
-            onClick={() => inspect({ id: level.group, action: "add-function" })}
-          >
-            Add function
-          </button>
+        {phone && (addModule || addFunction) ? (
+          <Menu
+            className="button secondary"
+            label="⋯"
+            ariaLabel="More"
+            items={[
+              ...(addFunction
+                ? [
+                    {
+                      label: "Add function",
+                      onSelect: () =>
+                        inspect({ id: level.group, action: "add-function" }),
+                    },
+                  ]
+                : []),
+              ...(addModule
+                ? [
+                    {
+                      label: "Add module",
+                      onSelect: () => inspect({ action: "add-module" }),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        ) : (
+          <>
+            {addModule}
+            {addFunction && (
+              <button
+                className="button primary"
+                onClick={() =>
+                  inspect({ id: level.group, action: "add-function" })
+                }
+              >
+                Add function
+              </button>
+            )}
+          </>
         )}
       </Slot>
       {focus && (
