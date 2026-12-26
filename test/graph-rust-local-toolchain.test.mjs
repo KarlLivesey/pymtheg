@@ -583,15 +583,17 @@ written!(Plain);
     crate("two", code);
     await initializeWorkspace(folders, undefined, { trust: "trusted" });
     // As a person runs it: the command makes its passes one after the other.
-    const command = (args, leastFree = "0") =>
+    const command = (args, leastFree = "0", cwd = folders) =>
       spawnSync(process.execPath, [cli, "graph", ...args], {
-        cwd: folders,
+        cwd,
         encoding: "utf8",
         env: { ...process.env, PYMTHEG_TEST_LEAST_FREE: leastFree },
       }).stdout;
-    const after = (args, leastFree) => {
-      command(args, leastFree);
-      const { rust } = JSON.parse(command(["status", "--json"])).toolchain;
+    const after = (args, leastFree, cwd) => {
+      command(args, leastFree, cwd);
+      const { rust } = JSON.parse(
+        command(["status", "--json"], "0", cwd),
+      ).toolchain;
       return [
         rust.state,
         (rust.roots ?? []).map(({ root, again }) => [root, again]),
@@ -608,5 +610,26 @@ written!(Plain);
     writeFileSync(join(folders, "note.go"), "package note\n");
     assert.deepEqual(after(["search", "helper"]), short);
     assert.deepEqual(after(["index"]), whole);
+    // Beside a workspace's packages, an edit of what no Rust code names leaves
+    // the answers in place; one of a file that a build script names does not.
+    const mixed = join(work, "mixed");
+    const put = (path, text) => {
+      mkdirSync(dirname(join(mixed, path)), { recursive: true });
+      writeFileSync(join(mixed, path), text);
+    };
+    put("Cargo.toml", '[workspace]\nmembers = ["crates/a"]\n');
+    put("crates/a/Cargo.toml", pkg("a"));
+    put("crates/a/src/lib.rs", code);
+    put(
+      "crates/a/build.rs",
+      'fn main() { println!("cargo:rerun-if-changed=../../web/schema.json"); }',
+    );
+    put("web/schema.json", "{}");
+    await initializeWorkspace(mixed, undefined, { trust: "trusted" });
+    assert.deepEqual(after(["index"], "0", mixed), whole);
+    put("web/app.ts", "export const a = 1;\n");
+    assert.deepEqual(after(["callers", "a"], "0", mixed), whole);
+    put("web/schema.json", "{ }");
+    assert.equal(after(["callers", "a"], "0", mixed)[0], "stale");
   },
 );

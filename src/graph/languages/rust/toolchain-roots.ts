@@ -8,6 +8,7 @@
  * definitions in its own run. A root that cannot run, or runs partially,
  * withholds the answers of its own files only.
  */
+import type { FurtherInputs } from "./toolchain-cache.js";
 import type { UnfinishedScript } from "./toolchain-script-gaps.js";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -32,6 +33,8 @@ export interface RootPart {
   scripts: UnfinishedScript[];
   expansions: Expansions;
   builds?: PackageBuilds[];
+  /** What the run read (toolchain-cache.ts). */
+  further?: FurtherInputs;
   /** The key the freshness check computes for this root (resolved, or the base key when not cached). */
   key: string;
   cached: boolean;
