@@ -3053,11 +3053,15 @@ test("a planning record shows its requirement links to code and their state afte
       });
       live.exec(`VACUUM INTO '${backup}'`);
       live.close();
+      const { index } = await ok("architecture");
+      const record = await ok(
+        `architecture/record?id=plan:R1&revision=${index.id}`,
+      );
       await ok("architecture/code-links/refresh", {
         link: after.links[0].id,
         expectedTarget: after.links[0].target,
         expectedSource: after.links[0].sourceDigest,
-        expectedRecord: after.links[0].recordDigest,
+        expectedRecord: record.entity.contentHash,
       });
       await awaited(settled, "auto-sync settled");
       codeAttentionHooks.beforeDrift = () => {

@@ -200,7 +200,8 @@ export async function restoreCodeLink(
 export interface RefreshCodeLinkInput extends CodeLinkIdInput {
   /** Accept only the declaration read by the reviewer. */
   expectedSource?: string;
-  /** Accept only for the planning record the reviewer read (`recordDigest`). */
+  /** Accept only for the planning record the reviewer read: its
+   * `contentHash`. */
   expectedRecord?: string;
   /** Explicitly re-target the link to this selector's symbol (for example after
    * a rename), whatever the link's state. Same link ID and history. */
@@ -244,7 +245,7 @@ export async function refreshCodeLink(
     const record = records.get(link.record);
     if (
       input.expectedRecord !== undefined &&
-      input.expectedRecord !== (record && linkReviewHash(record))
+      input.expectedRecord !== record?.contentHash
     )
       throw new CodeLinkError(
         "link-changed",

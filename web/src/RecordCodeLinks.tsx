@@ -36,11 +36,14 @@ const lost = ({ state }: { state: string }) =>
 export function RecordCodeLinks({
   onOpenCode,
   record,
+  hash,
   changes = 0,
   never,
 }: {
   onOpenCode: OpenCode;
   record: string;
+  /** The record's own, as it is shown beside this. */
+  hash: string;
   /** Counts planning store changes made anywhere; each one reads again. */
   changes?: number;
   /** Code never carries this kind: shown only where some is linked. */
@@ -202,7 +205,7 @@ export function RecordCodeLinks({
       link: link.id,
       expectedTarget: link.target,
       expectedSource: link.sourceDigest,
-      ...(link.recordDigest ? { expectedRecord: link.recordDigest } : {}),
+      expectedRecord: hash,
     })
       .then(changed(`Said that ${link.name} still fits`, link.name))
       .catch((e: unknown) => {

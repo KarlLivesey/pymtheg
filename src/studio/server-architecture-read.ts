@@ -517,7 +517,6 @@ export async function architectureReadRoutes({
         ref: r.current?.graphId ?? null,
         target: linkTargetDigest(r.link),
         sourceDigest: r.sourceDigest ?? null,
-        recordDigest: r.recordDigest ?? null,
         state: r.state,
         recordChanged: r.recordChanged ?? false,
         // Disambiguate missing methods and overloads when choosing a replacement.
