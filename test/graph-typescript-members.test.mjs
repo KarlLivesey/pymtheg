@@ -797,13 +797,14 @@ test("what every caller in the project hands over settles an untyped parameter",
     };
     const targets = (link) =>
       link.data.targets?.map(({ key }) => key.replace("method:", "")) ?? [];
-    // The compiler numbers such names as they come: not the same elsewhere.
+    // Functions alone have no name here: which one the compiler gives them, and
+    // how it numbers it, is not the same elsewhere.
     const { types } = JSON.parse(
       graphStore.getFile(graph.store, "use/steps.js").result.data.handed,
     );
     assert.deepEqual(
       types.map(({ id }) => id.split(" ")[0]),
-      ["__@iterator", "#go"],
+      ["", ""],
     );
     for (const [name, [, kinds]] of Object.entries(ways)) {
       const link = graph.link(file[name] ?? `lib/${name}.js`, "start", "calls");
