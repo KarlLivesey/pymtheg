@@ -32,7 +32,12 @@ try {
       "export interface Shelf { find(id: string): string }\n" +
       "export class Drawer implements Shelf { find(id: string) { return id; } }\n" +
       'export function ask(shelf: Shelf) { return shelf.find("a"); }\n' +
-      "export function guess(any: any) { return any.find(); }\n",
+      "export function guess(any: any) { return any.find(); }\n" +
+      "export function twice() {\n  readValue();\n  return readValue();\n}\n",
+  );
+  await writeFile(
+    join(root, "sample.test.ts"),
+    'import { readValue } from "./sample";\nexport function checks() { readValue(); }\n',
   );
   await executeGraph({ command: "index", root });
   app = await startStudio({ path: root });
@@ -82,12 +87,12 @@ try {
   ).toContainText("./missing on line 3");
   await back.click();
   await expect(showAffected).toBeVisible();
+  const search = page.getByRole("combobox", { name: "Search the code graph" });
+  const results = page.getByRole("listbox", { name: "Search results" });
   // A method called through its interface alone: that nobody calls it for
   // certain is not all that is known.
   const panel = page.locator(".code-graph-panel");
-  await page
-    .getByRole("combobox", { name: "Search the code graph" })
-    .fill("Drawer.find");
+  await search.fill("Drawer.find");
   await page.getByRole("option", { name: /Drawer\.find/ }).click();
   const may = panel.getByRole("region", { name: "Calls that may lead here" });
   await expect(may).toContainText(
@@ -102,13 +107,33 @@ try {
   await may.getByRole("button", { name: "ask", exact: true }).click();
   await expect(panel.getByRole("heading", { level: 2 })).toHaveText("ask");
   await expect(may).toHaveCount(0);
+  // Several calls of one function are one row, opened to each; tests are told
+  // by their number, and by name once asked for.
+  await search.fill("readValue");
+  await results.getByRole("option", { name: /^readValue/ }).click();
+  await panel.getByRole("button", { name: "Who uses this" }).click();
+  const readers = graph.getByRole("region", { name: "Who uses readValue" });
+  await expect(readers).toContainText("2 calls in 1 file.");
+  const twice = readers.getByRole("button", { name: /^twice/ });
+  await expect(twice).toContainText("2 times");
+  await twice.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    graph.getByRole("region", { name: "Code of twice" }),
+  ).toContainText("sample.ts:10");
+  await expect(readers).not.toContainText("checks");
+  await readers.getByRole("button", { name: "1 use in tests" }).click();
+  await expect(readers.getByRole("button", { name: /^checks/ })).toBeVisible();
+  await back.click();
+  await expect(panel.getByRole("heading", { level: 2 })).toHaveText(
+    "readValue",
+  );
+  await back.click();
   await back.click();
   await expect(may).toBeVisible();
   await back.click();
   await expect(showAffected).toBeVisible();
   // Search with the keyboard, keeping focus in the field while choosing.
-  const search = page.getByRole("combobox", { name: "Search the code graph" });
-  const results = page.getByRole("listbox", { name: "Search results" });
   await search.fill("ComputeTotal");
   await expect(results).toContainText("ComputeTotal");
   await search.press("ArrowDown");
