@@ -3,37 +3,41 @@
 // Studio, into a project's architecture history: `pymtheg
 // import-architecture` and MCP `design_documents` both run it. A preview
 // reads the store (or none) and writes nothing.
-import { previewCapacity } from "../architecture/capacity.js";
+import { previewCapacity } from "./capacity.js";
 import { realpath, stat } from "node:fs/promises";
 import type { z } from "zod";
 import {
   ArchitectureConflict,
   mergeArchitectureImport,
   sourceRegistry,
-} from "../architecture/import-merge.js";
-import { importRemovesRecordsInUse } from "./service-architecture-imports.js";
-import { withImportInventory } from "../architecture/import-policy.js";
-import { prepareDesign } from "../architecture/prepare-design.js";
+} from "./import-merge.js";
+import {
+  commitPreparedArchitectureImport,
+  createArchitectureImports,
+  importRemovesRecordsInUse,
+  previewArchitectureImport,
+} from "./imports.js";
+import { withImportInventory } from "./import-policy.js";
+import { prepareDesign } from "./prepare-design.js";
 import {
   bundleSchema,
   nonCanonicalDocumentPath,
   type importResolutionSchema,
-} from "../architecture/schema.js";
+} from "./schema.js";
 import {
   readArchitectureFolder,
   readStoreDocument,
   readStoreRowsView,
   saveStoreCheckpoint,
   type ArchitectureStore,
-} from "../architecture/store.js";
-import { newlyBrokenAuthoredLinks } from "../architecture/work.js";
+} from "./store.js";
+import { newlyBrokenAuthoredLinks } from "./work.js";
 import { projectDocumentation } from "../project/documents.js";
-import { recordImportLocation } from "../architecture/import-locations.js";
-import { newFolderId, retainedFolder } from "../architecture/folder-source.js";
-import type { StudioService } from "./service.js";
-import * as studio from "./service.js";
+import { recordImportLocation } from "./import-locations.js";
+import { newFolderId, retainedFolder } from "./folder-source.js";
+import type { ArchitectureAccess } from "./access.js";
 import { readSourceBytes, SourceReadError } from "../shared/source-read.js";
-import { architectureLimits } from "../architecture/limits.js";
+import { architectureLimits } from "./limits.js";
 import { externalSourceLabel, sharedSourceLabel } from "../storage/paths.js";
 
 export interface ImportOptions {
@@ -126,13 +130,14 @@ const bundleLabel = (bundle: ArchitectureBundle, options: ImportOptions) =>
  * conflicts, and newly broken links unless allowed, stop it at the preview.
  */
 export async function importArchitectureBundleSource(
-  service: StudioService,
+  architecture: ArchitectureAccess,
   bundle: ArchitectureBundle,
   options: ImportOptions,
   signal: AbortSignal,
 ): Promise<ImportOutcome> {
-  const preview = await studio.previewArchitectureImport(
-    service,
+  const imports = createArchitectureImports(architecture);
+  const preview = await previewArchitectureImport(
+    imports,
     bundleLabel(bundle, options),
     { bundle, resolutions: options.resolutions ?? [] },
     signal,
@@ -164,8 +169,8 @@ export async function importArchitectureBundleSource(
       },
       exitCode: stopped ? 2 : 0,
     };
-  const index = await studio.commitPreparedArchitectureImport(
-    service,
+  const index = await commitPreparedArchitectureImport(
+    imports,
     preview.token,
     signal,
   );

@@ -4,12 +4,12 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { historyStatus } from "../architecture/history-status.js";
 import { sharedProjectPath } from "../storage/paths.js";
-import { estimateHistory } from "../studio/history-estimate.js";
+import { estimateHistory } from "../architecture/history-estimate.js";
 import {
   exportHistoryFile,
   importHistoryFile,
   inspectHistoryFile,
-} from "../studio/history-file.js";
+} from "../architecture/history-file.js";
 import { insideProject, insideProjectForWrite } from "./inside-project.js";
 import { operationError } from "./operation-errors.js";
 import { output, page, progress } from "./server-shared.js";
@@ -102,7 +102,12 @@ export function registerDesignHistoryTools(
             workspace.shutdown.signal,
           ]);
           return output(
-            await estimateHistory(access, signal, progress(ctx), a.keep),
+            await estimateHistory(
+              access.architecture,
+              signal,
+              progress(ctx),
+              a.keep,
+            ),
           );
         }
         if (a.file === undefined)
@@ -138,7 +143,7 @@ export function registerDesignHistoryTools(
           // Checked before the archive is built: no write leaves the project.
           return output(
             await exportHistoryFile(
-              workspace.access,
+              workspace.access.architecture,
               await insideProjectForWrite(workspace.root, relative),
               relative,
               a.includePrivate === true,
@@ -149,7 +154,7 @@ export function registerDesignHistoryTools(
         // Inside the project once links are followed.
         return output(
           await importHistoryFile(
-            workspace.access,
+            workspace.access.architecture,
             await insideProject(workspace.root, relative),
             relative,
             ctx.mcpReq.signal,

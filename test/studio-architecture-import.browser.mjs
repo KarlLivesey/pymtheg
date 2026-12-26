@@ -3,7 +3,7 @@ import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import { browserEvidence } from "./browser-evidence.ts";
 import { withWriteStore } from "../dist/architecture/code-links-store.js";
-import { importArchitectureFolder } from "../dist/studio/import-source.js";
+import { importArchitectureFolder } from "../dist/architecture/import-source.js";
 import { reviewAnswer } from "../dist/mcp/plan-reviews.js";
 import { startStudio } from "../dist/studio/server.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";

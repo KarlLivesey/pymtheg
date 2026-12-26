@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The titles of the records drift rows name, so Studio shows records by
 // name rather than by `plan:` ID wherever it lists drift.
-import { nativePlanTitles } from "../architecture/plan-snapshot.js";
+import { nativePlanTitles } from "./plan-snapshot.js";
 
 /** Titles by record (`plan:R1`) for the records the rows name. */
 export async function driftTitles(

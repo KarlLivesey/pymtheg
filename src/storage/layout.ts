@@ -28,7 +28,7 @@ export const layout = {
    * name followed by `.<pid>.<id>` (backends/child-groups.ts). */
   graphSyncGroups: ".pymtheg/rebuildable/graph-sync-groups",
   runs: ".pymtheg/rebuildable/runs.sqlite",
-  /** Every MCP run's results, by run ID (mcp/run-history.ts): local and
+  /** Every MCP run's results, by run ID (run-history.ts): local and
    * kept, not rebuildable. */
   verification: ".pymtheg/shared/verification.sqlite",
   /** When someone last had Studio open on this checkout (studio/visit.ts). */

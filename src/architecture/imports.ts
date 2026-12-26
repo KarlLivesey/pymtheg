@@ -1,29 +1,26 @@
 // SPDX-License-Identifier: MIT
-// Architecture imports for Studio: previewed and direct document or bundle
-// imports, and history archives, each committed through one write at a time.
-import { previewCapacity } from "../architecture/capacity.js";
+// Imports into a plan: previewed and direct document or bundle imports, and
+// history archives, each committed through one write at a time.
+import { previewCapacity } from "./capacity.js";
 import { randomUUID } from "node:crypto";
 import { sharedSourceLabel } from "../storage/paths.js";
 import { errorMessage } from "../shared/error-message.js";
 import { hash } from "../shared/identity.js";
-import { preserveInventoryLocation } from "../architecture/import-policy.js";
-import { bundleContentMatches } from "../architecture/manifest.js";
+import { preserveInventoryLocation } from "./import-policy.js";
+import { bundleContentMatches } from "./manifest.js";
 import {
   ArchitectureConflict,
   mergeArchitectureImport,
   sourceRegistry,
   type ImportSource,
-} from "../architecture/import-merge.js";
-import { removedRecordsInUse } from "../architecture/planning-integrity.js";
-import {
-  historySummary,
-  type validateHistory,
-} from "../architecture/history.js";
-import type { ArchitectureView } from "../architecture/view.js";
-import { newlyBrokenAuthoredLinks } from "../architecture/work.js";
-import { historyInWorker } from "../architecture/runner.js";
-import { importRuns } from "../mcp/run-history.js";
-import { prepareDesign } from "../architecture/prepare-design.js";
+} from "./import-merge.js";
+import { removedRecordsInUse } from "./planning-integrity.js";
+import { historySummary, type validateHistory } from "./history.js";
+import type { ArchitectureView } from "./view.js";
+import { newlyBrokenAuthoredLinks } from "./work.js";
+import { historyInWorker } from "./runner.js";
+import { importRuns } from "../storage/run-history.js";
+import { prepareDesign } from "./prepare-design.js";
 import {
   importSourceSchema,
   importPreviewSchema,
@@ -33,11 +30,11 @@ import {
   bundleSchema,
   type ArchitectureDocument,
   type FrozenIndex,
-} from "../architecture/schema.js";
-import { StudioError } from "./errors.js";
-import { invalidPlanIn } from "../architecture/plan-text.js";
-import type { ArchitectureAccess } from "../architecture/access.js";
-import * as architectureAccess from "../architecture/access.js";
+} from "./schema.js";
+import { RequestError } from "../shared/request-error.js";
+import { invalidPlanIn } from "./plan-text.js";
+import type { ArchitectureAccess } from "./access.js";
+import * as architectureAccess from "./access.js";
 import {
   checkStoredDocuments,
   commitStoreHistory,
@@ -45,7 +42,8 @@ import {
   readStoreRowsView,
   saveStoreCheckpoint,
   type ArchitectureStore,
-} from "../architecture/store.js";
+} from "./store.js";
+/** What one caller has previewed and may still commit. */
 export interface ArchitectureImports {
   preparedHistory: {
     token: string;
@@ -55,9 +53,8 @@ export interface ArchitectureImports {
   preparedImport: {
     preview: import("zod").infer<typeof importPreviewSchema>;
     documents: ArchitectureDocument[];
-    index: import("../architecture/schema.js").ArchitectureIndex;
+    index: import("./schema.js").ArchitectureIndex;
   } | null;
-  readonly root: string;
   readonly architecture: ArchitectureAccess;
 }
 /** Why an import may not save: it would remove planning records that work
@@ -73,15 +70,9 @@ export function importRemovesRecordsInUse(
 }
 
 export function createArchitectureImports(
-  root: string,
   architecture: ArchitectureAccess,
 ): ArchitectureImports {
-  return {
-    preparedHistory: null,
-    preparedImport: null,
-    root,
-    architecture,
-  };
+  return { preparedHistory: null, preparedImport: null, architecture };
 }
 export async function previewArchitectureImport(
   imports: ArchitectureImports,
@@ -102,7 +93,7 @@ export async function previewArchitectureImport(
       imports.preparedImport = null;
       imports.preparedHistory = null;
       if (!label.trim() || label.length > 160)
-        throw new StudioError(
+        throw new RequestError(
           400,
           "Choose a revision name of 1–160 characters",
         );
@@ -114,9 +105,9 @@ export async function previewArchitectureImport(
       const problem =
         nonCanonicalDocumentPath(documents.map((d) => d.path)) ??
         invalidPlanIn(documents);
-      if (problem) throw new StudioError(400, problem);
+      if (problem) throw new RequestError(400, problem);
       if (bundle && !bundleContentMatches(bundle))
-        throw new StudioError(
+        throw new RequestError(
           400,
           "Bundle content does not match its recorded checksum. Re-export older non-ASCII bundles from the originating locale.",
         );
@@ -136,10 +127,10 @@ export async function previewArchitectureImport(
               kind: bundle ? ("bundle" as const) : ("upload" as const),
             }
           : importSourceSchema.parse(raw.source);
-      source.label = sharedSourceLabel(imports.root, source.label);
+      source.label = sharedSourceLabel(imports.architecture.root, source.label);
       const mode = raw.mode ?? "add";
       if (mode !== "add" && mode !== "refresh")
-        throw new StudioError(400, "Choose add or refresh");
+        throw new RequestError(400, "Choose add or refresh");
       const store = await architectureAccess.open(imports.architecture),
         head = store ? await readStoreRowsView(store) : undefined;
       const current = head
@@ -149,7 +140,7 @@ export async function previewArchitectureImport(
         mode === "refresh" &&
         !sourceRegistry(current).sources.some((s) => s.id === source.id)
       )
-        throw new StudioError(400, "Choose an existing source to refresh");
+        throw new RequestError(400, "Choose an existing source to refresh");
       const merged = mergeArchitectureImport(
           current,
           preserveInventoryLocation(current, documents, source.id),
@@ -165,11 +156,12 @@ export async function previewArchitectureImport(
         ),
         prepared = await prepareDesign(current, merged.documents, owned, true),
         index = prepared.index;
-      if (owned.aborted) throw new StudioError(409, "Import preview cancelled");
+      if (owned.aborted)
+        throw new RequestError(409, "Import preview cancelled");
       const capacity = merged.conflicts.length
         ? null
         : await previewCapacity(
-            imports.root,
+            imports.architecture.root,
             store,
             owned,
             (copy, inTransaction) =>
@@ -225,7 +217,7 @@ export async function commitPreparedArchitectureImport(
     async (owned) => {
       const plan = imports.preparedImport;
       if (!plan?.preview.capacity || plan.preview.token !== token)
-        throw new StudioError(
+        throw new RequestError(
           409,
           "This import preview is no longer available. Preview the files again.",
         );
@@ -233,7 +225,7 @@ export async function commitPreparedArchitectureImport(
         imports.architecture,
         true,
       ))!;
-      if (owned.aborted) throw new StudioError(409, "Import cancelled");
+      if (owned.aborted) throw new RequestError(409, "Import cancelled");
       const head = await checkedHead(store);
       const inUse = importRemovesRecordsInUse(store, head, plan.index);
       if (inUse) throw new ArchitectureConflict(inUse);
@@ -257,28 +249,31 @@ export async function commitPreparedArchitectureImport(
 }
 
 async function commitArchitectureImport(
-  imports: ArchitectureImports,
+  architecture: ArchitectureAccess,
   label: string,
   documents: ArchitectureDocument[],
   owned: AbortSignal,
   source: ImportSource,
   mode: "add" | "refresh",
 ) {
-  if (owned.aborted) throw new StudioError(409, "Import cancelled");
+  if (owned.aborted) throw new RequestError(409, "Import cancelled");
   const problem =
     nonCanonicalDocumentPath(documents.map((d) => d.path)) ??
     invalidPlanIn(documents);
-  if (problem) throw new StudioError(400, problem);
-  const store = (await architectureAccess.open(imports.architecture, true))!,
+  if (problem) throw new RequestError(400, problem);
+  const store = (await architectureAccess.open(architecture, true))!,
     head = await readStoreRowsView(store),
     current = head
       ? head.documents.map((d) => readStoreDocument(store, head.id, d.path))
       : [];
-  source = { ...source, label: sharedSourceLabel(imports.root, source.label) };
+  source = {
+    ...source,
+    label: sharedSourceLabel(architecture.root, source.label),
+  };
   const merged = mergeArchitectureImport(current, documents, source, mode),
     prepared = await prepareDesign(current, merged.documents, owned),
     index = prepared.index;
-  if (owned.aborted) throw new StudioError(409, "Import cancelled");
+  if (owned.aborted) throw new RequestError(409, "Import cancelled");
   const inUse = importRemovesRecordsInUse(store, head, index);
   if (inUse) throw new ArchitectureConflict(inUse);
   return saveStoreCheckpoint(
@@ -294,7 +289,7 @@ async function commitArchitectureImport(
 }
 
 export async function importArchitecture(
-  imports: ArchitectureImports,
+  architecture: ArchitectureAccess,
   label: string,
   documents: ArchitectureDocument[],
   signal: AbortSignal,
@@ -312,9 +307,9 @@ export async function importArchitecture(
     label: "Uploaded documents",
     kind: "upload" as const,
   };
-  return architectureAccess.write(imports.architecture, signal, (owned) =>
+  return architectureAccess.write(architecture, signal, (owned) =>
     commitArchitectureImport(
-      imports,
+      architecture,
       label,
       documents,
       owned,
@@ -325,35 +320,31 @@ export async function importArchitecture(
 }
 
 export async function importArchitectureBundle(
-  imports: ArchitectureImports,
+  architecture: ArchitectureAccess,
   label: string,
   raw: unknown,
   signal: AbortSignal,
 ) {
   const bundle = bundleSchema.parse(raw);
-  return architectureAccess.write(
-    imports.architecture,
-    signal,
-    async (owned) => {
-      if (!bundleContentMatches(bundle))
-        throw new StudioError(
-          400,
-          "Bundle content does not match its recorded identity",
-        );
-      return commitArchitectureImport(
-        imports,
-        label,
-        bundle.documents,
-        owned,
-        {
-          id: "bundle:" + bundle.index.id,
-          label: bundle.revision?.label ?? "Imported architecture bundle",
-          kind: "bundle",
-        },
-        "add",
+  return architectureAccess.write(architecture, signal, async (owned) => {
+    if (!bundleContentMatches(bundle))
+      throw new RequestError(
+        400,
+        "Bundle content does not match its recorded identity",
       );
-    },
-  );
+    return commitArchitectureImport(
+      architecture,
+      label,
+      bundle.documents,
+      owned,
+      {
+        id: "bundle:" + bundle.index.id,
+        label: bundle.revision?.label ?? "Imported architecture bundle",
+        kind: "bundle",
+      },
+      "add",
+    );
+  });
 }
 
 /** Where an import does not read the current documents to merge them,
@@ -381,11 +372,11 @@ export async function previewArchitectureHistory(
         archive = await historyInWorker(raw, owned);
       } catch (error) {
         if (owned.aborted)
-          throw new StudioError(
+          throw new RequestError(
             409,
             "History preview cancelled. Nothing was imported.",
           );
-        throw new StudioError(
+        throw new RequestError(
           400,
           "History archive could not be validated. Nothing was imported. " +
             errorMessage(error),
@@ -394,7 +385,7 @@ export async function previewArchitectureHistory(
       const store = await architectureAccess.open(imports.architecture),
         head = (await checkedHead(store))?.id ?? null;
       if (owned.aborted)
-        throw new StudioError(409, "History preview cancelled");
+        throw new RequestError(409, "History preview cancelled");
       const token = randomUUID();
       imports.preparedHistory = { token, archive, head };
       const summary = historySummary(archive);
@@ -429,7 +420,7 @@ export async function commitArchitectureHistory(
     async (owned) => {
       const prepared = imports.preparedHistory;
       if (!prepared || prepared.token !== token)
-        throw new StudioError(
+        throw new RequestError(
           409,
           "Preview this history archive again before importing.",
         );
@@ -437,7 +428,8 @@ export async function commitArchitectureHistory(
         imports.architecture,
         true,
       ))!;
-      if (owned.aborted) throw new StudioError(409, "History import cancelled");
+      if (owned.aborted)
+        throw new RequestError(409, "History import cancelled");
       const result = await commitStoreHistory(
         store,
         prepared.archive,
@@ -448,7 +440,7 @@ export async function commitArchitectureHistory(
       return {
         ...result,
         verificationRuns: importRuns(
-          imports.root,
+          imports.architecture.root,
           prepared.archive.verification?.runs ?? [],
         ),
       };
@@ -457,32 +449,25 @@ export async function commitArchitectureHistory(
 }
 
 export async function importArchitectureHistory(
-  imports: ArchitectureImports,
+  architecture: ArchitectureAccess,
   raw: unknown,
   signal: AbortSignal,
 ) {
-  return architectureAccess.write(
-    imports.architecture,
-    signal,
-    async (owned) => {
-      if (owned.aborted) throw new StudioError(409, "History import cancelled");
-      const store = (await architectureAccess.open(
-        imports.architecture,
-        true,
-      ))!;
-      if (owned.aborted) throw new StudioError(409, "History import cancelled");
-      const archive = await historyInWorker(raw, owned);
-      if (owned.aborted) throw new StudioError(409, "History import cancelled");
-      // Kept verification runs merge as the design does, by every importer.
-      return {
-        ...(await commitStoreHistory(store, archive, undefined, owned)),
-        verificationRuns: importRuns(
-          imports.root,
-          archive.verification?.runs ?? [],
-        ),
-      };
-    },
-  );
+  return architectureAccess.write(architecture, signal, async (owned) => {
+    if (owned.aborted) throw new RequestError(409, "History import cancelled");
+    const store = (await architectureAccess.open(architecture, true))!;
+    if (owned.aborted) throw new RequestError(409, "History import cancelled");
+    const archive = await historyInWorker(raw, owned);
+    if (owned.aborted) throw new RequestError(409, "History import cancelled");
+    // Kept verification runs merge as the design does, by every importer.
+    return {
+      ...(await commitStoreHistory(store, archive, undefined, owned)),
+      verificationRuns: importRuns(
+        architecture.root,
+        archive.verification?.runs ?? [],
+      ),
+    };
+  });
 }
 
 /** Forgets prepared previews, so a closed Studio commits nothing. */

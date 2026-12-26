@@ -2,7 +2,7 @@
 /** `pymtheg history`: a design's full history archive
  * (every checkpoint, plan versions, code links and their recorded history)
  * to or from a file, to move it between checkouts. The MCP `design_history`
- * tool and Studio write and merge the same archive (studio/history-file.ts);
+ * tool and Studio write and merge the same archive (architecture/history-file.ts);
  * an import holds the design lock, as every design write does. */
 import {
   historyProjectionLines,
@@ -189,7 +189,7 @@ export async function historyCommand(
     }
     if (!file || (action === "compare" && !second))
       throw Error(`Use: ${historyUsage}`);
-    const history = await import("../studio/history-file.js");
+    const history = await import("../architecture/history-file.js");
     if (action === "inspect" || action === "compare") {
       const inspect = (name: string) =>
         history
@@ -238,41 +238,35 @@ export async function historyCommand(
     if (action === "import") await initialiseForCliWrite(root, signal);
     const { projectRoot } = await import("../architecture/code-links-store.js");
     const project = await projectRoot(root ?? ".");
-    const studio = await import("../studio/service.js");
-    const service = studio.createStudioService(project);
-    let data: Record<string, unknown>, lines: string[];
-    try {
+    const { withArchitectureAccess } = await import(
+      "../architecture/access.js"
+    );
+    return await withArchitectureAccess(project, undefined, async (plan) => {
       if (action === "export") {
         const e = await history
-          .exportHistoryFile(service, path, file, includePrivate)
+          .exportHistoryFile(plan, path, file, includePrivate)
           .catch((error: unknown) => {
             throw fileError(error, file);
           });
-        data = e;
-        lines = [
+        return report(e, [
           `Exported ${e.checkpoints} checkpoints, ${e.planVersions} plan versions, ${e.codeLinks} code links and ${e.recordedChanges} recorded changes to ${file}.`,
           ...(e.privateSources ? [`Private sources: ${e.privateSources}`] : []),
           `Verification runs: ${e.verificationRuns}${e.verificationRunsLeftOut ? `; ${e.verificationRunsLeftOut}` : "."}`,
-        ];
-      } else {
-        const i = await history
-          .importHistoryFile(service, path, file, signal)
-          .catch((error: unknown) => {
-            throw fileError(error, file);
-          });
-        data = i;
-        lines = [
-          `Imported ${i.importedRevisions} checkpoints from ${file}: added ${i.design.planVersions} plan versions, ${i.design.codeLinks} code links and ${i.design.recordedChanges} recorded changes.`,
-          `Verification runs: added ${i.verificationRuns.added}, already here ${i.verificationRuns.existing}.`,
-          i.keptCurrent
-            ? "The current checkpoint stays current."
-            : `Current checkpoint: ${String(i.active).slice(0, 12)}.`,
-        ];
+        ]);
       }
-    } finally {
-      await studio.close(service);
-    }
-    return report(data, lines);
+      const i = await history
+        .importHistoryFile(plan, path, file, signal)
+        .catch((error: unknown) => {
+          throw fileError(error, file);
+        });
+      return report(i, [
+        `Imported ${i.importedRevisions} checkpoints from ${file}: added ${i.design.planVersions} plan versions, ${i.design.codeLinks} code links and ${i.design.recordedChanges} recorded changes.`,
+        `Verification runs: added ${i.verificationRuns.added}, already here ${i.verificationRuns.existing}.`,
+        i.keptCurrent
+          ? "The current checkpoint stays current."
+          : `Current checkpoint: ${String(i.active).slice(0, 12)}.`,
+      ]);
+    });
   } catch (error) {
     const exitCode = signal.aborted ? 130 : 3;
     const message = error instanceof Error ? error.message : String(error);

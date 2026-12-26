@@ -24,7 +24,7 @@ import {
 } from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studioService from "../dist/studio/service.js";
-import { importArchitectureFolder } from "../dist/studio/import-source.js";
+import { importArchitectureFolder } from "../dist/architecture/import-source.js";
 
 import { hash } from "../dist/shared/identity.js";
 import {

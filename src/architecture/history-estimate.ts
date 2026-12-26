@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: MIT
 import { Worker } from "node:worker_threads";
 import type { HistoryEstimate } from "./history-estimate-worker.js";
-import type { StudioService } from "./service.js";
+import type { ArchitectureAccess } from "./access.js";
 
 type Reply = { message: string } | { result: HistoryEstimate };
 
-// Limit a Studio session to one history scan, including across tabs.
-const pending = new WeakMap<StudioService, Promise<void>>();
+// One history scan at a time for each holder of a plan: a Studio session,
+// across its tabs, or an MCP connection.
+const pending = new WeakMap<ArchitectureAccess, Promise<void>>();
 
 export function estimateHistory(
-  service: StudioService,
+  architecture: ArchitectureAccess,
   signal: AbortSignal,
   progress?: (message: string) => void,
   keep?: number,
 ) {
-  const previous = pending.get(service) ?? Promise.resolve();
+  const previous = pending.get(architecture) ?? Promise.resolve();
   const scan = previous.then(() => {
     signal.throwIfAborted();
     const cancelled = new Uint8Array(new SharedArrayBuffer(1));
@@ -22,7 +23,7 @@ export function estimateHistory(
     const worker = new Worker(
       new URL("./history-estimate-worker.js", import.meta.url),
       {
-        workerData: { root: service.root, cancelled, keep },
+        workerData: { root: architecture.root, cancelled, keep },
       },
     );
     signal.addEventListener("abort", cancel, { once: true });
@@ -38,7 +39,7 @@ export function estimateHistory(
     }).finally(() => signal.removeEventListener("abort", cancel));
   });
   pending.set(
-    service,
+    architecture,
     scan.then(
       () => {},
       () => {},

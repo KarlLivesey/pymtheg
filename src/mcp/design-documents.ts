@@ -15,7 +15,7 @@ import {
   importArchitectureBundleSource,
   importArchitectureFolder,
   type ImportOptions,
-} from "../studio/import-source.js";
+} from "../architecture/import-source.js";
 import * as studio from "../studio/service.js";
 import { insideProject } from "./inside-project.js";
 import * as agentWorkspace from "./workspace.js";
@@ -227,7 +227,7 @@ export function registerDesignDocumentTools(
           ...(
             await agentWorkspace.orderedPlanningWrite(workspace, () =>
               importArchitectureBundleSource(
-                workspace.access,
+                workspace.access.architecture,
                 bundle,
                 options,
                 signal,
