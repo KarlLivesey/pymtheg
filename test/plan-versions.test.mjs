@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { inWords } from "../dist/architecture/design-belongs.js";
+import { mergeList } from "../dist/architecture/design-lists.js";
 import { describe, test as nodeTest } from "node:test";
 
 import assert from "node:assert/strict";
@@ -26,7 +28,7 @@ import {
 import { statusCarryHooks } from "../dist/architecture/plan-status-carry.js";
 import { storagePath } from "../dist/storage/local.js";
 import { createRequire, syncBuiltinESMExports } from "node:module";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { tmpdir } from "node:os";
 import {
   codeLinkHistory,
@@ -91,6 +93,7 @@ import {
   saveStoreCheckpoint,
   storeActiveRevisionId,
   storeDocumentPaths,
+  storeCodeLinkRows,
   writeStoreCodeLink,
 } from "../dist/architecture/store.js";
 import {
@@ -1860,16 +1863,25 @@ test("plan versions: built comes from code links; finish needs every item built,
       );
       for (const [from, to] of aside) await rename(to, from);
       assert.equal(await titleOf(), "Pulled title");
-      // The database and the folder both changed: refused, nothing changed.
+      // The database and the folder changed different files: both are kept.
       const direct = await openArchitectureStore(clone, { writer });
-      await writeStoreCodeLink(direct, "local-only", { record: "R2" });
+      const [linked] = storeCodeLinkRows(direct);
+      await writeStoreCodeLink(
+        direct,
+        JSON.stringify(["plan:R2", "local-only"]),
+        JSON.parse(linked.body),
+      );
       closeArchitectureStore(direct);
       await edit("Pulled again");
-      await assert.rejects(
-        () => codeLinkHistory(cloned),
-        /changed outside Pymtheg/,
+      await codeLinkHistory(cloned);
+      assert.equal(await titleOf(), "Pulled again");
+      const together = await openArchitectureStore(clone, { readOnly: true });
+      assert.ok(
+        storeCodeLinkRows(together).some(({ key }) =>
+          key.includes("local-only"),
+        ),
       );
-      assert.equal(await titleOf(), "Pulled title");
+      closeArchitectureStore(together);
     } finally {
       await rm(clone, { recursive: true, force: true });
     }
@@ -4375,9 +4387,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       (await designFilesReport(root)).designFiles?.message ?? "",
       /A design write stopped before all the shared design files/,
     );
-    // A hand edit made meanwhile is never written over: the write is not
-    // finished and the conflict is reported; once the edit is undone, the
-    // next refresh finishes it.
+    // A hand edit made meanwhile is never written over: the write is finished
+    // beside it.
     const records = join(root, ".pymtheg/design/plan/records");
     const other = join(
       records,
@@ -4389,7 +4400,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     const before = await readFile(other, "utf8");
     const handEdited = before.replace(/"title": "/, '"title": "By hand: ');
     await writeFile(other, handEdited);
-    const conflicted = await pym(
+    const besides = await pym(
       root,
       "import-architecture",
       "design",
@@ -4399,26 +4410,188 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       "json",
       "--allow-broken-links",
     );
-    assert.equal(conflicted.code, 3);
-    assert.match(
-      conflicted.stdout + conflicted.stderr,
-      /changed outside Pymtheg .*stopped before all its files were written/,
-    );
+    assert.equal(besides.code, 0, besides.stdout + besides.stderr);
     assert.equal(await readFile(other, "utf8"), handEdited);
-    await writeFile(other, before);
-    const refreshed = await pym(
-      root,
-      "import-architecture",
-      "design",
-      "--into",
-      ".",
-      "--format",
-      "json",
-      "--allow-broken-links",
-    );
-    assert.equal(refreshed.code, 0, refreshed.stdout + refreshed.stderr);
     assert.match(await readFile(taken, "utf8"), /"Stopped"/);
     assert.equal((await designFilesReport(root)).designFiles, undefined);
+    // The same record changed in both: nothing is saved until one is kept, and
+    // the other is a step in the history.
+    await chmod(blocked, 0o500);
+    assert.equal(
+      (await pym(root, "plan", "add", "RX1", "--title", "Saved here")).code,
+      3,
+    );
+    await chmod(blocked, 0o700);
+    await writeFile(
+      taken,
+      (await readFile(taken, "utf8")).replace('"Stopped"', '"In the file"'),
+    );
+    for (const args of [["status"], ["keep", "saved", "R1"]]) {
+      const asked = await pym(root, "plan", ...args);
+      assert.equal(asked.code, 3);
+      assert.match(asked.stderr, /Two versions of RX1: .*plan keep saved/);
+    }
+    assert.match(await readFile(taken, "utf8"), /"In the file"/);
+    // Studio can be read meanwhile, and says what waits until it is settled.
+    const screen = await startStudio({ path: root });
+    const read = async (path) => {
+      const answer = await fetch(new URL("/api/" + path, screen.url), {
+        headers: { Authorization: "Bearer " + screen.token },
+      });
+      assert.equal(answer.status, 200, path);
+      return answer.json();
+    };
+    try {
+      assert.match((await read("last-plan")).refused, /Two versions of RX1:/);
+      assert.ok((await read("architecture/plan-list?view=all")).total);
+      const settled = await pym(root, "plan", "keep", "saved", "RX1");
+      assert.equal(settled.code, 0, settled.stderr);
+      assert.equal((await read("last-plan")).refused, null);
+    } finally {
+      await screen.close();
+    }
+    assert.match(await readFile(taken, "utf8"), /"Saved here"/);
+    const steps = await pym(root, "plan", "checkpoints", "--json");
+    assert.deepEqual(
+      JSON.parse(steps.stdout)
+        .items.slice(0, 2)
+        .map(({ label }) => label),
+      [
+        "Put together with .pymtheg/design",
+        "Put together with .pymtheg/design",
+      ],
+    );
+    // What belongs to a record goes with the choice for it, and so do all the
+    // versions where not the same one is open: never file by file.
+    const orderPath = join(root, ".pymtheg/design/plan/order"),
+      versionPath = join(root, ".pymtheg/design/versions/v3/version.json"),
+      entryPath = join(root, ".pymtheg/design/versions/v3/entries/RX1.json");
+    const whole = () =>
+      Promise.all(
+        [orderPath, versionPath, entryPath].map((path) =>
+          readFile(path, "utf8"),
+        ),
+      );
+    const kept = await whole();
+    for (const [folder, change, changeFiles, message] of [
+      [
+        blocked,
+        ["--title", "Changed here"],
+        async () => {
+          await rm(taken);
+          await rm(entryPath);
+          await writeFile(orderPath, kept[0].replace(/^RX1\n/m, ""));
+        },
+        /RX1 was deleted in the files and changed here: `keep saved` keeps it/,
+      ],
+      [
+        dirname(entryPath),
+        ["--group", ""],
+        () => writeFile(versionPath, kept[1].replace('"open"', '"finished"')),
+        /not the same version is open: `keep saved` goes on with v3, `keep files` with none/,
+      ],
+      // Each fits its side, and no save would take both.
+      [
+        blocked,
+        ["--parent", "R10"],
+        async () => {
+          const other = join(blocked, "R10.json");
+          const record = JSON.parse(await readFile(other, "utf8"));
+          await writeFile(
+            other,
+            JSON.stringify({ ...record, parent: "plan:RX1" }, null, 2) + "\n",
+          );
+        },
+        /RX1 under R10 was put here, R10 under RX1 in the files/,
+      ],
+    ]) {
+      if (folder !== blocked)
+        await writeFile(
+          entryPath,
+          kept[2].replace('"group":""', '"group":"late"'),
+        );
+      assert.equal((await pym(root, "plan", "status")).code, 0);
+      await chmod(folder, 0o500);
+      assert.equal((await pym(root, "plan", "add", "RX1", ...change)).code, 3);
+      await chmod(folder, 0o700);
+      await changeFiles();
+      const asked = await pym(root, "plan", "status");
+      assert.equal(asked.code, 3);
+      assert.match(asked.stderr, message);
+      const keep = await pym(root, "plan", "keep", "saved");
+      assert.equal(keep.code, 0, keep.stderr);
+      assert.deepEqual(await whole(), kept);
+    }
+    assert.match(await readFile(taken, "utf8"), /"Changed here"/);
+    await pym(root, "plan", "add", "RX1", "--parent", "none");
+    // Both finish v3 into v4, each its own way: one of the two whole, and the
+    // other's title and note are kept beside it. A file in its author's own
+    // form is left as it is.
+    {
+      const theirs = join(root, "../their-finish"),
+        design = (at) => join(at, ".pymtheg/design"),
+        ownForm = join(design(root), "plan/records/R10.json");
+      await writeFile(
+        ownForm,
+        JSON.stringify(JSON.parse(await readFile(ownForm, "utf8")), null, 4),
+      );
+      const asWritten = await readFile(ownForm, "utf8");
+      assert.equal((await pym(root, "plan", "status")).code, 0);
+      const mine = join(root, "../my-finish");
+      for (const copy of [mine, theirs])
+        await cp(root, copy, { recursive: true });
+      const finish = (at, rest, title) =>
+        pym(
+          at,
+          ...["plan", "finish", "v4", "--rest", rest],
+          ...["--title", title, "--note", `${title}, in full`],
+        );
+      const finished = await finish(theirs, "drop", "Their fourth");
+      assert.equal(finished.code, 0, finished.stderr);
+      const versions = join(design(mine), "versions");
+      await chmod(versions, 0o500);
+      assert.equal((await finish(mine, "carry", "My fourth")).code, 3);
+      await chmod(versions, 0o700);
+      await rm(design(mine), { recursive: true });
+      await cp(design(theirs), design(mine), { recursive: true });
+      assert.match(
+        (await pym(mine, "plan", "status")).stderr,
+        /each went on to v4 by itself: `keep saved` goes on with v4 as it was saved/,
+      );
+      const kept = await pym(mine, "plan", "keep", "saved");
+      assert.equal(kept.code, 0, kept.stderr);
+      assert.match(
+        (await pym(mine, "plan", "keep", "left-out")).stdout,
+        /in the files: Version v4, with the title "Their fourth", with the note "Their fourth, in full"/,
+      );
+      assert.equal(
+        await readFile(join(design(mine), "plan/records/R10.json"), "utf8"),
+        asWritten,
+      );
+      // What is said nowhere else is never dropped without a word.
+      assert.throws(() => inWords("other/x.json", "{}"), /would be lost/);
+      for (const copy of [mine, theirs]) await rm(copy, { recursive: true });
+    }
+    // Pymtheg's own lists take the entries of both: of a document, those of the
+    // side its text is from.
+    const headings = (...documents) =>
+      JSON.stringify({
+        documents: documents.map(([path, hash]) => ({ path, hash })),
+      });
+    assert.deepEqual(
+      JSON.parse(
+        mergeList(
+          "documents/.pymtheg-heading-identities.json",
+          {
+            was: headings(["a", 0], ["b", 0], ["gone", 0]),
+            saved: headings(["a", 1], ["b", 0], ["c", 1]),
+            files: headings(["a", 2], ["b", 2], ["gone", 0]),
+          },
+          (path) => (path === "a" ? "saved" : undefined),
+        ),
+      ).documents.map(({ path, hash }) => path + hash),
+      ["a1", "b2", "c1"],
+    );
     const again = await fromDocument();
     const detail = (item) => planItemDetail({ ...options, item });
     assert.deepEqual(

@@ -81,7 +81,7 @@ test("the index report names the TypeScript analysis path", async () => {
     );
     try {
       assert.deepEqual(
-        graphStore.getFile(store, "src/k.ts").result.data.receiverReads,
+        graphStore.getFile(store, "src/k.ts").result.data.followedInto,
         ["src/h.ts"],
       );
     } finally {

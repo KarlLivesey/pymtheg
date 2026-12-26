@@ -7,11 +7,21 @@
  * keys ("") are not kept.
  */
 import { randomUUID } from "node:crypto";
-import { readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  lstatSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { KnownFile } from "./command-snapshot.js";
 
-const schema = "pymtheg.known-files/v1";
+// Records of the first form can be of a file system whose change time tells
+// nothing (`changeTimeTells`): they count for nothing.
+const schema = "pymtheg.known-files/v2";
 type Row = [
   path: string,
   stat: string,
@@ -53,8 +63,20 @@ export function loadKnownFiles(path: string): Map<string, KnownFile> {
   return known;
 }
 
+/**
+ * Whether the change time of files beside this one says when they changed. FAT
+ * gives the modification time for it, which a copy can set: there a file could
+ * change and keep its key. This one's is set to an old time to see.
+ */
+function changeTimeTells(path: string): boolean {
+  const old = new Date("2001-01-01T00:00:00Z");
+  utimesSync(path, old, old);
+  const { ctimeNs, mtimeNs } = lstatSync(path, { bigint: true });
+  return ctimeNs > mtimeNs;
+}
+
 /** Replaces the record whole (a reader sees the old one or the new one), and
- * says whether it could. */
+ * says whether it could. None is kept where a change can go unseen. */
 export function saveKnownFiles(
   path: string,
   known: ReadonlyMap<string, KnownFile>,
@@ -72,8 +94,13 @@ export function saveKnownFiles(
   const staged = join(dirname(path), `.${basename(path)}.${randomUUID()}.tmp`);
   try {
     writeFileSync(staged, JSON.stringify({ schema, files }), { mode: 0o600 });
-    renameSync(staged, path);
-    return true;
+    if (changeTimeTells(staged)) {
+      renameSync(staged, path);
+      return true;
+    }
+    rmSync(path, { force: true });
+    unlinkSync(staged);
+    return false;
   } catch {
     // An optimisation only: without it the next start reads every file.
     try {

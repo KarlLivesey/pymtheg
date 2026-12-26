@@ -31,7 +31,7 @@ import {
   type DesignContent,
   type DesignText,
 } from "./design-text.js";
-import { ownOf } from "./design-own.js";
+import { ownHeld, ownOf } from "./design-own.js";
 import type { DesignData } from "./history.js";
 import {
   nativePlanDocuments,
@@ -105,6 +105,7 @@ export const digestsOfState = (state: FolderState) =>
  * text on demand, whether there is any design, and the native plan's hash. */
 export interface NextText {
   digests: Map<string, string>;
+  /** The text of a file; of one that is as it was held, only of `fullNext`. */
   textOf: (path: string) => string;
   empty: boolean;
   plan: string | null;
@@ -206,9 +207,16 @@ export function changedNextText(
   heldPlan: string | undefined,
   changed: readonly string[] | null,
 ): NextText {
-  const next = changedNext(store, folder, heldPlan, changed);
+  const next = changedNext(store, folder, heldPlan, changed),
+    digests = nextDigests(next, folder);
+  // A file in its author's form that says the same stays as the folder has it.
+  for (const [path, own] of ownHeld(store.db)) {
+    const held = folder.get(path);
+    if (held !== undefined && digests.get(path) === own)
+      digests.set(path, held);
+  }
   return {
-    digests: nextDigests(next, folder),
+    digests,
     // A file kept has the folder's digest, so it is never written.
     textOf: (path) => next.made.get(path)!,
     empty: next.empty,

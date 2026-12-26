@@ -570,7 +570,7 @@ function App() {
     setAuto(true);
     await runCheck("check", path);
   }
-  const { refused, noPlan } = useLastPlan(planningChange.count, () =>
+  const { refused, asks, noPlan } = useLastPlan(planningChange.count, () =>
     setPlanningChange((old) => ({
       ...old,
       count: old.count + 1,
@@ -701,7 +701,7 @@ function App() {
     <SavingWaits
       value={
         refused
-          ? `The plan cannot be saved until the design files are mended. ${refused}`
+          ? `The plan cannot be saved until ${asks ? "you have chosen which of two texts goes on" : "the design files are mended"}. ${refused}`
           : undefined
       }
     >
@@ -863,7 +863,7 @@ function App() {
           onChange={onImport}
         />
         {previousInput}
-        {refused && !noPlan && <LastPlanNotice refused={refused} />}
+        {refused && !noPlan && <LastPlanNotice refused={refused} asks={asks} />}
         {importMessage}
         {connectionMessage && (
           <Notice
