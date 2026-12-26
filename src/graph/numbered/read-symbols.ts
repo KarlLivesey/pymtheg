@@ -2,7 +2,7 @@
 // Reads of a graph's symbols: by id, name, text, file and position.
 import { queryLimit } from "../store-symbols.js";
 import type { GraphSymbol, SymbolQuery, SymbolReference } from "../types.js";
-import { idBytes } from "./keys.js";
+import { fileOfKey, idBytes } from "./keys.js";
 import {
   fileKeys,
   fileOf,
@@ -126,11 +126,11 @@ export const symbolWordRows = (store: NumberedStore) =>
     // Not a kept statement: another walk may begin before this one ends.
     for (const row of store.db
       .prepare(
-        `SELECT ${symbolId("s")} AS id,s.id AS symbol,s.name,${identity} AS identity,s.kind,s.start,s.stop,
+        `SELECT ${symbolId("s")} AS id,f.path,s.name,${identity} AS identity,s.kind,s.start,s.stop,
          json_extract(s.data,'$.doc') AS doc
-       FROM ${rows.symbol} s
+       FROM ${rows.symbol} s JOIN file f ON f.id=${fileOfKey("s.id")}
        WHERE NOT ${ANONYMOUS} AND NOT ${scoped}
-       ORDER BY s.id`,
+       ORDER BY f.path,s.start,s.public`,
       )
       .iterate())
       yield {
@@ -138,7 +138,7 @@ export const symbolWordRows = (store: NumberedStore) =>
         name: textOf(row.name),
         identity: textOf(row.identity),
         kind: wordAt(store, row.kind),
-        file: fileOf(store, rows, Number(row.symbol)).path,
+        file: textOf(row.path),
         start: Number(row.start),
         end: Number(row.stop),
         doc: typeof row.doc === "string" ? row.doc : "",

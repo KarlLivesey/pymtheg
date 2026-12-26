@@ -18,8 +18,9 @@
  * stays an explicit `add`.
  *
  * Declarations are streamed from the graph a file at a time, twice (once to
- * weigh the words, once to rank), so memory holds the records' words and a few
- * candidates per record, never the program. */
+ * weigh the words, once to rank; of a project of ordinary size the counts are
+ * kept in between), so memory holds the records' words and a few candidates
+ * per record, never the program. */
 import type { FrozenEntity } from "./schema.js";
 import { kindFits, namesCode } from "./code-links-select.js";
 import { graphView, openGraph } from "./code-links-graph.js";
@@ -90,7 +91,7 @@ const enoughSaid = 2;
 const noteFactor = 0.5;
 /** A suggestion fits clearly from this much on, one word of the title that a
  * single declaration has being 1. On six projects the right one was among
- * the first five of 57 in 100 lists from here on, of 22 in 100 below. */
+ * the first five of 58 in 100 lists from here on, of 23 in 100 below. */
 const clearFit = 0.7;
 
 export interface LinkCandidatesInput extends CodeLinkOptions {
@@ -248,6 +249,20 @@ function saidBy(
     body: count([head.replace(row.name, " "), ...rest]),
     path: count([module ? path.slice(0, path.lastIndexOf("/") + 1) : path]),
   };
+}
+
+interface Counted {
+  row: graphStore.SymbolWords;
+  said: Record<Place, WordCount>;
+}
+/** Some megabytes. */
+const countedAtMost = 10_000;
+function* countedAgain(
+  graph: graphStore.SqliteGraphStore,
+  count: (texts: Iterable<string>) => WordCount,
+): Generator<Counted> {
+  for (const declaration of declarations(graph))
+    yield { row: declaration.row, said: saidBy(count, declaration) };
 }
 
 const placeSaid: Record<Place, string> = {
@@ -447,33 +462,6 @@ export async function linkCandidates(
         return test;
       };
       return graphStore.readCommandSnapshot(graph, () => {
-        const count = wordCounter(usedBy.keys());
-        // Pass 1: how many declarations have each word, and how much they say
-        // in each place.
-        const having = new Map<string, number>();
-        const total = { name: 0, owner: 0, doc: 0, body: 0, path: 0 };
-        const saying = { ...total };
-        let all = 0;
-        for (const declaration of declarations(graph)) {
-          all++;
-          const said = saidBy(count, declaration);
-          const has = new Set<string>();
-          for (const place of placeNames) {
-            const { found, length } = said[place];
-            if (!length) continue;
-            total[place] += length;
-            saying[place]++;
-            for (const word of found.keys()) has.add(word);
-          }
-          for (const word of has) having.set(word, (having.get(word) ?? 0) + 1);
-        }
-        const usual = (place: Place) => total[place] / (saying[place] || 1);
-        /** How much a word weighs that so many declarations have. */
-        const rare = (n: number) => Math.log(1 + (all - n + 0.5) / (n + 0.5));
-        const rarity = new Map(
-          [...having].map(([word, n]) => [word, rare(n) * planWeight(word)]),
-        );
-        // Pass 2: each record's best few declarations.
         // Code near each record's linked parent, parts, siblings and
         // planned connections (`code-links-near.ts`).
         const near = nearLinkedCode(
@@ -487,10 +475,42 @@ export async function linkCandidates(
           for (const id of n.symbols.keys())
             nearBy.set(id, [...(nearBy.get(id) ?? []), index]);
         });
-        const ranked: Ranked[][] = chosen.map(() => []);
+        const count = wordCounter(usedBy.keys());
+        // Pass 1: how many declarations have each word, and how much they say
+        // in each place.
+        const having = new Map<string, number>();
+        const total = { name: 0, owner: 0, doc: 0, body: 0, path: 0 };
+        const saying = { ...total };
+        let all = 0;
+        // What is counted is kept for the second pass, up to so many: reading
+        // the text again takes as long as the first time.
+        let counted: Counted[] | undefined = [];
         for (const declaration of declarations(graph)) {
+          all++;
           const { row } = declaration;
           const said = saidBy(count, declaration);
+          const has = new Set<string>();
+          for (const place of placeNames) {
+            const { found, length } = said[place];
+            if (!length) continue;
+            total[place] += length;
+            saying[place]++;
+            for (const word of found.keys()) has.add(word);
+          }
+          for (const word of has) having.set(word, (having.get(word) ?? 0) + 1);
+          if (has.size || nearBy.has(row.id) || namedBy.has(row.name))
+            counted?.push({ row, said });
+          if (counted && counted.length > countedAtMost) counted = undefined;
+        }
+        const usual = (place: Place) => total[place] / (saying[place] || 1);
+        /** How much a word weighs that so many declarations have. */
+        const rare = (n: number) => Math.log(1 + (all - n + 0.5) / (n + 0.5));
+        const rarity = new Map(
+          [...having].map(([word, n]) => [word, rare(n) * planWeight(word)]),
+        );
+        // Pass 2: each record's best few declarations.
+        const ranked: Ranked[][] = chosen.map(() => []);
+        for (const { row, said } of counted ?? countedAgain(graph, count)) {
           /** How much it says of each word, in each place and in all. */
           const says = new Map<string, Partial<Record<Place, number>>>();
           const sums = new Map<string, number>();
