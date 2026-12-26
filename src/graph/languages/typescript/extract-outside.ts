@@ -24,6 +24,7 @@ import {
   type Lookup,
   type Meaning,
   requiredProperty,
+  syntax,
   type Targets,
 } from "./extract-context.js";
 
@@ -231,6 +232,30 @@ export function outsideTargets(state: ExtractionState) {
     return [...units.values()];
   }
 
+  /** The names this file assigns to anywhere. */
+  let assigned: Set<string> | undefined;
+  /** Whether a variable has the value it was declared with wherever it is read:
+   * a constant, or one of this file that nothing in it assigns again. */
+  function keepsValue(list: ts.Node, variable: ts.Symbol): boolean {
+    if (list.flags & ts.NodeFlags.Const) return true;
+    if (!ts.isVariableDeclarationList(list) || list.getSourceFile() !== file)
+      return false;
+    if (!assigned) {
+      const names = new Set<string>();
+      const visit = (node: ts.Node): void => {
+        if (
+          ts.isIdentifier(node) &&
+          (syntax.getAssignmentTargetKind(node) || node.text === "eval")
+        )
+          names.add(node.text);
+        ts.forEachChild(node, visit);
+      };
+      visit(file);
+      assigned = names;
+    }
+    return !assigned.has(variable.name) && !assigned.has("eval");
+  }
+
   /** Follow a lexical import or immutable bindings back to a literal loader. */
   function missingBinding(
     found: Lookup,
@@ -335,7 +360,7 @@ export function outsideTargets(state: ExtractionState) {
       } else if (
         ts.isVariableDeclaration(declaration) &&
         !declaration.type &&
-        declaration.parent.flags & ts.NodeFlags.Const
+        keepsValue(declaration.parent, binding)
       ) {
         specifier = requireSpecifier(declaration.initializer);
         moduleObject = true;
@@ -361,7 +386,7 @@ export function outsideTargets(state: ExtractionState) {
         }
       } else if (ts.isBindingElement(declaration)) {
         const owner = rootDeclaration(declaration);
-        if (!owner || !(owner.parent.flags & ts.NodeFlags.Const)) continue;
+        if (!owner || !keepsValue(owner.parent, binding)) continue;
         let hasDefault = false;
         for (
           let element: ts.Node = declaration;
