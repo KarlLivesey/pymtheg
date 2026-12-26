@@ -42,7 +42,9 @@ export function CodeLine({
         </span>
       )}
       <span className="use-at">
-        <span className="sr-only">line </span>
+        <span className="sr-only">
+          {name === undefined && doubt && `${doubt}: `}line{" "}
+        </span>
         {line}
       </span>
       <code>

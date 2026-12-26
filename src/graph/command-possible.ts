@@ -138,6 +138,12 @@ function traitName(written: string): string {
   return plain.split("::").at(-1)!.trim();
 }
 
+/** The most that one read of links gives (`queryLimit`). */
+const MOST_READ = 10_001;
+/** Whether a call leads to this symbol, alone or among several. */
+const leadsTo = (call: GraphLink, id: string) =>
+  call.targetId === id || call.candidates.some((one) => one.id === id);
+
 /** Every symbol an `implements` link names (one target or a set; a Go
  * structural match keeps the interface in its data). */
 const implemented = (link: GraphLink) =>
@@ -243,7 +249,17 @@ function interfaceCalls(
   ) => {
     if (seen.has(member) || found.size >= limit) return;
     seen.add(member);
-    add(graphStore.callLinks(store, member, "incoming", limit), matchKind);
+    // A call of an interface's member or the target's (`m: Shelf | Drawer`)
+    // leads to the target for certain, and takes no room here.
+    for (let read = 0, most = limit; ; most = Math.min(2 * most, MOST_READ)) {
+      const calls = graphStore.callLinks(store, member, "incoming", most);
+      add(
+        calls.slice(read).filter((call) => !leadsTo(call, target.id)),
+        matchKind,
+      );
+      read = calls.length;
+      if (found.size >= limit || read < most || most === MOST_READ) return;
+    }
   };
   // The library traits rust-analyzer named, by their last name, that have a
   // member of the target's name, each with that member's path.

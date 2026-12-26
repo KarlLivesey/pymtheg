@@ -157,10 +157,14 @@ export function CodeUses({
     if (!document.activeElement?.closest(".code-graph-search, dialog"))
       keys.focus(undefined, { preventScroll: !open });
   });
-  // The line one left may be among those that are read second.
+  // The line one left, or the first there is, may be among those that are read
+  // second.
   const isRead =
     !!found &&
-    (!selected || !!open || direction === "out" || !!may || !!uncertain.error);
+    ((selected ? !!open : certain.length > 0) ||
+      direction === "out" ||
+      !!may ||
+      !!uncertain.error);
   useLayoutEffect(() => {
     if (isRead) arrive();
   }, [isRead, target.id, direction]);
@@ -228,7 +232,7 @@ export function CodeUses({
     return (
       <li key={use.id ?? use.file}>
         {line(use, first!, true, doubt)}
-        {isOpen && others.map((site) => line(use, site, false))}
+        {isOpen && others.map((site) => line(use, site, false, doubt))}
         {isOpen && use.lines > use.sites.length && (
           <small className="muted">
             and {count(use.lines - use.sites.length, "more line")}

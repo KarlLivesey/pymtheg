@@ -197,14 +197,18 @@ export function CodeGraphView({
         </p>
       </section>
     );
-  const focusOn = ({ id, name, file }: FocusTarget, direction: "out" | "in") =>
+  const focusOn = (
+    { id, name, file }: FocusTarget,
+    direction: "out" | "in",
+    depth = level.type === "focus" ? level.depth : 1,
+  ) =>
     setLevel({
       type: "focus",
       id,
       name,
       file,
       direction,
-      depth: level.type === "focus" ? level.depth : 1,
+      depth,
     });
   const tracePath = (from: FocusTarget, to: string) =>
     setLevel({
