@@ -247,7 +247,10 @@ function rule(
     if (isNamed(path)) return true;
     const left = ignored && !own.some((folder) => inside(path, folder));
     // What lies beside a manifest is often a setting that Git is kept from.
-    if (list.wide && (!left || OF_RUST.test(path) || packages.has(folderOf(path))))
+    if (
+      list.wide &&
+      (!left || OF_RUST.test(path) || packages.has(folderOf(path)))
+    )
       return true;
     if (!inScope(path)) return false;
     return OF_RUST.test(path)
