@@ -1,5 +1,50 @@
 # Changes
 
+## 0.9.19
+
+In Studio you can now read who uses a function as a list, with the line of code itself, and one line above a design's results says how it stands. In JavaScript, more calls into packages taken with `require()` are followed, also where the variable is a `var`.
+
+Upgrading from 0.9.18 does not change your planning database. Your code is indexed again at the next sync, which can take a while on a large project. In a trusted Rust project, rust-analyzer may run again too.
+
+### Studio: code
+
+- "Who uses this" and "What this uses" are now a list by file, with the line of code itself. Go through it with the arrow keys: the code stands beside it, or under the row on a phone. Back returns to the row you left. The first 50 are shown; you can ask for more or choose a folder. Under "Who uses this", tests come last (#2805).
+- Calls that may lead to a function are in the same list, grouped by the reason. Those that only share its name are folded below (#2812).
+
+### Studio: designs
+
+- One line above the results says how a design stands, for example "1 fault · 3 worth a look" or "No faults found · 3 proven". Press a number to get to what it counts. While a check runs, and after an edit, the last result stays, muted. Structure, Start the code, History and Compare are now under "More" (#2815).
+- If you open the text of an earlier result while a check runs, it stays when the check ends, and "Show the newer result" leads on (#2815).
+- When you have unsaved edits, "Save" stands beside the file's name, and Studio says there what became of it. If the file was also changed elsewhere, the button becomes "Compare…", and you choose which text to keep (#2807).
+- The tools above the design share one toolbar, which wraps on a narrow screen. "Try inputs" for a flow and "Verify" for a machine are buttons; the rest is in the menu beside them. If a saved scope has to be chosen first, "Verify" opens the choices (#2807).
+
+### Studio: the plan
+
+- "Still fits" on linked code now counts while Studio reads that code again. Before, a press in that moment was lost without a word (#2817).
+- It is refused if someone changed the requirement since you opened it. Before, their change could be marked as reviewed although you had not seen it (#2817).
+
+### Command line, agents and scripts
+
+- `pymtheg graph callers` and the MCP server now put possible calls through an interface before those that only match by name, so a small limit is less likely to cut them off. A call that certainly leads to a method is no longer listed a second time as uncertain (#2812).
+- When a person has to choose between two versions of a record, the `pymtheg link` commands now have `person-must-choose` in `error.code`, as `pymtheg plan` does. The exit code is still 3 (#2810).
+- After creating a requirement, `record.document` names the page of the plan it went to. In a plan of several pages it always named the first (#2810).
+- For scripts that use Studio's HTTP interface: when a source file was changed on disk, the 409 answer now has `conflictKind: "source-file"`. It was `"request"`. A code link to `main.ts:0`, for example, now returns 400 instead of 500 (#2814).
+- In the same interface, `/api/code-graph/may-use` replaces `/api/code-graph/possible-callers`, which is gone. The possible callers are in `reasons[].uses`, and `named.calls` is the number that only share the name; with `named=1` their rows are in `named.uses` (#2812).
+
+### TypeScript and JavaScript
+
+- Calls into a package taken with `var x = require("x")` or `let` are followed, as with `const`, if the file gives the variable no other value. In 22 projects this gives 1,613 more links, 1,605 of them in express, and none were lost (#2813).
+
+### Faster
+
+- `pymtheg init`, `import-architecture`, `history export`, `history import`, `history inspect`, `link requirement` and `architecture contracts` take about a quarter less processor time in a small project, as they no longer load Studio (#2809, #2810, #2816).
+
+### Fixes
+
+- In rare cases Studio could say "Saved" although the file on disk had another text (#2807).
+- In Blocks, Ctrl/Cmd S pressed right after a form closed was lost. It now saves (#2807).
+- Menus stay inside the window on a phone (#2807).
+
 ## 0.9.18
 
 You can now edit a plan record right where you read it in Studio. When you check a design, the first error opens under its own line. In four files we tried in vite, the first edit took about half the processor work of 0.9.17, and the most memory used halved.
