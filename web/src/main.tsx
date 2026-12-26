@@ -979,6 +979,7 @@ function App() {
                 onReturnToDesign={
                   places.design ? places.returnToMap : undefined
                 }
+                fromMap={places.fromMap}
                 onRecordEdited={places.recordEdited}
                 onOpenCode={(file, id, opener) =>
                   places.openCodeFrom({ file, id }, opener)

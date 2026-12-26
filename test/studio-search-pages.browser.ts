@@ -162,8 +162,8 @@ try {
   await page.getByRole("button", { name: "Retry opening" }).press("Enter");
   await expect(failedRead).toHaveCount(0);
   const back = page.getByRole("button", {
-    name: "← Back to records",
-    exact: true,
+    // Its name on a phone.
+    name: /^(← Back to records|Back to the list)$/,
   });
   // Beside the list the focus stays on the line.
   await expect(lastRecord).toBeFocused();

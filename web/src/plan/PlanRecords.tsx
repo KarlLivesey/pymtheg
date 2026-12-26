@@ -8,6 +8,7 @@ import {
 } from "../../../src/shared/plan-list";
 import { RecordOwners } from "../RecordOwners";
 import { isPlainKey } from "../search-keys";
+import { usePhone } from "../useCompactArchitecture";
 import { Button } from "../ui/Button";
 import { Empty } from "../ui/Empty";
 import { placeLeft } from "./list-place";
@@ -106,6 +107,7 @@ export function PlanRecords({
   onOpen,
   onFollow,
   onClose,
+  onReturnToMap,
   children,
 }: {
   revision: string;
@@ -120,6 +122,8 @@ export function PlanRecords({
   onOpen: (id: string, name: string) => void;
   onFollow: (id: string, name: string) => void;
   onClose: () => void;
+  /** Where the record was opened from the map. */
+  onReturnToMap: (() => void) | undefined;
   /** The open record, given its line. */
   children: (row: PlanListRow | undefined) => ReactNode;
 }) {
@@ -170,23 +174,26 @@ export function PlanRecords({
       ?.style.setProperty("--inspector", `${width}px`);
   }, [width]);
   const isOpen = selected !== undefined;
+  // On a phone the one way back leads where one came from.
+  const phone = usePhone();
+  const toMap = phone ? onReturnToMap : undefined;
+  const leave = toMap ?? onClose;
   useLayoutEffect(() => {
     const list = back.current?.parentElement?.querySelector(".plan-list");
     if (isOpen && !list?.getClientRects().length) back.current?.focus();
   }, [isOpen]);
-  // Another record opened from within this one takes the focus along: what
-  // was pressed is gone with it.
-  const pressedIn = useRef<string>(undefined);
+  // From one record to another, forwards or back, the focus goes along where
+  // it was on what is gone.
+  const shownBefore = useRef(selected);
   useLayoutEffect(() => {
-    if (!pressedIn.current || !selected || pressedIn.current === selected)
-      return;
+    if (shownBefore.current === selected) return;
     const heading = box.current?.querySelector<HTMLElement>(
       ".architecture-detail h2",
     );
-    if (!heading) return;
-    pressedIn.current = undefined;
-    if (document.activeElement === document.body)
-      heading.focus({ preventScroll: true });
+    if (selected && !heading) return;
+    if (shownBefore.current && document.activeElement === document.body)
+      heading?.focus({ preventScroll: true });
+    shownBefore.current = selected;
   });
   let line: PlanListRow | undefined;
   for (const rows of shown?.pages.values() ?? [])
@@ -195,13 +202,6 @@ export function PlanRecords({
     <div
       ref={box}
       className={`architecture-browser plan-records ${selected === undefined ? "record-index" : "record-reader"}`}
-      onClickCapture={(event) => {
-        pressedIn.current = (event.target as Element).closest(
-          ".architecture-detail",
-        )
-          ? selected
-          : undefined;
-      }}
       onKeyDown={(event) => {
         // Out of the open record.
         const at = event.target as Element;
@@ -218,7 +218,7 @@ export function PlanRecords({
           ".plan-row[aria-current]",
         );
         if (line?.getClientRects().length) line.focus();
-        else onClose();
+        else leave();
       }}
     >
       <PlanTools
@@ -305,15 +305,21 @@ export function PlanRecords({
           ref={back}
           type="button"
           className="button secondary architecture-back"
-          onClick={onClose}
+          aria-label={
+            phone ? `Back to the ${toMap ? "map" : "list"}` : undefined
+          }
+          onClick={leave}
         >
-          <span className="back-words">← Back to records</span>
-          <span className="back-sign" aria-hidden="true">
-            ×
-          </span>
-          <span className="back-arrow" aria-hidden="true">
-            ←
-          </span>
+          {phone ? (
+            `← ${toMap ? "Map" : "List"}`
+          ) : (
+            <>
+              <span className="back-words">← Back to records</span>
+              <span className="back-sign" aria-hidden="true">
+                ×
+              </span>
+            </>
+          )}
         </button>
       )}
       {selected !== undefined && <Divider width={width} setWidth={setWidth} />}

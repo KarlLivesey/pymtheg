@@ -97,9 +97,6 @@
     transform: translateX(16px);
   }
 }
-.back-arrow {
-  display: none;
-}
 /* The way out: a sign at the end of the record's first line. */
 .plan-records .back-sign,
 .plan-divider {
@@ -163,23 +160,17 @@
     position: sticky;
     top: 0;
     z-index: 3;
-    width: 44px;
+    width: 68px;
     height: 44px;
     min-height: 44px;
     margin: 4px 0 -48px var(--space-1);
     padding: 0;
     border-color: transparent;
     background: none;
-    font-size: var(--text-title);
   }
-  .plan-records .back-words {
-    position: absolute;
-    overflow: hidden;
-    width: 1px;
-    clip-path: inset(50%);
-  }
-  .plan-records .back-arrow {
-    display: inline;
+  /* The way back above says it. */
+  .plan-records .return-to-map {
+    display: none;
   }
   .plan-records > .architecture-detail {
     border: 0;
