@@ -276,11 +276,17 @@ try {
     path: browserEvidence("studio/workspace.png"),
     fullPage: true,
   });
-  await page.setViewportSize({ width: 980, height: 850 });
-  if (
-    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
-  )
-    throw Error("Layout overflows viewport");
+  // With findings the line under the code is at its longest.
+  await expect(page.locator(".statusbar")).toContainText("worth a look");
+  for (const width of [980, 701]) {
+    await page.setViewportSize({ width, height: 850 });
+    if (
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      )
+    )
+      throw Error(`Layout overflows viewport at ${width}`);
+  }
   if (errors.length) throw Error(errors.join("\n"));
   console.log(
     "GUI: real source navigation, unsaved recheck, work estimates, replay trace, keyboard dialog and responsive layout passed.",
