@@ -55,11 +55,8 @@
   padding: 2px var(--space-3) var(--space-1) var(--space-2);
 }
 .fault-message {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-3);
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  position: relative;
+  padding: var(--space-1) 2.25rem var(--space-1) var(--space-3);
   border-left: 3px solid var(--danger);
   background: var(--danger-bg);
   color: var(--ink);
@@ -75,7 +72,7 @@
   background: var(--surface-2);
   color: var(--ink-2);
 }
-.fault-message.mended > p {
+.fault-message.mended > p:first-child {
   text-decoration: line-through;
 }
 .fault-message .away {
@@ -85,14 +82,10 @@
   margin: 0;
 }
 .fault-message > p {
-  flex: 1 1 16rem;
   overflow-wrap: anywhere;
 }
-.fault-message details[open] {
-  order: 1;
-  flex-basis: 100%;
-}
-.fault-message summary {
-  color: var(--action);
-  cursor: pointer;
+.fault-message > .icon-button {
+  position: absolute;
+  top: 0;
+  right: 0;
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // What was found, under its line in the editor.
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { findingPresenter } from "../../src/reporting/explain";
 import type { OpenMessage } from "./fault-marks";
 import { findingTraces, TraceLink } from "./TraceLink";
@@ -22,6 +22,7 @@ export function FaultMessage({
     () => findingPresenter(report)({ ...found, related: [] }),
     [report, found],
   );
+  const [isExplained, setExplained] = useState(false);
   return (
     <section
       className={`fault-message ${isMended ? "mended" : finding.severity === "error" ? "fault" : "look"}`}
@@ -37,23 +38,33 @@ export function FaultMessage({
           {isMended && <span className="sr-only">Mended: </span>}
           {finding.title}.
         </strong>{" "}
-        {finding.message}
+        {finding.message}{" "}
+        <button
+          type="button"
+          className="text-link"
+          aria-label="Why, and what to do next"
+          aria-expanded={isExplained}
+          onClick={() => setExplained(!isExplained)}
+        >
+          Why
+        </button>{" "}
+        {/* It keeps its room: nothing moves while one types. */}
+        <span className={isCurrent ? "" : "away"}>
+          <TraceLink
+            result={findingTraces(report.results)(found)}
+            onTrace={onTrace}
+          />
+        </span>
       </p>
-      <details>
-        <summary>Why, and what to do next</summary>
-        <p>{finding.why}</p>
-        <p>{finding.nextStep}</p>
-        <p>
-          <code>{finding.code}</code>
-        </p>
-      </details>
-      {/* It keeps its room: nothing moves while one types. */}
-      <span className={isCurrent ? "" : "away"}>
-        <TraceLink
-          result={findingTraces(report.results)(found)}
-          onTrace={onTrace}
-        />
-      </span>
+      {isExplained && (
+        <>
+          <p>{finding.why}</p>
+          <p>{finding.nextStep}</p>
+          <p>
+            <code>{finding.code}</code>
+          </p>
+        </>
+      )}
       <button
         type="button"
         className="icon-button"
