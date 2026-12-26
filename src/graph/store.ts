@@ -14,6 +14,7 @@ export {
   readCommandSnapshot,
   verifyIndexCapture,
 } from "./numbered/index-run.js";
+export { linkSites, type LinkSite } from "./numbered/link-sites.js";
 export {
   forgetOldMessages,
   holdsOldMessages,

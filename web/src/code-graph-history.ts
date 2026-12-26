@@ -36,6 +36,7 @@ export function codeLevel(address: Address): GraphPlace {
         file,
         direction: address.direction === "in" ? "in" : "out",
         depth: depth(address.depth, 4),
+        ...(address.under ? { under: address.under } : {}),
       },
       selected,
     };
@@ -89,6 +90,7 @@ export function codeAddress({ level, selected }: GraphPlace): Address {
         file: level.file,
         direction: level.direction,
         depth: String(level.depth),
+        ...(level.under ? { under: level.under } : {}),
         ...small,
       };
     case "path":

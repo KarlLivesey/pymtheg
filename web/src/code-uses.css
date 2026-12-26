@@ -1,0 +1,175 @@
+/* SPDX-License-Identifier: MIT */
+/* The list and the code beside it: one surface, no cards. */
+.code-uses {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(380px, 42%);
+  flex: 1;
+  min-height: 0;
+  margin: calc(-1 * var(--space-4));
+  margin-top: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.code-uses > * {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.code-uses > :nth-child(2) {
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+}
+.use-list {
+  padding: var(--space-3) 0 var(--space-6);
+  scroll-padding: var(--space-8) 0;
+}
+.use-list > :not(.use-file, button),
+.use-list h2 {
+  padding-inline: var(--space-4);
+  margin: 0 0 var(--space-2);
+}
+.use-summary {
+  font-weight: 600;
+}
+.use-list > .use-others {
+  margin-top: var(--space-3);
+}
+.use-others p {
+  margin: 0 0 var(--space-2);
+}
+.use-folders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+.use-list h2 {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-body);
+}
+.use-list small {
+  color: var(--ink-2);
+  font-weight: 400;
+  font-size: var(--text-caption);
+}
+.use-list ul[role="list"] {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.use-line {
+  display: grid;
+  grid-template-columns: minmax(8rem, 13rem) 3.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--row);
+  padding: 0 var(--space-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  transition: background var(--quick);
+}
+.use-line.again .use-at {
+  grid-column: 2;
+}
+.use-line.more {
+  display: block;
+  color: var(--action);
+}
+.use-line:hover {
+  background: var(--surface-2);
+}
+.use-line[aria-current] {
+  background: var(--selection);
+}
+.use-line:focus-visible {
+  outline-offset: -2px;
+}
+.use-name,
+.use-line code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.use-at {
+  color: var(--ink-2);
+  font: var(--text-caption) var(--mono);
+  text-align: right;
+}
+.use-line code {
+  font-size: var(--text-caption);
+}
+.use-line mark {
+  background: color-mix(in srgb, var(--action) 16%, transparent);
+  color: inherit;
+  border-radius: 2px;
+}
+.use-code {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: var(--space-3) var(--space-4);
+}
+.use-code p {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+.use-code pre {
+  position: relative;
+  flex: 1;
+  margin: 0;
+  max-height: none;
+  min-height: 0;
+}
+.use-code pre strong {
+  display: inline-block;
+  min-width: calc(100% - 3.2em);
+  background: var(--lichen-bg);
+  font-weight: 400;
+}
+/* No room beside it: the code under its row, what else there is below. */
+@media (max-width: 1100px) {
+  .code-uses {
+    grid-template-columns: minmax(0, 1fr);
+    flex: none;
+  }
+  .code-uses > :nth-child(2) {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .use-code pre {
+    flex: none;
+    max-height: 16rem;
+  }
+}
+/* A phone: who, and the line below. */
+@media (max-width: 700px) {
+  .use-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 var(--space-2);
+    padding-block: var(--space-2);
+    min-height: 44px;
+  }
+  .use-line code {
+    grid-area: 2 / 1;
+  }
+  .use-line .use-more {
+    grid-area: 2 / 2;
+  }
+  .use-line.again .use-at {
+    grid-column: 2;
+  }
+  .use-line.again code {
+    grid-area: 1 / 1;
+  }
+  .use-line.more {
+    display: block;
+  }
+}
+@media (pointer: coarse) {
+  .use-line {
+    min-height: 44px;
+  }
+}

@@ -246,14 +246,18 @@ try {
     "func ComputeTotal",
   );
   await expect(panel.locator(".code-graph-fan")).toContainText("calls");
-  const caller = graph.locator(".code-graph-node.type-symbol", {
-    hasText: "main",
-  });
+  const users = graph.getByRole("region", { name: "Who uses ComputeTotal" });
+  const caller = users.getByRole("button", { name: /^main/ });
   const level = page.locator(".code-graph-crumbs strong");
-  // Focus: what touches ComputeTotal, one click.
-  await panel.getByRole("button", { name: "What touches this" }).click();
-  await expect(level).toHaveText("what touches ComputeTotal");
-  await expect(caller).toBeVisible();
+  // Who uses ComputeTotal, and on which line, one click.
+  await panel.getByRole("button", { name: "Who uses this" }).click();
+  await expect(level).toHaveText("who uses ComputeTotal");
+  await expect(users).toContainText("1 call in 1 file.");
+  await expect(users).toContainText("No uncertain call names it.");
+  await expect(caller).toBeFocused();
+  await expect(caller).toContainText(
+    "fmt.Println(pricing.ComputeTotal(cart.Items()))",
+  );
   // Back restores the selected declaration. Forward returns to its callers.
   await back.click();
   await expect(panel.locator(".code-graph-source")).toContainText(
@@ -261,7 +265,7 @@ try {
   );
   await expect(level).toHaveText("total.go");
   await forward.click();
-  await expect(level).toHaveText("what touches ComputeTotal");
+  await expect(level).toHaveText("who uses ComputeTotal");
   await expect(caller).toBeVisible();
   await page.screenshot({
     path: browserEvidence("product-audit/code-graph-focus.png"),
@@ -271,7 +275,29 @@ try {
   const start = graph.getByRole("group", { name: "Call path start" });
   await panel.getByRole("button", { name: "Start a call path here" }).click();
   await expect(start).toContainText("ComputeTotal");
-  await caller.press("Space");
+  // By keys alone: the call in its place, the caller's own users, and Back to
+  // the very line; Escape closes the code first, then leaves.
+  await caller.press("Enter");
+  const code = graph.getByRole("region", { name: "Code of main" });
+  await expect(
+    code.locator("strong", { hasText: "ComputeTotal" }),
+  ).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(level).toHaveText("who uses main");
+  await expect(
+    graph.getByRole("region", { name: "Who uses main" }),
+  ).toContainText("Nothing uses it for certain.");
+  await back.click();
+  await expect(code).toBeVisible();
+  await expect(caller).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(code).toHaveCount(0);
+  await expect(caller).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(level).toHaveText("total.go");
+  await back.click();
+  await caller.press("Enter");
+  await page.keyboard.press("Enter");
   await panel
     .getByRole("button", { name: "Call path from ComputeTotal to here" })
     .click();
@@ -337,13 +363,16 @@ try {
   await start.getByRole("button", { name: "Clear start" }).click();
   await expect(start).toHaveCount(0);
   await back.click();
-  await expect(level).toHaveText("what touches ComputeTotal");
-  await expect(caller).toHaveAttribute("aria-pressed", "true");
-  await caller.press("Escape");
+  await expect(level).toHaveText("who uses main");
+  await back.click();
+  await expect(caller).toHaveAttribute("aria-current", "true");
+  await back.click();
+  await expect(level).toHaveText("total.go");
+  await total.press("Escape");
   await expect(
     graph.getByRole("region", { name: "Level summary" }),
   ).toBeVisible();
-  await expect(caller).toBeFocused();
+  await expect(total).toBeFocused();
   // Plan from the graph: a planned item appears as its own node.
   await graph
     .getByRole("navigation", { name: "Graph level" })
@@ -859,7 +888,7 @@ try {
     .locator(".code-graph-node", { hasText: "f0" })
     .first()
     .press("Space");
-  await graph.getByRole("button", { name: "What touches this" }).click();
+  await graph.getByRole("button", { name: "Who uses this" }).click();
   await expect(graph).toContainText("1 file has functions on very long");
   const codeChanged = await api("/api/code-graph/drift-fix", {
     revision: offered.revision,

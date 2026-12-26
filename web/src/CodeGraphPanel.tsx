@@ -49,6 +49,7 @@ export function CodeGraphPanel({
   onSelect,
   onFocus,
   onShow,
+  uncertainListed,
   onShowInFile,
   onOpenProblem,
   onProblemRead,
@@ -70,6 +71,8 @@ export function CodeGraphPanel({
   onOpenProblem: (path: string) => void;
   onProblemRead: ((section: HTMLElement | null) => void) | null;
   onShow: (path: string, id: string) => void;
+  /** The list beside it tells of the calls that are not certain. */
+  uncertainListed: boolean;
   onShowInFile: ((path: string, id: string) => void) | null;
   pathStart: FocusTarget | null;
   onPathStart: (node: FocusTarget) => void;
@@ -370,7 +373,7 @@ export function CodeGraphPanel({
                 )
               }
             >
-              {direction === "out" ? "What this touches" : "What touches this"}
+              {direction === "out" ? "What this uses" : "Who uses this"}
             </button>
           ))}
           <CopyId key={selected.id} id={selected.id} label="Copy selector" />
@@ -432,7 +435,7 @@ export function CodeGraphPanel({
           onOpen={planning.onOpenRecord}
         />
       )}
-      {selected.type === "symbol" && (
+      {selected.type === "symbol" && !uncertainListed && (
         <PossibleCallers
           key={selected.id}
           id={selected.id}

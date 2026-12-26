@@ -16,11 +16,15 @@ export function PossibleCallers({
   id,
   codeChanges,
   onShow,
+  listed = false,
 }: {
   id: string;
   codeChanges: number;
   /** Shows a declaration in its file. */
   onShow: (path: string, id: string) => void;
+  /** The certain ones are listed beside it, so they are not said again; that
+   * there are no others is. */
+  listed?: boolean;
 }) {
   const { last, error, retry } = usePanelRead<Read | null>(
     "code-graph/possible-callers?id=" + encodeURIComponent(id),
@@ -34,7 +38,9 @@ export function PossibleCallers({
         retry={retry}
       />
     );
-  if (!last?.calls.length) return null;
+  if (!last || (!listed && !last.calls.length)) return null;
+  if (!last.calls.length && !last.early)
+    return <p className="muted">No uncertain call names it.</p>;
   const { definite, may, named, name, atLeast, early, why, calls } = last;
   const more = atLeast ? " or more" : "";
   const certain = early
@@ -45,7 +51,7 @@ export function PossibleCallers({
   return (
     <section aria-label="Calls that may lead here">
       <p>
-        {certain}
+        {(!listed || early) && certain}
         {may > 0 && ` ${may}${more} may: `}
         {why.map(({ match, of, count }, i) => (
           <Fragment key={match + of}>

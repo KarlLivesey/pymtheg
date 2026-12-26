@@ -67,6 +67,13 @@ function pageNumber(url: URL, size: number) {
   return page;
 }
 
+function wholeNumber(url: URL, name: string, usual: number, most: number) {
+  const value = Number(url.searchParams.get(name) ?? usual);
+  if (!Number.isInteger(value) || value < 1 || value > most)
+    throw new StudioError(400, `Choose a whole ${name} from 1 to ${most}`);
+  return value;
+}
+
 function request(url: URL): CodeGraphRequest | null {
   switch (url.pathname) {
     case "/api/code-graph/status":
@@ -100,6 +107,21 @@ function request(url: URL): CodeGraphRequest | null {
     }
     case "/api/code-graph/source":
       return { op: "source", id: parameter(url, "id") };
+    case "/api/code-graph/uses":
+      return {
+        op: "uses",
+        id: parameter(url, "id"),
+        direction: parameter(url, "direction") === "in" ? "in" : "out",
+        under: parameter(url, "under"),
+        tests: url.searchParams.get("tests") === "1",
+        limit: wholeNumber(url, "limit", 50, 5000),
+      };
+    case "/api/code-graph/lines":
+      return {
+        op: "lines",
+        path: parameter(url, "path"),
+        line: wholeNumber(url, "line", 1, Number.MAX_SAFE_INTEGER),
+      };
     case "/api/code-graph/possible-callers":
       return { op: "possible-callers", id: parameter(url, "id") };
     case "/api/code-graph/focus":
