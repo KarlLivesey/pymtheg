@@ -114,8 +114,9 @@ export function checkoutFound(st: RustResolver, l: GraphLink, d: Data): Found {
         };
     }
   } else if (
-    (!d.blocked || !!d.method || !!d.conditionalBinding) &&
-    !(l.kind === "imports" && d.glob)
+    !d.blocked ||
+    !!d.method ||
+    !!d.conditionalBinding
   ) {
     found = merge(
       st,
@@ -132,7 +133,8 @@ export function checkoutFound(st: RustResolver, l: GraphLink, d: Data): Found {
             ...((d.conditions ?? []) as string[]),
           ],
         };
-        let name = compact(l.targetName);
+        // A glob is of the module or enum that is written before it.
+        let name = compact(l.targetName).replace(/::\*$/, "");
         const selfPath = name === "Self" || name.startsWith("Self::");
         const scope = selfPath ? str(d.implScope) : str(d.scope);
         if (selfPath && d.implType)

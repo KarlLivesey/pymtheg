@@ -48,6 +48,7 @@ import {
   GRAPH_KINDS,
   KINDS,
   libraryPath,
+  lastSegment,
   nameSite,
   STD,
 } from "./toolchain-join-symbols.js";
@@ -249,6 +250,38 @@ const isAsyncParameter = (
   owner.range.start < at &&
   !file.text.slice(owner.range.start, at).includes("{");
 
+/** What a glob is of: the path before its `*`, and where it stands. */
+function globbed(text: string, link: JoinFile["result"]["links"][number]) {
+  const path = /^(.*\S)\s*::\s*\*$/s;
+  const { start, end } = link.range;
+  const written = path.exec(text.slice(start, end));
+  const named = path.exec(link.targetName);
+  return written && named
+    ? {
+        targetName: named[1]!,
+        range: { start, end: start + written[1]!.length },
+      }
+    : undefined;
+}
+
+/**
+ * How a file uses the names it writes alone or first in a path: only before
+ * `::` (`path`), which is what a module is for, or in another way too. An
+ * import can bring a function or a macro of a module's name with it.
+ */
+function usesOfNames(f: JoinFile): Map<string, "path" | "other"> {
+  const out = new Map<string, "path" | "other">();
+  for (const { kind, targetName } of f.result.links) {
+    if (kind === "imports" || kind === "contains") continue;
+    const [, name, more] =
+      /^\s*(?:r#)?([\p{ID_Start}_]\w*)\s*(::)?/u.exec(targetName) ?? [];
+    if (!name) continue;
+    if (!more) out.set(name, "other");
+    else if (!out.has(name)) out.set(name, "path");
+  }
+  return out;
+}
+
 /** What a file's sorted occurrences say of exactly these bytes. */
 function occurrencesAt(list: readonly Occurrence[], s: number, e: number) {
   let lo = 0;
@@ -319,6 +352,8 @@ export function joinScip(
     let ownerIndices: Map<string, number> | undefined;
     const kept = keptNames(f, t, facts.expansions?.[f.path]);
     const selfType = selfTypes(f);
+    let uses: ReturnType<typeof usesOfNames> | undefined;
+    const usesOf = (name: string) => (uses ??= usesOfNames(f)).get(name);
     const trace = (
       index: number,
       siteStart: number,
@@ -350,7 +385,10 @@ export function joinScip(
         const allowed = KINDS[link.kind];
         if (!allowed) return "none:kind-not-joined";
         if (!list) return "none:file-not-indexed";
-        const site = nameSite(f.text, link.range, link.targetName);
+        const glob = link.kind === "imports" && globbed(f.text, link);
+        const site = glob
+          ? nameSite(f.text, glob.range, glob.targetName)
+          : nameSite(f.text, link.range, link.targetName);
         if (!site) return "none:no-name-site";
         const s = textByte(t, site.s);
         const e = textByte(t, site.e);
@@ -488,8 +526,11 @@ export function joinScip(
           return "filter:extern-crate";
         const def = defs.get(best.key);
         if ((defCount.get(best.key) ?? 0) > 1) return "filter:collision";
-        if (link.kind === "imports" && cat === "module")
-          return "filter:import-names-module";
+        if (link.kind === "imports" && cat === "module" && !glob) {
+          const alias = (link.data as { alias?: string } | undefined)?.alias;
+          if (usesOf(alias ?? lastSegment(link.targetName)) === "other")
+            return "filter:import-names-module";
+        }
         if (!allowed.has(cat)) return "filter:kind-incompatible";
         if (
           cat !== "macro" &&
@@ -553,7 +594,7 @@ export function joinScip(
           )
             return "none:library-field";
           const symbol =
-            libraryPath(p) ??
+            (cat === "module" ? p.path.join("::") : libraryPath(p)) ??
             (facts.libraryImpls &&
               implOwner(facts.libraryImpls, best.symbol, p));
           if (!symbol) return "unapplied:library-owner-unproven";
