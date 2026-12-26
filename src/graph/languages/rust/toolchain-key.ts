@@ -40,25 +40,33 @@ async function treeListing(
       return;
     }
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    const within = (name: string) => (rel ? `${rel}/${name}` : name);
+    // Together: a package can hold ten thousands of files for its tests.
+    lines.push(
+      ...(await Promise.all(
+        entries
+          .filter((entry) => !entry.isDirectory())
+          .map(({ name }) => within(name))
+          .filter((path) => inPackage(path, packages) && !captured.has(path))
+          .map(async (path) => {
+            try {
+              const info = await stat(join(root, path));
+              return `${path}\u0000${info.size}\u0000${info.mtimeMs}`;
+            } catch {
+              return `${path}\u0000missing`;
+            }
+          }),
+      )),
+    );
     for (const entry of entries) {
-      const path = join(dir, entry.name);
-      const relative = rel ? `${rel}/${entry.name}` : entry.name;
-      const counts = inPackage(relative, packages);
-      if (entry.isDirectory()) {
-        if (
-          (counts ||
-            packages.some((folder) => folder.startsWith(`${relative}/`))) &&
-          !skipped(path, entry.name, rel === "")
-        )
-          await walk(path, relative);
-      } else if (counts && !captured.has(relative)) {
-        try {
-          const info = await stat(path);
-          lines.push(`${relative}\u0000${info.size}\u0000${info.mtimeMs}`);
-        } catch {
-          lines.push(`${relative}\u0000missing`);
-        }
-      }
+      const folder = within(entry.name);
+      if (
+        entry.isDirectory() &&
+        (inPackage(folder, packages) ||
+          packages.some((each) => each.startsWith(`${folder}/`))) &&
+        !skipped(join(root, folder), entry.name, rel === "")
+      )
+        await walk(join(root, folder), folder);
     }
   };
   await walk(root, "");
