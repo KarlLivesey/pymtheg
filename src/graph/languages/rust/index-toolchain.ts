@@ -216,10 +216,16 @@ export function decideToolchain(
     };
   };
   /** Marks an answer that is a trait's own method: an impl may run instead. */
-  const dispatched = (trace: Json | undefined) =>
-    (trace as { dispatch?: true } | undefined)?.dispatch
-      ? { dispatch: "trait-method" }
-      : {};
+  const dispatched = (trace: Json | undefined) => {
+    const { dispatch, unwritten } = (trace ?? {}) as {
+      dispatch?: true;
+      unwritten?: string;
+    };
+    return {
+      ...(dispatch ? { dispatch: "trait-method" } : {}),
+      ...(unwritten ? { unwrittenMethod: unwritten } : {}),
+    };
+  };
   /**
    * D24: a library answer is offered here. Opaque sites and complete cfg
    * target sets gate offers; an answer that passes is recorded as
@@ -608,8 +614,11 @@ export function decideToolchain(
         const macro =
           link.kind === "macros" && checkout.symbolFact.get(each[4] ?? "");
         // Hygiene keeps what such a macro binds from the code after it.
+        // A method that no code has says no more of the function than an open
+        // link: its type's builds are asked for that answer only.
+        const { unwritten } = (each[3] ?? {}) as { unwritten?: string };
         return (
-          (own || (!!macro && differsFor(each, macro))) &&
+          ((own && !unwritten) || (!!macro && differsFor(each, macro))) &&
           !(
             macro &&
             each[2].statement &&
