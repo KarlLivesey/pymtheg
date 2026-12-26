@@ -50,6 +50,8 @@ export type RecordCodeLinks = z.infer<typeof recordCodeLinksSchema>;
 /** Code that may be a record's, from its words and planned structure:
  * suggestions to review, never linked automatically. */
 export const recordCandidatesSchema = z.object({
+  /** Whether the first fits clearly; else they only come nearest. */
+  clear: z.boolean(),
   candidates: z.array(
     z.object({
       ref: z.string(),

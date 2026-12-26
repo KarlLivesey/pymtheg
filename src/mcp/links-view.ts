@@ -372,13 +372,18 @@ export function makeLinkView(
         ownerWords: c.ownerWords,
         docWords: c.docWords,
         pathWords: c.pathWords,
+        bodyWords: c.bodyWords,
         ...(c.named ? { named: true } : {}),
         ...(c.planned ? { planned: c.planned } : {}),
         ...(c.near ? { near: c.near } : {}),
       })),
-      next: r.candidates.length
-        ? "Review the candidates (read_source or code_graph); if one is the record's code, call add with this record and its ref. Candidates are never applied."
-        : "No declaration shares a word with this record's title or note; search the graph or describe the record more fully.",
+      clear: r.clear,
+      next:
+        !r.clear && r.candidates.length
+          ? "No code clearly fits; these only come nearest. Search with code_graph for what the record describes, or review these; if one is the record's code, call add with this record and its ref."
+          : r.candidates.length
+            ? "Review the candidates (read_source or code_graph); if one is the record's code, call add with this record and its ref. Candidates are never applied."
+            : "No declaration shares enough words with this record's title and note; search the graph or describe the record more fully.",
     }));
   else if (action === "requirement")
     tables.items = [{ ...result.record, checkpoint: result.checkpoint }];

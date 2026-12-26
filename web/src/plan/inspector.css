@@ -115,6 +115,19 @@
   padding: var(--space-2) 0;
   border-bottom: 1px solid var(--line);
 }
+/* A suggestion is no link: a broken line at its side, no state, and why. */
+[aria-labelledby="record-code-links"] .code-suggestions li {
+  margin-top: var(--space-2);
+  padding: var(--space-1) 0 var(--space-1) var(--space-3);
+  border: 0;
+  border-left: 2px dashed var(--line-control);
+}
+.code-suggestions small {
+  display: block;
+}
+.code-suggestions small::first-letter {
+  text-transform: uppercase;
+}
 @media (max-width: 700px) {
   .plan-records > .architecture-detail:has(> .inspector-top) {
     max-height: none;
