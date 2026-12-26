@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Computes each stored link's state against the current graph. */
 import type { PlanningRecords } from "./plan-entities.js";
-import { reviewStillHolds } from "./plan-entity.js";
+import { linkReviewHash, reviewStillHolds } from "./plan-entity.js";
 import { reviewSourceDigest } from "./code-links-fingerprint.js";
 import type { GraphResponse } from "../graph/commands.js";
 import type { GraphSymbol } from "../graph/types.js";
@@ -303,6 +303,9 @@ export async function resolveAll(
         r.link.reviewedRecordHash !== undefined &&
         current !== undefined &&
         !reviewStillHolds(r.link.reviewedRecordHash, current),
+      ...(options.includeSourceDigest && current
+        ? { recordDigest: linkReviewHash(current) }
+        : {}),
     };
   };
   const graph = openGraph(root);

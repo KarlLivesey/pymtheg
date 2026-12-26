@@ -193,15 +193,23 @@ export function RecordCodeLinks({
   };
   // Accept a changed link after review (the CLI and MCP refresh), as shown:
   // also while the links are read again, as the server refuses it if the code
-  // is another by now.
-  const accept = (link: Links["links"][number]) =>
+  // or the record is another by now. A second press on the same row is none.
+  const accepted = useRef<Links["links"][number]>(undefined);
+  const accept = (link: Links["links"][number]) => {
+    if (accepted.current === link) return;
+    accepted.current = link;
     api("architecture/code-links/refresh", {
       link: link.id,
       expectedTarget: link.target,
       expectedSource: link.sourceDigest,
+      ...(link.recordDigest ? { expectedRecord: link.recordDigest } : {}),
     })
       .then(changed(`Said that ${link.name} still fits`, link.name))
-      .catch(failed);
+      .catch((e: unknown) => {
+        accepted.current = undefined;
+        failed(e);
+      });
+  };
   // Link a proposed or candidate symbol the user chose (never automatic).
   const linkSymbol = (ref: string, name: string) =>
     api("architecture/code-links/add", { record, selector: ref })
@@ -415,7 +423,7 @@ export function RecordCodeLinks({
                             removing === link.id
                           )
                             return;
-                          void accept(link);
+                          accept(link);
                         }}
                       >
                         {link.name} still fits

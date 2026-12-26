@@ -12,6 +12,8 @@ export const recordCodeLinksSchema = z.object({
       target: z.string(),
       /** Current indexed declaration, checked when accepting a change. */
       sourceDigest: z.string().nullable(),
+      /** The record as it was then, checked with it. */
+      recordDigest: z.string().nullable(),
       state: z.string(),
       recordChanged: z.boolean(),
       name: z.string(),
