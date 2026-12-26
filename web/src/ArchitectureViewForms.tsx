@@ -4,6 +4,7 @@ import { api, ApiError } from "./api";
 import { HistorySpaceDialog } from "./HistorySpaceDialog";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
 import { Button } from "./ui/Button";
+import { SaveButton } from "./SaveButton";
 
 /** Saves the current architecture as a named version. */
 export function ArchitectureViewNaming({
@@ -66,13 +67,13 @@ export function ArchitectureViewNaming({
           placeholder="For example: Ready for API review"
         />
       </label>
-      <button
-        className="button primary"
+      <SaveButton
+        look="primary"
         disabled={busy || !versionName.trim()}
         type="submit"
       >
         Save named version
-      </button>
+      </SaveButton>
       <button
         className="button secondary"
         type="button"
@@ -231,13 +232,13 @@ export function ArchitectureViewDocumentEditor({
           close={() => setReviewing(false)}
         />
       )}
-      <button
-        className="button primary"
+      <SaveButton
+        look="primary"
         disabled={busy}
         onClick={() => void saveDocument()}
       >
         Save new architecture revision
-      </button>
+      </SaveButton>
       <button className="button secondary" onClick={onCancel}>
         Cancel edit
       </button>

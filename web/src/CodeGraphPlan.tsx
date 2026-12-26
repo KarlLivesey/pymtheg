@@ -10,6 +10,7 @@ import { GraphReadError } from "./GraphReadError";
 import { useOneAction } from "./OneAction";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { usePanelRead } from "./usePanelRead";
+import { SaveButton } from "./SaveButton";
 
 export function PlanProgress({
   plan,
@@ -336,13 +337,13 @@ function DriftOffer({
           )),
         ])}
       </ul>
-      <button
+      <SaveButton
         type="button"
-        className={`button ${action.primary ? "primary" : "secondary"}`}
+        look={action.primary ? "primary" : "secondary"}
         onClick={() => void onApply(change)}
       >
         Apply
-      </button>{" "}
+      </SaveButton>{" "}
       <button
         type="button"
         className="button secondary"

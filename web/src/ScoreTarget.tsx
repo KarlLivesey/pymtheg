@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { GateDefinition } from "./ReviewGateForm";
 import { Button } from "./ui/Button";
+import { SaveButton } from "./SaveButton";
 
 export function ImportedCopy({ busy }: { busy: boolean }) {
   return (
@@ -125,9 +126,9 @@ export function ScoreTarget({
         Evidence <input name="evidence" maxLength={10000} disabled={busy} />
       </label>{" "}
       {sourceChanged && <ImportedCopy busy={busy} />}
-      <Button type="submit" disabled={busy || changed}>
+      <SaveButton type="submit" disabled={busy || changed}>
         Save scores
-      </Button>{" "}
+      </SaveButton>{" "}
       <Button type="button" disabled={busy} onClick={close}>
         Cancel
       </Button>

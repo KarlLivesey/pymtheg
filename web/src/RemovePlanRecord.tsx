@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { api } from "./api";
 import { shownRecordId } from "./display";
+import { SaveButton } from "./SaveButton";
 
 export function RemovePlanRecord({
   id,
@@ -39,14 +40,9 @@ export function RemovePlanRecord({
       {confirming ? (
         <span role="group" aria-label={`Delete ${shownRecordId(id)}?`}>
           Delete {shownRecordId(id)}? Earlier revisions keep it.{" "}
-          <button
-            type="button"
-            className="button secondary"
-            disabled={busy}
-            onClick={remove}
-          >
+          <SaveButton type="button" disabled={busy} onClick={remove}>
             Delete
-          </button>{" "}
+          </SaveButton>{" "}
           <button
             type="button"
             className="button secondary"
@@ -57,9 +53,8 @@ export function RemovePlanRecord({
           </button>
         </span>
       ) : (
-        <button
+        <SaveButton
           type="button"
-          className="button secondary"
           disabled={disabled}
           onClick={() => {
             setError("");
@@ -67,7 +62,7 @@ export function RemovePlanRecord({
           }}
         >
           Delete planning record
-        </button>
+        </SaveButton>
       )}
       {error && (
         <p className="message error-message" role="alert">
