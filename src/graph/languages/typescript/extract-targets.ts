@@ -68,7 +68,8 @@ export function targetResolution(state: ExtractionState) {
       if (name && source && ts.isIdentifier(name) && ts.isIdentifier(source)) {
         const symbol = checker.getSymbolAtLocation(name);
         const from = checker.getSymbolAtLocation(source);
-        if (symbol && from)
+        // No object, so not one that two names share.
+        if (symbol && from && !checker.isUndefinedSymbol(from))
           given.set(symbol, (given.get(symbol) ?? new Set()).add(from));
       }
       ts.forEachChild(node, visit);
@@ -96,6 +97,14 @@ export function targetResolution(state: ExtractionState) {
         for (const expression of write.receivers) {
           const binding = unwrap(expression);
           if (!ts.isIdentifier(binding)) continue;
+          // What is kept under a symbol has no name.
+          const access = expression.parent;
+          if (
+            ts.isElementAccessExpression(access) &&
+            checker.getTypeAtLocation(access.argumentExpression).flags &
+              ts.TypeFlags.ESSymbolLike
+          )
+            continue;
           for (const symbol of objectsNamed(binding)) {
             let members = byBinding.get(symbol);
             if (!members) {
