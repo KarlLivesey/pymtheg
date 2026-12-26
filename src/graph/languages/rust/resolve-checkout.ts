@@ -113,11 +113,7 @@ export function checkoutFound(st: RustResolver, l: GraphLink, d: Data): Found {
           reason: "macro-argument-unverified",
         };
     }
-  } else if (
-    !d.blocked ||
-    !!d.method ||
-    !!d.conditionalBinding
-  ) {
+  } else if (!d.blocked || !!d.method || !!d.conditionalBinding) {
     found = merge(
       st,
       sitePlaces(

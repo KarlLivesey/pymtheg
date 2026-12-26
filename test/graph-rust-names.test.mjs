@@ -194,6 +194,9 @@ test("glob visibility is evaluated for the importing module", async () => {
   g.one("g", "a::g");
   g.one("c", "a::c");
   g.one("s", "a::s");
+  // A glob leads to the module that it is of.
+  g.one("super::*", "a", "imports");
+  g.one("crate::a::*", "a", "imports");
   assert.deepEqual(
     g.targets("restricted").map((ts) => ts.map((s) => s.identity)),
     [["a::restricted"], []],

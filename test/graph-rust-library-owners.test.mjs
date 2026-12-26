@@ -222,6 +222,52 @@ mod unread { elsewhere!(W); }
       calls.map(([symbol, expected]) => [symbol, expected]),
     );
     assert.equal(joined.counts["unapplied:library-owner-unproven"], 6);
+    // An import of a module, or a glob of one, leads to it, but not where the
+    // file has another use for the name: a macro can come with the module.
+    const uses = [
+      ["imports", "std::fs", "fs"],
+      ["imports", "std::env", "env"],
+      ["imports", "std::io::*", "io"],
+      ["calls", "fs::read"],
+      ["macros", "env"],
+    ];
+    let line = 0;
+    const imports = joinScip(
+      [
+        {
+          path: "src/lib.rs",
+          occurrences: uses.flatMap(([, , module], at) =>
+            module
+              ? {
+                  range: [at, 5, at, 5 + module.length],
+                  symbol: symbol("core", `${module}/`),
+                  roles: 0,
+                }
+              : [],
+          ),
+        },
+      ],
+      [
+        {
+          path: "src/lib.rs",
+          text: uses.map(([, written]) => written).join("\n"),
+          symbolIds: [],
+          result: {
+            symbols: [],
+            links: uses.map(([kind, targetName]) => {
+              const range = { start: line, end: line + targetName.length };
+              line = range.end + 1;
+              return { kind, targetName, range };
+            }),
+          },
+        },
+      ],
+      { procMacroPackages: [] },
+    ).libraryAnswers.get("src/lib.rs");
+    assert.deepEqual(
+      uses.map((_, index) => imports.get(index)?.symbol),
+      ["fs", undefined, "io", undefined, undefined],
+    );
   } finally {
     await rm(sysroot, { recursive: true, force: true });
   }
