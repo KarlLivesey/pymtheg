@@ -1446,7 +1446,11 @@ export async function loadDesignTextForWrite(
   const checked = await verifying(root, () =>
     loadDesignText(root, writer, true, signal),
   );
-  if (checked.outcome.status === "rejected") throw checked.outcome.reason;
+  if (checked.outcome.status === "rejected") {
+    const { reason } = checked.outcome as { reason: unknown };
+    if (reason instanceof ArchitectureConflict) reason.ofDesignFiles = true;
+    throw reason;
+  }
   return checked.outcome.value;
 }
 

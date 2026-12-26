@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { randomUUID } from "node:crypto";
 import { keepAnswers } from "./service-overview.js";
 import { personInStudio } from "../architecture/recent-saves.js";
 import { architectureLimits } from "../architecture/limits.js";
@@ -10,6 +11,8 @@ import {
   refreshCodeLink,
   removeCodeLink,
 } from "../architecture/code-links.js";
+import { restoreCodeLink } from "../architecture/code-links-edit.js";
+import type { StoredCodeLink } from "../architecture/code-links-types.js";
 import { StudioError } from "./service.js";
 import { z } from "zod";
 import { draftKeySchema } from "../architecture/draft.js";
@@ -34,13 +37,12 @@ async function conflictsOf(service: studio.StudioService) {
   const conflicts = await studio.architecturePrivateConflicts(service);
   return conflicts.length ? { privateConflicts: conflicts } : {};
 }
-/** A link write's answer with the paths the shared design and a private
- * source both hold, read after the write. */
 /** What the last changes of code links replaced, to be put back while the
  * page still offers it. */
+type LinkChange = { before: StoredCodeLink; after: StoredCodeLink };
 const linksBefore = new WeakMap<
   studio.StudioService,
-  Map<string, { before: StoredCodeLink; after: StoredCodeLink }>
+  Map<string, LinkChange>
 >();
 const linksKept = 20;
 function keepLinkBefore(
@@ -48,7 +50,7 @@ function keepLinkBefore(
   before: StoredCodeLink,
   after: StoredCodeLink,
 ) {
-  const kept = linksBefore.get(service) ?? new Map();
+  const kept = linksBefore.get(service) ?? new Map<string, LinkChange>();
   linksBefore.set(service, kept);
   const undo = randomUUID();
   kept.set(undo, { before, after });
@@ -56,6 +58,8 @@ function keepLinkBefore(
   return undo;
 }
 
+/** A link write's answer with the paths the shared design and a private
+ * source both hold, read after the write. */
 async function withConflicts<T extends object>(
   service: studio.StudioService,
   answer: T,
@@ -175,7 +179,10 @@ export async function architectureWriteRoutes({
           ? linksBefore.get(service)?.get(data.undo)
           : undefined;
       if (!kept)
-        throw new StudioError(409, "It cannot be taken back any more.");
+        throw new StudioError(
+          409,
+          "Studio no longer has what it was before. Nothing was changed.",
+        );
       await restoreCodeLink({ root: service.root, ...kept }).catch(linkChanged);
       return send(await withConflicts(service, { status: "restored" }));
     }

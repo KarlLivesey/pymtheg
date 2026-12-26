@@ -264,7 +264,7 @@ export function ReindexCode({
   first = false,
 }: {
   onIndexed: (completedRevision?: number) => void;
-  /** In the graph header, leave room for search when auto-sync is idle. */
+  /** Say nothing while auto-sync keeps the index current. */
   hideIdle?: boolean;
   /** A graph refresh can notice an automatic update while this view is idle. */
   graphSync?: AutoSyncStatus | undefined;
@@ -401,6 +401,7 @@ export function ReindexCode({
       )}
       <button
         ref={startButton}
+        data-read-code
         type="button"
         className="button secondary"
         disabled={!run || starting || running || checking}

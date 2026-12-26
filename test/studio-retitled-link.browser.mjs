@@ -57,6 +57,12 @@ try {
   await row.click();
   const work = page.locator(".architecture-detail");
   await expect(work).toContainText("renamed since it was connected");
+  // What is said of it is taken back as exactly as it was.
+  const undo = page.getByRole("button", { name: /^Undo/ });
+  await work.getByRole("button", { name: /still fits$/ }).click();
+  await expect(work).not.toContainText("renamed since");
+  await undo.click();
+  await expect(work).toContainText("renamed since it was connected");
   await work.getByRole("button", { name: "Look at the change" }).click();
   await expect(work).toContainText("Write ahead log");
   await expect(work).toContainText("Separate journal");
@@ -93,6 +99,30 @@ try {
   );
   assert.equal(saved.data.originRevision, baseline.id);
   assert.ok(saved.data.linkReviewRevision);
+  // Accepted again after its wording changed, and taken back: the wording
+  // agreed to before is known as it was.
+  const decision = async () =>
+    (
+      await studio.architectureRecord(
+        app.service,
+        (await studio.architectureOverview(app.service)).index.id,
+        "plan:D1",
+      )
+    ).data;
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await row.click();
+  await work.getByRole("button", { name: "Change title" }).click();
+  await work.getByLabel("title", { exact: true }).fill("Adopt WAL journal");
+  await page.keyboard.press("Enter");
+  const again = work.getByRole("button", { name: "accept it again" });
+  await expect(again).toBeVisible();
+  const reworded = await decision();
+  assert.ok(reworded.previousDecision);
+  await again.click();
+  await expect(again).toHaveCount(0);
+  await undo.click();
+  await expect(again).toBeVisible();
+  assert.deepEqual(await decision(), reworded);
   console.log(
     "Renamed linked target is visible in Attention; explicit acknowledgement clears the reminder and preserves original provenance.",
   );

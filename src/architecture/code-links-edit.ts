@@ -15,6 +15,7 @@ import {
 import type { ArchitectureStore } from "./store.js";
 import {
   findLink,
+  linkById,
   lockError,
   planningRecords,
   projectRoot,
@@ -183,11 +184,14 @@ export async function restoreCodeLink(
     if (!now || now.removed || JSON.stringify(now) !== JSON.stringify(after))
       throw new CodeLinkError(
         "link-changed",
-        "The link changed since; nothing was taken back.",
+        "The link was changed or removed since.",
       );
     const row = storeCodeLinkRows(store!).find((r) => r.id === after.id)!;
-    const { id: _id, removed: _removed, ...body } = before;
-    await writeStoreCodeLink(store!, row.key, body);
+    await writeStoreCodeLink(store!, row.key, {
+      ...before,
+      id: undefined,
+      removed: undefined,
+    });
   });
 }
 

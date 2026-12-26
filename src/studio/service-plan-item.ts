@@ -53,6 +53,7 @@ import {
   storeHasRevision,
   storeRecordSide,
   checkStoredDocuments,
+  type ArchitectureStore,
 } from "../architecture/store.js";
 import type { RecordSide } from "../architecture/record-changes.js";
 import type { ArchitectureView } from "../architecture/view.js";
@@ -110,7 +111,8 @@ function formerRecord(
         .items.filter((item) => item.id === id)[ordinal]
     : undefined;
   if (!found)
-    throw new ArchitectureConflict(
+    throw new StudioError(
+      409,
       "What it was before is not kept any more. Nothing was changed.",
     );
   return found;

@@ -171,7 +171,11 @@ export function sendError(res: ServerResponse, error: unknown): void {
     ...(status === 409
       ? {
           conflictKind:
-            error instanceof ArchitectureConflict ? "architecture" : "request",
+            error instanceof ArchitectureConflict
+              ? error.ofDesignFiles
+                ? "design-files"
+                : "architecture"
+              : "request",
         }
       : {}),
   };
