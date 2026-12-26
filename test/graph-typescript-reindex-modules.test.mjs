@@ -748,6 +748,34 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       edit: f("void 2;\n  ", "[1]"),
       declined: ["no previous facts"],
     },
+    // What an edit changes of which projects may be compared together. With a
+    // count: how many of them the edit is then compared in as one program.
+    ...[
+      [
+        "with a global",
+        {
+          "p8/wide.ts": null,
+          "lib/f.ts": `${f("")}declare global {\n  var wide: 1;\n}\n`,
+        },
+      ],
+      ["without it", { "lib/f.ts": f("") }],
+      ["together", { "lib/f.ts": f("void 4;\n  ") }, 4],
+      ["one a script", { "p12/use.ts": "function see() {}\nsee();\n" }],
+      ["beside a script", { "lib/f.ts": f("void 5;\n  ") }, 0],
+      [
+        "a module again, with an import that it alone finds",
+        {
+          "p12/only.ts":
+            "export {};\ndeclare global {\n  interface String {\n    own(): void;\n  }\n}\n",
+          "p12/use.ts": `import "./only";\n${projects["p12/use.ts"]}"a".own();\n`,
+        },
+      ],
+      ["beside that import", { "lib/f.ts": f("void 6;\n  ") }, 4],
+      ["one with other settings", { "p12/tsconfig.json": tsconfig(["."]) }],
+      ["which sees the edit", { "lib/f.ts": f("void 6;\n  ", "text") }, 0],
+      ["with the same settings", { "p12/tsconfig.json": loose(9) }],
+      ["together again", { "lib/f.ts": f("void 7;\n  ", "text") }, 4],
+    ].map(([name, files, together]) => ({ name, files, together })),
   ];
   const set = ({ group = "none", hangs = "" } = {}) => {
     process.env.PYMTHEG_TEST_TS_COMPARISON = group;
@@ -766,17 +794,23 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       },
       steps.map((step, at) => ({
         name: step.name,
-        edit: { [step.file ?? "lib/f.ts"]: step.edit },
-        scoped: !step.declined,
+        edit: step.files ?? { [step.file ?? "lib/f.ts"]: step.edit },
+        scoped: step.files ? step.together !== undefined : !step.declined,
         extracted: step.extracted,
         ...(step.cancelled && { cancelled: step.cancelled }),
         check: (_, report) => {
+          if (step.files) {
+            const { together = 0 } = step;
+            assert.equal(more("comparedTogether"), together, step.name);
+            return;
+          }
           assert.ok(
             step.file || more("comparisonWorkers") >= 1,
             `${step.name}: compared in this process alone`,
           );
+          const together = more("comparedTogether");
           if (step.name === "there and here")
-            assert.equal(more("comparedTogether"), 4, step.name);
+            assert.equal(together, 4, step.name);
           assert.equal(more("workersHandedOn"), step.handedOn ?? 0, step.name);
           assert.deepEqual(report.analysisPaths[0].declined, step.declined);
           set(steps[at + 1]);
