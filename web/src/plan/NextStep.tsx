@@ -54,7 +54,7 @@ export function NextStep({
   onEdit: () => void;
   inspect: (id: string) => Promise<void>;
   /** Leads to a part further down. */
-  goTo: (what: string, or?: string) => void;
+  goTo: (what: string, or?: string, andPress?: boolean) => void;
   /** What stands under "What needs attention". */
   faults: number;
 }) {
@@ -81,6 +81,11 @@ export function NextStep({
     press(words, () => goTo(`[data-link="${CSS.escape(link)}"]`, heading));
   const toLink = (words: string) =>
     press(words, () => goTo("[data-more-code]", heading));
+  /** Asks to remove the link, where that stands. */
+  const removes = (words: string, link: string) =>
+    saves(words, () =>
+      goTo(`[data-remove="${CSS.escape(link)}"]`, heading, true),
+    );
   const toFaults = (words: string) =>
     press(words, () => goTo("[aria-label='What needs attention'] h3"));
   const many = (more: number) => (more > 0 ? ` and ${more} more` : "");
@@ -129,7 +134,7 @@ export function NextStep({
             Its code has not been read yet, so nothing is known of {next.code}
             {many(next.more)}.{" "}
             {press("Read the code", () =>
-              goTo(".reindex-code button", heading),
+              goTo(".reindex-code button", heading, true),
             )}
           </>
         );
@@ -150,7 +155,8 @@ export function NextStep({
         ) : (
           <>
             {next.code} is not found where it was:{" "}
-            {toLink("link what took its place")}, or remove the link.
+            {toLink("link what took its place")}, or{" "}
+            {removes("remove the link", next.link)}.
           </>
         );
       case "tell-apart":
@@ -158,7 +164,8 @@ export function NextStep({
           <>
             Which {next.code} was linked can no longer be told
             {next.more > 0 && `, nor for ${next.more} more`}:{" "}
-            {toLink("link the right one")}, or remove the link.
+            {toLink("link the right one")}, or{" "}
+            {removes("remove the link", next.link)}.
           </>
         );
       case "look-at-code":

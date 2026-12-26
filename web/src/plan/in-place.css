@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 .in-place {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
   align-items: center;
   gap: var(--space-1);
   max-width: 100%;
@@ -39,12 +40,20 @@
   }
 }
 .in-place-open {
+  position: relative;
   display: block;
   width: 100%;
-  margin-block: var(--space-1);
 }
-.in-place-open small {
-  margin-top: var(--space-1);
+/* How to go on lies over what follows: nothing moves for it. */
+.architecture-detail .in-place-open small {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 6px);
+  left: 0;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--corner);
+  background: var(--surface);
 }
 .in-place-menu {
   min-height: 24px;
@@ -61,9 +70,22 @@
 .in-place-menu:hover:not(:disabled) {
   background: var(--selection);
 }
+/* The text stands where it stood: the frame is drawn round it. */
 .in-place-open .text-input {
-  width: 100%;
+  display: block;
+  width: calc(100% + 12px);
+  height: auto;
+  min-height: 0;
+  margin: -5px -6px;
+  padding: 4px 5px;
   font: inherit;
+  line-height: inherit;
+  resize: none;
+  field-sizing: content;
+}
+[data-field="title"] .in-place-open .text-input {
+  font-size: var(--text-title);
+  font-weight: 700;
 }
 .in-place-open small,
 .in-place-refused {

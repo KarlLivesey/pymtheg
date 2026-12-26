@@ -240,6 +240,7 @@ export function RecordCodeLinks({
         <button
           type="button"
           className="text-link"
+          data-remove={link.id}
           aria-expanded={open}
           aria-disabled={blocked}
           title={savingWaits}
@@ -515,7 +516,7 @@ export function RecordCodeLinks({
           The code has not been indexed yet. Re-index it to check and link code.
         </p>
       )}
-      <ReindexCode onIndexed={reload} />
+      <ReindexCode hideIdle onIndexed={reload} />
     </section>
   );
 }

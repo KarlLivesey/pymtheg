@@ -178,7 +178,7 @@ export function Inspector({
       </button>
     );
   /** Leads to what the sentence speaks of, further down. */
-  const goTo = (what: string, or = what) => {
+  const goTo = (what: string, or = what, andPress = false) => {
     const record = top.current?.parentElement;
     const at =
       record?.querySelector<HTMLElement>(what) ??
@@ -188,6 +188,7 @@ export function Inspector({
     if (folded) folded.open = true;
     at.focus({ preventScroll: true });
     at.scrollIntoView({ block: "nearest" });
+    if (andPress && at.matches(what)) at.click();
   };
   const code = (
     <RecordCodeLinks
@@ -287,16 +288,6 @@ export function Inspector({
           <span className="record-state">
             <StateMark state={drift ? drifted(state) : state} />
           </span>
-          <small className="eyebrow">
-            {past
-              ? "as recorded"
-              : whyShown(
-                  status === entity.status ? ownStatus : status,
-                  entity.kind,
-                  shown,
-                  next?.do === "read-code",
-                )}
-          </small>
           {editable && !past && (
             <span data-field="status">
               <Menu
@@ -321,6 +312,16 @@ export function Inspector({
               />
             </span>
           )}
+          <small className="eyebrow">
+            {past
+              ? "as recorded"
+              : whyShown(
+                  status === entity.status ? ownStatus : status,
+                  entity.kind,
+                  shown,
+                  next?.do === "read-code",
+                )}
+          </small>
           {refused?.field === "status" && (
             <span role="alert" className="in-place-refused">
               “{shownState(refused.value).word}” was not kept. {refused.reason}
@@ -501,7 +502,6 @@ export function Inspector({
           </button>
         </p>
         <pre>{JSON.stringify(detail.data, null, 2)}</pre>
-      </details>
       {native && entity.conflictOf ? (
         // Delete works by ID, which names every duplicate definition.
         <p className="muted">
@@ -517,6 +517,7 @@ export function Inspector({
           onRemoved={onRemoved}
         />
       ) : null}
+      </details>
     </>
   );
 }

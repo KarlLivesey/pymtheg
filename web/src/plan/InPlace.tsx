@@ -85,8 +85,8 @@ export function InPlace({
       autoFocus: true,
       value: text,
       maxLength: most,
-      onChange: (event: { target: { value: string } }) =>
-        setText(event.target.value),
+      onChange: ({ target: { value } }: { target: { value: string } }) =>
+        setText(long ? value : value.replace(/\s*\n\s*/g, " ")),
       onBlur: () => close(true, false),
       onKeyDown: (event: React.KeyboardEvent) => {
         if (isComposing(event)) return;
@@ -102,13 +102,12 @@ export function InPlace({
       <div className="in-place-open">
         {/* What is being changed keeps its place among the headings. */}
         {children && <div className="sr-only">{children}</div>}
-        {long ? (
-          <textarea
-            rows={Math.min(12, text.split("\n").length + 2)}
-            {...field}
-          />
+        {offers ? (
+          <input list={list} {...field} />
         ) : (
-          <input list={offers ? list : undefined} {...field} />
+          // As high as what is in it: nothing round it moves, and a long
+          // line wraps.
+          <textarea rows={1} {...field} />
         )}
         {offers && (
           <datalist id={list}>
