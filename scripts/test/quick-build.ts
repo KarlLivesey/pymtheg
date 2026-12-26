@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT
-// CI's build of what the tests run: package.json's `build:outputs`, with
-// TypeScript compiling incrementally from a cached earlier build
-// (dist/ and .tsbuildinfo, restored by the workflow).
+// The build of what the tests run (`npm test`, CI): package.json's
+// `build:outputs`, with TypeScript compiling incrementally from an earlier
+// build (dist/ and .tsbuildinfo; CI restores them from its cache).
 //
-//   node scripts/test/ci-build.ts
+//   node scripts/test/quick-build.ts
 //
 // An incremental compile re-emits only what changed, and keeps the output of
 // a source that is gone: those files are removed, so dist/ holds exactly what
 // a clean build writes. Without a cached build this is a clean build.
-import { execSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 
 const INFO = ".tsbuildinfo";
 
@@ -32,23 +32,35 @@ export function staleOutputs(dist = "dist", src = "src"): string[] {
   return stale;
 }
 
+const env = {
+  ...process.env,
+  PATH: `node_modules/.bin${delimiter}${process.env.PATH}`,
+};
+const run = (command: string) =>
+  new Promise<void>((done, failed) => {
+    spawn(command, { shell: true, stdio: "inherit", env })
+      .once("error", failed)
+      .once("exit", (code) =>
+        code === 0 ? done() : failed(Error(`Failed: ${command}`)),
+      );
+  });
+
 if (process.argv[1] && import.meta.filename === process.argv[1]) {
   // A build-info file whose outputs are missing would make tsc emit nothing.
   if (!existsSync("dist")) rmSync(INFO, { force: true });
   const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as {
     scripts: Record<string, string>;
   };
-  const steps = scripts["build:outputs"]!.split(" && ");
-  for (const step of steps) {
-    const incremental = step === "tsc";
-    execSync(
-      incremental ? `npx tsc --incremental --tsBuildInfoFile ${INFO}` : step,
-      {
-        stdio: "inherit",
-        env: { ...process.env, PATH: `node_modules/.bin:${process.env.PATH}` },
-      },
-    );
-    if (incremental)
+  const [schema, compile, hashes, page] =
+    scripts["build:outputs"]!.split(" && ");
+  await run(schema!);
+  // Studio's page is made from the sources, not from what tsc writes.
+  await Promise.all([
+    run(page!),
+    (async () => {
+      await run(`${compile} --incremental --tsBuildInfoFile ${INFO}`);
       for (const path of staleOutputs()) rmSync(path, { force: true });
-  }
+      await run(hashes!);
+    })(),
+  ]);
 }
