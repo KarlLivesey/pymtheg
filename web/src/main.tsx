@@ -142,6 +142,8 @@ function App() {
     [recoveryReview, setRecoveryReview] = useState<RecoveryView | null>(null),
     [copyPath, setCopyPath] = useState(""),
     [auto, setAuto] = useState(false),
+    /** The last check that was asked for, and whether it was shown. */
+    [asked, setAsked] = useState<{ id: string; isShown: boolean }>(),
     [help, setHelp] = useState(false),
     [connectHelp, setConnectHelp] = useState(false),
     [newFile, setNewFile] = useState(false),
@@ -412,6 +414,25 @@ function App() {
       }
     } finally {
       setStarting((n) => n - 1);
+    }
+  }
+  /** A check someone waits for: what it finds is shown at once. */
+  async function checkNow(...request: Parameters<typeof runCheck>) {
+    const run = await runCheck(...request);
+    if (run) setAsked({ id: run.id, isShown: false });
+  }
+  const isAsked = !!current && current.id === asked?.id;
+  if (isAsked && !asked.isShown && current.report) {
+    setAsked({ ...asked, isShown: true });
+    // A fault is never behind another view. What a behaviour run found is
+    // looked at in its own.
+    if (
+      current.request.kind === "check" &&
+      selection.tab !== "findings" &&
+      current.report.diagnostics.some(({ severity }) => severity === "error")
+    ) {
+      resetFindingFilters();
+      setTab("findings");
     }
   }
   const { projectTypes, typeCatalogue } = useTypeCatalogue(
@@ -1069,7 +1090,7 @@ function App() {
                   );
                 }}
                 onSave={() => void save()}
-                onRun={(kind) => void runCheck(kind)}
+                onRun={(kind) => void checkNow(kind)}
                 onCheckDeadlocks={() =>
                   void runCheck("verify", fileRef.current, {
                     deadlockFree: true,
@@ -1146,6 +1167,8 @@ function App() {
                   hover={(offset) => symbolAt(offset)?.signature ?? null}
                   onChange={edit}
                   onCheck={() => void runCheck()}
+                  onCheckNow={() => void checkNow()}
+                  asked={isAsked ? current.id : undefined}
                   onSave={() => void save()}
                   onNavigate={navigate}
                   onTrace={selection.openTrace}
@@ -1199,7 +1222,7 @@ function App() {
                     // is of the text that is shown.
                     if (current && changedNow?.[current.id]?.includes(file))
                       void openFile(file);
-                    else void runCheck();
+                    else void checkNow();
                   }}
                   onVerifyEvent={
                     connected && !active && !scopes.needsScope
