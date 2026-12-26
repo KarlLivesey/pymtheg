@@ -195,9 +195,10 @@ export interface KnownWrites {
   bindings: Map<ts.Symbol, (ts.Expression | null)[]>;
   properties: Map<string, Set<ts.Expression>>;
   openProperties: Set<ts.Expression>;
-  /** The files that a key's name led through: that of the write, and those that
-   * declare the name. What they say decides which member is written. */
-  followedKeys: Set<ts.SourceFile>;
+  /** The files with a write whose key is a name: which member it writes, that
+   * constant's value says. One of another file is exported from there, and the
+   * files that use it are analysed again with it. */
+  namedKeys: Set<ts.SourceFile>;
 }
 /** Read when it is first asked for, once for a program's files. */
 export function programWrites(
@@ -206,16 +207,14 @@ export function programWrites(
   isWrite: (node: ts.Node) => number,
 ): () => KnownWrites {
   let writes: KnownWrites | undefined;
-  const followedKeys = new Set<ts.SourceFile>();
+  const namedKeys = new Set<ts.SourceFile>();
   function writtenKey(expression: ts.Expression): string | undefined {
     const key = unwrap(expression);
     if (!ts.isIdentifier(key)) return literalKey(key);
-    followedKeys.add(key.getSourceFile());
+    namedKeys.add(key.getSourceFile());
     let symbol = checker.getSymbolAtLocation(key);
     if (symbol && symbol.flags & ts.SymbolFlags.Alias)
       symbol = checker.getAliasedSymbol(symbol);
-    for (const each of symbol?.declarations ?? [])
-      followedKeys.add(each.getSourceFile());
     const declaration = symbol?.valueDeclaration;
     if (
       declaration &&
@@ -275,7 +274,7 @@ export function programWrites(
     // program-reader: object-producers (scoped-readers.ts PROGRAM_READERS)
     for (const file of program.getSourceFiles())
       if (!file.isDeclarationFile) scan(file);
-    return { bindings, properties, openProperties, followedKeys };
+    return { bindings, properties, openProperties, namedKeys };
   }
   return () => (writes ??= scanned());
 }
@@ -413,11 +412,11 @@ export function objectProducers(
     // receiver is opaque. A different proven literal does not alias it.
     // The targets are read in program order through their indexes
     // (object-producers-writes.ts).
-    const { properties, openProperties, followedKeys } = knownWrites();
+    const { properties, openProperties, namedKeys } = knownWrites();
     const named = properties.get(name);
     // Any of these writes can come to be one of this name, or cease to be:
     // nothing else says that this lookup rests on them.
-    for (const file of followedKeys) noteFileRead(file);
+    for (const file of namedKeys) noteFileRead(file);
     noteDepth(cutState, depth);
     if (depth >= MAX_DEPTH) {
       noteDepthCut(cutState);
