@@ -127,6 +127,9 @@ interface Half {
   label: string;
   /** The folder the choice was made over. */
   folder: string;
+  /** The one the store held then: with another, an older release, which does
+   * not know this mark, has gone on from the first step. */
+  held: string | undefined;
   /** From the first step to the end, and to the plan before the choice. */
   rest: Changes;
   back: Changes;
@@ -154,6 +157,7 @@ export async function saveComposed(
   const half: Half = {
     label: name,
     folder: stateDigest(state),
+    held: meta(store, written),
     rest: changesTo(text, first),
     back: changesTo(storeText(store), first),
     lost,
@@ -189,6 +193,8 @@ export async function finishComposed(
   if (held === undefined) return undefined;
   const half = JSON.parse(held) as Half,
     { label: name, folder, rest, back, lost } = half;
+  if (meta(store, written) !== half.held)
+    return void (await setMeta(store, { [composing]: null }));
   const first = storeText(store);
   let refused: Error | undefined;
   if (stateDigest(state) === folder)
