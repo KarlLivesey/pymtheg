@@ -66,6 +66,7 @@ import {
   type ResolvedInputs,
   type RunControls,
 } from "./toolchain-cache.js";
+import { keepCrash, keptCrash } from "./toolchain-crash.js";
 import {
   copyProject,
   crateCacheOverlay,
@@ -258,10 +259,8 @@ async function analyzerRun(
             cargo: { ...ANALYZER_CONFIG.cargo, target: install.host },
           }
         : ANALYZER_CONFIG;
-  const stem = join(
-    workDir,
-    `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}${controls.allFeatures ? ALL_FEATURES : ""}`,
-  );
+  const pass = `${controls.noDefaultFeatures ? "-nodefault" : ""}${controls.allFeatures ? ALL_FEATURES : ""}`;
+  const stem = join(workDir, `scip-${key.slice(0, 32)}${pass}`);
   const entry = await readAnalyzerCache(stem, true, signal, controls);
   if (!entry) noteKey?.(key);
   if (entry) {
@@ -332,6 +331,8 @@ async function analyzerRun(
       unavailable:
         "Rust toolchain inputs changed or the cached index is no longer reusable",
     };
+  const crash = keptCrash(workDir, pass, key, controls.scriptsSince);
+  if (crash !== undefined) return { unavailable: crash, crashed: true };
   if (cacheOnly) return { pending: true };
   const short = controls.automatic && heldBack(workDir);
   if (short) return { unavailable: short };
@@ -643,7 +644,19 @@ async function analyzerRun(
       readExpansions: () => recordedExpansions(recording, project, sources),
       took: (bytes) => controls.watch?.took(bytes),
     });
-    if ("unavailable" in indexed) return indexed;
+    if ("unavailable" in indexed)
+      return indexed.crashed
+        ? {
+            unavailable: keepCrash(
+              workDir,
+              pass,
+              key,
+              install.analyzerVersion,
+              indexed.unavailable,
+            ),
+            crashed: true,
+          }
+        : indexed;
     const { scip, scipHash, missing, failures, inactive, elapsedMs } = indexed;
     const { withheld, expansions } = indexed;
     const builds = indexed.builds ? { builds: indexed.builds } : {};

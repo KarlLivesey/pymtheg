@@ -283,9 +283,9 @@ export async function runCommandIndex(
       toolchainStands: async (module) => {
         const recorded = baselineRust;
         if (
+          !recorded ||
           module !== "rust" ||
           request.rustSecondRun ||
-          !recorded ||
           !rustSettled(recorded)
         )
           return false;

@@ -150,15 +150,17 @@ async function derivedInputsCurrent(
   return true;
 }
 
-/** Whether a Rust route came to its end and has nothing to run again: then its
- * answers stand while its key is the recorded one. */
+/** Whether a Rust route came to its end and has nothing to run again: then what
+ * it gave stands while its key is the recorded one, and so does that it gave
+ * nothing where rust-analyzer crashed. */
 export const rustSettled = (rust: ToolchainModuleState | undefined): boolean =>
-  rust?.state === "used" &&
-  !rust.roots?.some(({ again }) => again) &&
-  !!rust.key &&
-  !!rust.rustProbe &&
-  !!rust.cacheIdentity &&
-  (rust.allFeatures?.state ?? "used") === "used";
+  (rust?.state === "used" &&
+    !rust.roots?.some(({ again }) => again) &&
+    !!rust.key &&
+    !!rust.rustProbe &&
+    !!rust.cacheIdentity &&
+    (rust.allFeatures?.state ?? "used") === "used") ||
+  (rust?.state === "unavailable" && !!rust.crashed && !!rust.key);
 
 /** The Rust route's key as it is now, in the place of the recorded one. */
 export const rustKeyNow = (
