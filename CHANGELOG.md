@@ -2,21 +2,21 @@
 
 ## 0.9.19
 
-In Studio you can now read who uses a function as a list, with the line of code itself, and one line above a design's results says how it stands. In JavaScript, calls into a package taken with `var x = require("x")` are followed.
+In Studio you can now read who uses a function as a list, with the line of code itself, and one line above a design's results says how it stands. In JavaScript, more calls into packages taken with `require()` are followed, also where the variable is a `var`.
 
 Upgrading from 0.9.18 does not change your planning database. Your code is indexed again at the next sync, which can take a while on a large project. In a trusted Rust project, rust-analyzer may run again too.
 
 ### Studio: code
 
-- "Who uses this" and "What this uses" are now a list by file, with the line of code itself. Go through it with the arrow keys: the code stands beside it, or under the row on a phone. Back returns to the row you left. The first 50 are shown; you can ask for more or choose a folder. Tests come last (#2805).
+- "Who uses this" and "What this uses" are now a list by file, with the line of code itself. Go through it with the arrow keys: the code stands beside it, or under the row on a phone. Back returns to the row you left. The first 50 are shown; you can ask for more or choose a folder. Under "Who uses this", tests come last (#2805).
 - Calls that may lead to a function are in the same list, grouped by the reason. Those that only share its name are folded below (#2812).
 
 ### Studio: designs
 
 - One line above the results says how a design stands, for example "1 fault · 3 worth a look" or "No faults found · 3 proven". Press a number to get to what it counts. While a check runs, and after an edit, the last result stays, muted. Structure, Start the code, History and Compare are now under "More" (#2815).
 - If you open the text of an earlier result while a check runs, it stays when the check ends, and "Show the newer result" leads on (#2815).
-- "Save" stands beside the file's name and says what became of it: unsaved, saving, saved, not saved, or changed on disk. If the file was changed elsewhere, the button becomes "Compare…", and nothing is overwritten without your choice (#2807).
-- All tools above the design are in one row. What you are most likely to ask of the chosen flow or machine, such as "Try inputs" or "Verify", is a button; the rest is in the menu beside it (#2807).
+- When you have unsaved edits, "Save" stands beside the file's name, and Studio says there what became of it. If the file was also changed elsewhere, the button becomes "Compare…", and you choose which text to keep (#2807).
+- The tools above the design share one toolbar, which wraps on a narrow screen. "Try inputs" for a flow and "Verify" for a machine are buttons; the rest is in the menu beside them. If a saved scope has to be chosen first, "Verify" opens the choices (#2807).
 
 ### Studio: the plan
 
@@ -25,18 +25,19 @@ Upgrading from 0.9.18 does not change your planning database. Your code is index
 
 ### Command line, agents and scripts
 
-- `pymtheg graph callers` and the MCP server give calls through an interface first, so a small limit no longer cuts them off. A call that certainly leads to a method is no longer listed a second time as uncertain (#2812).
-- When a person has to choose between two versions of a record, the `pymtheg link` commands now give the code `person-must-choose`, as `pymtheg plan` does. They gave only `error` (#2810).
-- After creating a requirement, Pymtheg names the page of the plan it went to. In a plan of several pages it always named the first (#2810).
-- For scripts that use Studio's HTTP interface: when a source file was changed on disk, the 409 answer now has `conflictKind: "source-file"`. It was `"request"` (#2814).
+- `pymtheg graph callers` and the MCP server now put possible calls through an interface before those that only match by name, so a small limit is less likely to cut them off. A call that certainly leads to a method is no longer listed a second time as uncertain (#2812).
+- When a person has to choose between two versions of a record, the `pymtheg link` commands now have `person-must-choose` in `error.code`, as `pymtheg plan` does. The exit code is still 3 (#2810).
+- After creating a requirement, `record.document` names the page of the plan it went to. In a plan of several pages it always named the first (#2810).
+- For scripts that use Studio's HTTP interface: when a source file was changed on disk, the 409 answer now has `conflictKind: "source-file"`. It was `"request"`. A place that does not exist in a file, such as `main.ts:0`, is now answered with 400 instead of 500 (#2814).
+- In the same interface, `/api/code-graph/may-use` replaces `/api/code-graph/possible-callers`, which is gone. The possible callers are in `reasons[].uses`, and `named.calls` is the number that only share the name; with `named=1` their rows are in `named.uses` (#2812).
 
 ### TypeScript and JavaScript
 
-- Calls into a package taken with `var x = require("x")` are followed, as with `const`. In 22 projects this gives 1,613 more links, 1,605 of them in express, and none were lost (#2813).
+- Calls into a package taken with `var x = require("x")` or `let` are followed, as with `const`, if the file gives the variable no other value. In 22 projects this gives 1,613 more links, 1,605 of them in express, and none were lost (#2813).
 
 ### Faster
 
-- `pymtheg init`, `import-architecture`, `history`, `link requirement` and `architecture contracts` take about a quarter less processor time in a small project, as they no longer load Studio (#2809, #2810, #2816).
+- `pymtheg init`, `import-architecture`, `history export`, `history import`, `history inspect`, `link requirement` and `architecture contracts` take about a quarter less processor time in a small project, as they no longer load Studio (#2809, #2810, #2816).
 
 ### Fixes
 
