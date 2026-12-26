@@ -116,7 +116,7 @@ export function SourceLine({
           Check as I edit
         </label>
       )}
-      <span className="line-wide">
+      <span className="line-wide line-place">
         {place && `Ln ${place.line}, Col ${place.column} · `}
         {counted(lines, "line", "lines")}
       </span>

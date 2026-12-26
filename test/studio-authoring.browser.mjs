@@ -100,6 +100,13 @@ try {
     .getByRole("button", { name: "Use disk version", exact: true })
     .click();
   await expect(page.locator(".cm-content")).toContainText("externallyChanged");
+  // The bottom line says where the caret is in the text it is in now.
+  const row = await page
+    .locator(".cm-line")
+    .evaluateAll(
+      (lines) => lines.findIndex((line) => line.matches(".cm-activeLine")) + 1,
+    );
+  await expect(page.locator(".statusbar")).toContainText(`Ln ${row}, Col `);
   await editText(page, "Format");
   await expect(page.locator(".cm-content")).toContainText("externallyChanged");
   await expect(page.locator(".where")).not.toContainText("Unsaved");

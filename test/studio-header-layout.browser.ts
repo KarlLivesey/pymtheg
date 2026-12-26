@@ -133,6 +133,37 @@ try {
       JSON.stringify({ width, viewportHeight: height, ...measure }),
     );
     await page.locator(".cm-content").focus();
+    // Where the page scrolls, the bottom line covers no row one goes to.
+    if (width === 390) {
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.insertText("\n// a row".repeat(30));
+      await page.keyboard.press("ControlOrMeta+Home");
+      await page.evaluate(() => {
+        scrollTo(0, 0);
+      });
+      for (let row = 0; row < 30; row++) {
+        await page.keyboard.press("ArrowDown");
+        // The editor scrolls in the frame after the key.
+        await expect
+          .poll(
+            () =>
+              page.evaluate(
+                () =>
+                  document
+                    .querySelector(".statusbar")!
+                    .getBoundingClientRect().top -
+                  document
+                    .querySelector(".cm-activeLine")!
+                    .getBoundingClientRect().bottom,
+              ),
+            {
+              message: `room between the caret and the bottom line, ${row + 1} rows down`,
+              timeout: 5000,
+            },
+          )
+          .toBeGreaterThanOrEqual(0);
+      }
+    }
     await page.keyboard.press("ControlOrMeta+End");
     await page.keyboard.press("Enter");
     await page.keyboard.type(`// viewport edit ${width}x${height}`);

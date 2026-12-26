@@ -20,6 +20,7 @@ export function EditMenu({
   onDefinition,
   onReferences,
   onEditInterface,
+  onFinding,
 }: {
   actions: RefObject<EditorActions | null>;
   /** The text of an earlier check: it is only read. */
@@ -34,6 +35,8 @@ export function EditMenu({
   onDefinition: () => void;
   onReferences: () => void;
   onEditInterface: (() => void) | undefined;
+  /** Undefined while there is none to go to. */
+  onFinding: ((backwards: boolean) => void) | undefined;
 }) {
   const hint = useRef<HTMLDialogElement>(null);
   const component = symbol?.callable ? symbol : undefined;
@@ -53,6 +56,18 @@ export function EditMenu({
             label: "Go to line",
             onSelect: () => actions.current?.goToLine(),
           },
+          {
+            label: "Next finding",
+            keys: "F8",
+            disabled: !onFinding,
+            onSelect: () => onFinding?.(false),
+          },
+          {
+            label: "Previous finding",
+            keys: "Shift F8",
+            disabled: !onFinding,
+            onSelect: () => onFinding?.(true),
+          },
           { label: "Definition", keys: "F12", onSelect: onDefinition },
           { label: "References", keys: "Shift F12", onSelect: onReferences },
           { label: "Format", disabled: frozen, onSelect: onFormat },
@@ -65,7 +80,11 @@ export function EditMenu({
             label: "Edit inputs and output",
             reason:
               reason ??
-              (onEditInterface ? undefined : "Not while another form is open"),
+              (onEditInterface
+                ? undefined
+                : frozen
+                  ? "Not in the text of an earlier check"
+                  : "Not while another form is open"),
             onSelect: () => onEditInterface?.(),
           },
           {

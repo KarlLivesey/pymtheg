@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // What was found, under its line in the editor.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { findingPresenter } from "../../src/reporting/explain";
 import type { OpenMessage } from "./fault-marks";
 import { findingTraces, TraceLink } from "./TraceLink";
@@ -23,8 +23,12 @@ export function FaultMessage({
     [report, found],
   );
   const [isExplained, setExplained] = useState(false);
+  // Whole, once it opens: the editor brings only its line into view.
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => box.current?.scrollIntoView({ block: "nearest" }), []);
   return (
     <section
+      ref={box}
       className={`fault-message ${state !== "now" ? state : finding.severity === "error" ? "fault" : "look"}`}
       aria-label={
         finding.severity === "error" ? "Fault in this line" : "Worth a look"

@@ -199,6 +199,14 @@ export function Editor(props: {
           }
         }, messages),
         EditorView.lineWrapping,
+        // Where the page scrolls (a phone), what stands at its lower edge
+        // covers no line one goes to: shell.css knows how high that is.
+        EditorView.scrollMargins.of(() => ({
+          bottom:
+            parseFloat(
+              getComputedStyle(document.documentElement).scrollPaddingBottom,
+            ) || 0,
+        })),
         EditorView.contentAttributes.of({
           "aria-label": "Specification source",
           // Read-only snapshots need keyboard focus for search and Escape.
@@ -340,7 +348,7 @@ export function Editor(props: {
               update.state.doc,
               update.changes,
             );
-          if (update.selectionSet) {
+          if (update.selectionSet || update.docChanged) {
             const { from } = update.state.selection.main;
             const line = update.state.doc.lineAt(from);
             latest.current.onCursor(from, {

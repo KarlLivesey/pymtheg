@@ -77,7 +77,10 @@ export function StatusBar({
             : "Ready"}
       </span>
       <div className="source-line" ref={setBar} />
-      <span title={current ? snapshotLabel(current, "detail") : "No run yet"}>
+      <span
+        className="draft-state"
+        title={current ? snapshotLabel(current, "detail") : "No run yet"}
+      >
         <span aria-live="polite">
           {recovery.status === "saved"
             ? hasUnsavedWork

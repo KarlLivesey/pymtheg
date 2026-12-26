@@ -157,6 +157,9 @@ export function SourcePane({
     [range, going],
   );
   const editorActions = useRef<EditorActions | null>(null);
+  const goToFinding = findings?.total
+    ? (backwards: boolean) => editorActions.current?.finding(backwards)
+    : undefined;
   const blockPicker = useRef<HTMLDialogElement>(null);
   const [blockInsertion, setBlockInsertion] = useState<{
     serial: number;
@@ -260,6 +263,7 @@ export function SourcePane({
               onDefinition={() => onNavigate(cursor, false)}
               onReferences={() => onNavigate(cursor, true)}
               onEditInterface={onEditInterface}
+              onFinding={goToFinding}
             />
           </>
         )}
@@ -378,11 +382,7 @@ export function SourcePane({
           report={report}
           path={path}
           isCurrent={checkedCurrent}
-          onFinding={
-            findings?.total
-              ? (backwards) => editorActions.current?.finding(backwards)
-              : undefined
-          }
+          onFinding={goToFinding}
           place={
             editorMode === "text" && caret?.documentId === documentId
               ? caret.place

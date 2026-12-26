@@ -859,6 +859,17 @@
 .line-found:not(.old) .line-faults {
   color: var(--danger);
 }
+/* As wide as what they say at their longest: what stands before them stays. */
+.statusbar > .draft-state {
+  flex: none;
+  justify-content: flex-end;
+  min-width: 11.5rem;
+}
+.line-place {
+  min-width: 13.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 .line-gap {
   flex: 1;
 }
@@ -891,6 +902,9 @@
 @media (max-width: 700px) {
   .line-wide {
     display: none;
+  }
+  .statusbar > .draft-state {
+    min-width: 0;
   }
   /* In sight above the places, and nothing that has the focus under it. */
   .statusbar {
