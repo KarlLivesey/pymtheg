@@ -6,20 +6,17 @@
 import { existsSync } from "node:fs";
 import {
   chmod,
-  copyFile,
   cp,
   link,
-  lstat,
   mkdir,
   readdir,
   readFile,
-  realpath,
   rm,
   stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { Unavailable } from "./toolchain-install.js";
 import { lockRun } from "../../../storage/process-lock.js";
 import { pathDependencies } from "./toolchain-prepare.js";

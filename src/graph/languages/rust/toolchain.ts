@@ -24,24 +24,8 @@
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import {
-  mkdir,
-  readFile,
-  realpath,
-  rm,
-  stat,
-  utimes,
-  writeFile,
-} from "node:fs/promises";
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  posix,
-  relative,
-  sep,
-} from "node:path";
+import { mkdir, readFile, realpath, rm, stat, utimes } from "node:fs/promises";
+import { basename, isAbsolute, join, posix, relative, sep } from "node:path";
 import { hashParts } from "../../../shared/identity.js";
 import type { ScipDocument } from "./scip.js";
 import { applyRustInputs, nativeUnchanged } from "./toolchain-inputs.js";

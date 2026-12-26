@@ -6,7 +6,7 @@
  * check, and the inputs build scripts declared.
  */
 import { readFile, realpath } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { runProcess } from "../../../backends/process.js";
 import { cargoArtifacts, type ExpectedUnits } from "./cargo-units.js";
 import { leftOut, type CountedFiles } from "./toolchain-counted-files.js";

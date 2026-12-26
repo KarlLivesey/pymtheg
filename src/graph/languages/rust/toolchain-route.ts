@@ -12,7 +12,7 @@ import { nestedAnswers } from "./toolchain-nested.js";
 import type { NestedFolder, FurtherInputs } from "./toolchain-cache.js";
 import { mkdir, realpath } from "node:fs/promises";
 import { availableParallelism } from "node:os";
-import { isAbsolute, posix, relative, resolve, sep } from "node:path";
+import { isAbsolute, posix, relative, resolve } from "node:path";
 import type {
   ContextFile,
   GraphFile,

@@ -4,7 +4,6 @@
  * the selected manifest, the Cargo configuration the run reads outside the
  * checkout, and the path dependencies captured manifests name.
  */
-import { createHash } from "node:crypto";
 import {
   closeSync,
   constants,
@@ -12,9 +11,7 @@ import {
   fstatSync,
   lstatSync,
   openSync,
-  readdirSync,
   readFileSync,
-  readlinkSync,
   realpathSync,
   statSync,
 } from "node:fs";
