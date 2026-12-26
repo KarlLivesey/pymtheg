@@ -17,6 +17,8 @@ import {
   type ImportOptions,
 } from "../architecture/import-source.js";
 import * as studio from "../studio/service.js";
+import * as queries from "../studio/service-architecture-queries.js";
+import * as edits from "../architecture/edits.js";
 import { insideProject } from "./inside-project.js";
 import * as agentWorkspace from "./workspace.js";
 import type { AgentWorkspace } from "./workspace.js";
@@ -118,8 +120,8 @@ export function registerDesignDocumentTools(
       const signal = ctx.mcpReq.signal;
       // A write names paths the shared design and a private source both hold.
       const conflicts = async () => {
-        const found = await studio.architecturePrivateConflicts(
-          workspace.access,
+        const found = await queries.architecturePrivateConflicts(
+          workspace.access.architecture,
         );
         return found.length ? { privateConflicts: found } : {};
       };
@@ -165,10 +167,12 @@ export function registerDesignDocumentTools(
         }
         const index = await agentWorkspace
           .orderedPlanningWrite(workspace, async () =>
-            studio.editArchitectureDocument(
-              workspace.access,
+            edits.editArchitectureDocument(
+              workspace.access.architecture,
               a.revision ??
-                (await studio.architectureHead(workspace.access)) ??
+                (await architectureAccess.architectureHead(
+                  workspace.access.architecture,
+                )) ??
                 "",
               path,
               text,

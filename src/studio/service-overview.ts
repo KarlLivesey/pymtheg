@@ -132,7 +132,9 @@ export async function studioOverview(
   // A save between its reads would mix two revisions: read again once, as
   // of the newer one.
   const first = await readOverview(service, signal);
-  const now = await studio.architectureHead(service).catch(() => null);
+  const now = await architectureAccess
+    .architectureHead(service.architecture)
+    .catch(() => null);
   return now === first.revision ? first : readOverview(service, signal);
 }
 
@@ -145,7 +147,7 @@ async function readOverview(
     loadDesignTextForRead(service.root, undefined, signal),
   );
   const active = await part(errors, "architecture", () =>
-    studio.architectureHead(service),
+    architectureAccess.architectureHead(service.architecture),
   );
   const history = active
     ? await part(errors, "history", async () => {

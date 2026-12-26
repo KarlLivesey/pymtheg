@@ -28,6 +28,7 @@ import {
 } from "../architecture/schema.js";
 import { StudioError, type StudioService } from "./service.js";
 import * as studio from "./service.js";
+import * as queries from "./service-architecture-queries.js";
 
 type Kind = PlanItem["kind"];
 const connectionSchema = z.object({
@@ -126,7 +127,7 @@ export async function planHere(
   input: PlanHere,
   signal: AbortSignal,
 ): Promise<{ item: string; version: string }> {
-  const view = await studio.architectureView(service);
+  const view = await queries.architectureView(service.architecture);
   const id = nextRecordId((id) => !!view?.entity("plan:" + id));
   const root = service.root;
   // The record and its place in the open version, in one plan checkpoint;

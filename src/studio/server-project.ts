@@ -19,6 +19,8 @@ import {
   type StudioRoute,
 } from "./server-http.js";
 import * as studio from "./service.js";
+import { architectureHead } from "../architecture/access.js";
+import * as imports from "../architecture/imports.js";
 // Project setup, project details and editor recovery. The setup preview is
 // kept between requests so an import commits only the reviewed documents.
 export function projectRoutes(root: string) {
@@ -106,9 +108,9 @@ export function projectRoutes(root: string) {
               409,
               "Review the broken planning links and explicitly accept them before importing.",
             );
-          const active = await studio.architectureHead(service);
-          const saved = await studio.commitPreparedArchitectureImport(
-            service,
+          const active = await architectureHead(service.architecture);
+          const saved = await imports.commitPreparedArchitectureImport(
+            service.imports,
             prepared.token,
             abort.signal,
           );

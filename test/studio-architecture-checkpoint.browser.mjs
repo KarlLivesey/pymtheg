@@ -7,15 +7,16 @@ import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
-import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import * as imports from "../dist/architecture/imports.js";
 import { openHistory } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-name-version-ui-"));
 let app, browser;
 try {
   app = await startStudio({ path: root });
-  const original = await studio.importArchitecture(
-    app.service,
+  const original = await imports.importArchitecture(
+    app.service.architecture,
     "Initial baseline",
     [{ path: "design.md", text: "Accepted design" }],
     new AbortController().signal,
@@ -67,7 +68,8 @@ try {
   release();
   await expect(form).toHaveCount(0);
   await expect(changes).toBeFocused();
-  const current = (await studio.architectureOverview(app.service)).index;
+  const current = (await queries.architectureOverview(app.service.architecture))
+    .index;
   assert.notEqual(current.id, original.id);
   assert.equal(current.snapshotHash, original.snapshotHash);
   await openHistory(page);

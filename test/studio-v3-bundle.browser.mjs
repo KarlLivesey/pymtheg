@@ -13,7 +13,8 @@ import {
   exportStoreBundle,
 } from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
-import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import { architectureDocument } from "../dist/architecture/store-document.js";
 import { openHistory, openImport } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-v3-ui-"));
@@ -62,16 +63,25 @@ try {
   await expect(
     page.getByRole("button", { name: "Save reviewed import", exact: true }),
   ).toBeVisible();
-  assert.equal((await studio.architectureOverview(app.service)).index, null);
+  assert.equal(
+    (await queries.architectureOverview(app.service.architecture)).index,
+    null,
+  );
   await page
     .getByRole("button", { name: "Save reviewed import", exact: true })
     .click();
   await openHistory(page);
   await expect(page.getByLabel("Stored revision")).toBeVisible();
-  const current = (await studio.architectureOverview(app.service)).index;
+  const current = (await queries.architectureOverview(app.service.architecture))
+    .index;
   assert.equal(
-    (await studio.architectureDocument(app.service, current.id, "règles.md"))
-      .text,
+    (
+      await architectureDocument(
+        app.service.architecture,
+        current.id,
+        "règles.md",
+      )
+    ).text,
     original,
   );
   const preparing = page.waitForResponse((response) =>
@@ -107,12 +117,18 @@ try {
   await startImport(broken);
   await expect(page.getByRole("alert")).toContainText("recorded checksum");
   assert.equal(
-    (await studio.architectureOverview(app.service)).activeRevision,
+    (await queries.architectureOverview(app.service.architecture))
+      .activeRevision,
     current.id,
   );
   assert.equal(
-    (await studio.architectureDocument(app.service, current.id, "règles.md"))
-      .text,
+    (
+      await architectureDocument(
+        app.service.architecture,
+        current.id,
+        "règles.md",
+      )
+    ).text,
     original,
   );
   await page.screenshot({

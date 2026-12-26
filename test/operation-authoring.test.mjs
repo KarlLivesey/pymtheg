@@ -13,6 +13,7 @@ import {
 } from "../dist/architecture/source-contracts.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
 
 // ---- operation-authoring
 const file = "/tmp/pym-operation-rules.pym";
@@ -189,7 +190,12 @@ test("an authored operation-rule change reaches every imported caller and their 
     for (let i = 0; i < 3; i++)
       assert.ok(affected.has(`source:${paths[i]}#work${i}`));
     assert.ok(!affected.has("source:main.pym#independent"));
-    const work = await studio.architectureWork(service, revision.id, signal);
+    const work = await queries.architectureWork(
+      service.architecture,
+      service.sources,
+      revision.id,
+      signal,
+    );
     assert.ok(
       work.some(
         (item) =>

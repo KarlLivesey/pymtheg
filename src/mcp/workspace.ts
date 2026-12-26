@@ -65,6 +65,7 @@ import type { ProjectIR } from "../semantic/core.js";
 import * as emissionStore from "./emissions.js";
 import * as projectInventories from "./inventories.js";
 import * as studio from "../studio/service.js";
+import * as queries from "../studio/service-architecture-queries.js";
 import { forgetKeptAnswers } from "../architecture/plan-status-memo.js";
 import * as linkJobs from "./links-jobs.js";
 import * as graphJobs from "./graph-jobs.js";
@@ -93,7 +94,7 @@ export interface AgentRun extends MachineChecks {
   inputBuffers?: Record<string, string>;
   /** What the run analysed, so an evicted typed model can be derived again. */
   analysed?: { kind: string; checkScope?: AgentRequest["checkScope"] };
-  planImpact?: Awaited<ReturnType<typeof studio.candidatePlanImpact>> | null;
+  planImpact?: Awaited<ReturnType<typeof queries.candidatePlanImpact>> | null;
   planImpactError?: string;
   /** The planning records linked to what the run verified: the
    * declarations its completed results are about. */
@@ -568,8 +569,8 @@ async function execute(
   if (kind === "check" && !signal.aborted) {
     if (sourceCatalogue) {
       try {
-        run.planImpact = await studio.candidatePlanImpact(
-          workspace.access,
+        run.planImpact = await queries.candidatePlanImpact(
+          workspace.access.architecture,
           sourceCatalogue,
           report.snapshot.files.map((f) => relative(workspace.root, f.file)),
           signal,
@@ -583,8 +584,8 @@ async function execute(
   }
   if (ir && !signal.aborted)
     try {
-      run.records = await studio.verifiedRecords(
-        workspace.access,
+      run.records = await queries.verifiedRecords(
+        workspace.access.architecture,
         verifiedSources(ir, report, workspace.root),
       );
     } catch {

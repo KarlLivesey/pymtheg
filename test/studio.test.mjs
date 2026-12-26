@@ -26,6 +26,7 @@ import {
   draftBlocked,
 } from "../dist/architecture/draft-writer.js";
 import * as studio from "../dist/studio/service.js";
+import * as imports from "../dist/architecture/imports.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import {
   createCodeLink,
@@ -263,8 +264,8 @@ test("an architecture write and an input trial run side by side", async () => {
     );
     const run = await finishedRun(app, () => studio.start(app, check()));
     const [saved, result] = await Promise.all([
-      studio.importArchitecture(
-        app,
+      imports.importArchitecture(
+        app.architecture,
         "Notes",
         [{ path: "notes.md", text: "A note" }],
         new AbortController().signal,

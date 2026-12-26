@@ -11,6 +11,9 @@ import { indexArchitecture } from "../dist/architecture/model.js";
 import { prepareHeadingIdentities } from "../dist/architecture/heading-identities.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import * as edits from "../dist/architecture/edits.js";
+import * as imports from "../dist/architecture/imports.js";
 import {
   closeArchitectureStore,
   openArchitectureStore,
@@ -236,15 +239,17 @@ test("Studio keeps a section's links and evidence through anchored renames and e
   try {
     let text =
       "## Notes\nTBD\n## R03 Keep writes\nDurability rule.\n### Detail\nfsync before ack\n## R04 Read rules\nOriginal sibling\n";
-    let state = await studio.importArchitecture(
-      app,
+    let state = await imports.importArchitecture(
+      app.architecture,
       "Initial",
       [doc(text)],
       signal,
     );
     const notes = state.entities.find((e) => e.name === "Notes").id,
       r03 = state.entities.find((e) => e.key === "R03").id;
-    const r03Text = (await studio.architectureRecord(app, state.id, r03)).data;
+    const r03Text = (
+      await queries.architectureRecord(app.architecture, state.id, r03)
+    ).data;
     assert.match(r03Text, /fsync before ack/, "child sections belong to R03");
     assert.doesNotMatch(r03Text, /Original sibling/);
     state = await studio.savePlanItem(
@@ -300,8 +305,8 @@ test("Studio keeps a section's links and evidence through anchored renames and e
     // The saved revision's index, as a read gives it (the edit returns
     // only the new revision).
     const edit = async (from, to, label) => {
-      const saved = await studio.editArchitectureDocument(
-        app,
+      const saved = await edits.editArchitectureDocument(
+        app.architecture,
         state.id,
         "REQ.md",
         (text = text.replace(from, to)),
@@ -316,9 +321,9 @@ test("Studio keeps a section's links and evidence through anchored renames and e
       }
     };
     const stale = async () =>
-      (await studio.architectureWork(app, state.id)).some(
-        (i) => i.id === "plan:D1" && i.kind === "stale-evidence",
-      );
+      (
+        await queries.architectureWork(app.architecture, app.sources, state.id)
+      ).some((i) => i.id === "plan:D1" && i.kind === "stale-evidence");
 
     state = await edit("Original sibling", "Changed sibling", "Sibling");
     assert.equal(
@@ -333,8 +338,8 @@ test("Studio keeps a section's links and evidence through anchored renames and e
       "a child section change stales R03 evidence",
     );
     await assert.rejects(
-      studio.editArchitectureDocument(
-        app,
+      edits.editArchitectureDocument(
+        app.architecture,
         state.id,
         "REQ.md",
         text.replace("## Notes\nTBD", "## New notes\nDifferent"),

@@ -11,6 +11,10 @@ import { newPlanItem } from "../dist/architecture/planning.js";
 import { openArchitectureWork } from "../dist/architecture/work.js";
 import { linkComparisonBase } from "../dist/architecture/schema.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import { architectureHead } from "../dist/architecture/access.js";
+import * as edits from "../dist/architecture/edits.js";
+import { architectureDocument } from "../dist/architecture/store-document.js";
 import {
   readStoreRevisionView,
   readStoreViewAsync,
@@ -49,11 +53,12 @@ async function withService(run) {
           )
         ).id,
       record: async (rev, id) =>
-        (await studio.architectureRecord(app, rev, "plan:" + id)).data,
+        (await queries.architectureRecord(app.architecture, rev, "plan:" + id))
+          .data,
       issues: async (rev, id) =>
-        (await studio.architectureWork(app, rev)).filter(
-          (i) => i.id === "plan:" + id,
-        ),
+        (
+          await queries.architectureWork(app.architecture, app.sources, rev)
+        ).filter((i) => i.id === "plan:" + id),
       restart: async () => {
         await studio.close(app);
         app = studio.createStudioService(root);
@@ -91,8 +96,8 @@ test("a link reports target changes since it was added until the plan reviews it
     assert.equal(stored.linkReviewRevision, undefined);
     assert.deepEqual(stored.linkBaselines, { "plan:dec-a": r1 });
     assert.deepEqual(
-      (await studio.architectureRecord(app, r5, "plan:req-b")).entity.planning
-        .linkBaselines,
+      (await queries.architectureRecord(app.architecture, r5, "plan:req-b"))
+        .entity.planning.linkBaselines,
       {
         "plan:dec-a": r1,
       },
@@ -156,8 +161,8 @@ test("a link reports target changes since it was added until the plan reviews it
     // revision's whole index shows, with the pages changed since parsed
     // (the plan here) and the others read from the rows (the plan of the
     // revision before a Markdown edit).
-    const notes = await studio.editArchitectureDocument(
-      app,
+    const notes = await edits.editArchitectureDocument(
+      app.architecture,
       rev,
       "architecture/notes.md",
       "# Notes\n",
@@ -168,21 +173,21 @@ test("a link reports target changes since it was added until the plan reviews it
     // escaped slash): an earlier revision holding it, though the active
     // revision holds it too, is read from its text, not the empty rows.
     // (The active revision's own view is the rows', left as it is here.)
-    const { text: plan } = await studio.architectureDocument(
-      app,
+    const { text: plan } = await architectureDocument(
+      app.architecture,
       notes.id,
       planPath,
     );
-    const escaped = await studio.editArchitectureDocument(
-      app,
+    const escaped = await edits.editArchitectureDocument(
+      app.architecture,
       notes.id,
       planPath,
       plan.replace("pymtheg.plan/v1", "pymtheg.plan\\/v1"),
       "Escaped",
       signal,
     );
-    const later = await studio.editArchitectureDocument(
-      app,
+    const later = await edits.editArchitectureDocument(
+      app.architecture,
       escaped.id,
       "architecture/notes.md",
       "# Notes\n\nMore.\n",
@@ -190,7 +195,7 @@ test("a link reports target changes since it was added until the plan reviews it
       signal,
     );
     const store = await app.architecture.architectureStore;
-    assert.equal(later.id, await studio.architectureHead(app));
+    assert.equal(later.id, await architectureHead(app.architecture));
     for (const id of [r1, r2, r4, rev, notes.id, escaped.id]) {
       const side = await readStoreRevisionView(store, id),
         whole = await readStoreViewAsync(store, id);

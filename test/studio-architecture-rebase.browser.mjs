@@ -9,6 +9,8 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import { architectureHead } from "../dist/architecture/access.js";
 import { withDesignLock } from "../dist/architecture/design-lock.js";
 import { until } from "./until.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
@@ -102,14 +104,20 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  const index = (await studio.architectureOverview(app.service)).index;
+  const index = (await queries.architectureOverview(app.service.architecture))
+    .index;
   assert.equal(
     index.entities.find((e) => e.id === "plan:R1").name,
     "My recovered decision",
   );
   assert.equal(
-    (await studio.architectureRecord(app.service, initial.id, "plan:R1")).data
-      .title,
+    (
+      await queries.architectureRecord(
+        app.service.architecture,
+        initial.id,
+        "plan:R1",
+      )
+    ).data.title,
     "Original decision",
   );
   await page.screenshot({
@@ -146,7 +154,7 @@ try {
     exact: true,
   });
   await expect(save).toBeFocused();
-  assert.equal(await studio.architectureHead(app.service), index.id);
+  assert.equal(await architectureHead(app.service.architecture), index.id);
   await save.press("Enter");
   await expect(form).toHaveCount(0);
   await expect(page.locator(".architecture-detail .record-state")).toHaveText(
@@ -157,7 +165,7 @@ try {
   // their turn. Another record lands on top; the same record is a conflict.
   await studio.savePlanItem(
     app.service,
-    await studio.architectureHead(app.service),
+    await architectureHead(app.service.architecture),
     { ...newPlanItem("R2"), title: "Second decision", owner: "architecture" },
     "Add R2",
     signal,
@@ -220,9 +228,9 @@ try {
   };
   const titleOf = async (id) =>
     (
-      await studio.architectureRecord(
-        app.service,
-        await studio.architectureHead(app.service),
+      await queries.architectureRecord(
+        app.service.architecture,
+        await architectureHead(app.service.architecture),
         "plan:" + id,
       )
     ).data.title;

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-create-only-ui-"));
 let app, browser;
@@ -77,10 +78,16 @@ try {
   await expect(
     form.getByRole("button", { name: "Save planning record", exact: true }),
   ).toBeDisabled();
-  const state = (await studio.architectureOverview(app.service)).index;
+  const state = (await queries.architectureOverview(app.service.architecture))
+    .index;
   assert.equal(
-    (await studio.architectureRecord(app.service, state.id, "plan:REQ-1")).data
-      .detail,
+    (
+      await queries.architectureRecord(
+        app.service.architecture,
+        state.id,
+        "plan:REQ-1",
+      )
+    ).data.detail,
     "Important reasoning",
   );
   await form.getByLabel("Record ID", { exact: true }).fill("REQ-2");
@@ -99,20 +106,36 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  const after = (await studio.architectureOverview(app.service)).index;
+  const after = (await queries.architectureOverview(app.service.architecture))
+    .index;
   assert.equal(
-    (await studio.architectureRecord(app.service, after.id, "plan:REQ-1")).data
-      .detail,
+    (
+      await queries.architectureRecord(
+        app.service.architecture,
+        after.id,
+        "plan:REQ-1",
+      )
+    ).data.detail,
     "Important reasoning",
   );
   assert.equal(
-    (await studio.architectureRecord(app.service, after.id, "plan:REQ-2")).data
-      .title,
+    (
+      await queries.architectureRecord(
+        app.service.architecture,
+        after.id,
+        "plan:REQ-2",
+      )
+    ).data.title,
     "Unrelated new idea",
   );
   assert.deepEqual(
-    (await studio.architectureRecord(app.service, after.id, "plan:REQ-2")).data
-      .links,
+    (
+      await queries.architectureRecord(
+        app.service.architecture,
+        after.id,
+        "plan:REQ-2",
+      )
+    ).data.links,
     [{ kind: "depends-on", target: "plan:REQ-1" }],
   );
   console.log(

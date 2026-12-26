@@ -109,6 +109,11 @@ import { architectureIndexVersion } from "../dist/architecture/schema.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { hash } from "../dist/shared/identity.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import { architectureRecordsPage } from "../dist/studio/service-architecture-records.js";
+import * as edits from "../dist/architecture/edits.js";
+import { architectureDocument } from "../dist/architecture/store-document.js";
+import * as imports from "../dist/architecture/imports.js";
 import { overviewSummary } from "../dist/studio/service-revision-index.js";
 
 const signal = new AbortController().signal;
@@ -1245,11 +1250,12 @@ test("read-only browsing of an outdated database changes no bytes or permissions
     const service = studio.createStudioService(root);
     try {
       assert.equal(
-        (await studio.architectureOverview(service)).index.id,
+        (await queries.architectureOverview(service.architecture)).index.id,
         index.id,
       );
       assert.equal(
-        (await studio.architectureDocument(service, index.id, "notes.md")).text,
+        (await architectureDocument(service.architecture, index.id, "notes.md"))
+          .text,
         "A retained decision",
       );
     } finally {
@@ -1438,13 +1444,16 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       }),
     };
     const old = indexArchitecture([catalogue]);
-    const preview = await studio.previewArchitectureHistory(
-      app,
+    const preview = await imports.previewArchitectureHistory(
+      app.imports,
       archiveOf([catalogue], old.id),
       signal,
     );
-    await studio.commitArchitectureHistory(app, preview.token, signal);
-    assert.equal((await studio.architectureOverview(app)).index.id, old.id);
+    await imports.commitArchitectureHistory(app.imports, preview.token, signal);
+    assert.equal(
+      (await queries.architectureOverview(app.architecture)).index.id,
+      old.id,
+    );
 
     const reviewed = await studio.savePlanItem(
       app,
@@ -1466,8 +1475,8 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
     // is the one read of it once it is not (a side made from its stored
     // documents, nothing indexed whole).
     const recordsOfReviewed = () =>
-      studio.architectureRecordsPage(
-        app,
+      architectureRecordsPage(
+        app.architecture,
         reviewed.id,
         {},
         {
@@ -1476,9 +1485,13 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
         },
       );
     const asHead = await recordsOfReviewed();
-    const findings = await studio.architectureWork(app, reviewed.id);
-    const named = await studio.nameArchitectureVersion(
-      app,
+    const findings = await queries.architectureWork(
+      app.architecture,
+      app.sources,
+      reviewed.id,
+    );
+    const named = await edits.nameArchitectureVersion(
+      app.architecture,
       reviewed.id,
       "Ready for API review",
       signal,
@@ -1486,32 +1499,46 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
     assert.notEqual(named.id, reviewed.id);
     assert.equal(
       named.snapshotHash,
-      (await studio.architectureOverview(app, reviewed.id)).index.snapshotHash,
+      (await queries.architectureOverview(app.architecture, reviewed.id)).index
+        .snapshotHash,
     );
     assert.deepEqual(await recordsOfReviewed(), asHead);
-    const diff = await studio.compareArchitecture(app, named.id, reviewed.id);
+    const diff = await queries.compareArchitecture(
+      app.architecture,
+      named.id,
+      reviewed.id,
+    );
     assert.deepEqual([diff.changed, diff.added, diff.removed], [[], [], []]);
-    const afterNaming = await studio.architectureWork(app, named.id);
+    const afterNaming = await queries.architectureWork(
+      app.architecture,
+      app.sources,
+      named.id,
+    );
     assert.deepEqual(afterNaming, findings);
     assert.ok(
       !afterNaming.some((i) => i.kind === "stale-evidence"),
       "naming a version does not stale linked evidence",
     );
     await assert.rejects(
-      studio.nameArchitectureVersion(app, reviewed.id, "Stale name", signal),
+      edits.nameArchitectureVersion(
+        app.architecture,
+        reviewed.id,
+        "Stale name",
+        signal,
+      ),
       /current architecture changed/,
     );
-    const overview = await studio.architectureOverview(app);
+    const overview = await queries.architectureOverview(app.architecture);
     assert.equal(overview.index.id, named.id);
     // The summary overview (`summary=1`) is the whole one with counts in
     // place of the records, for the active revision and an older one.
     for (const revision of [undefined, reviewed.id]) {
-      const { index, ...whole } = await studio.architectureOverview(
-        app,
+      const { index, ...whole } = await queries.architectureOverview(
+        app.architecture,
         revision,
       );
       assert.deepEqual(
-        await studio.architectureOverview(app, revision, true),
+        await queries.architectureOverview(app.architecture, revision, true),
         {
           ...whole,
           index: { ...index, entities: [], edges: [] },
@@ -1535,7 +1562,11 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
         text,
       }));
       await assert.rejects(
-        studio.previewArchitectureHistory(app, archiveOf(documents), signal),
+        imports.previewArchitectureHistory(
+          app.imports,
+          archiveOf(documents),
+          signal,
+        ),
         error,
       );
     }
@@ -1550,9 +1581,9 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
         `architecture/plan/0000${n}.json`,
         ids.map((id) => planRecord(id, { title: "Record " + id })),
       );
-    let paged = await studio.editArchitectureDocument(
-      app,
-      (await studio.architectureOverview(app)).activeRevision,
+    let paged = await edits.editArchitectureDocument(
+      app.architecture,
+      (await queries.architectureOverview(app.architecture)).activeRevision,
       page(1, ["P0"]).path,
       page(
         1,
@@ -1561,8 +1592,8 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       "Page 1",
       signal,
     );
-    paged = await studio.editArchitectureDocument(
-      app,
+    paged = await edits.editArchitectureDocument(
+      app.architecture,
       paged.id,
       page(2, ["Q1"]).path,
       page(2, ["Q1"]).text,
@@ -1570,7 +1601,11 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       signal,
     );
     const edit = async (title) => {
-      const q1 = await studio.architectureRecord(app, paged.id, "plan:Q1");
+      const q1 = await queries.architectureRecord(
+        app.architecture,
+        paged.id,
+        "plan:Q1",
+      );
       return studio.savePlanItem(
         app,
         paged.id,
@@ -1587,8 +1622,8 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
         planRecord("N" + i, { title: "Record N" + i }),
       ),
     );
-    paged = await studio.editArchitectureDocument(
-      app,
+    paged = await edits.editArchitectureDocument(
+      app.architecture,
       paged.id,
       plan.path,
       plan.text,
@@ -1600,8 +1635,8 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       // A document save reads the text of a note it leaves alone only to
       // check it, however many steps ask about it; damaged, it refuses.
       const put = async (path, text) =>
-        (paged = await studio.editArchitectureDocument(
-          app,
+        (paged = await edits.editArchitectureDocument(
+          app.architecture,
           paged.id,
           path,
           text,
@@ -1669,14 +1704,15 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       const refused = async (damage) => {
         const other = studio.createStudioService(root);
         try {
-          if (damage === "one") await studio.architectureOverview(other);
+          if (damage === "one")
+            await queries.architectureOverview(other.architecture);
           db.prepare(
             damage === "one"
               ? `DELETE FROM document_list_rows WHERE list IN ${lists} AND path=?2`
               : `DELETE FROM document_list_rows WHERE list IN ${lists}`,
           ).run(snapshot, ...(damage === "one" ? [held] : []));
           await assert.rejects(
-            studio.compareArchitecture(other, paged.id, paged.id),
+            queries.compareArchitecture(other.architecture, paged.id, paged.id),
             /identity mismatch/,
             damage,
           );

@@ -13,13 +13,16 @@ import {
 } from "../dist/architecture/work.js";
 import { proposeContractChange } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import * as edits from "../dist/architecture/edits.js";
+import * as imports from "../dist/architecture/imports.js";
 const signal = new AbortController().signal;
 test("retitled linked heading asks for review; explicit acknowledgement preserves original proposal provenance", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-retitle-review-")),
     app = studio.createStudioService(root);
   try {
-    const baseline = await studio.importArchitecture(
-      app,
+    const baseline = await imports.importArchitecture(
+      app.architecture,
       "Original architecture",
       [
         {
@@ -45,16 +48,23 @@ test("retitled linked heading asks for review; explicit acknowledgement preserve
       "Accept WAL",
       signal,
     );
-    assert.deepEqual(await studio.architectureWork(app, planned.id), []);
-    const changed = await studio.editArchitectureDocument(
-      app,
+    assert.deepEqual(
+      await queries.architectureWork(app.architecture, app.sources, planned.id),
+      [],
+    );
+    const changed = await edits.editArchitectureDocument(
+      app.architecture,
       planned.id,
       "decision.md",
       "## Separate journal {#storage}\nUse a separate journal.",
       "Change storage",
       signal,
     );
-    const issues = await studio.architectureWork(app, changed.id);
+    const issues = await queries.architectureWork(
+      app.architecture,
+      app.sources,
+      changed.id,
+    );
     assert.equal(issues.length, 1);
     assert.equal(issues[0].kind, "retitled-target");
     assert.equal(issues[0].target, heading.id);
@@ -68,12 +78,23 @@ test("retitled linked heading asks for review; explicit acknowledgement preserve
       signal,
       { document: "architecture/plan.json", originalId: "D1" },
     );
-    assert.deepEqual(await studio.architectureWork(app, accepted.id), []);
-    const record = await studio.architectureRecord(app, accepted.id, "plan:D1");
+    assert.deepEqual(
+      await queries.architectureWork(
+        app.architecture,
+        app.sources,
+        accepted.id,
+      ),
+      [],
+    );
+    const record = await queries.architectureRecord(
+      app.architecture,
+      accepted.id,
+      "plan:D1",
+    );
     assert.equal(record.data.originRevision, baseline.id);
     assert.equal(record.data.linkReviewRevision, changed.id);
-    const newer = await studio.editArchitectureDocument(
-      app,
+    const newer = await edits.editArchitectureDocument(
+      app.architecture,
       accepted.id,
       "decision.md",
       "## Journal with fsync {#storage}\nUse a separate journal.",
@@ -81,9 +102,9 @@ test("retitled linked heading asks for review; explicit acknowledgement preserve
       signal,
     );
     assert.ok(
-      (await studio.architectureWork(app, newer.id)).some(
-        (i) => i.kind === "retitled-target",
-      ),
+      (
+        await queries.architectureWork(app.architecture, app.sources, newer.id)
+      ).some((i) => i.kind === "retitled-target"),
     );
   } finally {
     await studio.close(app);
@@ -95,8 +116,8 @@ test("unchanged heading titles still require relationship review after subsectio
   const root = await mkdtemp(join(tmpdir(), "pym-content-link-review-")),
     app = studio.createStudioService(root);
   try {
-    const base = await studio.importArchitecture(
-      app,
+    const base = await imports.importArchitecture(
+      app.architecture,
       "Durability",
       [
         {
@@ -121,15 +142,19 @@ test("unchanged heading titles still require relationship review after subsectio
       "Accept durability",
       signal,
     );
-    const changed = await studio.editArchitectureDocument(
-      app,
+    const changed = await edits.editArchitectureDocument(
+      app.architecture,
       planned.id,
       "design.md",
       "## NFR-7 Durability\n### Acknowledgement\nNO fsync",
       "Relax durability",
       signal,
     );
-    const issues = await studio.architectureWork(app, changed.id);
+    const issues = await queries.architectureWork(
+      app.architecture,
+      app.sources,
+      changed.id,
+    );
     assert.ok(
       issues.some(
         (i) => i.kind === "changed-target" && i.target === heading.id,
@@ -143,7 +168,14 @@ test("unchanged heading titles still require relationship review after subsectio
       signal,
       { document: "architecture/plan.json", originalId: "D1" },
     );
-    assert.deepEqual(await studio.architectureWork(app, reviewed.id), []);
+    assert.deepEqual(
+      await queries.architectureWork(
+        app.architecture,
+        app.sources,
+        reviewed.id,
+      ),
+      [],
+    );
   } finally {
     await studio.close(app);
     await rm(root, { recursive: true, force: true });
