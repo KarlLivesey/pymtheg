@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import {
   readTypeDefinition,
   type TypeDefinitionDescription,
-} from "../../src/studio/interface-data";
+} from "../../src/editing/interface-data";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
-import type { TypeDraft } from "../../src/studio/type-edit-data";
+import type { TypeDraft } from "../../src/editing/type-edit-data";
 import { api } from "./api";
 import { object, type RunCheck } from "./app-helpers";
 

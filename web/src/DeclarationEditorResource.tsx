@@ -2,7 +2,7 @@
 import type {
   NewDeclaration,
   ResourceDefinition,
-} from "../../src/studio/declaration-data";
+} from "../../src/editing/declaration-data";
 import { Button } from "./ui/Button";
 
 // Edits a resource lifecycle: its states, cleanup states and transitions.

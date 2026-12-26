@@ -5,15 +5,15 @@ import type { ProjectIR } from "../semantic/core.js";
 import type { SourcePolicy } from "../shared/source-policy.js";
 import { analyseInWorker } from "../cli/coordinator.js";
 import { staleSourcesAsync } from "../language/project.js";
-import { createDeclaration } from "./declaration-authoring.js";
+import { createDeclaration } from "../editing/declaration-authoring.js";
 import {
   declarationSchema,
   declarationTypeSelectionsSchema,
-} from "./declaration-data.js";
+} from "../editing/declaration-data.js";
 
 export class DeclarationImportConflict extends Error {}
-import { declarationTypeReferences } from "./declaration-references.js";
-export { declarationTypeReferences } from "./declaration-references.js";
+import { declarationTypeReferences } from "../editing/declaration-references.js";
+export { declarationTypeReferences } from "../editing/declaration-references.js";
 /** One fresh canonical IR checks the target buffer and every explicitly selected type source. */
 export async function previewDeclarationImports(options: {
   ir: ProjectIR;

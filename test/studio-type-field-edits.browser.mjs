@@ -24,7 +24,7 @@ try {
       contents: `import React, {useState, useRef} from 'react';
       import {createRoot} from 'react-dom/client';
       import {RecipeFields} from './web/src/RecipeForm';
-      import {defaultRecipeOptions} from './src/studio/recipes';
+      import {defaultRecipeOptions} from './src/editing/recipes';
       function Fixture() {
         const [options,setOptions] = useState({...defaultRecipeOptions, name:'checkout', inputs:[{name:'order',type:{kind:'record',name:'Order',fields:[{name:'customer',type:'String'},{name:'field2',type:{kind:'unselected'}}]}}]});
         const pending = useRef(options); const [render,setRender]=useState(0);

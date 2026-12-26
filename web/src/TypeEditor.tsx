@@ -4,18 +4,18 @@ import { useState } from "react";
 import { api } from "./api";
 import { displayValue } from "./display";
 import { InterfaceTypeEditor } from "./InterfaceTypeEditor";
-import { describeDraftType } from "../../src/studio/interface-description";
-import type { InterfaceType } from "../../src/studio/interface-builder";
+import { describeDraftType } from "../../src/editing/interface-description";
+import type { InterfaceType } from "../../src/editing/interface-builder";
 import {
   mergeTypeDefinitions,
   type TypeDefinition,
   type TypeDraft,
-} from "../../src/studio/type-edit-data";
+} from "../../src/editing/type-edit-data";
 import {
   readSourceEditPreview,
   type SourceEditPreview,
   type TypeDefinitionDescription,
-} from "../../src/studio/interface-data";
+} from "../../src/editing/interface-data";
 
 function conflictText(value: unknown): string {
   if (value === undefined) return "Removed";

@@ -46,7 +46,7 @@ export default defineConfig(
   // by every surface and depends on none of them.
   {
     files: [
-      "src/{analysis,architecture,backends,behaviour,contracts,graph,language,project,reporting,semantic,shared,storage}/**",
+      "src/{analysis,architecture,backends,behaviour,contracts,editing,graph,language,project,reporting,semantic,shared,storage}/**",
     ],
     rules: {
       "no-restricted-imports": [

@@ -3,19 +3,19 @@ import {
   describeOperationContract,
   rewriteOperationContract,
   operationContractSchema,
-} from "../studio/operation-contract.js";
+} from "../editing/operation-contract.js";
 import {
   declarationTypeSelectionsSchema,
   declarationKinds,
   declarationSchema,
   resourceDefinitionSchema,
   declarationTemplate,
-} from "../studio/declaration-data.js";
+} from "../editing/declaration-data.js";
 import {
   describeResourceDefinition,
   rewriteResourceDefinition,
-} from "../studio/resource-authoring.js";
-import { searchInterfaces } from "../studio/interface-search.js";
+} from "../editing/resource-authoring.js";
+import { searchInterfaces } from "../editing/interface-search.js";
 import {
   interfaceInput,
   interfaceOutput,
@@ -27,13 +27,13 @@ import {
   describeTypeDefinition,
   resumeSignature,
   rewriteSignature,
-} from "../studio/signature.js";
-import { declarationContext } from "../studio/declaration-authoring.js";
-import { rewriteType } from "../studio/type-edit.js";
+} from "../editing/signature.js";
+import { declarationContext } from "../editing/declaration-authoring.js";
+import { rewriteType } from "../editing/type-edit.js";
 import {
   readSignatureEdit,
   readInterfaceDraft,
-} from "../studio/interface-data.js";
+} from "../editing/interface-data.js";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { AgentWorkspace } from "./workspace.js";

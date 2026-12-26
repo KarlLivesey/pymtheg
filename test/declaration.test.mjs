@@ -3,14 +3,14 @@ import { json, hash } from "../dist/shared/identity.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyseFile } from "../dist/analysis/index.js";
-import { readSourceEditPreview } from "../dist/studio/interface-data.js";
+import { readSourceEditPreview } from "../dist/editing/interface-data.js";
 import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   initialDeclaration,
   declarationDraftSchema,
-} from "../dist/studio/declaration-data.js";
+} from "../dist/editing/declaration-data.js";
 import { previewDeclarationImports } from "../dist/studio/declaration-imports.js";
 import * as recoveryStore from "../dist/studio/recovery.js";
 
@@ -22,7 +22,7 @@ const model = (text = source) =>
   analyseFile(file, () => {}, { buffers: { [file]: text } });
 test("new operation is a real checked signature, with explicit effects and unknown work", async () => {
   const { createDeclaration } = await import(
-    "../dist/studio/declaration-authoring.js"
+    "../dist/editing/declaration-authoring.js"
   );
   const { ir } = model();
   const preview = readSourceEditPreview(
@@ -82,7 +82,7 @@ test("new operation is a real checked signature, with explicit effects and unkno
 });
 test("data and lifecycle creation preserve existing source and expose real ownership obligations", async () => {
   const { createDeclaration } = await import(
-    "../dist/studio/declaration-authoring.js"
+    "../dist/editing/declaration-authoring.js"
   );
   let { ir } = model();
   const shape = createDeclaration(
@@ -151,7 +151,7 @@ test("data and lifecycle creation preserve existing source and expose real owner
 
 test("an undeclared operation metric stays unresolved when that metric is checked", async () => {
   const { createDeclaration } = await import(
-    "../dist/studio/declaration-authoring.js"
+    "../dist/editing/declaration-authoring.js"
   );
   const { ir } = model();
   const preview = createDeclaration(

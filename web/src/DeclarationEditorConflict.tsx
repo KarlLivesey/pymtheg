@@ -2,12 +2,12 @@
 import {
   mergeResourceDefinitions,
   resourceChanges,
-} from "../../src/studio/resource-merge";
+} from "../../src/editing/resource-merge";
 import type {
   DeclarationDraft,
   NewDeclaration,
   ResourceDescription,
-} from "../../src/studio/declaration-data";
+} from "../../src/editing/declaration-data";
 import { Button } from "./ui/Button";
 
 // Compares an edited lifecycle with the one now on disk and resolves them.

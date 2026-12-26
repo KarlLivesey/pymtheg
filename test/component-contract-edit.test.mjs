@@ -5,11 +5,11 @@ import { analyseFile } from "../dist/analysis/index.js";
 import {
   describeOperationContract,
   rewriteOperationContract,
-} from "../dist/studio/operation-contract.js";
+} from "../dist/editing/operation-contract.js";
 import {
   describeSignature,
   rewriteSignature,
-} from "../dist/studio/signature.js";
+} from "../dist/editing/signature.js";
 const file = "/tmp/component-contract.pym";
 const source =
   "op step() -> Unit cost calls exact 1;\nflow work(count: Nat) -> Nat\n  requires count > 0 // caller note\n  ensures result >= 0 // output note\n  bound count <= 50 // loop count\n  budget calls <= 50 // work limit\n{ for i in count { call step(); } return count; }";

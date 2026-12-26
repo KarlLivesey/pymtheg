@@ -4,7 +4,10 @@ import {
   storagePath,
   openDatabase,
 } from "../storage/local.js";
-import { readRecipeFormDraft, type RecipeFormDraft } from "./recipes.js";
+import {
+  readRecipeFormDraft,
+  type RecipeFormDraft,
+} from "../editing/recipes.js";
 import {
   mkdir,
   realpath,
@@ -18,16 +21,19 @@ import { fileURLToPath } from "node:url";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { Ajv } from "ajv";
 import { z } from "zod";
-import { readInterfaceDraft, type InterfaceDraft } from "./interface-data.js";
-import { readTypeDraft, type TypeDraft } from "./type-edit-data.js";
+import {
+  readInterfaceDraft,
+  type InterfaceDraft,
+} from "../editing/interface-data.js";
+import { readTypeDraft, type TypeDraft } from "../editing/type-edit-data.js";
 import { json } from "../shared/identity.js";
 import { rolledBack } from "../storage/write-lock.js";
 import { atomicWrite } from "../reporting/publish.js";
 import { isCallableShape } from "./shapes.js";
 import { withoutRunBuffers, type StudioRun } from "./protocol.js";
 import { rangeDraftsSchema } from "./range-data.js";
-import { operationDraftSchema } from "./operation-data.js";
-import { declarationDraftSchema } from "./declaration-data.js";
+import { operationDraftSchema } from "../editing/operation-data.js";
+import { declarationDraftSchema } from "../editing/declaration-data.js";
 const settingsSchema = z
   .object({
     seed: z.string().max(80),

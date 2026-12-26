@@ -2,7 +2,7 @@
 // The type catalogue offered by the new-design form: the record and choice
 // types of the latest checked design, reloaded when that check changes.
 import { useEffect, useState } from "react";
-import type { InterfaceContext } from "../../src/studio/interface-builder";
+import type { InterfaceContext } from "../../src/editing/interface-builder";
 import type { StudioRun } from "../../src/studio/protocol";
 import { api } from "./api";
 import { absolutePath, object, relativePath } from "./app-helpers";

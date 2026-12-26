@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { z } from "zod";
 import type { BlockDocument, DesignBlock } from "./block-document.js";
-import { validateNumericRange } from "./numeric-range.js";
+import { validateNumericRange } from "../editing/numeric-range.js";
 const span = z.object({
   start: z.number().int().nonnegative(),
   end: z.number().int().nonnegative(),
