@@ -120,6 +120,8 @@ export type SelectionTarget =
   | { kind: "record"; id: string; label: string; revision: string }
   | { kind: "document"; path: string; fragment: string; revision: string };
 
+type Overview = import("zod").infer<typeof overviewSchema>;
+
 /**
  * Loads the stored architecture overview and the record, document or
  * revision comparison shown from it. Loading an overview replaces every
@@ -184,6 +186,9 @@ export function useArchitectureOverview({
     >(null);
   const [impactCount, setImpactCount] = useState(30);
   const loading = useRef<AbortController | null>(null);
+  /** The overview being read to take the place of the one shown: what someone
+   * chooses in the old one meanwhile is opened in this one. */
+  const newer = useRef<Promise<Overview> | null>(null);
   /** What the last overview that could not be read said. */
   const unread = useRef("");
   const selection = useRef<AbortController | null>(null);
@@ -220,7 +225,7 @@ export function useArchitectureOverview({
     return request;
   }
   function clearOverviewView() {
-    closeOpened();
+    hideOpened();
     setDifference(null);
     setBaseline("");
     setOverviewPending(true);
@@ -246,17 +251,13 @@ export function useArchitectureOverview({
       throw e;
     }
   }
-  function showOverview(
-    request: AbortController,
-    data: import("zod").infer<typeof overviewSchema>,
-  ) {
+  function showOverview(request: AbortController, data: Overview) {
     if (request.signal.aborted) return data;
     // An error shown for another reason stays.
     const before = unread.current;
     if (before) setError((shown) => (shown === before ? "" : shown));
     unread.current = "";
     onRead();
-    cancelSelection();
     setIndex(data.index);
     setSummary(data.summary ?? null);
     setRevisions(data.revisions);
@@ -276,17 +277,22 @@ export function useArchitectureOverview({
   function overviewSettled(request: AbortController) {
     if (!request.signal.aborted) setOverviewPending(false);
   }
-  async function load(revision?: string, loadFolder = false) {
+  function readOverview(...asked: Parameters<typeof fetchOverview>) {
+    const [request] = asked;
+    const reading = fetchOverview(...asked)
+      .then((data) => showOverview(request, data))
+      .finally(() => {
+        if (newer.current === reading) newer.current = null;
+        overviewSettled(request);
+      });
+    newer.current = reading;
+    return reading;
+  }
+  function load(revision?: string, loadFolder = false) {
     const request = startLoad();
+    opened.current = null;
     clearOverviewView();
-    try {
-      return showOverview(
-        request,
-        await fetchOverview(request, revision, loadFolder),
-      );
-    } finally {
-      overviewSettled(request);
-    }
+    return readOverview(request, revision, loadFolder);
   }
   /** Reads the newest overview while the shown one stays on screen, with what
    * was being opened until then; null when a later load replaced this one. It
@@ -298,6 +304,7 @@ export function useArchitectureOverview({
       const data = await fetchOverview(request);
       if (request.signal.aborted) return null;
       const target = underWay.current;
+      cancelSelection();
       return { ...showOverview(request, data), target };
     } finally {
       overviewSettled(request);
@@ -305,14 +312,9 @@ export function useArchitectureOverview({
   }
   if (useChanged([refresh])) clearOverviewView();
   const loadLatest = useEffectEvent(() => {
-    const request = startLoad();
-    void fetchOverview(request)
-      .then((data) => showOverview(request, data))
-      .catch((e: unknown) => {
-        if (!(e instanceof Error && e.name === "AbortError"))
-          setError(String(e));
-      })
-      .finally(() => overviewSettled(request));
+    readOverview(startLoad()).catch((e: unknown) => {
+      if (!(e instanceof Error && e.name === "AbortError")) setError(String(e));
+    });
   });
   useEffect(() => {
     loadLatest();
@@ -359,8 +361,16 @@ export function useArchitectureOverview({
     // Keep the message clear of the focused result on a long page.
     const above =
       !!opener && opener.getBoundingClientRect().top > window.innerHeight / 2;
-    const pending = { target, opener, above };
+    let pending = { target, opener, above };
     setOpening(pending);
+    // One that cannot be read says so itself.
+    const read = await newer.current?.catch(() => null);
+    if (signal.aborted) return;
+    if (read?.index) {
+      target = { ...target, revision: read.index.id };
+      underWay.current = target;
+      pending = { ...pending, target };
+    }
     try {
       if (target.kind === "record") {
         const record = await readRecord(target.revision, target.id, signal);
