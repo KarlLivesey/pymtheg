@@ -59,6 +59,7 @@ export function AnalysisPane({
   runs,
   current,
   chosen,
+  isBefore,
   active,
   evidence,
   symbols,
@@ -93,9 +94,10 @@ export function AnalysisPane({
   checkedCurrent: boolean;
   runs: StudioRun[];
   current: StudioRun | null;
-  /** What is asked next is asked of this one; `current` is the one before,
-   * while it goes on. */
+  /** What is asked next is asked of this one. */
   chosen: StudioRun | null;
+  /** `current` is the one before, while the chosen one goes on. */
+  isBefore: boolean;
   active: StudioRun | undefined;
   evidence: RunContext;
   symbols: SymbolView[];
@@ -267,7 +269,7 @@ export function AnalysisPane({
         run={current}
         active={active?.request.file === file ? active : undefined}
         context={evidence}
-        isKept={current !== chosen}
+        isKept={isBefore}
         onFaults={() => goTo("error")}
         onLooks={() => goTo("other")}
         onUnproven={() => showEvidence("unresolved")}

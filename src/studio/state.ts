@@ -12,15 +12,19 @@ export function mergeRun(
   );
 }
 
+/** It goes on, or a newer one took its place before it had ended. */
+export const isUnfinished = (run: StudioRun | null) =>
+  run?.status === "running" || run?.status === "superseded";
+
 /** The run that is looked at: while the chosen one goes on, its report is only
  * a part, and the last that ended with one stays, if it is of the same file. */
 export function runToShow(
   run: StudioRun | null,
   last: StudioRun | null,
 ): StudioRun | null {
-  return run?.status === "running" &&
+  return isUnfinished(run) &&
     last?.report &&
-    last.request.file === run.request.file
+    last.request.file === run?.request.file
     ? last
     : run;
 }

@@ -2,7 +2,7 @@
 import { useRef, useState, type SetStateAction } from "react";
 import type { Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
-import { runToShow } from "../../src/studio/state";
+import { isUnfinished, runToShow } from "../../src/studio/state";
 import type { AnalysisSelection } from "./useAnalysisSelection";
 
 // Replies still add to History. Only the latest submission can change the
@@ -23,24 +23,38 @@ export function useRunSelection() {
   };
 }
 
-/** The chosen run, and the one that is shown until it has ended: the last of
- * the same file. `onEnded`: the chosen one takes that one's place. */
+/** The chosen run, and the one that is looked at: until the chosen one has
+ * ended the last of the same file, and that one still while its own text is
+ * open. Nothing goes from under the eyes of whoever reads it. */
 export function useShownRun(
   runs: StudioRun[],
   selectedRun: string,
-  onEnded: () => void,
+  /** The text of a run is open, not one's own. */
+  isInspected: boolean,
 ) {
   const chosen = runs.find((r) => r.id === selectedRun) ?? runs[0] ?? null;
   const [last, setLast] = useState<StudioRun | null>(null);
   const [awaited, setAwaited] = useState<string>();
-  const current = runToShow(chosen, last);
-  if (chosen && chosen.status !== "running" && chosen !== last) setLast(chosen);
-  const waitsFor = current === chosen ? undefined : chosen?.id;
-  if (waitsFor !== awaited) {
-    setAwaited(waitsFor);
-    if (awaited && awaited === chosen?.id) onEnded();
+  // Looked at when `instead` ended.
+  const [held, setHeld] = useState<{ run: StudioRun; instead: string }>();
+  const isGoing =
+    isUnfinished(chosen) && !(isInspected && chosen?.status === "superseded");
+  if (chosen && !isGoing && chosen !== last) {
+    setLast(chosen);
+    if (last && isInspected && awaited === chosen.id)
+      setHeld({ run: last, instead: chosen.id });
   }
-  return { chosen, current };
+  const isHeld = isInspected && !!held && held.instead === chosen?.id;
+  if (held && !isHeld) setHeld(undefined);
+  const current = isHeld
+    ? held.run
+    : isGoing
+      ? runToShow(chosen, last)
+      : chosen;
+  const isBefore = isGoing && current !== chosen;
+  const waitsFor = isBefore ? chosen?.id : undefined;
+  if (waitsFor !== awaited) setAwaited(waitsFor);
+  return { chosen, current, isBefore };
 }
 
 type RunView = { runId: string; file: string; frozen: boolean };

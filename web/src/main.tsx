@@ -159,12 +159,7 @@ function App() {
     [referenceSymbol, setReferenceSymbol] = useState<SymbolView | null>(null);
   // What is said of a run, its places in the text and the text itself are all
   // of `current`, also while the chosen one goes on.
-  const { chosen, current } = useShownRun(runs, selectedRun, () => {
-    if (!frozen) return;
-    // The older text that was looked at goes with its results.
-    setFrozen(false);
-    setRange(null);
-  });
+  const { chosen, current, isBefore } = useShownRun(runs, selectedRun, frozen);
   const report = current?.report ?? null;
   const selection = useAnalysisSelection(current?.id, editorOpen);
   const { tab, setTab, resetFindingFilters } = selection;
@@ -731,7 +726,7 @@ function App() {
     <StatusBar
       current={current}
       active={active}
-      previous={!!evidence?.warning && current === chosen}
+      previous={!!evidence?.warning && !isBefore}
       recovery={recovery}
       hasUnsavedWork={hasUnsavedWork}
     />
@@ -1219,6 +1214,7 @@ function App() {
                   runs={runs}
                   current={current}
                   chosen={chosen}
+                  isBefore={isBefore}
                   active={otherRun ? undefined : active}
                   evidence={evidence}
                   symbols={symbols}
