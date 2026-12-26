@@ -6,11 +6,14 @@
  * happened. Source-only links stand wherever there is no answer.
  */
 import type { DerivedFor } from "./toolchain-derives.js";
-import { configsAbove, nestedAnswers } from "./toolchain-nested.js";
-import type { NestedFolder } from "./toolchain-cache.js";
+import { countedNow } from "./toolchain-list.js";
+import { runWithEnough } from "./toolchain-enough.js";
+import type { KeptList } from "./toolchain-counted-files.js";
+import { nestedAnswers } from "./toolchain-nested.js";
+import type { NestedFolder, FurtherInputs } from "./toolchain-cache.js";
 import { mkdir, realpath } from "node:fs/promises";
 import { availableParallelism } from "node:os";
-import { isAbsolute, posix, relative, resolve, sep } from "node:path";
+import { isAbsolute, posix, relative, resolve } from "node:path";
 import type {
   ContextFile,
   GraphFile,
@@ -18,7 +21,6 @@ import type {
   ToolchainRequest,
 } from "../../types.js";
 import { contentHash } from "../../identity.js";
-import { hashParts } from "../../../shared/identity.js";
 import type { LibraryImpls } from "./library-impls.js";
 import type { JoinOutcome } from "./toolchain-join.js";
 import type { MacroItems } from "./toolchain-macro-items.js";
@@ -119,6 +121,7 @@ export const setRunControls = (next: RunControls) => {
 
 /** Check the stored route key, observing payload reads that satisfy an index. */
 export function resolvedRustRouteKey(
+  root: string,
   directory: string,
   key: string,
   signal: AbortSignal | undefined,
@@ -126,6 +129,7 @@ export function resolvedRustRouteKey(
   user: Environment,
 ): Promise<string | null> {
   return resolvedKey(
+    root,
     directory,
     key,
     expectedCacheIdentity === undefined ? {} : controls,
@@ -297,18 +301,11 @@ async function route(
       contexts,
       workDir,
       undefined,
+      // One in the checkout is in its list (toolchain-nested-key.ts).
       nested &&
         ((folder) => {
-          const at = relative(nested.checkout, folder).split(sep).join("/");
-          return at.startsWith("..") || isAbsolute(at)
-            ? undefined
-            : nested.listing(
-                at,
-                [nested.dir, ...nested.others].filter(
-                  // One of them that it names by path is an input.
-                  (dir) => at !== dir && !at.startsWith(`${dir}/`),
-                ),
-              );
+          const at = relative(nested.checkout, folder);
+          return !at.startsWith("..") && !isAbsolute(at);
         }),
     );
   if ("unavailable" in cheap) return unavailable(cheap.unavailable);
@@ -325,37 +322,63 @@ async function route(
       return unavailable(`declared compiler inputs: ${verified.unavailable}`);
     prepared = { ...cheap, inputs: verified };
   }
-  const base = await routeKey(
-    root,
-    install,
-    rust.map((file) => ({ path: file.path, hash: file.hash })),
-    contexts,
-    prepared,
-    request.signal,
-  );
-  if (sub?.nested) base.key = hashParts(base.key, ...configsAbove(sub.nested));
-  // The verified cache load reports its key and retains its exact bytes.
-  known.key = base.key;
-  const run = await runAnalyzer(
-    root,
-    install,
-    rust.map(({ path, text, hash, result }) => ({ path, text, hash, result })),
-    contexts,
+  const keyWith = async (list: KeptList) =>
+    routeKey(
+      install,
+      rust.map((file) => ({ path: file.path, hash: file.hash })),
+      contexts,
+      nested
+        ? await nested.counted(nested.dir, list, request.signal)
+        : await countedNow(root, workDir, rust, contexts, list, request.signal),
+      prepared,
+      request.signal,
+    );
+  const onlyKept =
+    !!sub?.cacheOnly || request.rustRefresh?.mode === "source-first";
+  const runOf = async (
+    base: Awaited<ReturnType<typeof keyWith>>,
+    more: Pick<RunControls, "completing" | "fewerScripts">,
+  ) => {
+    // The verified cache load reports its key and retains its exact bytes.
+    known.key = base.key;
+    const run = await runAnalyzer(
+      root,
+      install,
+      rust.map(({ path, text, hash, result }) => ({
+        path,
+        text,
+        hash,
+        result,
+      })),
+      contexts,
+      workDir,
+      base,
+      request.signal,
+      {
+        ...controls,
+        ...(request.rustAllFeatures === true ? { joined: true } : {}),
+        ...(nested ? { nested } : {}),
+        ...asRequested(request),
+        ...more,
+      },
+      (key) => {
+        known.key = key;
+      },
+      previous?.key,
+      onlyKept,
+    );
+    return { base, run };
+  };
+  const { base, run } = await runWithEnough(
     workDir,
-    base,
-    request.signal,
-    {
-      ...controls,
-      ...(request.rustAllFeatures === true ? { joined: true } : {}),
-      ...(sub?.nested ? { nested: sub.nested } : {}),
-      ...asRequested(request),
-    },
-    (key) => {
-      known.key = key;
-    },
-    previous?.key,
-    sub?.cacheOnly || request.rustRefresh?.mode === "source-first",
+    install.identity,
+    !previous && !onlyKept,
+    keyWith,
+    runOf,
   );
+  known.key = base.key;
+  if ("declared" in run || "noBetter" in run)
+    return unavailable("its build scripts ask for more");
   if ("pending" in run && sub) {
     sub.onPending(base.key);
     return unavailable("the root's index is not cached; an index runs it");
@@ -407,6 +430,7 @@ async function route(
       scripts: unfinishedScripts(run.scriptGaps),
       expansions: run.expansions,
       ...(run.builds ? { builds: run.builds } : {}),
+      ...(run.further ? { further: run.further } : {}),
       // As the freshness check resolves it: an uncached run by its base key.
       key: run.cached || run.cacheIdentity ? run.key : base.key,
       cached: run.cached,
@@ -440,6 +464,8 @@ async function route(
   // which a later run of the route makes: this one's answers are stored first.
   const configurations = new Map<string, string>();
   let allFeaturesBuilds: AnalyzerRun["builds"];
+  /** What the further runs read, whose answers are taken. */
+  const further: FurtherInputs[] = [];
   const unindexed = rust.filter(
     (file) =>
       file.result.status !== "failed" &&
@@ -486,7 +512,10 @@ async function route(
           joined,
           items,
           configurations,
-          (second) => (allFeaturesBuilds = second),
+          (second) => {
+            allFeaturesBuilds = second.builds;
+            if (second.further) further.push(second.further);
+          },
         )
       : undefined;
   const below =
@@ -549,6 +578,11 @@ async function route(
         }
       : {}),
     ...(below ? { nested: below.state as unknown as Json } : {}),
+    ...(further.length || below?.further.length
+      ? {
+          further: [...further, ...(below?.further ?? [])] as unknown as Json,
+        }
+      : {}),
     withheld: withheld as unknown as Json,
     // Why answers under attribute macros stay withheld, when none is read.
     ...(run.expansions.unavailable

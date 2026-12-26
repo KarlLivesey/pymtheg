@@ -23,9 +23,9 @@ import { removeRun } from "./toolchain-run-folder.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { JoinOutcome } from "./toolchain-join.js";
 import { openBeside, otherFeatures } from "./toolchain-beside.js";
-import type { NestedFolder } from "./toolchain-cache.js";
+import type { NestedFolder, FurtherInputs } from "./toolchain-cache.js";
 import { fileConditions } from "./toolchain-feature-gates.js";
-import { openListing } from "./toolchain-nested-key.js";
+import { openCounted } from "./toolchain-nested-key.js";
 import {
   endedFromOutside,
   joinRoots,
@@ -107,16 +107,6 @@ function nestedPackages(
         (a.package.dir < b.package.dir ? -1 : 1),
     );
 }
-
-/** The Cargo configurations of the checkout that a folder in it reads too. */
-export const configsAbove = ({ dir, files }: NestedFolder): string[] =>
-  files
-    .filter(({ path }) => {
-      const [, at] = /^(.*?)\/?\.cargo\/config(?:\.toml)?$/.exec(path) ?? [];
-      return at !== undefined && at !== dir && inside(dir, at);
-    })
-    .map(({ path, text }) => `${path}\0${text}`)
-    .sort();
 
 const worthARun = ({ links }: NestedPackage) => links >= WORTH_A_RUN;
 
@@ -301,7 +291,7 @@ export async function nestedAnswers(
     checkout: root,
     runs: checkout.workDir,
     files: captured,
-    listing: openListing(
+    counted: openCounted(
       root,
       captured,
       builds.flatMap(({ dev }) => dev),
@@ -309,13 +299,13 @@ export async function nestedAnswers(
     copy: {} as NestedFolder["copy"],
     limitMs: Math.max(LEAST_LIMIT_MS, 10 * checkout.analyzerMs),
   };
-  const others = folders.map(({ package: { dir } }) => dir);
   const conditions = fileConditions(checkout.rust, contexts);
   const withItems = checkout.rust.map((file) =>
     withMacroItems(file, checkout.items),
   );
   const configurations: { configuration: string; files: string[] }[] = [];
   const homes = new Map<string, string>();
+  const further: FurtherInputs[] = [];
   // One that was broken off comes last: it does not keep the others waiting.
   const lastOf = (dir: string) =>
     triesIn(cacheOf(request.workDir, dir))?.broken ? 1 : 0;
@@ -365,7 +355,6 @@ export async function nestedAnswers(
           nested: {
             ...nested,
             dir,
-            others: others.filter((other) => other !== dir),
           },
         },
       );
@@ -418,6 +407,7 @@ export async function nestedAnswers(
         files: own.map(({ path }) => path),
       });
       for (const { path } of own) homes.set(path, dir);
+      if (part.further) further.push({ ...part.further, probe: part.probe });
       const joint = joinRoots(
         projectId,
         [dir],
@@ -472,6 +462,7 @@ export async function nestedAnswers(
     builds: found,
     items,
     configurations,
+    further,
     folderOf: (path: string) => homes.get(path),
   };
 }
