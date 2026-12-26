@@ -197,7 +197,7 @@ function watched(
 
 /** The folder digest the store holds with no write or load under way,
  * under this release's load rule; null otherwise (or with no store). */
-const heldDigest = (root: string) => ofStore(root, heldDigestOf);
+export const heldDigest = (root: string) => ofStore(root, heldDigestOf);
 
 /** Whether a save can compare its files with those the store holds: not
  * before the first save after the store was built from the folder. */
