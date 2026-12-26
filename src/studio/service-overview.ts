@@ -26,7 +26,7 @@ import {
   type ArchitectureStore,
 } from "../architecture/store.js";
 import type { StudioOverview } from "./overview-protocol.js";
-import * as architectureAccess from "./service-architecture-access.js";
+import * as architectureAccess from "../architecture/access.js";
 import * as studio from "./service.js";
 import { here } from "./visit.js";
 

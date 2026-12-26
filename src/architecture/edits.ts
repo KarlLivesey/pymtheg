@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-// Architecture edits saved from Studio: branch reviews and their withdrawal,
+// Architecture edits, from any surface: branch reviews and their withdrawal,
 // edited documents and named versions, each checked against the current head.
-import { personInStudio } from "../architecture/recent-saves.js";
+import { personInStudio } from "./recent-saves.js";
 import { hash } from "../shared/identity.js";
-import { architectureLimits } from "../architecture/limits.js";
+import { architectureLimits } from "./limits.js";
 import { sourceContractsPath } from "../shared/source-contracts.js";
 import {
   ArchitectureConflict,
@@ -12,14 +12,14 @@ import {
   sourceRegistry,
   sourceRegistryPath,
   nativePlanPath,
-} from "../architecture/import-merge.js";
-import { headingRegistryPath } from "../architecture/headings.js";
-import { parseGate, reviewGateFolder } from "../architecture/review-gate.js";
+} from "./import-merge.js";
+import { headingRegistryPath } from "./headings.js";
+import { parseGate, reviewGateFolder } from "./review-gate.js";
 import {
   planningIntegrityRegression,
   recordsInUse,
   removedRecordsInUse,
-} from "../architecture/planning-integrity.js";
+} from "./planning-integrity.js";
 import {
   documentsWith,
   prepareDesign,
@@ -29,15 +29,15 @@ import {
   designBoundary,
   sharedDesign,
   withLocalDesign,
-} from "../architecture/design-local.js";
+} from "./design-local.js";
 import {
   documentPathProblem,
   planSchema,
   type ArchitectureDocument,
-} from "../architecture/schema.js";
-import { StudioError } from "./errors.js";
-import type { ArchitectureAccess } from "./service-architecture-access.js";
-import * as architectureAccess from "./service-architecture-access.js";
+} from "./schema.js";
+import { RequestError } from "../shared/request-error.js";
+import type { ArchitectureAccess } from "./access.js";
+import * as architectureAccess from "./access.js";
 import {
   type ArchitectureStore,
   readStoreDocument,
@@ -54,8 +54,8 @@ import {
   storeCheckpointsStartingWith,
   storeRevisionsById,
   withdrawStoreBranchReview,
-} from "../architecture/store.js";
-import type { CheckpointOptions } from "../architecture/store-content.js";
+} from "./store.js";
+import type { CheckpointOptions } from "./store-content.js";
 
 export async function reviewArchitectureBranch(
   architecture: ArchitectureAccess,
@@ -102,12 +102,12 @@ export async function editArchitectureDocument(
   related?: RelatedEdit,
 ) {
   const problem = documentPathProblem(path);
-  if (problem) throw new StudioError(400, problem);
+  if (problem) throw new RequestError(400, problem);
   // Said plainly before anything is prepared: the document schema would
   // otherwise refuse it with its own field message.
   const bytes = Buffer.byteLength(text);
   if (bytes > architectureLimits.documentBytes)
-    throw new StudioError(
+    throw new RequestError(
       413,
       `This change would make ${path} ${(bytes / 2 ** 20).toFixed(1)} MiB; a design document holds at most ${architectureLimits.documentBytes / 2 ** 20} MiB${path === nativePlanPath ? ", and the plan keeps all its records in one document" : ""}. Nothing was saved.`,
     );
@@ -129,7 +129,7 @@ export async function editArchitectureDocument(
       ? storeDocumentHashes(store, revision)
       : undefined;
     if (!atRevision?.size && !first)
-      throw new StudioError(404, "Architecture revision not found");
+      throw new RequestError(404, "Architecture revision not found");
     const head = first
       ? null
       : {
@@ -159,7 +159,7 @@ export async function editArchitectureDocument(
       path === headingRegistryPath ||
       path === sourceContractsPath
     )
-      throw new StudioError(
+      throw new RequestError(
         400,
         "Source ownership is managed by imports; this registry cannot be edited as a document.",
       );
@@ -169,7 +169,7 @@ export async function editArchitectureDocument(
       try {
         parseGate(path, text);
       } catch (error) {
-        throw new StudioError(400, (error as Error).message);
+        throw new RequestError(400, (error as Error).message);
       }
     let storedPlan = false;
     if (now) {
@@ -188,7 +188,7 @@ export async function editArchitectureDocument(
       try {
         planSchema.parse(JSON.parse(text));
       } catch {
-        throw new StudioError(
+        throw new RequestError(
           400,
           "Planning JSON is invalid. Use the planning form, or correct the JSON before saving; the current plan was preserved.",
         );
@@ -227,7 +227,7 @@ export async function editArchitectureDocument(
     if (prepared.save.regression)
       throw new ArchitectureConflict(prepared.save.regression);
     if (owned.aborted)
-      throw new StudioError(409, "Architecture save cancelled");
+      throw new RequestError(409, "Architecture save cancelled");
     // The head's documents were taken unread: each is checked before the
     // save writes, as reading it would.
     if (head) checkStoredDocuments(store, head.id);
@@ -276,7 +276,7 @@ export async function restoreArchitectureRevision(
         ? storeCheckpointsStartingWith(store, checkpoint)
         : [];
     if (!store || matches.length !== 1)
-      throw new StudioError(
+      throw new RequestError(
         matches.length > 1 ? 400 : 404,
         matches.length > 1
           ? `Checkpoint “${checkpoint}” matches several; give more characters.`
@@ -310,7 +310,7 @@ export async function restoreArchitectureRevision(
     const regression = planningIntegrityRegression(head, prepared.index);
     if (regression) throw new ArchitectureConflict(regression);
     if (owned.aborted)
-      throw new StudioError(409, "Architecture restore cancelled");
+      throw new RequestError(409, "Architecture restore cancelled");
     const label = storeRevisionsById(store, [id])[0]?.label ?? "";
     return saveStoreCheckpoint(
       store,
@@ -336,11 +336,12 @@ export async function nameArchitectureVersion(
   signal: AbortSignal,
 ) {
   if (!label.trim() || label.length > 160)
-    throw new StudioError(400, "Choose a version name of 1–160 characters");
+    throw new RequestError(400, "Choose a version name of 1–160 characters");
   return architectureAccess.write(architecture, signal, async (owned) => {
     const store = (await architectureAccess.open(architecture, true))!,
       head = await readStoreIndexKeptAsync(store);
-    if (!head) throw new StudioError(404, "No architecture has been saved yet");
+    if (!head)
+      throw new RequestError(404, "No architecture has been saved yet");
     if (head.id !== revision)
       throw new ArchitectureConflict(
         "The current architecture changed. Return to the current version before naming it.",
@@ -349,7 +350,7 @@ export async function nameArchitectureVersion(
       readStoreDocument(store, head.id, document.path),
     );
     if (owned.aborted)
-      throw new StudioError(409, "Naming the version was cancelled");
+      throw new RequestError(409, "Naming the version was cancelled");
     return saveStoreCheckpoint(
       store,
       label,

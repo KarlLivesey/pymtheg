@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 /** Restoring an earlier checkpoint, and listing the checkpoints to choose
  * from, for the CLI (`plan restore`, `plan checkpoints`) and MCP
- * (`plan_versions` restore, checkpoints). Both run Studio's restore
- * (`restoreArchitectureRevision`), so the three surfaces share one rule. */
+ * (`plan_versions` restore, checkpoints). Studio restores by the same
+ * `restoreArchitectureRevision`, so the three surfaces share one rule. */
+import { architectureHead, withArchitectureAccess } from "./access.js";
+import { restoreArchitectureRevision } from "./edits.js";
 import { lockError, projectRoot, withStore } from "./code-links-store.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { ArchitectureConflict } from "./import-merge.js";
@@ -26,21 +28,21 @@ export async function restoreCheckpoint(
   input: RestoreCheckpointInput,
 ): Promise<RestoreCheckpointResult> {
   const root = await projectRoot(input.root);
-  const studio = await import("../studio/service.js");
-  const service = input.studio ?? studio.createStudioService(root);
   try {
-    const before = await studio.architectureHead(service);
-    const saved = await studio.restoreArchitectureRevision(
-      service,
-      input.checkpoint.trim(),
-      input.signal ?? new AbortController().signal,
-      input.source,
-    );
-    return {
-      restored: input.checkpoint.trim(),
-      checkpoint: saved.id,
-      unchanged: saved.id === before,
-    };
+    return await withArchitectureAccess(root, input.access, async (access) => {
+      const before = await architectureHead(access);
+      const saved = await restoreArchitectureRevision(
+        access,
+        input.checkpoint.trim(),
+        input.signal ?? new AbortController().signal,
+        input.source,
+      );
+      return {
+        restored: input.checkpoint.trim(),
+        checkpoint: saved.id,
+        unchanged: saved.id === before,
+      };
+    });
   } catch (error) {
     const mapped = lockError(error);
     if (mapped !== error) throw mapped;
@@ -50,8 +52,6 @@ export async function restoreCheckpoint(
     if (status === 404)
       throw new PlanVersionError("item-not-found", (error as Error).message);
     throw error;
-  } finally {
-    if (!input.studio) await studio.close(service);
   }
 }
 

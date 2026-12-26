@@ -23,7 +23,7 @@ import type { ArchitectureView } from "../architecture/view.js";
 import { newlyBrokenAuthoredLinks } from "../architecture/work.js";
 import { historyInWorker } from "../architecture/runner.js";
 import { importRuns } from "../mcp/run-history.js";
-import { prepareDesign } from "./prepare-design.js";
+import { prepareDesign } from "../architecture/prepare-design.js";
 import {
   importSourceSchema,
   importPreviewSchema,
@@ -36,8 +36,8 @@ import {
 } from "../architecture/schema.js";
 import { StudioError } from "./errors.js";
 import { invalidPlanIn } from "../architecture/plan-text.js";
-import type { ArchitectureAccess } from "./service-architecture-access.js";
-import * as architectureAccess from "./service-architecture-access.js";
+import type { ArchitectureAccess } from "../architecture/access.js";
+import * as architectureAccess from "../architecture/access.js";
 import {
   checkStoredDocuments,
   commitStoreHistory,

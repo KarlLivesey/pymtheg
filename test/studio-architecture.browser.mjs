@@ -199,11 +199,25 @@ try {
   await form
     .getByLabel("Planning record or document")
     .fill("Keep accepted writes");
+  // Save is pressed before the server has said which record is meant: it waits
+  // for the link and saves the record with it.
+  const lookup = /architecture\/resolve/;
+  let answer;
+  const pressed = new Promise((resolve) => (answer = resolve));
+  await page.route(lookup, async (route) => {
+    await pressed;
+    await route.continue();
+  });
   await form.getByRole("button", { name: "Add link", exact: true }).click();
   await form
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
+  await expect(
+    form.getByRole("button", { name: "Saving record…", exact: true }),
+  ).toBeDisabled();
+  answer();
   await expect(form).toHaveCount(0);
+  await page.unroute(lookup);
   const openCartStore = async () => {
     await page.getByLabel("Search architecture").fill("Cart store");
     await page.locator(".plan-row").filter({ hasText: "Cart store" }).click();

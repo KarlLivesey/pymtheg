@@ -4,12 +4,12 @@
 // and `pymtheg import-architecture`.
 import { previewCapacity } from "../architecture/capacity.js";
 import { storeActiveRevisionId } from "../architecture/store.js";
-import { editArchitectureDocument } from "../studio/service-architecture-edits.js";
+import { editArchitectureDocument } from "../architecture/edits.js";
 import { designFilesReport } from "../architecture/design-sync.js";
 import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import { importResolutionSchema } from "../architecture/schema.js";
-import * as architectureAccess from "../studio/service-architecture-access.js";
+import * as architectureAccess from "../architecture/access.js";
 import {
   architectureBundle,
   importArchitectureBundleSource,

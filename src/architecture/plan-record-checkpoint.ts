@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Read the pages a record edit needs and save the change against that revision. */
-import type { StudioService } from "../studio/service.js";
+import { withArchitectureAccess, type ArchitectureAccess } from "./access.js";
+import { editArchitectureDocument } from "./edits.js";
 import { lockError, projectRoot, withStore } from "./code-links-store.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import {
@@ -31,7 +32,10 @@ import { documentHash } from "./stored-document.js";
 import { storeActiveRevisionId, type ArchitectureStore } from "./store.js";
 
 /** What a write of the plan's records uses from its caller. */
-export type RecordReadInput = CodeLinkOptions & { studio?: StudioService };
+export type RecordReadInput = CodeLinkOptions & {
+  /** The access the caller holds, so the write goes through its writer. */
+  access?: ArchitectureAccess;
+};
 export type RecordWriteInput = RecordReadInput & {
   /** Who saves, shown with the revision and told of on Home. */
   source: string;
@@ -299,25 +303,25 @@ export async function saveRecords(
       .map(({ path, text }) => ({ path, text }));
     return withNativeDocuments([...kept, ...added], paged.paths);
   };
-  const studio = await import("../studio/service.js");
-  const service = input.studio ?? studio.createStudioService(root);
   try {
-    const saved = await studio.editArchitectureDocument(
-      service,
-      snapshot.revision,
-      primary?.path ?? nativePlanPath,
-      primary?.text ?? pageText(snapshot.plan, items),
-      label,
-      input.signal ?? new AbortController().signal,
-      false,
-      inTransaction,
-      input.source,
-      paged || renames.length
-        ? (documents) => {
-            const next = pageEdits(documents);
-            return renames.length ? renameInGates(next, renames) : next;
-          }
-        : undefined,
+    const saved = await withArchitectureAccess(root, input.access, (access) =>
+      editArchitectureDocument(
+        access,
+        snapshot.revision,
+        primary?.path ?? nativePlanPath,
+        primary?.text ?? pageText(snapshot.plan, items),
+        label,
+        input.signal ?? new AbortController().signal,
+        false,
+        inTransaction,
+        input.source,
+        paged || renames.length
+          ? (documents) => {
+              const next = pageEdits(documents);
+              return renames.length ? renameInGates(next, renames) : next;
+            }
+          : undefined,
+      ),
     );
     return saved.id;
   } catch (error) {
@@ -341,7 +345,5 @@ export async function saveRecords(
       );
     }
     throw error;
-  } finally {
-    if (!input.studio) await studio.close(service);
   }
 }

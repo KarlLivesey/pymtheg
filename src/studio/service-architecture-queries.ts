@@ -53,10 +53,10 @@ import { StudioError } from "./errors.js";
 import { settledByStatus } from "../architecture/plan-progress.js";
 import { planQuestionAnswers } from "../architecture/plan-versions-store.js";
 import { loadDesignTextForRead } from "../architecture/design-sync.js";
-import type { ArchitectureAccess } from "./service-architecture-access.js";
+import type { ArchitectureAccess } from "../architecture/access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceAttention } from "./service-source-attention.js";
-import * as architectureAccess from "./service-architecture-access.js";
+import * as architectureAccess from "../architecture/access.js";
 import { keptView, overviewSummary } from "./service-revision-index.js";
 import type { ArchitectureView } from "../architecture/view.js";
 import {
@@ -186,10 +186,6 @@ function* sourceLinkedPlans(
   }
 }
 
-export async function architectureHead(architecture: ArchitectureAccess) {
-  const store = await architectureAccess.open(architecture);
-  return store ? storeActiveRevisionId(store) : null;
-}
 /** The planning records of the revision `index` shows: the rows when it is
  * the active revision and they are current. Read them before the next
  * await, since a changed snapshot reopens the reader. */

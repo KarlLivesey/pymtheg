@@ -20,7 +20,7 @@ import { jsonDocument } from "../architecture/plan-text.js";
 import { planKinds, type PlanItem } from "../architecture/schema.js";
 import { outsideVersion } from "../architecture/plan-versions-table.js";
 import { StudioError } from "./errors.js";
-import type { ArchitectureAccess } from "./service-architecture-access.js";
+import type { ArchitectureAccess } from "../architecture/access.js";
 import { revisionView } from "./service-revision-index.js";
 import type { ArchitectureView } from "../architecture/view.js";
 
