@@ -144,7 +144,9 @@ export function usesOf(
         };
         const key = `${at}:${site.line}`;
         // One that calls it there may name it there as well.
-        if (!byLine.has(key) || kind === "calls") byLine.set(key, site);
+        const same = byLine.get(key);
+        if (!same || (kind === "calls" && same.kind !== "calls"))
+          byLine.set(key, site);
       }
       return {
         id: first.other,
@@ -167,8 +169,9 @@ const lastName = new RegExp(`${NAME}$`, "u"),
  * `store.open`, whatever the file calls it. What does not end in a name (a
  * whole `impl`, a call's result) has it somewhere, or begins with one. */
 function nameIn(text: string, name: string): [from: number, to: number] {
-  const last = lastName.exec(text);
-  if (last) return [last.index, text.length];
+  // A statement (`mod store;`) ends after it.
+  const last = lastName.exec(text.replace(/\s*;$/, ""));
+  if (last) return [last.index, last.index + last[0].length];
   for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1))
     if (
       name &&
@@ -191,9 +194,7 @@ export function lineAt(
   const source = locations.files.get(file)!.text;
   const [first, end] = nameIn(source.slice(range.start, range.end), name);
   const start = range.start + first;
-  const { line } = first
-    ? locate(locations, file, { start, end: start })
-    : at;
+  const { line } = first ? locate(locations, file, { start, end: start }) : at;
   const whole = lineRange(locations, file, line)!;
   const text = source.slice(whole.start, whole.end);
   const indent = text.length - text.trimStart().length;
@@ -203,7 +204,9 @@ export function lineAt(
   const shown = text
     .trim()
     .slice(cut, cut + WIDTH)
-    .replace(/^\p{Surrogate}|\p{Surrogate}$/gu, (half) => " ".repeat(half.length));
+    .replace(/^\p{Surrogate}|\p{Surrogate}$/gu, (half) =>
+      " ".repeat(half.length),
+    );
   const before = cut ? "…" : "";
   const begins = before.length + from - cut;
   return {

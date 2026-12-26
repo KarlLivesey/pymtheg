@@ -86,7 +86,11 @@ export function useRowKeys(
     onKeyDown: (event: KeyboardEvent) => {
       if (!isPlainKey(event) || event.defaultPrevented) return;
       // A field or a menu in a row has its own.
-      if ((event.target as Element).closest("input, textarea, select, [role=menu]"))
+      if (
+        (event.target as Element).closest(
+          "input, textarea, select, [role=menu]",
+        )
+      )
         return;
       // Where the focus is counts, not what was still to open.
       clearTimeout(resting.current);
