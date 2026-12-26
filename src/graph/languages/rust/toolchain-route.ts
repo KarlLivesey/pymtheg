@@ -400,8 +400,10 @@ async function route(
     await keepList(workDir, more);
     ({ base, run } = await runOf(await keyWith(more), false));
   } else if (failed?.size && !list.wide && !previous && !onlyKept) {
-    const { files } = base.counted;
-    const tried = hashParts(install.identity, ...files.keys(), ...failed);
+    const others = [...base.counted.files].flatMap(([path, state]) =>
+      state.startsWith("captured") ? [] : [path],
+    );
+    const tried = hashParts(install.identity, ...others, ...failed);
     const wide = { ...list, wide: true as const };
     const wider = list.tried === tried ? undefined : await keyWith(wide);
     if (wider && wider.counted.digest !== base.counted.digest) {

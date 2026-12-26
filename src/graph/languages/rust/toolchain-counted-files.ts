@@ -236,10 +236,10 @@ function rule(
   };
   /** A tool's configuration lies beside the manifest; that, and a file that is
    * named itself, name others: a folder of pages, a template's base. */
-  const follows = ({ path }: Entry) =>
+  const follows = ({ path, ignored }: Entry) =>
     !captured.has(path) &&
     HOLDS_NAMES.test(path) &&
-    (from === undefined || inScope(path)) &&
+    counts({ path, ignored }) &&
     ((packages.has(folderOf(path)) && !OF_TYPESCRIPT.test(path)) ||
       isNamed(path, false));
   return {

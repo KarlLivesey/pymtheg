@@ -20,7 +20,7 @@ import {
 import { namedIn, type Named } from "./toolchain-named-files.js";
 
 /** Bumped when other things are named in the same source. */
-const NAMES_VERSION = 1;
+const NAMES_VERSION = "names-1";
 
 export interface Counted {
   files: CountedFiles;
