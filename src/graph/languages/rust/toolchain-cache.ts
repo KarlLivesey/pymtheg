@@ -19,10 +19,11 @@ import { join } from "node:path";
 import { hashParts } from "../../../shared/identity.js";
 import type { ProcessClock } from "../../../backends/process.js";
 import type { CargoFacts } from "./toolchain-cargo.js";
-import { folderListing } from "./toolchain-prepare.js";
+import { folderListing } from "./toolchain-outside.js";
 import type { Expansions } from "./toolchain-expansions.js";
 import type { InactiveRanges } from "./toolchain-inactive.js";
-import { namedState } from "./toolchain-named-files.js";
+import type { CountedFiles, KeptList } from "./toolchain-counted-files.js";
+import type { Counted } from "./toolchain-list.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
 import type { SecondRunFacts } from "./toolchain-second-run.js";
@@ -40,7 +41,7 @@ const KEEP = 2;
 /**
  * A package or workspace in a folder of the checkout that the root's own does
  * not count as its. It can name what lies beside it (`path = ".."`), so its
- * run has the whole checkout in its copy.
+ * run has what it is built from, in its place, in its copy.
  */
 export interface NestedFolder {
   /** The checkout, where its runs are, and the folder in it. */
@@ -49,18 +50,19 @@ export interface NestedFolder {
   dir: string;
   /** The checkout's captured sources and Cargo files. */
   files: readonly { path: string; text: string }[];
-  /** Folders of others like it: what they hold is no input of this one. */
-  others: readonly string[];
-  /** What a folder of the checkout holds that a build can read, without
-   * those folders (toolchain-nested-key.ts). */
-  listing: (folder: string, without: readonly string[]) => string;
+  /** What its run has of the checkout (toolchain-nested-key.ts). */
+  counted: (
+    dir: string,
+    list: KeptList,
+    signal?: AbortSignal,
+  ) => Promise<Counted>;
   /**
    * The copy that the runs of one pass share, and the lock on the folder it
    * is in, held to the pass's end. A run that changed something in the copy
    * leaves it unfit for the next, which makes it anew: its files are newer
    * then, so Cargo runs build scripts again too.
    */
-  copy: { lock?: RunLock; path?: string; fit?: boolean };
+  copy: { lock?: RunLock; path?: string; fit?: CountedFiles | undefined };
   /** How long one of its processes may take: a hang backstop. */
   limitMs: number;
 }
@@ -95,6 +97,9 @@ export interface RunControls {
   /** See `ToolchainRequest`. */
   scriptsSince?: number;
   inBackground?: boolean;
+  /** A run whose build scripts read files that it has not says which, before
+   * rust-analyzer starts; else it goes on without them. */
+  completing?: boolean;
   automatic?: boolean;
   /** Follows the machine's memory while the run is made. */
   watch?: RunWatch;
@@ -111,9 +116,6 @@ export interface RunControls {
 export interface ResolvedInputs {
   folders: string[];
   files: string[];
-  /** Paths of the checkout outside every package's folder that a build script
-   * or a macro names (toolchain-named-files.ts). */
-  named?: string[];
   /**
    * Without a Cargo.lock: the registry packages cargo resolved from the
    * crate cache (`name version`) and that cache. Cargo resolves offline to
@@ -170,12 +172,11 @@ const readdirSafe = (dir: string): string[] => {
 };
 
 /** The fingerprint of resolved inputs as they are now. */
-export async function inputsFingerprint(
-  root: string,
+export function inputsFingerprint(
   inputs: ResolvedInputs,
   /** Where this process was started; empty: as the run was. */
   user: Environment,
-): Promise<string> {
+): string {
   const fileListing = (path: string): string => {
     const info = statSync(path, { throwIfNoEntry: false });
     if (!info) return "absent";
@@ -199,7 +200,6 @@ export async function inputsFingerprint(
     ...[...inputs.files]
       .sort()
       .map((file) => `${file}\u0000${fileListing(file)}`),
-    ...(inputs.named ? ["named", await namedState(root, inputs.named)] : []),
     ...(inputs.registry ? ["registry", registryState(inputs.registry)] : []),
     ...(inputs.variables
       ? ["variables", variablesNow(inputs.variables, user)]
@@ -368,7 +368,7 @@ export async function resolvedKey(
       return null;
     if (!entry) return key;
     return entry.record.inputs
-      ? hashParts(key, await inputsFingerprint(root, entry.record.inputs, user))
+      ? hashParts(key, inputsFingerprint(entry.record.inputs, user))
       : key;
   } catch {
     signal?.throwIfAborted();

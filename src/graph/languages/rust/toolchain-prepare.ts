@@ -21,63 +21,12 @@ import {
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { hashParts, hashPartsOf } from "../../../shared/identity.js";
 import { readToml } from "./toml.js";
+import { configTexts, folderListing } from "./toolchain-outside.js";
 import type { VerifiedInputs } from "./toolchain-inputs.js";
 import {
   type RustInstallation,
   type Unavailable,
 } from "./toolchain-install.js";
-
-/**
- * A folder outside the checkout as the key sees it: every file’s path,
- * size and time, and the content hash of its Rust and Cargo files, as the
- * checkout’s own files enter the key. `target/` and `.git` are skipped; a
- * symbolic link is recorded by where it points, never followed.
- */
-export function folderListing(root: string): string {
-  const hash = createHash("sha256");
-  const walk = (dir: string, rel: string): void => {
-    let names: string[];
-    try {
-      names = readdirSync(dir).sort();
-    } catch {
-      hash.update(`${rel}\u0000unreadable\n`);
-      return;
-    }
-    for (const name of names) {
-      const path = join(dir, name);
-      const at = rel ? `${rel}/${name}` : name;
-      const info = lstatSync(path, { throwIfNoEntry: false });
-      if (!info) continue;
-      if (info.isSymbolicLink()) {
-        let to: string;
-        try {
-          to = readlinkSync(path);
-        } catch {
-          to = "unreadable";
-        }
-        hash.update(`${at}\u0000link\u0000${to}\n`);
-      } else if (info.isDirectory()) {
-        if (name === "target" || name === ".git") continue;
-        walk(path, at);
-      } else if (info.isFile()) {
-        let content = "";
-        if (/\.(rs|toml|lock)$/.test(name))
-          try {
-            content = createHash("sha256")
-              .update(readFileSync(path))
-              .digest("hex");
-          } catch {
-            content = "unreadable";
-          }
-        hash.update(
-          `${at}\u0000${info.size}\u0000${info.mtimeMs}\u0000${content}\n`,
-        );
-      }
-    }
-  };
-  walk(root, "");
-  return hash.digest("hex");
-}
 
 /**
  * Every `path = "…"` and `[workspace] members` entry a captured manifest
@@ -273,9 +222,9 @@ export function prepareRun(
   contexts: readonly { path: string; text?: string | undefined }[],
   workDir: string,
   manifest?: string,
-  /** Says what a path dependency's folder holds, where that is not every
-   * file in it: one of the checkout, for a package below its root. */
-  holds?: (folder: string) => string | undefined,
+  /** For a package below the checkout's root: whether a path dependency is in
+   * the checkout, whose files the run's list has. */
+  inCheckout?: (folder: string) => boolean,
 ): PreparedRun | Unavailable {
   if (manifest) {
     if (!install.cargoHome)
@@ -304,17 +253,15 @@ export function prepareRun(
   };
   // Cargo reads `.cargo/config` and `.cargo/config.toml` in every folder
   // above the run's copy of the project, then its CARGO_HOME (the user's,
-  // copied); every such text is in the key.
-  const read2: (string | undefined)[] = [];
+  // copied); every such text is in the key, with those that it takes in.
+  const configs: string[] = [];
   for (let dir = resolve(workDir); ; dir = dirname(dir)) {
-    read2.push(
-      read(join(dir, ".cargo", "config")),
-      read(join(dir, ".cargo", "config.toml")),
-    );
+    configs.push(join(dir, ".cargo", "config"));
+    configs.push(join(dir, ".cargo", "config.toml"));
     if (dirname(dir) === dir) break;
   }
-  const userPlain = read(join(install.cargoHome, "config"));
-  const userToml = read(join(install.cargoHome, "config.toml"));
+  configs.push(join(install.cargoHome, "config"));
+  configs.push(join(install.cargoHome, "config.toml"));
   // Sixth review E: what the run depends on outside the checkout. Every
   // `path = "…"` and every `[workspace] members` entry the captured
   // manifests name that resolves outside the root: whether it exists, and
@@ -336,7 +283,7 @@ export function prepareRun(
     const folder = statSync(at, { throwIfNoEntry: false })?.isDirectory();
     const cargo = folder ? read(join(at, "Cargo.toml")) : read(at);
     outsideDependencies.push(
-      `${at}\u0000${existsSync(at)}\u0000${cargo === undefined ? "\u0000absent" : hashParts(cargo)}\u0000${folder ? (holds?.(at) ?? folderListing(at)) : ""}`,
+      `${at}\u0000${existsSync(at)}\u0000${cargo === undefined ? "\u0000absent" : hashParts(cargo)}\u0000${folder && !inCheckout?.(at) ? folderListing(at) : ""}`,
     );
     if (folder && cargo !== undefined)
       for (const { value } of pathDependencies([
@@ -354,7 +301,7 @@ export function prepareRun(
   return {
     ...(typeof macroConfigs === "string" ? { macroConfigs } : {}),
     outside: hashParts(
-      ...[...read2, userPlain, userToml].map((text) => text ?? "\u0000absent"),
+      ...configs.flatMap(configTexts),
       ...outsideDependencies.sort(),
     ),
   };

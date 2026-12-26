@@ -721,12 +721,14 @@ links through its package and those that need it stay withheld, and
 `graph index --full` runs it again. Environment variables that build scripts
 name are passed on to them if they are set, except those that would change
 the toolchain or load other code. The result is cached in your cache folder and keyed by the
-tools, configuration and project inputs. Files that are neither Rust nor Cargo's are
-among those inputs in a package's folder; elsewhere only if a build script, or the source in
-an attribute or macro call, names their path. A macro that reads another one is not seen, say
-one that always looks in a folder of its own at the workspace's root, nor is a path put
-together from parts (`join`):
-`graph index --full` runs it again. Without a root `Cargo.toml`,
+tools, configuration and project inputs. A run works in a copy with the files that Git
+does not ignore, except TypeScript, JavaScript, pages and texts that nothing names: a
+manifest, a build script, the source in an attribute or macro call, or a configuration file
+beside a manifest. A change to one that is left out runs nothing. If a build needs it, it is
+missing there and the links stay unresolved; so where a script or macro fails, one more run
+has every file that Git does not ignore, and later runs too if less fails with them. What a
+build reads elsewhere on the machine without a path dependency or `rerun-if-changed` is not
+seen. Without a root `Cargo.toml`,
 `graph.rustManifest` can select one simple binary. `pymtheg trust
 --rust-inputs FILE` can declare prepared contents for unpopulated Git
 submodules (verified against their commits). Not yet: using partial indexes,

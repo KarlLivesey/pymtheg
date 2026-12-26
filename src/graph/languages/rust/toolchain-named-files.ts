@@ -1,36 +1,20 @@
 // SPDX-License-Identifier: MIT
 /**
- * Which files a run can read that the index did not capture. Rust and Cargo
- * files count wherever they lie (ignored by Git, or left out by the settings),
- * and all in a package's folder: a build script that names none depends on them
- * by Cargo's rule. Of the others (a web application beside the crates) only
- * those that something names: a build script, or the source in an attribute or
- * a macro call, where a macro can read them while it compiles. Another edit
- * there leaves the run's answers as they are.
+ * Which files the project's own texts name for a run: a build script, the
+ * source in an attribute or a macro call (a macro can read a file while it
+ * compiles), a manifest and Cargo's configuration.
  */
-import { readdir, readFile, realpath, stat } from "node:fs/promises";
-import { join, posix, relative, sep } from "node:path";
-import { hashParts } from "../../../shared/identity.js";
+import { readFileSync } from "node:fs";
+import { join, posix } from "node:path";
 import { isScopeNeutralMacro } from "./macro-rules-tokens.js";
 import { attributeRules } from "./parse-attribute-rules.js";
-import { skipped } from "./toolchain-run-folder.js";
+import { readToml, type TomlValue } from "./toml.js";
 
 type Text = { path: string; text?: string | undefined };
-const folderOf = (path: string) => posix.dirname(path).replace(/^\.$/, "");
-const inside = (path: string, folder: string) =>
+export const folderOf = (path: string) =>
+  posix.dirname(path).replace(/^\.$/, "");
+export const inside = (path: string, folder: string) =>
   folder === "" || path === folder || path.startsWith(`${folder}/`);
-
-/** The folders of the packages. One whose manifest cannot be read is one. */
-export const packageFolders = (contexts: readonly Text[]): string[] =>
-  contexts.flatMap(({ path, text }) =>
-    posix.basename(path) === "Cargo.toml" &&
-    (text === undefined || /^\s*\[?\s*["']?package\b/m.test(text))
-      ? [folderOf(path)]
-      : [],
-  );
-/** Whether a package's folder holds a path; without a package any does. */
-export const inPackage = (path: string, packages: readonly string[]) =>
-  !packages.length || packages.some((folder) => inside(path, folder));
 
 // A comment, a text, a character, an attribute's or a macro's opening bracket
 // after its name, any other bracket.
@@ -45,28 +29,35 @@ interface Open {
   /** What the `concat!` that it is in has put together so far. */
   joined?: { text: string; elsewhere: boolean } | undefined;
 }
+/** The language's own that read a file. */
+const READ_BY_RUST = new Set([
+  "cfg_attr",
+  "debugger_visualizer",
+  "include_bytes",
+  "include_str",
+  "path",
+]);
 /**
- * The texts given to a macro that can read a file. The language's own can only
- * read Rust code (`include!`), whose path counts too: what `include_str!` gives
- * is a text whatever is in the file. The parts of a `concat!` are one text; one
- * that starts where a build script writes names no file of the checkout.
- * A build script reads files itself, and says so only when it comes to its end:
- * there every text counts.
+ * The texts given to an attribute or a macro that can read a file. The parts of
+ * a `concat!` are one text; one that starts where a build script writes names
+ * no file of the checkout. A build script reads files itself: there every text
+ * counts.
  */
-function namedTexts(code: string, script: boolean): string[] {
+export function namedTexts(code: string, script: boolean): string[] {
   const out: string[] = [];
   const open: Open[] = [];
   for (const [token, , attribute, macro] of code.matchAll(TOKEN)) {
     const { reads = script, macro: within, joined } = open.at(-1) ?? {};
     if (attribute !== undefined)
-      // `cfg_attr` holds attributes of any kind.
       open.push({
         reads:
-          reads || attribute === "cfg_attr" || !attributeRules.has(attribute),
+          reads ||
+          READ_BY_RUST.has(attribute) ||
+          !attributeRules.has(attribute),
       });
     else if (macro !== undefined)
       open.push({
-        reads: reads || !isScopeNeutralMacro(macro),
+        reads: reads || READ_BY_RUST.has(macro) || !isScopeNeutralMacro(macro),
         macro,
         joined:
           macro === "concat" && !joined
@@ -89,201 +80,179 @@ function namedTexts(code: string, script: boolean): string[] {
   return out;
 }
 
-/**
- * The paths outside every package's folder that macros are given, whether they
- * exist or not: seen from the file's folder and its package's, and from the
- * root, where a single word is no path. A pattern counts up to its first sign.
- */
-export function namedOutside(
-  sources: readonly { path: string; text: string }[],
-  packages: readonly string[],
-): string[] {
-  if (!packages.length || packages.includes("")) return [];
-  const nearest = [...packages].sort((a, b) => b.length - a.length);
-  const named = new Set<string>();
-  for (const { path, text } of sources) {
-    const home = nearest.find((folder) => inside(path, folder)) ?? "";
-    for (const each of namedTexts(text, posix.basename(path) === "build.rs")) {
-      const written = each
-        .replace(/^cargo::?rerun-if-changed=/, "")
-        .replace(/^\$?\{?CARGO_MANIFEST_DIR\}?/, "")
-        .replace(/^\/+/, "")
-        .replace(/(?:^|\/)[^/]*[*{?[].*$/, "");
-      if (!/^[\w.$/@+-]{1,300}$/.test(written)) continue;
-      for (const from of [folderOf(path), home, ""]) {
-        if (!written.includes(from === "" ? "/" : "..")) continue;
-        const at = posix.join(from, written).replace(/\/$/, "");
-        if (
-          at !== "." &&
-          !at.startsWith("..") &&
-          !inPackage(at, packages) &&
-          !KEPT_BY_TOOLS.test(at)
-        )
-          named.add(at);
-      }
-    }
-  }
-  return [...named].sort();
+/** What is named, as paths of the checkout. */
+export interface Named {
+  /** Files and folders, whether something is there or not. */
+  paths: string[];
+  /** By a package's folder, how a file's path in it can end: a macro may look
+   * in a folder that it knows itself (`hello.html` in `templates/`). */
+  endings: Record<string, string[]>;
 }
 
-/** What Git and the tools keep there, which no listing has: a commit alone
- * changes no answer. */
-export const KEPT_BY_TOOLS =
-  /(?:^|\/)(?:\.git|\.pymtheg|node_modules)(?:\/|$)|^target(?:\/|$)/;
+/** The folders with a manifest, the deepest first. */
+const homes = (contexts: readonly Text[]) =>
+  contexts
+    .filter(({ path }) => posix.basename(path) === "Cargo.toml")
+    .map(({ path }) => folderOf(path))
+    .sort((a, b) => b.length - a.length);
 
-/** A Rust or Cargo file, by its path. */
-const OF_THE_BUILD =
-  /\.rs$|(?:^|\/)(?:Cargo\.(?:toml|lock)|\.cargo\/config(?:\.toml)?|rust-toolchain(?:\.toml)?)$/;
-
-/**
- * The files of the checkout below `from` with the state of each, by their real
- * paths. All of them, or outside the folders of `packages` those of the build
- * alone; one with a manifest that no index captured is a package as well. A
- * link in a folder that counts is followed, each folder once; one out of the
- * checkout is not, as a run's copy has none.
- */
-export async function filesThere(
-  root: string,
-  from = "",
-  packages?: readonly string[],
-  captured: ReadonlySet<string> = new Set(),
-  signal?: AbortSignal,
-): Promise<Map<string, string>> {
-  const found = new Map<string, string>();
-  const base = await realpath(root);
-  /** The folders read, and whether all in them counted. */
-  const read = new Map<string, boolean>();
-  const add = async (path: string, all: boolean) => {
-    if (captured.has(path) || !(all || OF_THE_BUILD.test(path))) return;
-    try {
-      const { size, mtimeMs } = await stat(join(base, path));
-      found.set(path, `${size} ${mtimeMs}`);
-    } catch {
-      found.set(path, "missing");
-    }
+/** The build scripts, with the files of their modules. */
+function scriptFiles(
+  sources: readonly { path: string; text: string }[],
+  contexts: readonly Text[],
+): Set<string> {
+  const texts = new Map(sources.map(({ path, text }) => [path, text]));
+  const found = new Set<string>();
+  const add = (path: string) => {
+    const text = texts.get(path);
+    if (text === undefined || found.has(path)) return;
+    found.add(path);
+    const beside = path.replace(/(?:^|\/)[^/]*$/, "");
+    const own = path.replace(/(?:\/(?:main|mod))?\.rs$/, "");
+    for (const [, name] of text.matchAll(/\bmod\s+(\w+)\s*;/g))
+      for (const folder of new Set([beside, own]))
+        for (const file of [`${name}.rs`, `${name}/mod.rs`])
+          add(posix.join(folder, file));
   };
-  const enter = async (folder: string, all: boolean): Promise<void> => {
-    const name = posix.basename(folder);
-    if (!folder || !skipped(join(base, folder), name, name === folder))
-      await walk(folder, all);
-  };
-  const follow = async (path: string) => {
-    const real = await realpath(join(base, path)).catch(() => undefined);
-    const at = real && relative(base, real).split(sep).join("/");
-    if (at === undefined || at === ".." || at.startsWith("../")) {
-      found.set(path, "leads nowhere");
-      return;
-    }
-    found.set(`${path} ->`, at);
-    if ((await stat(real!)).isDirectory()) await enter(at, true);
-    else await add(at, true);
-  };
-  const walk = async (folder: string, over: boolean): Promise<void> => {
-    signal?.throwIfAborted();
-    let entries;
-    try {
-      entries = await readdir(join(base, folder), { withFileTypes: true });
-    } catch {
-      found.set(`${folder}/`, "unreadable");
-      return;
-    }
-    const manifest = posix.join(folder, "Cargo.toml");
-    const all =
-      over ||
-      !packages?.length ||
-      packages.includes(folder) ||
-      (!captured.has(manifest) &&
-        entries.some((entry) => entry.name === "Cargo.toml"));
-    if (read.get(folder) || (read.has(folder) && !all)) return;
-    read.set(folder, all);
-    const at = (entry: { name: string }) => posix.join(folder, entry.name);
-    // Together: a package can hold ten thousands of files for its tests.
-    await Promise.all(
-      entries
-        .filter((entry) => !entry.isDirectory() && !entry.isSymbolicLink())
-        .map((entry) => add(at(entry), all)),
-    );
-    for (const entry of entries)
-      if (entry.isDirectory()) await enter(at(entry), all);
-      else if (entry.isSymbolicLink())
-        if (all || entry.name === ".cargo" || OF_THE_BUILD.test(at(entry)))
-          await follow(at(entry));
-  };
-  const first = await stat(join(base, from)).catch(() => undefined);
-  if (!first) found.set(from, "missing");
-  else {
-    const real = relative(base, await realpath(join(base, from)));
-    const at = real.split(sep).join("/");
-    if (at !== from) found.set(`${from} ->`, at);
-    if (at === ".." || at.startsWith("../")) return found;
-    if (first.isDirectory()) await enter(at, !packages);
-    else await add(at, true);
+  for (const { path, text = "" } of contexts) {
+    if (posix.basename(path) !== "Cargo.toml") continue;
+    add(posix.join(folderOf(path), "build.rs"));
+    for (const [, , written] of text.matchAll(
+      /\bbuild\s*=\s*(["'])([^"'\n]+\.rs)\1/g,
+    ))
+      add(posix.join(folderOf(path), written!));
   }
   return found;
 }
-const digest = (files: ReadonlyMap<string, string>) =>
-  hashParts(...[...files].map((each) => each.join("\0")).sort());
 
-/** What stands at these paths of the checkout, a folder with all in it. */
-export const namedState = async (
-  root: string,
-  named: readonly string[],
-): Promise<string> =>
-  hashParts(
-    ...(await Promise.all(
-      named.map(async (path) => digest(await filesThere(root, path))),
-    )),
-  );
-/** The same of what a run can read without a word of it. */
-export const listing = async (
-  root: string,
-  captured: ReadonlySet<string>,
-  packages: readonly string[],
-  signal?: AbortSignal,
-): Promise<string> =>
-  digest(await filesThere(root, "", packages, captured, signal));
-
-/** The packages' folders and the Rust files that no index captured, from every
- * file of the checkout. */
-export async function uncaptured(
-  root: string,
-  contexts: readonly Text[],
-  sources: readonly Text[],
-  files: ReadonlyMap<string, string>,
-) {
-  const captured = new Set([...contexts, ...sources].map(({ path }) => path));
-  const left = [...files.keys()].filter(
-    (path) => !path.endsWith("->") && !captured.has(path),
-  );
-  const packages = packageFolders(contexts);
-  const more = left
-    .filter((path) => posix.basename(path) === "Cargo.toml")
-    .map(folderOf);
-  const others: { path: string; text: string }[] = [];
-  for (const path of left.filter((each) => each.endsWith(".rs")))
-    others.push({
-      path,
-      text: await readFile(join(root, path), "utf8").catch(() => ""),
-    });
-  return { packages: packages.length ? [...packages, ...more] : [], others };
+/** `Named`, while it is put together. */
+export interface Names {
+  paths: Set<string>;
+  endings: Map<string, Set<string>>;
+}
+/**
+ * Adds what the texts in a file of the package `home` name: seen from the
+ * file's folder and its package's, and from the root, where a single word is no
+ * path. A pattern counts up to its first sign. A package's whole folder, or one
+ * around it, says nothing about a file in it.
+ */
+export function addNames(
+  { paths, endings }: Names,
+  path: string,
+  home: string,
+  texts: Iterable<string>,
+): void {
+  for (const each of texts) {
+    const written = each
+      .replace(/^cargo::?rerun-if-changed=/, "")
+      .replace(/^\$?\{?CARGO_MANIFEST_DIR\}?/, "")
+      .replace(/^\/+/, "")
+      .replace(/(?:^|\/)[^/]*[*{?[].*$/, "");
+    if (!/^[^\\\n<>|":;]{1,300}$/.test(written)) continue;
+    let ends = endings.get(home);
+    if (!ends) endings.set(home, (ends = new Set()));
+    ends.add(written.replace(/^(?:\.\/)+/, ""));
+    for (const from of new Set([folderOf(path), home, ""])) {
+      if (from === "" && home && !written.includes("/")) continue;
+      const at = posix.join(from, written).replace(/\/$/, "");
+      if (at !== "." && !at.startsWith("..") && !inside(home, at))
+        paths.add(at);
+    }
+  }
 }
 
-/** Whether a file at or below these paths is not as it was in `before`, which
- * has every file of the checkout. */
-export async function changedSince(
-  root: string,
-  named: readonly string[],
-  before: ReadonlyMap<string, string>,
-): Promise<boolean> {
-  for (const path of named) {
-    const now = await filesThere(root, path);
-    const at = now.get(`${path} ->`) ?? path;
-    for (const [file, state] of now)
-      if (!file.endsWith("->") && (before.get(file) ?? "missing") !== state)
-        return true;
-    for (const file of before.keys())
-      if (!file.endsWith("->") && inside(file, at) && !now.has(file))
-        return true;
+/** The texts that a file of data or a template holds, which may be paths. */
+export const heldTexts = (text: string): string[] =>
+  [
+    ...text.matchAll(
+      /"([^"\n]{1,300})"|'([^'\n]{1,300})'|^[\s-]*(?:[\w-]+\s*[:=]\s*)?([^\s"'#:=]{1,300})\s*$/gm,
+    ),
+  ].map((found) => (found[1] ?? found[2] ?? found[3])!);
+
+/** The paths that the source gives to macros and build scripts. */
+export function namedIn(
+  sources: readonly { path: string; text: string }[],
+  contexts: readonly Text[],
+): Named {
+  const nearest = homes(contexts);
+  const scripts = scriptFiles(sources, contexts);
+  const names: Names = { paths: new Set(), endings: new Map() };
+  for (const { path, text } of sources)
+    addNames(
+      names,
+      path,
+      nearest.find((folder) => inside(path, folder)) ?? "",
+      namedTexts(text, scripts.has(path)),
+    );
+  const { paths, endings } = names;
+  return {
+    paths: [...paths].sort(),
+    endings: Object.fromEntries(
+      [...endings].sort().map(([home, ends]) => [home, [...ends].sort()]),
+    ),
+  };
+}
+
+function* texts(value: TomlValue | undefined): Generator<string> {
+  if (typeof value === "string") yield value;
+  else if (value && typeof value === "object")
+    for (const each of Object.values(value)) yield* texts(each);
+}
+/** The files that a Cargo configuration takes in (`include`). */
+export const includedConfigs = (text: string): string[] => [
+  ...texts(readToml(text)?.include),
+];
+
+/** Where a package says no name for it, Cargo asks which of these it has. */
+const README = ["README", "README.md", "README.txt"];
+
+/**
+ * What manifests and Cargo's configuration name in the checkout: `packages`,
+ * the folders of packages, also of those that no index captured (Git ignores
+ * them, say), and `paths`.
+ */
+export function namedByCargo(root: string, contexts: readonly Text[]) {
+  const packages = new Set<string>();
+  const paths = new Set<string>();
+  const seen = new Set<string>();
+  const queue = contexts.map(({ path }) => path);
+  const captured = new Map(contexts.map(({ path, text }) => [path, text]));
+  for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
+    if (seen.has(path) || path.startsWith("..")) continue;
+    seen.add(path);
+    let text = captured.get(path);
+    if (text === undefined)
+      try {
+        text = readFileSync(join(root, path), "utf8");
+      } catch {
+        continue;
+      }
+    const folder = folderOf(path);
+    const at = (from: string, written: string) =>
+      posix.join(from, written.replace(/(?:^|\/)[^/]*[*{?[].*$/, ""));
+    if (posix.basename(path) === "Cargo.toml") {
+      packages.add(folder);
+      for (const [, , written] of text.matchAll(
+        /\bpath\s*=\s*(["'])([^"'\n]+)\1/g,
+      ))
+        queue.push(posix.join(at(folder, written!), "Cargo.toml"));
+      // A folder there is a package's, or that of a member.
+      for (const written of texts(readToml(text) ?? undefined))
+        if (/^[^\n*{?[]{1,300}\.\w+$/.test(written))
+          paths.add(at(folder, written));
+      for (const name of README) paths.add(posix.join(folder, name));
+      continue;
+    }
+    // Paths are from the folder that `.cargo` is in; `include` from its own.
+    const parsed = readToml(text);
+    for (const written of includedConfigs(text)) {
+      paths.add(at(folder, written));
+      queue.push(at(folder, written));
+    }
+    for (const written of texts(parsed ?? undefined))
+      if (written.length < 300 && !written.startsWith("/"))
+        paths.add(at(folderOf(folder), written));
   }
-  return false;
+  paths.delete(".");
+  return { packages: [...packages], paths: [...paths] };
 }

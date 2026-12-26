@@ -17,6 +17,7 @@ import {
   inputsFingerprint,
   type FurtherInputs,
 } from "./languages/rust/toolchain-cache.js";
+import { countedNow, keptList } from "./languages/rust/toolchain-list.js";
 import { resolvedRustRouteKey } from "./languages/rust/toolchain-route.js";
 import {
   combinedKey,
@@ -546,10 +547,17 @@ export async function rustToolchainKey(
     // With the fingerprint of the inputs the recorded run resolved (Sol
     // review of 3d7fe37e, item 3), as the run reports it.
     const { key } = await rustRouteKey(
-      real,
       install,
       sources,
       contexts,
+      await countedNow(
+        real,
+        dir,
+        sources,
+        contexts,
+        await keptList(dir),
+        signal,
+      ),
       prepared,
       signal,
     );
@@ -577,7 +585,7 @@ export async function furtherHold(
   signal: AbortSignal,
 ): Promise<boolean> {
   for (const { root, inputs, fingerprint, probe } of further) {
-    const now = await inputsFingerprint(root, inputs, process.env);
+    const now = inputsFingerprint(inputs, process.env);
     if (now !== fingerprint) return false;
     if (!probe) continue;
     const install = await rustInstallation(

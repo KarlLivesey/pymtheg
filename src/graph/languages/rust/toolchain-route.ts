@@ -6,7 +6,9 @@
  * happened. Source-only links stand wherever there is no answer.
  */
 import type { DerivedFor } from "./toolchain-derives.js";
-import { configsAbove, nestedAnswers } from "./toolchain-nested.js";
+import { countedNow, keepList, keptList } from "./toolchain-list.js";
+import type { KeptList } from "./toolchain-counted-files.js";
+import { nestedAnswers } from "./toolchain-nested.js";
 import type { NestedFolder, FurtherInputs } from "./toolchain-cache.js";
 import { mkdir, realpath } from "node:fs/promises";
 import { availableParallelism } from "node:os";
@@ -209,6 +211,27 @@ export async function rustRoute(
 
 export type RunRoute = typeof route;
 
+const EVERYTHING = "everything";
+const lacks = (failed: ReadonlySet<string>) =>
+  failed.has(EVERYTHING) ? Infinity : failed.size;
+/** The build scripts and macros that failed, and what else a run lacks; none
+ * known where it was ended or never came to that. */
+function failedIn(
+  run: Awaited<ReturnType<typeof runAnalyzer>>,
+): Set<string> | undefined {
+  if ("unavailable" in run)
+    return run.unfit && !endedFromOutside(run.unavailable)
+      ? new Set([EVERYTHING, run.unavailable])
+      : undefined;
+  if (!("scip" in run)) return undefined;
+  return new Set([
+    ...run.partial,
+    ...run.scriptGaps.map((gap) => `script ${gap.package}`),
+    ...Object.entries(run.withheld).map((each) => each.join(" ")),
+    ...(run.expansions.failed ?? []).map((macro) => JSON.stringify(macro)),
+  ]);
+}
+
 async function route(
   request: ToolchainRequest,
   projectId: string,
@@ -299,18 +322,11 @@ async function route(
       contexts,
       workDir,
       undefined,
+      // One in the checkout is in its list (toolchain-nested-key.ts).
       nested &&
         ((folder) => {
-          const at = relative(nested.checkout, folder).split(sep).join("/");
-          return at.startsWith("..") || isAbsolute(at)
-            ? undefined
-            : nested.listing(
-                at,
-                [nested.dir, ...nested.others].filter(
-                  // One of them that it names by path is an input.
-                  (dir) => at !== dir && !at.startsWith(`${dir}/`),
-                ),
-              );
+          const at = relative(nested.checkout, folder);
+          return !at.startsWith("..") && !isAbsolute(at);
         }),
     );
   if ("unavailable" in cheap) return unavailable(cheap.unavailable);
@@ -327,37 +343,81 @@ async function route(
       return unavailable(`declared compiler inputs: ${verified.unavailable}`);
     prepared = { ...cheap, inputs: verified };
   }
-  const base = await routeKey(
-    root,
-    install,
-    rust.map((file) => ({ path: file.path, hash: file.hash })),
-    contexts,
-    prepared,
-    request.signal,
-  );
-  if (sub?.nested) base.key = hashParts(base.key, ...configsAbove(sub.nested));
-  // The verified cache load reports its key and retains its exact bytes.
-  known.key = base.key;
-  const run = await runAnalyzer(
-    root,
-    install,
-    rust.map(({ path, text, hash, result }) => ({ path, text, hash, result })),
-    contexts,
-    workDir,
-    base,
-    request.signal,
-    {
-      ...controls,
-      ...(request.rustAllFeatures === true ? { joined: true } : {}),
-      ...(sub?.nested ? { nested: sub.nested } : {}),
-      ...asRequested(request),
-    },
-    (key) => {
-      known.key = key;
-    },
-    previous?.key,
-    sub?.cacheOnly || request.rustRefresh?.mode === "source-first",
-  );
+  const keyWith = async (list: KeptList) =>
+    routeKey(
+      install,
+      rust.map((file) => ({ path: file.path, hash: file.hash })),
+      contexts,
+      nested
+        ? await nested.counted(nested.dir, list, request.signal)
+        : await countedNow(root, workDir, rust, contexts, list, request.signal),
+      prepared,
+      request.signal,
+    );
+  const onlyKept =
+    !!sub?.cacheOnly || request.rustRefresh?.mode === "source-first";
+  const runOf = async (
+    base: Awaited<ReturnType<typeof keyWith>>,
+    completing: boolean,
+  ) => {
+    // The verified cache load reports its key and retains its exact bytes.
+    known.key = base.key;
+    const run = await runAnalyzer(
+      root,
+      install,
+      rust.map(({ path, text, hash, result }) => ({
+        path,
+        text,
+        hash,
+        result,
+      })),
+      contexts,
+      workDir,
+      base,
+      request.signal,
+      {
+        ...controls,
+        ...(request.rustAllFeatures === true ? { joined: true } : {}),
+        ...(nested ? { nested } : {}),
+        ...asRequested(request),
+        ...(completing ? { completing } : {}),
+      },
+      (key) => {
+        known.key = key;
+      },
+      previous?.key,
+      onlyKept,
+    );
+    return { base, run };
+  };
+  const list = await keptList(workDir);
+  let { base, run } = await runOf(await keyWith(list), true);
+  // No rule knows all that a build reads: where something fails, one more run
+  // has more files, and its list is the project's if less fails with it.
+  const failed = "declared" in run ? undefined : failedIn(run);
+  if ("declared" in run) {
+    const more = { ...list, declared: [...list.declared, ...run.declared] };
+    await keepList(workDir, more);
+    ({ base, run } = await runOf(await keyWith(more), false));
+  } else if (failed?.size && !list.wide && !previous && !onlyKept) {
+    const { files } = base.counted;
+    const tried = hashParts(install.identity, ...files.keys(), ...failed);
+    const wide = { ...list, wide: true as const };
+    const wider = list.tried === tried ? undefined : await keyWith(wide);
+    if (wider && wider.counted.digest !== base.counted.digest) {
+      const { key } = known;
+      const second = await runOf(wider, false);
+      const still = failedIn(second.run);
+      if (still && lacks(still) < lacks(failed)) {
+        await keepList(workDir, wide);
+        ({ base, run } = second);
+      } else {
+        if (still) await keepList(workDir, { ...list, tried });
+        if (key !== undefined) known.key = key;
+      }
+    }
+  }
+  if ("declared" in run) return unavailable("its build scripts ask for more");
   if ("pending" in run && sub) {
     sub.onPending(base.key);
     return unavailable("the root's index is not cached; an index runs it");

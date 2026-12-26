@@ -2,8 +2,7 @@
 /**
  * C-43: the route's key for a snapshot: the route and tool versions, the
  * configuration, the captured Cargo contexts and Rust files, what else a run
- * can read without a word of it (toolchain-named-files.ts) and the crate cache
- * state.
+ * has of the checkout (toolchain-counted-files.ts) and the crate cache state.
  */
 import { createHash } from "node:crypto";
 import { readdir } from "node:fs/promises";
@@ -12,10 +11,10 @@ import { hashParts } from "../../../shared/identity.js";
 import { ANALYZER_CONFIG, type RustInstallation } from "./toolchain-install.js";
 import { readCacheFile } from "./toolchain-cache.js";
 import type { PreparedRun } from "./toolchain-prepare.js";
-import { listing, packageFolders } from "./toolchain-named-files.js";
+import type { Counted } from "./toolchain-list.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-26";
+export const ROUTE_VERSION = "c43-27";
 
 /** Cargo can advance an offline Git dependency to a ref already in its cache. */
 async function gitCacheState(root: string, signal?: AbortSignal) {
@@ -119,20 +118,16 @@ export async function crateCacheState(
  * configuration and build target, the Cargo configuration outside the
  * project (hashed), every captured manifest, lockfile and Cargo
  * configuration, every captured Rust file's path and content hash, what
- * else a run can read by path, size and time, and the crate cache state.
+ * else a run has by path, size and time, and the crate cache state.
  */
 export async function routeKey(
-  root: string,
   install: RustInstallation,
   sources: readonly { path: string; hash: string }[],
   contexts: readonly { path: string; text?: string | undefined }[],
+  counted: Counted,
   prepared: PreparedRun,
   signal?: AbortSignal,
 ) {
-  const captured = new Set([
-    ...sources.map((file) => file.path),
-    ...contexts.map((file) => file.path),
-  ]);
   const manifest = prepared.manifest;
   const lock = contexts.find((file) => file.path === lockPath(manifest))?.text;
   const crateCache = await crateCacheState(install.cargoHome, lock, signal);
@@ -161,10 +156,10 @@ export async function routeKey(
     ...[...sources]
       .sort((a, b) => (a.path < b.path ? -1 : 1))
       .map((file) => `${file.path}\u0000${file.hash}`),
-    await listing(root, captured, packageFolders(contexts), signal),
+    counted.digest,
     crateCache,
   );
-  return { key, crateCache, ...prepared };
+  return { key, crateCache, counted, ...prepared };
 }
 
 export const lockPath = (manifest?: string) =>

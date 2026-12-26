@@ -9,7 +9,7 @@ import { readFile, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runProcess } from "../../../backends/process.js";
 import { cargoArtifacts, type ExpectedUnits } from "./cargo-units.js";
-import { inPackage, KEPT_BY_TOOLS } from "./toolchain-named-files.js";
+import { leftOut, type CountedFiles } from "./toolchain-counted-files.js";
 import {
   capturedBinaryInputs,
   cargoFacts,
@@ -407,25 +407,27 @@ function rerunIfChanged(output: string): string[] {
 }
 
 /**
- * Sol review of 3d7fe37e, item 3: every `rerun-if-changed` input a build
- * script declared outside the checkout and the run, and in the checkout those
- * outside every package's folder (in one the key sees it).
+ * What build scripts said they read (`rerun-if-changed`): outside the checkout
+ * and the run (Sol review of 3d7fe37e, item 3), and `declared`, in the
+ * checkout, where the run has not all of it, each with the packages.
  */
 export async function buildScriptInputs(
   target: string,
   packageDirs: ReadonlyMap<string, string[]>,
-  root: string,
-  run: string,
-  runReal: string,
-  /** The folders of the packages, whose files the key has. */
-  packages: readonly string[],
-  /** For a folder below the checkout's root: the run's copy, the checkout and
-   * the folder in both. What its key does not hold is an input too. */
-  nested?: { copy: string; checkout: string; dir: string },
-): Promise<{ resolvedFiles: Set<string>; named: Set<string> }> {
+  run: {
+    checkout: string;
+    /** Its copy in the run's folder. */
+    copy: string;
+    run: string;
+    runReal: string;
+    counted: CountedFiles;
+  },
+): Promise<{ resolvedFiles: Set<string>; declared: Map<string, string[]> }> {
   const resolvedFiles = new Set<string>();
-  const named = new Set<string>();
-  const rootReal = await realpath(root).catch(() => root);
+  /** By path, the packages. */
+  const named = new Map<string, Set<string>>();
+  const places = [run.copy, run.checkout];
+  for (const place of [...places]) places.push(await realpath(place));
   for (const { name, output } of (await cargoArtifacts(target)).outputs) {
     let text: string;
     try {
@@ -436,35 +438,26 @@ export async function buildScriptInputs(
     for (const declared of rerunIfChanged(text)) {
       const bases = isAbsolute(declared) ? [""] : (packageDirs.get(name) ?? []);
       for (const base of bases) {
-        const path = await realpath(resolve(base, declared)).catch(() =>
-          resolve(base, declared),
-        );
-        const inside = (b: string) => {
-          const r = relative(b, path);
+        const written = resolve(base, declared);
+        const real = await realpath(written).catch(() => written);
+        const inside = (path: string, of: string) => {
+          const r = relative(of, path);
           return !r.startsWith("..") && !isAbsolute(r);
         };
-        if (nested && inside(nested.copy)) {
-          const at = relative(nested.copy, path).split(sep).join("/");
-          if (at && at !== nested.dir && !at.startsWith(`${nested.dir}/`))
-            resolvedFiles.add(resolve(nested.checkout, at));
-          continue;
+        // As written too: a link there can lead elsewhere later.
+        for (const path of new Set([written, real])) {
+          const place = places.find((each) => inside(path, each));
+          if (place !== undefined) {
+            const at = relative(place, path).split(sep).join("/");
+            named.set(at, (named.get(at) ?? new Set()).add(name));
+          } else if (!inside(path, run.run) && !inside(path, run.runReal))
+            resolvedFiles.add(path);
         }
-        const checkout = [join(runReal, "project"), rootReal].find(inside);
-        if (checkout) {
-          // As written too: a link there can lead elsewhere later.
-          for (const each of [path, resolve(base, declared)]) {
-            const at = relative(checkout, each).split(sep).join("/");
-            if (
-              at &&
-              !at.startsWith("..") &&
-              !inPackage(at, packages) &&
-              !KEPT_BY_TOOLS.test(at)
-            )
-              named.add(at);
-          }
-        } else if (!inside(run) && !inside(runReal)) resolvedFiles.add(path);
       }
     }
   }
-  return { resolvedFiles, named };
+  const declared = new Map<string, string[]>();
+  for (const path of await leftOut(run.checkout, run.counted, named.keys()))
+    declared.set(path, [...named.get(path)!]);
+  return { resolvedFiles, declared };
 }

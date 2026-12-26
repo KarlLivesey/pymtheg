@@ -47,7 +47,7 @@ import {
   withTrustedTools,
   writeProject,
 } from "./rust-toolchain-harness.ts";
-import { namedOutside } from "../dist/graph/languages/rust/toolchain-named-files.js";
+import { namedIn } from "../dist/graph/languages/rust/toolchain-named-files.js";
 import * as graphStore from "../dist/graph/store.js";
 
 // "The run limit" sets the route's clock and "source first" the process's
@@ -86,37 +86,44 @@ test("cache: unchanged inputs reuse the index; an edit to a Rust file, a manifes
     const edited = await index(project, root, env);
     assert.equal(edited.state.cached, false);
     assert.equal(runs(tools), 2);
-    writeFileSync(join(project, "data.txt"), "include_str! input");
+    writeFileSync(join(project, "data.json"), "{}");
     await index(project, root, env);
     assert.equal(runs(tools), 3);
-    // Outside every package's folder a file counts only where a macro is given
-    // its path: not one that is a text of the language, or read when it runs.
+    // A text that nothing names is not in the run's copy, nor in its key.
+    writeFileSync(join(project, "data.txt"), "text");
+    await index(project, root, env);
+    assert.equal(runs(tools), 3);
+    // A page counts only where a text names it: not one of the language, or one
+    // read when the program runs.
     const named = `#[embed(folder = "../../assets")] struct A;
-load!("../../web/*.html", "word"); at_root!("web/dist");
+load!("../../web/*.html", "word"); at_root!("web/a dist");
 include!("../../../gen/made.inc"); include!(concat!(env!("OUT_DIR"), "/a/x.rs"));
 include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../in/", "x.inc"));
 #[doc = "../../no"] const T: &str = include_str!("../../../README.md");
 fn f() { println!("../../no"); read("../../no"); }`;
-    assert.deepEqual(
-      namedOutside(
-        [
-          { path: "crates/a/src/lib.rs", text: named },
-          // A build script reads them itself.
-          { path: "crates/a/build.rs", text: 'read("../../proto/x.proto");' },
-        ],
-        ["crates/a"],
-      ),
+    const { paths, endings } = namedIn(
       [
-        "assets",
-        "crates/assets",
-        "crates/in/x.inc",
-        "crates/web",
-        "gen/made.inc",
-        "in/x.inc",
-        "proto/x.proto",
-        "web",
-        "web/dist",
+        { path: "crates/a/src/lib.rs", text: named },
+        // A build script reads them itself, also in a module or by another name.
+        { path: "crates/a/gen/main.rs", text: "mod more;" },
+        { path: "crates/a/gen/more.rs", text: 'read("../../proto/x.txt");' },
       ],
+      [{ path: "crates/a/Cargo.toml", text: 'build = "gen/main.rs"' }],
+    );
+    for (const path of [
+      "README.md",
+      "assets",
+      "gen/made.inc",
+      "in/x.inc",
+      "proto/x.txt",
+      "web",
+      "web/a dist",
+    ])
+      assert.ok(paths.includes(path), path);
+    assert.ok(endings["crates/a"].includes("word"));
+    assert.equal(
+      paths.some((path) => /(?:^|\/)(?:no|x\.rs)$/.test(path)),
+      false,
     );
     // The three runs shared one warm folder, which keeps no project copy.
     const warmFolders = readdirSync(join(root, "toolchain", "rust")).filter(

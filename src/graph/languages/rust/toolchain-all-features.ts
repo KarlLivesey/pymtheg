@@ -283,7 +283,8 @@ export async function allFeaturesPass(
       reason: error instanceof Error ? error.message : String(error),
     };
   }
-  if ("pending" in run) return { ...entry, state: "pending" };
+  if ("pending" in run || "declared" in run)
+    return { ...entry, state: "pending" };
   if ("unavailable" in run)
     return { ...entry, state: "unavailable", reason: run.unavailable };
   const configuration = args.configuration(run);
