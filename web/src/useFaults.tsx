@@ -18,6 +18,7 @@ import type { Finding } from "../../src/shared/identity";
 import {
   hideMessage,
   isError,
+  keepOrMend,
   showFaults,
   showMessage,
   type OpenMessage,
@@ -55,23 +56,12 @@ export function useFaults(
     (editor: EditorView, { findings, report, asked }: Found) => {
       const faults = findings.map((finding) => place(finding, report));
       showFaults(editor, faults);
-      const open = messages.get();
       if (asked && asked !== answered.current) {
         answered.current = asked;
         const first = faults.find(isError);
         if (first) showMessage(editor, messages, first);
-        else if (open) hideMessage(editor, messages);
-      } else if (open) {
-        const again = findings.find(
-          ({ code, message }) =>
-            code === open.finding.code && message === open.finding.message,
-        );
-        messages.set(
-          again
-            ? { ...open, finding: again, report, isMended: false }
-            : { ...open, isMended: true },
-        );
-      }
+        else if (messages.get()) hideMessage(editor, messages);
+      } else keepOrMend(editor, messages, faults);
     },
   );
   const go = useEffectEvent((editor: EditorView, finding: Finding) => {

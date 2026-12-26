@@ -7,7 +7,7 @@ import { findingTraces, TraceLink } from "./TraceLink";
 import "./fault-marks.css";
 
 export function FaultMessage({
-  message: { finding: found, report, isMended },
+  message: { finding: found, report, state },
   isCurrent,
   onTrace,
   onClose,
@@ -25,7 +25,7 @@ export function FaultMessage({
   const [isExplained, setExplained] = useState(false);
   return (
     <section
-      className={`fault-message ${isMended ? "mended" : finding.severity === "error" ? "fault" : "look"}`}
+      className={`fault-message ${state !== "now" ? state : finding.severity === "error" ? "fault" : "look"}`}
       aria-label={
         finding.severity === "error" ? "Fault in this line" : "Worth a look"
       }
@@ -35,7 +35,11 @@ export function FaultMessage({
     >
       <p>
         <strong>
-          {isMended && <span className="sr-only">Mended: </span>}
+          {state !== "now" && (
+            <span className="sr-only">
+              {state === "mended" ? "Mended: " : "Before your edit: "}
+            </span>
+          )}
           {finding.title}.
         </strong>{" "}
         {finding.message}{" "}

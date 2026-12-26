@@ -41,12 +41,11 @@ try {
   await expect(page.locator(".source-finding")).toBeVisible();
   const original = await readFile("examples/mvp/checkout.pym", "utf8");
   await page.locator(".cm-content").press("ControlOrMeta+a");
-  await page.keyboard.insertText(
-    original.replace(
-      "budget remote_calls <= 500",
-      "budget remote_calls <= 600",
-    ),
+  const edited = original.replace(
+    "budget remote_calls <= 500",
+    "budget remote_calls <= 600",
   );
+  await page.keyboard.insertText(edited);
   await expect(
     page.getByText("This result is from an earlier version of your edits.", {
       exact: false,
@@ -78,9 +77,34 @@ try {
   await expect(message).toHaveCount(0);
   await page.keyboard.press("F8");
   await expect(message).toContainText("Unknown declaration");
-  await page.keyboard.press("Home");
-  for (let i = 0; i < "nothing ".length; i++)
-    await page.keyboard.press("Delete");
+  // The message holds on to its own fault: it stays under that line, and is
+  // struck through once it is mended, though another line has the same one.
+  const above = page.locator(".cm-line:has(+ .fault-room)");
+  await editor.press("ControlOrMeta+a");
+  await page.keyboard.insertText(
+    ["one", "two"]
+      .map((name) => `flow ${name}() -> Bool {\n  return 3;\n}\n`)
+      .join(""),
+  );
+  await editor.press("ControlOrMeta+Enter");
+  await expect(above).toHaveText("  return 3;");
+  await above.click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("// next");
+  await expect(above).toHaveText("  return 3;");
+  await page.getByLabel("Check as I edit").check();
+  await above.click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("true");
+  await expect(message).toHaveClass(/mended/);
+  await expect(page.locator(".fault-mark.fault")).toHaveText("3");
+  await expect(above).toHaveText("  return true;");
+  await page.getByLabel("Check as I edit").uncheck();
+  await editor.press("ControlOrMeta+a");
+  await page.keyboard.insertText(edited);
   await editor.press("ControlOrMeta+Enter");
   await expect(message).toHaveCount(0);
   await expect(fault).toHaveCount(0);

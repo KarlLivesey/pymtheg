@@ -67,7 +67,7 @@
   border-color: var(--lichen);
   background: var(--lichen-bg);
 }
-.fault-message.mended {
+.fault-message:is(.old, .mended) {
   border-color: var(--line-control);
   background: var(--surface-2);
   color: var(--ink-2);

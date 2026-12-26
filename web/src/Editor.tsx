@@ -57,6 +57,7 @@ import type { Finding } from "../../src/shared/identity";
 import {
   faultMarks,
   foundAt,
+  hideMessage,
   openMessages,
   showMessage,
   type OpenMessage,
@@ -466,6 +467,8 @@ export function Editor(props: {
     const value =
       edit?.doc === editor.state.doc ? edit.value : editor.state.doc.toString();
     if (value !== props.value) {
+      // All of the text is replaced: no place in it is known any more.
+      if (messages.get()) hideMessage(editor, messages);
       applying.current = true;
       try {
         editor.dispatch({
@@ -482,7 +485,7 @@ export function Editor(props: {
         applying.current = false;
       }
     }
-  }, [props.value]);
+  }, [props.value, messages]);
   useEffect(() => {
     view.current?.dispatch({
       effects: editable.current.reconfigure([

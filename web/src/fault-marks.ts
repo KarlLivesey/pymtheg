@@ -8,6 +8,7 @@ import {
   type EditorState,
   type Extension,
   type Range,
+  type Transaction,
 } from "@codemirror/state";
 import {
   Decoration,
@@ -20,6 +21,7 @@ import {
   type BlockInfo,
   type DecorationSet,
 } from "@codemirror/view";
+import { invertedEffects } from "@codemirror/commands";
 import type { Report } from "../../src/reporting/report";
 import type { Finding } from "../../src/shared/identity";
 
@@ -39,6 +41,18 @@ const said = ({ finding }: Fault) =>
 const setFaults = StateEffect.define<readonly Fault[]>();
 const openMessage = StateEffect.define<{ fault: Fault; host: HTMLElement }>();
 const closeMessage = StateEffect.define<null>();
+/** The open message is of this fault, which a later check found. */
+const keepMessage = StateEffect.define<Fault>();
+/** Undo and redo put the message where it stood, with the text. */
+const returnMessage = StateEffect.define<
+  Pick<Open, "from" | "to" | "host" | "isGone">
+>({
+  map: (value, changes) => ({
+    ...value,
+    from: changes.mapPos(value.from),
+    to: changes.mapPos(value.to),
+  }),
+});
 
 /** The message is React's (FaultMessage.tsx), drawn into `host`. */
 class Message extends WidgetType {
@@ -55,16 +69,20 @@ class Message extends WidgetType {
     return true;
   }
 }
+/** The fault of the open message, with the place its words have now: the
+ * message stands under that line, wherever it goes. */
+interface Open extends Fault {
+  host: HTMLElement;
+  /** Its line is another since the check. */
+  isOld: boolean;
+  /** All its words were deleted. */
+  isGone: boolean;
+}
 interface Marks {
   marks: DecorationSet;
-  message: DecorationSet;
-  open: Fault | null;
+  open: Open | null;
 }
-const none: Marks = {
-  marks: Decoration.none,
-  message: Decoration.none,
-  open: null,
-};
+const none: Marks = { marks: Decoration.none, open: null };
 
 const kindOf = (fault: Fault) => (isError(fault) ? "fault" : "look");
 const mark = (fault: Fault, isOld = false) =>
@@ -88,13 +106,42 @@ function within({ doc }: EditorState, { from, to }: Fault) {
     : { from: Math.max(line.from, start - 1), to: start };
 }
 
+/** What replaces its words, or is put where all of them were deleted, stands
+ * in their place. */
+function carried(open: Open, tr: Transaction): Open {
+  const hadWords = open.isGone || open.from < open.to;
+  let from = tr.changes.mapPos(open.from, open.isGone ? -1 : 1),
+    to = tr.changes.mapPos(open.to, open.isGone || !hadWords ? 1 : -1),
+    { isOld } = open;
+  tr.changes.iterChanges((oldFrom, oldTo, start, end) => {
+    if (oldFrom >= open.to || oldTo <= open.from) return;
+    from = Math.min(from, start);
+    to = Math.max(to, end);
+  });
+  const line = tr.state.doc.lineAt(from);
+  tr.changes.iterChangedRanges((_, __, start, end) => {
+    if (start <= line.to && end >= line.from) isOld = true;
+  });
+  to = Math.max(from, Math.min(to, line.to));
+  const isGone = hadWords && from === to;
+  return { ...open, from, to, isOld: isOld || isGone, isGone };
+}
+const messageUnder = ({ doc }: EditorState, { from, host }: Open) =>
+  Decoration.set([
+    Decoration.widget({
+      widget: new Message(host),
+      block: true,
+      side: 1,
+    }).range(doc.lineAt(from).to),
+  ]);
+
 const field = StateField.define<Marks>({
   create: () => none,
   update(value, tr) {
-    let { marks, message, open } = value;
+    let { marks, open } = value;
     if (tr.docChanged) {
       marks = marks.map(tr.changes);
-      message = message.map(tr.changes);
+      open &&= carried(open, tr);
       tr.changes.iterChangedRanges((_, __, from, to) => {
         const first = tr.state.doc.lineAt(from).from,
           last = tr.state.doc.lineAt(to).to;
@@ -122,31 +169,38 @@ const field = StateField.define<Marks>({
           }),
           true,
         );
-      if (effect.is(closeMessage)) [message, open] = [Decoration.none, null];
+      if (effect.is(closeMessage)) open = null;
       if (effect.is(openMessage)) {
         const { fault, host } = effect.value;
-        const { to } = tr.state.doc.lineAt(
-          Math.min(fault.from, tr.state.doc.length),
-        );
-        open = fault;
-        message = Decoration.set([
-          Decoration.widget({
-            widget: new Message(host),
-            block: true,
-            side: 1,
-          }).range(to),
-        ]);
+        open = {
+          ...fault,
+          ...within(tr.state, fault),
+          host,
+          isOld: false,
+          isGone: false,
+        };
       }
+      if (effect.is(returnMessage) && open?.host === effect.value.host)
+        open = { ...open, ...effect.value };
+      if (effect.is(keepMessage) && open)
+        open = {
+          ...open,
+          ...effect.value,
+          ...within(tr.state, effect.value),
+          isOld: false,
+          isGone: false,
+        };
     }
-    return marks === value.marks &&
-      message === value.message &&
-      open === value.open
+    return marks === value.marks && open === value.open
       ? value
-      : { marks, message, open };
+      : { marks, open };
   },
   provide: (self) => [
     EditorView.decorations.from(self, ({ marks }) => marks),
-    EditorView.decorations.from(self, ({ message }) => message),
+    EditorView.decorations.compute([self], (state) => {
+      const { open } = state.field(self);
+      return open ? messageUnder(state, open) : Decoration.none;
+    }),
   ],
 });
 
@@ -196,8 +250,9 @@ export interface OpenMessage {
   finding: Finding;
   report: Report;
   host: HTMLElement;
-  /** A later check did not find it any more. */
-  isMended: boolean;
+  /** As its mark: `old` once its line is edited, `mended` when its words are
+   * gone or a later check did not find it there. */
+  state: "now" | "old" | "mended";
 }
 export function openMessages() {
   let now: OpenMessage | null = null;
@@ -250,6 +305,24 @@ export function faultMarks(
       initialSpacer: () => signs.look,
       domEventHandlers,
     }),
+    // The message says what the state knows: it is drawn outside of it.
+    invertedEffects.of(({ docChanged, startState }) => {
+      const { open } = startState.field(field);
+      if (!docChanged || !open) return [];
+      const { from, to, host, isGone } = open;
+      return [returnMessage.of({ from, to, host, isGone })];
+    }),
+    EditorView.updateListener.of(({ docChanged, startState, state }) => {
+      const now = messages.get(),
+        { open } = state.field(field);
+      if (!docChanged || !now || !open?.isOld) return;
+      const next = open.isGone ? "mended" : "old";
+      // What a check found mended stays so; words put back are to be checked.
+      const isMended =
+        now.state === "mended" && !startState.field(field).open?.isGone;
+      if (now.state !== next && !isMended)
+        messages.set({ ...now, state: next });
+    }),
     keymap.of([
       {
         key: "Escape",
@@ -269,6 +342,32 @@ export function hideMessage(view: EditorView, messages: OpenMessages) {
   view.dispatch({ effects: closeMessage.of(null) });
   messages.set(null);
 }
+/** After a check: the open message is of the fault this check found by the same
+ * rule at the same place, whatever other lines have; else it is mended. */
+export function keepOrMend(
+  view: EditorView,
+  messages: OpenMessages,
+  faults: readonly Fault[],
+) {
+  const now = messages.get(),
+    { open } = view.state.field(field);
+  if (!now || !open) return;
+  const there = faults.filter((fault) => {
+    if (open.isGone || fault.finding.code !== now.finding.code) return false;
+    const { from, to } = within(view.state, fault);
+    // An empty line has no words that could overlap.
+    return from === to || open.from === open.to
+      ? from <= open.to && to >= open.from
+      : from < open.to && to > open.from;
+  });
+  const again =
+    there.find(({ finding }) => finding.message === now.finding.message) ??
+    there[0];
+  if (!again) return messages.set({ ...now, state: "mended" });
+  const { finding, report } = again;
+  view.dispatch({ effects: keepMessage.of(again) });
+  messages.set({ ...now, finding, report, state: "now" });
+}
 /** Opens the message of a fault under its line, and brings it into view. */
 export function showMessage(
   view: EditorView,
@@ -278,7 +377,7 @@ export function showMessage(
   const host = document.createElement("div");
   host.className = "fault-room";
   const { finding, report } = fault;
-  messages.set({ finding, report, host, isMended: false });
+  messages.set({ finding, report, host, state: "now" });
   view.dispatch({
     effects: [
       openMessage.of({ fault, host }),
