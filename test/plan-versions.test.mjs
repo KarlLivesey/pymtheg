@@ -2978,6 +2978,23 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       ]),
     );
   try {
+    // A first save that stops before its first file leaves the folder as init
+    // made it: the next command writes them all the same.
+    {
+      const first = root + "-first",
+        design = join(first, ".pymtheg/design");
+      await cp(root, first, { recursive: true });
+      await mkdir(design, { recursive: true });
+      await chmod(design, 0o500);
+      assert.equal((await pym(first, "plan", "start", "v1")).code, 3);
+      await chmod(design, 0o700);
+      await pym(first, "plan", "status");
+      assert.match(
+        await readFile(join(design, "versions/v1/version.json"), "utf8"),
+        /"open"/,
+      );
+      await rm(first, { recursive: true });
+    }
     await changePlanVersion({
       ...options,
       action: "start",

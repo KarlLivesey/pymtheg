@@ -299,6 +299,9 @@ function notWritten(store: ArchitectureStore): string {
     const isChanged = held.get(path)?.digest !== digest;
     return isChanged && !path.startsWith("history/") ? [fileWords(path)] : [];
   });
+  // And those it removed that are still there.
+  for (const path of held.keys())
+    if (!digests.has(path) && folder?.has(path)) left.push(fileWords(path));
   const names = [...new Set(left)];
   if (!names.length) return "";
   const more = names.length > 5 ? ` and ${names.length - 5} more` : "";
@@ -642,8 +645,8 @@ async function readCheck(
     if (held === undefined || rule !== loadRule) {
       const blank = blankFolder(root);
       return answer(
-        (blank === null && !marks?.has(writing)) ||
-          (blank && marks?.get(written) === undefined)
+        !marks?.has(writing) &&
+          (blank === null || (blank && marks?.get(written) === undefined))
           ? "none"
           : undefined,
       );
@@ -1140,9 +1143,10 @@ async function loadDesign(
       // store with design data fills the folder at its next write).
       const view = await storeView(root);
       if (nothingToLoad(state, view)) {
-        if (state || !view?.marks.has(writing)) return "none";
-        // The folder went while a save wrote it: what stopped is finished. One
-        // that was removed at any other time stays so until the next save.
+        if (!view?.marks.has(writing)) return "none";
+        // The folder went while a save wrote it, or the first save stopped
+        // before its first file: what stopped is finished. A folder removed at
+        // any other time stays so until the next save.
         const store = await openArchitectureStore(
           root,
           writer ? { writer } : {},
