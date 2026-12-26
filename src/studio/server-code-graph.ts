@@ -138,11 +138,13 @@ function request(url: URL): CodeGraphRequest | null {
         path: parameter(url, "path"),
         line: wholeNumber(url, "line", 1, Number.MAX_SAFE_INTEGER),
       };
-    case "/api/code-graph/possible-callers":
+    case "/api/code-graph/may-use":
       return {
-        op: "possible-callers",
+        op: "may-use",
         id: parameter(url, "id"),
         under: parameter(url, "under"),
+        limit: wholeNumber(url, "limit", 0, MOST_USES_LISTED),
+        named: wholeNumber(url, "named", 0, MOST_USES_LISTED),
       };
     case "/api/code-graph/focus":
       return {

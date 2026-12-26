@@ -79,48 +79,22 @@ export function usesOf(
     (file === own &&
       identity.startsWith(within) &&
       (direction === "out" || kind !== "calls"));
-  const users = new Map<string, LinkSite[]>();
   const importing = new Set<string>();
-  for (const site of graphStore.linkSites(store, id, direction)) {
-    if (!isUnder(site.file, under)) continue;
-    if (isInside(site)) continue;
-    if (site.kind === "imports") {
-      importing.add(site.file);
-      continue;
-    }
-    const key = site.other ?? site.file;
-    const same = users.get(key);
-    if (same) same.push(site);
-    else users.set(key, [site]);
-  }
-  const all = [...users.values()].map((sites) => ({
-    sites,
-    first: sites[0]!,
-    // What it uses is one list, whatever that is for.
-    test: direction === "in" && isTestPath(sites[0]!.file),
-  }));
-  const code = all.filter(({ test }) => !test);
-  const files = new Set(code.map(({ first }) => first.file));
-  const near = nearness(own);
-  const inTests = all.filter(({ test }) => test);
-  const nearest = (part: typeof all, most: number) =>
-    part
-      .toSorted(
-        (a, b) =>
-          near(a.first.file) - near(b.first.file) ||
-          compareText(a.first.file, b.first.file) ||
-          a.first.start - b.first.start,
-      )
-      .slice(0, most);
-  const asked = [
-    ...nearest(code, limit),
-    ...nearest(inTests, tests ?? (code.length ? 0 : limit)),
-  ];
+  const sites = graphStore.linkSites(store, id, direction).filter((site) => {
+    if (!isUnder(site.file, under) || isInside(site)) return false;
+    if (site.kind !== "imports") return true;
+    importing.add(site.file);
+    return false;
+  });
+  const users = usersIn(sites);
+  // What it uses is one list, whatever that is for.
+  const inTest = ([{ file }]: Sites) => direction === "in" && isTestPath(file);
+  const code = users.filter((user) => !inTest(user)),
+    inTests = users.filter(inTest);
+  const files = new Set(code.map(([first]) => first.file));
   const locations = graphLocations(store);
   return {
-    calls: code
-      .flatMap(({ sites }) => sites)
-      .filter(({ kind }) => kind === "calls").length,
+    calls: code.flat().filter(({ kind }) => kind === "calls").length,
     users: code.length,
     files: files.size,
     tests: inTests.length,
@@ -128,10 +102,52 @@ export function usesOf(
       (file) => !isTestPath(file) && !files.has(file),
     ).length,
     folders: foldersBelow(
-      code.map(({ first }) => first.file),
+      code.map(([first]) => first.file),
       under,
     ),
-    uses: asked.map(({ sites, first, test }) => {
+    uses: [
+      ...rowsOf(locations, code, own, limit),
+      ...rowsOf(
+        locations,
+        inTests,
+        own,
+        tests ?? (code.length ? 0 : limit),
+      ).map((use) => ({ ...use, test: true })),
+    ],
+  };
+}
+
+/** The places of one user: at least one. */
+export type Sites = [LinkSite, ...LinkSite[]];
+/** The places by their user. */
+export function usersIn(sites: readonly LinkSite[]): Sites[] {
+  const users = new Map<string, Sites>();
+  for (const site of sites) {
+    const key = site.other ?? site.file;
+    const same = users.get(key);
+    if (same) same.push(site);
+    else users.set(key, [site]);
+  }
+  return [...users.values()];
+}
+/** The users nearest to a file as rows, with their lines. */
+export function rowsOf(
+  locations: GraphLocations,
+  users: readonly Sites[],
+  own: string,
+  most: number,
+): Use[] {
+  const near = nearness(own);
+  return users
+    .toSorted(
+      ([a], [b]) =>
+        near(a.file) - near(b.file) ||
+        compareText(a.file, b.file) ||
+        a.start - b.start,
+    )
+    .slice(0, most)
+    .map((sites) => {
+      const [first] = sites;
       const byLine = new Map<string, UseSite>();
       for (const { kind, at, start } of sites) {
         const site = { kind, file: at, ...lineAt(locations, at, start) };
@@ -144,13 +160,12 @@ export function usesOf(
         name: first.other === null ? "" : shownName(first),
         kind: first.symbolKind,
         file: first.file,
-        test,
+        test: false,
         count: sites.length,
         lines: byLine.size,
         sites: [...byLine.values()].slice(0, SITES),
       };
-    }),
-  };
+    });
 }
 
 /** The number and the text of the line at an offset, and where in that text

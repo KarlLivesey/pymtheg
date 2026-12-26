@@ -34,6 +34,7 @@ const small = new Set([
   "tab",
   "rows",
   "tests",
+  "named",
 ]);
 
 /** The address a `#…` names, or null for none that Studio knows. */

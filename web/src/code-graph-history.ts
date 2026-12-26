@@ -18,16 +18,19 @@ export interface Listed {
   rows?: number;
   /** Of those in tests; 0 is folded. */
   tests?: number;
+  /** Of the calls that only share the name. */
+  named?: number;
 }
-const listedIn = ({ rows, tests }: Address): Listed => {
+const listedIn = ({ rows, tests, named }: Address): Listed => {
   const number = (said: string | undefined) =>
     said !== undefined && /^\d+$/.test(said) && +said <= MOST_USES_LISTED
       ? +said
       : undefined;
-  const [all, some] = [number(rows), number(tests)];
+  const [all, some, same] = [rows, tests, named].map(number);
   return {
     ...(all ? { rows: all } : {}),
     ...(some === undefined ? {} : { tests: some }),
+    ...(same ? { named: same } : {}),
   };
 };
 export type GraphStart = "project" | { file: string; id: string } | GraphPlace;

@@ -113,14 +113,34 @@ try {
   await expect(may.locator(".muted")).toHaveText(
     "1 more call uses the name find; what it calls is not known.",
   );
-  await may.getByText("Show the calls").click();
-  await expect(may.getByRole("listitem").first()).toContainText(
-    'line 6export function ask(shelf: Shelf) { const find = shelf.find("a"); return find; }',
+  // They are rows as the certain ones are, those with a reason first.
+  await may.getByRole("button", { name: "Show the calls" }).click();
+  const finders = graph.getByRole("region", { name: "Who uses find" });
+  await expect(finders).toContainText("Nothing uses it for certain.");
+  await expect(finders).toContainText(
+    "1 may: call of Shelf.find, which this answers.",
+  );
+  const asks = finders.getByRole("button", { name: /^ask/ });
+  await expect(asks).toContainText(
+    'export function ask(shelf: Shelf) { const find = shelf.find("a"); return find; }',
   );
   // The call is marked, not the variable of its name.
-  await expect(may.locator("mark + span").first()).toHaveText(
-    '("a"); return find; }',
-  );
+  await expect(asks.locator("mark + span")).toHaveText('("a"); return find; }');
+  await expect(finders).not.toContainText("guess");
+  await finders.getByRole("button", { name: /^▸ 1 more call uses/ }).click();
+  const guess = finders.getByRole("button", { name: /^guess/ });
+  await guess.press("Enter");
+  await expect(
+    graph.getByRole("region", { name: "Code of guess" }),
+  ).toContainText("sample.ts:7");
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    graph.getByRole("region", { name: "Who uses guess" }),
+  ).toBeVisible();
+  await back.click();
+  await expect(guess).toBeFocused();
+  await back.click();
+  await expect(may).toBeVisible();
   // Several calls of one function are one row, opened to each; tests are told
   // by their number, and by name once asked for.
   await search.fill("readValue");

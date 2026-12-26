@@ -1,36 +1,26 @@
 // SPDX-License-Identifier: MIT
-// Calls that may lead to a declaration without its being certain: how many,
-// why, and where they are; and apart from them those that only share its name.
-// Without any of either, nothing is said.
+// On a declaration's page: that calls may lead to it without its being
+// certain, how many and why. The list of its users has them one by one.
 import { Fragment } from "react";
-import type { PossibleCallers as Read } from "../../src/studio/code-graph-callers";
-import { CodeLine } from "./CodeLine";
+import type { MayUse } from "../../src/graph/may-use";
 import { GraphReadError } from "./GraphReadError";
+import { calls, SameName, Why } from "./may-words";
 import { usePanelRead } from "./usePanelRead";
-
-const reasons = {
-  "target-hint": "with a hint in the code to this one, which is not confirmed",
-  "receiver-qualified": "by its name and type, which is not confirmed",
-};
 
 export function PossibleCallers({
   id,
   after,
-  listed = false,
-  under = "",
+  onShow,
 }: {
   id: string;
   /** What is read of the declaration: its code is shown first, as one reader
    * answers both. */
   after: object;
-  /** The certain ones are listed beside it, so they are not said again; that
-   * there are no others is. */
-  listed?: boolean;
-  /** Only those written in this folder. */
-  under?: string;
+  /** Opens the list of its users. */
+  onShow: () => void;
 }) {
-  const { last, error, retry } = usePanelRead<Read | null>(
-    `code-graph/possible-callers?id=${encodeURIComponent(id)}&under=${encodeURIComponent(under)}`,
+  const { last, error, retry } = usePanelRead<MayUse | null>(
+    `code-graph/may-use?id=${encodeURIComponent(id)}`,
     after,
   );
   if (error)
@@ -41,75 +31,35 @@ export function PossibleCallers({
         retry={retry}
       />
     );
-  if (!last || (!listed && !last.calls.length)) return null;
-  if (!last.calls.length && !last.early)
-    return (
-      <p className="muted">
-        No uncertain call{under && ` in ${under}`} names it.
-      </p>
-    );
-  const { definite, may, named, name, atLeast, early, why, calls } = last;
-  const certain = early
-    ? "The first index has not finished, so no call was followed yet."
-    : definite
-      ? `${definite} ${definite === 1 ? "call leads" : "calls lead"} here for certain.`
-      : "No call leads here for certain.";
+  if (!last || (!last.reasons.length && !last.named.calls)) return null;
+  const { definite, reasons, named, atLeast, early } = last;
+  const may = reasons.reduce((n, reason) => n + reason.calls, 0);
   return (
     <section aria-label="Calls that may lead here">
       <p>
-        {(!listed || early) && certain}
-        {may > 0 &&
-          ` ${may}${atLeast ? " or more" : ""}${under && ` in ${under}`} may: `}
-        {why.map(({ match, of, count }, i) => (
-          <Fragment key={match + of}>
+        {early
+          ? "The first index has not finished, so no call was followed yet."
+          : definite
+            ? `${definite} ${calls(definite)} ${definite === 1 ? "leads" : "lead"} here for certain.`
+            : "No call leads here for certain."}
+        {may > 0 && ` ${may}${atLeast ? " or more" : ""} may: `}
+        {reasons.map((reason, i) => (
+          <Fragment key={reason.match + reason.of}>
             {i > 0 && "; "}
-            {why.length > 1 && `${count} `}
-            {count === 1 ? "call " : "calls "}
-            {match === "interface-method" ? (
-              <>
-                of <code>{of}</code>, which this answers
-              </>
-            ) : (
-              reasons[match]
-            )}
+            {reasons.length > 1 && `${reason.calls} `}
+            <Why {...reason} />
           </Fragment>
         ))}
         {may > 0 && "."}
       </p>
-      {named > 0 && (
+      {named.calls > 0 && (
         <p className="muted">
-          {named.toLocaleString("en")}{" "}
-          {atLeast
-            ? "calls or more use"
-            : `${definite || may ? "more " : ""}${named === 1 ? "call uses" : "calls use"}`}{" "}
-          the name <code>{name}</code>
-          {under && ` in ${under}`}; what{" "}
-          {named === 1 ? "it calls" : "they call"} is not known.
+          <SameName may={last} under="" />
         </p>
       )}
-      <details>
-        <summary>Show the calls</summary>
-        <ul role="list" className="code-lines">
-          {calls.map(({ name: who, file, line, text, from }, i) => (
-            <li key={i} className="use-line">
-              <CodeLine
-                name={who}
-                how={file}
-                line={line}
-                text={text}
-                from={from}
-                mark={name}
-              />
-            </li>
-          ))}
-        </ul>
-        {may + named > calls.length && (
-          <p className="muted">
-            The first {calls.length}. <code>pymtheg graph callers</code> gives
-            all.
-          </p>
-        )}
-      </details>
+      <button type="button" className="text-link" onClick={onShow}>
+        Show the calls
+      </button>
     </section>
   );
 }

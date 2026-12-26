@@ -11,6 +11,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import type { MayUse } from "../../src/graph/may-use";
 import type { Use, Uses, UseSite } from "../../src/graph/uses";
 import type { CodeLines } from "../../src/studio/code-graph";
 import { MOST_USES_LISTED, USES_LISTED } from "../../src/shared/graph-pages";
@@ -20,6 +21,7 @@ import { CodeLine } from "./CodeLine";
 import { CopyLocation, NumberedSource } from "./DeclarationSource";
 import { GraphReadError } from "./GraphReadError";
 import { isPlainKey } from "./search-keys";
+import { SameName, Why } from "./may-words";
 import { useRowKeys } from "./ui/useRowKeys";
 import { usePanelRead } from "./usePanelRead";
 import "./code-uses.css";
@@ -33,6 +35,9 @@ const useRoom = () =>
     },
     () => roomy.matches,
   );
+/** Users listed for each reason why a call may lead here. */
+const MAY_LISTED = 200;
+
 /** A line of the list by what it is of: it is found again after a read. */
 const spot = (use: Use, site: UseSite) =>
   `use:${use.id ?? use.file}@${site.file}:${site.line}`;
@@ -58,7 +63,7 @@ export function CodeUses({
   onGo,
   onLeave,
   codeChanges,
-  uncertain,
+  notes,
   about,
 }: {
   target: FocusTarget;
@@ -77,15 +82,14 @@ export function CodeUses({
   /** Escape with no line open. */
   onLeave: () => void;
   codeChanges: number;
-  /** What is told of calls that are not certain, given what is listed: that
-   * is read first. */
-  uncertain: (listed: Uses) => ReactNode;
+  /** What the answer cannot know. */
+  notes: ReactNode;
   /** Beside the list while no line is open. */
   about: ReactNode;
 }) {
   const room = useRoom();
   const list = useRef<HTMLDivElement>(null);
-  const { rows = USES_LISTED, tests } = listed;
+  const { rows = USES_LISTED, tests, named = 0 } = listed;
   const question = `code-graph/uses?id=${encodeURIComponent(target.id)}&direction=${direction}&under=${encodeURIComponent(under)}`;
   const read = usePanelRead<Uses>(
     `${question}&limit=${rows}${tests === undefined ? "" : `&tests=${tests}`}`,
@@ -94,9 +98,24 @@ export function CodeUses({
     question,
   );
   const found = read.last;
-  const uses = found?.uses ?? [];
-  const code = uses.filter((use) => !use.test),
-    inTests = uses.filter((use) => use.test);
+  const certain = found?.uses ?? [];
+  const code = certain.filter((use) => !use.test),
+    inTests = certain.filter((use) => use.test);
+  // Asked for once the certain ones are there: one reader answers both.
+  const uncertain = usePanelRead<MayUse | null>(
+    found && direction === "in"
+      ? `code-graph/may-use?id=${encodeURIComponent(target.id)}&under=${encodeURIComponent(under)}&limit=${MAY_LISTED}&named=${named}`
+      : "",
+    found ?? "",
+    "",
+    `${question} may`,
+  );
+  const may = uncertain.last;
+  const uses = [
+    ...certain,
+    ...(may?.reasons.flatMap((reason) => reason.uses) ?? []),
+    ...(may?.named.uses ?? []),
+  ];
   const hasTests = tests === undefined ? inTests.length > 0 : tests > 0;
   const open = uses
     .flatMap((use) => use.sites.map((site) => ({ use, site })))
@@ -122,7 +141,10 @@ export function CodeUses({
     if (!document.activeElement?.closest(".code-graph-search, dialog"))
       keys.focus(undefined, { preventScroll: !open });
   });
-  const isRead = !!found;
+  // The line one left may be among those that are read second.
+  const isRead =
+    !!found &&
+    (!selected || !!open || direction === "out" || !!may || !!uncertain.error);
   useLayoutEffect(() => {
     if (isRead) arrive();
   }, [isRead, target.id, direction]);
@@ -147,7 +169,7 @@ export function CodeUses({
     use.id === null
       ? null
       : () => onGo({ id: use.id!, name: use.name, file: use.file }, from);
-  function line(use: Use, site: UseSite, first: boolean) {
+  function line(use: Use, site: UseSite, first: boolean, where = "") {
     const mine = spot(use, site);
     const isOpen = mine === selected;
     return (
@@ -162,7 +184,7 @@ export function CodeUses({
         >
           <CodeLine
             name={first ? nameOf(use) : undefined}
-            how={how[site.kind] ?? site.kind}
+            how={where || (how[site.kind] ?? site.kind)}
             line={site.line}
             text={site.text}
             from={site.from}
@@ -182,12 +204,12 @@ export function CodeUses({
     );
   }
   /** One row for each user; its other lines once one of them is open. */
-  const row = (use: Use) => {
+  const row = (use: Use, where = "") => {
     const isOpen = open?.use === use;
     const [first, ...others] = use.sites;
     return (
       <li key={use.id ?? use.file}>
-        {line(use, first!, true)}
+        {line(use, first!, true, where)}
         {isOpen && others.map((site) => line(use, site, false))}
         {isOpen && use.lines > use.sites.length && (
           <small className="muted">
@@ -209,7 +231,7 @@ export function CodeUses({
             {file.slice(cut)}{" "}
             <small>{file.slice(0, Math.max(0, cut - 1))}</small>
           </h2>
-          <ul role="list">{part.map(row)}</ul>
+          <ul role="list">{part.map((use) => row(use))}</ul>
         </div>
       );
     });
@@ -273,9 +295,60 @@ export function CodeUses({
           asked={rows}
           onMore={(most) => showMore(false, most)}
         />
-        {found && !read.error && direction === "in" && (
-          <div className="use-others">{uncertain(found)}</div>
+        {may && !read.error && (
+          <section className="use-may" aria-label="Calls that may lead here">
+            {may.early && (
+              <p>
+                The first index has not finished, so no call was followed yet.
+              </p>
+            )}
+            {may.reasons.map((reason) => (
+              <Fragment key={reason.match + reason.of}>
+                <h2>
+                  {reason.calls}
+                  {may.atLeast && " or more"} may: <Why {...reason} />.
+                </h2>
+                <ul role="list">
+                  {reason.uses.map((use) => row(use, use.file))}
+                </ul>
+                <Rest all={reason.calls} shown={callsOf(reason.uses)} />
+              </Fragment>
+            ))}
+            {may.named.calls > 0 ? (
+              <button
+                type="button"
+                className="use-line more quiet"
+                data-row=""
+                aria-expanded={named > 0}
+                onClick={() =>
+                  onListed({ ...listed, named: named ? 0 : MAY_LISTED })
+                }
+              >
+                {named ? "▾" : "▸"} <SameName may={may} under={under} />
+              </button>
+            ) : (
+              !may.reasons.length &&
+              !may.early && (
+                <p className="muted">
+                  No uncertain call{under && ` in ${under}`} names it.
+                </p>
+              )
+            )}
+            {named > 0 && (
+              <>
+                <ul role="list" className="quiet">
+                  {may.named.uses.map((use) => row(use, use.file))}
+                </ul>
+                <Rest all={may.named.calls} shown={callsOf(may.named.uses)} />
+              </>
+            )}
+          </section>
         )}
+        <GraphReadError
+          error={uncertain.error}
+          label="Retry uncertain calls"
+          retry={uncertain.retry}
+        />
         {!!found?.tests && (
           <button
             type="button"
@@ -298,6 +371,7 @@ export function CodeUses({
             onMore={(most) => showMore(true, most)}
           />
         )}
+        {found && <div className="use-notes">{notes}</div>}
       </div>
       {open && room ? (
         <section aria-label={`Code of ${nameOf(open.use)}`}>
@@ -312,6 +386,17 @@ export function CodeUses({
       )}
     </div>
   );
+}
+
+const callsOf = (uses: readonly Use[]) =>
+  uses.reduce((n, use) => n + use.count, 0);
+/** Of the uncertain ones the nearest are enough here. */
+function Rest({ all, shown }: { all: number; shown: number }) {
+  return all > shown ? (
+    <p className="muted">
+      The nearest {shown}. <code>pymtheg graph callers</code> gives all.
+    </p>
+  ) : null;
 }
 
 /** What is not listed yet, with the way to it as long as there is one. */

@@ -16,7 +16,7 @@ export type CodeGraphRequest =
     }
   | { op: "file"; path: string; page: number; anchor: string }
   | { op: "source"; id: string }
-  | { op: "possible-callers"; id: string; under: string }
+  | { op: "may-use"; id: string; under: string; limit: number; named: number }
   | ({ op: "uses"; id: string } & UsesQuery)
   | { op: "lines"; path: string; line: number }
   | { op: "detail"; node: NodeRef; includeSource?: boolean }
