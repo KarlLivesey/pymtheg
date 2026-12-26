@@ -332,16 +332,21 @@ export async function architectureHead(access: ArchitectureAccess) {
 
 /** Runs `run` with the access its caller holds or, without one, with access
  * to the project at `root` that ends with it. A project without a planning
- * store is not initialised. */
+ * store is initialised only by a first write that `firstWrite` lets do so,
+ * with its trust answer. */
 export async function withArchitectureAccess<T>(
   root: string,
   held: ArchitectureAccess | undefined,
   run: (access: ArchitectureAccess) => Promise<T>,
+  firstWrite: ReturnType<ArchitectureAccessHost["firstWrite"]> = {
+    initialize: false,
+    trust: undefined,
+  },
 ): Promise<T> {
   if (held) return run(held);
   const own = createArchitectureAccess(root, {
     isClosed: () => false,
-    firstWrite: () => ({ initialize: false, trust: undefined }),
+    firstWrite: () => firstWrite,
   });
   try {
     return await run(own);

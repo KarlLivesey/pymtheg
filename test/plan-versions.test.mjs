@@ -4471,8 +4471,12 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       taken,
       (await readFile(taken, "utf8")).replace('"Stopped"', '"In the file"'),
     );
-    for (const args of [["status"], ["keep", "saved", "R1"]]) {
-      const asked = await pym(root, "plan", ...args);
+    for (const args of [
+      ["plan", "status"],
+      ["plan", "keep", "saved", "R1"],
+      ["link", "requirement", "RX2", "--title", "Another"],
+    ]) {
+      const asked = await pym(root, ...args);
       assert.equal(asked.code, 3);
       assert.match(asked.stderr, /Two versions of RX1: .*plan keep saved/);
       // Not a fault of the call, for an agent to mend.

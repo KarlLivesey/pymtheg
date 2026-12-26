@@ -4,6 +4,7 @@
 import { shownName } from "../shared/symbol-names.js";
 import { designWaits, graphWaits } from "./waiting.js";
 import { identity } from "../shared/identity.js";
+import { AskAPerson } from "../architecture/design-question.js";
 import { planKinds, type PlanKind } from "../architecture/schema.js";
 import {
   checkCodeLinks,
@@ -408,7 +409,7 @@ export async function linkCommand(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const code =
-      error instanceof CodeLinkError
+      error instanceof CodeLinkError || error instanceof AskAPerson
         ? error.code
         : signal.aborted
           ? "cancelled"

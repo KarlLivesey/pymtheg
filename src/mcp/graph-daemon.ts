@@ -39,14 +39,14 @@ import {
   noticedSoFar,
   watchedSource,
 } from "../graph/auto-sync.js";
-import { installedCodeVersion } from "./graph-jobs.js";
+import { installedCodeVersion } from "../graph/installed-code.js";
 import { startProjectSync, stopProjectSync } from "./graph-sync.js";
 import {
   daemonSocketPath,
   rootIdentity,
   type DaemonHello,
   type DaemonRequest,
-} from "./graph-daemon-client.js";
+} from "../graph/daemon-client.js";
 
 const firstClientMs = 30_000;
 

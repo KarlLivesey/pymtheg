@@ -35,7 +35,10 @@ import { designGraphLevel } from "./design-graph.js";
 import type { RecordFilters } from "./service-architecture-records.js";
 import * as edits from "../architecture/edits.js";
 import type { ArchitectureImports } from "../architecture/imports.js";
-import { savePlanItem as savePlanItemRecord } from "./service-plan-item.js";
+import {
+  type PlanEditTarget,
+  savePlanItem as savePlanItemRecord,
+} from "../architecture/plan-item.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceContractDetail as sourceDetail } from "./service-source-detail.js";
 import type { StudioWorkspace } from "./service-workspace.js";
@@ -829,20 +832,27 @@ export async function savePlanItem(
   raw: unknown,
   label: string,
   signal: AbortSignal,
-  target: import("./service-plan-item.js").PlanEditTarget | undefined,
+  target: PlanEditTarget | undefined,
   /** Who saves (`personInStudio` for a person at Studio's page). */
   source: string,
 ) {
   return savePlanItemRecord(
     service.architecture,
-    service.sources,
-    (name) => studioWorkspace.sourceFile(service, name),
-    revision,
-    raw,
-    label,
+    {
+      revision,
+      item: raw,
+      label,
+      source,
+      target,
+      sources: {
+        shown: (id) => sourceCatalogues.get(service.sources, id),
+        capture: (owned, targets) =>
+          sourceCatalogues.captureSelection(service.sources, owned, targets),
+        hashOf: async (name) =>
+          (await studioWorkspace.sourceFile(service, name)).hash,
+      },
+    },
     signal,
-    target,
-    source,
   );
 }
 
