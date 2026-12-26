@@ -269,10 +269,10 @@ async function writePrepared(
     const removed = [...touched].flatMap(([path, now]) =>
       now === null ? [path] : [],
     );
-    // Files removed first, each checked again just before: one changed
-    // meanwhile stops the save before anything is written, its writing mark
-    // cleared, so the full path finds the change rather than finishing the
-    // write over it.
+    // Each file is looked at again right before it is removed or replaced:
+    // one changed meanwhile stops the save there. With nothing written yet its
+    // writing mark is cleared; else the mark says whose the others are. Either
+    // way the full path finds the change rather than writing over it.
     try {
       await writeDesignChanges(
         root,
@@ -288,7 +288,7 @@ async function writePrepared(
       );
     } catch (error) {
       if (!(error instanceof ChangedOutside)) throw error;
-      await setMeta(store, { [writing]: null });
+      if (!error.partly) await setMeta(store, { [writing]: null });
       return null;
     }
     // Each written file's stat key, so a later check need not read it again;
@@ -321,7 +321,7 @@ async function writePrepared(
  * entry's stat, or when that is not kept, its digest; absent when it has
  * no entry. A new file in a directory that does not exist is absent
  * (`absentDirectories` remembers each directory checked). */
-function asHeld(
+export function asHeld(
   root: string,
   path: string,
   entry: { digest: string; stat: string } | undefined,

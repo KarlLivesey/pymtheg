@@ -32,7 +32,7 @@ import { SaveButton, useSavingWaits } from "../SaveButton";
 import { Menu } from "../ui/Menu";
 import { drifted, shownItemState, shownState } from "../ui/state";
 import { InPlace } from "./InPlace";
-import { useRecordEdit, type EditedField } from "./useRecordEdit";
+import { useRecordEdit, type Base, type EditedField } from "./useRecordEdit";
 import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
 import { besideLink, Connections } from "./Connections";
@@ -59,7 +59,7 @@ export function Inspector({
   blocked,
   past,
   offers,
-  onEdit,
+  onEdit: openForm,
   onRemoved,
 }: {
   detail: Detail;
@@ -81,13 +81,14 @@ export function Inspector({
   /** An earlier version of the plan: changed by the form alone. */
   past: boolean;
   offers: { owners: string[]; groups: string[] };
-  onEdit: () => void;
+  onEdit: (last: Base) => void;
   onRemoved: (id: string) => void;
 }) {
   const { entity, edges, impact, parts, incoming } = detail;
   const data = object(detail.data) ? detail.data : {};
   const id = typeof data.id === "string" ? data.id : shownRecordId(entity.id);
   const evidence = typeof data.evidence === "string" && data.evidence;
+  const was = Array.isArray(data.previousIds) ? data.previousIds : [];
   const parent = typeof data.parent === "string" ? data.parent : "";
   /** Where its code will be, as the plan has it. */
   const lives = object(data.location)
@@ -133,7 +134,12 @@ export function Inspector({
     typeof data[field] === "string" ? data[field] : "";
   const place = stands?.place;
   const top = useRef<HTMLParagraphElement>(null);
-  const { valueOf, keep, refused, forget } = useRecordEdit(detail, place, top);
+  const { valueOf, keep, refused, forget, whenSaved } = useRecordEdit(
+    detail,
+    place,
+    top,
+  );
+  const onEdit = () => whenSaved(openForm);
   const own: Record<EditedField, string> = {
     title: text("title"),
     detail: text("detail"),
@@ -163,6 +169,14 @@ export function Inspector({
     status === entity.status ? ownStatus : status,
     entity.kind,
   );
+  const why = whyShown(
+    status === entity.status ? ownStatus : status,
+    entity.kind,
+    shown,
+    next?.do === "read-code",
+  );
+  const shownWord = state.word;
+  const setWord = shownState(ownStatus).word;
   type Added = "detail" | "owner" | "acceptance";
   const [adding, setAdding] = useState<Added>();
   const add = (name: Added, words: string) =>
@@ -178,7 +192,7 @@ export function Inspector({
       </button>
     );
   /** Leads to what the sentence speaks of, further down. */
-  const goTo = (what: string, or = what, andPress = false) => {
+  const goTo = (what: string, or = what) => {
     const record = top.current?.parentElement;
     const at =
       record?.querySelector<HTMLElement>(what) ??
@@ -188,7 +202,6 @@ export function Inspector({
     if (folded) folded.open = true;
     at.focus({ preventScroll: true });
     at.scrollIntoView({ block: "nearest" });
-    if (andPress && at.matches(what)) at.click();
   };
   const code = (
     <RecordCodeLinks
@@ -298,6 +311,11 @@ export function Inspector({
                   savingWaits ?? `Its own status: ${shownState(ownStatus).word}`
                 }
                 disabled={blocked || !!savingWaits}
+                intro={
+                  setWord === shownWord
+                    ? undefined
+                    : `Set to ${setWord}. Shown as ${shownWord}${why && `: ${why}`}.`
+                }
                 items={planItemSchema.shape.status.options
                   .filter(
                     (word) =>
@@ -312,16 +330,7 @@ export function Inspector({
               />
             </span>
           )}
-          <small className="eyebrow">
-            {past
-              ? "as recorded"
-              : whyShown(
-                  status === entity.status ? ownStatus : status,
-                  entity.kind,
-                  shown,
-                  next?.do === "read-code",
-                )}
-          </small>
+          <small className="eyebrow">{past ? "as recorded" : why}</small>
           {refused?.field === "status" && (
             <span role="alert" className="in-place-refused">
               “{shownState(refused.value).word}” was not kept. {refused.reason}
@@ -377,6 +386,12 @@ export function Inspector({
                 onDone={() => setAdding(undefined)}
               />
             </dd>
+          </>
+        )}
+        {was.length > 0 && (
+          <>
+            <dt>ID before</dt>
+            <dd>{was.join(", ")}</dd>
           </>
         )}
       </dl>
@@ -502,6 +517,7 @@ export function Inspector({
           </button>
         </p>
         <pre>{JSON.stringify(detail.data, null, 2)}</pre>
+      </details>
       {native && entity.conflictOf ? (
         // Delete works by ID, which names every duplicate definition.
         <p className="muted">
@@ -517,7 +533,6 @@ export function Inspector({
           onRemoved={onRemoved}
         />
       ) : null}
-      </details>
     </>
   );
 }

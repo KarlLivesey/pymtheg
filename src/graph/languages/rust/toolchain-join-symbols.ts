@@ -129,7 +129,7 @@ export const KINDS: Record<string, ReadonlySet<string>> = {
   values: new Set(["value", "type", "fn"]),
   patterns: new Set(["type", "value"]),
   implements: new Set(["type"]),
-  imports: new Set(["type", "value", "fn", "macro", "attr-macro"]),
+  imports: new Set(["type", "value", "fn", "macro", "attr-macro", "module"]),
 };
 
 export const lastSegment = (name: string): string => {

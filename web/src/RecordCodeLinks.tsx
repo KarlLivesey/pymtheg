@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import {
-  Fragment,
   useCallback,
   useEffect,
   useRef,
@@ -17,6 +16,7 @@ import { api, ApiError } from "./api";
 import { GraphReadError } from "./GraphReadError";
 import { LinkedCodeDifference } from "./LinkedCodeDifference";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
+import { CodeSuggestions } from "./CodeSuggestions";
 import { LinkCodeSearch } from "./LinkCodeSearch";
 import { IndexStatusError, ReindexCode, useCodeIndex } from "./ReindexCode";
 import { StateMark } from "./ui/StateMark";
@@ -240,7 +240,6 @@ export function RecordCodeLinks({
         <button
           type="button"
           className="text-link"
-          data-remove={link.id}
           aria-expanded={open}
           aria-disabled={blocked}
           title={savingWaits}
@@ -425,7 +424,7 @@ export function RecordCodeLinks({
         needed={!!shownLinks && shownLinks.links.some(lost)}
         none={!shownLinks?.links.length}
         found={
-          candidates?.found && candidates.key.startsWith(record + "\n")
+          candidates?.found?.clear && candidates.key.startsWith(record + "\n")
             ? candidates.found.candidates.length
             : 0
         }
@@ -445,58 +444,20 @@ export function RecordCodeLinks({
             </div>
           ) : !candidates.found ? (
             <p role="status">Reading code suggestions…</p>
-          ) : candidates.found.candidates.length ? (
-            <section aria-label="Candidate code">
-              <h4>Code that may be this record&apos;s</h4>
-              {/* Each suggestion says why it is suggested (its reason). */}
-              <p className="muted">Nothing is linked until you choose.</p>
-              <ul>
-                {candidates.found.candidates.map((c) => (
-                  <li key={c.ref}>
-                    <code>{c.identity}</code> ({c.kind}) in{" "}
-                    <code>
-                      {c.path}
-                      {c.line ? ":" + c.line : ""}
-                    </code>{" "}
-                    <CodeLinkActions
-                      id={c.ref}
-                      onOpenCode={onOpenCode}
-                      label={`${c.identity} in ${c.path}`}
-                      fallback={heading}
-                      {...previewOf(`candidate ${c.ref}`)}
-                    >
-                      <button
-                        type="button"
-                        className="text-link"
-                        title={savingWaits}
-                        aria-disabled={!!savingWaits}
-                        onClick={() =>
-                          void (savingWaits || linkSymbol(c.ref, c.name))
-                        }
-                      >
-                        Link {c.name}
-                      </button>
-                      {!reading &&
-                        links?.links.filter(lost).map((link) => (
-                          <Fragment key={link.id}>
-                            {" "}
-                            <SaveButton
-                              bar
-                              aria-label={`Use ${c.name} for ${link.name}`}
-                              onClick={() => void relink(link, c.ref, c.name)}
-                            >
-                              Use it for {link.name}
-                            </SaveButton>
-                          </Fragment>
-                        ))}
-                      {/* Why it is suggested, apart from where it is. */}
-                      <br />
-                      <small className="muted">{c.reason}</small>
-                    </CodeLinkActions>
-                  </li>
-                ))}
-              </ul>
-            </section>
+          ) : candidates.found.candidates.length ||
+            // That nothing fits is said where nothing is linked.
+            (!shownLinks?.links.length && codeIndex.indexExists !== false) ? (
+            <CodeSuggestions
+              key={record}
+              found={candidates.found}
+              linked={!!shownLinks?.links.length}
+              lost={reading ? [] : (links?.links.filter(lost) ?? [])}
+              onOpenCode={onOpenCode}
+              fallback={heading}
+              previewOf={(ref) => previewOf(`candidate ${ref}`)}
+              onLink={linkSymbol}
+              onRelink={relink}
+            />
           ) : null)}
         {previous && (
           <LinkCodeSearch
@@ -516,7 +477,7 @@ export function RecordCodeLinks({
           The code has not been indexed yet. Re-index it to check and link code.
         </p>
       )}
-      <ReindexCode hideIdle onIndexed={reload} />
+      <ReindexCode onIndexed={reload} />
     </section>
   );
 }
@@ -532,7 +493,7 @@ function MoreCode({
   needed: boolean;
   /** None is linked. */
   none: boolean;
-  /** How many are suggested. */
+  /** How many are suggested, where one fits clearly. */
   found: number;
   children: ReactNode;
 }) {

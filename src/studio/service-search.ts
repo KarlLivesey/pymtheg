@@ -142,6 +142,39 @@ function rankRows(
     }) as unknown as RankedRow[];
 }
 
+/** The IDs records had before, in small letters, with the record of each; read
+ * once for a revision, as it looks at every record. */
+const earlierIds = new WeakMap<
+  ArchitectureAccess,
+  { revision: string; ids: Map<string, RankedRow[]> }
+>();
+function renamedFrom(
+  access: ArchitectureAccess,
+  { db }: ArchitectureStore,
+  revision: string,
+): ReadonlyMap<string, RankedRow[]> {
+  const known = earlierIds.get(access);
+  if (known?.revision === revision) return known.ids;
+  const ids = new Map<string, RankedRow[]>();
+  for (const { document, position, length, body } of db
+    .prepare(
+      `SELECT document, position, length(title) AS length, body FROM plan_records WHERE instr(body, '"previousIds"') > 0`,
+    )
+    .all())
+    for (const id of (JSON.parse(String(body)) as PlanItem).previousIds ?? [])
+      ids.set(id.toLowerCase(), [
+        ...(ids.get(id.toLowerCase()) ?? []),
+        {
+          document: String(document),
+          position: Number(position),
+          length: Number(length),
+          rank: matchRanks.prefix,
+        },
+      ]);
+  earlierIds.set(access, { revision, ids });
+  return ids;
+}
+
 /** One search of records at a time: the next begins when the one before has
  * ended or was dropped, and one dropped while it waited costs nothing. */
 const turns = new WeakMap<ArchitectureAccess, Promise<unknown>>();
@@ -163,6 +196,7 @@ async function inTurn<T>(
 /** The records of the current plan from its rows, or undefined when those
  * cannot answer (they are behind, or an ID is there twice). */
 async function searchRows(
+  access: ArchitectureAccess,
   { view, store }: { view: ArchitectureView; store: ArchitectureStore },
   query: string,
   signal: AbortSignal,
@@ -181,7 +215,10 @@ async function searchRows(
   );
   if (last === undefined) return;
   const rest = pauses(signal);
-  let best: RankedRow[] = [];
+  const had = current(() =>
+    renamedFrom(access, store, view.id).get(query.trim().toLowerCase()),
+  );
+  let best: RankedRow[] = had ?? [];
   const search = async (rows: ReturnType<typeof rankRows>) => {
     for (let after = 0; after < last; after += recordsAtOnce) {
       const pause = rest();
@@ -243,7 +280,7 @@ export async function searchRecords(
     if (!read.view.nativeRows || read.view.id === before) break;
     before = read.view.id;
     const found = await inTurn(access, signal, () =>
-      searchRows(read, query, signal),
+      searchRows(access, read, query, signal),
     );
     if (found) return found;
   }

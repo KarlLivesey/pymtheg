@@ -511,7 +511,7 @@ definite only where they hold in every build that can contain the site.
 
 - **Definite:** modules and file modules (including `#[path]` and
   `cfg_attr` alternatives); paths from proven bindings, imports, re-exports
-  and globs; associated calls on a proven inherent impl (`A::new`); written
+  and globs (a glob, as an import of a module, leads to the module); associated calls on a proven inherent impl (`A::new`); written
   `impl Trait for Type`; local bindings, parameters and generic parameters
   (recorded in `data.localBinding` or `data.typeParameter`); macros from
   `macro_rules!` in scope, `#[macro_export]` across the project, and calls
@@ -730,7 +730,7 @@ the toolchain or load other code. The result is cached in your cache folder and 
 tools, configuration and project inputs. A run works in a copy with the files that Git
 does not ignore, except TypeScript, JavaScript, pages and texts that nothing names: a
 manifest, a build script, the source in an attribute or macro call, or a configuration file
-beside a manifest. A change to one that is left out runs nothing. If a build needs it, it is
+beside a manifest (not YAML). A change to one that is left out runs nothing. If a build needs it, it is
 missing there and the links stay unresolved; so where a script or macro fails, one more run
 has every file that Git does not ignore, every Rust file and all beside a manifest, and later runs too if less fails with them. What a
 build reads elsewhere on the machine without a path dependency or `rerun-if-changed` is not

@@ -577,6 +577,61 @@ try {
   await expect(
     detail.getByRole("alert").filter({ hasText: "“Step 1 mine” was not kept" }),
   ).toBeVisible();
+  // It takes the place of what is seen, not of a change after that.
+  await page.route(
+    "**/api/architecture/plan",
+    async (route) => {
+      await changePlanVersion({
+        root,
+        source: "Test",
+        action: "plan",
+        items: [
+          { item: "N1", title: "A third", expectedHash: await hashOf("N1") },
+        ],
+      });
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const mine = detail.getByRole("button", { name: "Use mine instead" });
+  await mine.click();
+  await expect(heading).toContainText("A third");
+  await mine.click();
+  await expect(heading).toContainText("Step 1 mine");
+  await expect(line("Step 1 mine")).toBeVisible();
+  // What is being written is not lost without a word.
+  await heading.click();
+  await page.keyboard.type(" and more");
+  const asks = page.waitForEvent("dialog");
+  void page.evaluate(() => location.reload()).catch(() => {});
+  const leaving = await asks;
+  assert.equal(leaving.type(), "beforeunload");
+  await leaving.dismiss();
+  await expect(detail.getByLabel("title", { exact: true })).toHaveValue(
+    "Step 1 mine and more",
+  );
+  // The form waits for what is being saved, and begins from that.
+  let saveGoes = () => {};
+  const saveHeld = new Promise<void>((resolve) => (saveGoes = resolve));
+  await page.route(
+    "**/api/architecture/plan",
+    async (route) => {
+      await saveHeld;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.keyboard.press("Enter");
+  await detail.getByRole("button", { name: "Edit planning record" }).click();
+  const title = page.getByLabel("Short title");
+  await expect(title).toHaveCount(0);
+  saveGoes();
+  await expect(title).toHaveValue("Step 1 mine and more");
+  await page.getByLabel("Owner or team").fill("Ann");
+  await page.getByRole("button", { name: "Save planning record" }).click();
+  await expect(title).toHaveCount(0);
+  await expect(heading).toContainText("Step 1 mine and more");
+  await expect(detail.locator('[data-field="owner"]')).toContainText("Ann");
   await back.click();
   await which("All").click();
   await showSections();
@@ -596,8 +651,18 @@ try {
     await page.setViewportSize({ width, height: 844 });
     const chosen = line("Design 60");
     // A person's own scrolling: until then the page keeps its place.
+    // A turn of the wheel can arrive after what follows it: it is waited for.
     await page.mouse.move(200, 400);
+    await page.evaluate(() => {
+      (window as unknown as { turned: Promise<unknown> }).turned = new Promise(
+        (resolve) =>
+          addEventListener("scroll", resolve, { capture: true, once: true }),
+      );
+    });
     await page.mouse.wheel(0, 40);
+    await page.evaluate(
+      () => (window as unknown as { turned: Promise<unknown> }).turned,
+    );
     await page
       .getByRole("list", { name: "Design records" })
       .evaluate((list) => {

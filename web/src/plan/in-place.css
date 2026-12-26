@@ -29,11 +29,11 @@
   stroke-width: 1.4;
   stroke-linejoin: round;
 }
-/* A pointer finds it on the way there; a finger and a key need to see it. */
+/* Always there, and quiet: what can be written on is not to be guessed. */
+.in-place .icon-button:not(:hover, :focus-visible) {
+  color: var(--line-control);
+}
 @media (hover: hover) {
-  .in-place:not(:hover) .icon-button:not(:focus-visible) {
-    opacity: 0;
-  }
   .in-place:hover:not([data-blocked]) > div {
     text-decoration: underline dotted var(--line-control);
     text-underline-offset: 4px;
@@ -85,7 +85,8 @@
 }
 [data-field="title"] .in-place-open .text-input {
   font-size: var(--text-title);
-  font-weight: 700;
+  font-weight: 600;
+  line-height: 1.25;
 }
 .in-place-open small,
 .in-place-refused {
@@ -97,7 +98,16 @@
 .in-place-refused {
   color: var(--danger);
 }
+.in-place-open .for-touch {
+  display: none;
+}
 @media (pointer: coarse) {
+  .architecture-detail .in-place-open .for-keys {
+    display: none;
+  }
+  .architecture-detail .in-place-open .for-touch {
+    display: block;
+  }
   .in-place .icon-button,
   .in-place-menu {
     min-width: 44px;

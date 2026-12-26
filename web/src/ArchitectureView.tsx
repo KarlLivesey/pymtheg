@@ -283,8 +283,9 @@ export function ArchitectureView({
   function startPlanning(
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
+    revision = index?.id ?? "",
   ) {
-    openPlanEditor(index?.id ?? "", initial, target);
+    openPlanEditor(revision, initial, target);
   }
   // Where the form was saved from. Someone who has gone on by the time of the
   // answer stays where they are, and hears of a refusal there.

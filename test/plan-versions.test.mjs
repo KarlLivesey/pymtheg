@@ -4,6 +4,7 @@ import { inWords } from "../dist/architecture/design-belongs.js";
 import { mergeList } from "../dist/architecture/design-lists.js";
 import { describe, test as nodeTest } from "node:test";
 
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { packedText, unpackText } from "../dist/storage/packed-text.js";
 import {
@@ -2108,6 +2109,29 @@ test("plan versions: built comes from code links; finish needs every item built,
       assert.equal(await readFile(file, "utf8"), "outside\n");
       // Written over, as the store holds it, for what follows.
       await saveDesignText(direct, true);
+      // So is one changed once the save has looked at all its files: each is
+      // looked at again right before it is replaced.
+      await writeStoreCodeLink(direct, "outside-check", {
+        record: "R1",
+        note: "again",
+      });
+      const fs = createRequire(import.meta.url)("node:fs");
+      const { lstatSync, readFileSync, writeFileSync } = fs;
+      fs.writeFileSync = (path, ...rest) => {
+        writeFileSync(path, ...rest);
+        if (String(path).endsWith(".tmp"))
+          writeFileSync(file, "outside, late\n");
+      };
+      syncBuiltinESMExports();
+      try {
+        assert.equal(await saveDesignText(direct), "changed-outside");
+      } finally {
+        fs.writeFileSync = writeFileSync;
+        syncBuiltinESMExports();
+      }
+      assert.equal(await readFile(file, "utf8"), "outside, late\n");
+      assert.ok(!(await readdir(dirname(file))).some((n) => /tmp$/.test(n)));
+      await saveDesignText(direct, true);
       // A save that removes one record file and writes another, with the
       // file it removes edited outside while it checks the other: the edit
       // is kept and the save refused, as an edit to a written file is.
@@ -2134,8 +2158,6 @@ test("plan versions: built comes from code links; finish needs every item built,
       const records = join(root, ".pymtheg/design/plan/records");
       const removedFile = join(records, `${first}.json`),
         checkedFile = join(records, `${last}.json`);
-      const fs = createRequire(import.meta.url)("node:fs");
-      const { lstatSync, readFileSync, writeFileSync } = fs;
       let edited = false;
       fs.lstatSync = (path, ...rest) => {
         if (!edited && String(path) === checkedFile) {
@@ -2956,6 +2978,23 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       ]),
     );
   try {
+    // A first save that stops before its first file leaves the folder as init
+    // made it: the next command writes them all the same.
+    {
+      const first = root + "-first",
+        design = join(first, ".pymtheg/design");
+      await cp(root, first, { recursive: true });
+      await mkdir(design, { recursive: true });
+      await chmod(design, 0o500);
+      assert.equal((await pym(first, "plan", "start", "v1")).code, 3);
+      await chmod(design, 0o700);
+      await pym(first, "plan", "status");
+      assert.match(
+        await readFile(join(design, "versions/v1/version.json"), "utf8"),
+        /"open"/,
+      );
+      await rm(first, { recursive: true });
+    }
     await changePlanVersion({
       ...options,
       action: "start",
@@ -4382,11 +4421,16 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     assert.deepEqual(await designFilesReport(root), {});
     const blocked = join(root, ".pymtheg/design/plan/records");
     await chmod(blocked, 0o500);
-    assert.equal(
-      (await pym(root, "plan", "add", "RX1", "--title", "Stopped")).code,
-      3,
+    const stopped = await pym(root, "plan", "add", "RX1", "--title", "Stopped");
+    assert.equal(stopped.code, 3);
+    assert.match(
+      stopped.stderr,
+      /This change is saved in Pymtheg, but not in all of the design files \(without it: .*RX1\)/,
     );
     await chmod(blocked, 0o700);
+    // As a write that was killed leaves its own.
+    const staged = join(blocked, `.${randomUUID()}.tmp`);
+    await writeFile(staged, "{");
     assert.match(
       (await designFilesReport(root)).designFiles?.message ?? "",
       /A design write stopped before all the shared design files/,
@@ -4417,6 +4461,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     assert.equal(besides.code, 0, besides.stdout + besides.stderr);
     assert.equal(await readFile(other, "utf8"), handEdited);
     assert.match(await readFile(taken, "utf8"), /"Stopped"/);
+    await assert.rejects(readFile(staged), { code: "ENOENT" });
     assert.equal((await designFilesReport(root)).designFiles, undefined);
     // The same record changed in both: nothing is saved until one is kept, and
     // the other is a step in the history.
@@ -4434,6 +4479,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       const asked = await pym(root, "plan", ...args);
       assert.equal(asked.code, 3);
       assert.match(asked.stderr, /Two versions of RX1: .*plan keep saved/);
+      // Not a fault of the call, for an agent to mend.
+      assert.match(asked.stderr, /\[person-must-choose\]/);
     }
     assert.match(await readFile(taken, "utf8"), /"In the file"/);
     // Studio can be read meanwhile, and says what waits until it is settled.

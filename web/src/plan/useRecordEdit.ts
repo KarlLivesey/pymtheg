@@ -22,6 +22,8 @@ export interface Refused {
   /** What was to be kept. */
   value: string;
   reason: string;
+  /** Someone else changed the record: their text stands now. */
+  elsewhere: boolean;
 }
 interface Told {
   value: string;
@@ -29,7 +31,8 @@ interface Told {
   /** What was read when it was saved: shown until that is read anew. */
   from?: string | undefined;
 }
-interface Base {
+/** The record as it was saved last. */
+export interface Base {
   revision: string;
   item: PlanItem;
   target: ReturnType<typeof planEdit>["target"];
@@ -44,12 +47,17 @@ const words: Record<EditedField, string> = {
   group: "group",
 };
 const never = new AbortController().signal;
+/** What stands there is not what one saw. */
+class ChangedElsewhere extends Error {}
 const changedSince = (field: EditedField) =>
-  `The ${words[field]} was changed elsewhere since.`;
+  new ChangedElsewhere(`The ${words[field]} was changed elsewhere since.`);
+const byAnother = (error: unknown) =>
+  error instanceof ChangedElsewhere ||
+  (error instanceof ApiError &&
+    error.status === 409 &&
+    error.conflictKind !== "request");
 const reasonOf = (error: unknown) =>
-  error instanceof ApiError &&
-  error.status === 409 &&
-  error.conflictKind !== "request"
+  byAnother(error) && error instanceof ApiError
     ? "The record was changed elsewhere since."
     : error instanceof Error
       ? error.message
@@ -76,6 +84,12 @@ export function useRecordEdit(
     };
   }, []);
   const waiting = useRef<Promise<unknown>>(Promise.resolve());
+  /** After what is under way, which never fails here. */
+  function next<T>(save: () => Promise<T>): Promise<T> {
+    const saving = waiting.current.then(save);
+    waiting.current = saving.catch(() => {});
+    return saving;
+  }
   /** What the last save left, until the record itself is read again. */
   const left = useRef<(Base & { from: string }) | undefined>(undefined);
   const id = detail.entity.id;
@@ -114,12 +128,14 @@ export function useRecordEdit(
   }
   async function saveField(field: RecordField, value: string, was: string) {
     const before = base();
-    if (before.item[field] !== was) throw Error(changedSince(field));
+    if (before.item[field] !== was) throw changedSince(field);
     const after = await write(
       before,
       { ...before.item, [field]: value },
       `Update: ${field === "title" ? value : before.item.title}`,
     );
+    // The wording agreed to before is not kept with an accepted one.
+    if (field === "status" && before.item.previousDecision) return undefined;
     return async () => {
       await write(
         { ...after, item: before.item },
@@ -130,7 +146,7 @@ export function useRecordEdit(
   }
   async function saveGroup(group: string, was: string) {
     const { place } = now.current;
-    if (!place || place.group !== was) throw Error(changedSince("group"));
+    if (!place || place.group !== was) throw changedSince("group");
     const put = (group: string, entry: string) =>
       api("plan-versions", {
         action: "plan",
@@ -156,46 +172,56 @@ export function useRecordEdit(
         ...old,
         [field]: { value, saved: true, from: readOf(field) },
       }));
-    waiting.current = waiting.current
-      .then(() =>
-        field === "group"
-          ? saveGroup(value, was)
-          : saveField(field, value, was),
-      )
-      .then(
-        (undo) => {
-          settle(value);
-          tellDone({
-            text: `Changed the ${words[field]} of ${name}`,
-            undo: async () => {
+    void next(() =>
+      field === "group" ? saveGroup(value, was) : saveField(field, value, was),
+    ).then(
+      (undo) => {
+        settle(value);
+        tellDone({
+          text: `Changed the ${words[field]} of ${name}`,
+          undo:
+            undo &&
+            (async () => {
               try {
-                await undo();
+                await next(undo);
               } catch (error) {
                 throw error instanceof ApiError
                   ? Error(reasonOf(error))
                   : error;
               }
               settle(was);
-            },
-            here: () => !!top.current?.getClientRects().length,
-            focus: () =>
-              top.current?.parentElement
-                ?.querySelector<HTMLElement>(`[data-field="${field}"] button`)
-                ?.focus(),
+            }),
+          here: () => !!top.current?.getClientRects().length,
+          focus: () =>
+            top.current?.parentElement
+              ?.querySelector<HTMLElement>(`[data-field="${field}"] button`)
+              ?.focus(),
+        });
+      },
+      (error: unknown) => {
+        const reason = reasonOf(error);
+        setTold((old) => ({ ...old, [field]: undefined }));
+        setRefused({ field, value, reason, elsewhere: byAnother(error) });
+        // Someone who has gone on hears of it where they are.
+        if (!shown.current)
+          tellDone({
+            text: `The ${words[field]} of ${name} was not saved: ${reason}`,
+            here: () => false,
           });
-        },
-        (error: unknown) => {
-          const reason = reasonOf(error);
-          setTold((old) => ({ ...old, [field]: undefined }));
-          setRefused({ field, value, reason });
-          // Someone who has gone on hears of it where they are.
-          if (!shown.current)
-            tellDone({
-              text: `The ${words[field]} of ${name} was not saved: ${reason}`,
-              here: () => false,
-            });
-        },
-      );
+      },
+    );
   }
-  return { valueOf, keep, refused, forget: () => setRefused(undefined) };
+  /** Goes on with the record as it is saved, once all saves are done, if it
+   * is still on the page. */
+  const whenSaved = (then: (last: Base) => void) =>
+    void next(() => Promise.resolve()).then(() => {
+      if (shown.current) then(base());
+    });
+  return {
+    valueOf,
+    keep,
+    refused,
+    forget: () => setRefused(undefined),
+    whenSaved,
+  };
 }
