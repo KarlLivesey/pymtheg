@@ -146,7 +146,8 @@ export function typesHandedOver(ex: Extraction) {
     if (at === undefined) typePlaces.set(type, (at = types.push(type) - 1));
     return at;
   }
-  /** By their text: a program built again has another object for each. */
+  /** By their text: a type described for another project of the same program
+   * has other objects for them. */
   const units = new Map<string, { at: number; target: Unit["target"] }>();
   /** A type as this file hands it over: its description, with the places its
    * units and types have in this file. */
