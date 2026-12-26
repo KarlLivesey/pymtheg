@@ -91,6 +91,8 @@ export interface DesignKnown {
     check: "simulate" | "verify";
     entry: string;
     findings: number;
+    /** As `faults` above: without one it did not fail. */
+    faults: number | null;
     files: string[];
   }[];
   /** Their questions that are still without an answer. */

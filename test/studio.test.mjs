@@ -385,6 +385,29 @@ test("each design keeps what its last check of each kind found, until it is mend
     await run("uses.pym");
     found.push(["uses.pym", 0, [], "verify outer: lib.pym 1"]);
     assert.deepEqual(await known(), found);
+    // What it met there is a fault only where it is one.
+    const met = async (file) =>
+      (await studio.project(app.service)).known.designs.find(
+        (d) => d.file === file,
+      ).elsewhere[0];
+    assert.equal((await met("uses.pym")).faults, 1);
+    await put(
+      "calm.pym",
+      "op read() -> Unit effects(remote.Store) stable;\nflow f() -> Unit effects(remote.Store) { call read(); }\nflow inner() -> Unit {}",
+    );
+    await put(
+      "calls.pym",
+      'import "calm.pym"; flow outer() -> Unit { call inner(); }',
+    );
+    const calls = await run("calls.pym");
+    await run("calls.pym", {
+      kind: "verify",
+      entry: calls.symbols.find((s) => s.name === "outer").id,
+    });
+    const { findings, faults } = await met("calls.pym");
+    assert.deepEqual([findings, faults], [1, 0]);
+    await rm(join(dir, "calls.pym"));
+    await rm(join(dir, "calm.pym"));
     // A result that cannot be read is as if it had never been, once the run
     // it was of is kept no longer.
     for (let i = 0; i < 3; i++) await run("good.pym");

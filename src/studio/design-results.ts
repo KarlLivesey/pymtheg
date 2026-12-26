@@ -170,6 +170,9 @@ export function resultOf(
   };
 }
 
+const mayBeFault = ({ faults, elsewhere }: DesignKnown) =>
+  faults !== 0 || elsewhere.some((one) => one.faults !== 0);
+
 /** What is known of the designs by the results there are: what they found,
  * unless what they read is another text since. `designs` are those with
  * something to tell. `clean` are those of the others whose own check is of the
@@ -181,11 +184,15 @@ export function designsKnown(
   const digests = digestsOf(digestOf);
   const isAs = (file: string, { own, imports, as }: Read) =>
     digestOf(file) === own && digests(imports) === as;
-  interface Told {
-    here: Set<string>;
-    /** Of those; null once a result does not say which. */
+  /** Findings, each once, and which are faults: null once a result does not
+   * say it. */
+  interface Counted {
+    ids: Set<string>;
     faults: Set<string> | null;
-    elsewhere: Map<string, { ids: Set<string>; files: Set<string> }>;
+  }
+  interface Told {
+    here: Counted;
+    elsewhere: Map<string, Counted & { files: Set<string> }>;
     open: Set<string>;
     settled: Set<string>;
     changed: DesignKnown["changed"];
@@ -198,8 +205,7 @@ export function designsKnown(
       told.set(
         file,
         (one = {
-          here: new Set(),
-          faults: new Set(),
+          here: { ids: new Set(), faults: new Set() },
           elsewhere: new Map(),
           open: new Set(),
           settled: new Set(),
@@ -210,11 +216,11 @@ export function designsKnown(
     return one;
   };
   type Found = DesignResult["found"][string];
-  const addHere = (one: Told, { ids, faults }: Found) => {
-    for (const id of ids) one.here.add(id);
+  const add = (to: Counted, { ids, faults }: Found, of = "") => {
+    for (const id of ids) to.ids.add(of + id);
     if (!faults) {
-      if (ids.length) one.faults = null;
-    } else for (const id of faults) one.faults?.add(id);
+      if (ids.length) to.faults = null;
+    } else for (const id of faults) to.faults?.add(of + id);
   };
   // A file's own check sees all that another's meets in it.
   const checked = new Set<string>(),
@@ -228,7 +234,7 @@ export function designsKnown(
     const one = of(file);
     if (isAs(file, result.read)) {
       const here = found[file] ?? { ids: [] };
-      addHere(one, here);
+      add(one.here, here);
       if (check === "check" && here.faults) asItIs.add(file);
       for (const id of open) one.open.add(id);
       for (const id of settled) one.settled.add(id);
@@ -240,7 +246,7 @@ export function designsKnown(
     } else continue;
     for (const [other, there] of Object.entries(found)) {
       if (other === file) continue;
-      const { ids, read } = there;
+      const { read } = there;
       if (read) {
         if (digestOf(other) !== null && isAs(other, read))
           met.push([other, there, run]);
@@ -249,8 +255,11 @@ export function designsKnown(
       const way = JSON.stringify([check, nameOf(entry).slice(1)]);
       let away = one.elsewhere.get(way);
       if (!away)
-        one.elsewhere.set(way, (away = { ids: new Set(), files: new Set() }));
-      for (const id of ids) away.ids.add(other + "\n" + id);
+        one.elsewhere.set(
+          way,
+          (away = { ids: new Set(), faults: new Set(), files: new Set() }),
+        );
+      add(away, there, other + "\n");
       away.files.add(other);
       one.run = run;
     }
@@ -258,7 +267,7 @@ export function designsKnown(
   for (const [file, found, run] of met) {
     if (checked.has(file)) continue;
     const one = of(file);
-    addHere(one, found);
+    add(one.here, found);
     one.run ??= run;
   }
   const designs = [...told]
@@ -266,17 +275,28 @@ export function designsKnown(
       const told = new Set<string>();
       return {
         file,
-        findings: one.here.size,
-        faults: one.faults && one.faults.size,
+        findings: one.here.ids.size,
+        faults: one.here.faults && one.here.faults.size,
         // One that a simulation and a verification met is told of once.
-        elsewhere: [...one.elsewhere].flatMap(([way, { ids, files }]) => {
-          const fresh = [...ids].filter((id) => !told.has(id));
-          for (const id of fresh) told.add(id);
-          const [check, entry] = JSON.parse(way) as ["simulate", string];
-          return fresh.length
-            ? [{ check, entry, findings: fresh.length, files: [...files] }]
-            : [];
-        }),
+        elsewhere: [...one.elsewhere].flatMap(
+          ([way, { ids, faults, files }]) => {
+            const fresh = [...ids].filter((id) => !told.has(id));
+            for (const id of fresh) told.add(id);
+            const [check, entry] = JSON.parse(way) as ["simulate", string];
+            return fresh.length
+              ? [
+                  {
+                    check,
+                    entry,
+                    findings: fresh.length,
+                    faults:
+                      faults && fresh.filter((id) => faults.has(id)).length,
+                    files: [...files],
+                  },
+                ]
+              : [];
+          },
+        ),
         unsettled: [...one.open].filter((id) => !one.settled.has(id)).length,
         changed: one.changed,
         run: one.run,
@@ -294,8 +314,7 @@ export function designsKnown(
         Number(!!(b.findings || b.elsewhere.length)) -
           Number(!!(a.findings || a.elsewhere.length)) ||
         // Behind stands what is known to be no fault.
-        Number(b.faults !== 0 || !!b.elsewhere.length) -
-          Number(a.faults !== 0 || !!a.elsewhere.length) ||
+        Number(mayBeFault(b)) - Number(mayBeFault(a)) ||
         Number(b.unsettled > 0) - Number(a.unsettled > 0) ||
         (a.file < b.file ? -1 : 1),
     );
