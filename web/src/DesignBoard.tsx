@@ -182,7 +182,8 @@ export function DesignBoard({
             <p className="muted">{chosen.detail}</p>
             {chosen.codeLinks > 0 && (
               <p>
-                {chosen.codeLinks} code links{" "}
+                {chosen.codeLinks} code{" "}
+                {chosen.codeLinks === 1 ? "link" : "links"}{" "}
                 <button className="text-link" onClick={onOpenCode}>
                   Open the code graph
                 </button>

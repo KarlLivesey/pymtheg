@@ -28,7 +28,7 @@ import { PlanningEvidence } from "../PlanningEvidence";
 import { RecordCodeLinks } from "../RecordCodeLinks";
 import { RecordTitle } from "../RecordTitle";
 import { RemovePlanRecord } from "../RemovePlanRecord";
-import { Button } from "../ui/Button";
+import { SaveButton, useSavingWaits } from "../SaveButton";
 import { Menu } from "../ui/Menu";
 import { drifted, shownItemState, shownState } from "../ui/state";
 import { InPlace } from "./InPlace";
@@ -106,6 +106,7 @@ export function Inspector({
   // The plan as it is has no revision here: right after a save the one shown
   // is an earlier one.
   const [again, setAgain] = useState(0);
+  const savingWaits = useSavingWaits();
   const read = useRead<RecordInVersion>(
     "architecture/record-in-version?" +
       new URLSearchParams({
@@ -135,6 +136,7 @@ export function Inspector({
   const { valueOf, keep, refused, forget } = useRecordEdit(detail, place, top);
   const own: Record<EditedField, string> = {
     title: text("title"),
+    detail: text("detail"),
     status: text("status"),
     owner: text("owner"),
     acceptance: text("acceptance"),
@@ -152,6 +154,7 @@ export function Inspector({
   // One of two definitions of an ID is changed by the form alone.
   const editable = !entity.conflictOf;
   const acceptance = valueOf("acceptance", own.acceptance);
+  const note = valueOf("detail", own.detail);
   const owner = valueOf("owner", entity.owner);
   const owned = owner && owner !== "unassigned";
   const ownStatus = valueOf("status", entity.status);
@@ -160,9 +163,10 @@ export function Inspector({
     status === entity.status ? ownStatus : status,
     entity.kind,
   );
-  const [adding, setAdding] = useState<"owner" | "acceptance">();
-  const add = (name: "owner" | "acceptance", words: string) =>
-    blocked || past || !editable ? (
+  type Added = "detail" | "owner" | "acceptance";
+  const [adding, setAdding] = useState<Added>();
+  const add = (name: Added, words: string) =>
+    blocked || past || !editable || savingWaits ? (
       words
     ) : (
       <button
@@ -190,16 +194,11 @@ export function Inspector({
       onOpenCode={onOpenCode}
       record={entity.id}
       changes={changes}
-      loud={
-        next?.do === "relink" ||
-        next?.do === "tell-apart" ||
-        next?.do === "look-at-code"
-      }
       never={question || statusSettled.has(entity.kind)}
     />
   );
   const missing: ReactNode[] = [
-    ...(entity.summary ? [] : ["what it is"]),
+    ...(note ? [] : [add("detail", "what it is")]),
     ...(acceptance ? [] : [add("acceptance", "when it is done")]),
     ...(owned ? [] : [add("owner", "an owner")]),
     ...(evidence || incoming.length || question ? [] : ["evidence"]),
@@ -226,7 +225,7 @@ export function Inspector({
           label="Copy ID"
           accessibleName={`Copy record ID ${id}`}
         />
-        <Button
+        <SaveButton
           bar
           look="primary"
           aria-label="Edit planning record"
@@ -234,7 +233,7 @@ export function Inspector({
           onClick={onEdit}
         >
           Edit
-        </Button>
+        </SaveButton>
       </p>
       <div data-field="title">
         <InPlace label="title" needed most={240} {...field("title")}>
@@ -258,6 +257,7 @@ export function Inspector({
           onEdit={onEdit}
           inspect={inspect}
           goTo={goTo}
+          faults={wrong.length}
         />
       )}
       {entity.conflictOf && (
@@ -266,7 +266,21 @@ export function Inspector({
           {entity.document}; other definitions remain separately visible.
         </p>
       )}
-      {entity.summary && <p className="record-summary">{entity.summary}</p>}
+      {(note || adding === "detail" || refused?.field === "detail") && (
+        <div data-field="detail">
+          <InPlace
+            key={adding}
+            label="what it is"
+            long
+            most={planTextLimit}
+            {...field("detail")}
+            open={adding === "detail"}
+            onDone={() => setAdding(undefined)}
+          >
+            <p className="record-summary">{note}</p>
+          </InPlace>
+        </div>
+      )}
       <dl className="inspector-facts">
         <dt>State</dt>
         <dd>
@@ -289,8 +303,10 @@ export function Inspector({
                 className="in-place-menu"
                 label="Change"
                 ariaLabel="Change status"
-                title={`Its own status: ${shownState(ownStatus).word}`}
-                disabled={blocked}
+                title={
+                  savingWaits ?? `Its own status: ${shownState(ownStatus).word}`
+                }
+                disabled={blocked || !!savingWaits}
                 items={planItemSchema.shape.status.options
                   .filter(
                     (word) =>
@@ -390,12 +406,13 @@ export function Inspector({
             error: read.error,
             retry: () => setAgain((n) => n + 1),
           }}
-          loud={next?.do === "differs"}
+          loud={false}
           onOpenCopy={onOpenCopy}
         />
       )}
       <Connections
         edges={needs}
+        all={edges}
         issues={issues}
         revision={revision}
         edit={planEdit(detail)}
@@ -454,7 +471,11 @@ export function Inspector({
             type="button"
             className="text-link"
             disabled={blocked}
-            onClick={onEdit}
+            title={savingWaits}
+            aria-disabled={!!savingWaits}
+            onClick={() => {
+              if (!savingWaits) onEdit();
+            }}
           >
             Open the form
           </button>

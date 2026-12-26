@@ -25,6 +25,7 @@ export function LinkedTargetComparison({
   initiallyOpen?: boolean;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
+  const [attempt, setAttempt] = useState(0);
   // The comparison shown belongs to the request that loaded it.
   const request = [target, beforeTarget, before, after].join("\u0000");
   const [loaded, setLoaded] = useState<{
@@ -32,7 +33,9 @@ export function LinkedTargetComparison({
     records?: { before: TargetRecord | null; after: TargetRecord | null };
     error: string;
   } | null>(null);
-  const current = loaded?.request === request ? loaded : null;
+  // The same comparison with a newer version keeps what it shows until then.
+  const same = [target, beforeTarget, before].join("\u0000") + "\u0000";
+  const current = loaded?.request.startsWith(same) ? loaded : null;
   const records = current?.records,
     error = current?.error ?? "";
   useEffect(() => {
@@ -64,10 +67,17 @@ export function LinkedTargetComparison({
       })
       .catch((error) => {
         if (!controller.signal.aborted)
-          setLoaded({ request, error: String(error) });
+          setLoaded((was) => ({
+            request,
+            // What was compared before stays beside the reason.
+            ...(was?.records && was.request.startsWith(same)
+              ? { records: was.records }
+              : {}),
+            error: String(error),
+          }));
       });
     return () => controller.abort();
-  }, [open, target, beforeTarget, before, after, request]);
+  }, [open, target, beforeTarget, before, after, request, same, attempt]);
   const show = (record: TargetRecord | null, previous: boolean) => {
     if (!record)
       return (
@@ -118,10 +128,20 @@ export function LinkedTargetComparison({
       className="linked-target-comparison"
     >
       <summary>Compare linked target with {label}</summary>
-      {error ? (
-        <p role="alert">Could not load the comparison: {error}</p>
-      ) : !records ? (
-        <p role="status">Loading retained versions…</p>
+      {error && (
+        <p role="alert">
+          Could not load the comparison: {error}{" "}
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => setAttempt((n) => n + 1)}
+          >
+            Try again
+          </button>
+        </p>
+      )}
+      {!records ? (
+        !error && <p role="status">Loading retained versions…</p>
       ) : (
         <>
           {formattingOnly && (

@@ -8,6 +8,7 @@ import { planKinds } from "../../src/architecture/schema";
 import { Connect, connectionInput, type Choice } from "./GraphConnection";
 import { api } from "./api";
 import { useOneAction } from "./OneAction";
+import { SaveButton } from "./SaveButton";
 
 export function PlanHereForm({
   group,
@@ -121,12 +122,12 @@ export function PlanHereForm({
           ; added to the open plan version.
         </p>
         {state.error && <p className="message error-message">{state.error}</p>}
-        <button
-          className={`button ${action.primary ? "primary" : "secondary"}`}
+        <SaveButton
+          look={action.primary ? "primary" : "secondary"}
           disabled={state.busy || !form.title}
         >
           {state.busy ? "Planning…" : "Add to the plan"}
-        </button>
+        </SaveButton>
       </form>
     </details>
   );
@@ -245,12 +246,12 @@ export function PlannedEdit({
           onChange={setConnect}
         />
         {state.error && <p className="message error-message">{state.error}</p>}
-        <button
-          className={`button ${action.primary ? "primary" : "secondary"}`}
+        <SaveButton
+          look={action.primary ? "primary" : "secondary"}
           disabled={state.busy || missing}
         >
           {state.busy ? "Saving…" : "Save"}
-        </button>
+        </SaveButton>
       </form>
     </details>
   );

@@ -45,7 +45,7 @@ import {
   viewFilters,
   type PlanListView,
 } from "../shared/plan-list.js";
-import { studioOverview } from "./service-overview.js";
+import { lastPlan, studioOverview } from "./service-overview.js";
 import { entitiesById, resolveTarget } from "./service-revision-index.js";
 
 const planId = (key: string) =>
@@ -215,6 +215,8 @@ export async function architectureReadRoutes({
         Number(url.searchParams.get("limit") ?? 20),
       ),
     );
+  if (req.method === "GET" && url.pathname === "/api/last-plan")
+    return send(await lastPlan(service, abortOnClose(res).signal));
   if (req.method === "GET" && url.pathname === "/api/overview")
     return send(await studioOverview(service, abortOnClose(res).signal));
   if (req.method === "GET" && url.pathname === "/api/architecture/work") {

@@ -13,6 +13,7 @@ import type { Detail, PlanTarget } from "../ArchitectureViewData";
 import { api } from "../api";
 import { shownRecordId } from "../display";
 import { LinkedTargetComparison } from "../LinkedTargetComparison";
+import { useSavingWaits } from "../SaveButton";
 import { tellDone } from "../ui/undo";
 
 /** Told beside the connection they are about, not in the list of faults. */
@@ -35,6 +36,7 @@ const verbs: Record<string, string> = {
 
 export function Connections({
   edges,
+  all,
   issues,
   revision,
   edit,
@@ -43,6 +45,8 @@ export function Connections({
   few,
 }: {
   edges: Detail["edges"];
+  /** With what it is part of, which stands elsewhere. */
+  all: Detail["edges"];
   issues: readonly WorkIssue[];
   revision: string;
   edit: { item: PlanItem; target: PlanTarget };
@@ -54,7 +58,8 @@ export function Connections({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const place = useRef<HTMLParagraphElement>(null);
-  const changed = issues.filter((issue) => besideLink(issue, edges));
+  const changed = issues.filter((issue) => besideLink(issue, all));
+  const savingWaits = useSavingWaits();
   const { item, target: document } = edit;
   /** Every connection is looked at with one word: that is what is stored. */
   async function stillFits() {
@@ -86,11 +91,11 @@ export function Connections({
       setSaving(false);
     }
   }
-  const row = (edge: Detail["edges"][number], i: number, needs: boolean) => {
+  const row = (edge: Detail["edges"][number], needs: boolean) => {
     const words = verbs[edge.kind] ?? edge.kind.replaceAll("-", " ");
     if (edge.unresolved)
       return (
-        <li key={i}>
+        <li key={`${edge.kind} ${edge.to} ${edge.targetName}`}>
           {!needs && <small className="verb">{words}</small>} {edge.targetName}{" "}
           <small className="warn">not found, or there twice</small>
         </li>
@@ -99,11 +104,11 @@ export function Connections({
     const open = looking === edge.to;
     const base = linkComparisonBase(item, edge.to);
     return (
-      <li key={i}>
+      <li key={`${edge.kind} ${edge.to} ${edge.targetName}`}>
         {!needs && <small className="verb">{words} </small>}
         {link(edge.to, needs && edge.kind !== "depends-on" ? words : undefined)}
         {about && (
-          <small className="link-changed">
+          <small className="link-changed" data-changed={edge.to}>
             {said[about.kind]} since{" "}
             {about.linkReview === "reviewed"
               ? "it was looked at"
@@ -131,28 +136,36 @@ export function Connections({
       </li>
     );
   };
-  const waiting = edges.filter(({ kind }) => waitsForTarget.has(kind)),
-    others = edges.filter(({ kind }) => !waitsForTarget.has(kind));
+  // What changed comes first: only the first few are shown.
+  const isChanged = ({ to }: Detail["edges"][number]) =>
+    changed.some(({ target }) => target === to);
+  const ordered = [
+    ...edges.filter(isChanged),
+    ...edges.filter((edge) => !isChanged(edge)),
+  ];
+  const waiting = ordered.filter(({ kind }) => waitsForTarget.has(kind)),
+    others = ordered.filter(({ kind }) => !waitsForTarget.has(kind));
   return (
     <>
       {waiting.length > 0 &&
         few(
           "Needs",
-          waiting.map((edge, i) => row(edge, i, true)),
+          waiting.map((edge) => row(edge, true)),
         )}
       {others.length > 0 &&
         few(
           "Connected with",
-          others.map((edge, i) => row(edge, i, false)),
+          others.map((edge) => row(edge, false)),
         )}
       {changed.length > 0 && editable && (
         <p className="still-fits" ref={place}>
           <button
             type="button"
             className="text-link"
-            aria-disabled={saving}
+            title={savingWaits}
+            aria-disabled={saving || !!savingWaits}
             onClick={() => {
-              if (!saving) void stillFits();
+              if (!saving && !savingWaits) void stillFits();
             }}
           >
             {changed.length === 1

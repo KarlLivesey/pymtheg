@@ -116,8 +116,20 @@
   border-bottom: 1px solid var(--line);
 }
 @media (max-width: 700px) {
+  .plan-records > .architecture-detail:has(> .inspector-top) {
+    max-height: none;
+    padding-top: 0;
+    overflow: visible;
+  }
   .inspector-top {
-    padding-right: 0;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    min-height: 52px;
+    margin-inline: calc(-1 * var(--space-3));
+    padding: 0 var(--space-3) 0 80px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
   }
 }
 /* What takes the focus comes into view with its ring. */
@@ -131,6 +143,10 @@
   padding: var(--space-2) var(--space-3);
   border-left: 3px solid var(--action);
   background: var(--selection);
+}
+.architecture-detail .next-step.wrong {
+  border-left-color: var(--lichen);
+  background: var(--lichen-bg);
 }
 .next-step .text-link {
   display: inline;

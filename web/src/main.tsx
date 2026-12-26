@@ -54,6 +54,9 @@ import {
   useRunSelection,
 } from "./run-navigation";
 import { ScenarioDialog } from "./ScenarioDialog";
+import { useLastPlan } from "./useLastPlan";
+import { LastPlanNotice, NoPlanToShow } from "./LastPlan";
+import { SavingWaits } from "./SaveButton";
 import { StatusBar } from "./StatusBar";
 import { RunMark, type NotStarted } from "./RunMark";
 import { Shell } from "./Shell";
@@ -67,6 +70,7 @@ import { designFileRow } from "./search/found-rows";
 import { SearchEverywhere } from "./search/SearchEverywhere";
 import { useDesignsAddress } from "./useDesignsAddress";
 import { useScrollMemory } from "./useScrollMemory";
+import { usePhone } from "./useCompactArchitecture";
 import { useDeclarationForms } from "./useDeclarationForms";
 import { useDialogFocus } from "./useDialogFocus";
 import { useAppliedFocusReturn, useBlockSaveShortcut } from "./useEditorFocus";
@@ -105,6 +109,7 @@ function App() {
   const [tryOpen, setTryOpen] = useState(false);
   const places = usePlaces();
   const { ask, shown } = places;
+  const phone = usePhone();
   const editorOpen = shown === "designs";
   const main = useRef<HTMLElement>(null);
   useScrollMemory(main, ask, shown);
@@ -565,6 +570,13 @@ function App() {
     setAuto(true);
     await runCheck("check", path);
   }
+  const { refused, asks, noPlan } = useLastPlan(planningChange.count, () =>
+    setPlanningChange((old) => ({
+      ...old,
+      count: old.count + 1,
+      at: performance.now(),
+    })),
+  );
   const openDialogs = {
     setupOpen,
     help,
@@ -684,8 +696,15 @@ function App() {
     else resetFindingFilters();
     selection.selectTab(view, true);
   }
+  const asksTrust = project?.trust === "unanswered";
   return (
-    <>
+    <SavingWaits
+      value={
+        refused
+          ? `The plan cannot be saved until ${asks ? "you have chosen which of two texts goes on" : "the design files are mended"}. ${refused}`
+          : undefined
+      }
+    >
       <Shell
         project={projectName}
         projectTitle={project?.root}
@@ -696,6 +715,17 @@ function App() {
         onGo={places.go}
         onKeys={() => setKeysOpen(true)}
         foot={[
+          // On a phone the header has no room for it.
+          ...(asksTrust && phone
+            ? [
+                {
+                  label: "Trust this repository?",
+                  icon: footSigns.guide,
+                  asks: true,
+                  onSelect: () => setSetupOpen(true),
+                },
+              ]
+            : []),
           {
             label: "Connect agent",
             icon: footSigns.agent,
@@ -755,7 +785,7 @@ function App() {
         }
         end={
           <>
-            {project?.trust === "unanswered" && (
+            {asksTrust && !phone && (
               // D22: a checkout with no trust answer on this machine (a clone)
               // runs nothing until the question is answered.
               <Button
@@ -833,6 +863,7 @@ function App() {
           onChange={onImport}
         />
         {previousInput}
+        {refused && !noPlan && <LastPlanNotice refused={refused} asks={asks} />}
         {importMessage}
         {connectionMessage && (
           <Notice
@@ -865,7 +896,10 @@ function App() {
             ))}
           </details>
         )}
-        {shown === "home" && (
+        {refused && noPlan && ["home", "map", "records"].includes(shown) && (
+          <NoPlanToShow refused={refused} />
+        )}
+        {shown === "home" && !noPlan && (
           <Home
             changes={planningChange.count}
             onSetup={
@@ -910,7 +944,7 @@ function App() {
             }
           />
         )}
-        {shown === "map" && (
+        {shown === "map" && !noPlan && (
           <DesignGraphView
             start={places.design}
             ask={ask}
@@ -929,9 +963,9 @@ function App() {
           />
         )}
         {places.visited && (
-          <div hidden={shown !== "records"}>
+          <div hidden={shown !== "records" || noPlan}>
             <ShownSlots
-              shown={shown === "records"}
+              shown={shown === "records" && !noPlan}
               inPlan={places.place === "plan"}
             >
               <ArchitectureWorkspace
@@ -945,6 +979,7 @@ function App() {
                 onReturnToDesign={
                   places.design ? places.returnToMap : undefined
                 }
+                fromMap={places.fromMap}
                 onRecordEdited={places.recordEdited}
                 onOpenCode={(file, id, opener) =>
                   places.openCodeFrom({ file, id }, opener)
@@ -1338,7 +1373,7 @@ function App() {
         }}
         onCreateDesign={createRecipe}
       />
-    </>
+    </SavingWaits>
   );
 }
 const page = createRoot(document.getElementById("root")!);

@@ -2,6 +2,7 @@
 // One project's extraction: each file once, with the session rebuilt after
 // checker overflows and compiler exceptions, and the failed files its
 // program would include.
+import { absentBaseAssumption } from "./absent-base.js";
 import ts from "typescript";
 import { validSourceRange } from "../../identity.js";
 import type { Diagnostic, GraphFile, Json, ParseResult } from "../../types.js";
@@ -59,8 +60,8 @@ export interface GroupExtraction {
 }
 
 /**
- * The project files a file's receiver walks read, other than the file
- * itself, sorted. Library and default-library files are not project files.
+ * The project files that a file's receiver walks and object-producer lookups
+ * read, other than the file itself, sorted. Library and default-library files are not project files.
  */
 function readPaths(reads: ReadonlySet<ts.SourceFile>, path: string): string[] {
   const paths = new Set<string>();
@@ -89,7 +90,7 @@ export function groupExtractor(env: GroupExtraction) {
   // program-reader: module-resolution (scoped-readers.ts PROGRAM_READERS)
   const provenance = new WeakMap<
     ts.Program,
-    Pick<RenameContext, "unbuilt" | "assumed">
+    Pick<RenameContext, "unbuilt" | "assumed" | "assumedOutside">
   >();
   const resolveModule = (
     session: Session,
@@ -217,11 +218,13 @@ export function groupExtractor(env: GroupExtraction) {
             model.unbuiltEntries(session.host),
             captured,
           ),
-          assumed: assumedReaches(session.program, session.host, model),
+          assumed: assumedReaches(session.program, session.host, model, group),
+          assumedOutside: group.absentBases.map(absentBaseAssumption),
         });
       const lookups = producerStatistics.lookups;
       const receiverCalls = receiverStatistics.calls;
-      // The files this file's receiver walks read (receiver-arms-walk.ts).
+      // The files its receiver walks (receiver-arms-walk.ts) and its lookups
+      // of object producers (object-producers.ts) read.
       const { value: extracted, reads } = collectReads(() =>
         extractFile(
           source,
@@ -293,10 +296,8 @@ export function groupExtractor(env: GroupExtraction) {
               data: {
                 ...(extracted.data as { [key: string]: Json }),
                 ...(objectProducers && { objectProducers: true }),
-                ...(receiverWalk && {
-                  receiverWalk: true,
-                  receiverReads: readPaths(reads, path),
-                }),
+                ...(receiverWalk && { receiverWalk: true }),
+                followedInto: readPaths(reads, path),
               },
             }
           : extracted;
@@ -411,7 +412,7 @@ export function groupExtractor(env: GroupExtraction) {
   const reachingNames = (session: Session) =>
     namesOfReaches(
       provenance.get(session.program)?.assumed ??
-        assumedReaches(session.program, session.host, model),
+        assumedReaches(session.program, session.host, model, group),
     );
   return { extractWith, unseen, reachingNames };
 }

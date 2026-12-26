@@ -12,6 +12,7 @@ import {
   planningRecords,
   projectRoot,
   readLinks,
+  recordLinks,
   selectRecord,
   withStore,
   withReadStore,
@@ -24,6 +25,7 @@ import {
   type CodeSymbolRef,
   type GraphSummary,
   type ResolvedCodeLink,
+  type StoredCodeLink,
   type SymbolSummary,
 } from "./code-links-types.js";
 import { exportStoreRecordedHistory, storeCodeLinkRows } from "./store.js";
@@ -33,6 +35,8 @@ export interface ListCodeLinksInput extends CodeLinkOptions {
   includeSourceDigest?: boolean;
   /** Planning record (`R1`, `plan:R1` or title). */
   record?: string;
+  /** These records' alone, by their exact IDs (`plan:R1`). */
+  recordIds?: readonly string[];
   /** Graph selector; links whose current (or recorded) symbol it selects. */
   symbol?: string;
   /** Project-relative path; links whose current or recorded symbol is in it. */
@@ -68,15 +72,18 @@ export async function listCodeLinks(
     input.writer,
     async (store) => {
       const records = planningRecords(store);
-      let links = readLinks(store);
-      if (input.record !== undefined) {
+      let links: StoredCodeLink[];
+      if (input.recordIds)
+        links = input.recordIds.flatMap((id) => recordLinks(store, id));
+      else if (input.record === undefined) links = readLinks(store);
+      else {
         const chosen = selectRecord(records, input.record);
         const id = chosen.ok
           ? chosen.record.id
           : input.record.startsWith("plan:")
             ? input.record
             : "plan:" + input.record;
-        links = links.filter((l) => l.record === id);
+        links = recordLinks(store, id);
       }
       let selected: string | null = null;
       if (input.symbol !== undefined) {

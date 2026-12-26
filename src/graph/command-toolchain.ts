@@ -13,6 +13,11 @@ import {
   routeKey as rustRouteKey,
   type RustProbe,
 } from "./languages/rust/toolchain.js";
+import {
+  inputsFingerprint,
+  type FurtherInputs,
+} from "./languages/rust/toolchain-cache.js";
+import { countedNow, keptList } from "./languages/rust/toolchain-list.js";
 import { resolvedRustRouteKey } from "./languages/rust/toolchain-route.js";
 import {
   combinedKey,
@@ -99,6 +104,9 @@ export interface ToolchainModuleState {
   featureGated?: { files: number; links: number; setting: string };
   /** Rust: the packages below the root that its run does not hold. */
   nested?: NestedState;
+  /** Rust: what the runs after the first one read, as it was then: the key is
+   * the first one's (`furtherHold`). */
+  further?: FurtherInputs[];
   /** Rust: what a second run, with every feature on, would need. */
   secondRun?: SecondRunFacts;
   /** Rust: what has no answers and why, for a person, on `index` and `status`. */
@@ -259,6 +267,9 @@ function rustState(
       : {}),
     ...(available.secondRun ? { secondRun: available.secondRun } : {}),
     ...(available.nested ? { nested: available.nested as NestedState } : {}),
+    ...(available.further
+      ? { further: available.further as unknown as FurtherInputs[] }
+      : {}),
     ...(available.allFeatures && typeof available.allFeatures === "object"
       ? {
           allFeatures: (({
@@ -536,14 +547,22 @@ export async function rustToolchainKey(
     // With the fingerprint of the inputs the recorded run resolved (Sol
     // review of 3d7fe37e, item 3), as the run reports it.
     const { key } = await rustRouteKey(
-      real,
       install,
       sources,
       contexts,
+      await countedNow(
+        real,
+        dir,
+        sources,
+        contexts,
+        await keptList(dir),
+        signal,
+      ),
       prepared,
       signal,
     );
     return await resolvedRustRouteKey(
+      real,
       dir,
       key,
       signal,
@@ -555,6 +574,31 @@ export async function rustToolchainKey(
     void error;
     return null;
   }
+}
+
+/** Whether what the runs after the first one read is as it was. */
+export async function furtherHold(
+  { further = [] }: ToolchainModuleState,
+  setting: boolean | string,
+  checkout: string,
+  workDir: string,
+  signal: AbortSignal,
+): Promise<boolean> {
+  for (const { root, inputs, fingerprint, probe } of further) {
+    const now = inputsFingerprint(inputs, process.env);
+    if (now !== fingerprint) return false;
+    if (!probe) continue;
+    const install = await rustInstallation(
+      setting,
+      process.env,
+      join(workDir, "rust"),
+      { root, checkout },
+      signal,
+      probe as unknown as RustProbe,
+    );
+    if ("unavailable" in install) return false;
+  }
+  return true;
 }
 
 /** What a person is told of links that Rust's toolchain gave no answers for. */

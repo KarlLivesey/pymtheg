@@ -23,7 +23,12 @@ const packagesOf = ({ options }: ProjectGroup) =>
 function namingConfig(
   configs: readonly ProjectGroup[],
 ): ProjectGroup | undefined {
-  if (configs.some((group) => group.failure || group.limitations.length))
+  if (
+    configs.some(
+      (group) =>
+        group.failure || group.limitations.length || group.absentBases.length,
+    )
+  )
     return undefined;
   const [first, ...others] = configs.filter((group) => group.explicitTypes);
   return first &&

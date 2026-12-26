@@ -163,8 +163,8 @@ try {
   await page.getByRole("button", { name: "Retry opening" }).press("Enter");
   await expect(failedRead).toHaveCount(0);
   const back = page.getByRole("button", {
-    name: "← Back to records",
-    exact: true,
+    // Its name on a phone.
+    name: /^(← Back to records|Back to the list)$/,
   });
   // Beside the list the focus stays on the line.
   await expect(lastRecord).toBeFocused();
@@ -340,6 +340,66 @@ try {
   await expect(documents.first()).toBeFocused();
   await page.keyboard.press("PageDown");
   await expect(documents.nth(10)).toBeFocused();
+  // Another writer saves: all that was found stays, with the focus, until as
+  // much of it is read again.
+  await page.evaluate(() => {
+    const seen = window as unknown as { fewest: number };
+    const list = document.querySelector(".architecture-rows")!;
+    seen.fewest = list.childElementCount;
+    new MutationObserver(() => {
+      seen.fewest = Math.min(seen.fewest, list.childElementCount);
+    }).observe(list, { childList: true });
+  });
+  const lastRead = page.waitForResponse(/search-page\?.*offset=100/);
+  const { service } = app;
+  const change = async (words: string) =>
+    studio.editArchitectureDocument(
+      service,
+      (await studio.architectureHead(service))!,
+      "doc000.md",
+      `# Design 0\n${words}\n`,
+      "Change the first one",
+      new AbortController().signal,
+      false,
+      undefined,
+      "Test",
+    );
+  const named = "Searchneedle 0 mentions B13. See SEARCHNEEDLE again.";
+  await change(named);
+  await (await lastRead).finished();
+  await expect(count).toHaveText("Showing 125 of 125 documents");
+  await expect(documents.nth(10)).toBeFocused();
+  assert.equal(
+    await page.evaluate(() => (window as unknown as { fewest: number }).fewest),
+    125,
+  );
+  // One that no longer matches is gone, and does not come back while the next
+  // change is read, nor when that fails.
+  await change("Nothing to find.");
+  await expect(count).toHaveText("Showing 124 of 124 documents");
+  let fail = () => {};
+  const failing = new Promise<void>((resolve) => (fail = resolve));
+  const searches = /\/api\/architecture\/search-page/;
+  await page.route(searches, async (route) => {
+    await failing;
+    await route.fulfill({
+      status: 503,
+      json: { error: "Search unavailable." },
+    });
+  });
+  const readAgain = page.waitForRequest(searches);
+  await change(named);
+  await readAgain;
+  await expect(count).toHaveText("Showing 124 of 124 documents");
+  await expect(documents).toHaveCount(124);
+  fail();
+  await expect(alert).toContainText("Search unavailable.");
+  await expect(documents).toHaveCount(124);
+  await page.unroute(searches);
+  await retrySearch.click();
+  await expect(search).toBeFocused();
+  await expect(count).toHaveText("Showing 125 of 125 documents");
+  await documents.nth(10).focus();
   await page.keyboard.press("Escape");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("Searchneedle");

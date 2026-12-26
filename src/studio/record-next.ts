@@ -23,24 +23,42 @@ export interface RecordFacts {
   work: RecordInVersion["work"];
   waits: number;
   /** As its page lists them. */
-  links: readonly { name: string; state: string; recordChanged: boolean }[];
+  links: readonly {
+    id: string;
+    name: string;
+    /** Where it is now, if it was found. */
+    path: string;
+    state: string;
+    recordChanged: boolean;
+  }[];
   /** Whether the project's code was ever read. */
   codeRead: boolean;
   issues: readonly WorkIssue[];
-  /** Its parts still to build in the open version, and whether it has any
-   * that count. */
+  /** Only its parts build it: its own code does not count. */
+  partsOnly: boolean;
+  /** Its parts still to do in the open version, those not done that are none
+   * of its work, and whether it has any that count. */
   openParts: readonly NamedRecord[];
+  otherParts: readonly NamedRecord[];
   hasParts: boolean;
   liveParts: boolean;
+  /** The other record of a connection. */
+  named: (id: string) => NamedRecord;
 }
 
-const doneStates = new Set(["built", "answered", ...settledStatuses]);
-const told = 3;
-const inThePage = new Set<WorkIssue["kind"]>([
-  "changed-target",
-  "moved-target",
-  "retitled-target",
+export const doneStates: ReadonlySet<string> = new Set([
+  "built",
+  "answered",
+  ...settledStatuses,
 ]);
+const told = 3;
+const connectionIs: Partial<
+  Record<WorkIssue["kind"], "changed" | "moved" | "renamed">
+> = {
+  "changed-target": "changed",
+  "moved-target": "moved",
+  "retitled-target": "renamed",
+};
 
 export function recordNext(facts: RecordFacts): RecordNext {
   const { kind, status, shown, version, links, issues } = facts;
@@ -59,33 +77,52 @@ export function recordNext(facts: RecordFacts): RecordNext {
     is: (link: RecordFacts["links"][number]) => boolean,
   ): RecordNext | undefined => {
     const found = links.filter(is);
-    return found.length
-      ? { do: does, code: found[0]!.name, more: found.length - 1 }
-      : undefined;
+    const first = found[0];
+    if (!first) return undefined;
+    const said = { link: first.id, code: first.name, more: found.length - 1 };
+    return does === "moved-code"
+      ? { do: does, to: first.path, ...said }
+      : { do: does, ...said };
   };
-  const inState =
-    (...states: string[]) =>
-    (link: { state: string }) =>
-      states.includes(link.state);
+  const inState = (state: string) => (link: { state: string }) =>
+    link.state === state;
   const code =
     (facts.codeRead ? undefined : linked("read-code", () => true)) ??
     linked("relink", inState("missing")) ??
     linked("tell-apart", inState("ambiguous")) ??
     linked("check-code", inState("unverifiable")) ??
-    linked("look-at-code", inState("changed", "moved"));
+    linked("look-at-code", inState("changed")) ??
+    linked("moved-code", inState("moved"));
   if (code) return code;
 
+  const first = (parts: readonly NamedRecord[]) => ({
+    parts: parts.slice(0, told),
+    more: Math.max(0, parts.length - told),
+  });
   const parts = (): RecordNext | undefined =>
     facts.openParts.length
-      ? {
-          do: "parts",
-          parts: facts.openParts.slice(0, told),
-          more: Math.max(0, facts.openParts.length - told),
-        }
+      ? { do: "parts", ...first(facts.openParts) }
       : undefined;
+  /** What only parts make, or parts may make. */
+  const byParts = (): RecordNext =>
+    parts() ??
+    (facts.otherParts.length && version !== undefined
+      ? { do: "plan-parts", ...first(facts.otherParts), version }
+      : facts.hasParts && !facts.liveParts
+        ? { do: "no-parts-left" }
+        : { do: facts.partsOnly ? "add-parts" : "describe" });
   const owner =
     facts.owner && facts.owner !== "unassigned" ? facts.owner : undefined;
-  switch (facts.work) {
+  const { work } = facts;
+  // Code that counts and changed since would have built it.
+  if (
+    (work === "design" || work === "evidence" || work === "implement") &&
+    links.length &&
+    !facts.partsOnly &&
+    version !== undefined
+  )
+    return { do: "change-code", owner, version };
+  switch (work) {
     case "decide":
       return { do: "decide", again: facts.reworded };
     case "review":
@@ -95,16 +132,9 @@ export function recordNext(facts: RecordFacts): RecordNext {
     case "evidence":
       return { do: "evidence" };
     case "design":
-      return (
-        parts() ??
-        (facts.hasParts && !facts.liveParts
-          ? { do: "no-parts-left" }
-          : { do: "describe" })
-      );
+      return byParts();
     case "implement":
-      return shown.because === "same-code" && version !== undefined
-        ? { do: "change-code", owner, version }
-        : { do: "build", owner };
+      return facts.partsOnly ? byParts() : { do: "build", owner };
     case undefined:
   }
   const added = parts();
@@ -118,11 +148,16 @@ export function recordNext(facts: RecordFacts): RecordNext {
     };
   const reviewed = linked("still-fits", ({ recordChanged }) => recordChanged);
   if (reviewed) return reviewed;
-  const connections = new Set(
-    issues.filter((i) => inThePage.has(i.kind)).map((i) => i.target),
+  const connections = issues.filter(
+    ({ kind, target }) => target !== undefined && connectionIs[kind],
   );
-  if (connections.size)
-    return { do: "look-at-connections", count: connections.size };
+  if (connections[0])
+    return {
+      do: "look-at-connections",
+      first: facts.named(connections[0].target!),
+      how: connectionIs[connections[0].kind]!,
+      more: new Set(connections.map(({ target }) => target)).size - 1,
+    };
   if (statusSettled.has(kind) && !settledStatuses.has(status))
     return kind === "decision"
       ? { do: "decide", again: facts.reworded }

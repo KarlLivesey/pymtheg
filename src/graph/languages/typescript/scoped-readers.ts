@@ -34,7 +34,7 @@ export const PROGRAM_READERS: Record<
     feeds: "literal member call targets and the shared receiver walk cache",
     surface: ["receiver"],
     declines:
-      "another file in a loading program walked receivers into the edited file (its recorded receiverReads name it, or it has no record) and the edited file changes tokens, or a walk of the scoped analysis reaches its step budget; after an edit its dependents are extracted with, the walkers of what they read are too, and every walker in a loading program when its writes, imports or exports changed (scannedSurface)",
+      "another file in a loading program walked receivers into the edited file (its recorded followedInto names it, or it has no record) and the edited file changes tokens, or a walk of the scoped analysis reaches its step budget; after an edit its dependents are extracted with, the walkers of what they read are too, and every walker in a loading program when its writes, imports or exports changed (scannedSurface)",
   },
   "assumed-imports": {
     where: "assumption-reach.ts reachOf",
@@ -63,7 +63,7 @@ export const PROGRAM_READERS: Record<
       "shallow",
     ],
     declines:
-      "never: each file's lookups have a memo of their own, and the files of a loading program that make some are extracted again when what they read changes (returns, initialisers and scopes inside bodies; everything else as `dependents`)",
+      "never: each file's lookups have a memo of their own, and a file of a loading program that makes some is extracted again when it read the edited file (its recorded followedInto) or one its dependents see, and when the edited file's writes changed or whose variables they write (scannedSurface)",
   },
   "node-evidence": {
     where: "extract-context.ts programNodeEvidence; extract.ts extractFile",

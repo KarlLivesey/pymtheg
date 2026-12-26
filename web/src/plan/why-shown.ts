@@ -29,7 +29,7 @@ export function whyShown(
           : "its code cannot be found or read"
         : "its linked code is there";
     case "same-code":
-      return `its code is as it was when ${version} began`;
+      return `its code is as it was when it was planned in ${version}`;
     case "satisfier":
       return ["planned", "open"].includes(state)
         ? "what is to satisfy it is not done"

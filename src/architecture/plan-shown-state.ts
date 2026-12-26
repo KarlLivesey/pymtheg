@@ -50,6 +50,8 @@ export interface ShownState {
   openIn?: string;
   /** The finished version that ended so for it, where that is why. */
   endedIn?: string;
+  /** Only its parts build it (`requires: parts`). */
+  partsOnly?: true;
   /** And someone gave it a status since, which changed nothing. */
   setSince?: true;
 }
@@ -193,10 +195,16 @@ export const planShownStates = (
         states: new Map(
           [...states].map(([id, shown]) => [
             id,
-            shown.endedIn !== undefined &&
-            statusTouchedSince(db, table.shapeRevision(db, shown.endedIn), id)
-              ? { ...shown, setSince: true }
-              : shown,
+            {
+              ...shown,
+              ...(plan.records.progressFacts(id)?.requires === "parts"
+                ? { partsOnly: true as const }
+                : {}),
+              ...(shown.endedIn !== undefined &&
+              statusTouchedSince(db, table.shapeRevision(db, shown.endedIn), id)
+                ? { setSince: true as const }
+                : {}),
+            },
           ]),
         ),
       };

@@ -3,6 +3,7 @@
 // or leaving keeps it, Escape puts back what was there.
 import { useId, useRef, useState, type ReactNode } from "react";
 import { isComposing } from "../search-keys";
+import { useSavingWaits } from "../SaveButton";
 import { IconButton } from "../ui/IconButton";
 import "./in-place.css";
 
@@ -21,7 +22,7 @@ export function InPlace({
   needed = false,
   most,
   offers,
-  blocked,
+  blocked: busy,
   refused,
   onForget,
   open: begun = false,
@@ -49,6 +50,9 @@ export function InPlace({
   open?: boolean;
   onDone?: () => void;
 }) {
+  /** Nothing can be saved now, and why. */
+  const waits = useSavingWaits();
+  const blocked = busy || !!waits;
   const [text, setText] = useState<string | null>(begun ? value : null);
   const button = useRef<HTMLDivElement>(null);
   const was = useRef(value);
@@ -140,6 +144,7 @@ export function InPlace({
         <div>{children ?? value}</div>
         <IconButton
           label={`Change ${label}`}
+          title={waits ?? `Change ${label}`}
           disabled={blocked}
           onClick={() => open(value)}
         >

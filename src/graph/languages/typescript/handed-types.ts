@@ -58,20 +58,30 @@ const MOST_PARTS = 24;
 
 const digest = (name: string, what: unknown) =>
   `${name} ${contentHash(Buffer.from(JSON.stringify(what))).slice(0, 16)}`;
+/** How many steps deep what a type gives and holds tells it from another. The
+ * same for every file, not until nothing changes: one type has then one id in
+ * two files, though they describe different others beside it. */
+const NAMING_ROUNDS = 8;
 /** Gives each type an id that another file's description of it has too: its
  * name, and a digest of what its members say without this file's numbers. */
 function nameTypes(types: readonly HandedType[]): void {
-  const ids = types.map(({ id }) => id);
-  const idsOf = (given: readonly number[]) =>
-    given.map((type) => ids[type] ?? "").sort();
-  for (const type of types)
-    type.id = digest(type.id.slice(0, type.id.lastIndexOf(" ")), [
-      type.id,
-      ...[...type.members.map(([, member]) => member), type].map((what) => [
-        what.gives?.map(([least, most, given]) => [least, most, idsOf(given)]),
-        "holds" in what && what.holds && idsOf(what.holds),
-      ]),
-    ]);
+  for (let round = 0; round < NAMING_ROUNDS; round++) {
+    const ids = types.map(({ id }) => id);
+    const idsOf = (given: readonly number[]) =>
+      given.map((type) => ids[type] ?? "").sort();
+    for (const type of types)
+      type.id = digest(type.id.slice(0, type.id.lastIndexOf(" ")), [
+        type.id,
+        ...[...type.members.map(([, member]) => member), type].map((what) => [
+          what.gives?.map(([least, most, given]) => [
+            least,
+            most,
+            idsOf(given),
+          ]),
+          "holds" in what && what.holds && idsOf(what.holds),
+        ]),
+      ]);
+  }
 }
 
 /** The types one file hands over, by their places in its facts. */
@@ -222,7 +232,11 @@ export function typesHandedOver(ex: Extraction) {
     const signatures = type.getCallSignatures();
     const description = {
       id: digest(
-        unnumbered(type.symbol?.name ?? type.aliasSymbol?.name ?? ""),
+        // One without members is a function alone. Of two alike in a union the
+        // compiler keeps the one it met first, whatever they are called.
+        members.length
+          ? unnumbered(type.symbol?.name ?? type.aliasSymbol?.name ?? "")
+          : "",
         members.map(([name, { places, library }]) => [
           name,
           places,

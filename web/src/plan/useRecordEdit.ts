@@ -10,7 +10,12 @@ import { api, ApiError } from "../api";
 import { planEdit, readRecord, type Detail } from "../ArchitectureViewData";
 import { tellDone } from "../ui/undo";
 
-export type RecordField = "title" | "status" | "owner" | "acceptance";
+export type RecordField =
+  | "title"
+  | "detail"
+  | "status"
+  | "owner"
+  | "acceptance";
 export type EditedField = RecordField | "group";
 export interface Refused {
   field: EditedField;
@@ -32,6 +37,7 @@ interface Base {
 
 const words: Record<EditedField, string> = {
   title: "title",
+  detail: "note",
   status: "status",
   owner: "owner",
   acceptance: "“done when”",
