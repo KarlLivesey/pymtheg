@@ -143,6 +143,10 @@ try {
   await page.getByLabel("Links away").selectOption("2");
   await may.getByRole("button", { name: "Show the calls" }).click();
   await expect(asks).toBeFocused();
+  await back.click();
+  await expect(may).toBeVisible();
+  await back.click();
+  await expect(asks).toBeFocused();
   await finders.getByRole("button", { name: /^▸ 1 more call uses/ }).click();
   const guess = finders.getByRole("button", { name: /^not known: guess/ });
   // The same line stands under a reason too: only this one opens.
