@@ -24,7 +24,7 @@ const inside = (path: string, folder: string) =>
 export const packageFolders = (contexts: readonly Text[]): string[] =>
   contexts.flatMap(({ path, text }) =>
     posix.basename(path) === "Cargo.toml" &&
-    (text === undefined || /^\s*\[\s*package\s*\]/m.test(text))
+    (text === undefined || /^\s*\[?\s*["']?package\b/m.test(text))
       ? [folderOf(path)]
       : [],
   );
@@ -206,7 +206,8 @@ export async function filesThere(
     for (const entry of entries)
       if (entry.isDirectory()) await enter(at(entry), all);
       else if (entry.isSymbolicLink())
-        if (all || OF_THE_BUILD.test(at(entry))) await follow(at(entry));
+        if (all || entry.name === ".cargo" || OF_THE_BUILD.test(at(entry)))
+          await follow(at(entry));
   };
   const first = await stat(join(base, from)).catch(() => undefined);
   if (!first) found.set(from, "missing");
