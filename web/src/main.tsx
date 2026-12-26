@@ -1104,8 +1104,13 @@ function App() {
                 entries={entries}
                 selectedEntry={selectedEntry}
                 onEntry={chooseEntry}
-                tryOpen={tryOpen}
-                onTryToggle={() => setTryOpen((v) => !v)}
+                tryOpen={tryOpen && side !== "text"}
+                onTryToggle={() => {
+                  // It stands with the results: open behind the text, it comes.
+                  const isSeen = tryOpen && side !== "text";
+                  setTryOpen(!isSeen);
+                  if (!isSeen) askSide("view");
+                }}
                 onScenario={scenarioState.openScenario}
                 scopes={scopes}
                 scopeName={

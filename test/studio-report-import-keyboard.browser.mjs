@@ -64,6 +64,14 @@ try {
   ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: /^main\.pym/ })).toBeFocused();
+  // What is tried stands with the results: asked for beside the text, it comes.
+  await showSide(page, "Text");
+  const tries = page.getByRole("button", { name: "Try inputs", exact: true });
+  await tries.press("Enter");
+  const trial = page.getByRole("region", { name: "Try inputs", exact: true });
+  await expect(trial).toBeVisible();
+  await tries.press("Enter");
+  await expect(trial).toHaveCount(0);
   const includeSource = page.getByLabel("Include source text");
   await openView(page, "History");
   await includeSource.check();
