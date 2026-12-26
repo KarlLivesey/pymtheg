@@ -306,10 +306,16 @@ function splitProjects(
     options: all.options,
     host,
   });
-  // A library replaced for one project would be the others' too.
+  // A library replaced for one project would be the others' too. It is found
+  // in the folders where a project finds its packages: asked once for each.
+  const byFolders = new Map(
+    groups.map((group) => [foldersOf(model, group), group]),
+  );
   if (
     model.dependencyLimit(all) ||
-    groups.some((group) => replacesLibrary(program, host, group))
+    [...byFolders.values()].some((group) =>
+      replacesLibrary(program, host, group),
+    )
   )
     return undefined;
   model.keepParses(answers);
@@ -358,6 +364,7 @@ function splitProjects(
   const differ: ProjectGroup[] = [];
   const dropped: ProjectGroup[] = [];
   const known: KnownAnswers = new Map();
+  const failing = asksForFailed(model, program);
   const serves = (group: ProjectGroup) =>
     verified(program, host, model, group, own.get(group)!.files, known);
   const shared: Together[] = [];
@@ -409,7 +416,10 @@ function splitProjects(
       dropped.push(group);
       continue;
     }
-    if (asksForFailed(model, program, group, files)) {
+    if (
+      group.roots.some((root) => model.parseFailures.has(root.slice(1))) ||
+      found.some(failing)
+    ) {
       alone.add(group);
       continue;
     }
@@ -539,29 +549,24 @@ function replacesLibrary(
   );
 }
 
-/** Whether the project loads, or names as its own, a file that failed. */
-function asksForFailed(
-  model: ProjectModel,
-  program: ts.Program,
-  group: ProjectGroup,
-  own: ReadonlySet<ts.SourceFile>,
-): boolean {
-  if (group.roots.some((root) => model.parseFailures.has(root.slice(1))))
-    return true;
+/** Whether a file of the program names one that failed: the same for every
+ * project that loads it, so worked out once. */
+function asksForFailed(model: ProjectModel, program: ts.Program) {
   const failed = (name: string | undefined) => {
     const path = name === undefined ? undefined : fromVirtual(name);
     return path !== undefined && model.parseFailures.has(path);
   };
-  if (!model.parseFailures.size) return false;
-  for (const file of own as ReadonlySet<Source>) {
-    if (file.fileName.startsWith(`${LIB_ROOT}/`)) continue;
-    if (
-      file.imports?.some((name) => failed(resolvedName(program, name))) ||
+  const asks = (file: Source): boolean =>
+    !file.fileName.startsWith(`${LIB_ROOT}/`) &&
+    (!!file.imports?.some((name) => failed(resolvedName(program, name))) ||
       file.referencedFiles.some(({ fileName }) =>
         failed(posix.join(posix.dirname(file.fileName), fileName)),
-      )
-    )
-      return true;
-  }
-  return false;
+      ));
+  const known = new Map<ts.SourceFile, boolean>();
+  return (file: ts.SourceFile): boolean => {
+    if (!model.parseFailures.size) return false;
+    let answer = known.get(file);
+    if (answer === undefined) known.set(file, (answer = asks(file)));
+    return answer;
+  };
 }
