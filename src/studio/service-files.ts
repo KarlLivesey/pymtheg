@@ -14,11 +14,14 @@ import {
 import { decodeUtf8 } from "../shared/text.js";
 import { sourceFileByteLimit } from "../language/project.js";
 import { hash, identity, json } from "../shared/identity.js";
-import { atomicWrite } from "../reporting/publish.js";
+import { atomicWrite, fileStamp } from "../reporting/publish.js";
 import { scenario } from "../shared/config.js";
 import { loadConfig } from "../project/config.js";
 import { StudioError } from "./errors.js";
 import type { StudioEvent, StudioFile } from "./protocol.js";
+
+const isMissing = (error: unknown) =>
+  (error as NodeJS.ErrnoException).code === "ENOENT";
 
 /** What project files borrow from the Studio service that owns them. */
 export interface ProjectFilesHost {
@@ -56,6 +59,21 @@ export function drained(project: ProjectFiles): Promise<unknown> {
   return project.saveQueue;
 }
 
+const notFound = (name: string, seen: number) =>
+  new StudioError(
+    404,
+    `File not found: “${name}”. Paths are relative to the project root.`,
+    seen,
+  );
+
+let lastSeen = 0;
+/** No two are alike, so that a write and the read after it have an order. */
+const seenNow = () =>
+  (lastSeen = Math.max(
+    performance.timeOrigin + performance.now(),
+    lastSeen + 0.001,
+  ));
+
 export async function resolvePath(
   project: ProjectFiles,
   name: string,
@@ -71,14 +89,11 @@ export async function resolvePath(
       `Path outside project root: “${name}”. Use a path relative to the project root, such as “design/app.pym”.`,
     );
   let canonical: string;
+  const seen = seenNow();
   try {
     canonical = await realpath(requested);
   } catch {
-    if (!allowNew)
-      throw new StudioError(
-        404,
-        `File not found: “${name}”. Paths are relative to the project root.`,
-      );
+    if (!allowNew) throw notFound(name, seen);
     let parent = dirname(requested);
     const missing = [requested.split(sep).at(-1)!];
     for (;;) {
@@ -123,7 +138,12 @@ export async function sourceFile(
   signal: AbortSignal = new AbortController().signal,
 ): Promise<StudioFile> {
   const path = await resolvePath(project, name);
-  if ((await stat(path)).size > sourceFileByteLimit)
+  const seen = seenNow();
+  // Before the text: written in between, it counts as another writing.
+  const status = await stat(path, { bigint: true }).catch((error: unknown) => {
+    throw isMissing(error) ? notFound(name, seen) : error;
+  });
+  if (status.size > sourceFileByteLimit)
     throw new StudioError(
       413,
       "Source exceeds 2 MiB; split the file before checking it",
@@ -137,7 +157,7 @@ export async function sourceFile(
         error.kind === "too-large" ? 413 : 400,
         error.message,
       );
-    throw error;
+    throw isMissing(error) ? notFound(name, seen) : error;
   }
   const text = decodeUtf8(bytes, name);
   return {
@@ -145,6 +165,8 @@ export async function sourceFile(
     text,
     hash: hash(text),
     loaded: true,
+    seen,
+    stamp: fileStamp(status),
   };
 }
 
@@ -154,6 +176,7 @@ export async function inventory(
   signal?: AbortSignal,
 ) {
   signal?.throwIfAborted();
+  const filesSeen = seenNow();
   const { config } = await loadConfig(project.root);
   const paths: string[] = [],
     warnings: string[] = [];
@@ -231,7 +254,10 @@ export async function inventory(
   for (let start = 0; start < paths.length; start += batchSize) {
     signal?.throwIfAborted();
     const batch = paths.slice(start, start + batchSize);
-    const sizes = await Promise.allSettled(batch.map((path) => stat(path)));
+    const seen = seenNow();
+    const sizes = await Promise.allSettled(
+      batch.map((path) => stat(path, { bigint: true })),
+    );
     signal?.throwIfAborted();
     // Reserve space in priority order. Only successful reads count towards
     // the final limit, so a failed read can leave room for a later file.
@@ -240,7 +266,7 @@ export async function inventory(
       batch.map(async (path, i) => {
         const info = sizes[i]!;
         if (info.status === "rejected") return;
-        const size = info.value.size;
+        const size = Number(info.value.size);
         if (
           size > sourceFileByteLimit ||
           (reserved + size > preloadLimit && !forced.has(path))
@@ -256,14 +282,21 @@ export async function inventory(
       try {
         const info = sizes[i]!;
         if (info.status === "rejected") throw info.reason;
-        const size = info.value.size;
+        const size = Number(info.value.size);
         if (size > sourceFileByteLimit) {
           complete = false;
           warnings.push(name + ": exceeds the 2 MiB per-file limit");
           continue;
         }
         if (bytes + size > preloadLimit && !forced.has(path)) {
-          listed.push({ path: name, text: "", hash: "", loaded: false });
+          listed.push({
+            path: name,
+            text: "",
+            hash: "",
+            loaded: false,
+            seen,
+            stamp: fileStamp(info.value),
+          });
           lazy = true;
           continue;
         }
@@ -289,7 +322,7 @@ export async function inventory(
       "Only 8 MiB of source text is preloaded. Other listed files load when opened.",
     );
   listed.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return { files: listed, warnings, complete };
+  return { files: listed, filesSeen, warnings, complete };
 }
 
 export async function save(
@@ -318,10 +351,11 @@ export async function save(
   let output: StudioFile | undefined;
   await serialize(project, async () => {
     let current: string | null = null;
+    const seen = seenNow();
     try {
       current = hash(await readFile(path, "utf8"));
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+      if (!isMissing(e)) throw e;
     }
     if (current !== expectedHash)
       throw new StudioError(
@@ -331,6 +365,7 @@ export async function save(
           : current === null
             ? "File was deleted on disk. Recreate it explicitly or save a separate copy; your buffer is preserved."
             : "File changed on disk. Reload or save a separate copy; your buffer is preserved.",
+        current === null ? seen : undefined,
       );
     if ((await resolvePath(project, name, true)) !== path)
       throw new StudioError(
@@ -340,8 +375,14 @@ export async function save(
     await mkdir(dirname(path), { recursive: true });
     if ((await resolvePath(project, name, true)) !== path)
       throw new StudioError(409, "The source location changed before saving.");
-    await atomicWrite(path, text);
-    output = { path: relative(project.root, path), text, hash: hash(text) };
+    const stamp = await atomicWrite(path, text);
+    output = {
+      path: relative(project.root, path),
+      text,
+      hash: hash(text),
+      seen: seenNow(),
+      stamp,
+    };
     project.host.emit({ kind: "saved", file: output });
   });
   return output!;

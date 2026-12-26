@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
+import { editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-new-stale-"));
 let app, browser, release;
@@ -21,7 +22,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await page.getByRole("switch", { name: "Blocks" }).check();
+  await editAs(page, "Blocks");
   await page
     .getByRole("button", { name: "Add to this design", exact: true })
     .click();
@@ -74,7 +75,7 @@ try {
     .click();
   await intercepted;
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("switch", { name: "Blocks" }).uncheck();
+  await editAs(page, "Text");
   const source = page.locator(".cm-content");
   await source.fill(original + "// A newer design note\n");
   release();

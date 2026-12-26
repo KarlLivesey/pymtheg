@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
 import { browserLaunchOptions, browserType } from "./browser-launch.ts";
-import { editText } from "./studio-places.ts";
+import { editAs, editText } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const engine = process.env.PYM_TEST_ENGINE ?? "chromium";
 const root = await mkdtemp(join(tmpdir(), "pym-preview-focus-"));
@@ -98,7 +98,7 @@ try {
     exact: true,
   });
   if (await discardInterface.count()) await discardInterface.click();
-  await page.getByRole("switch", { name: "Blocks" }).check();
+  await editAs(page, "Blocks");
   console.log("Blocks selected");
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   await blocks

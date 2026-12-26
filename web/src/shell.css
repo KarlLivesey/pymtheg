@@ -117,11 +117,6 @@
   flex: 0 1 15rem;
   min-width: 120px;
 }
-.tools .mode-switch {
-  min-height: 0;
-  height: var(--control-bar);
-  padding-block: 0;
-}
 .tools .code-graph-query {
   flex-wrap: nowrap;
 }
@@ -183,6 +178,45 @@
 .where-end:not(:has(.run-mark)) .run-slot:has(.button) {
   margin-right: calc(var(--run-mark) + var(--space-2));
 }
+/* A design: its name and Save have the room first, then their words, and the
+   search what is left. Cancel comes in a place that is always kept, so that
+   nothing in the row moves for it. */
+.where:has(.current-file-name) {
+  flex-wrap: nowrap;
+}
+.where:has(.current-file-name) .where-slot {
+  flex: 1 1 auto;
+}
+.where:has(.current-file-name) .where-search {
+  flex: 0 1000 320px;
+  min-width: 120px;
+  order: 1;
+}
+.where:has(.current-file-name) .where-end .run-slot {
+  flex: none;
+  width: 112px;
+  margin-right: 0;
+}
+/* Where the row is short, the sign of Cancel is enough. */
+@media (max-width: 920px) {
+  .where:has(.current-file-name) .where-end .run-slot {
+    width: 40px;
+  }
+  .where:has(.current-file-name) .button.stop {
+    width: 40px;
+    min-width: 0;
+    padding-inline: 0;
+  }
+  .where:has(.current-file-name) .button.stop .stop-sign {
+    display: inline;
+  }
+  .where:has(.current-file-name) .stop-word {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    clip-path: inset(50%);
+  }
+}
 .run-mark .button {
   width: var(--run-mark);
   overflow: hidden;
@@ -219,21 +253,6 @@
 @media (max-width: 1280px) {
   .where-end {
     --run-mark: 180px;
-  }
-  /* The editor's tools stay in one row on a small laptop. */
-  .tools .run-controls,
-  .tools .behaviour-controls {
-    gap: var(--space-1);
-  }
-  .tools .behaviour-controls {
-    padding-left: var(--space-1);
-    border-left: 0;
-  }
-  .tools .behaviour-controls select {
-    width: 104px;
-  }
-  .tools .mode-switch {
-    padding-inline: 0;
   }
 }
 /* A phone scrolls the page; the first row and the places stay. */
@@ -371,6 +390,10 @@
   .where-end {
     --run-mark: 116px;
   }
+  .where:has(.current-file-name) .where-search {
+    flex: none;
+    min-width: 0;
+  }
   /* Room for the outcome alone; the button's name says the file. */
   .run-mark-file {
     display: none;
@@ -392,7 +415,7 @@
   /* The editor has the most tools: how one works and the menu, then what
      one runs. They come in parts, so their place is kept. */
   .app-shell:not(.architecture-mode) .tools {
-    min-height: 108px;
+    min-height: 76px;
     align-content: flex-start;
   }
   .app-shell:not(.architecture-mode) .tools-filter {
@@ -404,11 +427,7 @@
     margin-left: 0;
   }
   .tools .run-controls {
-    justify-content: flex-start;
-    gap: var(--space-1);
-  }
-  .tools .behaviour-controls {
-    display: contents;
+    flex: 1;
   }
   .app-shell:not(.architecture-mode) .tools-views {
     flex: none;
@@ -476,5 +495,15 @@
   }
   .where .where-slot .segmented button {
     padding-inline: var(--space-1);
+  }
+}
+/* The narrowest phones: the bar below names the place, the room is the
+   file's. */
+@media (max-width: 360px) {
+  .where:has(.current-file-name) h1 {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    clip-path: inset(50%);
   }
 }

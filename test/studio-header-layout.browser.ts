@@ -94,8 +94,33 @@ try {
     "data-connected",
     "true",
   );
+  // Edited, as Save and its words have to find room beside the name.
+  await page.locator(".cm-content").press("ControlOrMeta+End");
+  await page.keyboard.type(" // edited");
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeVisible();
   for (let width = 320; width <= 1440; width += 20) {
     await resize(page, { width, height: 844 });
+    const row = await page.evaluate(() => {
+      const at = (what: string) =>
+        document.querySelector(what)!.getBoundingClientRect();
+      const [slot, name, save] = [
+        at(".where-slot"),
+        at(".current-file-name"),
+        at(".save-by-name"),
+      ];
+      return {
+        name: name.width >= 48,
+        save: save.left >= name.right && save.right <= slot.right,
+        oneRow: at(".where").height < 60,
+      };
+    });
+    assert.deepEqual(
+      row,
+      { name: true, save: true, oneRow: true },
+      `The name and Save of an edited design at ${width}px`,
+    );
     assert.equal(
       await page.evaluate(
         () =>
@@ -184,7 +209,7 @@ try {
     assert.equal((await savedResponse).status(), 200);
     await expect(
       page.getByRole("button", { name: "Save", exact: true }),
-    ).toBeDisabled();
+    ).toHaveCount(0);
     assert.ok(
       (await readFile(join(root, "design.pym"), "utf8")).includes(
         `// viewport edit ${width}x${height}`,

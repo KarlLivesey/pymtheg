@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { expect as baseExpect } from "@playwright/test";
 import { startStudio } from "../dist/studio/server.js";
 import { mkdir, readFile } from "node:fs/promises";
+import { askBehaviour } from "./studio-places.ts";
 // Wait for observed UI state; the outer helper owns the resource budget.
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-gui-"));
@@ -144,9 +145,12 @@ try {
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue(
     "TaskRunner",
   );
-  const scope = page.getByLabel("Run scope", { exact: true });
-  await scope.selectOption({ label: "task retry" });
-  await page.getByRole("button", { name: /Simulate/ }).click();
+  // Its scopes are asked for before the first run, by the question itself.
+  await page.getByRole("button", { name: "Verify", exact: true }).click();
+  await page
+    .getByRole("menuitemradio", { name: "Scope: task retry", exact: true })
+    .click();
+  await askBehaviour(page, "Simulate");
   await page.getByRole("button", { name: "Findings", exact: true }).click();
   await expect
     .poll(() =>
@@ -194,7 +198,7 @@ try {
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await page.getByRole("button", { name: "Trace", exact: true }).click();
   await expect(changes).toBeChecked();
-  await page.getByRole("button", { name: "Scenario", exact: true }).click();
+  await askBehaviour(page, "Scenario…");
   await page.getByLabel("Seed", { exact: true }).fill("73");
   await page.getByLabel("Maximum steps", { exact: true }).fill("20");
   await page.getByRole("button", { name: "Use source domains" }).click();
@@ -204,10 +208,16 @@ try {
   await page
     .getByRole("button", { name: "Apply scenario", exact: true })
     .click();
-  await expect(scope.locator("option:checked")).toHaveText("Custom scope");
-  await page.getByRole("button", { name: /Simulate/ }).click();
+  await page
+    .getByRole("button", { name: "More to ask of its behaviour", exact: true })
+    .click();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Scope: custom", exact: true }),
+  ).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await askBehaviour(page, "Simulate");
   await expect(page.locator(".trace-controls")).toContainText("Step 0 of");
-  await page.getByRole("button", { name: "Scenario", exact: true }).click();
+  await askBehaviour(page, "Scenario…");
   await expect(page.getByLabel("Seed", { exact: true })).toHaveValue("73");
   const steps = page.getByLabel("Maximum steps", { exact: true });
   await steps.clear();
@@ -218,7 +228,7 @@ try {
   await page.getByRole("button", { name: "Apply scenario" }).click();
   await expect(page.getByRole("alert")).toContainText("Maximum steps");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Scenario", exact: true }).click();
+  await askBehaviour(page, "Scenario…");
   await expect(steps).toHaveValue("20");
   await expect(page.locator(".settings-error")).toHaveCount(0);
   await page.getByRole("button", { name: "Close", exact: true }).click();

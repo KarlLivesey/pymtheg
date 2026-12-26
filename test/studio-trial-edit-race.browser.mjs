@@ -7,6 +7,7 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
+import { askBehaviour } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-trial-edit-race-"));
 const responseReady = Promise.withResolvers();
@@ -149,7 +150,7 @@ try {
   await expect(page.locator(".source-finding")).toHaveText("result >= 18");
   await expect(openFlow).toHaveCount(0);
   // The applied map and set belong to the entry in the previous file.
-  await page.getByRole("button", { name: "Scenario", exact: true }).click();
+  await askBehaviour(page, "Scenario…");
   await page.getByRole("button", { name: "Advanced scope JSON" }).click();
   await expect(page.getByLabel("Finite scope JSON")).toHaveValue("{}");
   await page.keyboard.press("Escape");
@@ -163,7 +164,7 @@ try {
     .locator(".history-card")
     .filter({ hasText: "main.pym" })
     .press("Enter");
-  await page.getByRole("button", { name: "Scenario", exact: true }).click();
+  await askBehaviour(page, "Scenario…");
   await page.getByRole("button", { name: "Advanced scope JSON" }).click();
   await expect(page.getByLabel("Finite scope JSON")).toHaveValue("{}");
   console.log(

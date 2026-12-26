@@ -55,6 +55,27 @@ try {
     .click();
   await expect(editor).toContainText("return 9;");
   await expect(editor).not.toContainText("my unsaved work");
+  // Another tab saves it: whoever typed nothing here is not asked.
+  const other = await page.context().newPage();
+  other.setDefaultTimeout(0);
+  await other.goto(app.url + "&view=editor");
+  await other
+    .getByRole("navigation", { name: "Design files" })
+    .getByRole("button", { name: /a.pym/ })
+    .click();
+  await expect(other.locator(".cm-content")).toContainText("return 9;");
+  await other.locator(".cm-content").press("ControlOrMeta+End");
+  await other.keyboard.insertText("\n// theirs");
+  await other.keyboard.press("ControlOrMeta+s");
+  await expect(
+    page.locator(".where").getByRole("button", { name: "Compare…" }),
+  ).toBeVisible();
+  await files.getByRole("button", { name: /b.pym/ }).click();
+  await expect(editor).toContainText("beta");
+  await files.getByRole("button", { name: /a.pym/ }).click();
+  await expect(editor).toContainText("// theirs");
+  await expect(conflict).toHaveCount(0);
+  await other.close();
   await page.screenshot({
     path: browserEvidence("product-audit/source-reopen.png"),
     fullPage: true,

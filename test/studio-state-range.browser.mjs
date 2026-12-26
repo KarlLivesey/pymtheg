@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
+import { askBehaviour, editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-range-ui-"));
 const original = `machine Counter {
@@ -35,7 +36,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await page.getByRole("switch", { name: "Blocks" }).check();
+  await editAs(page, "Blocks");
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   await blocks.locator(".visual-definition > summary").click();
   const form = page.getByRole("form", {
@@ -45,14 +46,14 @@ try {
   const min = form.getByLabel("Minimum for Counter.count", { exact: true });
   const max = form.getByLabel("Maximum for Counter.count", { exact: true });
   await page.getByLabel("Behaviour entry point").selectOption("Counter");
-  await page.getByRole("button", { name: /Simulate/ }).click();
+  await askBehaviour(page, "Simulate");
   await expect(page.getByText("B011", { exact: true })).toBeVisible();
   console.log("initial range counterexample visible");
   await min.fill("-");
   await waitForRecovery(app, (r) => r.context.rangeDrafts?.[0]?.min, "-");
   await expect(page.locator(".cm-content")).toContainText("0..2");
-  await page.getByRole("switch", { name: "Blocks" }).uncheck();
-  await page.getByRole("switch", { name: "Blocks" }).check();
+  await editAs(page, "Text");
+  await editAs(page, "Blocks");
   await expect(min).toHaveValue("-");
   await page
     .getByRole("navigation", { name: "Design files" })
@@ -105,7 +106,7 @@ try {
     )
     .toBe("Minimum for Counter.count");
   await page.getByLabel("Behaviour entry point").selectOption("Counter");
-  await page.getByRole("button", { name: /Simulate/ }).click();
+  await askBehaviour(page, "Simulate");
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(
     page

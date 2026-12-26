@@ -17,7 +17,13 @@ test("deleted source can be checked from its retained buffer and recreated expli
     const buffer = "flow main() -> Bool { return false; }";
     await assert.rejects(
       studio.save(service, "main.pym", buffer, original.hash),
-      /deleted on disk/,
+      (error) =>
+        /deleted on disk/.test(error.message) && error.goneAt > original.seen,
+    );
+    // Whatever says that it is not there says when that was seen.
+    await assert.rejects(
+      studio.sourceFile(service, "main.pym"),
+      (error) => error.status === 404 && error.goneAt > original.seen,
     );
     const complete = Promise.withResolvers();
     const unsubscribe = studio.subscribe(service, (event) => {

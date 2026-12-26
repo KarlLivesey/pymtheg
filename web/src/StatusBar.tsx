@@ -69,7 +69,7 @@ export function StatusBar({
         className={active || previous ? "status-busy" : "status-ready"}
         aria-hidden="true"
       />
-      <span aria-live="polite" className={isPlain ? "sr-only" : ""}>
+      <span aria-live="polite" className={isPlain ? "sr-only" : "run-words"}>
         {active
           ? `${runNames[active.request.kind]} · ${runProgress(active)}`
           : current

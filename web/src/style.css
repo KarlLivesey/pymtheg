@@ -113,19 +113,26 @@
   margin: 0;
   overflow: hidden;
   font-size: inherit;
+  color: var(--ink);
   font-weight: 600;
   text-overflow: ellipsis;
 }
-/* The behaviour controls, apart from the design check. */
-.behaviour-controls {
+/* The likeliest question and the menu with the others, as one control. */
+.run-menu {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-  min-width: 0;
-  max-width: 100%;
-  padding-left: var(--space-3);
-  border-left: 1px solid var(--line);
+}
+.run-menu > .button {
+  border-radius: var(--corner) 0 0 var(--corner);
+}
+.run-menu > .menu > .button {
+  margin-left: -1px;
+  padding-inline: var(--space-2);
+  border-radius: 0 var(--corner) var(--corner) 0;
+}
+.check-design kbd {
+  margin-left: var(--space-1);
+  color: inherit;
+  font-weight: 400;
 }
 .muted {
   color: var(--ink-2);
@@ -133,15 +140,25 @@
 }
 .run-controls {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
   gap: var(--space-2);
   align-items: center;
   min-width: 0;
-  max-width: 100%;
 }
-.behaviour-controls select {
-  max-width: 100%;
+/* As wide as its longest name, while there is room for the row. */
+.tools .run-controls > select {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 72px;
+  max-width: clamp(8rem, 16vw, 18rem);
+}
+@media (max-width: 700px) {
+  .tools .run-controls > select {
+    flex: 1;
+    max-width: none;
+  }
+}
+.run-controls > :is(.button, .menu, .run-menu) {
+  flex: none;
 }
 .work-area {
   flex: 1;
@@ -832,8 +849,14 @@
   color: var(--ink-2);
   white-space: nowrap;
 }
+/* What a run says of itself can be long: it gives way before the rest. */
+.statusbar > .run-words {
+  display: block;
+  flex: 0 1000 auto;
+  text-overflow: ellipsis;
+}
 .source-line {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -903,6 +926,7 @@
 }
 /* A phone has room for the faults and the draft; the rest is in Edit. */
 @media (max-width: 700px) {
+  .check-design kbd,
   .line-wide {
     display: none;
   }
@@ -974,7 +998,7 @@
 /* The dialog clips its edges, so the focus ring is drawn inside. */
 @media (max-width: 1150px) {
   .work-area {
-    grid-template-columns: minmax(280px, 0.9fr) minmax(350px, 1.1fr);
+    grid-template-columns: minmax(240px, 0.9fr) minmax(320px, 1.1fr);
   }
   .analysis-heading,
   .analysis-content {
@@ -2879,73 +2903,6 @@
   margin: var(--space-2) 0;
   overflow-wrap: anywhere;
 }
-.source-mode-switch {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  white-space: nowrap;
-}
-.source-mode-switch button {
-  font: inherit;
-  font-size: var(--text-body);
-  border: 0;
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--corner);
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
-}
-.source-mode-switch .mode-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.mode-switch-track {
-  position: relative;
-  width: 30px;
-  height: 18px;
-  border-radius: var(--corner-panel);
-  background: var(--line-control);
-}
-.mode-switch-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--on-action);
-}
-.mode-switch[aria-checked="true"] {
-  color: var(--action);
-  font-weight: 600;
-}
-.mode-switch[aria-checked="true"] .mode-switch-track {
-  background: var(--action);
-}
-.mode-switch[aria-checked="true"] .mode-switch-thumb {
-  left: 14px;
-}
-/* Windows High Contrast: system colours that differ by state, so on and
-   off stay visible when author colours are replaced. */
-@media (forced-colors: active) {
-  .mode-switch-track {
-    background: Canvas;
-    border: 1px solid CanvasText;
-  }
-  .mode-switch-thumb {
-    background: CanvasText;
-    forced-color-adjust: none;
-  }
-  .mode-switch[aria-checked="true"] .mode-switch-track {
-    background: Highlight;
-    border-color: Highlight;
-    forced-color-adjust: none;
-  }
-  .mode-switch[aria-checked="true"] .mode-switch-thumb {
-    background: HighlightText;
-  }
-}
 .text-editor-container {
   flex: 1;
   min-height: 0;
@@ -3639,15 +3596,7 @@
 }
 /* Keep the editing surface visible on short laptop screens. Extra editor
    actions and guidance follow the text, rather than consuming its first rows. */
-@media (min-width: 921px) and (max-height: 700px) {
-  .source-mode-switch button {
-    padding: var(--space-1) var(--space-2);
-  }
-}
-/* Saving changes the existing file-state slot, not the editor's viewport. */
 .file-save-state {
-  flex: 0 0 7ch;
-  min-height: 1.5em;
   white-space: nowrap;
 }
 /* Short stacked screens need page scrolling to reach a complete text surface. */

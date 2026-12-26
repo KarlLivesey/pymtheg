@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
+import { editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-declaration-restart-"));
 const original =
@@ -31,7 +32,7 @@ try {
   console.log("Loaded Studio");
   await expect(page.locator(".statusbar")).toContainText("completed");
   console.log("Initial check completed");
-  await page.getByRole("switch", { name: "Blocks" }).check();
+  await editAs(page, "Blocks");
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   const dialog = page.getByRole("dialog", {
     name: "Add to this design",
