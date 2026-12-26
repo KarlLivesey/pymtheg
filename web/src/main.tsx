@@ -718,6 +718,8 @@ function App() {
     selection.selectTab(view, true);
   }
   const asksTrust = project?.trust === "unanswered";
+  const hasNoDesign = !file && project?.files.length === 0;
+  // On a phone under the text, where there is one.
   const statusBar = (
     <StatusBar
       current={current}
@@ -1131,7 +1133,7 @@ function App() {
                 setNotice("");
               }}
             />
-            {!file && project && project.files.length === 0 ? (
+            {hasNoDesign && project ? (
               <FirstUse
                 onArchitecture={() => places.openRecords("records")}
                 onNewDesign={openNewDesign}
@@ -1241,7 +1243,7 @@ function App() {
                 />
               </div>
             )}
-            {!phone && statusBar}
+            {(!phone || hasNoDesign) && statusBar}
           </>
         )}
       </Shell>

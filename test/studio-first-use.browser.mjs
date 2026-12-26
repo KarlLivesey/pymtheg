@@ -24,6 +24,14 @@ try {
     }),
     page = await context.newPage();
   await page.goto(app.url + "&view=editor");
+  // The line that tells of a draft is there before any design, once.
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await expect(
+      page.getByRole("button", { name: "New design" }).first(),
+    ).toBeVisible();
+    await expect(page.locator(".statusbar")).toHaveCount(1);
+  }
   await expect(
     page.getByRole("button", { name: "Start with a recipe" }),
   ).toBeVisible();
