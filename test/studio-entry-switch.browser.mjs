@@ -296,7 +296,7 @@ try {
   await expect(head).toContainText("1 fault");
   await expect(head).toContainText("Before your last edit.");
   await expect(page.locator(".cm-content")).not.toContainText("One more line");
-  await page.getByRole("button", { name: /Back to editing/ }).click();
+  await head.getByRole("button", { name: "Show the newer result" }).click();
   await expect(page.locator(".cm-content")).toContainText("One more line");
   await expect(head).toContainText("It stopped before its end");
   console.log(
