@@ -204,7 +204,18 @@ test("missing packages prove imports and namespace exports at their lexical bind
         let later = os;
         later.type = () => 'stub';
         later = {};
-        os.type();`,
+        os.type();
+        later.hostname();
+        const net = require('net');
+        var url = require('url');
+        let given;
+        given = net;
+        given.isIP = () => 'stub';
+        given = url;
+        net.isIP('a');
+        net.isIPv4('a');
+        url.isIP('a');
+        url.parse('a');`,
     },
     async (graph, report) => {
       clean(report);
@@ -316,6 +327,11 @@ test("missing packages prove imports and namespace exports at their lexical bind
         "fs.readFileSync": undefined,
         "fs.existsSync": "existsSync",
         "os.type": undefined,
+        "later.hostname": undefined,
+        "net.isIP": undefined,
+        "net.isIPv4": "isIPv4",
+        "url.isIP": undefined,
+        "url.parse": "parse",
       });
     },
   );
