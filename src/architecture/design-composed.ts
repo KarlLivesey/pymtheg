@@ -131,6 +131,8 @@ interface Half {
   rest: Changes;
   back: Changes;
   lost: readonly NotKept[];
+  /** The files that stay as they are (`keptAsWritten`). */
+  own: [path: string, digest: string][];
 }
 
 /** Saves `text`, with `first` as a step in the history before it. Until the
@@ -146,14 +148,16 @@ export async function saveComposed(
   /** The records that got another ID. */
   moved: readonly { name: string; to: string }[],
 ) {
-  const name = labelOf(moved);
-  if (!first) return saveEnd(store, manifest, state, text, name, lost);
+  const name = labelOf(moved),
+    own = keptAsWritten(store, state, text);
+  if (!first) return saveEnd(store, manifest, state, text, name, lost, own);
   const half: Half = {
     label: name,
     folder: stateDigest(state),
     rest: changesTo(text, first),
     back: changesTo(storeText(store), first),
     lost,
+    own: [...own],
   };
   await saveOver(store, label, first, { [composing]: JSON.stringify(half) });
   const refused = await finishComposed(store, manifest, state);
@@ -183,14 +187,16 @@ export async function finishComposed(
 ): Promise<Error | undefined> {
   const held = meta(store, composing);
   if (held === undefined) return undefined;
-  const { label: name, folder, rest, back, lost } = JSON.parse(held) as Half;
+  const half = JSON.parse(held) as Half,
+    { label: name, folder, rest, back, lost } = half;
   const first = storeText(store);
   let refused: Error | undefined;
   if (stateDigest(state) === folder)
     try {
       composedHooks.beforeEnd?.();
       const text = changed(first, rest);
-      await saveEnd(store, manifest, state, text, name, lost);
+      const own = new Map(half.own);
+      await saveEnd(store, manifest, state, text, name, lost, own);
       return undefined;
     } catch (error) {
       // A full disk, or a store in use: the next command goes on.
@@ -203,6 +209,22 @@ export async function finishComposed(
   return refused;
 }
 
+/** The files that stay as they are though the store would write them otherwise,
+ * each with the digest of what it would write. */
+function keptAsWritten(
+  store: ArchitectureStore,
+  state: FolderState,
+  text: DesignText,
+) {
+  const own = new Map<string, string>();
+  for (const [path, made] of designText(parsed(store, text).shared)) {
+    const file = state.get(path)?.text;
+    if (file !== undefined && file !== made && file === text.get(path))
+      own.set(path, fileDigest(made));
+  }
+  return own;
+}
+
 /** Saves what a choice ends in: the store and the folder were then last the
  * same at the folder as it was read. */
 async function saveEnd(
@@ -212,15 +234,9 @@ async function saveEnd(
   text: DesignText,
   name: string,
   lost: readonly NotKept[],
+  own: ReadonlyMap<string, string>,
 ) {
   const digest = stateDigest(state);
-  // The files that stay as they are though the store would write them otherwise.
-  const own = new Map<string, string>();
-  for (const [path, made] of designText(parsed(store, text).shared)) {
-    const file = state.get(path)?.text;
-    if (file !== undefined && file !== made && file === text.get(path))
-      own.set(path, fileDigest(made));
-  }
   const marks = {
     [composing]: null,
     [written]: digest,

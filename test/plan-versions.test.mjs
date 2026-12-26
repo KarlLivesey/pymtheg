@@ -4609,7 +4609,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     // other's title and note are kept beside it. A file in its author's own
     // form is left as it is.
     {
-      const theirs = join(root, "../their-finish"),
+      const theirs = root + "-theirs",
         design = (at) => join(at, ".pymtheg/design"),
         ownForm = join(design(root), "plan/records/R10.json");
       await writeFile(
@@ -4618,7 +4618,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       );
       const asWritten = await readFile(ownForm, "utf8");
       assert.equal((await pym(root, "plan", "status")).code, 0);
-      const mine = join(root, "../my-finish");
+      const mine = root + "-mine";
       for (const copy of [mine, theirs])
         await cp(root, copy, { recursive: true });
       const finish = (at, rest, title) =>
