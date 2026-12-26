@@ -77,7 +77,13 @@ export function analysisWorkers(
   const byFiles = Math.max(2, Math.round(files / FILES_PER_WORKER));
   // None ends before the worker with the largest project does. One more than
   // its size asks for: the smaller projects take longer for theirs.
-  const besideLargest = Math.ceil(inLargest(model)) + 1;
+  let [total, largest] = [0, 0];
+  for (const group of groups) {
+    const size = model.sourceSize(group) + PROJECT_ITSELF;
+    total += size;
+    largest = Math.max(largest, size);
+  }
+  const besideLargest = Math.ceil(total / largest) + 1;
   const most = Math.min(
     MOST_WORKERS,
     byCpu,
@@ -87,23 +93,6 @@ export function analysisWorkers(
   );
   return most > 1 ? most : 0;
 }
-/** How many times as large as the largest project all of them are. */
-function inLargest(model: ProjectModel): number {
-  let [total, largest] = [0, 0];
-  for (const group of model.groups) {
-    const size = model.sourceSize(group) + PROJECT_ITSELF;
-    total += size;
-    largest = Math.max(largest, size);
-  }
-  return total / largest;
-}
-/** How many times as fast as in one process a full analysis is counted to be,
- * with so many workers. No more than it surely is: trpc's was 4 to 5 times with
- * five, but a busy machine gives them less. */
-export const fasterInWorkers = (
-  model: ProjectModel,
-  workers: number,
-): number => (workers < 2 ? 1 : Math.min(3, workers, inLargest(model)));
 /** What to say where memory does not hold two workers. */
 const littleMemory = (free: number): ModuleNotice => ({
   code: "little-memory",
