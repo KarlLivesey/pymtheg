@@ -61,6 +61,16 @@ export default defineConfig(
           ],
         },
       ],
+      // The same for one that is loaded only when it is needed.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "ImportExpression[source.value=/[\\u002F](studio|mcp|cli)[\\u002F]/]",
+          message:
+            "The CLI, the MCP server and Studio use this code, not the other way round: move what is shared below them.",
+        },
+      ],
     },
   },
 

@@ -4,10 +4,9 @@ import type { operationError } from "./operation-errors.js";
 import { findProjectRoot } from "../storage/local.js";
 import { Worker } from "node:worker_threads";
 import { launchSyncProcess, type JobWorker } from "./graph-sync-process.js";
-import { readFileSync, statSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import type { GraphRequest, GraphProgress } from "../graph/commands.js";
+import { installedCodeVersion } from "../graph/installed-code.js";
 import { GRAPH_WORKER_LIMITS } from "../graph/worker-heap.js";
 import type { GraphView } from "./graph-view.js";
 import { agentLimits } from "./limits.js";
@@ -121,34 +120,6 @@ export interface GraphJobsOptions {
   codeVersion?: () => string;
   /** Starts the Rust toolchain upgrade process (tests supply their own). */
   launchUpgrade?: (root: string) => ChildProcess;
-}
-/**
- * The package version and a build id: the size and modification time of
- * the worker's own compiled entry. An upgrade or a rebuild changes it.
- */
-export function installedCodeVersion(): string {
-  const entry = fileURLToPath(new URL("./graph-worker.js", import.meta.url));
-  const manifest = fileURLToPath(
-    new URL("../../package.json", import.meta.url),
-  );
-  const read = (path: string) => {
-    try {
-      const info = statSync(path);
-      return `${info.size}:${info.mtimeMs}`;
-    } catch {
-      return "missing";
-    }
-  };
-  let version = "unknown";
-  try {
-    version = String(
-      (JSON.parse(readFileSync(manifest, "utf8")) as { version?: unknown })
-        .version,
-    );
-  } catch {
-    // No manifest: the build id alone.
-  }
-  return `${version}\u0000${read(entry)}`;
 }
 type WorkerMessage = {
   kind: string;

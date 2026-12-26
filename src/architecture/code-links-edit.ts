@@ -12,6 +12,8 @@ import {
   chooseSymbol,
   kindWarning,
 } from "./code-links-select.js";
+import { architectureHead, withArchitectureAccess } from "./access.js";
+import { savePlanItem } from "./plan-item.js";
 import type { ArchitectureStore } from "./store.js";
 import {
   findLink,
@@ -58,63 +60,58 @@ export interface CreateRequirementResult {
   checkpoint: string;
 }
 
-/** Creates a planning record through the same path Studio uses (a new checkpoint
+/** Creates a planning record through the same save Studio uses (a new checkpoint
  * of `architecture/plan.json`), so IDs, history and integrity rules are shared. */
 export async function createRequirement(
   input: CreateRequirementInput,
 ): Promise<CreateRequirementResult> {
   const root = await projectRoot(input.root);
-  const studio = await import("../studio/service.js");
-  const service = studio.createStudioService(root);
-  service.initializeOnFirstWrite = true;
-  // D22: the answer recorded when this write initialises the project, which
-  // it does only once the item has validated and is being saved.
-  service.firstWriteTrust = input.trust;
-  try {
-    // The current revision ID only: no index is built for it.
-    const head = (await studio.architectureHead(service)) ?? "";
-    const item = {
-      ...newPlanItem(input.id.replace(/^plan:/, "")),
-      kind: input.kind ?? "requirement",
-      title: input.title,
-      detail: input.text ?? "",
-      owner: input.owner ?? "unassigned",
-    };
-    let saved: { id: string };
-    try {
-      saved = await studio.savePlanItem(
-        service,
-        head,
-        item,
-        `Add ${item.kind} ${item.id}`,
+  const item = {
+    ...newPlanItem(input.id.replace(/^plan:/, "")),
+    kind: input.kind ?? "requirement",
+    title: input.title,
+    detail: input.text ?? "",
+    owner: input.owner ?? "unassigned",
+  };
+  const saved = await withArchitectureAccess(
+    root,
+    undefined,
+    async (plan) =>
+      savePlanItem(
+        plan,
+        {
+          // The current revision ID only: no index is built for it.
+          revision: (await architectureHead(plan)) ?? "",
+          item,
+          label: `Add ${item.kind} ${item.id}`,
+          source: input.source,
+        },
         input.signal ?? new AbortController().signal,
-        undefined,
-        input.source,
+      ),
+    // D22: the answer recorded when this write initialises the project, which
+    // it does only once the item has validated and is being saved.
+    { initialize: true, trust: input.trust },
+  ).catch((error: unknown) => {
+    const mapped = lockError(error);
+    if (mapped !== error) throw mapped;
+    if (error instanceof ArchitectureConflict)
+      throw retryableWhenStale(
+        new CodeLinkError("record-conflict", error.message),
+        error,
       );
-    } catch (error) {
-      const mapped = lockError(error);
-      if (mapped !== error) throw mapped;
-      if (error instanceof ArchitectureConflict)
-        throw retryableWhenStale(
-          new CodeLinkError("record-conflict", error.message),
-          error,
-        );
-      throw error;
-    }
-    return {
-      schema: codeLinkSchema,
-      status: "created",
-      record: {
-        id: "plan:" + item.id,
-        title: item.title,
-        kind: item.kind,
-        document: "architecture/plan.json",
-      },
-      checkpoint: saved.id,
-    };
-  } finally {
-    await studio.close(service);
-  }
+    throw error;
+  });
+  return {
+    schema: codeLinkSchema,
+    status: "created",
+    record: {
+      id: "plan:" + item.id,
+      title: item.title,
+      kind: item.kind,
+      document: saved.document,
+    },
+    checkpoint: saved.id,
+  };
 }
 
 /** The record's current content hash, recorded as reviewed with the link. */

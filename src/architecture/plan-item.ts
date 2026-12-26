@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: MIT
-// Saving one planning record from Studio. The save checks the record against
+// Saving one planning record, for whoever edits it. The save checks the record against
 // its starting revision, verifies reviewed source selections against a fresh
 // capture, records server-owned source and link baselines, and refuses a
 // planning-integrity regression.
-import { updateDecision } from "../architecture/decision-text.js";
-import { renameInGates } from "../architecture/review-gate.js";
-import { renamedRecord } from "../architecture/plan-records.js";
-import { storedDocument } from "../architecture/stored-document.js";
+import { updateDecision } from "./decision-text.js";
+import { renameInGates } from "./review-gate.js";
+import { renamedRecord } from "./plan-records.js";
+import { storedDocument } from "./stored-document.js";
 import { hash, json } from "../shared/identity.js";
 import {
   sourceContractsPath,
   sourceCatalogueSchema,
   type SourceSelection,
 } from "../shared/source-contracts.js";
-import { updateSourceBaselines } from "../architecture/source-baselines.js";
+import { updateSourceBaselines } from "./source-baselines.js";
 import {
   sourceExpectations,
   retainSourceCatalogue,
   type SourceCatalogue,
-} from "../architecture/source-contracts.js";
+} from "./source-contracts.js";
 import {
   ArchitectureConflict,
   rebaseWhenStale,
@@ -26,13 +26,10 @@ import {
   sourceRegistry,
   sourceRegistryPath,
   nativePlanPath,
-} from "../architecture/import-merge.js";
-import { headingRegistryPath } from "../architecture/headings.js";
-import { recordsInUse } from "../architecture/planning-integrity.js";
-import {
-  documentsWith,
-  prepareDesignSave,
-} from "../architecture/prepare-design.js";
+} from "./import-merge.js";
+import { headingRegistryPath } from "./headings.js";
+import { recordsInUse } from "./planning-integrity.js";
+import { documentsWith, prepareDesignSave } from "./prepare-design.js";
 import {
   documentPathProblem,
   documentSchema,
@@ -40,14 +37,11 @@ import {
   planItemSchema,
   planSchema,
   type PlanItem,
-} from "../architecture/schema.js";
-import { newRecordDocument, pageText } from "../architecture/plan-pages.js";
-import { StudioError } from "./errors.js";
-import type { StudioFile } from "./protocol.js";
-import type { ArchitectureAccess } from "../architecture/access.js";
-import type { SourceCatalogues } from "./service-source-catalogue.js";
-import * as architectureAccess from "../architecture/access.js";
-import * as sourceCatalogues from "./service-source-catalogue.js";
+} from "./schema.js";
+import { newRecordDocument, pageText } from "./plan-pages.js";
+import { RequestError } from "../shared/request-error.js";
+import type { ArchitectureAccess } from "./access.js";
+import * as architectureAccess from "./access.js";
 import {
   readStoreDocument,
   saveStorePreparedCheckpoint,
@@ -57,9 +51,9 @@ import {
   storeRecordSide,
   checkStoredDocuments,
   type ArchitectureStore,
-} from "../architecture/store.js";
-import type { RecordSide } from "../architecture/record-changes.js";
-import type { ArchitectureView } from "../architecture/view.js";
+} from "./store.js";
+import type { RecordSide } from "./record-changes.js";
+import type { ArchitectureView } from "./view.js";
 
 /** Which of a batch of record IDs (`R1`) a record of `side` has: one a
  * native record declares (the rows' counts), another record's, an ID a
@@ -114,7 +108,7 @@ function formerRecord(
         .items.filter((item) => item.id === id)[ordinal]
     : undefined;
   if (!found)
-    throw new StudioError(
+    throw new RequestError(
       409,
       "What it was before is not kept any more. Nothing was changed.",
     );
@@ -138,16 +132,51 @@ export interface PlanEditTarget {
   backTo?: string | undefined;
 }
 
+/** The design files that a record's `source:` links name, as they are now.
+ * Only a save of a record with such links asks for them. */
+export interface DesignSources {
+  /** What was captured and shown before, while it is kept. */
+  shown(snapshot: string): SourceCatalogue | undefined;
+  capture(signal: AbortSignal, targets: string[]): Promise<SourceCatalogue>;
+  hashOf(file: string): Promise<string>;
+}
+/** For who cannot read them: a record that needs them is refused. */
+function unread(): never {
+  throw new RequestError(
+    400,
+    "Links to components of the design files can only be saved in Studio.",
+  );
+}
+const noSources: DesignSources = {
+  shown: unread,
+  capture: unread,
+  hashOf: unread,
+};
+
+export interface PlanItemSave {
+  /** The revision the edit began from; "" before the first one. */
+  revision: string;
+  item: unknown;
+  /** The new revision's name. */
+  label: string;
+  /** Who saves (`personInStudio` for a person at Studio's page). */
+  source: string;
+  /** The record edited; without it, a new one is added. */
+  target?: PlanEditTarget | undefined;
+  sources?: DesignSources;
+}
+
 export async function savePlanItem(
   architecture: ArchitectureAccess,
-  sources: SourceCatalogues,
-  sourceFile: (name: string) => Promise<StudioFile>,
-  revision: string,
-  raw: unknown,
-  label: string,
+  {
+    revision,
+    item: raw,
+    label,
+    source,
+    target,
+    sources = noSources,
+  }: PlanItemSave,
   signal: AbortSignal,
-  target: PlanEditTarget | undefined,
-  source: string,
 ) {
   // A new record sent with an empty ID gets the first free readable one
   // (R1, R2, …), chosen inside the write so two saves cannot both take it.
@@ -158,7 +187,7 @@ export async function savePlanItem(
     : planItemSchema.parse(raw);
   // One spelling per document, refused before the transaction starts.
   const pathProblem = target && documentPathProblem(target.document);
-  if (pathProblem) throw new StudioError(400, pathProblem);
+  if (pathProblem) throw new RequestError(400, pathProblem);
   // A save that lost the race to another writer is prepared again on the
   // newer version; only a real conflict in this record is refused.
   return architectureAccess.write(architecture, signal, (owned) =>
@@ -171,7 +200,7 @@ export async function savePlanItem(
     const store = (await architectureAccess.open(architecture, true))!,
       headId = storeActiveRevisionId(store) ?? null;
     if (target?.requireCurrent && revision !== headId)
-      throw new StudioError(
+      throw new RequestError(
         409,
         "The design changed. Close this dialog and check the current design before trying again.",
       );
@@ -218,12 +247,12 @@ export async function savePlanItem(
 
     documentSchema.parse({ path, text: "" });
     if (path === sourceRegistryPath || path === headingRegistryPath)
-      throw new StudioError(
+      throw new RequestError(
         400,
         "The source registry cannot contain planning records",
       );
     if (revision && !base)
-      throw new StudioError(404, "Architecture revision not found");
+      throw new RequestError(404, "Architecture revision not found");
     const readPlan = (index: ArchitectureView | null) =>
       index?.documents.some((d) => d.path === path)
         ? planSchema.parse(
@@ -231,7 +260,7 @@ export async function savePlanItem(
           )
         : {
             schema: "pymtheg.plan/v1" as const,
-            items: [] as import("../architecture/schema.js").PlanItem[],
+            items: [] as import("./schema.js").PlanItem[],
           };
     const baseline = readPlan(base),
       current = readPlan(head);
@@ -302,10 +331,10 @@ export async function savePlanItem(
     const selectionSnapshots = new Map(
       [item.sourceReviewSnapshot, item.sourceSelectionSnapshot]
         .filter((id): id is string => !!id)
-        .map((id) => [id, sourceCatalogues.get(sources, id)]),
+        .map((id) => [id, sources.shown(id)]),
     );
     const captured = capturedTargets.length
-      ? await sourceCatalogues.captureSelection(sources, owned, capturedTargets)
+      ? await sources.capture(owned, capturedTargets)
       : null;
     if (captured) {
       const available = new Map(captured.entries.map((e) => [e.id, e]));
@@ -314,7 +343,7 @@ export async function savePlanItem(
           !available.has(target) ||
           available.get(target)!.modelStatus === "ambiguous"
         )
-          throw new StudioError(
+          throw new RequestError(
             409,
             `Source target ${target} is unavailable or ambiguous. Choose a current component for a new link or source review. Existing historical links can be kept without renewing their review.`,
           );
@@ -330,7 +359,7 @@ export async function savePlanItem(
               choice.textHashes[id] !== hash(available.get(id)!.source),
           )
         )
-          throw new StudioError(
+          throw new RequestError(
             409,
             "The selected component or a dependency changed. Refresh the source choices and inspect the current text before saving.",
           );
@@ -363,7 +392,7 @@ export async function savePlanItem(
           selected?.entries.map((entry) => [entry.id, entry.source]) ?? [],
         );
         if (!selected)
-          throw new StudioError(
+          throw new RequestError(
             409,
             "These source choices expired. Refresh them to capture the selected components again; no source change is implied.",
           );
@@ -376,7 +405,7 @@ export async function savePlanItem(
               displayed.get(id) !== available.get(id)?.source,
           )
         )
-          throw new StudioError(
+          throw new RequestError(
             409,
             "Source changed since review. Refresh the source choices and review the displayed components before saving.",
           );
@@ -428,7 +457,7 @@ export async function savePlanItem(
         !head?.entity(link.target) &&
         !captured?.entries.some((e) => e.id === link.target)
       )
-        throw new StudioError(
+        throw new RequestError(
           400,
           `The linked record ${link.target} is missing or ambiguous. Choose a current record ID; the draft was preserved.`,
         );
@@ -437,7 +466,7 @@ export async function savePlanItem(
       item.evidenceRevision &&
       !storeHasRevision(store, item.evidenceRevision)
     )
-      throw new StudioError(
+      throw new RequestError(
         400,
         "The evidence revision is not retained in this architecture. Choose an existing revision or leave it open.",
       );
@@ -448,7 +477,7 @@ export async function savePlanItem(
       !!item.linkReviewRevision &&
       item.linkReviewRevision !== now?.linkReviewRevision;
     if (newlyReviewed && !storeHasRevision(store, item.linkReviewRevision!))
-      throw new StudioError(
+      throw new RequestError(
         409,
         "This link review names a revision this architecture does not have. Refresh the record and review the displayed linked targets again.",
       );
@@ -477,7 +506,7 @@ export async function savePlanItem(
         else if (base?.entity(linked)) linkBaselines[linked] = revision;
         else if (!revision && head) linkBaselines[linked] = head.id;
         else if (!previousTargets.has(linked))
-          throw new StudioError(
+          throw new RequestError(
             409,
             `The linked record ${linked} is not in the revision this edit started from. Refresh the record to see the current target, then save again.`,
           );
@@ -559,7 +588,7 @@ export async function savePlanItem(
       (head ? recordsInUse(store, prepared.save.removed) : null);
     if (regression) throw new ArchitectureConflict(regression);
     if (owned.aborted)
-      throw new StudioError(409, "Architecture save cancelled");
+      throw new RequestError(409, "Architecture save cancelled");
     if (captured) {
       const files = new Map(
         captured.entries
@@ -567,8 +596,8 @@ export async function savePlanItem(
           .map((e) => [e.file, e.sourceHash]),
       );
       for (const [file, expected] of files) {
-        if ((await sourceFile(file)).hash !== expected)
-          throw new StudioError(
+        if ((await sources.hashOf(file)) !== expected)
+          throw new RequestError(
             409,
             "Source changed before the plan was saved. Refresh the source choices and review again.",
           );
