@@ -211,7 +211,7 @@ if (a[0] === "scip") {
     manifest: fs.existsSync("Cargo.toml") ? fs.readFileSync("Cargo.toml", "utf8") : null }));
   if (b.hang) { mark(b.started); if (b.alive) fs.openSync(b.alive, "w"); mark(b.ready); setInterval(() => {}, 1000); return; }
   if (b.until) { mark(b.ready); const wait = new Int32Array(new SharedArrayBuffer(4)); while (!fs.existsSync(b.until)) Atomics.wait(wait, 0, 0, 20); }
-  if (b.scipExit) { console.error("error: the fake scip failed"); process.exit(b.scipExit); }
+  if (b.scipSays) { console.error(b.scipSays); process.exit(101); }
   for (const o of b.buildOutputs ?? []) {
     const d = path.join(process.env.CARGO_TARGET_DIR, b.triple ?? "", "debug", "build", o.dir);
     fs.mkdirSync(d, { recursive: true });
