@@ -265,8 +265,8 @@ export function ArchitectureViewRevisions({
             />
           </label>
           {!displayedBranch.reviewed && (
-            <button
-              className="button primary"
+            <SaveButton
+              look="primary"
               onClick={() => {
                 void api("architecture/review-branch", {
                   tip: displayedBranch.id,
@@ -281,7 +281,7 @@ export function ArchitectureViewRevisions({
               }}
             >
               I reviewed this branch; keep the current design
-            </button>
+            </SaveButton>
           )}
           <details>
             <summary>Review history for this branch</summary>
@@ -313,8 +313,7 @@ export function ArchitectureViewRevisions({
                     {record.withdrawal.reviewer || "Reviewer not recorded"}
                   </p>
                 ) : (
-                  <button
-                    className="button secondary"
+                  <SaveButton
                     onClick={() =>
                       void api("architecture/withdraw-review", {
                         tip: record.id,
@@ -331,7 +330,7 @@ export function ArchitectureViewRevisions({
                     }
                   >
                     Withdraw this review
-                  </button>
+                  </SaveButton>
                 )}
               </article>
             ))}

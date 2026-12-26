@@ -54,8 +54,7 @@ import {
   useRunSelection,
 } from "./run-navigation";
 import { ScenarioDialog } from "./ScenarioDialog";
-import { useRead } from "./home/useRead";
-import type { LastPlan } from "../../src/architecture/design-sync";
+import { useLastPlan } from "./useLastPlan";
 import { LastPlanNotice, NoPlanToShow } from "./LastPlan";
 import { SavingWaits } from "./SaveButton";
 import { StatusBar } from "./StatusBar";
@@ -569,12 +568,13 @@ function App() {
     setAuto(true);
     await runCheck("check", path);
   }
-  const { value: lastPlan } = useRead<LastPlan>(
-    "last-plan",
-    planningChange.count,
+  const { refused, noPlan } = useLastPlan(planningChange.count, () =>
+    setPlanningChange((old) => ({
+      ...old,
+      count: old.count + 1,
+      at: performance.now(),
+    })),
   );
-  const refused = lastPlan?.refused,
-    noPlan = !!refused && !lastPlan?.shown;
   const openDialogs = {
     setupOpen,
     help,
@@ -882,7 +882,7 @@ function App() {
             ))}
           </details>
         )}
-        {noPlan && ["home", "map", "records"].includes(shown) && (
+        {refused && noPlan && ["home", "map", "records"].includes(shown) && (
           <NoPlanToShow refused={refused} />
         )}
         {shown === "home" && !noPlan && (

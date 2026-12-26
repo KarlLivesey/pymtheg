@@ -16,6 +16,9 @@ export interface MenuAction {
   onSelect: () => void;
   disabled?: boolean | undefined;
   title?: string | undefined;
+  /** Why it cannot be used now: said below its name, as a phone shows no
+   * title. */
+  reason?: string | undefined;
 }
 
 /** Opens below its button, moves with the arrow keys over the actions it
@@ -113,9 +116,11 @@ export function Menu({
               key={item.label}
               type="button"
               role="menuitem"
-              disabled={disabled || item.disabled}
+              disabled={!item.reason && (disabled || item.disabled)}
               title={item.title}
+              aria-disabled={!!item.reason || undefined}
               onClick={() => {
+                if (item.reason) return;
                 setOpen(false);
                 // A dialog the action opens returns focus where it was: here.
                 button.current?.focus();
@@ -123,6 +128,7 @@ export function Menu({
               }}
             >
               {item.label}
+              {item.reason && <small>{item.reason}</small>}
             </button>
           ))}
         </div>

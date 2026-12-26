@@ -11,7 +11,7 @@ import type { PlanTarget } from "./ArchitectureViewData";
 import { Menu, type MenuAction } from "./ui/Menu";
 import { Slot } from "./Slots";
 import { usePhone } from "./useCompactArchitecture";
-import { SaveButton, useSavingWaits } from "./SaveButton";
+import { menuReason, SaveButton, useSavingWaits } from "./SaveButton";
 
 /** The workspace title and the actions that start an edit or an export. */
 export function ArchitectureViewHeader({
@@ -123,7 +123,7 @@ export function ArchitectureViewHeader({
             ...(phone && view === "documents"
               ? documentActions.map((action) => ({
                   ...action,
-                  disabled: !!action.disabled || !!waits,
+                  reason: waits && menuReason,
                 }))
               : []),
             {
@@ -133,6 +133,7 @@ export function ArchitectureViewHeader({
             },
             {
               label: "Name current version",
+              reason: waits && menuReason,
               disabled:
                 busy ||
                 planning ||

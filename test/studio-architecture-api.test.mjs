@@ -2244,10 +2244,21 @@ test("a planning record shows its requirement links to code and their state afte
     }
     assert.equal(await storedTitle("R1"), "Totals 20");
     assert.equal((await lastPlan()).refused, refusal);
+    // Every answer says so itself, whether or not an event comes.
+    const saidBeside = async () => {
+      const answer = await fetch(
+        new URL("/api/architecture/plan-list?view=all", app.url),
+        { headers: { Authorization: "Bearer " + app.token } },
+      );
+      const said = answer.headers.get("x-pymtheg-last-plan");
+      return JSON.parse(decodeURIComponent(said)).at(-1);
+    };
+    assert.equal(await saidBeside(), refusal);
     const undone = planningEvents.length;
     await writeFile(recordFile("R1"), good);
     await designFilesAfter(undone, "loaded");
     assert.equal((await lastPlan()).refused, null);
+    assert.equal(await saidBeside(), null);
     // Also when no load here saw the edit: a screen may have read it.
     const unseen = planningEvents.length;
     await writeFile(recordFile("R1"), good);

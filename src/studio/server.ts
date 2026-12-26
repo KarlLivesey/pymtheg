@@ -50,6 +50,8 @@ import { holdPlanning } from "./planning-watch.js";
 import { preferencesRoute, withPreferences } from "./preferences.js";
 import { withReaderLeases } from "./service-architecture-access.js";
 import { here, leave } from "./visit.js";
+import { lastPlanRead } from "../architecture/design-sync.js";
+import { lastPlanHeader, writeLastPlan } from "../shared/last-plan.js";
 import { stopCodeWatch, watchCode } from "./code-watch.js";
 import type { DesignOutcome, DesignWatch } from "./design-watch.js";
 import { beginStudio, endStudioStart, type StudioStart } from "./start.js";
@@ -206,6 +208,13 @@ export async function startStudio(options: {
         return true;
       };
       if (url.pathname.startsWith("/api/")) {
+        // Each answer, however it is sent, says whether it is of an older plan.
+        const head = res.writeHead.bind(res) as (...a: unknown[]) => typeof res;
+        res.writeHead = (...args: unknown[]) => {
+          const last = lastPlanRead(service.root);
+          if (last.count) res.setHeader(lastPlanHeader, writeLastPlan(last));
+          return head(...args);
+        };
         const auth = req.headers.authorization ?? "",
           expected = "Bearer " + token;
         if (

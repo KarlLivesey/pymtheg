@@ -11,7 +11,7 @@ import { Button } from "./ui/Button";
 import { StateMark } from "./ui/StateMark";
 import { shownItemState, shownState } from "./ui/state";
 import { tellDone } from "./ui/undo";
-import { SaveButton } from "./SaveButton";
+import { menuReason, SaveButton, useSavingWaits } from "./SaveButton";
 
 /** Sends a change to the plan's versions; `done` gets the server's answer. */
 export type ChangeVersion = (
@@ -54,6 +54,7 @@ export function PlannedRecords({
   const open = first.status === "open";
   const records = useVersionItems(first, toBuildOnly, revision);
   const { page, offset } = records;
+  const waits = useSavingWaits();
   const table = useRef<HTMLTableElement>(null);
   /** The record that was opened from here: the focus comes back to it. */
   const returning = useRef<string | null>(null);
@@ -190,7 +191,11 @@ export function PlannedRecords({
               label: "Drop",
               onSelect: () => setDraft({ item, action: "drop", reason: "" }),
             },
-            { label: "Disable (optional)", onSelect: disable },
+            {
+              label: "Disable (optional)",
+              onSelect: disable,
+              reason: waits && menuReason,
+            },
           ]}
         />
       );

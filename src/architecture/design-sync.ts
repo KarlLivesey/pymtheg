@@ -1087,19 +1087,28 @@ export interface LastPlan {
   refused: string | null;
   /** Whether there is an earlier plan, which is then shown. */
   shown: boolean;
+  /** Counts what is said here: a higher one is newer. 0 while the files were
+   * never refused. */
+  count: number;
 }
 
 /** Checkouts shown on a screen: while the folder cannot be loaded (a merge
  * with conflicts, a file that is no JSON), the plan is shown as the store has
  * it, with why beside it. Anyone else's read is refused: nobody acts on an
  * older plan without knowing. Saving is refused for all. */
-const screens = new Map<
-  string,
-  LastPlan & { at: number; notices: number | undefined; users: number }
->();
-/** How long a read takes it that the folder is still refused, without
- * checking again, while nothing was noticed of its files. */
-const stillRefusedMs = 2000;
+interface Screen extends LastPlan {
+  users: number;
+  /** The folder that was refused, once it was looked at twice: while it is
+   * the same, and the store holds the same, it is refused still. */
+  folder: { manifest: Manifest; digest: string; held: string | null } | null;
+  /** When it was last looked at. */
+  at: number;
+  notices: number | undefined;
+}
+const screens = new Map<string, Screen>();
+/** How long reads share one look at a folder that is refused, while nothing
+ * is noticed of its files. */
+const sharedLookMs = 1000;
 
 /** Has this process's reads of `root` go on with the store's plan while the
  * folder cannot be loaded; returns the function that ends it. */
@@ -1107,9 +1116,11 @@ export function readWhileRefused(root: string): () => void {
   const screen = screens.get(root) ?? {
     refused: null,
     shown: true,
+    count: 0,
+    users: 0,
+    folder: null,
     at: 0,
     notices: undefined,
-    users: 0,
   };
   screen.users++;
   screens.set(root, screen);
@@ -1119,11 +1130,33 @@ export function readWhileRefused(root: string): () => void {
 }
 /** Whether the plan that is read is an older one, as the last read found it. */
 export function lastPlanRead(root: string): LastPlan {
-  const { refused, shown } = screens.get(root) ?? {
+  const { refused, shown, count } = screens.get(root) ?? {
     refused: null,
     shown: true,
+    count: 0,
   };
-  return { refused, shown };
+  return { refused, shown, count };
+}
+function sayLastPlan(screen: Screen, refused: string | null, shown: boolean) {
+  if (screen.refused !== refused || screen.shown !== shown) screen.count++;
+  Object.assign(screen, { refused, shown });
+}
+
+/** The folder as it is, by its files' stat keys where they are known. */
+function folderSeen(root: string, screen: Screen): Screen["folder"] {
+  try {
+    const known = screen.folder?.manifest ?? noManifest(),
+      state = scanDesignFolder(root, known, false);
+    return (
+      state && {
+        manifest: manifestOf(state),
+        digest: stateDigest(state),
+        held: heldDigest(root),
+      }
+    );
+  } catch {
+    return null;
+  }
 }
 
 /** Whether the store has a plan to go on with. */
@@ -1161,26 +1194,42 @@ export async function loadDesignTextForRead(
 ): Promise<LoadResult> {
   const screen = holdsDesignLock(root) ? undefined : screens.get(root);
   if (!screen) return loadForRead(root, writer, signal);
+  let folder: Screen["folder"] = null;
   if (screen.refused !== null && screen.shown) {
     await noticesSoFar(root);
+    const { at, notices } = screen;
     if (
-      screen.notices !== undefined &&
-      screen.notices === watchMark(root)?.notices &&
-      vouchClock() - screen.at < stillRefusedMs &&
-      heldDigest(root) === null
+      vouchClock() - at < sharedLookMs &&
+      notices === watchMark(root)?.notices
     )
       return "current";
+    // Looked at before it is loaded: a file mended in between is loaded, or
+    // is another folder at the next look.
+    folder = folderSeen(root, screen);
+    if (
+      folder &&
+      folder.digest === screen.folder?.digest &&
+      folder.held === screen.folder.held
+    ) {
+      Object.assign(screen, {
+        folder,
+        at: vouchClock(),
+        notices: watchMark(root)?.notices,
+      });
+      return "current";
+    }
   }
-  const { notices } = watchMark(root) ?? {};
+  const notices = watchMark(root)?.notices;
   try {
     const result = await loadForRead(root, writer, signal);
-    screen.refused = null;
+    sayLastPlan(screen, null, true);
+    screen.folder = null;
     return result;
   } catch (error) {
     if (!(error instanceof ArchitectureConflict)) throw error;
-    const shown = await hasPlan(root),
-      at = vouchClock();
-    Object.assign(screen, { refused: error.message, shown, at, notices });
+    const shown = await hasPlan(root);
+    sayLastPlan(screen, error.message, shown);
+    Object.assign(screen, { folder, at: vouchClock(), notices });
     if (!shown) throw error;
     return "current";
   }
