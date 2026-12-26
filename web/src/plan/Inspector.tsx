@@ -48,6 +48,7 @@ export function Inspector({
   onOpenCopy,
   changes,
   blocked,
+  past,
   onEdit,
   onRemoved,
 }: {
@@ -69,6 +70,8 @@ export function Inspector({
   changes: number;
   /** Another edit or a draft to recover comes first. */
   blocked: boolean;
+  /** An earlier version of the plan is open. */
+  past: boolean;
   onEdit: () => void;
   onRemoved: (id: string) => void;
 }) {
@@ -94,13 +97,17 @@ export function Inspector({
   const question = entity.kind === "question";
   const state = shownItemState(status, entity.kind);
   const native = entity.document === "architecture/plan.json";
-  // Asked only where the list may have it among what is next.
-  const waits = useRead<RecordWaits>(
-    entity.id.startsWith("plan:") && !entity.conflictOf
+  // Of the plan as it is: a number would be of the one before for a moment
+  // after each save.
+  const waitsAsked =
+    entity.id.startsWith("plan:") && !entity.conflictOf && !past
       ? "architecture/record-waits?" +
-          new URLSearchParams({ revision, id: entity.id }).toString()
-      : null,
+        new URLSearchParams({ id: entity.id }).toString()
+      : null;
+  const waits = useRead<RecordWaits>(
+    waitsAsked,
     changes,
+    waitsAsked && entity.id,
   ).value;
   const missing: string[] = [
     ...(entity.summary ? [] : ["what it is"]),

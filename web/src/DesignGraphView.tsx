@@ -192,6 +192,8 @@ export function DesignGraphView({
   const graph = useRef<HTMLElement>(null);
   const historyNav = useFocusOnRemoval(graph);
   const [answer, setAnswer] = useState<{
+    /** The page it is of, and that page as it was read. */
+    page: string;
     key: string;
     value: DesignGraphAnswer;
   } | null>(null);
@@ -247,7 +249,7 @@ export function DesignGraphView({
     api(`architecture/design-graph?${query}`, undefined, cancel.signal)
       .then((value) => {
         if (!cancel.signal.aborted)
-          setAnswer({ key, value: value as DesignGraphAnswer });
+          setAnswer({ page, key, value: value as DesignGraphAnswer });
       })
       .catch((e: unknown) => {
         if (cancel.signal.aborted) return;
@@ -255,8 +257,10 @@ export function DesignGraphView({
         setError(message || "Could not load this level.");
       });
     return () => cancel.abort();
-  }, [key, level, loading]);
-  const shown = answer?.key === key ? answer.value : null;
+  }, [key, page, level, loading]);
+  // While the plan is read again its page stays: what one is on, and presses,
+  // must not go from under them.
+  const shown = answer?.page === page ? answer.value : null;
   const pageTotal = pagedTotal(level, shown, declared.length);
   if (!focus) {
     const available = availableLevel(level, pageTotal);
@@ -522,6 +526,7 @@ export function DesignGraphView({
           showGroup={({ group, label, level: result }) => {
             const target = { group, label, offset: result.offset };
             setAnswer({
+              page: pageKey(target),
               key: readKey(pageKey(target), planningChanges),
               value: { planned: true, current: true, level: result },
             });
@@ -549,7 +554,7 @@ export function DesignGraphView({
               offset: (next - 1) * PAGE,
             })
           }
-          loading={loading ? "Loading this level…" : ""}
+          loading={loading && !shown ? "Loading this level…" : ""}
         />
         {error && (
           <div role="alert">

@@ -12,7 +12,7 @@ import {
   useState,
   type ComponentProps,
 } from "react";
-import { lookupEntity, useEntityLookup } from "./useEntityLookup";
+import { useEntityLookup } from "./useEntityLookup";
 import { useChanged } from "./useChanged";
 import { toTop } from "./useScrollMemory";
 import { useArchitectureDraft } from "./useArchitectureDraft";
@@ -375,28 +375,13 @@ export function ArchitectureView({
     const generation = ++reloads.current;
     setRenewing(true);
     restoring.current = wanted() ?? restoring.current;
-    void refreshLatest()
-      .then(async (loaded) => {
-        if (!loaded) return;
-        const { target, index: at } = loaded;
-        // Someone may have opened another since, or closed it.
-        const before = wanted(),
-          since = reloads.current;
-        const goneOn = () => wanted() !== before || since !== reloads.current;
-        const again = target ?? before ?? restoring.current;
-        // One that is only being opened says itself that it is gone.
-        if (
-          again?.kind === "document" &&
-          (again === target || at?.documents.some((d) => d.path === again.path))
-        )
-          return openDocument(again.path, again.fragment, at);
-        if (again?.kind === "record" && at) {
-          const kept =
-            again === target || (await lookupEntity(at.id, again.id));
-          if (goneOn()) return;
-          if (kept) return inspect(again.id, at, again.label);
-        }
-        closeOpened();
+    void refreshLatest(() => restoring.current)
+      .then((loaded) => {
+        if (!loaded?.open) return;
+        const { open, index: at } = loaded;
+        return open.kind === "record"
+          ? inspect(open.id, at, open.label)
+          : openDocument(open.path, open.fragment, at);
       })
       .catch(failed)
       .finally(() => {
@@ -1117,6 +1102,7 @@ export function ArchitectureView({
                   onOpenCode={onOpenCode}
                   planningChanges={planningChange.count}
                   planBlocked={planBlocked}
+                  past={!atHead}
                   editBlocked={planBlocked || naming}
                   startPlanning={startPlanning}
                   editDocument={editDocument}

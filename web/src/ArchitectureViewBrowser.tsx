@@ -22,9 +22,11 @@ export function useShownState(
   const asked = id?.startsWith("plan:")
     ? new URLSearchParams({ ...(revision ? { revision } : {}), id }).toString()
     : undefined;
-  const [read, setRead] = useState<{ asked: string; state?: ShownState }>();
+  const [read, setRead] = useState<{ id: string; state?: ShownState }>();
+  // Closed, or another version chosen: what was read is of that no longer.
+  if (!id && read) setRead(undefined);
   useEffect(() => {
-    if (!asked) return;
+    if (!asked || !id) return;
     const request = new AbortController();
     api("architecture/code-status?" + asked, undefined, request.signal)
       .then((value) => {
@@ -32,12 +34,12 @@ export function useShownState(
           (value ?? {}) as Record<string, ShownState>,
         );
         if (!request.signal.aborted)
-          setRead({ asked, ...(state ? { state } : {}) });
+          setRead({ id, ...(state ? { state } : {}) });
       })
       .catch(() => {});
     return () => request.abort();
-  }, [asked, changes]);
-  return read?.asked === asked ? read?.state : undefined;
+  }, [asked, id, changes]);
+  return read && read.id === id ? read.state : undefined;
 }
 
 /** "26 of 40" for the eye, the whole sentence for the ear. */

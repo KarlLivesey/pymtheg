@@ -52,6 +52,7 @@ export function ArchitectureViewDetail({
   onOpenCode,
   planningChanges,
   planBlocked,
+  past,
   editBlocked,
   startPlanning,
   editDocument,
@@ -81,6 +82,8 @@ export function ArchitectureViewDetail({
   planningChanges: number;
   /** Whether another edit or draft recovery prevents planning. */
   planBlocked: boolean;
+  /** An earlier version of the plan is open. */
+  past: boolean;
   /** Whether another edit or draft recovery prevents document editing. */
   editBlocked: boolean;
   /** A planning record was deleted (in a new revision). */
@@ -156,6 +159,7 @@ export function ArchitectureViewDetail({
           onOpenCopy={openCopy}
           changes={planningChanges}
           blocked={planBlocked || stale}
+          past={past}
           onEdit={() => {
             const { item, target } = planEdit(detail);
             startPlanning(item, target);

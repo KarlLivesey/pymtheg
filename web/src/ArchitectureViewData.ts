@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useChanged } from "./useChanged";
 import { api } from "./api";
+import { lookupEntity } from "./useEntityLookup";
 import { sayLeaving } from "./useScrollMemory";
 import {
   listedRevisionSchema,
@@ -288,17 +289,32 @@ export function useArchitectureOverview({
       overviewSettled(request);
     }
   }
-  /** Reads the newest overview while the shown one stays on screen, with what
-   * was being opened until then; null when a later load replaced this one. It
+  /** Reads the newest overview while the shown one stays on screen, with
+   * `open`: what is to be read again from it. What it no longer has is closed
+   * as it is shown, not after. Null when a later load replaced this one. It
    * replaces any load under way, so it settles that load's pending overview
    * too, as the load would have. */
-  async function refreshLatest() {
+  async function refreshLatest(
+    /** What an earlier reading had yet to open again. */
+    waiting: () => SelectionTarget | null,
+  ) {
     const request = startLoad(true);
     try {
       const data = await fetchOverview(request);
+      const asked = opened.current ?? waiting();
+      const kept =
+        !!asked &&
+        !!data.index &&
+        (asked.kind === "document"
+          ? data.index.documents.some((d) => d.path === asked.path)
+          : !!(await lookupEntity(data.index.id, asked.id, request.signal)));
       if (request.signal.aborted) return null;
-      const target = underWay.current;
-      return { ...showOverview(request, data), target };
+      // Someone may have opened another meanwhile, be opening one (that says
+      // itself when it is gone), or have closed it.
+      const last = opened.current ?? waiting();
+      const open = underWay.current ?? (last === asked && !kept ? null : last);
+      if (!open) closeOpened();
+      return { ...showOverview(request, data), open };
     } finally {
       overviewSettled(request);
     }

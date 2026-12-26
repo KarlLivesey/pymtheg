@@ -69,7 +69,8 @@
   }
   .plan-records.record-reader > .architecture-detail {
     position: fixed;
-    inset: 88px 0 0 auto;
+    /* Never over what has to be said, nor over its way out. */
+    inset: 88px 0 var(--bar-below, 0px) auto;
     z-index: 12;
     display: block;
     width: min(var(--inspector), calc(100vw - 320px));

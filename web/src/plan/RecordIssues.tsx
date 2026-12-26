@@ -23,7 +23,7 @@ export function RecordIssues({
 }) {
   const key = `${revision} ${id} ${changes}`;
   const [read, setRead] = useState<{
-    key: string;
+    id: string;
     issues?: WorkIssue[];
     error?: string;
   }>();
@@ -38,21 +38,23 @@ export function RecordIssues({
     )
       .then((value) => {
         if (!request.signal.aborted)
-          setRead({ key, issues: value as WorkIssue[] });
+          setRead({ id, issues: value as WorkIssue[] });
       })
       .catch((reason: unknown) => {
         if (!request.signal.aborted)
           setRead({
-            key,
+            id,
             error: reason instanceof Error ? reason.message : String(reason),
           });
       });
     return () => request.abort();
   }, [key, revision, id, attempt]);
-  if (read?.key === key && read.error)
+  // Of the same record the last answer stays until the newer one is there.
+  const shown = read?.id === id ? read : undefined;
+  if (shown?.error)
     return (
       <p role="alert">
-        What is wrong here could not be read. {read.error}{" "}
+        What is wrong here could not be read. {shown.error}{" "}
         <button
           type="button"
           className="text-link"
@@ -62,7 +64,7 @@ export function RecordIssues({
         </button>
       </p>
     );
-  const issues = read?.issues?.filter(
+  const issues = shown?.issues?.filter(
     ({ kind }) => !linksBelow || kind !== "linked-code",
   );
   if (!issues?.length) return null;

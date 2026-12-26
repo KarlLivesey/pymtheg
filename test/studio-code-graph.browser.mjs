@@ -952,10 +952,31 @@ try {
   ).toBeInViewport();
   // Internal links on the second page lead straight to their target.
   await zones.getByRole("button", { name: /^Zone 61 / }).click();
-  await design
+  const inside = design
     .getByRole("region", { name: "Within this group" })
-    .getByRole("button", { name: /Depends on × 1.*Explore ZP61/ })
-    .press("Enter");
+    .getByRole("button", { name: /Depends on × 1.*Explore ZP61/ });
+  await inside.focus();
+  // Another writer saves: what has the focus stays while the map is read again.
+  const mapRead = Promise.withResolvers();
+  const mapAsked = page.waitForRequest("**/api/architecture/design-graph?*");
+  await interceptFirst(
+    page,
+    "**/api/architecture/design-graph?*",
+    async (route) => {
+      await mapRead.promise;
+      await route.continue();
+    },
+  );
+  await changePlanVersion({
+    root,
+    writer,
+    action: "plan",
+    items: [{ item: "Z01", note: "The first of them." }],
+  });
+  await mapAsked;
+  await expect(inside).toBeFocused();
+  await page.keyboard.press("Enter");
+  mapRead.resolve();
   await expect(
     record.getByRole("heading", { name: "Zone part 61" }),
   ).toBeFocused();
