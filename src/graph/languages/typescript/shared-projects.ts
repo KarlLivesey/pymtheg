@@ -136,7 +136,8 @@ export function projectRuns(
     !group.roots.length ||
     group.failure !== undefined ||
     group.references?.length ||
-    group.limitations.length
+    group.limitations.length ||
+    group.absentBases.length
       ? undefined
       : asked(() => ({
           same: settingsOf(group, false),

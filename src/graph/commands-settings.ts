@@ -185,19 +185,18 @@ export async function projectSourceFilter(root: string): Promise<SourceFilter> {
  * configs name, as the index recorded them (`namedContexts`). */
 export async function watchedSourceFilter(root: string): Promise<SourceFilter> {
   const filter = await projectSourceFilter(root);
-  nameOnly(filter, storedNames(root));
+  const names = storedNames(root);
+  nameOnly(filter, names);
+  filter.loadedFor = asText(names);
   return filter;
 }
-/** The names the index has recorded since, where they are not those that
- * `filter` knows: as one text, by which a set is known again. */
-export function namesMoved(
-  root: string,
-  filter: SourceFilter,
-): string | undefined {
-  const text = (names: ReadonlySet<string>) => [...names].sort().join("\0");
-  const now = text(mayBeNamed(storedNames(root)));
-  return now === text(filter.named) ? undefined : now;
-}
+/** Whether the index has recorded other names since a watch's filter was
+ * loaded. Both sides are what it recorded, whatever the filter took of it: so
+ * one set has the tree watched anew once, by whatever way that comes about. */
+export const namesMoved = (root: string, filter: SourceFilter): boolean =>
+  asText(storedNames(root)) !== filter.loadedFor;
+const asText = (names: readonly string[]) =>
+  [...mayBeNamed(names)].sort().join("\0");
 function storedNames(root: string): string[] {
   const path = storagePath(root, "graph");
   if (!existsSync(path)) return [];

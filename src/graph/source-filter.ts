@@ -38,6 +38,9 @@ export interface SourceFilter {
    * above them: taken as tracked ones are, where Git ignores them. */
   named: Set<string>;
   namedFolders: Set<string>;
+  /** The names the index had recorded when a watch's filter was loaded, as one
+   * text (`watchedSourceFilter`). */
+  loadedFor?: string;
 }
 
 /** A walk's answer for one entry: skip it, and whether what is below it is ignored. */
