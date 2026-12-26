@@ -52,6 +52,8 @@ export interface ToolchainModuleState {
    * "unavailable:<reason>". A warm query recomputes it.
    */
   key?: string;
+  /** Rust, unavailable: rust-analyzer crashed, and would on these inputs. */
+  crashed?: true;
   go?: string;
   /** Rust: the rust-analyzer binary, and its own version line. */
   rustAnalyzer?: string;
@@ -218,6 +220,7 @@ function rustState(
         typeof unavailable.key === "string"
           ? unavailable.key
           : `unavailable:${String(unavailable.reason)}`,
+      ...(unavailable.crashed === true ? { crashed: true } : {}),
     };
   const available = own.find((note) => note.status === "available");
   if (!available)
