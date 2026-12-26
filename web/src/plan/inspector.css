@@ -1,0 +1,135 @@
+/* SPDX-License-Identifier: MIT */
+.architecture-detail:has(> .inspector-top) {
+  overflow-wrap: anywhere;
+}
+.inspector-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-bar);
+  margin: 0;
+  /* The way out stands at its end. */
+  padding-right: calc(var(--control-bar) + var(--space-2));
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+.inspector-top > code {
+  overflow: hidden;
+  max-width: 18ch;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inspector-top > .button {
+  margin-left: auto;
+}
+.architecture-detail > .inspector-top ~ h2 {
+  margin: var(--space-2) 0 var(--space-1);
+}
+.architecture-detail > .inspector-top ~ h2:focus-visible {
+  outline-offset: 4px;
+}
+.architecture-detail > .inspector-top ~ :is(h3, section, details) {
+  margin: var(--space-4) 0 0;
+}
+.architecture-detail > .inspector-top ~ section h3 {
+  margin: 0 0 var(--space-1);
+}
+.architecture-detail > .inspector-top ~ h3 + p {
+  margin-top: var(--space-1);
+}
+.architecture-detail .record-summary {
+  max-width: 62ch;
+  margin: 0;
+  white-space: pre-line;
+}
+.architecture-detail dl.inspector-facts {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-3) 0 0;
+}
+.inspector-facts dt {
+  min-width: 0;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.inspector-facts dd {
+  display: flex;
+  align-items: center;
+}
+.inspector-facts .text-link {
+  text-align: left;
+}
+.inspector-facts .record-state {
+  flex: none;
+  white-space: nowrap;
+  display: flex;
+  margin: 0;
+}
+.inspector-facts .eyebrow {
+  margin: 0 0 0 var(--space-3);
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.inspector-links ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inspector-links li {
+  padding: var(--space-1) 0;
+}
+.inspector-links .text-link {
+  text-align: left;
+}
+.inspector-links small {
+  margin-left: var(--space-2);
+  color: var(--ink-2);
+}
+.inspector-links .warn {
+  color: var(--lichen);
+}
+.inspector-missing {
+  margin: var(--space-4) 0 0;
+  color: var(--ink-2);
+}
+/* Its code: a line for each, without a card or a dot. */
+.architecture-detail > .inspector-top ~ section :is(p, h4) {
+  margin: var(--space-1) 0;
+}
+[aria-labelledby="record-code-links"] ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[aria-labelledby="record-code-links"] li {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+@media (max-width: 700px) {
+  .inspector-top {
+    padding-right: 0;
+  }
+}
+/* What to do next: the first thing one reads after what it is called. */
+.architecture-detail .next-step {
+  max-width: 62ch;
+  margin: var(--space-2) 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--action);
+  background: var(--selection);
+}
+.next-step .text-link {
+  display: inline;
+  text-align: left;
+}
+.inspector-links .verb {
+  margin: 0;
+}
+.link-changed {
+  display: block;
+}
+.architecture-detail .still-fits {
+  margin: var(--space-1) 0 0;
+}

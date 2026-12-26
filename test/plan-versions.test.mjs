@@ -3488,6 +3488,193 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       Object.fromEntries([...named].map(([id, { state }]) => [id, state])),
       alone,
     );
+    // Each state says what it comes from, from where it was judged.
+    const reasoned = await project();
+    try {
+      const at = { root: reasoned, writer };
+      const part = (item, parent) => ({ item, title: item, parent });
+      const component = (item) => ({ item, title: item, kind: "component" });
+      await changePlanVersion({
+        ...at,
+        action: "start",
+        id: "v1",
+        items: [
+          { item: "F", title: "start()", kind: "function", parent: "MADE" },
+          { item: "R", title: "Nothing yet" },
+          component("OWN"),
+          part("OWN1", "OWN"),
+          component("MADE"),
+          component("OPEN"),
+          part("OPEN1", "OPEN"),
+          component("GONE"),
+          part("GONE1", "GONE"),
+          component("HOLLOW"),
+          part("HOLLOW1", "HOLLOW"),
+          component("LEFT"),
+          part("LEFT1", "LEFT"),
+          { item: "Q", title: "Which?", kind: "question" },
+          { item: "QGONE", title: "Whether?", kind: "question" },
+          {
+            item: "D",
+            title: "This",
+            kind: "decision",
+            status: "accepted",
+            connections: [{ kind: "satisfies", to: "Q" }],
+          },
+        ],
+      });
+      const starts = {};
+      for (const record of ["F", "OWN"])
+        starts[record] = (
+          await createCodeLink({ ...at, record, selector: "start" })
+        ).link.id;
+      for (const item of ["GONE", "QGONE", "HOLLOW1"])
+        await changePlanVersion({ ...at, action: "drop", item });
+      await changePlanVersion({ ...at, action: "disable", item: "LEFT" });
+      const { states: why } = await planShownStates(at, [
+        "F",
+        "R",
+        "OWN",
+        "MADE",
+        "OPEN",
+        "GONE",
+        "LEFT",
+        "Q",
+        "QGONE",
+        "D",
+      ]);
+      assert.deepEqual(
+        [...why].map(([id, { state, because }]) => [id, state, because]),
+        [
+          ["F", "built", "code"],
+          ["R", "planned", "nothing"],
+          ["OWN", "built", "code"],
+          ["MADE", "built", "parts"],
+          ["OPEN", "planned", "parts"],
+          ["GONE", "dropped", "version"],
+          ["LEFT", "disabled", "version"],
+          ["Q", "answered", "satisfier"],
+          ["QGONE", "dropped", "version"],
+          ["D", "accepted", "status"],
+        ],
+      );
+      // And what to do next, told from the same reads.
+      const held = {};
+      const service = studio.createStudioService(reasoned);
+      const next = async (...ids) => {
+        const told = {};
+        for (const id of ids) {
+          const { next } = await answerPlan(
+            service,
+            held,
+            { what: "version", id: "plan:" + id },
+            new AbortController().signal,
+          );
+          told[id] = next;
+        }
+        return told;
+      };
+      try {
+        assert.deepEqual(
+          await next("R", "OPEN", "GONE", "LEFT", "HOLLOW", "F"),
+          {
+            R: { do: "build", owner: undefined },
+            OPEN: { do: "wait" },
+            GONE: { do: "nothing", why: "dropped", version: "v1" },
+            LEFT: { do: "nothing", why: "left-out", version: "v1" },
+            HOLLOW: { do: "no-parts-left" },
+            F: { do: "nothing", why: "done" },
+          },
+        );
+        // A later version: what was dropped or left out was so in the one
+        // before; a finished component has work again with a new part.
+        await changePlanVersion({
+          ...at,
+          action: "finish",
+          next: { id: "v2" },
+          rest: "carry",
+          reason: "later",
+        });
+        await changePlanVersion({
+          ...at,
+          action: "plan",
+          items: [
+            { item: "NEW", title: "New part", parent: "MADE", owner: "ann" },
+            { item: "F", note: "Said in other words." },
+            { ...component("ONLY"), requires: "parts" },
+          ],
+        });
+        await changePlanVersion({ ...at, action: "drop", item: "F" });
+        await changePlanVersion({ ...at, action: "drop", item: "OWN1" });
+        assert.deepEqual(
+          await next("GONE", "LEFT", "MADE", "NEW", "ONLY", "OWN"),
+          {
+            GONE: { do: "nothing", why: "dropped", version: "v1" },
+            LEFT: { do: "nothing", why: "left-out", version: "v1" },
+            MADE: {
+              do: "parts",
+              parts: [{ id: "plan:NEW", name: "New part" }],
+              more: 0,
+            },
+            NEW: { do: "build", owner: "ann" },
+            // Code of its own would not count.
+            ONLY: { do: "add-parts" },
+            OWN: { do: "nothing", why: "done" },
+          },
+        );
+        // Only the record changed: its code is not said to have changed.
+        await editPlanned(
+          service,
+          {
+            item: "OWN",
+            note: "Said in other words.",
+          },
+          new AbortController().signal,
+        );
+        assert.deepEqual(await next("OWN"), {
+          OWN: { do: "still-fits", link: starts.OWN, code: "start", more: 0 },
+        });
+        await changePlanVersion({
+          ...at,
+          action: "plan",
+          items: [{ item: "OWN" }],
+        });
+        // Its code is linked already: what is left is to change it.
+        assert.deepEqual(await next("OWN"), {
+          OWN: { do: "change-code", owner: undefined, version: "v2" },
+        });
+        await changePlanVersion({ ...at, action: "drop", item: "OWN" });
+        // Dropped, it asks for no work, whatever its link says.
+        assert.deepEqual(await next("OWN"), {
+          OWN: { do: "nothing", why: "dropped", version: "v2" },
+        });
+        // Moved with the same text, its code is not said to have changed.
+        await changePlanVersion({ ...at, action: "replan", item: "F" });
+        await writeFile(join(reasoned, "ts", "moved.ts"), tsSource);
+        await rm(join(reasoned, "ts", "app.ts"));
+        await executeGraph({ command: "index", root: reasoned });
+        assert.deepEqual(await next("F"), {
+          F: {
+            do: "moved-code",
+            to: "ts/moved.ts",
+            link: starts.F,
+            code: "start",
+            more: 0,
+          },
+        });
+        // Code that was never read is neither changed nor gone.
+        await closePlan(held);
+        await rm(storagePath(reasoned, "graph"), { force: true });
+        assert.deepEqual(await next("F"), {
+          F: { do: "read-code", link: starts.F, code: "start", more: 0 },
+        });
+      } finally {
+        await closePlan(held);
+        await studio.close(service);
+      }
+    } finally {
+      await rm(reasoned, { recursive: true, force: true });
+    }
     // The pass is kept between calls (the same answer object) only while
     // nothing it reads changed: a version change, a link change and an
     // edit of the linked code, re-indexed, are each read afresh.
@@ -4019,6 +4206,15 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           items.map((i) => [i.item, [i.state, i.status].filter(Boolean)]),
         );
       };
+      // So does a record read in it, with the status it had then.
+      const D = cases.find(
+        ({ kind, shown }) => kind === "decision" && shown.now === "superseded",
+      ).item;
+      for (const root of [stood, pulled, others.at(-1)])
+        assert.equal(
+          (await planItemDetail({ root, item: D, version: "v1" })).status,
+          "accepted",
+        );
       const ofV1 = await rowsOf(stood, "v1");
       assert.deepEqual(
         Object.values(ofV1).flat().sort(),

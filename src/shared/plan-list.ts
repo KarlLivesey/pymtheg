@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT
+import type { ShownState } from "../architecture/plan-shown-state.js";
+import type { WorkIssue } from "../architecture/work.js";
+import type { NamedRecord, RecordNext } from "./record-next.js";
 // The list of the plan as Studio reads it: a page of one of its views, each
 // record as one row whichever view it stands in.
 
@@ -40,13 +43,33 @@ export interface PlanListVersion {
   leftOut: number;
 }
 
+/** How a record stands, all of it from one reading. */
+export interface RecordInVersion {
+  /** The open version; none is open without it. */
+  version?: string;
+  /** What kind of work it is, while it is outstanding there. */
+  work?: "decide" | "implement" | "review" | "answer" | "design" | "evidence";
+  /** What it cannot be built before, the first to build first. */
+  waitsFor: NamedRecord[];
+  /** All of them: a long list is not told in full. */
+  waits: number;
+  /** Its state and where that comes from; not of an earlier plan. */
+  shown?: ShownState;
+  /** What to do with it next; not of an earlier plan. */
+  next?: RecordNext;
+  /** What the checks say about it. */
+  issues: WorkIssue[];
+}
+
 /** What is wrong with a record, or what it waits for. */
 export interface RowTrouble {
   /** The worst of it in a few words, for the row. */
   brief: string;
   /** How many other things there are. */
   more: number;
-  /** Only waiting: nothing is wrong with it. */
+  /** Its code and the plan have come apart. */
+  drift?: true;
+  /** Only waiting, or waited for: nothing is wrong with it. */
   waits?: true;
 }
 export interface PlanListRow {

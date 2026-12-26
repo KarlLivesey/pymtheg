@@ -440,7 +440,7 @@ try {
     root,
     source: "test",
     action: "plan",
-    items: [step(9)],
+    items: [{ ...step(9), connections: [{ kind: "depends-on", to: "N1" }] }],
   });
   await reading;
   await page.goBack();
@@ -455,6 +455,42 @@ try {
   await expect(detail).toContainText("Design 93");
   await page.goBack();
   await expect(line("Design 93")).toBeFocused();
+  // What waits says for what, and leads there.
+  await clear.click();
+  await which("Next").click();
+  await line("Step 9").click();
+  await expect(detail).toContainText("Waits for");
+  await expect(detail).toContainText("N1 Step 1");
+  // It says so all the while another writer saves and it is read again.
+  await detail.evaluate((e) => {
+    const seen = window as unknown as { gaps: number };
+    seen.gaps = 0;
+    new MutationObserver(() => {
+      if (!/Waits for.*N1 Step 1/.test(e.textContent)) seen.gaps++;
+    }).observe(e, { childList: true, subtree: true, characterData: true });
+  });
+  const waitsRead = page.waitForResponse(/record-in-version\?/);
+  await changePlanVersion({
+    root,
+    source: "Test",
+    action: "plan",
+    items: [step(10)],
+  });
+  await (await waitsRead).finished();
+  await expect(line("Step 10")).toBeVisible();
+  await expect(detail.getByText("History", { exact: true })).toHaveCount(1);
+  assert.equal(
+    await page.evaluate(() => (window as unknown as { gaps: number }).gaps),
+    0,
+  );
+  await detail.getByRole("button", { name: "N1 Step 1" }).first().click();
+  await expect(
+    detail.getByRole("heading", { name: "Step 1", exact: true }),
+  ).toBeVisible();
+  await expect(detail).not.toContainText("Waits for");
+  await back.click();
+  await which("All").click();
+  await showSections();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => scrollTo(0, 0));
   // The line itself, not whichever is drawn first while the width changes.
@@ -483,16 +519,25 @@ try {
     await chosen.focus();
     const top = async () => (await chosen.boundingBox())!.y;
     const before = await top();
-    for (const way of ["button", "Back", "Escape"]) {
-      await chosen.click();
+    for (const way of ["button", "Back", "Back again", "Escape"]) {
+      // Forward goes into the record that Back came out of.
+      if (way === "Back again") await page.goForward();
+      else await chosen.click();
       await expect(back).toBeVisible();
-      await expect(rows.first()).toBeHidden();
+      // On a phone it takes the list's place; on a tablet it lies over it.
+      await expect(rows.first()).toBeVisible({ visible: width > 700 });
       if (way === "button") await back.click();
-      else if (way === "Back") await page.goBack();
+      else if (way.startsWith("Back")) await page.goBack();
       else {
         await back.focus();
         await page.keyboard.press("Escape");
+        // Beside its line it goes there first, and is closed from it.
+        if (width > 700) {
+          await expect(chosen).toBeFocused();
+          await page.keyboard.press("Escape");
+        }
       }
+      await expect(back).toHaveCount(0);
       await expect(chosen).toBeFocused();
       assert.ok(
         Math.abs((await top()) - before) < 1.5,

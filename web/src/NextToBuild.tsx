@@ -146,6 +146,8 @@ export function NextToBuild({
                   {" — "}
                   {n.ready ? (
                     "ready"
+                  ) : !n.waitsFor.length ? (
+                    "its code cannot be found"
                   ) : (
                     <>
                       waits for{" "}
