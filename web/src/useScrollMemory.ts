@@ -15,6 +15,10 @@ import { shownAt } from "./usePlaces";
 const storeKey = "pymtheg-places";
 /** Said by a view that has put itself back in its place. */
 export const placed = "pymtheg-placed";
+const leaving = "pymtheg-leaving";
+/** Said right before what was asked for takes the place of what is shown: the
+ * browser tells of a scroll a frame late, and then of the new view. */
+export const sayLeaving = () => window.dispatchEvent(new Event(leaving));
 interface Spot {
   /** How far down each part was, by its name. */
   at: Record<string, number>;
@@ -122,6 +126,10 @@ export function useScrollMemory(
       moved.add(part);
       if (!holding || holding.scrolled(part)) keep();
     };
+    const leave = () => {
+      moved.add(pageOf(element));
+      keep();
+    };
     const press = ({ target }: Event) => {
       // The browser may not have told of the last scrolling yet.
       moved.add(pageOf(element));
@@ -152,6 +160,7 @@ export function useScrollMemory(
     window.addEventListener("scroll", scrolled, early);
     window.addEventListener("click", press, early);
     window.addEventListener("keydown", press, early);
+    window.addEventListener(leaving, leave, { signal });
     element.addEventListener("focusin", focused, { signal });
     window.addEventListener("pagehide", save, { signal });
     return () => stop.abort();
