@@ -4,6 +4,9 @@ import type { ProjectView, StudioEvent } from "../../src/studio/protocol";
 import { api, ApiError, events, project } from "./api";
 import { onNewSession } from "./session";
 
+const newAddress =
+  "Studio is open under a new address. This tab still holds what was not saved in it. Open the new address in another tab, or start here again without it.";
+
 /** Restore the editor only once. On reconnect, subscribe before reading the
  * snapshot so events during the read follow it in stream order. */
 export function useWorkspaceConnection(
@@ -17,16 +20,7 @@ export function useWorkspaceConnection(
   const [message, setMessage] = useState("Opening workspace…");
   const [canRetry, setCanRetry] = useState(false);
   const [enter, setEnter] = useState<(() => void) | null>(null);
-  useEffect(
-    () =>
-      onNewSession((enter) => {
-        setEnter(() => enter);
-        setMessage(
-          "Studio is open under a new address. This tab still holds what was not saved in it. Open the new address in another tab, or start here again without it.",
-        );
-      }),
-    [],
-  );
+  useEffect(() => onNewSession((enter) => setEnter(() => enter)), []);
   const restore = useEffectEvent(open);
   const update = useEffectEvent(refresh);
   const deliver = useEffectEvent(receive);
@@ -84,8 +78,9 @@ export function useWorkspaceConnection(
     };
   }, [attempt]);
   return {
-    connected: !message,
-    message,
+    connected: !message && !enter,
+    // Whatever becomes of this tab's own connection meanwhile.
+    message: enter ? newAddress : message,
     retry: canRetry && !enter ? retry : null,
     enter,
   };
