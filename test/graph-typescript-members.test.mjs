@@ -790,6 +790,12 @@ test("what every caller in the project hands over settles an untyped parameter",
       "export const other = globalThis.other;\nexport function apart(plugin) { void plugin; }\n",
   });
   for (const name of ["inside", "later"]) delete files[`lib/${name}.js`];
+  // Two function types alike but for what they give two calls on.
+  files["lib/deep.js"] =
+    "export function deep(make) { make()().start(); }\nexport function keep(any) { any.none(); }\n";
+  for (const kind of ["X", "Y"])
+    files[`use/deep-${kind}.ts`] =
+      `import { deep, keep } from "../lib/deep.js";\nimport { ${kind} } from "../lib/kinds.js";\ninterface Factory${kind} { (): ${kind} }\ndeclare const make: Factory${kind};\nkeep(new ${kind}());\nkeep(make);\ndeep(() => make);\n`;
   await project(files, async (graph) => {
     const file = {
       inside: "lib/inside.ts",
@@ -806,6 +812,10 @@ test("what every caller in the project hands over settles an untyped parameter",
       types.map(({ id }) => id.split(" ")[0]),
       ["", ""],
     );
+    assert.deepEqual(targets(graph.link("lib/deep.js", "start", "calls")), [
+      "X.start",
+      "Y.start",
+    ]);
     for (const [name, [, kinds]] of Object.entries(ways)) {
       const link = graph.link(file[name] ?? `lib/${name}.js`, "start", "calls");
       const said = JSON.stringify(link.data);
