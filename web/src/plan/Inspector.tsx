@@ -202,6 +202,12 @@ export function Inspector({
     if (folded) folded.open = true;
     at.focus({ preventScroll: true });
     at.scrollIntoView({ block: "nearest" });
+    return at;
+  };
+  /** Presses what is further down, or leads there while it is not offered. */
+  const pressAt = (button: string, or: string) => {
+    const at = goTo(button, or);
+    if (at?.matches(button)) at.click();
   };
   const code = (
     <RecordCodeLinks
@@ -271,6 +277,7 @@ export function Inspector({
           onEdit={onEdit}
           inspect={inspect}
           goTo={goTo}
+          pressAt={pressAt}
           faults={wrong.length}
         />
       )}
@@ -516,23 +523,23 @@ export function Inspector({
             Open original document ↗
           </button>
         </p>
+        {native && entity.conflictOf ? (
+          // Delete works by ID, which names every duplicate definition.
+          <p className="muted">
+            This ID has more than one definition. Edit one of them to a new ID
+            to resolve the duplicate; then either can be deleted.
+          </p>
+        ) : native ? (
+          <RemovePlanRecord
+            key={`remove ${entity.id}`}
+            id={planItemSchema.parse(detail.data).id}
+            contentHash={entity.contentHash}
+            disabled={blocked}
+            onRemoved={onRemoved}
+          />
+        ) : null}
         <pre>{JSON.stringify(detail.data, null, 2)}</pre>
       </details>
-      {native && entity.conflictOf ? (
-        // Delete works by ID, which names every duplicate definition.
-        <p className="muted">
-          This ID has more than one definition. Edit one of them to a new ID to
-          resolve the duplicate; then either can be deleted.
-        </p>
-      ) : native ? (
-        <RemovePlanRecord
-          key={`remove ${entity.id}`}
-          id={planItemSchema.parse(detail.data).id}
-          contentHash={entity.contentHash}
-          disabled={blocked}
-          onRemoved={onRemoved}
-        />
-      ) : null}
     </>
   );
 }

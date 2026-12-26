@@ -64,6 +64,7 @@ import {
   textUnit,
 } from "./toolchain-join-text.js";
 import { openDerives, type DerivedFor } from "./toolchain-derives.js";
+import { openUnwritten } from "./toolchain-unwritten.js";
 import type { KeptNames } from "./toolchain-expansions.js";
 import { namesImpl, selfTypes } from "./toolchain-self-type.js";
 import {
@@ -137,6 +138,9 @@ export interface LinkTrace {
   receiver: boolean;
   /** The answer is a trait's own method: which impl runs is not said. */
   dispatch?: true;
+  /** The answer is the type: this method of it is in no code that was read
+   * (toolchain-unwritten.ts). */
+  unwritten?: string;
   /** Receiver-typed: the graph id of the enclosing function, when known. */
   enclosing?: string;
   /** For `Self`: the index of the link of the type in its impl's header. */
@@ -341,7 +345,20 @@ export function joinScip(
   const { seen, duplicateDocuments } = scip;
   const symbols = symbolsByFile(files, texts);
   const derived = openDerives(files, texts, scip);
+  const unwritten = openUnwritten(files, defs);
   const tracer = createTraceRecorder(scip, texts, symbols, ambiguous);
+  const declared = (symbol: string) => {
+    const def = defs.get(symbol);
+    if (!def || defCount.get(symbol) !== 1) return undefined;
+    const found = symbolAt(
+      symbols,
+      def.path,
+      def.s,
+      textSlice(texts.get(def.path)!, def.s, def.e).replace(/^r#/, ""),
+      GRAPH_KINDS[category(parseSymbol(symbol))],
+    );
+    return found && { path: def.path, id: found.id };
+  };
   // ---- every parsed link
   const answers = new Map<string, Map<number, string>>();
   const localAnswers = new Map<string, Set<number>>();
@@ -585,7 +602,15 @@ export function joinScip(
           }
           if (checkoutCrates.has(`${p.crate} ${p.version}`)) {
             const method = derived(best.symbol, p);
-            if (!method) return "unapplied:generated";
+            if (!method) {
+              const type = unwritten(best.symbol, p);
+              const own = type && declared(type)?.id;
+              if (!own) return "unapplied:generated";
+              offer(f.path, index, own);
+              trace(index, site.s, e);
+              tracer.traces.get(f.path)!.get(index)!.unwritten = p.last;
+              return "answer:unwritten-method";
+            }
             const { symbol, type: derivedFor } = method;
             offerLibrary(f.path, index, {
               ...{ ecosystem: "rust-std", unit: "core", symbol },
@@ -669,18 +694,6 @@ export function joinScip(
       }
     });
   }
-  const declared = (symbol: string) => {
-    const def = defs.get(symbol);
-    if (!def || defCount.get(symbol) !== 1) return undefined;
-    const found = symbolAt(
-      symbols,
-      def.path,
-      def.s,
-      textSlice(texts.get(def.path)!, def.s, def.e).replace(/^r#/, ""),
-      GRAPH_KINDS[category(parseSymbol(symbol))],
-    );
-    return found && { path: def.path, id: found.id };
-  };
   return {
     declared,
     answers,

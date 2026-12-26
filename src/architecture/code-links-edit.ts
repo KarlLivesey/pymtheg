@@ -15,6 +15,7 @@ import {
 import type { ArchitectureStore } from "./store.js";
 import {
   findLink,
+  linkById,
   lockError,
   planningRecords,
   projectRoot,
@@ -168,6 +169,29 @@ export async function removeCodeLink(
       status: "removed" as const,
       link: { ...link, removed: true },
     };
+  });
+}
+
+/** Puts a link back as it was `before` a refresh, if it is still as that
+ * left it (`after`). The refresh stays in the history, with this after it. */
+export async function restoreCodeLink(
+  input: CodeLinkOptions & { before: StoredCodeLink; after: StoredCodeLink },
+): Promise<void> {
+  const root = await projectRoot(input.root);
+  await withWriteStore(root, input, async (store) => {
+    const { before, after } = input;
+    const now = linkById(store, after.id);
+    if (!now || now.removed || JSON.stringify(now) !== JSON.stringify(after))
+      throw new CodeLinkError(
+        "link-changed",
+        "The link was changed or removed since.",
+      );
+    const row = storeCodeLinkRows(store!).find((r) => r.id === after.id)!;
+    await writeStoreCodeLink(store!, row.key, {
+      ...before,
+      id: undefined,
+      removed: undefined,
+    });
   });
 }
 

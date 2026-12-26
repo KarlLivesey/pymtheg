@@ -173,11 +173,15 @@ async function reach(path: string, options: RequestInit) {
     throw error instanceof TypeError ? new NoAnswer() : error;
   }
 }
+const conflictKinds = ["architecture", "design-files", "request"] as const;
+type ConflictKind = (typeof conflictKinds)[number];
 export class ApiError extends SaidError {
   constructor(
     readonly status: number,
     message: string,
-    readonly conflictKind?: "architecture" | "request" | undefined,
+    /** Of a 409: what it is about was changed, the design files cannot be
+     * loaded, or the request cannot be done now. */
+    readonly conflictKind?: ConflictKind | undefined,
   ) {
     super(message);
   }
@@ -243,10 +247,8 @@ export async function apiJson(
         : record(value) && typeof value.error === "string"
           ? value.error
           : `Request failed (${response.status})`,
-      record(value) &&
-      (value.conflictKind === "architecture" ||
-        value.conflictKind === "request")
-        ? value.conflictKind
+      record(value)
+        ? conflictKinds.find((kind) => kind === value.conflictKind)
         : undefined,
     );
   return value;

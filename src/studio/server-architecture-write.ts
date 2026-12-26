@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { randomUUID } from "node:crypto";
 import { keepAnswers } from "./service-overview.js";
 import { personInStudio } from "../architecture/recent-saves.js";
 import { architectureLimits } from "../architecture/limits.js";
@@ -10,6 +11,8 @@ import {
   refreshCodeLink,
   removeCodeLink,
 } from "../architecture/code-links.js";
+import { restoreCodeLink } from "../architecture/code-links-edit.js";
+import type { StoredCodeLink } from "../architecture/code-links-types.js";
 import { StudioError } from "./service.js";
 import { z } from "zod";
 import { draftKeySchema } from "../architecture/draft.js";
@@ -34,6 +37,27 @@ async function conflictsOf(service: studio.StudioService) {
   const conflicts = await studio.architecturePrivateConflicts(service);
   return conflicts.length ? { privateConflicts: conflicts } : {};
 }
+/** What the last changes of code links replaced, to be put back while the
+ * page still offers it. */
+type LinkChange = { before: StoredCodeLink; after: StoredCodeLink };
+const linksBefore = new WeakMap<
+  studio.StudioService,
+  Map<string, LinkChange>
+>();
+const linksKept = 20;
+function keepLinkBefore(
+  service: studio.StudioService,
+  before: StoredCodeLink,
+  after: StoredCodeLink,
+) {
+  const kept = linksBefore.get(service) ?? new Map<string, LinkChange>();
+  linksBefore.set(service, kept);
+  const undo = randomUUID();
+  kept.set(undo, { before, after });
+  if (kept.size > linksKept) kept.delete(kept.keys().next().value!);
+  return undo;
+}
+
 /** A link write's answer with the paths the shared design and a private
  * source both hold, read after the write. */
 async function withConflicts<T extends object>(
@@ -137,12 +161,30 @@ export async function architectureWriteRoutes({
           ? { expectedTarget: data.expectedTarget }
           : {}),
       }).catch(linkChanged);
+      const undo =
+        result.status === "refreshed"
+          ? keepLinkBefore(service, result.before.link, result.link)
+          : undefined;
       return send(
         await withConflicts(service, {
           status: result.status,
           message: result.message,
+          ...(undo ? { undo } : {}),
         }),
       );
+    }
+    if (url.pathname === "/api/architecture/code-links/undo") {
+      const kept =
+        object(data) && typeof data.undo === "string"
+          ? linksBefore.get(service)?.get(data.undo)
+          : undefined;
+      if (!kept)
+        throw new StudioError(
+          409,
+          "Studio no longer has what it was before. Nothing was changed.",
+        );
+      await restoreCodeLink({ root: service.root, ...kept }).catch(linkChanged);
+      return send(await withConflicts(service, { status: "restored" }));
     }
     if (url.pathname === "/api/architecture/draft") {
       if (!object(data) || !Number.isSafeInteger(data.version))
@@ -319,11 +361,18 @@ export async function architectureWriteRoutes({
           typeof data.target.originalId !== "string" ||
           (data.target.itemIndex !== undefined &&
             (!Number.isSafeInteger(data.target.itemIndex) ||
-              Number(data.target.itemIndex) < 0)))
+              Number(data.target.itemIndex) < 0)) ||
+          (data.target.backTo !== undefined &&
+            typeof data.target.backTo !== "string"))
       )
         throw new StudioError(400, "Planning record source is invalid");
       const target = data.target as
-        | { document: string; originalId: string; itemIndex?: number }
+        | {
+            document: string;
+            originalId: string;
+            itemIndex?: number;
+            backTo?: string;
+          }
         | undefined;
       const saved = await studio.savePlanItem(
         service,

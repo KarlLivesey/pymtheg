@@ -53,6 +53,7 @@ import {
   storeHasRevision,
   storeRecordSide,
   checkStoredDocuments,
+  type ArchitectureStore,
 } from "../architecture/store.js";
 import type { RecordSide } from "../architecture/record-changes.js";
 import type { ArchitectureView } from "../architecture/view.js";
@@ -96,12 +97,42 @@ function withoutId(raw: unknown) {
   return rest;
 }
 
+/** A record as an earlier revision has it. */
+function formerRecord(
+  store: ArchitectureStore,
+  revision: string,
+  path: string,
+  id: string,
+  ordinal: number,
+): PlanItem {
+  const found = storeHasRevision(store, revision)
+    ? planSchema
+        .parse(JSON.parse(readStoreDocument(store, revision, path).text))
+        .items.filter((item) => item.id === id)[ordinal]
+    : undefined;
+  if (!found)
+    throw new StudioError(
+      409,
+      "What it was before is not kept any more. Nothing was changed.",
+    );
+  return found;
+}
+function clear(item: PlanItem) {
+  for (const key of Object.keys(item))
+    delete (item as unknown as Record<string, unknown>)[key];
+  return item;
+}
+
 export interface PlanEditTarget {
   document: string;
   originalId: string;
   itemIndex?: number | undefined;
   /** A graph connection depends on both records as the user saw them. */
   requireCurrent?: boolean;
+  /** Takes the save of the given revision back: the record is put back as
+   * this earlier revision has it, with what the server keeps in it, if it is
+   * still as that save left it. */
+  backTo?: string | undefined;
 }
 
 export async function savePlanItem(
@@ -230,13 +261,19 @@ export async function savePlanItem(
     const before = originals[ordinal]?.value,
       now = candidates[ordinal]?.value;
     const position = candidates[ordinal]?.index ?? -1;
+    const former =
+      target?.backTo === undefined
+        ? undefined
+        : formerRecord(store, target.backTo, path, originalId, ordinal);
     if (
       JSON.stringify(before) !== JSON.stringify(now) &&
-      JSON.stringify(now) !== JSON.stringify(item)
+      (former || JSON.stringify(now) !== JSON.stringify(item))
     )
       throw new ArchitectureConflict(
         "This planning record changed since your edit began. Review the current record before applying your changes.",
       );
+    // As it was: nothing of it is worked out anew.
+    if (former) Object.assign(clear(item), former);
     if (item.id !== originalId && current.items.some((i) => i.id === item.id))
       throw new ArchitectureConflict(
         "That record ID is already in this document. Choose a unique ID.",
@@ -404,6 +441,7 @@ export async function savePlanItem(
     // Baselines are server-owned change markers, never reviews. Only the
     // explicit acknowledgement (a new linkReviewRevision) reviews links.
     const newlyReviewed =
+      !former &&
       !!item.linkReviewRevision &&
       item.linkReviewRevision !== now?.linkReviewRevision;
     if (newlyReviewed && !storeHasRevision(store, item.linkReviewRevision!))
@@ -419,8 +457,8 @@ export async function savePlanItem(
         : [],
     );
     const previousTargets = new Set(now?.links.map((link) => link.target));
-    const linkBaselines: Record<string, string> = {};
-    if (!newlyReviewed)
+    const linkBaselines: Record<string, string> = former?.linkBaselines ?? {};
+    if (!newlyReviewed && !former)
       for (const { target: linked } of item.links) {
         if (
           linked.startsWith("source:") ||
@@ -453,7 +491,7 @@ export async function savePlanItem(
       !current.items.some((i, at) => at !== position && i.id === originalId)
     )
       item.previousIds = renamedRecord(now, item.id).previousIds;
-    updateDecision(now, item, headId ?? "");
+    if (!former) updateDecision(now, item, headId ?? "");
     if (position < 0) current.items.push(item);
     else current.items[position] = item;
     const read = head ? storeDocumentReader(store, head.id) : null;

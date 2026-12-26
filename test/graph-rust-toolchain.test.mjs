@@ -349,6 +349,20 @@ test("gates: a symbol of the wrong kind, defined more than once, a trait's metho
     assert.equal(caller.data.toolchain, undefined, name);
     assert.ok(counts[why] >= 1, `${name}, ${why}: ${JSON.stringify(counts)}`);
   }
+  // A method of the type's own that no code has: the call leads to the type,
+  // unless the crate has a second type of that name.
+  const made = [sym("a/impl#[Thing]made().")];
+  const { caller, dump } = await gateCase(made, {}, { query: ["caller"] });
+  const shown = dump.query.data.links.find((link) => link.id === caller.id);
+  assert.deepEqual(
+    [caller.resolution, shown.target?.name, shown.unwrittenMethod],
+    ["resolved", "Thing", "made"],
+  );
+  const other = at(GATES["src/b.rs"], "pub struct Other", "Other");
+  const two = await gateCase(made, {
+    docs: { "src/b.rs": [[...other, sym("b/Thing#"), true]] },
+  });
+  assert.equal(two.caller.resolution, "unresolved");
 });
 
 test("gates: a source-only target the toolchain disagrees with is kept and counted, whether a library or a checkout target", async () => {
