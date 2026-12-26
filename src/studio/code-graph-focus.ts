@@ -4,6 +4,7 @@
 // declarations. Each step reads only the links of the declarations reached
 // so far.
 import { shownName } from "../shared/symbol-names.js";
+import { generatedMethod } from "../graph/command-queries-view.js";
 import { leavesOut, leftOutLine } from "../graph/left-out.js";
 import {
   callRoute,
@@ -35,6 +36,8 @@ export interface FocusNode {
 interface CallSite {
   file: string;
   line: number;
+  /** The called method, where the call leads to its type (`unwrittenText`). */
+  method?: string;
   context?: SourceContext;
 }
 export interface FocusView {
@@ -115,7 +118,12 @@ function located(
     });
   }
   const sites = links.map((link) => {
-    const site: CallSite = { file: link.file, line: 0 };
+    const { unwrittenMethod: method } = generatedMethod(link);
+    const site: CallSite = {
+      file: link.file,
+      line: 0,
+      ...(method ? { method } : {}),
+    };
     const offset = link.range.start;
     request(site.file, (file) => {
       const context = sourceContext(file, offset);

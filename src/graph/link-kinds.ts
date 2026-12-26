@@ -8,3 +8,7 @@
  * `data.through` says it goes through.
  */
 export const LOCAL_CALLS = "local-calls";
+
+/** What is said of a link's `unwrittenMethod`, which leads to the type. */
+export const unwrittenText =
+  "in no code that was read: a macro, a build script or a file that was not read has it";

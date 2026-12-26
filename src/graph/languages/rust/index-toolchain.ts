@@ -216,10 +216,16 @@ export function decideToolchain(
     };
   };
   /** Marks an answer that is a trait's own method: an impl may run instead. */
-  const dispatched = (trace: Json | undefined) =>
-    (trace as { dispatch?: true } | undefined)?.dispatch
-      ? { dispatch: "trait-method" }
-      : {};
+  const dispatched = (trace: Json | undefined) => {
+    const { dispatch, unwritten } = (trace ?? {}) as {
+      dispatch?: true;
+      unwritten?: string;
+    };
+    return {
+      ...(dispatch ? { dispatch: "trait-method" } : {}),
+      ...(unwritten ? { unwrittenMethod: unwritten } : {}),
+    };
+  };
   /**
    * D24: a library answer is offered here. Opaque sites and complete cfg
    * target sets gate offers; an answer that passes is recorded as
@@ -490,6 +496,11 @@ export function decideToolchain(
   // a type picks is an answer: no method, and no item of a trait.
   const alone = new Map<Asked[1], boolean>();
   const unsettled = new Set<SymbolFact>();
+  // Where a call has no answer, or a method no code has differs, what that
+  // gives is not known: such a method there may be one of another type.
+  const unknown = new Set<SymbolFact>();
+  const unwrittenIn = ([, , , trace]: Asked) =>
+    !!(trace as { unwritten?: string } | undefined)?.unwritten;
   const pickedByType = (asked: Asked) => !!asked[2].method || ofTrait(asked);
   const ofTrait = ([, , , trace, target, library]: Asked) =>
     !!(trace as { dispatch?: true } | undefined)?.dispatch ||
@@ -499,8 +510,10 @@ export function decideToolchain(
   const buildDiffers = (...asked: Asked): boolean => {
     const [file, link] = asked;
     if (alone.get(link) ?? differsAlone(...asked)) return true;
-    if (!isSecond(asked) || !pickedByType(asked)) return false;
+    if (!isSecond(asked)) return false;
     const body = bodyOf(file, link);
+    if (body && unwrittenIn(asked) && unknown.has(body)) return true;
+    if (!pickedByType(asked)) return false;
     if (body && (unsettled.has(body) || differsFor(asked, body))) return true;
     return ofTrait(asked) && traitsDiffer(asked);
   };
@@ -563,12 +576,14 @@ export function decideToolchain(
       .filter(({ kind }) => kind === "macro");
   /** Asks all links of a file before any of them is decided. */
   const settle = (file: string, links: Asked[1][], ids: readonly string[]) => {
-    const all = links.map((link, i): { known?: string; asked: Asked[] } => {
+    const all = links.map((link, i) => {
       const { tc, tcl, tcTrace, ...rest } = (link.data ?? {}) as Record<
         string,
         Json
       >;
-      const known = resolutions.get(ids[i]!)?.targetId;
+      const stored = resolutions.get(ids[i]!);
+      const known = stored?.targetId;
+      const open = !known && !stored?.library && typeof tc !== "string" && !tcl;
       const ask = (target?: string, library?: Asked[5]): Asked => [
         file,
         // `Self` differs as the name in its impl's header does.
@@ -595,10 +610,10 @@ export function decideToolchain(
                   ? []
                   : ((rest.targets ?? []) as string[])
               ).map((target) => ask(target));
-      return { ...(known ? { known } : {}), asked };
+      return { known, open, asked };
     });
     if (!all.some(({ asked }) => asked.some(isSecond))) return;
-    all.forEach(({ known, asked }, i) => {
+    all.forEach(({ known, open, asked }, i) => {
       const link = links[i]!;
       const differs = asked.some((each) => {
         // What the source alone settles holds in every build.
@@ -608,8 +623,11 @@ export function decideToolchain(
         const macro =
           link.kind === "macros" && checkout.symbolFact.get(each[4] ?? "");
         // Hygiene keeps what such a macro binds from the code after it.
+        // A method that no code has takes no answer from the others here, as
+        // an open link takes none: only from those of its kind (`unknown`).
         return (
-          (own || (!!macro && differsFor(each, macro))) &&
+          ((own && !unwrittenIn(each)) ||
+            (!!macro && differsFor(each, macro))) &&
           !(
             macro &&
             each[2].statement &&
@@ -617,8 +635,11 @@ export function decideToolchain(
           )
         );
       });
-      const body = differs && bodyOf(file, link);
-      if (body) unsettled.add(body);
+      const doubt =
+        open || (asked.some(unwrittenIn) && alone.get(link) === true);
+      const body = (differs || doubt) && bodyOf(file, link);
+      if (body && differs) unsettled.add(body);
+      if (body && doubt) unknown.add(body);
     });
   };
   updated.forEach((f, i) => {

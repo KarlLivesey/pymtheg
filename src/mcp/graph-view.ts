@@ -152,6 +152,9 @@ export function createGraphView(response: GraphResponse): GraphView {
         certainty: l.certainty,
         ...(l.decidedBy ? { decidedBy: l.decidedBy } : {}),
         ...(l.derivedFor ? { derivedFor: clip(l.derivedFor) } : {}),
+        ...(l.unwrittenMethod
+          ? { unwrittenMethod: clip(l.unwrittenMethod) }
+          : {}),
         sourceStatus: l.sourceStatus,
         targetStatus: l.targetStatus,
         source: symbol(l.source),
