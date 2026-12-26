@@ -189,10 +189,13 @@ export function snapshotAccess(
     declarationPath(name) || name.endsWith(".json");
   const real = (name: string) => {
     if (fs.files.has(name) || fs.directories.has(name)) return name;
+    // A workspace's package comes before a copy of it that is installed.
+    const linked = realVirtualPath(fs, name);
+    if (fs.files.has(linked) || fs.directories.has(linked)) return linked;
     const installed =
       dependencies && dependencyRealpath(dependencies, dependencyPath(name));
     if (installed !== undefined) return toVirtual(installed);
-    return realVirtualPath(fs, name);
+    return linked;
   };
   const fileExists = (name: string) =>
     fs.files.has(real(name)) ||
@@ -258,6 +261,7 @@ export function snapshotAccess(
     },
   };
   const physicalWorkspace = (link: string): string | false | undefined => {
+    if (fs.links.has(link)) return undefined;
     const physical =
       dependencies && dependencyRealpath(dependencies, dependencyPath(link));
     if (physical === undefined) return undefined;

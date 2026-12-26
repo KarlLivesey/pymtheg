@@ -205,6 +205,24 @@ test("an installed override wins over an inferred workspace package", async () =
   await symlink("../packages/zod", installed, "dir");
   await request("index");
   local();
+  // Declared as the workspace's own: a copy of it that is installed is that
+  // package, another version is not.
+  await write(
+    "packages/app/package.json",
+    '{"name":"app","dependencies":{"zod":"workspace:*"}}',
+  );
+  await rename(installed, join(root, "node_modules/linked-zod"));
+  await symlink(".pnpm/zod@4.6.6/node_modules/zod", installed, "dir");
+  await request("index");
+  read((_, call) =>
+    assert.equal(target(call(file, "z.string")).version, "4.6.6"),
+  );
+  await write(
+    `${physical}/package.json`,
+    '{"name":"zod","version":"3.24.0","types":"index.d.cts"}',
+  );
+  await request("index");
+  local();
 });
 
 test("a physical workspace link with an unbuilt entry names the missing output", async () => {

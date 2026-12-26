@@ -7,12 +7,14 @@ import type { ContextFile, GraphFile } from "../../types.js";
 import {
   type DependencyInputs,
   dependencyDirectoryExists,
+  dependencyRealpath,
   installedProvider,
   readDependency,
 } from "../../dependency-inputs.js";
 import { denoImports, denoImportSyntax } from "./deno.js";
 import { knownNames } from "./known-names.js";
 import {
+  sameRelease,
   workspaceLinks,
   type Manifest,
   type WorkspaceCatalogs,
@@ -68,6 +70,7 @@ import {
 import {
   depthOf,
   grouped,
+  hasNodeModulesSegment,
   relativeSpecifier,
   toVirtual,
   underDirectory,
@@ -531,6 +534,9 @@ export function projectModel(
   const workspace = workspaceLinks(manifests, contexts, [
     ...brokenManifests.keys(),
   ]);
+  const ownManifests = new Map(
+    manifests.map(({ path, json }) => [posix.dirname(path), json]),
+  );
   for (const [link, target] of workspace.links) {
     const separation = link.lastIndexOf("node_modules/");
     const name = link.slice(separation + "node_modules/".length);
@@ -542,10 +548,22 @@ export function projectModel(
         posix.join(directory, "node_modules", name),
       );
     // An install can override a declared workspace dependency, including
-    // through a hoisted copy. Keep synthetic links only for absent packages.
+    // through a hoisted copy. Keep synthetic links only for absent packages,
+    // and where what is installed is a copy of the workspace's own.
     while (directory !== "." && !supplied())
       directory = posix.dirname(directory);
-    if (!supplied())
+    const copied = () => {
+      const place = posix.join(directory, "node_modules", name);
+      return (
+        workspace.stated.has(link) &&
+        hasNodeModulesSegment(dependencyRealpath(dependencies!, place) ?? "") &&
+        sameRelease(
+          readDependency(dependencies!, posix.join(place, "package.json")),
+          ownManifests.get(target),
+        )
+      );
+    };
+    if (!supplied() || copied())
       linkVirtualPackage(
         fs,
         toVirtual(link),

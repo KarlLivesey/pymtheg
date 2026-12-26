@@ -64,6 +64,20 @@ export const registryRange = (value: string): "known" | "unknown" | false => {
   return parsed ? "known" : false;
 };
 
+/** Whether an installed manifest is of the same name and version. */
+export function sameRelease(
+  installed: string | undefined,
+  own: Record<string, unknown> | undefined,
+): boolean {
+  if (installed === undefined || !own) return false;
+  try {
+    const { name, version } = record(JSON.parse(installed));
+    return name === own.name && version === own.version;
+  } catch {
+    return false;
+  }
+}
+
 type Catalog = ReadonlyMap<string, ReadonlyMap<string, string>>;
 interface WorkspaceCatalog {
   source: string;
@@ -252,6 +266,8 @@ export function workspaceLinks(
   unreadable: readonly string[],
 ) {
   const links = new Map<string, string>();
+  /** Those declared as the workspace's own package (`workspace:`). */
+  const stated = new Set<string>();
   const incompleteRoots = new Set(unreadable);
   const noteIncomplete = (root: string, patterns: readonly string[]) => {
     if (
@@ -370,8 +386,11 @@ export function workspaceLinks(
         )
           target = member;
       }
-      if (target !== undefined && byDirectory.has(target))
+      if (target !== undefined && byDirectory.has(target)) {
         add(directory, name, target);
+        if (specifier.startsWith("workspace:"))
+          stated.add(posix.join(directory, "node_modules", name));
+      }
       // A conflicting dependency can be installed below a hoisted workspace
       // dependency. Without an install tree, its hoisted name is not proof.
       const hoisted = workspace?.packages.get(name);
@@ -399,6 +418,7 @@ export function workspaceLinks(
       }
   return {
     links,
+    stated,
     incompleteRoots,
     boundaries: new Set([...roots.keys(), ...pnpmFiles]),
     catalogs,
