@@ -15,6 +15,7 @@ import {
   folderNodes,
   type FolderNodes,
 } from "./code-graph-folders.js";
+import { possibleCallers } from "./code-graph-callers.js";
 import { nodeDetail, searchNodes, symbolSource } from "./code-graph-detail.js";
 import {
   type FocusLocations,
@@ -73,6 +74,8 @@ function read(
       );
     case "source":
       return symbolSource(store, request.id, state.source);
+    case "possible-callers":
+      return possibleCallers(store, request.id);
     case "detail":
       return nodeDetail(
         store,

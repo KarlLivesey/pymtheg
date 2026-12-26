@@ -47,8 +47,10 @@ export interface FocusView {
   nodes: FocusNode[];
   /** Each step of a call path identifies the call used to reach the next node. */
   edges: (CodeGraphEdge & { site?: CallSite })[];
-  /** Declarations reached but not shown (beyond the node limit; at least this many). */
+  /** Declarations reached but not shown (beyond the node limit). */
   more: number;
+  /** One had more neighbours than were read: there can be more. */
+  atLeast?: true;
   /** For a path: whether a call path was found within the depth. */
   found?: boolean;
   /** An unsuccessful search stopped before checking the full depth. */
@@ -154,15 +156,18 @@ export function focusView(
   const unshown = new Set<string>();
   const edges = new Map<string, CodeGraphEdge>();
   let frontier = [id];
+  let atLeast = false;
   for (let hop = 1; hop <= depth && frontier.length; hop++) {
     const reached: string[] = [];
     for (const from of frontier) {
-      for (const linked of graphStore.linkedDeclarations(
+      const neighbours = graphStore.linkedDeclarations(
         store,
         from,
         direction,
         NEIGHBOUR_LIMIT,
-      )) {
+      );
+      if (neighbours.length === NEIGHBOUR_LIMIT) atLeast = true;
+      for (const linked of neighbours) {
         const { id: other, kind, class: edgeClass, count } = linked;
         if (!hops.has(other)) {
           if (hops.size >= NODE_LIMIT) {
@@ -192,6 +197,7 @@ export function focusView(
     ).nodes,
     edges: [...edges.values()],
     more: unshown.size,
+    ...(atLeast && { atLeast }),
     ...(direction === "in" && leftOutOf(store, id)),
   };
 }

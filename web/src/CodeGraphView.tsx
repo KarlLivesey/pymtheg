@@ -581,7 +581,7 @@ export function CodeGraphView({
       </div>
       {data && "focus" in data && data.more > 0 && (
         <p className="muted">
-          {`${data.more} more declarations are further away than the ${data.nodes.length} shown.`}
+          {`${data.more}${data.atLeast ? " or more" : ""} more ${data.depth > 1 ? "are within reach" : data.direction === "in" ? "use it directly" : "are used directly"}; not drawn.`}
         </p>
       )}
     </section>

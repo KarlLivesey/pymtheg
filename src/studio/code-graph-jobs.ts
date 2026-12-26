@@ -14,7 +14,7 @@ export type CodeGraphRequest =
       anchor: string;
     }
   | { op: "file"; path: string; page: number; anchor: string }
-  | { op: "source"; id: string }
+  | { op: "source" | "possible-callers"; id: string }
   | { op: "detail"; node: NodeRef; includeSource?: boolean }
   | { op: "search"; text: string; scope: SearchScope; path: string }
   | { op: "focus"; id: string; direction: "out" | "in"; depth: number }
