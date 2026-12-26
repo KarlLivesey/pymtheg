@@ -60,6 +60,10 @@ import {
   sym,
   writeProject,
 } from "./rust-toolchain-harness.ts";
+import {
+  foldersApart,
+  gapsByFile,
+} from "../dist/graph/languages/rust/toolchain-script-gaps.js";
 import { nestedRunView, secondRunView } from "../dist/graph/rust-second-run.js";
 import * as graphView from "../dist/mcp/graph-view.js";
 
@@ -812,6 +816,52 @@ test("build scripts: an unfinished one withholds only the answers in or through 
     );
     assert.deepEqual(Object.keys(variables), ["MOON_HOME", "MOON_KEY"]);
   });
+  // A root package's script takes the answers of its own files, of those it
+  // compiles from a member's folder, and of the members that use it, for tests
+  // or through another: a type can be another one there. Without a list of the
+  // packages it is not told whose a file is.
+  const uses = {
+    top: ["types"],
+    types: [],
+    direct: ["top"],
+    through: ["direct"],
+    beside: ["types"],
+  };
+  const folderOf = (name) => (name === "top" ? "" : name);
+  const apart = foldersApart(
+    {
+      packages: Object.keys(uses).map((name) => ({
+        ...{ id: name, name, targets: [] },
+        manifest_path: `/p/${name}/Cargo.toml`,
+      })),
+      workspace_members: [],
+      resolve: {
+        nodes: Object.entries(uses).map(([id, deps]) => ({
+          id,
+          deps: deps.map((pkg) => ({ pkg, dep_kinds: [{ kind: "dev" }] })),
+        })),
+      },
+    },
+    "top",
+  ).map((dir) => folderOf(dir.slice(3)));
+  assert.deepEqual(apart, ["types", "beside"]);
+  const unfinished = {
+    scriptGaps: [{ package: "top", folders: [""], apart }],
+    builds: Object.keys(uses).map((name) => ({ folder: folderOf(name) })),
+    documents: ["top", "types"].map((name) => ({
+      path: `types/${name}.rs`,
+      occurrences: [
+        { roles: 1, symbol: `rust-analyzer cargo ${name} 0.1.0 a/` },
+      ],
+    })),
+  };
+  const withheld = (run) =>
+    ["lib.rs", "types/top.rs", "types/types.rs", ...Object.keys(uses)].filter(
+      (path) => gapsByFile(run)(path.includes(".") ? path : `${path}/a.rs`),
+    );
+  const own = ["lib.rs", "types/top.rs", "top", "direct", "through"];
+  assert.deepEqual(withheld(unfinished), own);
+  assert.equal(withheld({ ...unfinished, builds: undefined }).length, 8);
   const sys = (manifest) => ({
     packages: [
       {
