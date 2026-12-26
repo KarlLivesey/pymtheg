@@ -66,7 +66,7 @@ export function SourceLine({
         >
           {!!(faults + looks) && (
             <i
-              className={`fault-sign ${isCurrent ? (faults ? "fault" : "look") : "old"}`}
+              className={`fault-sign ${faults ? "fault" : "look"} ${isCurrent ? "" : "old"}`}
               aria-hidden="true"
             />
           )}

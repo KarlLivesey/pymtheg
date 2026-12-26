@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs } from "./studio-places.ts";
+import { finding, editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-operation-edit-"));
 const source =
@@ -189,8 +189,8 @@ try {
     })
     .click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText("C004", { exact: true })).toBeVisible();
-  await expect(page.getByText("K002", { exact: true })).toBeVisible();
+  await expect(finding(page, "C004")).toBeVisible();
+  await expect(finding(page, "K002")).toBeVisible();
   await expect(blocks.getByRole("status")).toContainText(
     "Blocks match the current source",
   );

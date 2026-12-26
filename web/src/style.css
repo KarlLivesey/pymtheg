@@ -171,8 +171,17 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(320px, 1fr) minmax(410px, 1fr);
+  grid-template-columns:
+    minmax(320px, 1fr)
+    clamp(320px, var(--results, 50%), calc(100% - 320px));
   gap: 0;
+}
+.work-area > * {
+  grid-row: 1;
+}
+.work-area > .analysis-pane,
+.work-area > .divider {
+  grid-column: 2;
 }
 .source-pane {
   background: var(--surface);
@@ -292,78 +301,9 @@
 .analysis-pager ~ article :focus {
   scroll-margin-top: 4rem;
 }
-.finding-card {
-  display: flex;
-  width: 100%;
-  gap: var(--space-3);
-  text-align: left;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  border-radius: var(--corner-panel);
-  padding: var(--space-3);
-  margin-bottom: var(--space-2);
-}
-.finding-card:hover {
-  border-color: var(--action);
-}
-.finding-symbol {
-  flex-shrink: 0;
-  width: 23px;
-  height: 23px;
-  border-radius: var(--corner);
-  background: var(--danger-bg);
-  color: var(--danger);
-  text-align: center;
-  padding-top: var(--space-1);
-  font-size: var(--text-body);
-  font-weight: 600;
-}
-.finding-card.warning .finding-symbol {
-  background: var(--lichen-bg);
-  color: var(--lichen);
-}
-.finding-card.info .finding-symbol {
-  background: var(--info-bg);
-  color: var(--info);
-}
-.finding-body {
-  display: block;
-  min-width: 0;
-  flex: 1;
-}
 .finding-file {
   display: block;
   text-align: left;
-  overflow-wrap: anywhere;
-}
-.finding-topline {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-body);
-}
-.finding-topline b {
-  color: var(--ink-2);
-  font-size: var(--text-body);
-  font-family: var(--mono);
-  font-weight: 600;
-}
-.finding-topline > span {
-  color: var(--ink-2);
-  font-size: var(--text-body);
-}
-.finding-body > strong {
-  font-size: var(--text-body);
-  font-weight: 600;
-  display: block;
-  overflow-wrap: anywhere;
-}
-.finding-body > small {
-  display: block;
-  color: var(--ink-2);
-  font-size: var(--text-body);
-  margin-top: var(--space-2);
   overflow-wrap: anywhere;
 }
 .run-scope,
@@ -975,7 +915,7 @@
 /* The dialog clips its edges, so the focus ring is drawn inside. */
 @media (max-width: 1150px) {
   .work-area {
-    grid-template-columns: minmax(240px, 0.9fr) minmax(320px, 1.1fr);
+    --results: 55%;
   }
   .analysis-content {
     padding-left: var(--space-4);
@@ -987,23 +927,20 @@
     grid-template-columns: 1fr;
     grid-template-rows: minmax(230px, 0.8fr) minmax(260px, 1fr);
   }
+  .work-area > * {
+    grid-area: auto;
+  }
+  .work-area > .divider {
+    display: none;
+  }
+  .work-area > .analysis-pane {
+    grid-column: auto;
+  }
   .source-pane {
     border-bottom: 1px solid var(--line);
   }
 }
 /* Readable secondary text and controls meet the light-theme contrast target. */
-.finding-body > strong {
-  font-size: var(--text-body);
-}
-.finding-topline,
-.finding-topline b,
-.finding-topline > span {
-  font-size: var(--text-body);
-}
-.finding-body > small {
-  font-size: var(--text-body);
-  color: var(--ink-2);
-}
 .view-intro p,
 .cost-card p,
 .evidence-card p,
@@ -1119,31 +1056,6 @@
   max-height: 240px;
   overflow: auto;
   white-space: pre-wrap;
-}
-.finding-open {
-  display: block;
-  width: 100%;
-  text-align: left;
-  border: 0;
-  background: none;
-  padding: 0;
-  color: inherit;
-}
-.finding-open strong {
-  display: block;
-  font-size: var(--text-body);
-}
-.finding-problem {
-  display: block;
-  margin: var(--space-2) 0;
-  font-size: var(--text-body);
-  color: var(--ink-2);
-  overflow-wrap: anywhere;
-}
-.finding-why {
-  margin: var(--space-2) 0;
-  color: var(--ink-2);
-  font-size: var(--text-body);
 }
 .finding-details {
   border-top: 1px solid var(--line);

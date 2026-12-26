@@ -282,7 +282,9 @@ export function SourcePane({
           offsets={offsets}
           readonly={frozen}
           range={range}
-          focusRange={!!range?.focus || !!findings?.selected}
+          focusRange={
+            !!range?.focus || (!!findings?.selected && !range?.isAlong)
+          }
           checkedText={checkedText}
           completions={(site) => editorCompletions(symbols, path, site)}
           onChange={(value, lines) => {

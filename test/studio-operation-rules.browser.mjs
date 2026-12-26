@@ -10,7 +10,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import * as studio from "../dist/studio/service.js";
-import { editAs } from "./studio-places.ts";
+import { finding, editAs } from "./studio-places.ts";
 
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-operation-rules-ui-"));
@@ -164,7 +164,7 @@ try {
   await dialog
     .getByRole("button", { name: "Add to editor and check", exact: true })
     .click();
-  await expect(page.getByText("C004", { exact: true })).toBeVisible();
+  await expect(finding(page, "C004")).toBeVisible();
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   const replay = page
     .locator(".evidence-card details")
@@ -186,7 +186,7 @@ try {
   await expect(blocks.getByRole("status")).toContainText(
     "Blocks match the current source",
   );
-  await expect(page.getByText("C004", { exact: true })).toHaveCount(0);
+  await expect(finding(page, "C004")).toHaveCount(0);
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
   console.log(
     "Operation rules survive restart, expose assumed guarantees, produce a real precondition finding and clear it after a Blocks edit; source stays unsaved.",

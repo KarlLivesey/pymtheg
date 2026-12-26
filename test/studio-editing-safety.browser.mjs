@@ -6,6 +6,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { finding } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-edit-safety-"));
 let app, browser;
@@ -37,11 +38,14 @@ try {
   await page.getByRole("button", { name: /Name a reusable decision/ }).click();
   await expect(page.locator(".cm-content")).toContainText(">= 0;");
   await page.getByRole("button", { name: /Check design/ }).click();
-  await expect(page.getByText("P002", { exact: true })).toHaveCount(0);
+  await expect(finding(page, "P002")).toHaveCount(0);
   await page.getByLabel("Check as I edit").uncheck();
   await page.locator(".cm-content").press("ControlOrMeta+End");
   await page.keyboard.insertText("\n// unsaved marker\n");
-  await page.getByText("K002", { exact: true }).click();
+  await finding(page, "K002").click();
+  // Of an older text: the row opens alone, and leads to that text.
+  await expect(page.locator(".cm-content")).toContainText("unsaved marker");
+  await page.getByRole("button", { name: /^Go to line/ }).click();
   await expect(
     page.getByText("Text of the check", { exact: true }),
   ).toBeVisible();

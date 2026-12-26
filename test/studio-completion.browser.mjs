@@ -5,6 +5,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { finding } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-completion-ui-"));
 let app, browser, page;
@@ -57,8 +58,8 @@ try {
   await expect(page.locator(".cm-content")).toContainText("Unavailable =>");
   await expect(page.locator(".cm-content")).not.toContainText("call call");
   await page.getByRole("button", { name: /Check design/ }).click();
-  await expect(page.getByText("U001", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("P002", { exact: true })).toHaveCount(0);
+  await expect(finding(page, "U001").first()).toBeVisible();
+  await expect(finding(page, "P002")).toHaveCount(0);
   await expect(page.locator(".cm-content")).toContainText("Handle Unavailable");
   console.log(
     "Contextual completion: typed call prefix, explicit unknown argument, full result handlers and parseable insertion.",

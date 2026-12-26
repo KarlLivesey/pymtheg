@@ -8,7 +8,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, rm, readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { openMap } from "./studio-places.ts";
+import { finding, openMap } from "./studio-places.ts";
 import { editText } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-first-journey-"));
@@ -72,7 +72,7 @@ try {
   );
   await expect(page.locator(".interface-hint")).toContainText("true or false");
   await page.keyboard.press("Escape");
-  await expect(page.locator(".finding-card")).toContainText(
+  await expect(page.locator(".finding-row")).toContainText(
     "A design decision is still missing",
   );
   const component = await readFile(
@@ -97,7 +97,7 @@ try {
   await coach.getByRole("button", { name: "Update design and check" }).click();
   await expect(coach).toContainText("400 external calls");
   await expect(coach).toContainText("fits the declared budget");
-  await expect(page.getByText("K002", { exact: true })).toHaveCount(0);
+  await expect(finding(page, "K002")).toHaveCount(0);
   if ((await readFile(join(root, "work-budget.pym"), "utf8")) !== storedWork)
     throw Error("Adjusting a recipe silently saved over the source");
   await page.screenshot({

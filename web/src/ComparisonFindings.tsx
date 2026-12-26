@@ -116,6 +116,7 @@ export function ComparisonFindings({
       {(added.length > 0 || notReported.length > 0 || query) && (
         <div className="filter-bar finding-filters">
           <FindingSeverityFilter
+            rows={[...added, ...notReported]}
             value={severity}
             onChange={settings.setFindingSeverity}
           />

@@ -220,7 +220,10 @@ class Sign extends GutterMarker {
 const signs = {
   fault: new Sign("fault"),
   look: new Sign("look"),
-  old: new Sign("old"),
+};
+const oldSigns = {
+  fault: new Sign("fault old"),
+  look: new Sign("look old"),
 };
 /** The findings of the line at `from`, where its text is now, faults first. */
 function onLine(state: EditorState, from: number) {
@@ -297,7 +300,9 @@ export function faultMarks(
       class: "fault-signs",
       lineMarker(view, line) {
         const [first] = onLine(view.state, line.from);
-        return first ? signs[first.isOld ? "old" : kindOf(first.fault)] : null;
+        return first
+          ? (first.isOld ? oldSigns : signs)[kindOf(first.fault)]
+          : null;
       },
       lineMarkerChange: (update) =>
         update.startState.field(field).marks !==

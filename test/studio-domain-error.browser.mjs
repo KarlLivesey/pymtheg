@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { askBehaviour, editAs } from "./studio-places.ts";
+import { finding, askBehaviour, editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-domain-ui-"));
 const original = "flow keep() -> Unit { return unit; }\n";
@@ -73,11 +73,10 @@ try {
   await expect(dialog).toHaveCount(0);
   await page.getByLabel("Behaviour entry point").selectOption("Counter");
   await askBehaviour(page, "Simulate");
-  await expect(page.getByText("B011", { exact: true })).toBeVisible();
-  await page.getByText("B011", { exact: true }).click();
-  await expect(
-    page.getByText("An event leaves a state's declared range", { exact: true }),
-  ).toBeVisible();
+  await expect(finding(page, "B011")).toContainText(
+    "An event leaves a state's declared range",
+  );
+  await finding(page, "B011").click();
   await expect(
     page.getByText(/Backend witness failed source replay/),
   ).toHaveCount(0);

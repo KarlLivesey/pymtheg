@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs } from "./studio-places.ts";
+import { finding, editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-type-authoring-"));
 const source =
@@ -180,7 +180,7 @@ try {
     .click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(".cm-content")).toContainText("tag: String");
-  await expect(page.getByText("T005", { exact: true })).toBeVisible();
+  await expect(finding(page, "T005")).toBeVisible();
   assert.equal(
     await readFile(join(root, "main.pym"), "utf8"),
     source.replace("count: Nat", "count: Int, tag: Int"),

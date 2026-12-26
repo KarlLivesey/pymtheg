@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs } from "./studio-places.ts";
+import { finding, editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-block-ui-"));
 const original = `op touch(value: Nat) -> Unit cost calls exact 1;
@@ -52,7 +52,7 @@ try {
     .getByRole("button", { name: "Check source", exact: true })
     .click();
   await checked;
-  await expect(page.getByText("K002", { exact: true })).toBeVisible();
+  await expect(finding(page, "K002")).toBeVisible();
   console.log("Changing the repeat count causes a real budget finding");
   await blocks.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(source).toContainText("for i in 3");

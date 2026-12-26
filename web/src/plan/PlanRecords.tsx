@@ -10,6 +10,7 @@ import { RecordOwners } from "../RecordOwners";
 import { isPlainKey } from "../search-keys";
 import { usePhone } from "../useCompactArchitecture";
 import { Button } from "../ui/Button";
+import { Divider, useKeptWidth, type Widths } from "../ui/Divider";
 import { Empty } from "../ui/Empty";
 import { placeLeft } from "./list-place";
 import { forView } from "./plan-filters";
@@ -26,74 +27,13 @@ const noFilters = {
   conflicts: false,
 };
 
-const widthKey = "pymtheg.inspector";
-const narrowest = 340;
-/** The list keeps at least this much beside it. */
-const besideIt = 420;
-const within = (width: number) =>
-  Math.round(
-    Math.max(narrowest, Math.min(width, window.innerWidth - besideIt)),
-  );
-function savedWidth() {
-  try {
-    const width = Number(localStorage.getItem(widthKey));
-    if (width) return within(width);
-  } catch {
-    // Storage refused: it opens at its usual width.
-  }
-  return 460;
-}
-
-/** The line between the list and the open record, moved by pointer or keys;
- * the width is remembered. */
-function Divider({
-  width,
-  setWidth,
-}: {
-  width: number;
-  setWidth: (width: number) => void;
-}) {
-  const from = useRef<{ x: number; width: number } | null>(null);
-  const keep = (next: number) => {
-    setWidth(next);
-    try {
-      localStorage.setItem(widthKey, String(next));
-    } catch {
-      // It still holds until the page is left.
-    }
-  };
-  return (
-    <div
-      className="plan-divider"
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Width of the open record"
-      aria-valuenow={width}
-      aria-valuemin={narrowest}
-      aria-valuemax={within(Infinity)}
-      tabIndex={0}
-      onPointerDown={(event) => {
-        event.preventDefault();
-        event.currentTarget.setPointerCapture(event.pointerId);
-        from.current = { x: event.clientX, width };
-      }}
-      onPointerMove={(event) => {
-        const start = from.current;
-        if (start) setWidth(within(start.width + start.x - event.clientX));
-      }}
-      onLostPointerCapture={() => {
-        from.current = null;
-        keep(width);
-      }}
-      onKeyDown={(event) => {
-        const step = { ArrowLeft: 24, ArrowRight: -24 }[event.key];
-        if (!step) return;
-        event.preventDefault();
-        keep(within(width + step));
-      }}
-    />
-  );
-}
+const widths: Widths = {
+  key: "pymtheg.inspector",
+  narrowest: 340,
+  // The list keeps at least this much beside it.
+  widest: () => window.innerWidth - 420,
+};
+const usualWidth = 460;
 
 export function PlanRecords({
   revision,
@@ -169,7 +109,8 @@ export function PlanRecords({
   // Where the record takes the place of the list, the focus goes with it.
   const back = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(savedWidth);
+  const [kept, setWidth] = useKeptWidth(widths);
+  const width = kept ?? usualWidth;
   // On what is round it too: what is said there does not lie under a record.
   useLayoutEffect(() => {
     box.current
@@ -325,7 +266,14 @@ export function PlanRecords({
           )}
         </button>
       )}
-      {selected !== undefined && <Divider width={width} setWidth={setWidth} />}
+      {selected !== undefined && (
+        <Divider
+          label="Width of the open record"
+          widths={widths}
+          width={width}
+          setWidth={setWidth}
+        />
+      )}
       {children(line, {
         owners: offer.owners.map(([name]) => name),
         groups: offer.groups.map(([name]) => name).filter(Boolean),

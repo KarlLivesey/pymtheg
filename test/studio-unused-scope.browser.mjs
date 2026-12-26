@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { askBehaviour } from "./studio-places.ts";
+import { finding, askBehaviour } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-unused-scope-ui-"));
 let app, browser, context;
@@ -111,9 +111,10 @@ try {
   await expect(trial).toBeFocused();
   await toggle.click();
   await askBehaviour(page, "Simulate");
-  await expect(page.getByText("B014", { exact: true })).toBeVisible();
-  await expect(page.getByText("B010", { exact: true })).toBeVisible();
+  await expect(finding(page, "B014")).toBeVisible();
+  await expect(finding(page, "B010")).toBeVisible();
   const edit = page.getByRole("button", { name: "Edit run scenario" });
+  await finding(page, "B014").click();
   await edit.press("Enter");
   await expect(draft.getByLabel("need example 1", { exact: true })).toHaveValue(
     "2",

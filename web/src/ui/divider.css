@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: MIT */
+/* It lies over the line that is there; only what takes hold of it is wider. */
+.divider {
+  z-index: 2;
+  justify-self: start;
+  width: 9px;
+  margin-left: -5px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.divider:is(:hover, :focus-visible) {
+  background: linear-gradient(
+    to right,
+    transparent 3px,
+    var(--action) 3px 6px,
+    transparent 6px
+  );
+  outline: none;
+}

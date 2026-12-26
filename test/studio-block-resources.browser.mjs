@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs } from "./studio-places.ts";
+import { finding, editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-resource-blocks-"));
 const original =
@@ -53,7 +53,7 @@ try {
   await destination.press("Home");
   await destination.press("Enter");
   await expect(destination).toHaveValue("Open");
-  await expect(page.getByText("O004", { exact: true }).first()).toBeVisible();
+  await expect(finding(page, "O004").first()).toBeVisible();
   await expect(page.locator(".cm-content")).toContainText(
     "on cancel { transition f -> Open;",
   );
@@ -61,7 +61,7 @@ try {
   await expect(
     cancellation.getByLabel("Destination state", { exact: true }),
   ).toHaveValue("Closed");
-  await expect(page.getByText("O004", { exact: true })).toHaveCount(0);
+  await expect(finding(page, "O004")).toHaveCount(0);
   console.log("Keyboard cleanup and Undo are complete");
   const createdFlow = blocks.getByRole("article", {
     name: "createFile",
@@ -144,9 +144,9 @@ try {
   await expect(
     cleanup.getByLabel("What still needs deciding?", { exact: true }),
   ).toHaveCount(0);
-  await expect(page.getByText("O004", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("O001", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("C001", { exact: true })).toHaveCount(0);
+  await expect(finding(page, "O004")).toHaveCount(0);
+  await expect(finding(page, "O001")).toHaveCount(0);
+  await expect(finding(page, "C001")).toHaveCount(0);
   await expect(lifecycle).toBeVisible();
   await page.setViewportSize({ width: 540, height: 960 });
   assert.equal(

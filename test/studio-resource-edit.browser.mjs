@@ -8,7 +8,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs } from "./studio-places.ts";
+import { finding, editAs } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-resource-editor-"));
 const source =
@@ -95,7 +95,7 @@ try {
     })
     .click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText("R002", { exact: true })).toBeVisible();
+  await expect(finding(page, "R002")).toBeVisible();
   await expect(blocks.getByRole("status")).toContainText(
     "Blocks match the current source",
   );
@@ -129,7 +129,7 @@ try {
     })
     .click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText("R002", { exact: true })).toHaveCount(0);
+  await expect(finding(page, "R002")).toHaveCount(0);
   await expect(blocks.getByRole("status")).toContainText(
     "Blocks match the current source",
   );

@@ -1,31 +1,44 @@
 // SPDX-License-Identifier: MIT
-// The Findings analysis view: caller findings, the severity filter and
-// search, and each finding explained with a link to its source.
-import { useMemo, useRef, type ReactNode } from "react";
+// The findings of a run: their rows, a filter where there are many, and at the
+// end those of the files that use this one.
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   findingPresenter,
   scenarioGuidance,
 } from "../../src/reporting/explain";
+import {
+  groupFindings,
+  type FindingPlace,
+} from "../../src/reporting/finding-list";
 import type { Report } from "../../src/reporting/report";
 import type { Finding, Span } from "../../src/shared/identity";
 import { absolutePath, basename, relativePath } from "./app-helpers";
+import { FindingDetail } from "./FindingDetail";
 import {
   FindingFileFilter,
   FindingSeverityFilter,
   multipleFindingFiles,
   selectFindings,
-  startsFindingFile,
 } from "./FindingFilters";
-import { FindingCard } from "./FindingCard";
-import { AnalysisList } from "./AnalysisList";
+import { FindingRows } from "./FindingRows";
+import type { SourceRange } from "./run-navigation";
 import { narrowingSearch } from "./narrowing-search";
 import { findingTraces, TraceLink, traceTargets } from "./TraceLink";
-import { snapshotSource } from "./useSnapshotLocation";
 import { Empty } from "./ui/Empty";
+import { useOpenFinding } from "./useOpenFinding";
+import { snapshotSource } from "./useSnapshotLocation";
+import "./finding-rows.css";
 
-const severityOrder = { error: 0, warning: 1, info: 2 };
-
-type FindingPaging = { initialRow: number; onMove: (start: number) => void };
+/** Fewer are seen as they are, without a filter. */
+const filteredFrom = 10;
+const none: readonly Finding[] = [];
 
 function searchFindings(rows: Finding[], needle: string) {
   if (!needle) return { rows };
@@ -36,42 +49,14 @@ function searchFindings(rows: Finding[], needle: string) {
   };
 }
 
-function FindingList({
-  label,
-  findings,
-  paging,
-  explain,
-  actions,
-  onJump,
-}: {
-  label: string;
-  findings: Report["diagnostics"];
-  paging?: FindingPaging;
-  explain: ReturnType<typeof findingPresenter>;
-  actions?: (finding: Finding, index: number) => ReactNode;
-  onJump: (span: Span) => void;
-}) {
-  return (
-    <AnalysisList label={label} rows={findings} {...paging}>
-      {(d, i) => (
-        <FindingCard
-          key={`${d.code}-${d.span.start}-${i}`}
-          diagnostic={d}
-          actions={actions?.(d, i)}
-          explain={explain}
-          relatedLabel={`Related declarations for ${d.code} in ${label}, item ${i + 1}`}
-          onJump={onJump}
-        />
-      )}
-    </AnalysisList>
-  );
-}
-
 export function FindingsView({
   root,
   report,
-  paging,
   file,
+  isOlder,
+  goneTo,
+  isFollowed,
+  onLeave,
   filter,
   onFilter,
   findingFile,
@@ -89,8 +74,15 @@ export function FindingsView({
 }: {
   root: string | undefined;
   report: Report | null;
-  paging: FindingPaging;
   file: string;
+  /** It is not of the text as it is now. */
+  isOlder: boolean;
+  /** Where the text went last; another object each time. */
+  goneTo: SourceRange | null;
+  /** Whether the text goes along with the open row. */
+  isFollowed: boolean;
+  /** Escape with no row open. */
+  onLeave: () => void;
   filter: string;
   onFilter: (filter: string) => void;
   findingFile: string | null;
@@ -100,28 +92,28 @@ export function FindingsView({
   onResetFilters: () => void;
   query: string;
   onQuery: (query: string) => void;
-  onJump: (span: Span) => void;
+  onJump: (span: Span, isAlong?: boolean) => void;
   onTrace: (propertyId: string) => void;
   onEditScenario: (() => void) | undefined;
   onReviewResults: () => void;
   onCheck: () => void;
 }) {
-  const diagnostics = report?.diagnostics;
+  const all = report?.diagnostics ?? none;
   const results = report?.results;
+  const consumers = report?.consumers;
   const traceFor = useMemo(() => findingTraces(results), [results]);
-  const ordered = useMemo(
-    () =>
-      [...(diagnostics ?? [])].sort(
-        (a, b) => severityOrder[a.severity] - severityOrder[b.severity],
-      ),
-    [diagnostics],
-  );
   const searchRef = useRef<HTMLInputElement>(null);
-  const multipleFiles = useMemo(() => multipleFindingFiles(ordered), [ordered]);
+  const multipleFiles = useMemo(() => multipleFindingFiles([...all]), [all]);
   const selected = useMemo(() => {
-    const rows = selectFindings(ordered, filter, findingFile);
+    const rows = selectFindings([...all], filter, findingFile);
     return tracedOnly ? rows.filter(traceFor) : rows;
-  }, [ordered, filter, findingFile, tracedOnly, traceFor]);
+  }, [all, filter, findingFile, tracedOnly, traceFor]);
+  const hasBothKinds = useMemo(
+    () =>
+      all.some(({ severity }) => severity === "error") &&
+      all.some(({ severity }) => severity !== "error"),
+    [all],
+  );
   const openPath = absolutePath(root, file);
   const offerOpenFile = useMemo(
     () =>
@@ -143,77 +135,123 @@ export function FindingsView({
   const { rows: findings } = search(query.toLowerCase());
   const filtered =
     filter !== "all" || findingFile !== null || query !== "" || tracedOnly;
-  const explain = useMemo(
-    () =>
-      report
-        ? findingPresenter(report, snapshotSource(root, report.snapshot.files))
-        : null,
+  const sourceAt = useMemo(
+    () => snapshotSource(root, report?.snapshot.files),
     [report, root],
   );
-  return (
-    <>
-      {explain &&
-        report?.consumers &&
-        report.consumers.diagnostics.length > 0 && (
-          <details className="consumer-findings">
-            <summary>
-              Related-file findings: {report.consumers.diagnostics.length}{" "}
-              {report.consumers.diagnostics.length === 1
-                ? "finding"
-                : "findings"}
-            </summary>
-            <p>
-              These files import the selected design. This list includes
-              confirmed dependencies and unresolved references. Their findings
-              are separate from this file’s check result.
-            </p>
-            {!!report.consumers.incompleteFiles?.length && (
-              <p>
-                Caller checks are incomplete for{" "}
-                {report.consumers.incompleteFiles
-                  .map((file) => basename(file))
-                  .join(", ")}
-                . Repair these source files to discover their callers and
-                obligations.
-              </p>
+  const explain = useMemo(
+    () => (report ? findingPresenter(report, sourceAt) : null),
+    [report, sourceAt],
+  );
+  const grouped = useCallback(
+    (of: readonly Finding[]) =>
+      explain
+        ? groupFindings(of, explain, ({ span }) => sourceAt(span)?.text)
+        : [],
+    [explain, sourceAt],
+  );
+  const own = useMemo(() => grouped(findings), [grouped, findings]);
+  const ofUsers = useMemo(
+    () => grouped(consumers?.diagnostics ?? []),
+    [grouped, consumers],
+  );
+  const everyone = useMemo(() => [...own, ...ofUsers], [own, ofUsers]);
+  const list = useRef<HTMLDivElement>(null);
+  // Asked for from the head or the text, a finding is not kept back by what one
+  // had looked for before.
+  const wentTo = useRef(goneTo);
+  const giveWay = useEffectEvent(() => {
+    const span = goneTo?.finding;
+    const isIt = (one: Finding) => one.span === span;
+    if (span && all.some(isIt) && !findings.some(isIt)) onResetFilters();
+  });
+  useEffect(() => {
+    if (wentTo.current === goneTo) return;
+    wentTo.current = goneTo;
+    giveWay();
+  }, [goneTo]);
+  // Its rows are there only while they are seen: the keys go to what is.
+  const [areUsersOpen, setUsersOpen] = useState(false);
+  const { open, select, keys } = useOpenFinding(list, everyone, {
+    goneTo,
+    file: openPath,
+    follow: isFollowed ? (span) => onJump(span, true) : undefined,
+    onLeave,
+  });
+  const detail = (isOwn: boolean, { finding }: FindingPlace) =>
+    explain && (
+      <FindingDetail
+        finding={finding}
+        isElsewhere={finding.span.file !== openPath}
+        explain={explain}
+        onJump={onJump}
+        actions={
+          <>
+            {isOwn && (
+              <TraceLink result={traceFor(finding)} onTrace={onTrace} />
             )}
-            <FindingList
-              label="Related-file findings"
-              findings={report.consumers.diagnostics}
-              explain={explain}
-              onJump={onJump}
+            {isOwn && onEditScenario && scenarioGuidance(finding) && (
+              <button className="text-link" onClick={onEditScenario}>
+                Edit run scenario
+              </button>
+            )}
+            {isOwn && multipleFiles && findingFile === null && (
+              <button
+                className="text-link"
+                onClick={() => selectFile(finding.span.file)}
+              >
+                Only this file · {relativePath(root, finding.span.file)}
+              </button>
+            )}
+          </>
+        }
+      />
+    );
+  const rows = { open, isOlder, file: openPath, onOpen: select };
+  return (
+    <div
+      ref={list}
+      className="findings-view"
+      onFocus={keys.onFocus}
+      onKeyDown={keys.onKeyDown}
+    >
+      {(all.length >= filteredFrom || filtered) && (
+        <div className="filter-bar finding-filters">
+          {(hasBothKinds || filter !== "all") && (
+            <FindingSeverityFilter
+              rows={all}
+              value={filter}
+              onChange={onFilter}
             />
-          </details>
-        )}
-      <div className="filter-bar finding-filters">
-        <FindingSeverityFilter value={filter} onChange={onFilter} />
-        <input
-          ref={searchRef}
-          className="search"
-          aria-label="Search findings"
-          placeholder="Search findings…"
-          value={query}
-          onChange={(e) => onQuery(e.target.value)}
-        />
-        {offerOpenFile && (
-          <button
-            className="text-link finding-file"
-            onClick={() => selectFile(openPath)}
-          >
-            Open file only · {file}
-          </button>
-        )}
-        {traceTargets(results).size > 0 && (
-          <label className="compare-toggle">
-            <input
-              type="checkbox"
-              checked={tracedOnly}
-              onChange={(event) => onTracedOnly(event.target.checked)}
-            />
-            With a trace
-          </label>
-        )}
-      </div>
+          )}
+          <input
+            ref={searchRef}
+            className="search"
+            aria-label="Search findings"
+            placeholder="Search findings…"
+            value={query}
+            onChange={(e) => onQuery(e.target.value)}
+          />
+          {offerOpenFile && (
+            <button
+              className="text-link finding-file"
+              onClick={() => selectFile(openPath)}
+            >
+              Open file only · {file}
+            </button>
+          )}
+          {traceTargets(results).size > 0 && (
+            <label className="compare-toggle">
+              <input
+                type="checkbox"
+                checked={tracedOnly}
+                onChange={(event) => onTracedOnly(event.target.checked)}
+              />
+              With a trace
+            </label>
+          )}
+        </div>
+      )}
       {findingFile !== null && (
         <FindingFileFilter
           path={relativePath(root, findingFile)}
@@ -222,39 +260,18 @@ export function FindingsView({
       )}
       <div className="muted" role="status">
         {filtered &&
-          ordered.length > 0 &&
-          `Matching findings · ${findings.length} of ${ordered.length}`}
+          all.length > 0 &&
+          `Matching findings · ${findings.length} of ${all.length}`}
       </div>
-      {explain && findings.length > 0 && (
-        <FindingList
+      {own.length > 0 && (
+        <FindingRows
+          {...rows}
           label="Findings"
-          findings={findings}
-          paging={paging}
-          explain={explain}
-          actions={(d, i) => (
-            <>
-              {multipleFiles &&
-                findingFile === null &&
-                startsFindingFile(findings, i, paging.initialRow) && (
-                  <button
-                    className="text-link finding-file"
-                    onClick={() => selectFile(d.span.file)}
-                  >
-                    Only this file · {relativePath(root, d.span.file)}
-                  </button>
-                )}
-              <TraceLink result={traceFor(d)} onTrace={onTrace} />
-              {onEditScenario && scenarioGuidance(d) && (
-                <button className="text-link" onClick={onEditScenario}>
-                  Edit run scenario
-                </button>
-              )}
-            </>
-          )}
-          onJump={onJump}
+          groups={own}
+          detail={(place) => detail(true, place)}
         />
       )}
-      {findings.length === 0 && ordered.length > 0 && (
+      {findings.length === 0 && all.length > 0 && (
         <Empty title="No findings in this view">
           <button
             className="button"
@@ -267,7 +284,7 @@ export function FindingsView({
           </button>
         </Empty>
       )}
-      {ordered.length === 0 && report?.session.state === "Cancelled" && (
+      {all.length === 0 && report?.session.state === "Cancelled" && (
         <Empty title="The run stopped before it finished">
           {report.results.length ? (
             <button className="button" onClick={onReviewResults}>
@@ -292,6 +309,40 @@ export function FindingsView({
           </button>
         </Empty>
       )}
-    </>
+      {consumers && consumers.diagnostics.length > 0 && (
+        <details
+          className="consumer-findings"
+          open={areUsersOpen}
+          onToggle={(event) => setUsersOpen(event.currentTarget.open)}
+        >
+          <summary data-row="">
+            {consumers.diagnostics.length.toLocaleString("en")}{" "}
+            {all.length > 0 && "more "}in files that use this one
+          </summary>
+          <p>
+            They import this design, or name something that may be in it. What
+            is found there does not change how this file’s check went.
+          </p>
+          {!!consumers.incompleteFiles?.length && (
+            <p>
+              Caller checks are incomplete for{" "}
+              {consumers.incompleteFiles
+                .map((path) => basename(path))
+                .join(", ")}
+              . Repair these source files to discover their callers and
+              obligations.
+            </p>
+          )}
+          {areUsersOpen && (
+            <FindingRows
+              {...rows}
+              label="Findings in files that use this one"
+              groups={ofUsers}
+              detail={(place) => detail(false, place)}
+            />
+          )}
+        </details>
+      )}
+    </div>
   );
 }

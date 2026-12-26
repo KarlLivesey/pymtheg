@@ -36,6 +36,7 @@ import {
   relativePath,
   scenarioLimits,
 } from "./app-helpers";
+import { WorkArea } from "./WorkArea";
 import { ArchitectureWorkspace, SourcePane } from "./WorkspaceViews";
 import { CodeGraphView } from "./CodeGraphView";
 import { DesignGraphView } from "./DesignGraphView";
@@ -1152,125 +1153,133 @@ function App() {
                 }
               />
             ) : (
-              <div className="work-area">
-                <SourcePane
-                  below={phone && statusBar}
-                  file={file}
-                  path={sourcePath}
-                  deleted={source.diskFile?.exists === false}
-                  current={current}
-                  clientId={clientId}
-                  value={value}
-                  offsets={offsets}
-                  frozen={frozen}
-                  checkedText={checkedText}
-                  checkedCurrent={checkedCurrent}
-                  editorMode={editorMode}
-                  setEditorMode={setEditorMode}
-                  cursor={cursor}
-                  setCursor={external ? setSnapshotCursor : setEditorCursor}
-                  range={range}
-                  setRange={setRange}
-                  auto={checkAsIEdit.isOn}
-                  setAuto={checkAsIEdit.choose}
-                  onUnfreeze={() => {
-                    setFrozen(false);
-                    setRange(null);
-                  }}
-                  symbols={symbols}
-                  hover={(offset) => symbolAt(offset)?.signature ?? null}
-                  onChange={edit}
-                  onCheck={() => void runCheck()}
-                  onCheckNow={() => void checkNow()}
-                  asked={
-                    isAsked && current.request.kind === "check"
-                      ? current.id
-                      : undefined
-                  }
-                  onSave={() => void save()}
-                  onNavigate={navigate}
-                  onTrace={selection.openTrace}
-                  onFormat={() => void formatBuffer()}
-                  onReviewDeleted={() => source.reviewGone(file)}
-                  hintSymbol={authoringSymbol}
-                  onEditInterface={
-                    !frozen && !interfaceForm.pendingInterface
-                      ? () => void interfaceForm.openInterface()
-                      : undefined
-                  }
-                  rangeDrafts={rangeDrafts}
-                  setRangeDrafts={setRangeDrafts}
-                  onInterface={(id) => void interfaceForm.openInterface(id)}
-                  onType={(id) => void typeForm.openType(id)}
-                  onResource={(id) => void declarationForms.openResource(id)}
-                  onOperation={(id) => void declarationForms.openOperation(id)}
-                  onCreate={() => void declarationForms.openDeclaration()}
-                  appliedFocus={
-                    !modalOpen ? (appliedFocus ?? undefined) : undefined
-                  }
-                  onAppliedFocus={() => setAppliedFocus(null)}
-                />
-                <AnalysisPane
-                  project={project}
-                  file={file}
-                  value={value}
-                  frozen={frozen}
-                  checkedCurrent={checkedCurrent}
-                  runs={runs}
-                  current={current}
-                  chosen={chosen}
-                  isBefore={isBefore}
-                  onNewer={
-                    isHeld
-                      ? () => {
-                          setFrozen(false);
-                          setRange(null);
-                        }
-                      : undefined
-                  }
-                  active={otherRun ? undefined : active}
-                  evidence={evidence}
-                  symbols={symbols}
-                  selectedEntry={selectedEntry}
-                  scenarioScope={settings.scope}
-                  onDraftScenario={scenarioState.draftScenario}
-                  onDraftFromRun={scenarioState.draftFromRun}
-                  scenarioOperations={scenarioOperations}
-                  tryOpen={tryOpen}
-                  onTryOpen={() => setTryOpen(true)}
-                  recipeDraft={recipeDraft}
-                  onRecipeDraft={setRecipeDraft}
-                  selection={selection}
-                  scaffold={scaffold}
-                  importPreviousButton={importPreviousButton}
-                  runCheck={runCheck}
-                  onRecheck={() => {
-                    // Changed on disk, it is read anew first: what is found
-                    // is of the text that is shown.
-                    if (current && changedNow?.[current.id]?.includes(file))
-                      void openFile(file);
-                    else void checkNow();
-                  }}
-                  onVerify={
-                    connected && !scopes.needsScope
-                      ? () => void checkNow("verify")
-                      : undefined
-                  }
-                  onVerifyEvent={
-                    connected && !active && !scopes.needsScope
-                      ? (name) => void runCheck("verify", file, { cover: name })
-                      : undefined
-                  }
-                  edit={edit}
-                  onJump={jumpToSource}
-                  onOpenSnapshot={(path) => {
-                    if (!current) return;
-                    setEditorMode("text");
-                    navigation.onHistoryInspect(current, path);
-                  }}
-                  {...navigation}
-                />
-              </div>
+              <WorkArea
+                text={
+                  <SourcePane
+                    below={phone && statusBar}
+                    file={file}
+                    path={sourcePath}
+                    deleted={source.diskFile?.exists === false}
+                    current={current}
+                    clientId={clientId}
+                    value={value}
+                    offsets={offsets}
+                    frozen={frozen}
+                    checkedText={checkedText}
+                    checkedCurrent={checkedCurrent}
+                    editorMode={editorMode}
+                    setEditorMode={setEditorMode}
+                    cursor={cursor}
+                    setCursor={external ? setSnapshotCursor : setEditorCursor}
+                    range={range}
+                    setRange={setRange}
+                    auto={checkAsIEdit.isOn}
+                    setAuto={checkAsIEdit.choose}
+                    onUnfreeze={() => {
+                      setFrozen(false);
+                      setRange(null);
+                    }}
+                    symbols={symbols}
+                    hover={(offset) => symbolAt(offset)?.signature ?? null}
+                    onChange={edit}
+                    onCheck={() => void runCheck()}
+                    onCheckNow={() => void checkNow()}
+                    asked={
+                      isAsked && current.request.kind === "check"
+                        ? current.id
+                        : undefined
+                    }
+                    onSave={() => void save()}
+                    onNavigate={navigate}
+                    onTrace={selection.openTrace}
+                    onFormat={() => void formatBuffer()}
+                    onReviewDeleted={() => source.reviewGone(file)}
+                    hintSymbol={authoringSymbol}
+                    onEditInterface={
+                      !frozen && !interfaceForm.pendingInterface
+                        ? () => void interfaceForm.openInterface()
+                        : undefined
+                    }
+                    rangeDrafts={rangeDrafts}
+                    setRangeDrafts={setRangeDrafts}
+                    onInterface={(id) => void interfaceForm.openInterface(id)}
+                    onType={(id) => void typeForm.openType(id)}
+                    onResource={(id) => void declarationForms.openResource(id)}
+                    onOperation={(id) =>
+                      void declarationForms.openOperation(id)
+                    }
+                    onCreate={() => void declarationForms.openDeclaration()}
+                    appliedFocus={
+                      !modalOpen ? (appliedFocus ?? undefined) : undefined
+                    }
+                    onAppliedFocus={() => setAppliedFocus(null)}
+                  />
+                }
+                results={
+                  <AnalysisPane
+                    project={project}
+                    file={file}
+                    value={value}
+                    frozen={frozen}
+                    checkedCurrent={checkedCurrent}
+                    runs={runs}
+                    current={current}
+                    chosen={chosen}
+                    isBefore={isBefore}
+                    onNewer={
+                      isHeld
+                        ? () => {
+                            setFrozen(false);
+                            setRange(null);
+                          }
+                        : undefined
+                    }
+                    active={otherRun ? undefined : active}
+                    evidence={evidence}
+                    symbols={symbols}
+                    selectedEntry={selectedEntry}
+                    scenarioScope={settings.scope}
+                    onDraftScenario={scenarioState.draftScenario}
+                    onDraftFromRun={scenarioState.draftFromRun}
+                    scenarioOperations={scenarioOperations}
+                    tryOpen={tryOpen}
+                    onTryOpen={() => setTryOpen(true)}
+                    recipeDraft={recipeDraft}
+                    onRecipeDraft={setRecipeDraft}
+                    selection={selection}
+                    scaffold={scaffold}
+                    importPreviousButton={importPreviousButton}
+                    runCheck={runCheck}
+                    onRecheck={() => {
+                      // Changed on disk, it is read anew first: what is found
+                      // is of the text that is shown.
+                      if (current && changedNow?.[current.id]?.includes(file))
+                        void openFile(file);
+                      else void checkNow();
+                    }}
+                    onVerify={
+                      connected && !scopes.needsScope
+                        ? () => void checkNow("verify")
+                        : undefined
+                    }
+                    onVerifyEvent={
+                      connected && !active && !scopes.needsScope
+                        ? (name) =>
+                            void runCheck("verify", file, { cover: name })
+                        : undefined
+                    }
+                    edit={edit}
+                    onJump={jumpToSource}
+                    goneTo={range}
+                    onOpenSnapshot={(path) => {
+                      if (!current) return;
+                      setEditorMode("text");
+                      navigation.onHistoryInspect(current, path);
+                    }}
+                    {...navigation}
+                  />
+                }
+              />
             )}
             {(!phone || hasNoDesign) && statusBar}
           </>

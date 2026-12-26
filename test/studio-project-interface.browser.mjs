@@ -57,10 +57,9 @@ try {
       );
     })
     .toBe(true);
-  await page.getByText(/Related-file findings:/).click();
-  await expect(
-    page.locator(".finding-card").filter({ hasText: "quote" }).first(),
-  ).toBeVisible();
+  await page.getByText(/in files that use this one$/).click();
+  await page.locator(".consumer-findings [data-row*=quote]").first().click();
+  await expect(page.locator(".finding-detail")).toContainText("quote");
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
   await page.screenshot({
     path: browserEvidence("product-audit/post-eighth/project-caller.png"),
