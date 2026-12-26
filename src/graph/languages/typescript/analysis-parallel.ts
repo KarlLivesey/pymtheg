@@ -103,7 +103,7 @@ function inLargest(model: ProjectModel): number {
 export const fasterInWorkers = (
   model: ProjectModel,
   workers: number,
-): number => (workers < 2 ? 1 : Math.min(2.5, workers, inLargest(model)));
+): number => (workers < 2 ? 1 : Math.min(3, workers, inLargest(model)));
 /** What to say where memory does not hold two workers. */
 const littleMemory = (free: number): ModuleNotice => ({
   code: "little-memory",
