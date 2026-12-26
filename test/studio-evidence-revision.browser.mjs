@@ -9,14 +9,17 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import * as edits from "../dist/architecture/edits.js";
+import * as imports from "../dist/architecture/imports.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-evidence-revision-"));
 let app, browser;
 try {
   app = await startStudio({ path: root });
   const signal = new AbortController().signal;
-  const first = await studio.importArchitecture(
-    app.service,
+  const first = await imports.importArchitecture(
+    app.service.architecture,
     "Original design",
     [{ path: "notes.md", text: "First notes" }],
     signal,
@@ -34,8 +37,8 @@ try {
     "Record requirement",
     signal,
   );
-  const current = await studio.editArchitectureDocument(
-    app.service,
+  const current = await edits.editArchitectureDocument(
+    app.service.architecture,
     baseline.id,
     "notes.md",
     "Updated unrelated notes",
@@ -84,10 +87,16 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  const head = (await studio.architectureOverview(app.service)).index;
+  const head = (await queries.architectureOverview(app.service.architecture))
+    .index;
   assert.equal(
-    (await studio.architectureRecord(app.service, head.id, "plan:R1")).data
-      .evidenceRevision,
+    (
+      await queries.architectureRecord(
+        app.service.architecture,
+        head.id,
+        "plan:R1",
+      )
+    ).data.evidenceRevision,
     current.id,
   );
   console.log(

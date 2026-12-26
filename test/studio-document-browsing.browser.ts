@@ -9,6 +9,10 @@ import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { browserEvidence } from "./browser-evidence.ts";
 import * as studio from "../dist/studio/service.js";
+import { architectureHead } from "../dist/architecture/access.js";
+import * as edits from "../dist/architecture/edits.js";
+import { architectureDocument } from "../dist/architecture/store-document.js";
+import * as imports from "../dist/architecture/imports.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-document-browsing-"));
 let app, browser;
@@ -19,8 +23,8 @@ try {
   );
   app = await startStudio({ path: root });
   const signal = new AbortController().signal;
-  const imported = await studio.importArchitecture(
-    app.service,
+  const imported = await imports.importArchitecture(
+    app.service.architecture,
     "Design",
     [
       {
@@ -56,8 +60,8 @@ try {
     undefined,
     "Test",
   );
-  const original = await studio.architectureDocument(
-    app.service,
+  const original = await architectureDocument(
+    app.service.architecture,
     saved.id,
     ".pymtheg-sources.json",
   );
@@ -190,8 +194,8 @@ try {
   ).toBeVisible();
   assert.equal(
     (
-      await studio.architectureDocument(
-        app.service,
+      await architectureDocument(
+        app.service.architecture,
         saved.id,
         ".pymtheg-sources.json",
       )
@@ -200,9 +204,9 @@ try {
   );
   // A document read far down is come back to where it was, through Plan as
   // through any other place, and by one step.
-  await studio.editArchitectureDocument(
-    app.service,
-    (await studio.architectureHead(app.service))!,
+  await edits.editArchitectureDocument(
+    app.service.architecture,
+    (await architectureHead(app.service.architecture))!,
     "long.md",
     "# Long\n" + "\nWhy it is so, at some length.\n".repeat(150),
     "Add a long one",
@@ -249,11 +253,11 @@ try {
       characterData: true,
     });
   });
-  const long = (await studio.architectureHead(app.service))!;
+  const long = (await architectureHead(app.service.architecture))!;
   const readAgain = page.waitForResponse("**/api/architecture/document?*");
-  await studio.editArchitectureDocument(
-    app.service,
-    (await studio.architectureHead(app.service))!,
+  await edits.editArchitectureDocument(
+    app.service.architecture,
+    (await architectureHead(app.service.architecture))!,
     "other.md",
     "# Another\n",
     "Add another one",
@@ -306,8 +310,8 @@ try {
   );
   // So is whatever else scrolls, by one's own press and by Forward and Back:
   // the list of documents, which the open one hides, and the source editor.
-  await studio.importArchitecture(
-    app.service,
+  await imports.importArchitecture(
+    app.service.architecture,
     "More",
     Array.from({ length: 40 }, (_, i) => ({
       path: `more/${i + 10}.md`,
@@ -354,9 +358,9 @@ try {
       last,
     );
   const writeAnother = async (path: string) =>
-    studio.editArchitectureDocument(
-      app!.service,
-      (await studio.architectureHead(app!.service))!,
+    edits.editArchitectureDocument(
+      app!.service.architecture,
+      (await architectureHead(app!.service.architecture))!,
       path,
       "# Another\n",
       "Add another one",

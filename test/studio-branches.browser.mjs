@@ -17,6 +17,8 @@ import {
 } from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import * as imports from "../dist/architecture/imports.js";
 import { openHistory } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-branches-ui-"));
@@ -92,7 +94,8 @@ try {
   await page.goto(app.url + "&view=editor");
   await expect(notice).toHaveCount(0);
   assert.equal(
-    (await studio.architectureOverview(app.service)).activeRevision,
+    (await queries.architectureOverview(app.service.architecture))
+      .activeRevision,
     current.id,
   );
   const archive = await studio.exportArchitectureHistory(app.service);
@@ -128,11 +131,12 @@ try {
   await expect(audit).toContainText("Withdrawn review");
   await expect(audit).toContainText("Reassess provider assumptions");
   assert.equal(
-    (await studio.architectureOverview(app.service)).activeRevision,
+    (await queries.architectureOverview(app.service.architecture))
+      .activeRevision,
     current.id,
   );
-  await studio.importArchitectureHistory(
-    app.service,
+  await imports.importArchitectureHistory(
+    app.service.architecture,
     exportStoreHistory(peer),
     new AbortController().signal,
   );

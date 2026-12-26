@@ -15,7 +15,8 @@ import {
   saveStoreDraft,
 } from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
-import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import { architectureDocument } from "../dist/architecture/store-document.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-foreign-draft-ui-"));
 let a, b, app, browser;
@@ -78,12 +79,12 @@ try {
   await expect(page.getByLabel("Document path", { exact: true })).toHaveCount(
     0,
   );
-  const overview = await studio.architectureOverview(app.service);
+  const overview = await queries.architectureOverview(app.service.architecture);
   assert.notEqual(overview.index.id, current.id);
   assert.equal(
     (
-      await studio.architectureDocument(
-        app.service,
+      await architectureDocument(
+        app.service.architecture,
         overview.index.id,
         "local.md",
       )
@@ -92,8 +93,8 @@ try {
   );
   assert.equal(
     (
-      await studio.architectureDocument(
-        app.service,
+      await architectureDocument(
+        app.service.architecture,
         overview.index.id,
         "remote-recovered.md",
       )

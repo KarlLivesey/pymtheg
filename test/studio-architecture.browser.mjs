@@ -6,6 +6,8 @@ import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import { architectureHead } from "../dist/architecture/access.js";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -298,7 +300,10 @@ try {
   read();
   // Changed and changed back is clean again: no draft is kept on Cancel.
   await editRecord();
-  assert.deepEqual([...versions], [await studio.architectureHead(app.service)]);
+  assert.deepEqual(
+    [...versions],
+    [await architectureHead(app.service.architecture)],
+  );
   await expect(requiresParts).not.toBeChecked();
   await form.getByLabel("Short title").fill("Cart stores");
   await expect(save).toBeEnabled();
@@ -327,9 +332,9 @@ try {
     signal = new AbortController().signal,
     title = form.getByLabel("Short title"),
     stored = async () => {
-      const head = await studio.architectureHead(app.service),
-        { entity, data } = await studio.architectureRecord(
-          app.service,
+      const head = await architectureHead(app.service.architecture),
+        { entity, data } = await queries.architectureRecord(
+          app.service.architecture,
           head,
           "plan:" + recordId,
         );

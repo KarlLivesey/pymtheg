@@ -9,6 +9,8 @@ import { initializeWorkspace } from "../dist/project/workspace.js";
 import { previewProjectDocumentation } from "../dist/project/documents.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import { architectureDocument } from "../dist/architecture/store-document.js";
 
 test("removing the last tracked document produces an explicit refresh instead of an empty-project result", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-last-document-"));
@@ -62,8 +64,8 @@ test("removing the last tracked document produces an explicit refresh instead of
     service = studio.createStudioService(root);
     assert.equal(
       (
-        await studio.architectureDocument(
-          service,
+        await architectureDocument(
+          service.architecture,
           initial.revision,
           "docs/design.md",
         )
@@ -71,9 +73,9 @@ test("removing the last tracked document produces an explicit refresh instead of
       "# Design\nRetain me in history.",
     );
     assert.ok(
-      !(await studio.architectureOverview(service)).index.documents.some(
-        (d) => d.path === "docs/design.md",
-      ),
+      !(
+        await queries.architectureOverview(service.architecture)
+      ).index.documents.some((d) => d.path === "docs/design.md"),
     );
   } finally {
     await (service && studio.close(service));
@@ -124,7 +126,8 @@ test("last-document removal still requires review when a native plan links to it
     await previewProjectDocumentation(root, workspace, true, signal, {
       imports: service.imports,
     });
-    const index = (await studio.architectureOverview(service)).index;
+    const index = (await queries.architectureOverview(service.architecture))
+      .index;
     const target = index.entities.find(
       (entity) =>
         entity.kind === "document" && entity.document === "docs/design.md",
@@ -153,7 +156,7 @@ test("last-document removal still requires review when a native plan links to it
     assert.equal(preview.committed, false);
     assert.ok(preview.newlyBrokenAuthoredLinks.length > 0);
     assert.equal(
-      (await studio.architectureOverview(service)).activeRevision,
+      (await queries.architectureOverview(service.architecture)).activeRevision,
       saved.id,
     );
   } finally {

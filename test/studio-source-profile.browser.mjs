@@ -8,7 +8,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { setupProject } from "../dist/project/setup.js";
 import { startStudio } from "../dist/studio/server.js";
-import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import { architectureDocument } from "../dist/architecture/store-document.js";
+import * as imports from "../dist/architecture/imports.js";
 import { openImport } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-source-profile-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
@@ -29,13 +31,13 @@ try {
     new AbortController().signal,
   );
   app = await startStudio({ path: root });
-  const retained = await studio.architectureOverview(app.service);
+  const retained = await queries.architectureOverview(app.service.architecture);
   assert.ok(
     !retained.index.documents.some(
       (d) => d.path === ".hidden.md" || d.path === "docs/.private.md",
     ),
   );
-  const overview = await studio.architectureOverview(app.service);
+  const overview = await queries.architectureOverview(app.service.architecture);
   browser = await browserType().launch({
     headless: true,
     executablePath: browserExecutable(),
@@ -72,8 +74,8 @@ try {
     console.log(
       "Inventory before:",
       (
-        await studio.architectureDocument(
-          app.service,
+        await architectureDocument(
+          app.service.architecture,
           initial.documentation.revision,
           path,
         )
@@ -95,12 +97,13 @@ try {
     page.getByText("Architecture updated.", { exact: false }),
   ).toBeVisible();
   assert.equal(
-    (await studio.architectureOverview(app.service)).activeRevision,
+    (await queries.architectureOverview(app.service.architecture))
+      .activeRevision,
     initial.documentation.revision,
   );
   // Reuse the folder to check that saved patterns filter the upload itself.
-  await studio.importArchitecture(
-    app.service,
+  await imports.importArchitecture(
+    app.service.architecture,
     "Scoped",
     [{ path: "package.json", text: '{"private":true}' }],
     new AbortController().signal,

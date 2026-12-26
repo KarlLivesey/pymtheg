@@ -11,6 +11,7 @@ import {
 } from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
 test("evidence reviewed at earlier revisions is stale only where its target changed", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-evidence-retention-test-"));
   let store, app;
@@ -66,7 +67,11 @@ test("evidence reviewed at earlier revisions is stale only where its target chan
     closeArchitectureStore(store);
     store = null;
     app = studio.createStudioService(root);
-    const work = await studio.architectureWork(app, current.id);
+    const work = await queries.architectureWork(
+      app.architecture,
+      app.sources,
+      current.id,
+    );
     assert.deepEqual(
       work.map(({ id, kind }) => ({ id, kind })),
       [{ id: "plan:R1", kind: "stale-evidence" }],

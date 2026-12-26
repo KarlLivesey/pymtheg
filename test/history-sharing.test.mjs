@@ -37,6 +37,8 @@ import { sharedProjectPath } from "../dist/storage/paths.js";
 import { compareRecordedChanges } from "../dist/storage/recorded-history.js";
 import { localHistoryWriter } from "../dist/storage/writer.js";
 import * as studio from "../dist/studio/service.js";
+import { architectureHead } from "../dist/architecture/access.js";
+import * as edits from "../dist/architecture/edits.js";
 
 async function withRoot(run) {
   const root = await mkdtemp(join(tmpdir(), "pymtheg-history-"));
@@ -422,9 +424,9 @@ test("record identities survive edits and reopen; removed and re-added records g
     const app = studio.createStudioService(root);
     try {
       const save = async (path, text) =>
-        studio.editArchitectureDocument(
-          app,
-          await studio.architectureHead(app),
+        edits.editArchitectureDocument(
+          app.architecture,
+          await architectureHead(app.architecture),
           path,
           text,
           "Save " + path,

@@ -8,7 +8,9 @@ import assert from "node:assert/strict";
 import { setupProject } from "../dist/project/setup.js";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import * as edits from "../dist/architecture/edits.js";
+import { architectureDocument } from "../dist/architecture/store-document.js";
 import { openSetup } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-setup-conflict-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
@@ -22,8 +24,8 @@ try {
     new AbortController().signal,
   );
   app = await startStudio({ path: root });
-  await studio.editArchitectureDocument(
-    app.service,
+  await edits.editArchitectureDocument(
+    app.service.architecture,
     initialized.documentation.revision,
     "README.md",
     "# Decision\nLocal review",
@@ -67,10 +69,10 @@ try {
     .getByRole("button", { name: "Import 1 document", exact: true })
     .click();
   await expect(dialog).toContainText("imported into this project");
-  const overview = await studio.architectureOverview(app.service);
+  const overview = await queries.architectureOverview(app.service.architecture);
   const documents = await Promise.all(
     overview.index.documents.map((d) =>
-      studio.architectureDocument(app.service, overview.index.id, d.path),
+      architectureDocument(app.service.architecture, overview.index.id, d.path),
     ),
   );
   assert.ok(documents.some((d) => d.text === "# Decision\nLocal review"));

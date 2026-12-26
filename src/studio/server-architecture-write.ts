@@ -18,6 +18,9 @@ import { z } from "zod";
 import { draftKeySchema } from "../architecture/draft.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
+import * as queries from "./service-architecture-queries.js";
+import * as edits from "../architecture/edits.js";
+import * as imports from "../architecture/imports.js";
 /** Reload the links if the one Studio showed has changed or disappeared. */
 function linkChanged(error: unknown): never {
   if (error instanceof CodeLinkError) {
@@ -34,7 +37,9 @@ function linkChanged(error: unknown): never {
 
 /** A save's paths the shared design and a private source both hold. */
 async function conflictsOf(service: studio.StudioService) {
-  const conflicts = await studio.architecturePrivateConflicts(service);
+  const conflicts = await queries.architecturePrivateConflicts(
+    service.architecture,
+  );
   return conflicts.length ? { privateConflicts: conflicts } : {};
 }
 /** What the last changes of code links replaced, to be put back while the
@@ -213,8 +218,8 @@ export async function architectureWriteRoutes({
         throw new StudioError(400, "Import preview token is required");
       const cancel = abortOnClose(res);
       return send(
-        await studio.commitPreparedArchitectureImport(
-          service,
+        await imports.commitPreparedArchitectureImport(
+          service.imports,
           data.token,
           cancel.signal,
         ),
@@ -227,13 +232,17 @@ export async function architectureWriteRoutes({
       const cancel = abortOnClose(res);
       if (url.pathname.endsWith("preview"))
         return send(
-          await studio.previewArchitectureHistory(service, data, cancel.signal),
+          await imports.previewArchitectureHistory(
+            service.imports,
+            data,
+            cancel.signal,
+          ),
         );
       if (!object(data) || typeof data.token !== "string")
         throw new StudioError(400, "History preview is required");
       return send(
-        await studio.commitArchitectureHistory(
-          service,
+        await imports.commitArchitectureHistory(
+          service.imports,
           data.token,
           cancel.signal,
         ),
@@ -242,7 +251,11 @@ export async function architectureWriteRoutes({
     if (url.pathname === "/api/architecture/history") {
       const cancel = abortOnClose(res);
       return send(
-        await studio.importArchitectureHistory(service, data, cancel.signal),
+        await imports.importArchitectureHistory(
+          service.architecture,
+          data,
+          cancel.signal,
+        ),
       );
     }
     if (
@@ -274,15 +287,15 @@ export async function architectureWriteRoutes({
       const cancel = abortOnClose(res);
       return send(
         url.pathname.endsWith("withdraw-review")
-          ? await studio.withdrawArchitectureReview(
-              service,
+          ? await edits.withdrawArchitectureReview(
+              service.architecture,
               data.tip,
               data.active,
               cancel.signal,
               metadata,
             )
-          : await studio.reviewArchitectureBranch(
-              service,
+          : await edits.reviewArchitectureBranch(
+              service.architecture,
               data.tip,
               data.active,
               cancel.signal,
@@ -294,8 +307,8 @@ export async function architectureWriteRoutes({
       if (!object(data) || typeof data.revision !== "string")
         throw new StudioError(400, "Choose the version to restore");
       return send(
-        await studio.restoreArchitectureRevision(
-          service,
+        await edits.restoreArchitectureRevision(
+          service.architecture,
           data.revision,
           abortOnClose(res).signal,
           personInStudio,
@@ -311,8 +324,8 @@ export async function architectureWriteRoutes({
     const cancel = abortOnClose(res);
     if (url.pathname === "/api/architecture/import-preview")
       return send(
-        await studio.previewArchitectureImport(
-          service,
+        await imports.previewArchitectureImport(
+          service.imports,
           data.label,
           data,
           cancel.signal,
@@ -321,8 +334,8 @@ export async function architectureWriteRoutes({
     if (url.pathname === "/api/architecture/import") {
       if (data.bundle)
         return send(
-          await studio.importArchitectureBundle(
-            service,
+          await imports.importArchitectureBundle(
+            service.architecture,
             data.label,
             data.bundle,
             cancel.signal,
@@ -331,8 +344,8 @@ export async function architectureWriteRoutes({
       if (!Array.isArray(data.documents))
         throw new StudioError(400, "Choose documents to import");
       return send(
-        await studio.importArchitecture(
-          service,
+        await imports.importArchitecture(
+          service.architecture,
           data.label,
           data.documents as import("../architecture/schema.js").ArchitectureDocument[],
           cancel.signal,
@@ -343,8 +356,8 @@ export async function architectureWriteRoutes({
       if (typeof data.revision !== "string")
         throw new StudioError(400, "Choose the current architecture version");
       return send(
-        await studio.nameArchitectureVersion(
-          service,
+        await edits.nameArchitectureVersion(
+          service.architecture,
           data.revision,
           data.label,
           cancel.signal,
@@ -414,8 +427,8 @@ export async function architectureWriteRoutes({
           400,
           "Document and previous revision are required",
         );
-      const saved = await studio.editArchitectureDocument(
-        service,
+      const saved = await edits.editArchitectureDocument(
+        service.architecture,
         data.revision,
         data.path,
         data.text,

@@ -10,6 +10,8 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import * as sourceCatalogues from "../dist/studio/service-source-catalogue.js";
 
 test("MCP source comparison uses an explicit plan and never treats an absent baseline as unchanged", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-mcp-source-plan-"));
@@ -42,9 +44,13 @@ test("MCP source comparison uses an explicit plan and never treats an absent bas
       join(root, "pay.pym"),
       source.replace("cents: Nat", "cents: Int"),
     );
-    const a = await studio.architectureRecord(service, saved.id, "plan:A");
-    const capture = await studio.sourceContractPage(
-      service,
+    const a = await queries.architectureRecord(
+      service.architecture,
+      saved.id,
+      "plan:A",
+    );
+    const capture = await sourceCatalogues.page(
+      service.sources,
       {},
       new AbortController().signal,
     );

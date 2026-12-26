@@ -24,6 +24,8 @@ import {
 } from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studioService from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import { architectureDocument } from "../dist/architecture/store-document.js";
 import { importArchitectureFolder } from "../dist/architecture/import-source.js";
 
 import { hash } from "../dist/shared/identity.js";
@@ -51,9 +53,9 @@ async function inRoot(run) {
   }
 }
 const textOf = async (app, revision, path) =>
-  (await studioService.architectureDocument(app, revision, path)).text;
+  (await architectureDocument(app.architecture, revision, path)).text;
 const head = async (app) =>
-  (await studioService.architectureOverview(app)).index;
+  (await queries.architectureOverview(app.architecture)).index;
 const cli = (...args) => {
   const result = spawnSync(
     process.execPath,
@@ -194,8 +196,8 @@ test("CLI imports keep separate sources apart and follow a moved source by its I
     await writeFile(
       bundle,
       JSON.stringify(
-        await studioService.exportArchitecture(
-          exporter,
+        await queries.exportArchitecture(
+          exporter.architecture,
           (await head(exporter)).id,
         ),
       ),
@@ -216,7 +218,10 @@ test("CLI imports keep separate sources apart and follow a moved source by its I
     await writeFile(
       exported,
       JSON.stringify(
-        await studioService.exportArchitecture(source, (await head(source)).id),
+        await queries.exportArchitecture(
+          source.architecture,
+          (await head(source)).id,
+        ),
       ),
     );
     const copy = join(root, "copy");
