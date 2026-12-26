@@ -35,13 +35,9 @@ import {
   requestSnapshot,
 } from "./request-scope.js";
 import { storePrivateConflicts } from "./design-next.js";
-import {
-  loadDesignTextForWrite,
-  loadDesignTextForRead,
-  clearFailedWriteMark,
-  markDesignWrite,
-  saveWrittenDesign,
-} from "./design-sync.js";
+import { clearFailedWriteMark, markDesignWrite } from "./design-marks.js";
+import { loadDesignTextForRead } from "./design-read.js";
+import { loadDesignTextForWrite, saveWrittenDesign } from "./design-write.js";
 
 /** SQLite busy/locked after the store's bounded writer wait → `locked`. */
 export function lockError(error: unknown): unknown {

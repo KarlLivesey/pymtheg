@@ -19,10 +19,8 @@
 import { lstatSync, watch as watchFolder, type FSWatcher } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { folderIdentity } from "../shared/file-stat.js";
-import {
-  containedChanges,
-  loadDesignTextUnlessFull,
-} from "../architecture/design-sync.js";
+import { containedChanges } from "../architecture/design-check.js";
+import { loadDesignTextUnlessFull } from "../architecture/design-load.js";
 import {
   DesignLoadStopped,
   forkDesignLoad,

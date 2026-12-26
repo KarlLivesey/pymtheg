@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** What every answer of Studio says beside itself: whether the plan it is made
- * from is an older one, as the design files cannot be read (design-sync.ts). */
+ * from is an older one, as the design files cannot be read (design-last-plan.ts). */
 export const lastPlanHeader = "x-pymtheg-last-plan";
 
 export interface SaidLastPlan {

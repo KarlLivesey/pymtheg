@@ -2,8 +2,8 @@
 import type { FrozenEdge, FrozenIndex } from "./schema.js";
 import { asView, type ArchitectureView } from "./view.js";
 import { refusedStatus } from "./plan-status.js";
-import { readLinks } from "./code-links-store.js";
 import { openVersion, versionEntry } from "./plan-versions-table.js";
+import { codeLinkRows } from "./store-records.js";
 import type { ArchitectureStore } from "./store.js";
 
 /** States in which an open version still counts on its record. */
@@ -41,7 +41,13 @@ export function recordsInUse(
   removed: readonly string[],
 ): string | null {
   if (!removed.length) return null;
-  const linked = new Set(readLinks(store).map((link) => link.record));
+  // The stored rows themselves: a save asks this, and the code links' own
+  // reads (code-links-store.ts) load the design, which saves.
+  const linked = new Set(
+    codeLinkRows(store.db)
+      .filter((row) => !row.removed)
+      .map((row) => (JSON.parse(row.body) as { record: string }).record),
+  );
   const open = openVersion(store.db);
   const used = removed.flatMap((id) => {
     const entry = open && versionEntry(store.db, open.id, id.slice(5));

@@ -9,7 +9,7 @@
  * process's (design-lock.ts), so a reader here sees them as it would its
  * own. It returns its memory when it ends. Only an outcome the child
  * finished with is returned: one that failed, stopped or never came is an
- * error, and the reads sharing it check on their own (design-sync.ts
+ * error, and the reads sharing it check on their own (design-read.ts
  * `shareReadCheck`). */
 import { fork, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";

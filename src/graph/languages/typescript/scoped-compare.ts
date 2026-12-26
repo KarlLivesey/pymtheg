@@ -10,6 +10,7 @@ import { assumedReaches, reachText } from "./assumption-reach.js";
 import { parsedWithinLimit } from "./nesting-limit.js";
 import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
 import { checkerSurface } from "./scoped.js";
+import { unseenInProgram } from "./scoped-unseen.js";
 import { projectRuns, sharedProjects } from "./shared-projects.js";
 
 export const CHECKER_SURFACE = "checker surface";
@@ -191,7 +192,7 @@ export function programComparison(
         )
       )
         return "a loading program changed files";
-      if (!followed) {
+      if (!followed && !unseenInProgram(before, now, virtual)) {
         const surface = (program: ts.Program) =>
           checkerSurface(
             program,

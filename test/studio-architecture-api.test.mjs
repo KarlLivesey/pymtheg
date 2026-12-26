@@ -669,7 +669,7 @@ test("invalid requests, missing content and busy stores return actionable errors
     // shared it do not take it, and the next read loads the folder itself.
     // On a copy no Studio watches, with a document added to its folder.
     const { shareReadCheck, loadDesignTextForRead } = await import(
-      "../dist/architecture/design-sync.js"
+      "../dist/architecture/design-read.js"
     );
     const { forkDesignLoad, runDesignLoad } = await import(
       "../dist/studio/design-load-process.js"
@@ -784,7 +784,7 @@ test("invalid requests, missing content and busy stores return actionable errors
     // (Studio's), so their notices all arrive before its load begins. Far more
     // than needed: macOS drops events of a burst (watch.ts `burstEvents`).
     const { loadsUnlessFull } = await import(
-      "../dist/architecture/design-sync.js"
+      "../dist/architecture/design-load.js"
     );
     const { designLoadsForked } = await import(
       "../dist/studio/design-load-process.js"
@@ -1039,7 +1039,7 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       // the save's own check keeps none and takes no lock.
       const { readdirSync, utimesSync } = await import("node:fs");
       const { loadDesignText } = await import(
-        "../dist/architecture/design-sync.js"
+        "../dist/architecture/design-load.js"
       );
       const design = join(root, ".pymtheg/design");
       const past = new Date("2020-01-01T00:00:00Z");
@@ -1859,8 +1859,11 @@ test("a planning record shows its requirement links to code and their state afte
       const { vouchForReads, vouchedChecks } = await import(
         "../dist/architecture/design-vouch.js"
       );
-      const { loadDesignText, loadDesignTextForRead } = await import(
-        "../dist/architecture/design-sync.js"
+      const { loadDesignText } = await import(
+        "../dist/architecture/design-load.js"
+      );
+      const { loadDesignTextForRead } = await import(
+        "../dist/architecture/design-read.js"
       );
       const { folderIdentity } = await import("../dist/shared/file-stat.js");
       const { planItemDetail } = await import(
@@ -2084,7 +2087,7 @@ test("a planning record shows its requirement links to code and their state afte
         // racy window as it was read.)
         {
           const { shareReadCheck, loadDesignTextForRead } = await import(
-            "../dist/architecture/design-sync.js"
+            "../dist/architecture/design-read.js"
           );
           const { folderStats, noManifest, scanDesignFolder, stateDigest } =
             await import("../dist/architecture/design-folder.js");
@@ -2437,7 +2440,7 @@ test("a planning record shows its requirement links to code and their state afte
     // while its start-up load waits takes that load's outcome, and no second
     // check runs.
     const { loadDesignTextForRead } = await import(
-      "../dist/architecture/design-sync.js"
+      "../dist/architecture/design-read.js"
     );
     const { vouchedChecks, setVouchClock } = await import(
       "../dist/architecture/design-vouch.js"
@@ -3612,7 +3615,7 @@ test("a planning record shows its requirement links to code and their state afte
         "../dist/architecture/design-lock.js"
       );
       const { loadDesignTextForRead } = await import(
-        "../dist/architecture/design-sync.js"
+        "../dist/architecture/design-read.js"
       );
       // A notice arriving while Studio's start-up load runs (the document
       // edited again, which the watch's own load waits for the lock to

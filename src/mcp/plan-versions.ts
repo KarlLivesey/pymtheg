@@ -21,7 +21,7 @@ import type { AgentWorkspace } from "./workspace.js";
 import * as graphJobs from "./graph-jobs.js";
 import * as linkJobs from "./links-jobs.js";
 import * as agentWorkspace from "./workspace.js";
-import { loadDesignTextForRead } from "../architecture/design-sync.js";
+import { loadDesignTextForRead } from "../architecture/design-read.js";
 import { projectRoot } from "../architecture/code-links-store.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import { planBuildOrder, workKinds } from "../architecture/plan-next.js";

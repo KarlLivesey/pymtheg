@@ -16,7 +16,7 @@ import {
 } from "../graph/live-inventory.js";
 import type { WorkerInventory } from "./graph-worker.js";
 import { relayToServer } from "./links-own-files.js";
-import { designCheckHooks } from "../architecture/design-sync.js";
+import { designCheckHooks } from "../architecture/design-load.js";
 /** A link library result and input, as the link view reads them. */
 type LinkResult = Parameters<typeof makeLinkView>[1];
 type LinkInput = NonNullable<Parameters<typeof makeLinkView>[2]>;

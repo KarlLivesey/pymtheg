@@ -8,10 +8,8 @@ import { relative, resolve } from "node:path";
 import { findWorkspace } from "../project/workspace.js";
 import { storageDirectory } from "../storage/local.js";
 import { vouchForReads } from "../architecture/design-vouch.js";
-import {
-  readWhileRefused,
-  shareReadCheck,
-} from "../architecture/design-sync.js";
+import { readWhileRefused } from "../architecture/design-last-plan.js";
+import { shareReadCheck } from "../architecture/design-read.js";
 import {
   type DesignLoad,
   type DesignLoadStopped,
@@ -115,7 +113,7 @@ export async function beginStudio(
     };
     // The design is loaded now, by the check the first read would make, so
     // the first screen does not wait for all of it: a read arriving while
-    // it runs shares it (design-sync.ts). It runs in a process of its own
+    // it runs shares it (design-read.ts). It runs in a process of its own
     // (design-load-process.ts), so the page and every other request are
     // answered meanwhile. What it finished with is that read's; one that
     // did not finish leaves the read to check on its own. Start-up does not

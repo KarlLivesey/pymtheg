@@ -10,7 +10,7 @@ import { z } from "zod";
 import { useGraphRunner } from "../architecture/code-links.js";
 import { plannedItemSchema } from "../architecture/plan-item-input.js";
 import { projectRoot } from "../architecture/code-links-store.js";
-import { keepDesign, keptAside } from "../architecture/design-sync.js";
+import { keepDesign, keptAside } from "../architecture/design-load.js";
 import { chosenIn } from "../architecture/design-question.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
