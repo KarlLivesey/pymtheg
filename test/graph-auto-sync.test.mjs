@@ -1398,7 +1398,7 @@ test("a running MCP server keeps the graph equal to a cold index as files change
         "--input-type=module",
         "-e",
         `const daemon = await import(${JSON.stringify(
-          pathToFileURL(resolve("dist/mcp/graph-daemon-client.js")).href,
+          pathToFileURL(resolve("dist/graph/daemon-client.js")).href,
         )});
         const client = await daemon.connectDaemon(process.env.HOLD_ROOT, { start: false });
         if (!client) process.exit(1);

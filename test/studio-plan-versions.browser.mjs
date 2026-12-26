@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { setupProject } from "../dist/project/setup.js";
 import { startStudio } from "../dist/studio/server.js";
 import { storagePath } from "../dist/storage/local.js";
-import { daemonSocketPath } from "../dist/mcp/graph-daemon-client.js";
+import { daemonSocketPath } from "../dist/graph/daemon-client.js";
 import {
   createCodeLink,
   createCodeLinks,

@@ -36,7 +36,7 @@ import {
   daemonStatus,
   rootIdentity,
   type DaemonClient,
-} from "./graph-daemon-client.js";
+} from "../graph/daemon-client.js";
 import type { WorkerInventory } from "./graph-worker.js";
 import { namesMoved, watchedSourceFilter } from "../graph/commands-settings.js";
 import { discoverLanguages } from "../graph/registry.js";
