@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // A text changed where it stands: a click on it or its pencil opens it, Enter
 // or leaving keeps it, Escape puts back what was there.
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { isComposing } from "../search-keys";
 import { useSavingWaits } from "../SaveButton";
 import { IconButton } from "../ui/IconButton";
@@ -59,6 +59,17 @@ export function InPlace({
   /** Closed by a key: what follows is not one's leaving. */
   const closed = useRef(false);
   const list = useId();
+  // The browser asks before what is written here is lost.
+  useEffect(() => {
+    if (text === null) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (text.trim() === was.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [text]);
   function open(text: string) {
     closed.current = false;
     was.current = value;

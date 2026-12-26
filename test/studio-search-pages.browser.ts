@@ -599,6 +599,39 @@ try {
   await mine.click();
   await expect(heading).toContainText("Step 1 mine");
   await expect(line("Step 1 mine")).toBeVisible();
+  // What is being written is not lost without a word.
+  await heading.click();
+  await page.keyboard.type(" and more");
+  const asks = page.waitForEvent("dialog");
+  void page.evaluate(() => location.reload()).catch(() => {});
+  const leaving = await asks;
+  assert.equal(leaving.type(), "beforeunload");
+  await leaving.dismiss();
+  await expect(detail.getByLabel("title", { exact: true })).toHaveValue(
+    "Step 1 mine and more",
+  );
+  // The form waits for what is being saved, and begins from that.
+  let saveGoes = () => {};
+  const saveHeld = new Promise<void>((resolve) => (saveGoes = resolve));
+  await page.route(
+    "**/api/architecture/plan",
+    async (route) => {
+      await saveHeld;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.keyboard.press("Enter");
+  await detail.getByRole("button", { name: "Edit planning record" }).click();
+  const title = page.getByLabel("Short title");
+  await expect(title).toHaveCount(0);
+  saveGoes();
+  await expect(title).toHaveValue("Step 1 mine and more");
+  await page.getByLabel("Owner or team").fill("Ann");
+  await page.getByRole("button", { name: "Save planning record" }).click();
+  await expect(title).toHaveCount(0);
+  await expect(heading).toContainText("Step 1 mine and more");
+  await expect(detail.locator('[data-field="owner"]')).toContainText("Ann");
   await back.click();
   await which("All").click();
   await showSections();

@@ -19,7 +19,6 @@ import { statusFromCode } from "../../src/architecture/plan-status";
 import { useShownState } from "./ArchitectureViewBrowser";
 import {
   object,
-  planEdit,
   type Detail,
   type OpenedDocument,
   type PlanTarget,
@@ -94,6 +93,8 @@ export function ArchitectureViewDetail({
   startPlanning: (
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
+    /** What it was read from, where that is not the revision shown. */
+    revision?: string,
   ) => void;
   editDocument: (
     path: string,
@@ -167,10 +168,9 @@ export function ArchitectureViewDetail({
           blocked={planBlocked || stale}
           past={past}
           offers={offers}
-          onEdit={() => {
-            const { item, target } = planEdit(detail);
-            startPlanning(item, target);
-          }}
+          onEdit={({ item, target, revision }) =>
+            startPlanning(item, target, revision)
+          }
           onRemoved={onRecordRemoved}
         />
       ) : detail ? (

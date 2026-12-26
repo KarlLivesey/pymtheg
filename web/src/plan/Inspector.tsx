@@ -32,7 +32,7 @@ import { SaveButton, useSavingWaits } from "../SaveButton";
 import { Menu } from "../ui/Menu";
 import { drifted, shownItemState, shownState } from "../ui/state";
 import { InPlace } from "./InPlace";
-import { useRecordEdit, type EditedField } from "./useRecordEdit";
+import { useRecordEdit, type Base, type EditedField } from "./useRecordEdit";
 import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
 import { besideLink, Connections } from "./Connections";
@@ -59,7 +59,7 @@ export function Inspector({
   blocked,
   past,
   offers,
-  onEdit,
+  onEdit: openForm,
   onRemoved,
 }: {
   detail: Detail;
@@ -81,7 +81,7 @@ export function Inspector({
   /** An earlier version of the plan: changed by the form alone. */
   past: boolean;
   offers: { owners: string[]; groups: string[] };
-  onEdit: () => void;
+  onEdit: (last: Base) => void;
   onRemoved: (id: string) => void;
 }) {
   const { entity, edges, impact, parts, incoming } = detail;
@@ -134,7 +134,12 @@ export function Inspector({
     typeof data[field] === "string" ? data[field] : "";
   const place = stands?.place;
   const top = useRef<HTMLParagraphElement>(null);
-  const { valueOf, keep, refused, forget } = useRecordEdit(detail, place, top);
+  const { valueOf, keep, refused, forget, whenSaved } = useRecordEdit(
+    detail,
+    place,
+    top,
+  );
+  const onEdit = () => whenSaved(openForm);
   const own: Record<EditedField, string> = {
     title: text("title"),
     detail: text("detail"),

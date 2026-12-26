@@ -31,7 +31,8 @@ interface Told {
   /** What was read when it was saved: shown until that is read anew. */
   from?: string | undefined;
 }
-interface Base {
+/** The record as it was saved last. */
+export interface Base {
   revision: string;
   item: PlanItem;
   target: ReturnType<typeof planEdit>["target"];
@@ -83,6 +84,12 @@ export function useRecordEdit(
     };
   }, []);
   const waiting = useRef<Promise<unknown>>(Promise.resolve());
+  /** After what is under way, which never fails here. */
+  function next<T>(save: () => Promise<T>): Promise<T> {
+    const saving = waiting.current.then(save);
+    waiting.current = saving.catch(() => {});
+    return saving;
+  }
   /** What the last save left, until the record itself is read again. */
   const left = useRef<(Base & { from: string }) | undefined>(undefined);
   const id = detail.entity.id;
@@ -165,48 +172,56 @@ export function useRecordEdit(
         ...old,
         [field]: { value, saved: true, from: readOf(field) },
       }));
-    waiting.current = waiting.current
-      .then(() =>
-        field === "group"
-          ? saveGroup(value, was)
-          : saveField(field, value, was),
-      )
-      .then(
-        (undo) => {
-          settle(value);
+    void next(() =>
+      field === "group" ? saveGroup(value, was) : saveField(field, value, was),
+    ).then(
+      (undo) => {
+        settle(value);
+        tellDone({
+          text: `Changed the ${words[field]} of ${name}`,
+          undo:
+            undo &&
+            (async () => {
+              try {
+                await next(undo);
+              } catch (error) {
+                throw error instanceof ApiError
+                  ? Error(reasonOf(error))
+                  : error;
+              }
+              settle(was);
+            }),
+          here: () => !!top.current?.getClientRects().length,
+          focus: () =>
+            top.current?.parentElement
+              ?.querySelector<HTMLElement>(`[data-field="${field}"] button`)
+              ?.focus(),
+        });
+      },
+      (error: unknown) => {
+        const reason = reasonOf(error);
+        setTold((old) => ({ ...old, [field]: undefined }));
+        setRefused({ field, value, reason, elsewhere: byAnother(error) });
+        // Someone who has gone on hears of it where they are.
+        if (!shown.current)
           tellDone({
-            text: `Changed the ${words[field]} of ${name}`,
-            undo:
-              undo &&
-              (async () => {
-                try {
-                  await undo();
-                } catch (error) {
-                  throw error instanceof ApiError
-                    ? Error(reasonOf(error))
-                    : error;
-                }
-                settle(was);
-              }),
-            here: () => !!top.current?.getClientRects().length,
-            focus: () =>
-              top.current?.parentElement
-                ?.querySelector<HTMLElement>(`[data-field="${field}"] button`)
-                ?.focus(),
+            text: `The ${words[field]} of ${name} was not saved: ${reason}`,
+            here: () => false,
           });
-        },
-        (error: unknown) => {
-          const reason = reasonOf(error);
-          setTold((old) => ({ ...old, [field]: undefined }));
-          setRefused({ field, value, reason, elsewhere: byAnother(error) });
-          // Someone who has gone on hears of it where they are.
-          if (!shown.current)
-            tellDone({
-              text: `The ${words[field]} of ${name} was not saved: ${reason}`,
-              here: () => false,
-            });
-        },
-      );
+      },
+    );
   }
-  return { valueOf, keep, refused, forget: () => setRefused(undefined) };
+  /** Goes on with the record as it is saved, once all saves are done, if it
+   * is still on the page. */
+  const whenSaved = (then: (last: Base) => void) =>
+    void next(() => Promise.resolve()).then(() => {
+      if (shown.current) then(base());
+    });
+  return {
+    valueOf,
+    keep,
+    refused,
+    forget: () => setRefused(undefined),
+    whenSaved,
+  };
 }
