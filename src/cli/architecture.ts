@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** `pymtheg architecture contracts`: whether every imported catalogue's call
  * edges agree with the signatures they call, as the MCP `read_architecture`
- * contracts section reports them (studio/service-catalogue-contracts.ts).
+ * contracts section reports them (architecture/catalogue-contracts.ts).
  * The functions are read a page at a time and written as each page is
  * checked, so a large catalogue is never held whole. Exit 0 when every
  * argument agrees, 1 on any disagreement, 2 when the rest agrees but some
@@ -10,7 +10,7 @@ import { identity } from "../shared/identity.js";
 import type {
   Agreement,
   FunctionContracts,
-} from "../studio/service-catalogue-contracts.js";
+} from "../architecture/catalogue-contracts.js";
 
 export const architectureUsage = `${identity.cli} architecture contracts [--root DIRECTORY] [--revision ID] [--json]
   contracts   check each imported catalogue function's call edges against the
@@ -54,11 +54,12 @@ export async function architectureCommand(
     if (action !== "contracts") throw Error(`Use: ${architectureUsage}`);
     const { projectRoot } = await import("../architecture/code-links-store.js");
     const project = await projectRoot(root ?? ".");
-    const studio = await import("../studio/service.js");
-    const { contractsPageLimit } = await import(
-      "../studio/service-catalogue-contracts.js"
+    const { architectureHead, withArchitectureAccess } = await import(
+      "../architecture/access.js"
     );
-    const service = studio.createStudioService(project);
+    const { catalogueContracts, contractsPageLimit } = await import(
+      "../architecture/catalogue-contracts.js"
+    );
     const counts: Record<Agreement, number> = {
       agrees: 0,
       disagrees: 0,
@@ -66,13 +67,13 @@ export async function architectureCommand(
     };
     let total = 0,
       dynamic = 0;
-    try {
-      const at = revision ?? (await studio.architectureHead(service));
+    await withArchitectureAccess(project, undefined, async (architecture) => {
+      const at = revision ?? (await architectureHead(architecture));
       if (!at) throw Error("This project has no design yet");
       for (let offset = 0; ; ) {
         if (signal.aborted) throw Error("Cancelled");
-        const page = await studio.contractAgreement(
-          service,
+        const page = await catalogueContracts(
+          architecture,
           at,
           offset,
           contractsPageLimit,
@@ -104,9 +105,7 @@ export async function architectureCommand(
         offset += page.functions.length;
         if (offset >= total || !page.functions.length) break;
       }
-    } finally {
-      await studio.close(service);
-    }
+    });
     const exitCode = counts.disagrees ? 1 : counts.unresolved ? 2 : 0;
     process.stdout.write(
       json

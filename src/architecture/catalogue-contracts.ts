@@ -18,13 +18,9 @@ import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { loadProject } from "../language/project.js";
 import { typecheck } from "../semantic/core.js";
-import type { ArchitectureAccess } from "../architecture/access.js";
-import { storeBranchOf } from "../architecture/store.js";
-import {
-  modelContext,
-  recordModelIn,
-  type ModelStep,
-} from "./service-record-model.js";
+import type { ArchitectureAccess } from "./access.js";
+import { storeBranchOf } from "./store.js";
+import { modelContext, recordModelIn, type ModelStep } from "./record-model.js";
 
 export type Agreement = "agrees" | "disagrees" | "unresolved";
 
