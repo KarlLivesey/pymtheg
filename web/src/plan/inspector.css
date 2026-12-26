@@ -22,10 +22,17 @@
 .inspector-top > .button {
   margin-left: auto;
 }
-.architecture-detail > .inspector-top ~ h2 {
+.inspector-top ~ [data-field="title"] {
   margin: var(--space-2) 0 var(--space-1);
 }
-.architecture-detail > .inspector-top ~ h2:focus-visible {
+.architecture-detail > [data-field="title"] h2 {
+  margin: 0;
+}
+.architecture-detail > [data-field="title"] .text-input {
+  font-size: var(--text-title, 1.25rem);
+  font-weight: 700;
+}
+.architecture-detail > [data-field="title"] h2:focus-visible {
   outline-offset: 4px;
 }
 .architecture-detail > .inspector-top ~ :is(h3, section, details) {
@@ -56,6 +63,7 @@
 }
 .inspector-facts dd {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
 }
 .inspector-facts .text-link {
@@ -137,6 +145,10 @@
     background: var(--surface);
   }
 }
+/* What takes the focus comes into view with its ring. */
+.architecture-detail :is(a, button, input, textarea, summary) {
+  scroll-margin-block: 6px;
+}
 /* What to do next: the first thing one reads after what it is called. */
 .architecture-detail .next-step {
   max-width: 62ch;
@@ -144,6 +156,10 @@
   padding: var(--space-2) var(--space-3);
   border-left: 3px solid var(--action);
   background: var(--selection);
+}
+.architecture-detail .next-step.wrong {
+  border-left-color: var(--lichen);
+  background: var(--lichen-bg);
 }
 .next-step .text-link {
   display: inline;

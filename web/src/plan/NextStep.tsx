@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: MIT
 // The first line of a record: the one thing to do next with it, as the
 // server found it, with what to press for that.
-import { Fragment, useState, type ReactNode } from "react";
-import type { PlanItem } from "../../../src/architecture/schema";
+import { Fragment, type ReactNode } from "react";
 import type { RecordInVersion } from "../../../src/shared/plan-list";
 import type { NamedRecord, RecordNext } from "../../../src/shared/record-next";
-import type { PlanTarget } from "../ArchitectureViewData";
-import { api } from "../api";
 import { shownRecordId } from "../display";
 import { useSavingWaits } from "../SaveButton";
-import { tellDone } from "../ui/undo";
 
 export const Named = ({
   id,
@@ -27,11 +23,23 @@ export const Named = ({
   </>
 );
 
+/** Something is not as the plan has it: the sentence wears that colour, and
+ * nothing below it has to. */
+const wrong: ReadonlySet<RecordNext["do"]> = new Set([
+  "check-code",
+  "relink",
+  "tell-apart",
+  "look-at-code",
+  "moved-code",
+  "still-fits",
+  "differs",
+  "look-at-connections",
+]);
+
 export function NextStep({
   next,
   stands: { waitsFor, waits },
-  edit: { item, target },
-  revision,
+  accept,
   blocked,
   onEdit,
   inspect,
@@ -40,8 +48,8 @@ export function NextStep({
 }: {
   next: RecordNext;
   stands: RecordInVersion;
-  edit: { item: PlanItem; target: PlanTarget };
-  revision: string;
+  /** Keeps it as accepted. */
+  accept: () => void;
   blocked: boolean;
   onEdit: () => void;
   inspect: (id: string) => Promise<void>;
@@ -51,8 +59,6 @@ export function NextStep({
   faults: number;
 }) {
   const savingWaits = useSavingWaits();
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
   const press = (words: string, onPress: () => void, off = false) => (
     <button
       type="button"
@@ -68,7 +74,7 @@ export function NextStep({
   /** What saves is no press while nothing can be saved: that is said above
    * everything. */
   const saves = (words: string, onPress: () => void) =>
-    savingWaits ? words : press(words, onPress, blocked || saving);
+    savingWaits ? words : press(words, onPress, blocked);
   const edited = (words: string) => saves(words, onEdit);
   const heading = "#record-code-links";
   const toCode = (words: string, link: string) =>
@@ -95,49 +101,6 @@ export function NextStep({
       {more > 0 && ` and ${more} more`}
     </>
   );
-  async function accept(again: boolean) {
-    const record = document.activeElement
-      ?.closest(".next-step")
-      ?.closest(".architecture-detail");
-    setSaving(true);
-    setError("");
-    const save = async (item: PlanItem, from: string, label: string) =>
-      (
-        (await api("architecture/plan", {
-          revision: from,
-          target,
-          item,
-          label: `${label}: ${item.title}`.slice(0, 150),
-          answer: "saved",
-        })) as { id: string }
-      ).id;
-    try {
-      const after = await save(
-        { ...item, status: "accepted" },
-        revision,
-        "Accept",
-      );
-      // The button goes with what it was for.
-      if (record?.contains(document.activeElement))
-        record.querySelector("h2")?.focus({ preventScroll: true });
-      tellDone({
-        text: `Accepted ${item.id}`,
-        // The wording it had before is not kept with an accepted one.
-        ...(again
-          ? {}
-          : {
-              undo: async () => {
-                await save(item, after, "Undo");
-              },
-            }),
-        here: () => true,
-      });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(false);
-    }
-  }
   function said(): ReactNode {
     switch (next.do) {
       case "nothing":
@@ -241,12 +204,11 @@ export function NextStep({
         return next.again ? (
           <>
             Its wording changed since it was accepted:{" "}
-            {saves("accept it again", () => void accept(true))}, or{" "}
-            {edited("change it")}.
+            {saves("accept it again", accept)}, or {edited("change it")}.
           </>
         ) : (
           <>
-            To be decided: {saves("accept it", () => void accept(false))}, or{" "}
+            To be decided: {saves("accept it", accept)}, or{" "}
             {edited("change it")} first.
           </>
         );
@@ -311,9 +273,12 @@ export function NextStep({
     }
   }
   return (
-    <p className="next-step" role="group" aria-label="What to do next">
+    <p
+      className={wrong.has(next.do) ? "next-step wrong" : "next-step"}
+      role="group"
+      aria-label="What to do next"
+    >
       {said()}
-      {error && <span role="alert"> Not saved: {error}</span>}
     </p>
   );
 }

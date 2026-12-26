@@ -36,15 +36,12 @@ export function RecordCodeLinks({
   onOpenCode,
   record,
   changes = 0,
-  loud,
   never,
 }: {
   onOpenCode: OpenCode;
   record: string;
   /** Counts planning store changes made anywhere; each one reads again. */
   changes?: number;
-  /** What is wrong with it is what to do next. */
-  loud: boolean;
   /** Code never carries this kind: shown only where some is linked. */
   never: boolean;
 }) {
@@ -275,16 +272,7 @@ export function RecordCodeLinks({
   const proposedId = proposal?.status === "proposed" ? proposal.ref : null;
   if (never && !shownLinks?.links.length) return null;
   return (
-    <section
-      ref={section}
-      aria-labelledby="record-code-links"
-      className={
-        loud &&
-        links?.links.some((link) => link.state !== "ok" || link.recordChanged)
-          ? "record-issues"
-          : undefined
-      }
-    >
+    <section ref={section} aria-labelledby="record-code-links">
       <h3 id="record-code-links" ref={heading} tabIndex={-1}>
         Linked code
       </h3>
@@ -529,10 +517,6 @@ function MoreCode({
           </span>
         )}
       </summary>
-      <p className="muted">
-        Here, with <code>pymtheg link add</code>, or with the MCP tool{" "}
-        <code>requirement_links</code>.
-      </p>
       {children}
     </details>
   );

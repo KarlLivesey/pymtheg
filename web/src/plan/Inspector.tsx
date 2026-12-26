@@ -2,9 +2,14 @@
 // The open record of the plan, beside the list: what it is and how it stands,
 // when it is done, its code, why it is so, what it needs and what needs it.
 // A part with nothing in it is offered in one line at the end, not shown.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  codeKinds,
+  keptCodeStatuses,
+} from "../../../src/architecture/plan-status";
 import {
   planItemSchema,
+  planTextLimit,
   type ArchitectureEntity,
 } from "../../../src/architecture/schema";
 import { statusSettled } from "../../../src/architecture/plan-progress";
@@ -24,7 +29,10 @@ import { RecordCodeLinks } from "../RecordCodeLinks";
 import { RecordTitle } from "../RecordTitle";
 import { RemovePlanRecord } from "../RemovePlanRecord";
 import { SaveButton, useSavingWaits } from "../SaveButton";
-import { drifted, shownItemState } from "../ui/state";
+import { Menu } from "../ui/Menu";
+import { drifted, shownItemState, shownState } from "../ui/state";
+import { InPlace } from "./InPlace";
+import { useRecordEdit, type Base, type EditedField } from "./useRecordEdit";
 import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
 import { besideLink, Connections } from "./Connections";
@@ -50,7 +58,8 @@ export function Inspector({
   changes,
   blocked,
   past,
-  onEdit,
+  offers,
+  onEdit: openForm,
   onRemoved,
 }: {
   detail: Detail;
@@ -69,15 +78,15 @@ export function Inspector({
   changes: number;
   /** Another edit or a draft to recover comes first. */
   blocked: boolean;
-  /** An earlier version of the plan is open. */
+  /** An earlier version of the plan: changed by the form alone. */
   past: boolean;
-  onEdit: () => void;
+  offers: { owners: string[]; groups: string[] };
+  onEdit: (last: Base) => void;
   onRemoved: (id: string) => void;
 }) {
   const { entity, edges, impact, parts, incoming } = detail;
   const data = object(detail.data) ? detail.data : {};
   const id = typeof data.id === "string" ? data.id : shownRecordId(entity.id);
-  const acceptance = typeof data.acceptance === "string" && data.acceptance;
   const evidence = typeof data.evidence === "string" && data.evidence;
   const was = Array.isArray(data.previousIds) ? data.previousIds : [];
   const parent = typeof data.parent === "string" ? data.parent : "";
@@ -89,14 +98,11 @@ export function Inspector({
         )
         .join(" · ")
     : "";
-  const owned = entity.owner && entity.owner !== "unassigned";
   const needs = edges.filter((edge) => edge.kind !== "part-of");
   // What names this record, and what only depends on it through others.
   const near = [...new Set([...impact.direct, ...impact.planning])];
   const far = impact.transitive.filter((other) => !near.includes(other));
   const question = entity.kind === "question";
-  const state = shownItemState(status, entity.kind);
-  const native = entity.document === "architecture/plan.json";
   // All of it from one reading, so that nothing on the page denies another.
   // The plan as it is has no revision here: right after a save the one shown
   // is an earlier one.
@@ -124,7 +130,67 @@ export function Inspector({
       ) &&
       !besideLink(issue, needs),
   );
+  const text = (field: string) =>
+    typeof data[field] === "string" ? data[field] : "";
+  const place = stands?.place;
   const top = useRef<HTMLParagraphElement>(null);
+  const { valueOf, keep, refused, forget, whenSaved } = useRecordEdit(
+    detail,
+    place,
+    top,
+  );
+  const onEdit = () => whenSaved(openForm);
+  const own: Record<EditedField, string> = {
+    title: text("title"),
+    detail: text("detail"),
+    status: text("status"),
+    owner: text("owner"),
+    acceptance: text("acceptance"),
+    group: place?.group ?? "",
+  };
+  /** What a field shows, and keeps. */
+  const field = (name: EditedField) => ({
+    value: valueOf(name, own[name]),
+    blocked: blocked || past || !editable,
+    refused: refused?.field === name ? refused : undefined,
+    onForget: forget,
+    onKeep: (value: string, was: string) => keep(name, value, was),
+  });
+  const native = entity.document === "architecture/plan.json";
+  // One of two definitions of an ID is changed by the form alone.
+  const editable = !entity.conflictOf;
+  const acceptance = valueOf("acceptance", own.acceptance);
+  const note = valueOf("detail", own.detail);
+  const owner = valueOf("owner", entity.owner);
+  const owned = owner && owner !== "unassigned";
+  const ownStatus = valueOf("status", entity.status);
+  // What was kept a moment ago shows in the state too, where that was it.
+  const state = shownItemState(
+    status === entity.status ? ownStatus : status,
+    entity.kind,
+  );
+  const why = whyShown(
+    status === entity.status ? ownStatus : status,
+    entity.kind,
+    shown,
+    next?.do === "read-code",
+  );
+  const shownWord = state.word;
+  const setWord = shownState(ownStatus).word;
+  type Added = "detail" | "owner" | "acceptance";
+  const [adding, setAdding] = useState<Added>();
+  const add = (name: Added, words: string) =>
+    blocked || past || !editable || savingWaits ? (
+      words
+    ) : (
+      <button
+        type="button"
+        className="text-link"
+        onClick={() => setAdding(name)}
+      >
+        {words}
+      </button>
+    );
   /** Leads to what the sentence speaks of, further down. */
   const goTo = (what: string, or = what) => {
     const record = top.current?.parentElement;
@@ -142,19 +208,13 @@ export function Inspector({
       onOpenCode={onOpenCode}
       record={entity.id}
       changes={changes}
-      loud={
-        next?.do === "relink" ||
-        next?.do === "tell-apart" ||
-        next?.do === "look-at-code" ||
-        next?.do === "moved-code"
-      }
       never={question || statusSettled.has(entity.kind)}
     />
   );
-  const missing: string[] = [
-    ...(entity.summary ? [] : ["what it is"]),
-    ...(acceptance ? [] : ["when it is done"]),
-    ...(owned ? [] : ["an owner"]),
+  const missing: ReactNode[] = [
+    ...(note ? [] : [add("detail", "what it is")]),
+    ...(acceptance ? [] : [add("acceptance", "when it is done")]),
+    ...(owned ? [] : [add("owner", "an owner")]),
     ...(evidence || incoming.length || question ? [] : ["evidence"]),
     ...(needs.length ? [] : ["what it needs"]),
   ];
@@ -189,15 +249,24 @@ export function Inspector({
           Edit
         </SaveButton>
       </p>
-      <h2 tabIndex={-1}>
-        <RecordTitle record={entity} />
-      </h2>
+      <div data-field="title">
+        <InPlace label="title" needed most={240} {...field("title")}>
+          <h2 tabIndex={-1}>
+            <RecordTitle
+              record={
+                own.title === valueOf("title", own.title)
+                  ? entity
+                  : { ...entity, name: valueOf("title", own.title) }
+              }
+            />
+          </h2>
+        </InPlace>
+      </div>
       {next && stands && (
         <NextStep
           next={next}
           stands={stands}
-          edit={planEdit(detail)}
-          revision={revision}
+          accept={() => keep("status", "accepted", ownStatus)}
           blocked={blocked}
           onEdit={onEdit}
           inspect={inspect}
@@ -211,18 +280,62 @@ export function Inspector({
           {entity.document}; other definitions remain separately visible.
         </p>
       )}
-      {entity.summary && <p className="record-summary">{entity.summary}</p>}
+      {(note || adding === "detail" || refused?.field === "detail") && (
+        <div data-field="detail">
+          <InPlace
+            key={adding}
+            label="what it is"
+            long
+            most={planTextLimit}
+            {...field("detail")}
+            open={adding === "detail"}
+            onDone={() => setAdding(undefined)}
+          >
+            <p className="record-summary">{note}</p>
+          </InPlace>
+        </div>
+      )}
       <dl className="inspector-facts">
         <dt>State</dt>
         <dd>
           <span className="record-state">
             <StateMark state={drift ? drifted(state) : state} />
           </span>
-          <small className="eyebrow">
-            {past
-              ? "as recorded"
-              : whyShown(status, entity.kind, shown, next?.do === "read-code")}
-          </small>
+          {editable && !past && (
+            <span data-field="status">
+              <Menu
+                className="in-place-menu"
+                label="Change"
+                ariaLabel="Change status"
+                title={
+                  savingWaits ?? `Its own status: ${shownState(ownStatus).word}`
+                }
+                disabled={blocked || !!savingWaits}
+                intro={
+                  setWord === shownWord
+                    ? undefined
+                    : `Set to ${setWord}. Shown as ${shownWord}${why && `: ${why}`}.`
+                }
+                items={planItemSchema.shape.status.options
+                  .filter(
+                    (word) =>
+                      !codeKinds.has(entity.kind) || keptCodeStatuses.has(word),
+                  )
+                  .map((word) => ({
+                    label: `${word === ownStatus ? "✓ " : ""}${shownState(word).word}`,
+                    onSelect: () => {
+                      if (word !== ownStatus) keep("status", word, ownStatus);
+                    },
+                  }))}
+              />
+            </span>
+          )}
+          <small className="eyebrow">{past ? "as recorded" : why}</small>
+          {refused?.field === "status" && (
+            <span role="alert" className="in-place-refused">
+              “{shownState(refused.value).word}” was not kept. {refused.reason}
+            </span>
+          )}
         </dd>
         {parent && (
           <>
@@ -238,10 +351,41 @@ export function Inspector({
             </dd>
           </>
         )}
-        {owned && (
+        {place && (
+          <>
+            <dt>Group</dt>
+            <dd data-field="group">
+              <InPlace
+                label="group"
+                most={120}
+                offers={offers.groups}
+                {...field("group")}
+              >
+                {valueOf("group", own.group) || (
+                  <span className="muted">none in {place.version}</span>
+                )}
+              </InPlace>
+            </dd>
+          </>
+        )}
+        {(owned || adding === "owner" || refused?.field === "owner") && (
           <>
             <dt>Owner</dt>
-            <dd>{entity.owner}</dd>
+            <dd data-field="owner">
+              <InPlace
+                key={adding}
+                label="owner"
+                most={120}
+                offers={offers.owners.filter((name) => name !== "unassigned")}
+                {...field("owner")}
+                value={owned ? owner : ""}
+                onKeep={(name, was) =>
+                  keep("owner", name || "unassigned", was || "unassigned")
+                }
+                open={adding === "owner"}
+                onDone={() => setAdding(undefined)}
+              />
+            </dd>
           </>
         )}
         {was.length > 0 && (
@@ -254,11 +398,21 @@ export function Inspector({
       {setInVain(entity.status, shown) && (
         <p className="muted">{setInVain(entity.status, shown)}</p>
       )}
-      {acceptance && (
-        <>
+      {(acceptance ||
+        adding === "acceptance" ||
+        refused?.field === "acceptance") && (
+        <section data-field="acceptance">
           <h3>Done when</h3>
-          <p>{acceptance}</p>
-        </>
+          <InPlace
+            key={adding}
+            label="when it is done"
+            long
+            most={planTextLimit}
+            {...field("acceptance")}
+            open={adding === "acceptance"}
+            onDone={() => setAdding(undefined)}
+          />
+        </section>
       )}
       {code}
       {(wrong.length > 0 || read.error) && (
@@ -268,7 +422,7 @@ export function Inspector({
             error: read.error,
             retry: () => setAgain((n) => n + 1),
           }}
-          loud={next?.do === "differs"}
+          loud={false}
           onOpenCopy={onOpenCopy}
         />
       )}
@@ -321,7 +475,14 @@ export function Inspector({
       )}
       {missing.length > 0 && (
         <p className="inspector-missing">
-          Not said yet: {missing.join(", ")}.{" "}
+          Not said yet:{" "}
+          {missing.map((what, i) => (
+            <Fragment key={i}>
+              {i > 0 && ", "}
+              {what}
+            </Fragment>
+          ))}
+          .{" "}
           <button
             type="button"
             className="text-link"
@@ -332,7 +493,7 @@ export function Inspector({
               if (!savingWaits) onEdit();
             }}
           >
-            Add it
+            Open the form
           </button>
         </p>
       )}

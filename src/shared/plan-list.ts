@@ -47,6 +47,9 @@ export interface PlanListVersion {
 export interface RecordInVersion {
   /** The open version; none is open without it. */
   version?: string;
+  /** Its entry there, as a change names it; none for a record that is not in
+   * it, or no longer. */
+  place?: { version: string; group: string; entry: string };
   /** What kind of work it is, while it is outstanding there. */
   work?: "decide" | "implement" | "review" | "answer" | "design" | "evidence";
   /** What it cannot be built before, the first to build first. */
