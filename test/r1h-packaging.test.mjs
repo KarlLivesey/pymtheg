@@ -37,7 +37,7 @@ async function stopsCleanly(mode, signal) {
     const closed = new Promise((r) =>
       child.on("close", (code, sig) => r({ code, sig })),
     );
-    await new Promise((ready) => {
+    const ready = new Promise((ready) => {
       child.stdout.on("data", (c) => {
         stdout += c;
         if (
@@ -61,6 +61,10 @@ async function stopsCleanly(mode, signal) {
           }) + "\n",
         );
     });
+    const early = closed.then(({ code }) =>
+      assert.fail(`${mode} ended with ${code} before it was ready: ${stderr}`),
+    );
+    await Promise.race([ready, early]);
     child.kill(signal);
     const { code, sig } = await closed;
     assert.equal(
