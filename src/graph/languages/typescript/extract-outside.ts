@@ -232,28 +232,41 @@ export function outsideTargets(state: ExtractionState) {
     return [...units.values()];
   }
 
-  /** The names this file assigns to anywhere. */
-  let assigned: Set<string> | undefined;
-  /** Whether a variable has the value it was declared with wherever it is read:
-   * a constant, or one of this file that nothing in it assigns again. */
+  /** The names that this file gives a value more than once: assigned to, or
+   * declared twice in one function (the compiler keeps two symbols for two
+   * `require`s). By name alone, whichever variable is meant. */
+  let givenAgain: Set<string> | undefined;
+  function namesGivenAgain(): Set<string> {
+    const again = new Set<string>();
+    const declared = new Set<string>();
+    const visit = (node: ts.Node): void => {
+      if (ts.isIdentifier(node)) {
+        const { text, parent } = node;
+        if (syntax.getAssignmentTargetKind(node) || text === "eval")
+          again.add(text);
+        if ((parent as ts.NamedDeclaration).name === node) {
+          const within = ts.findAncestor(
+            parent.parent,
+            (at) => ts.isFunctionLike(at) || ts.isSourceFile(at),
+          );
+          const key = `${within?.pos} ${text}`;
+          if (declared.has(key)) again.add(text);
+          declared.add(key);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+    return again;
+  }
+  /** Whether a variable is what it was declared with wherever it is read: a
+   * constant, or one of this file that nothing in it gives another value. */
   function keepsValue(list: ts.Node, variable: ts.Symbol): boolean {
     if (list.flags & ts.NodeFlags.Const) return true;
     if (!ts.isVariableDeclarationList(list) || list.getSourceFile() !== file)
       return false;
-    if (!assigned) {
-      const names = new Set<string>();
-      const visit = (node: ts.Node): void => {
-        if (
-          ts.isIdentifier(node) &&
-          (syntax.getAssignmentTargetKind(node) || node.text === "eval")
-        )
-          names.add(node.text);
-        ts.forEachChild(node, visit);
-      };
-      visit(file);
-      assigned = names;
-    }
-    return !assigned.has(variable.name) && !assigned.has("eval");
+    givenAgain ??= namesGivenAgain();
+    return !givenAgain.has(variable.name) && !givenAgain.has("eval");
   }
 
   /** Follow a lexical import or immutable bindings back to a literal loader. */
