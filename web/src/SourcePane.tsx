@@ -12,7 +12,7 @@ import { Editor, type EditorActions } from "./Editor";
 import { editorCompletions } from "./editor-completions";
 import { useFindingNavigation } from "./finding-navigation";
 import type { SourceRange } from "./run-navigation";
-import { findingTraces, TraceLink } from "./TraceLink";
+import { FaultMessage } from "./FaultMessage";
 import { InterfaceHint } from "./InterfaceHint";
 import { Slot } from "./Slots";
 
@@ -50,6 +50,8 @@ export function SourcePane({
   hover,
   onChange,
   onCheck,
+  onCheckNow,
+  asked,
   onSave,
   onNavigate,
   onTrace,
@@ -96,6 +98,10 @@ export function SourcePane({
   hover: (offset: number) => string | null;
   onChange: (text: string) => void;
   onCheck: () => void;
+  /** As `onCheck`, by someone who waits for the answer. */
+  onCheckNow: () => void;
+  /** The run shown, if it was asked for. */
+  asked: string | undefined;
   onSave: () => void;
   onNavigate: (offset: number, references: boolean) => void;
   onTrace: (propertyId: string) => void;
@@ -138,6 +144,18 @@ export function SourcePane({
     offsets,
     range,
     setRange,
+  );
+  const rows = findings?.rows,
+    report = current?.report;
+  const found = useMemo(
+    () => (rows && report ? { findings: rows, report, asked } : undefined),
+    [rows, report, asked],
+  );
+  // Another object for each time it is gone to.
+  const going = findings?.selected;
+  const goTo = useMemo(
+    () => (range && going ? { finding: going } : null),
+    [range, going],
   );
   const editorActions = useRef<EditorActions | null>(null);
   const blockPicker = useRef<HTMLDialogElement>(null);
@@ -261,10 +279,24 @@ export function SourcePane({
             setEdit({ value, lines });
             onChange(value);
           }}
-          onCheck={onCheck}
+          onCheck={onCheckNow}
           onSave={onSave}
           onNavigate={onNavigate}
-          onFinding={findings?.move}
+          onFinding={findings?.total ? findings.move : undefined}
+          found={found}
+          goTo={goTo}
+          onGoTo={(finding) => {
+            const { start, end } = finding.span;
+            setRange({ start, end, focus: true, finding: finding.span });
+          }}
+          faultMessage={(message, onClose) => (
+            <FaultMessage
+              message={message}
+              isCurrent={message.report === report}
+              onTrace={onTrace}
+              onClose={onClose}
+            />
+          )}
           onCursor={setCursor}
           hover={hover}
           onActions={(actions) => {
@@ -288,7 +320,7 @@ export function SourcePane({
             >
               Go to line
             </button>
-            {findings && (
+            {!!findings?.total && (
               <>
                 <button
                   className="text-link"
@@ -344,16 +376,10 @@ export function SourcePane({
         </div>
       )}
       {findings?.selected && findings.index !== undefined && (
-        <div className="message">
-          <span role="status">
-            Finding {findings.index + 1} of {findings.total} ·{" "}
-            {findings.selected.code} · {findings.selected.message}
-          </span>
-          <TraceLink
-            result={findingTraces(current?.report?.results)(findings.selected)}
-            onTrace={onTrace}
-          />
-        </div>
+        <span className="sr-only" role="status">
+          Finding {findings.index + 1} of {findings.total} ·{" "}
+          {findings.selected.code} · {findings.selected.message}
+        </span>
       )}
       {editorMode === "text" && (
         <InterfaceHint

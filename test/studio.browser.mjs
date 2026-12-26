@@ -41,12 +41,11 @@ try {
   await expect(page.locator(".source-finding")).toBeVisible();
   const original = await readFile("examples/mvp/checkout.pym", "utf8");
   await page.locator(".cm-content").press("ControlOrMeta+a");
-  await page.keyboard.insertText(
-    original.replace(
-      "budget remote_calls <= 500",
-      "budget remote_calls <= 600",
-    ),
+  const edited = original.replace(
+    "budget remote_calls <= 500",
+    "budget remote_calls <= 600",
   );
+  await page.keyboard.insertText(edited);
   await expect(
     page.getByText("This result is from an earlier version of your edits.", {
       exact: false,
@@ -54,6 +53,61 @@ try {
   ).toBeVisible();
   await page.getByRole("button", { name: /Check design/ }).click();
   await expect(quoteBudget).toHaveCount(0);
+  // A check that is asked for shows its first fault at the line, whichever
+  // view is open; later the message opens for no one but who asks for it.
+  const editor = page.locator(".cm-content"),
+    message = page.locator(".fault-message"),
+    fault = page.locator(".fault-mark.fault", { hasText: "nothing" });
+  await page.getByRole("button", { name: "Work", exact: true }).click();
+  await editor.press("ControlOrMeta+Home");
+  await page.keyboard.insertText("nothing ");
+  await editor.press("ControlOrMeta+Enter");
+  await expect(message).toContainText("Unknown declaration");
+  await expect(fault).toHaveAttribute("aria-description", /^Fault: Unknown/);
+  await expect(
+    page.getByRole("heading", { name: "Findings", exact: true }),
+  ).toBeVisible();
+  await expect(editor).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(message).toHaveCount(0);
+  await page.keyboard.press("z");
+  await expect(fault).toHaveCount(0);
+  await page.keyboard.press("Backspace");
+  await expect(fault).toHaveCount(1);
+  await expect(message).toHaveCount(0);
+  await page.keyboard.press("F8");
+  await expect(message).toContainText("Unknown declaration");
+  // The message holds on to its own fault: it stays under that line, and is
+  // struck through once it is mended, though another line has the same one.
+  const above = page.locator(".cm-line:has(+ .fault-room)");
+  await editor.press("ControlOrMeta+a");
+  await page.keyboard.insertText(
+    ["one", "two"]
+      .map((name) => `flow ${name}() -> Bool {\n  return 3;\n}\n`)
+      .join(""),
+  );
+  await editor.press("ControlOrMeta+Enter");
+  await expect(above).toHaveText("  return 3;");
+  await above.click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("// next");
+  await expect(above).toHaveText("  return 3;");
+  await page.getByLabel("Check as I edit").check();
+  await above.click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("true");
+  await expect(message).toHaveClass(/mended/);
+  await expect(page.locator(".fault-mark.fault")).toHaveText("3");
+  await expect(above).toHaveText("  return true;");
+  await page.getByLabel("Check as I edit").uncheck();
+  await editor.press("ControlOrMeta+a");
+  await page.keyboard.insertText(edited);
+  await editor.press("ControlOrMeta+Enter");
+  await expect(message).toHaveCount(0);
+  await expect(fault).toHaveCount(0);
   if (
     (await readFile(join(root, "examples/mvp/checkout.pym"), "utf8")) !==
     original
