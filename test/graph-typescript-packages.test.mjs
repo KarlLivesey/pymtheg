@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
+import * as graphStore from "../dist/graph/store.js";
 import { test } from "node:test";
 import { project, clean } from "./graph-typescript-fixture.ts";
 
@@ -144,6 +145,77 @@ test("missing packages prove imports and namespace exports at their lexical bind
         let mutable = require('path');
         mutable = {};
         mutable.basename('x');`,
+      // A variable stands for what it was given, if nothing gives it more.
+      "kept.cjs": `var kept = require('path');
+        let block = require('path');
+        var { join: picked } = require('path');
+        function inside() { kept.join('a'); block.join('a'); picked('a'); }
+        if (process.argv.length) var branch = require('path');
+        branch.join('a');
+        early.join('a');
+        var early = require('path');
+        function local() { var local2 = require('path'); return local2.join('a'); }
+        var hidden = require('path');
+        hidden.join('a');
+        function hides(hidden) { hidden.resolve('a'); }
+        var held = require('path');
+        ({ held: 1 }).held = { held: 2 }.held;
+        held.join('a');`,
+      "given.cjs": `var twice = require('path');
+        var twice = { join() {} };
+        twice.join('a');
+        var both = require('path');
+        var both = require('fs');
+        both.join('a');
+        function twoIn() { var pair = require('path'); var pair = require('fs'); pair.join('a'); }
+        before = { join() {} };
+        var before = require('path');
+        before.join('a');
+        var other = require('path');
+        function gives() { other = { join() {} }; }
+        other.join('a');
+        var looped = require('path');
+        for (looped of [{ join() {} }]) looped.join('a');
+        var relooped = require('path');
+        for (var relooped of [{ join() {} }]) relooped.join('a');
+        var taken = require('path');
+        ({ taken } = { taken: { join() {} } });
+        taken.join('a');
+        var listed = require('path');
+        [listed] = [{ join() {} }];
+        listed.join('a');
+        function passed(param) { var param = require('path'); param.join('a'); }
+        var named = require('path');
+        function named() {}
+        named.join('a');
+        var scoped = require('path');
+        with ({ scoped: { join() {} } }) scoped.join('a');
+        try { throw 0; } catch (caught) { var caught = require('path'); caught.join('a'); }`,
+      "eval.cjs": `var spoken = require('path');
+        eval('spoken = {}');
+        spoken.join('a');`,
+      // What is written through another name of the object.
+      "stubbed.cjs": `var fs = require('fs');
+        var mock = fs;
+        mock.readFileSync = () => 'stub';
+        fs.readFileSync('a');
+        fs.existsSync('a');
+        let os = require('os');
+        let later = os;
+        later.type = () => 'stub';
+        later = {};
+        os.type();
+        later.hostname();
+        const net = require('net');
+        var url = require('url');
+        let given;
+        given = net;
+        given.isIP = () => 'stub';
+        given = url;
+        net.isIP('a');
+        net.isIPv4('a');
+        url.isIP('a');
+        url.parse('a');`,
     },
     async (graph, report) => {
       clean(report);
@@ -236,6 +308,31 @@ test("missing packages prove imports and namespace exports at their lexical bind
       assert.equal(libraryTarget(common("combine")).symbol, "join");
       assert.equal(libraryTarget(common("existsSync")).symbol, "existsSync");
       assert.equal(common("basename").resolution, "unresolved");
+      const joined = (file) =>
+        Object.fromEntries(
+          graphStore
+            .links(graph.store, { file })
+            .filter((l) => l.file === file && l.kind === "calls")
+            .map((l) => [l.targetName, l.libraries?.[0]?.symbol]),
+        );
+      const { "hidden.resolve": hides, ...kept } = joined("kept.cjs");
+      assert.equal(hides, undefined);
+      assert.deepEqual([...new Set(Object.values(kept))], ["join"]);
+      assert.equal(Object.keys(kept).length, 8);
+      const given = joined("given.cjs");
+      assert.equal(Object.keys(given).length, 13);
+      assert.deepEqual([...new Set(Object.values(given))], [undefined]);
+      assert.equal(joined("eval.cjs")["spoken.join"], undefined);
+      assert.deepEqual(joined("stubbed.cjs"), {
+        "fs.readFileSync": undefined,
+        "fs.existsSync": "existsSync",
+        "os.type": undefined,
+        "later.hostname": undefined,
+        "net.isIP": undefined,
+        "net.isIPv4": "isIPv4",
+        "url.isIP": undefined,
+        "url.parse": "parse",
+      });
     },
   );
 });

@@ -53,6 +53,40 @@ export function targetResolution(state: ExtractionState) {
     }
     return symbol;
   }
+  /** What this file ever gives each variable by name: `mock = fs`, `var mock = fs`. */
+  let namesGiven: Map<ts.Symbol, Set<ts.Symbol>> | undefined;
+  function readNamesGiven() {
+    const given = new Map<ts.Symbol, Set<ts.Symbol>>();
+    const visit = (node: ts.Node): void => {
+      const [name, value] = ts.isVariableDeclaration(node)
+        ? [node.name, node.initializer]
+        : ts.isBinaryExpression(node) &&
+            syntax.getAssignmentTargetKind(node.left)
+          ? [node.left, node.right]
+          : [];
+      const source = value && unwrap(value);
+      if (name && source && ts.isIdentifier(name) && ts.isIdentifier(source)) {
+        const symbol = checker.getSymbolAtLocation(name);
+        const from = checker.getSymbolAtLocation(source);
+        // No object, so not one that two names share.
+        if (symbol && from && !checker.isUndefinedSymbol(from))
+          given.set(symbol, (given.get(symbol) ?? new Set()).add(from));
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+    return given;
+  }
+  /** A variable and all it was ever given: what is written to a member of one
+   * can be written to each. */
+  function objectsNamed(identifier: ts.Identifier): Set<ts.Symbol> {
+    namesGiven ??= readNamesGiven();
+    const symbol = checker.getSymbolAtLocation(identifier);
+    const found = new Set(symbol && [symbol]);
+    for (const each of found)
+      for (const from of namesGiven.get(each) ?? []) found.add(from);
+    return found;
+  }
   function memberWritten(receiver: ts.Expression, member: string): boolean {
     if (!propertyWrites.length) return false;
     const value = unwrap(receiver);
@@ -63,20 +97,29 @@ export function targetResolution(state: ExtractionState) {
         for (const expression of write.receivers) {
           const binding = unwrap(expression);
           if (!ts.isIdentifier(binding)) continue;
-          const symbol = memberBinding(binding);
-          if (!symbol) continue;
-          let members = byBinding.get(symbol);
-          if (!members) {
-            members = new Set();
-            byBinding.set(symbol, members);
+          // What is kept under a symbol has no name.
+          const access = expression.parent;
+          if (
+            ts.isElementAccessExpression(access) &&
+            checker.getTypeAtLocation(access.argumentExpression).flags &
+              ts.TypeFlags.ESSymbolLike
+          )
+            continue;
+          for (const symbol of objectsNamed(binding)) {
+            let members = byBinding.get(symbol);
+            if (!members) {
+              members = new Set();
+              byBinding.set(symbol, members);
+            }
+            for (const key of propertyWriteKeys(write)) members.add(key);
           }
-          for (const key of propertyWriteKeys(write)) members.add(key);
         }
       writtenMembers = byBinding;
     }
-    const symbol = memberBinding(value);
-    const keys = symbol && writtenMembers.get(symbol);
-    return !!keys && (keys.has(member) || keys.has(undefined));
+    return [...objectsNamed(value)].some((symbol) => {
+      const keys = writtenMembers!.get(symbol);
+      return !!keys && (keys.has(member) || keys.has(undefined));
+    });
   }
   /** Each file's written bindings and whether it calls `eval` directly. */
   const mutations = new Map<

@@ -97,6 +97,16 @@ test("writes to a module binding withhold only the affected member names", async
       "typed.ts": `import * as fs from 'patched-fs';
         fs.statSync('x'); fs.statSync = () => null;
         fs.existsSync('x');`,
+      // Two that were nothing once share no object; a symbol names no member.
+      "plain.ts": `let list: string[] | undefined = ['a'];
+        list.push('b'); list = undefined;
+        let hooks: { push?: unknown } | undefined = {};
+        hooks.push = () => {}; hooks = undefined;
+        declare const key: unique symbol;
+        const made = ['a'];
+        const again: any = made;
+        again[key] = 1; again.shift = () => 'b';
+        made.pop(); made.shift();`,
       "types/patched-fs/package.json":
         '{"name":"patched-fs","types":"index.d.ts"}',
       "types/patched-fs/index.d.ts": `declare module 'patched-fs' {
@@ -104,7 +114,7 @@ test("writes to a module binding withhold only the affected member names", async
         export function existsSync(path: string): boolean;
       }`,
       "tsconfig.json":
-        '{"compilerOptions":{"typeRoots":["./types"],"types":["patched-fs"]},"files":["typed.ts"]}',
+        '{"compilerOptions":{"typeRoots":["./types"],"types":["patched-fs"]},"files":["typed.ts","plain.ts"]}',
       "jsconfig.json": '{"files":["use.cjs"]}',
     },
     async (graph, report) => {
@@ -124,6 +134,12 @@ test("writes to a module binding withhold only the affected member names", async
       assert.equal(
         libraryTarget(call("use.cjs", "existsSync")).symbol,
         "existsSync",
+      );
+      assert.deepEqual(
+        ["push", "pop", "shift"].map(
+          (name) => call("plain.ts", name).libraries?.[0]?.symbol,
+        ),
+        ["Array.prototype.push", "Array.prototype.pop", undefined],
       );
       assert.deepEqual(libraryTarget(call("typed.ts", "statSync")), {
         ecosystem: "npm",
