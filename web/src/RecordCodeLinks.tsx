@@ -208,6 +208,7 @@ export function RecordCodeLinks({
         setNotice("");
         setEditError(`Could not link code: ${errorMessage(e)}`);
       });
+  const moved = (name: string) => changed(`The link goes to ${name} now`, name);
   /** The link whose code is gone goes to this declaration instead. */
   const relink = (link: Links["links"][number], ref: string, name: string) =>
     api("architecture/code-links/refresh", {
@@ -215,7 +216,7 @@ export function RecordCodeLinks({
       expectedTarget: link.target,
       to: ref,
     })
-      .then(changed(`The link goes to ${name} now`, name))
+      .then(moved(name))
       .catch(failed);
   // Retargeting keeps the link ID, but needs a fresh confirmation.
   const [confirming, setConfirming] = useState<{
@@ -487,6 +488,7 @@ export function RecordCodeLinks({
             record={record}
             indexed={codeIndex.indexExists ?? true}
             onLinked={reload}
+            onReplacing={moved}
           />
         )}
       </MoreCode>

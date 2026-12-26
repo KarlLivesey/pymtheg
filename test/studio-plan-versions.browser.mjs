@@ -804,6 +804,14 @@ try {
       .check();
     await search.fill("app.ts:2:18");
     await expect(matches).toContainText("startFresh (function) in app.ts:2:1");
+    // It takes the place of the one that is gone, and gives it back.
+    await linked.getByLabel("Link action").selectOption({ index: 1 });
+    await matches
+      .getByRole("button", { name: /^Replace total with startFresh/ })
+      .click();
+    await expect(linked).not.toContainText("not found");
+    await page.getByRole("button", { name: /^Undo/ }).click();
+    await expect(linked).toContainText("not found");
     // Closing Studio leaves nothing writing: the daemon it was the last
     // client of (no linger here) has released its lease and its socket.
     await app.close();
