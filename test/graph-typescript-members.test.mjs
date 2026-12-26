@@ -527,6 +527,16 @@ test("static object destructuring follows factory members and reachable defaults
     Reflect.set({ reflected: createDeferredQueue() }, "reflected", backup(), reflective);
     const { reflected } = reflective;
     reflected.resolveOldest();
+    function oldest() {}
+    const defined = { resolveOldest: oldest };
+    Reflect.defineProperty(defined, "resolveOldest", { value() {} });
+    defined.resolveOldest();
+    const taken = { resolveOldest: oldest };
+    Reflect.deleteProperty(taken, "resolveOldest");
+    taken.resolveOldest();
+    const inherits = { resolveOldest: oldest };
+    Reflect.setPrototypeOf(inherits, backup());
+    inherits.resolveOldest();
     const extended = {};
     Object.assign(extended, { added: backup() });
     const { added = createDeferredQueue() } = extended as { added?: ReturnType<typeof createDeferredQueue> };
@@ -572,6 +582,9 @@ test("static object destructuring follows factory members and reachable defaults
       for (const at of [
         "changing.resolveOldest",
         "reflected.resolveOldest",
+        "defined.resolveOldest",
+        "taken.resolveOldest",
+        "inherits.resolveOldest",
         "added.resolveOldest",
       ]) {
         const call = callAt(at);
