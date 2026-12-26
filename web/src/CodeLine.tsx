@@ -34,7 +34,7 @@ export function CodeLine({
         <span className="use-name">
           {doubt && (
             <>
-              <i className="use-doubt" />
+              <i className={`use-doubt ${doubt === "may" ? "may" : ""}`} />
               <span className="sr-only">{doubt}: </span>
             </>
           )}

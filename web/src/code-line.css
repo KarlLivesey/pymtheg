@@ -37,8 +37,11 @@
   width: 10px;
   height: 10px;
   margin-right: var(--space-2);
-  border: 2px dashed var(--lichen);
+  border: 2px dashed var(--ink-2);
   border-radius: 50%;
+}
+.use-doubt.may {
+  border-color: var(--lichen);
 }
 .use-name,
 .use-before,
