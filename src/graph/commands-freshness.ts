@@ -238,7 +238,8 @@ export async function verifiedCompletion(
         rust.rustProbe &&
         rust.cacheIdentity &&
         (rust.allFeatures?.state ?? "used") === "used") ||
-      (rust?.state === "unavailable" && rust.key?.startsWith("unavailable:"))
+      (rust?.state === "unavailable" &&
+        (rust.crashed || rust.key?.startsWith("unavailable:")))
     )
   )
     return null;
