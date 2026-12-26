@@ -79,6 +79,7 @@ export function Inspector({
   const id = typeof data.id === "string" ? data.id : shownRecordId(entity.id);
   const acceptance = typeof data.acceptance === "string" && data.acceptance;
   const evidence = typeof data.evidence === "string" && data.evidence;
+  const was = Array.isArray(data.previousIds) ? data.previousIds : [];
   const parent = typeof data.parent === "string" ? data.parent : "";
   /** Where its code will be, as the plan has it. */
   const lives = object(data.location)
@@ -241,6 +242,12 @@ export function Inspector({
           <>
             <dt>Owner</dt>
             <dd>{entity.owner}</dd>
+          </>
+        )}
+        {was.length > 0 && (
+          <>
+            <dt>ID before</dt>
+            <dd>{was.join(", ")}</dd>
           </>
         )}
       </dl>

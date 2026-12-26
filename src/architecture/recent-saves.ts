@@ -50,6 +50,29 @@ export function recentSaves(
   }));
 }
 
+/** Who saved a record last, and when, by its history. */
+export function lastSaved(db: Database): (id: string) => LastSaved | undefined {
+  if (
+    !db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_record_history'")
+      .get()
+  )
+    return () => undefined;
+  const last = db.prepare(
+    "SELECT c.source, c.created FROM plan_record_history AS h JOIN checkpoints AS c ON c.id = h.checkpoint WHERE h.id = ? ORDER BY h.seq DESC LIMIT 1",
+  );
+  return (id) => {
+    const row = last.get(id);
+    return (
+      row && { by: savedBy(String(row.source)), created: String(row.created) }
+    );
+  };
+}
+interface LastSaved {
+  by: SavedBy;
+  created: string;
+}
+
 /** What a save changed never changes: only the titles are read again. Counting
  * a save of a hundred thousand records takes a while, once. */
 type Run = Omit<RecentSave["records"], "first"> & {

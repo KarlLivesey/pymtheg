@@ -5,6 +5,7 @@ import type {
   DesignAnswer,
   DesignQuestion,
 } from "../shared/design-questions.js";
+import { hash } from "../shared/identity.js";
 import {
   changedName,
   isVersion,
@@ -29,9 +30,11 @@ const more = (all: readonly unknown[]) =>
 
 /** A person has to choose: nothing was changed. */
 export class AskAPerson extends ArchitectureConflict {
+  /** No fault of the call, which an agent would try to mend. */
+  readonly code = "person-must-choose";
   /** What an agent is told to do next. */
   readonly action =
-    "Call again once the person has chosen. No complete answer is claimed.";
+    "Ask the person. Do not settle it in the design files yourself: that would drop one of the two texts without their choice. Call again once they have chosen. No complete answer is claimed.";
   constructor(
     message: string,
     readonly questions: readonly DesignQuestion[],
@@ -39,6 +42,10 @@ export class AskAPerson extends ArchitectureConflict {
     super(message);
   }
 }
+
+/** Another whenever one of the questions is. */
+export const questionsDigest = (questions: readonly DesignQuestion[]) =>
+  hash(JSON.stringify(questions));
 
 const asRead = (name: string) => name.replace(/^documents\//, "");
 const other = (side: Side): Side => (side === "saved" ? "files" : "saved");
@@ -109,7 +116,7 @@ export class DesignChangedTwice extends AskAPerson {
         `So it is with${more(sentences).slice(4)} others.`,
     ];
     super(
-      `${said.filter(Boolean).join(" ")} Nothing is lost yet; nothing is saved until one is kept. ${howToKeep(questions.some(({ of }) => of === "twins"))}${forEach}`,
+      `${said.filter(Boolean).join(" ")} Nothing is lost yet; nothing is saved until one is kept. ${howToKeep(questions.some(({ of }) => of === "twins"))}${forEach} Studio shows both side by side.`,
       questions,
     );
   }
