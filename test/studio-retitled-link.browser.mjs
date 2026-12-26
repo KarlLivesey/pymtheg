@@ -55,7 +55,9 @@ try {
   const row = page.locator(".plan-row").filter({ hasText: "Adopt WAL" });
   await expect(row).toContainText("a linked record was renamed");
   await row.click();
-  const work = page.getByRole("region", { name: "What needs attention" });
+  const work = page.locator(".architecture-detail");
+  await expect(work).toContainText("renamed since it was connected");
+  await work.getByRole("button", { name: "Look at the change" }).click();
   await expect(work).toContainText("Write ahead log");
   await expect(work).toContainText("Separate journal");
   await page

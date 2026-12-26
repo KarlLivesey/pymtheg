@@ -3,27 +3,20 @@ import type { OpenCode } from "./CodeLinkActions";
 import { useEffect } from "react";
 import { proposeContractChange } from "../../src/architecture/planning";
 import {
-  planItemSchema,
   type ArchitectureEntity,
   type ArchitectureIndex,
   type PlanItem,
 } from "../../src/architecture/schema";
 import { CatalogueCompare } from "./CatalogueCompare";
-import { CopyId } from "./CopyId";
 import { DocumentReader } from "./DocumentReader";
 import { PlanFromDocument } from "./PlanFromDocument";
-import { PlanningEvidence } from "./PlanningEvidence";
-import { RecordCodeLinks } from "./RecordCodeLinks";
-import { RecordIssues } from "./plan/RecordIssues";
+import { Inspector } from "./plan/Inspector";
+import { RecordIssues, useRecordIssues } from "./plan/RecordIssues";
 import { lookupEntity } from "./useEntityLookup";
-import { RemovePlanRecord } from "./RemovePlanRecord";
 import { RecordTitle } from "./RecordTitle";
 import { proseSummary, TextBody } from "./TextGist";
 import { statusFromCode } from "../../src/architecture/plan-status";
 import { useShownState } from "./ArchitectureViewBrowser";
-import { PlanStructureSummary } from "./PlanStructureFields";
-import { FunctionDesignSummary } from "./FunctionDesign";
-import { functionDesignOf } from "../../src/architecture/function-design";
 import {
   object,
   planEdit,
@@ -33,33 +26,21 @@ import {
 } from "./ArchitectureViewData";
 import { Button } from "./ui/Button";
 import { StateMark } from "./ui/StateMark";
-import { shownItemState, shownState } from "./ui/state";
-import { SaveButton } from "./SaveButton";
+import { shownState } from "./ui/state";
 
 /**
  * The selected design record with its contract, connections and possible
  * impact, or the selected document.
  */
-/** Why a record shows another state than the status it has. */
-function whyShown(kind: string, state: string, endedIn: string | undefined) {
-  if (endedIn)
-    return `as ${endedIn} finished it. To work on it again, plan it in a new version.`;
-  if (kind === "question")
-    return state === "answered"
-      ? "as something accepted or built answers it."
-      : "until something accepted or built answers it.";
-  return statusFromCode(kind)
-    ? "from its linked code."
-    : "as the open version has it.";
-}
-
 export function ArchitectureViewDetail({
   rowStatus,
+  drifted,
   onReturnToDesign,
   index,
   view,
   detail,
   openedDocument,
+  reading,
   documentQuery,
   byId,
   need,
@@ -71,17 +52,22 @@ export function ArchitectureViewDetail({
   onOpenCode,
   planningChanges,
   planBlocked,
+  past,
   editBlocked,
   startPlanning,
   editDocument,
   onRecordRemoved,
 }: {
   rowStatus: string | undefined;
+  /** Its code and the plan have come apart. */
+  drifted: boolean;
   onReturnToDesign: (() => void) | undefined;
   index: ArchitectureIndex;
   view: string;
   detail: Detail | null;
   openedDocument: OpenedDocument | null;
+  /** It is being read again, or another in its place. */
+  reading: boolean;
   documentQuery: string;
   byId: Map<string, ArchitectureEntity>;
   /** Looks up the records the detail names. */
@@ -96,6 +82,8 @@ export function ArchitectureViewDetail({
   planningChanges: number;
   /** Whether another edit or draft recovery prevents planning. */
   planBlocked: boolean;
+  /** An earlier version of the plan is open. */
+  past: boolean;
   /** Whether another edit or draft recovery prevents document editing. */
   editBlocked: boolean;
   /** A planning record was deleted (in a new revision). */
@@ -111,7 +99,11 @@ export function ArchitectureViewDetail({
     createOnly: boolean,
   ) => void;
 }) {
-  const state = useShownState(index.id, detail?.entity.id, planningChanges);
+  const state = useShownState(
+    past ? index.id : "",
+    detail?.entity.id,
+    planningChanges,
+  );
   const data = detail && object(detail.data) ? detail.data : {};
   const calls = detail?.edges ?? [];
   useEffect(() => {
@@ -135,6 +127,10 @@ export function ArchitectureViewDetail({
   const displayStatus = detail
     ? (rowStatus ?? state?.state ?? detail.entity.status)
     : "";
+  const openCopy = (id: string) =>
+    void lookupEntity(index.id, id).then(
+      (copy) => copy && openDocument(copy.document),
+    );
   return (
     <div
       className="architecture-detail"
@@ -145,13 +141,35 @@ export function ArchitectureViewDetail({
           ← Back to the map
         </button>
       )}
-      {stale && (
+      {stale && !reading && (
         <p className="muted" role="status">
           Showing an earlier revision. Reopen this{" "}
           {detail ? "record" : "document"} to edit the current copy.
         </p>
       )}
-      {detail ? (
+      {detail?.entity.id.startsWith("plan:") ? (
+        <Inspector
+          detail={detail}
+          status={displayStatus}
+          drift={drifted}
+          revision={index.id}
+          byId={byId}
+          impactCount={impactCount}
+          setImpactCount={setImpactCount}
+          inspect={inspect}
+          openDocument={openDocument}
+          onOpenCode={onOpenCode}
+          onOpenCopy={openCopy}
+          changes={planningChanges}
+          blocked={planBlocked || stale}
+          past={past}
+          onEdit={() => {
+            const { item, target } = planEdit(detail);
+            startPlanning(item, target);
+          }}
+          onRemoved={onRecordRemoved}
+        />
+      ) : detail ? (
         <>
           <span className="eyebrow">
             {displayStatus === detail.entity.status
@@ -180,136 +198,33 @@ export function ArchitectureViewDetail({
           <p className="record-state">
             <StateMark state={shownState(displayStatus)} />
           </p>
-          {displayStatus !== detail.entity.status &&
-            detail.entity.id.startsWith("plan:") && (
-              <p className="muted">
-                Its own status, “{shownState(detail.entity.status).word}”, is
-                saved. It shows “
-                {shownItemState(displayStatus, detail.entity.kind).word}”{" "}
-                {whyShown(detail.entity.kind, displayStatus, state?.endedIn)}
-              </p>
-            )}
-          <RecordIssues
+          <OtherRecordIssues
             id={detail.entity.id}
             revision={index.id}
             changes={planningChanges}
-            onOpenCopy={(id) =>
-              void lookupEntity(index.id, id).then(
-                (copy) => copy && openDocument(copy.document),
+            onOpenCopy={openCopy}
+          />
+          <button
+            className="button primary"
+            disabled={planBlocked || stale}
+            onClick={() =>
+              startPlanning(
+                proposeContractChange(
+                  crypto.randomUUID(),
+                  detail.entity,
+                  index.id,
+                ),
+                undefined,
               )
             }
-          />
-          {!detail.entity.id.startsWith("plan:") && (
-            <>
-              <button
-                className="button primary"
-                disabled={planBlocked || stale}
-                onClick={() =>
-                  startPlanning(
-                    proposeContractChange(
-                      crypto.randomUUID(),
-                      detail.entity,
-                      index.id,
-                    ),
-                    undefined,
-                  )
-                }
-              >
-                Propose a change
-              </button>
-              <p className="muted">
-                Create a linked decision while keeping this original contract
-                intact.
-              </p>
-            </>
-          )}
-          {detail.entity.id.startsWith("plan:") ? (
-            <>
-              <p className="plan-identity">
-                {typeof data.id === "string" && (
-                  <>
-                    <code className="record-key" title={data.id}>
-                      {data.id}
-                    </code>
-                    <CopyId
-                      key={data.id}
-                      id={data.id}
-                      label="Copy record ID"
-                      accessibleName={`Copy record ID ${data.id}`}
-                    />
-                  </>
-                )}
-                <span>
-                  <strong>Owner:</strong> {detail.entity.owner}
-                </span>
-              </p>
-              {detail.entity.kind === "decision" &&
-                object(data.previousDecision) && (
-                  <p className="message notice-message">
-                    The decision wording changed. Choose Edit planning record to
-                    compare it with the earlier wording and accept it again.
-                  </p>
-                )}
-              {/* The record's main action, first; removal stays last. */}
-              <SaveButton
-                look="primary"
-                disabled={planBlocked || stale}
-                onClick={() => {
-                  const { item, target } = planEdit(detail);
-                  startPlanning(item, target);
-                }}
-              >
-                Edit planning record
-              </SaveButton>
-              {typeof data.originRevision === "string" && (
-                <p>
-                  Based on stored revision{" "}
-                  <code>{data.originRevision.slice(0, 12)}</code>. This is a
-                  proposal, not a rewritten imported contract.
-                </p>
-              )}
-              <FunctionDesignSummary design={functionDesignOf(data)} />
-              <h3>Done when</h3>
-              <p>
-                {(typeof data.acceptance === "string" && data.acceptance) ||
-                  "No acceptance criteria recorded yet."}
-              </p>
-              <PlanningEvidence
-                detail={detail}
-                byId={byId}
-                inspect={inspect}
-                limit={impactCount}
-                showMore={() => setImpactCount((n) => n + 100)}
-              />
-              <PlanStructureSummary
-                item={data}
-                parts={detail.parts}
-                byId={byId}
-                inspect={inspect}
-              />
-              <RecordCodeLinks
-                onOpenCode={onOpenCode}
-                record={detail.entity.id}
-                changes={planningChanges}
-              />
-              {detail.entity.document === "architecture/plan.json" &&
-              detail.entity.conflictOf ? (
-                // Delete works by ID, which names every duplicate definition.
-                <p className="muted">
-                  This ID has more than one definition. Edit one of them to a
-                  new ID to resolve the duplicate; then either can be deleted.
-                </p>
-              ) : detail.entity.document === "architecture/plan.json" ? (
-                <RemovePlanRecord
-                  key={detail.entity.id}
-                  id={planItemSchema.parse(detail.data).id}
-                  contentHash={detail.entity.contentHash}
-                  disabled={planBlocked || stale}
-                  onRemoved={onRecordRemoved}
-                />
-              ) : null}
-            </>
-          ) : detail.entity.id.startsWith("source:") ? (
+          >
+            Propose a change
+          </button>
+          <p className="muted">
+            Create a linked decision while keeping this original contract
+            intact.
+          </p>
+          {detail.entity.id.startsWith("source:") ? (
             <>
               <h3>Retained source component</h3>
               <p>
@@ -377,43 +292,38 @@ export function ArchitectureViewDetail({
               </p>
             </>
           )}
-          {detail.entity.kind === "function" &&
-            !detail.entity.id.startsWith("plan:") && (
-              <details>
-                <summary>Failure, state and review contract</summary>
-                <dl>
-                  {[
-                    ["errors", "Declared errors"],
-                    ["allowedErrors", "Allowed errors"],
-                    ["state", "State contract"],
-                    ["mode", "Execution mode"],
-                    ["scope", "Scope"],
-                    ["profile", "Ownership, cancellation and retry profile"],
-                    ["tests", "Recorded tests"],
-                    ["suite", "Test suite"],
-                    ["contractRevision", "Contract revision"],
-                  ]
-                    .filter(([key]) => data[key!] !== undefined)
-                    .map(([key, title]) => (
-                      <div key={key}>
-                        <dt>{title}</dt>
-                        <dd>
-                          {typeof data[key!] === "string" ? (
-                            String(data[key!])
-                          ) : (
-                            <pre>{JSON.stringify(data[key!], null, 2)}</pre>
-                          )}
-                        </dd>
-                      </div>
-                    ))}
-                </dl>
-              </details>
-            )}
-          <h3>
-            {detail.entity.id.startsWith("plan:")
-              ? "Linked design records"
-              : "Connections from this record"}
-          </h3>
+          {detail.entity.kind === "function" && (
+            <details>
+              <summary>Failure, state and review contract</summary>
+              <dl>
+                {[
+                  ["errors", "Declared errors"],
+                  ["allowedErrors", "Allowed errors"],
+                  ["state", "State contract"],
+                  ["mode", "Execution mode"],
+                  ["scope", "Scope"],
+                  ["profile", "Ownership, cancellation and retry profile"],
+                  ["tests", "Recorded tests"],
+                  ["suite", "Test suite"],
+                  ["contractRevision", "Contract revision"],
+                ]
+                  .filter(([key]) => data[key!] !== undefined)
+                  .map(([key, title]) => (
+                    <div key={key}>
+                      <dt>{title}</dt>
+                      <dd>
+                        {typeof data[key!] === "string" ? (
+                          String(data[key!])
+                        ) : (
+                          <pre>{JSON.stringify(data[key!], null, 2)}</pre>
+                        )}
+                      </dd>
+                    </div>
+                  ))}
+              </dl>
+            </details>
+          )}
+          <h3>Connections from this record</h3>
           {calls.map((e, i) => (
             <button
               key={i}
@@ -543,5 +453,25 @@ export function ArchitectureViewDetail({
         <p className="empty-state">Select a document to see it here.</p>
       )}
     </div>
+  );
+}
+
+/** What is wrong with a record that is not one of the plan. */
+function OtherRecordIssues({
+  id,
+  revision,
+  changes,
+  onOpenCopy,
+}: {
+  id: string;
+  revision: string;
+  changes: number;
+  onOpenCopy: (record: string) => void;
+}) {
+  return (
+    <RecordIssues
+      read={useRecordIssues(id, revision, changes)}
+      onOpenCopy={onOpenCopy}
+    />
   );
 }
