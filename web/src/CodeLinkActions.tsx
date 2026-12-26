@@ -117,7 +117,7 @@ function SourcePreview({
     return <p role="status">Loading source…</p>;
   if (error || source?.id !== id || !source.text)
     return (
-      <div role="alert">
+      <div key="error" role="alert">
         <GraphReadError
           error={error || "No source is available in the current index."}
           label="Retry preview"
@@ -129,8 +129,10 @@ function SourcePreview({
         />
       </div>
     );
+  // A key of its own: the error in the same element would take the focused
+  // button away before the focus is moved.
   return (
-    <div ref={leaving}>
+    <div key="source" ref={leaving}>
       <div className="code-graph-actions">
         {onOpenCode && (
           <button
