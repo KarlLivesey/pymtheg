@@ -681,9 +681,12 @@ export async function scopedAnalysis(
   );
   const most = worthUpTo(everything);
   const sizeOf = (group: ProjectGroup) => loaded.get(groupName(group))!;
-  const runs = dependents
-    ? inOrder.map((group) => [group])
-    : comparedTogether(model, inOrder);
+  // An edit that no program can read otherwise is compared in none.
+  const inNone = !!hooks.trustSurface || contained();
+  const runs =
+    dependents || inNone
+      ? inOrder.map((group) => [group])
+      : comparedTogether(model, inOrder);
   /** What each run loads, by its largest: one put together is built once for
    * that and once to be compared, and holds what the others load too. */
   const loadedIn = (runs: readonly (readonly ProjectGroup[])[]) =>
@@ -691,9 +694,7 @@ export async function scopedAnalysis(
       const largest = Math.max(...run.map(sizeOf));
       return run.length > 1 ? [largest, largest, largest] : [largest];
     });
-  // An edit that no program can read otherwise is compared in none.
-  const compared =
-    hooks.trustSurface || contained() ? 0 : comparing(loadedIn(runs));
+  const compared = inNone ? 0 : comparing(loadedIn(runs));
   /** Whether it costs too much with these files analysed again. */
   const tooMuch = (again: Iterable<string>) => {
     let characters = 0;
