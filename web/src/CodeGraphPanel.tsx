@@ -430,7 +430,8 @@ export function CodeGraphPanel({
           onOpen={planning.onOpenRecord}
         />
       )}
-      {selected.type === "symbol" && details.last && (
+      {/* Not beside details that could not be read again: it may be of before. */}
+      {selected.type === "symbol" && details.last && !error && (
         <PossibleCallers
           key={selected.id}
           id={selected.id}
