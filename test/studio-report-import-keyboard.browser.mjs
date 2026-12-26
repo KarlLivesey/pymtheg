@@ -57,6 +57,10 @@ try {
   // The menu opens from the keyboard on its first action that can be used.
   await page.getByRole("button", { name: "More", exact: true }).focus();
   await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("menuitem", { name: "Read again from disk", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   assert.equal(
     (await page.locator(":focus").innerText()).trim(),
     "Import check report",

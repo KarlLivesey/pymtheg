@@ -24,6 +24,9 @@ export function hasTraceStates(
   return valid;
 }
 export const short = (id: string) => id.split("#").at(-1) ?? id;
+/** "1 finding", "1,200 findings" */
+export const counted = (n: number, one: string, more: string) =>
+  `${n.toLocaleString("en")} ${n === 1 ? one : more}`;
 export const basename = (path: string) => path.split("/").at(-1) ?? path;
 export function propertyOwnerId(propertyId: string) {
   const end = propertyId.indexOf("/", propertyId.lastIndexOf("#"));

@@ -2,18 +2,20 @@
 // The source pane: one design edited as text or as blocks, with the text
 // editor's block menu, navigation and format actions, and the interface hint.
 import type React from "react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import type { EditorOffsets } from "../../src/studio/editor-offsets";
 import type { RangeDraft } from "../../src/studio/range-data";
 import { BlockEditor } from "./BlockEditor";
 import { blocks } from "./blocks";
-import { Editor, type EditorActions } from "./Editor";
+import { Editor, type CaretPlace, type EditorActions } from "./Editor";
 import { editorCompletions } from "./editor-completions";
 import { useFindingNavigation } from "./finding-navigation";
 import type { SourceRange } from "./run-navigation";
 import { FaultMessage } from "./FaultMessage";
-import { InterfaceHint } from "./InterfaceHint";
+import { EditMenu } from "./EditMenu";
+import { SourceLine } from "./SourceLine";
+import { InStatusBar } from "./StatusBar";
 import { Slot } from "./Slots";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
@@ -27,6 +29,7 @@ function lineCount(value: string) {
 }
 
 export function SourcePane({
+  below,
   file,
   path,
   deleted,
@@ -56,7 +59,6 @@ export function SourcePane({
   onNavigate,
   onTrace,
   onFormat,
-  onReload,
   onReviewDeleted,
   hintSymbol,
   onEditInterface,
@@ -70,6 +72,8 @@ export function SourcePane({
   appliedFocus,
   onAppliedFocus,
 }: {
+  /** The status bar where it has no place of its own: under the text. */
+  below: ReactNode;
   file: string;
   // Absolute path of the open file.
   path: string;
@@ -106,7 +110,6 @@ export function SourcePane({
   onNavigate: (offset: number, references: boolean) => void;
   onTrace: (propertyId: string) => void;
   onFormat: () => void;
-  onReload: () => void;
   onReviewDeleted: () => void;
   hintSymbol: () => SymbolView | undefined;
   onEditInterface: (() => void) | undefined;
@@ -128,15 +131,14 @@ export function SourcePane({
   const [edit, setEdit] = useState<{ value: string; lines: number } | null>(
     null,
   );
-  const sourceSize = useMemo(() => {
-    const lines = edit?.value === value ? edit.lines : lineCount(value);
-    const lineLabel = lines === 1 ? "1 line" : `${lines} lines`;
-    const characters =
-      value.length === 1
-        ? "1 character"
-        : `${value.length.toLocaleString()} characters`;
-    return `${lineLabel} · ${characters}`;
-  }, [edit, value]);
+  const lines = useMemo(
+    () => (edit?.value === value ? edit.lines : lineCount(value)),
+    [edit, value],
+  );
+  const [caret, setCaret] = useState<{
+    documentId: string;
+    place: CaretPlace;
+  }>();
   const findings = useFindingNavigation(
     editorMode === "text" && checkedCurrent ? current?.report : undefined,
     path,
@@ -158,6 +160,9 @@ export function SourcePane({
     [range, going],
   );
   const editorActions = useRef<EditorActions | null>(null);
+  const goToFinding = findings?.total
+    ? (backwards: boolean) => editorActions.current?.finding(backwards)
+    : undefined;
   const blockPicker = useRef<HTMLDialogElement>(null);
   const [blockInsertion, setBlockInsertion] = useState<{
     serial: number;
@@ -199,10 +204,12 @@ export function SourcePane({
               type="button"
               className="button secondary"
               aria-haspopup="dialog"
+              aria-label="Add a block"
+              title="Add a block"
               disabled={frozen}
               onClick={() => blockPicker.current?.showModal()}
             >
-              Add a block
+              Add
             </button>
             <dialog
               key={documentId}
@@ -248,6 +255,19 @@ export function SourcePane({
                 </div>
               </div>
             </dialog>
+            <EditMenu
+              actions={editorActions}
+              frozen={frozen}
+              symbol={hintSymbol()}
+              isCurrent={checkedCurrent}
+              auto={auto}
+              onAuto={setAuto}
+              onFormat={onFormat}
+              onDefinition={() => onNavigate(cursor, false)}
+              onReferences={() => onNavigate(cursor, true)}
+              onEditInterface={onEditInterface}
+              onFinding={goToFinding}
+            />
           </>
         )}
       </Slot>
@@ -297,96 +317,21 @@ export function SourcePane({
               onClose={onClose}
             />
           )}
-          onCursor={setCursor}
+          onCursor={(offset, place) => {
+            setCursor(offset);
+            setCaret({ documentId, place });
+          }}
           hover={hover}
           onActions={(actions) => {
             editorActions.current = actions;
           }}
         />
       </div>
-      {editorMode === "text" && (
-        <div className="pane-heading">
-          <span>Specification</span>
-          <div className="navigation-actions">
-            <button
-              className="text-link"
-              onClick={() => editorActions.current?.find()}
-            >
-              Find in source
-            </button>
-            <button
-              className="text-link"
-              onClick={() => editorActions.current?.goToLine()}
-            >
-              Go to line
-            </button>
-            {!!findings?.total && (
-              <>
-                <button
-                  className="text-link"
-                  aria-keyshortcuts="Shift+F8"
-                  onClick={() => editorActions.current?.finding(true)}
-                >
-                  Previous finding
-                </button>
-                <button
-                  className="text-link"
-                  aria-keyshortcuts="F8"
-                  onClick={() => editorActions.current?.finding(false)}
-                >
-                  Next finding
-                </button>
-              </>
-            )}
-            <button className="text-link" disabled={frozen} onClick={onFormat}>
-              Format
-            </button>
-            <button
-              className="text-link"
-              onClick={() => onNavigate(cursor, false)}
-            >
-              Definition
-            </button>
-            <button
-              className="text-link"
-              onClick={() => onNavigate(cursor, true)}
-            >
-              References
-            </button>
-            <button className="text-link" onClick={onReload}>
-              Reload disk
-            </button>
-          </div>
-          <div>
-            {frozen ? (
-              <button className="text-link" onClick={onUnfreeze}>
-                Back to editing ↩
-              </button>
-            ) : (
-              <label className="auto-label">
-                <input
-                  type="checkbox"
-                  checked={auto}
-                  onChange={(e) => setAuto(e.target.checked)}
-                />{" "}
-                Check as I edit
-              </label>
-            )}
-          </div>
-        </div>
-      )}
       {findings?.selected && findings.index !== undefined && (
         <span className="sr-only" role="status">
           Finding {findings.index + 1} of {findings.total} ·{" "}
           {findings.selected.code} · {findings.selected.message}
         </span>
-      )}
-      {editorMode === "text" && (
-        <InterfaceHint
-          symbol={hintSymbol()}
-          {...(onEditInterface ? { onEdit: onEditInterface } : {})}
-          current={checkedCurrent}
-        />
       )}
       {editorMode === "blocks" && (
         <BlockEditor
@@ -435,10 +380,25 @@ export function SourcePane({
           This shared report contains no source text.
         </div>
       )}
-      <div className="editor-footer">
-        <span>{frozen ? "Frozen source · read only" : "Pymtheg design"}</span>
-        <span>{sourceSize}</span>
-      </div>
+      <InStatusBar>
+        <SourceLine
+          report={report}
+          path={path}
+          isCurrent={checkedCurrent}
+          onFinding={goToFinding}
+          place={
+            editorMode === "text" && caret?.documentId === documentId
+              ? caret.place
+              : undefined
+          }
+          lines={lines}
+          frozen={frozen}
+          auto={auto}
+          onAuto={setAuto}
+          onUnfreeze={onUnfreeze}
+        />
+      </InStatusBar>
+      {below}
     </section>
   );
 }

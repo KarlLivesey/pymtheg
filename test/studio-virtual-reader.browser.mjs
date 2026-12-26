@@ -124,7 +124,8 @@ try {
       );
   }
   const initial = await read("Initial design");
-  assert.match(initial, /Edit inputs and output/);
+  assert.match(initial, /button, Edit/);
+  await act("Edit ▾");
   await act("Edit inputs and output");
   const dialog = page.getByRole("dialog", {
     name: "Inputs and output for quote",

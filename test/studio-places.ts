@@ -27,6 +27,11 @@ export async function openImport(page: Page) {
   await press(page, "link", "Documents");
   await press(page, "button", "Import documents");
 }
+/** One of the actions on the text of a design. */
+export async function editText(page: Page, action: string) {
+  await press(page, "button", "Edit");
+  await press(page, "menuitem", action);
+}
 export async function openSetup(page: Page) {
   await press(page, "button", "Settings");
   await press(page, "button", "Project setup");

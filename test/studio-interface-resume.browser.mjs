@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
+import { editText } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-resume-body-"));
 let app, browser;
@@ -23,9 +24,7 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page
-    .getByRole("button", { name: "Edit inputs and output", exact: true })
-    .click();
+  await editText(page, "Edit inputs and output");
   let dialog = page.getByRole("dialog");
   await dialog
     .getByRole("button", { name: "Add an input", exact: true })
@@ -61,9 +60,7 @@ try {
   await expect(editor).toContainText("urgent: Bool");
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
   // The same saved form must explain a renamed component, not lose the draft.
-  await page
-    .getByRole("button", { name: "Edit inputs and output", exact: true })
-    .click();
+  await editText(page, "Edit inputs and output");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Close and keep form", exact: true })

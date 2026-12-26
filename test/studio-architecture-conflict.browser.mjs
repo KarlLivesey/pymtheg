@@ -24,6 +24,7 @@ try {
     first = await context.newPage(),
     second = await context.newPage();
   for (const page of [first, second]) {
+    page.setDefaultTimeout(0);
     await page.goto(app.url + "&view=editor");
     await page.getByRole("link", { name: "Plan", exact: true }).click();
     await expect(

@@ -159,17 +159,6 @@
   position: relative;
   border-right: 1px solid var(--line);
 }
-.pane-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--line);
-  padding: var(--space-3) var(--space-4);
-  min-height: 43px;
-  font-size: var(--text-body);
-  color: var(--ink-2);
-  font-weight: 600;
-}
 .auto-label {
   display: flex;
   align-items: center;
@@ -185,14 +174,6 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
-}
-.editor-footer {
-  border-top: 1px solid var(--line);
-  display: flex;
-  justify-content: space-between;
-  padding: var(--space-2) var(--space-3);
-  color: var(--ink-2);
-  font-size: var(--text-body);
 }
 .source-empty {
   position: absolute;
@@ -843,11 +824,95 @@
   justify-content: space-between;
   background: var(--canvas);
   border-top: 1px solid var(--line);
-  padding: var(--space-2) var(--space-4);
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 28px;
+  padding: 0 var(--space-4);
   font-size: var(--text-body);
   color: var(--ink-2);
+  white-space: nowrap;
+}
+.source-line {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.line-found {
+  min-width: 0;
+  overflow: hidden;
+  padding: 2px var(--space-1);
+  margin-left: calc(-1 * var(--space-1));
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: inherit;
+  text-overflow: ellipsis;
+}
+.line-found:not(:disabled):hover {
+  background: var(--selection);
+}
+.line-faults {
+  font-weight: 600;
+}
+.line-found:not(.old) .line-faults {
+  color: var(--danger);
+}
+/* As wide as what they say at their longest: what stands before them stays. */
+.statusbar > .draft-state {
+  flex: none;
+  justify-content: flex-end;
+  min-width: 11.5rem;
+}
+.line-place {
+  min-width: 13.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.line-gap {
+  flex: 1;
+}
+.line-keys {
+  display: flex;
+  align-items: center;
+}
+.line-step {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--ink-2);
+  font-size: var(--text-lead);
+  line-height: 1;
+}
+.line-step:hover {
+  background: var(--selection);
+}
+@media (pointer: coarse) {
+  .line-keys kbd {
+    display: none;
+  }
+  .statusbar :is(button, label) {
+    min-height: 40px;
+  }
+}
+/* A phone has room for the faults and the draft; the rest is in Edit. */
+@media (max-width: 700px) {
+  .line-wide {
+    display: none;
+  }
+  .statusbar > .draft-state {
+    min-width: 10.5rem;
+  }
+  .statusbar {
+    min-height: 40px;
+  }
 }
 .statusbar > span {
+  min-width: 0;
+  overflow: hidden;
   display: flex;
   gap: var(--space-2);
   align-items: center;
@@ -932,9 +997,6 @@
   .summary-strip {
     padding-bottom: var(--space-3);
   }
-  .editor-footer {
-    display: none;
-  }
 }
 /* Readable secondary text and controls meet the light-theme contrast target. */
 .finding-body > strong {
@@ -964,16 +1026,8 @@
 .file-row strong {
   font-size: var(--text-body);
 }
-.pane-heading {
-  font-size: var(--text-body);
-  color: var(--ink-2);
-}
 .auto-label {
   font-size: var(--text-body);
-}
-.editor-footer {
-  font-size: var(--text-body);
-  color: var(--ink-2);
 }
 .statusbar {
   font-size: var(--text-body);
@@ -1055,16 +1109,6 @@
   background: var(--surface-2);
   padding: var(--space-3);
 }
-.navigation-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-}
-@media (pointer: coarse) {
-  .navigation-actions button {
-    min-height: 36px;
-  }
-}
 .symbol-tooltip {
   padding: var(--space-2) var(--space-3);
   color: var(--ink);
@@ -1090,14 +1134,6 @@
   max-height: 240px;
   overflow: auto;
   white-space: pre-wrap;
-}
-.pane-heading {
-  flex-wrap: wrap;
-  min-height: 42px;
-  height: auto;
-  gap: var(--space-2);
-  padding-top: var(--space-2);
-  padding-bottom: var(--space-2);
 }
 .finding-open {
   display: block;
@@ -1746,18 +1782,6 @@
 .recipe-coach label {
   display: block;
   margin: var(--space-2) 0;
-}
-.interface-hint {
-  padding: var(--space-3) var(--space-6);
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--line);
-  font-size: var(--text-body);
-}
-.interface-hint p {
-  margin: var(--space-2) 0 0;
-}
-.interface-hint strong {
-  font-size: var(--text-body);
 }
 .input-builder-row {
   display: flex;
@@ -2608,8 +2632,6 @@
   max-height: 22rem;
   overflow: auto;
 }
-@media (max-width: 700px) {
-}
 .branch-review.message {
   display: block;
   background: var(--surface);
@@ -3266,10 +3288,6 @@
   .analysis-pane {
     min-height: 400px;
   }
-  .pane-heading {
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
 }
 .visual-definition {
   margin: var(--space-2) 0;
@@ -3563,8 +3581,6 @@
     overflow-wrap: anywhere;
   }
 }
-@media (min-width: 701px) and (max-width: 1200px) {
-}
 /* Analysis navigation precedes report-dependent toolbars and source content. */
 .main-workspace > .tabs {
   flex-shrink: 0;
@@ -3603,19 +3619,6 @@
     min-height: 26rem;
     overflow: visible;
   }
-}
-.interface-hint {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: flex-start;
-}
-.interface-hint details {
-  flex: 1;
-  min-width: 0;
-}
-.interface-hint summary {
-  cursor: pointer;
 }
 /* Keep tablet navigation/save controls outside the scrolling editing surface. */
 @media (min-width: 701px) and (max-width: 920px) {

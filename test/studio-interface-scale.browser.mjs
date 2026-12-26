@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
+import { editText } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "orders-proj-"));
 let app, browser;
@@ -36,9 +37,7 @@ try {
     }
   });
   await page.goto(app.url + "&view=editor");
-  await page
-    .getByRole("button", { name: "Edit inputs and output", exact: true })
-    .click();
+  await editText(page, "Edit inputs and output");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   assert.equal(

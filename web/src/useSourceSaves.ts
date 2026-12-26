@@ -154,7 +154,7 @@ export function useSourceSaves({
           const reason = error instanceof Error ? error.message : String(error);
           setError((current) =>
             current === saveError || current === reloadWaitMessage(target)
-              ? `File changed on disk. Your buffer is preserved. Could not compare ${target} (${reason}). Choose Reload disk to try again.`
+              ? `File changed on disk. Your buffer is preserved. Could not compare ${target} (${reason}). Choose Revert to saved… to try again.`
               : current,
           );
         }
