@@ -462,6 +462,7 @@ export function RecordCodeLinks({
             <CodeSuggestions
               key={record}
               found={candidates.found}
+              linked={!!shownLinks?.links.length}
               lost={reading ? [] : (links?.links.filter(lost) ?? [])}
               onOpenCode={onOpenCode}
               fallback={heading}

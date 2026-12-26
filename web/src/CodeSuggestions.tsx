@@ -14,6 +14,7 @@ type Link = RecordCodeLinks["links"][number];
 
 export function CodeSuggestions({
   found: { clear, candidates },
+  linked,
   lost,
   onOpenCode,
   fallback,
@@ -22,6 +23,8 @@ export function CodeSuggestions({
   onRelink,
 }: {
   found: RecordCandidates;
+  /** The record has a link already: these are further code. */
+  linked: boolean;
   /** The record's links whose place one of these can take. */
   lost: readonly Link[];
   onOpenCode: OpenCode;
@@ -48,7 +51,8 @@ export function CodeSuggestions({
         </>
       ) : (
         <p>
-          No code clearly fits this record. Search for it below
+          No {linked && "other "}code clearly fits this record. Search for it
+          below
           {candidates.length > 0 && (
             <>
               , or{" "}
