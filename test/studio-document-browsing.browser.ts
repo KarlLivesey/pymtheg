@@ -132,7 +132,7 @@ try {
     .evaluate((e) => [e.scrollWidth, e.clientWidth] as const);
   assert.ok(wide <= shown, `the detail panel is ${wide} px wide in ${shown}`);
   // The phone reader replaces the results and returns to the opening row.
-  const back = page.getByRole("button", { name: "← Back to records" });
+  const back = page.getByRole("button", { name: "Back to the list" });
   const records = page.locator(".plan-row");
   await back.click();
   await records.nth(1).press("Enter");

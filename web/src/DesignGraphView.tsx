@@ -24,6 +24,9 @@ import { GraphReadError } from "./GraphReadError";
 import { PageNavigation } from "./GraphPages";
 import { useChanged } from "./useChanged";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
+import { usePhone } from "./useCompactArchitecture";
+import { Menu } from "./ui/Menu";
+import { menuReason, SaveButton, useSavingWaits } from "./SaveButton";
 import {
   followRecord,
   mapAddress,
@@ -190,6 +193,8 @@ export function DesignGraphView({
       ]);
   }
   const graph = useRef<HTMLElement>(null);
+  const phone = usePhone();
+  const reason = useSavingWaits() && menuReason;
   const historyNav = useFocusOnRemoval(graph);
   const [answer, setAnswer] = useState<{
     /** The page it is of, and that page as it was read. */
@@ -424,12 +429,12 @@ export function DesignGraphView({
     !level.group &&
     shown &&
     (!shown.planned || shown.current) && (
-      <button
-        className={data ? "button secondary" : "button primary"}
+      <SaveButton
+        look={data ? "secondary" : "primary"}
         onClick={() => inspect({ action: "add-module" })}
       >
         Add module
-      </button>
+      </SaveButton>
     );
 
   const views = (
@@ -463,6 +468,46 @@ export function DesignGraphView({
       </section>
     );
 
+  const place = (
+    <>
+      {focus ? (
+        <nav
+          key="history"
+          ref={historyNav}
+          aria-label="Graph history"
+          className="design-history"
+        >
+          <button className="text-link" onClick={() => setTrail([])}>
+            Return to {label}
+          </button>
+        </nav>
+      ) : (
+        <nav aria-label="Graph level" className="code-graph-crumbs">
+          {level.group ? (
+            <>
+              <button className="text-link" onClick={allGroups}>
+                {top.label}
+              </button>
+              {" / "}
+              <strong aria-current="location">{label}</strong>
+            </>
+          ) : (
+            <strong aria-current="location">{top.label}</strong>
+          )}
+        </nav>
+      )}
+      {!focus && data && data.total > 0 && (
+        <p className="muted">
+          {level.group
+            ? `${level.group === DESIGN ? "Declarations" : "Records"} ${data.offset + 1}–${data.offset + data.nodes.filter((n) => n.type === "record" || n.type === "declaration").length} of ${data.total}`
+            : data.total === 1
+              ? "1 group"
+              : `${data.total} groups`}
+        </p>
+      )}
+    </>
+  );
+  const addFunction = !focus && canAddFunction(data?.rootKind);
   return (
     <section
       ref={graph}
@@ -471,43 +516,12 @@ export function DesignGraphView({
       aria-label="Design graph"
     >
       {views}
-      <Slot name="where">
-        {focus ? (
-          <nav
-            key="history"
-            ref={historyNav}
-            aria-label="Graph history"
-            className="design-history"
-          >
-            <button className="text-link" onClick={() => setTrail([])}>
-              Return to {label}
-            </button>
-          </nav>
-        ) : (
-          <nav aria-label="Graph level" className="code-graph-crumbs">
-            {level.group ? (
-              <>
-                <button className="text-link" onClick={allGroups}>
-                  {top.label}
-                </button>
-                {" / "}
-                <strong aria-current="location">{label}</strong>
-              </>
-            ) : (
-              <strong aria-current="location">{top.label}</strong>
-            )}
-          </nav>
-        )}
-        {!focus && data && data.total > 0 && (
-          <p className="muted">
-            {level.group
-              ? `${level.group === DESIGN ? "Declarations" : "Records"} ${data.offset + 1}–${data.offset + data.nodes.filter((n) => n.type === "record" || n.type === "declaration").length} of ${data.total}`
-              : data.total === 1
-                ? "1 group"
-                : `${data.total} groups`}
-          </p>
-        )}
-      </Slot>
+      {/* On a phone the header holds the views: this stands with the map. */}
+      {phone ? (
+        <div className="map-place">{place}</div>
+      ) : (
+        <Slot name="where">{place}</Slot>
+      )}
       <Slot name="filter">
         <DesignSearch follow={follow} planningChanges={recordChanges} />
         {!focus && (
@@ -523,14 +537,47 @@ export function DesignGraphView({
         )}
       </Slot>
       <Slot name="actions">
-        {addModule}
-        {!focus && canAddFunction(data?.rootKind) && (
-          <button
-            className="button primary"
-            onClick={() => inspect({ id: level.group, action: "add-function" })}
-          >
-            Add function
-          </button>
+        {phone && (addModule || addFunction) ? (
+          <Menu
+            className="button secondary"
+            label="⋯"
+            ariaLabel="More"
+            items={[
+              ...(addFunction
+                ? [
+                    {
+                      label: "Add function",
+                      reason,
+                      onSelect: () =>
+                        inspect({ id: level.group, action: "add-function" }),
+                    },
+                  ]
+                : []),
+              ...(addModule
+                ? [
+                    {
+                      label: "Add module",
+                      reason,
+                      onSelect: () => inspect({ action: "add-module" }),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        ) : (
+          <>
+            {addModule}
+            {addFunction && (
+              <SaveButton
+                look="primary"
+                onClick={() =>
+                  inspect({ id: level.group, action: "add-function" })
+                }
+              >
+                Add function
+              </SaveButton>
+            )}
+          </>
         )}
       </Slot>
       {focus && (

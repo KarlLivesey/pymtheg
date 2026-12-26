@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The views of the plan, the same row in all of them. Documents is a place
 // of its own and has none; History is reached by the menu.
-import { usePhone } from "./plan/useRowsInView";
+import { usePhone } from "./useCompactArchitecture";
 import { Slot } from "./Slots";
 import { Segmented } from "./ui/Segmented";
 
