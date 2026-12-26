@@ -47,11 +47,15 @@ export function CodeGraphView({
   /** Opens a planning record (`R1`) in the architecture view. */
   onOpenRecord?: ((item: string) => void) | undefined;
 }) {
-  const { level, setLevel, selected, setSelected, goingInto } = useGraphPlace(
-    start,
-    ask,
-    onShown,
-  );
+  const {
+    level,
+    setLevel,
+    selected,
+    setSelected,
+    goingInto,
+    listed: amount,
+    setListed,
+  } = useGraphPlace(start, ask, onShown);
   const {
     status,
     initialStatusPending,
@@ -269,7 +273,7 @@ export function CodeGraphView({
               }
             : null
         }
-        uncertainListed={listed?.direction === "in"}
+        listed={listed?.direction}
         onShowInFile={
           panelNode?.type === "file" ||
           level.type === "focus" ||
@@ -597,14 +601,24 @@ export function CodeGraphView({
               ? setLevel({ ...listed, under: folder })
               : focusOn(listed, listed.direction)
           }
+          listed={amount ?? {}}
+          onListed={setListed}
           selected={selected?.startsWith("use:") ? selected : null}
           onSelect={(line) => setSelected(line ?? listed.id)}
-          onGo={(to) => focusOn(to, listed.direction)}
+          onGo={(to, from) => {
+            goingInto(from);
+            focusOn(to, listed.direction);
+          }}
           onLeave={() => show(listed.file, listed.id)}
           codeChanges={codeChanges}
           uncertain={(after) => (
             <>
-              <PossibleCallers id={listed.id} after={after} listed />
+              <PossibleCallers
+                id={listed.id}
+                after={after}
+                listed
+                under={listed.under ?? ""}
+              />
               {failed > 0 && (
                 <p className="muted">
                   {failed === 1 ? "1 file" : `${short(failed)} files`} could not

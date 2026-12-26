@@ -31,13 +31,24 @@ try {
       'export function other() { unknownCall(); return import("./missing"); }\n' +
       "export interface Shelf { find(id: string): string }\n" +
       "export class Drawer implements Shelf { find(id: string) { return id; } }\n" +
-      'export function ask(shelf: Shelf) { return shelf.find("a"); }\n' +
+      'export function ask(shelf: Shelf) { const find = shelf.find("a"); return find; }\n' +
       "export function guess(any: any) { return any.find(); }\n" +
       "export function twice() {\n  readValue();\n  return readValue();\n}\n",
   );
   await writeFile(
     join(root, "sample.test.ts"),
-    'import { readValue } from "./sample";\nexport function checks() { readValue(); }\n',
+    'import { readValue } from "./sample";\nimport { base } from "./busy";\n' +
+      "export function checks() { readValue(); }\nexport function checksBase() { base(); }\n",
+  );
+  // One more than a list begins with; the last calls on two lines.
+  await writeFile(
+    join(root, "busy.ts"),
+    "export function base() { return 1; }\n" +
+      Array.from(
+        { length: 50 },
+        (_, i) => `export function user${i}() { return base(); }\n`,
+      ).join("") +
+      "export function last() {\n  base() + base();\n  return base();\n}\n",
   );
   await executeGraph({ command: "index", root });
   app = await startStudio({ path: root });
@@ -104,7 +115,11 @@ try {
   );
   await may.getByText("Show the calls").click();
   await expect(may.getByRole("listitem").first()).toContainText(
-    'line 6export function ask(shelf: Shelf) { return shelf.find("a"); }',
+    'line 6export function ask(shelf: Shelf) { const find = shelf.find("a"); return find; }',
+  );
+  // The call is marked, not the variable of its name.
+  await expect(may.locator("mark + span").first()).toHaveText(
+    '("a"); return find; }',
   );
   // Several calls of one function are one row, opened to each; tests are told
   // by their number, and by name once asked for.
@@ -127,6 +142,42 @@ try {
   await expect(panel.getByRole("heading", { level: 2 })).toHaveText(
     "readValue",
   );
+  await back.click();
+  await expect(may).toBeVisible();
+  // Beyond the first page and in tests: all can be reached, and Back and a
+  // reload come to the same line of the same list.
+  await search.fill("base");
+  await results.getByRole("option", { name: /^base/ }).click();
+  await panel.getByRole("button", { name: "Who uses this" }).click();
+  const busy = graph.getByRole("region", { name: "Who uses base" });
+  const inTests = busy.getByRole("button", { name: /^checksBase/ });
+  const tests = busy.getByRole("button", { name: "1 use in tests" });
+  await tests.click();
+  await expect(inTests).toBeVisible();
+  await busy.getByRole("button", { name: /^Show more: 1 is not/ }).click();
+  const last = busy.getByRole("button", { name: /^last/ });
+  await expect(last).toBeFocused();
+  await expect(last).toContainText("3 times");
+  await last.press("Enter");
+  const second = busy.getByRole("button", { name: /^line 54/ });
+  await page.keyboard.press("ArrowDown");
+  await expect(second).toHaveAttribute("aria-current", "true");
+  await expect(busy.locator('[aria-current="true"]')).toHaveCount(1);
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    graph.getByRole("region", { name: "Who uses last" }),
+  ).toBeVisible();
+  await back.click();
+  await expect(second).toBeFocused();
+  await expect(inTests).toBeVisible();
+  await page.reload();
+  await expect(second).toBeFocused();
+  await expect(inTests).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(second).toHaveCount(0);
+  await expect(last).toBeFocused();
+  await expect(busy.locator('[tabindex="0"]')).toHaveCount(1);
+  await back.click();
   await back.click();
   await expect(may).toBeVisible();
   await back.click();
@@ -305,7 +356,7 @@ try {
   await expect(
     code.locator("strong", { hasText: "ComputeTotal" }),
   ).toBeVisible();
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowRight");
   await expect(level).toHaveText("who uses main");
   await expect(
     graph.getByRole("region", { name: "Who uses main" }),
@@ -320,7 +371,7 @@ try {
   await expect(level).toHaveText("total.go");
   await back.click();
   await caller.press("Enter");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowRight");
   await panel
     .getByRole("button", { name: "Call path from ComputeTotal to here" })
     .click();

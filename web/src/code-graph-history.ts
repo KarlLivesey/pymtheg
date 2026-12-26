@@ -4,13 +4,32 @@
 // as any other, so history never owns a second copy of a result.
 import { useEffectEvent, useLayoutEffect, useState } from "react";
 import { writeAddress, type Address } from "./address";
+import { MOST_USES_LISTED } from "../../src/shared/graph-pages";
 import type { Level } from "./code-graph-draw";
 import type { Ask } from "./useAddress";
 
 export interface GraphPlace {
   level: Level;
   selected: string | null;
+  /** How much of a list of users is shown, where it is not the usual. */
+  listed?: Listed;
 }
+export interface Listed {
+  rows?: number;
+  /** Of those in tests; 0 is folded. */
+  tests?: number;
+}
+const listedIn = ({ rows, tests }: Address): Listed => {
+  const number = (said: string | undefined) =>
+    said !== undefined && /^\d+$/.test(said) && +said <= MOST_USES_LISTED
+      ? +said
+      : undefined;
+  const [all, some] = [number(rows), number(tests)];
+  return {
+    ...(all ? { rows: all } : {}),
+    ...(some === undefined ? {} : { tests: some }),
+  };
+};
 export type GraphStart = "project" | { file: string; id: string } | GraphPlace;
 
 const depth = (said: string | undefined, most: number) =>
@@ -39,6 +58,7 @@ export function codeLevel(address: Address): GraphPlace {
         ...(address.under ? { under: address.under } : {}),
       },
       selected,
+      listed: listedIn(address),
     };
   if (graph === "path" && id && address.to)
     return {
@@ -60,7 +80,7 @@ export function codeLevel(address: Address): GraphPlace {
   };
 }
 
-export function codeAddress({ level, selected }: GraphPlace): Address {
+export function codeAddress({ level, selected, listed }: GraphPlace): Address {
   const small = {
     ...(selected ? { selected } : {}),
     ...("page" in level && level.page ? { page: String(level.page) } : {}),
@@ -91,6 +111,9 @@ export function codeAddress({ level, selected }: GraphPlace): Address {
         direction: level.direction,
         depth: String(level.depth),
         ...(level.under ? { under: level.under } : {}),
+        ...Object.fromEntries(
+          Object.entries(listed ?? {}).map(([name, n]) => [name, String(n)]),
+        ),
         ...small,
       };
     case "path":
@@ -162,9 +185,10 @@ export function useGraphPlace(
   return {
     ...current,
     setSelected,
+    setListed: (listed: Listed) => setCurrent((old) => ({ ...old, listed })),
     setLevel,
     /** Before going in from a node: Back comes back to it. */
     goingInto: (id: string) =>
-      onShown(codeAddress({ level: current.level, selected: id })),
+      onShown(codeAddress({ ...current, selected: id })),
   };
 }

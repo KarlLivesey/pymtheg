@@ -32,6 +32,8 @@ const small = new Set([
   "page",
   "layout",
   "tab",
+  "rows",
+  "tests",
 ]);
 
 /** The address a `#…` names, or null for none that Studio knows. */

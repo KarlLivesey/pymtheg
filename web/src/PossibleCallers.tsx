@@ -17,6 +17,7 @@ export function PossibleCallers({
   id,
   after,
   listed = false,
+  under = "",
 }: {
   id: string;
   /** What is read of the declaration: its code is shown first, as one reader
@@ -25,9 +26,11 @@ export function PossibleCallers({
   /** The certain ones are listed beside it, so they are not said again; that
    * there are no others is. */
   listed?: boolean;
+  /** Only those written in this folder. */
+  under?: string;
 }) {
   const { last, error, retry } = usePanelRead<Read | null>(
-    "code-graph/possible-callers?id=" + encodeURIComponent(id),
+    `code-graph/possible-callers?id=${encodeURIComponent(id)}&under=${encodeURIComponent(under)}`,
     after,
   );
   if (error)
@@ -40,7 +43,11 @@ export function PossibleCallers({
     );
   if (!last || (!listed && !last.calls.length)) return null;
   if (!last.calls.length && !last.early)
-    return <p className="muted">No uncertain call names it.</p>;
+    return (
+      <p className="muted">
+        No uncertain call{under && ` in ${under}`} names it.
+      </p>
+    );
   const { definite, may, named, name, atLeast, early, why, calls } = last;
   const certain = early
     ? "The first index has not finished, so no call was followed yet."
@@ -51,7 +58,8 @@ export function PossibleCallers({
     <section aria-label="Calls that may lead here">
       <p>
         {(!listed || early) && certain}
-        {may > 0 && ` ${may}${atLeast ? " or more" : ""} may: `}
+        {may > 0 &&
+          ` ${may}${atLeast ? " or more" : ""}${under && ` in ${under}`} may: `}
         {why.map(({ match, of, count }, i) => (
           <Fragment key={match + of}>
             {i > 0 && "; "}
@@ -74,7 +82,8 @@ export function PossibleCallers({
           {atLeast
             ? "calls or more use"
             : `${definite || may ? "more " : ""}${named === 1 ? "call uses" : "calls use"}`}{" "}
-          the name <code>{name}</code>; what{" "}
+          the name <code>{name}</code>
+          {under && ` in ${under}`}; what{" "}
           {named === 1 ? "it calls" : "they call"} is not known.
         </p>
       )}

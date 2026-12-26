@@ -21,13 +21,17 @@ export function CodeLine({
   text: string;
   /** Where in it the use begins: the name is marked from there on. */
   from: number;
-  /** Marked where it stands in the line: the last part of it. */
+  /** What is used: the last part of its name is marked in the line. */
   mark: string;
   /** How often the same one does. */
   times?: number;
 }) {
   const word = mark.split(/[.:]+/).at(-1)!;
-  const at = word ? text.indexOf(word, from) : -1;
+  // The use begins with the name, or with what the file calls it by.
+  const named = word ? text.indexOf(word, from) : -1;
+  const [used] = /^[\w$]*/.exec(text.slice(from))!;
+  const at = named < 0 ? from : named;
+  const end = at + (named < 0 ? used : word).length;
   return (
     <>
       {name !== undefined && (
@@ -40,15 +44,12 @@ export function CodeLine({
         {line}
       </span>
       <code>
-        {at < 0 ? (
-          text
-        ) : (
-          <>
-            {text.slice(0, at)}
-            <mark>{word}</mark>
-            {text.slice(at + word.length)}
-          </>
-        )}
+        {/* The end gives way first, then the beginning: never the name. */}
+        <span className="use-before">
+          <bdi>{text.slice(0, at)}</bdi>
+        </span>
+        {end > at && <mark>{text.slice(at, end)}</mark>}
+        <span className="use-after">{text.slice(end)}</span>
       </code>
       {times > 1 && <small className="use-more">{times} times</small>}
     </>

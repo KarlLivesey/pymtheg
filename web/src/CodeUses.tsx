@@ -4,22 +4,23 @@
 // beside the list, or under the row where there is no room.
 import {
   Fragment,
-  useEffect,
   useEffectEvent,
   useLayoutEffect,
   useRef,
-  useState,
   useSyncExternalStore,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
 import type { Use, Uses, UseSite } from "../../src/graph/uses";
 import type { CodeLines } from "../../src/studio/code-graph";
+import { MOST_USES_LISTED, USES_LISTED } from "../../src/shared/graph-pages";
+import type { Listed } from "./code-graph-history";
 import type { FocusTarget } from "./CodeGraphPanel";
 import { CodeLine } from "./CodeLine";
 import { CopyLocation, NumberedSource } from "./DeclarationSource";
 import { GraphReadError } from "./GraphReadError";
-import { isPlainKey, pageStep } from "./search-keys";
+import { isPlainKey } from "./search-keys";
+import { useRowKeys } from "./ui/useRowKeys";
 import { usePanelRead } from "./usePanelRead";
 import "./code-uses.css";
 
@@ -32,9 +33,6 @@ const useRoom = () =>
     },
     () => roomy.matches,
   );
-/** Rows read at once, and more each time they are asked for. */
-const FIRST = 50;
-
 /** A line of the list by what it is of: it is found again after a read. */
 const spot = (use: Use, site: UseSite) =>
   `use:${use.id ?? use.file}@${site.file}:${site.line}`;
@@ -53,6 +51,8 @@ export function CodeUses({
   direction,
   under,
   onUnder,
+  listed,
+  onListed,
   selected,
   onSelect,
   onGo,
@@ -66,11 +66,14 @@ export function CodeUses({
   /** Only what is in this folder. */
   under: string;
   onUnder: (folder: string) => void;
+  /** How much is listed: part of the place, as the line is. */
+  listed: Listed;
+  onListed: (listed: Listed) => void;
   /** The line whose code is shown (`spot`). */
   selected: string | null;
   onSelect: (spot: string | null) => void;
-  /** Goes on to that one's own users. */
-  onGo: (to: FocusTarget) => void;
+  /** Goes on to that one's own users, from this line: Back comes to it. */
+  onGo: (to: FocusTarget, from: string) => void;
   /** Escape with no line open. */
   onLeave: () => void;
   codeChanges: number;
@@ -82,96 +85,68 @@ export function CodeUses({
 }) {
   const room = useRoom();
   const list = useRef<HTMLDivElement>(null);
-  const [limit, setLimit] = useState(FIRST);
-  const [asked, setAsked] = useState(false);
+  const { rows = USES_LISTED, tests } = listed;
   const question = `code-graph/uses?id=${encodeURIComponent(target.id)}&direction=${direction}&under=${encodeURIComponent(under)}`;
   const read = usePanelRead<Uses>(
-    `${question}&limit=${limit}${asked ? "&tests=1" : ""}`,
+    `${question}&limit=${rows}${tests === undefined ? "" : `&tests=${tests}`}`,
     codeChanges,
     "",
     question,
   );
   const found = read.last;
-  // Nothing but tests: they are the answer.
-  if (found && !found.users && found.tests && !asked) setAsked(true);
   const uses = found?.uses ?? [];
+  const code = uses.filter((use) => !use.test),
+    inTests = uses.filter((use) => use.test);
+  const hasTests = tests === undefined ? inTests.length > 0 : tests > 0;
   const open = uses
     .flatMap((use) => use.sites.map((site) => ({ use, site })))
     .find(({ use, site }) => spot(use, site) === selected);
-  const [at, setAt] = useState<string | null>(selected);
-  const lines = () => [
-    ...(list.current?.querySelectorAll<HTMLButtonElement>("[data-line]") ?? []),
-  ];
-  const resting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(resting.current), []);
-  const go = (index: number) => {
-    const line = lines().at(Math.max(0, index));
-    if (!line) return;
-    line.focus({ preventScroll: true });
-    line.scrollIntoView({ block: "nearest" });
-    // Once one rests on a line, an open code goes along; where it stands under
-    // its row, the rows would move under the keys.
-    clearTimeout(resting.current);
-    const { spot } = line.dataset;
-    if (room && selected && spot)
-      resting.current = setTimeout(() => onSelect(spot), 90);
-  };
+  const keys = useRowKeys(list, {
+    open: open ? selected : null,
+    onSelect,
+    onLeave,
+    // Without room the code stands under its row.
+    follows: room,
+  });
   // More were asked for: the first of them takes the focus of the button.
-  const next = useRef<number | null>(null);
+  const next = useRef<{ test: boolean; index: number } | null>(null);
   useLayoutEffect(() => {
-    const use = next.current === null ? undefined : uses[next.current];
-    if (!use) return;
-    next.current = null;
-    const mine = spot(use, use.sites[0]!);
-    lines()
-      .find((line) => line.dataset.spot === mine)
-      ?.focus();
+    if (!next.current) return;
+    const { test, index } = next.current;
+    const use = (test ? inTests : code)[index];
+    if (use && keys.focus(spot(use, use.sites[0]!))) next.current = null;
   });
   // The list is where one works: the focus comes to it, or back to the line
   // one left, unless it is somewhere already.
   const arrive = useEffectEvent(() => {
-    if (document.activeElement?.closest(".code-graph-search, dialog")) return;
-    const all = lines();
-    const left = all.find((line) => line.dataset.spot === selected);
-    (left ?? all[0])?.focus({ preventScroll: !left });
+    if (!document.activeElement?.closest(".code-graph-search, dialog"))
+      keys.focus(undefined, { preventScroll: !open });
   });
   const isRead = !!found;
   useLayoutEffect(() => {
     if (isRead) arrive();
   }, [isRead, target.id, direction]);
 
+  /** Further in, as the link beside the code; Back is the browser's. */
   function key(event: KeyboardEvent) {
-    if (!isPlainKey(event)) return;
-    if (event.key === "Escape") {
-      if (selected) onSelect(null);
-      else onLeave();
-    } else {
-      const all = lines();
-      const index = all.indexOf(document.activeElement as HTMLButtonElement);
-      if (index < 0) return;
-      const to: Record<string, number> = {
-        ArrowDown: Math.min(all.length - 1, index + 1),
-        ArrowUp: index - 1,
-        PageDown: Math.min(all.length - 1, index + pageStep),
-        PageUp: index - pageStep,
-        Home: 0,
-        End: all.length - 1,
-      };
-      if (!(event.key in to)) return;
-      go(to[event.key]!);
-    }
+    const here = (event.target as HTMLElement).dataset.row;
+    const use = uses.find((use) =>
+      use.sites.some((site) => spot(use, site) === here),
+    );
+    if (event.key !== "ArrowRight" || !isPlainKey(event) || !use)
+      return keys.onKeyDown(event);
     event.preventDefault();
-    event.stopPropagation();
+    goTo(use, here!)?.();
   }
 
   const nameOf = (use: Use) =>
     use.id === null || use.kind === "module" || use.kind === "file"
       ? "The file itself"
       : use.name;
-  const goTo = (use: Use) =>
+  const goTo = (use: Use, from: string) =>
     use.id === null
       ? null
-      : () => onGo({ id: use.id!, name: use.name, file: use.file });
+      : () => onGo({ id: use.id!, name: use.name, file: use.file }, from);
   function line(use: Use, site: UseSite, first: boolean) {
     const mine = spot(use, site);
     const isOpen = mine === selected;
@@ -180,18 +155,10 @@ export function CodeUses({
         <button
           type="button"
           className={first ? "use-line" : "use-line again"}
-          data-line
-          data-spot={mine}
-          tabIndex={
-            mine === (at ?? spot(uses[0]!, uses[0]!.sites[0]!)) ? 0 : -1
-          }
+          data-row={mine}
+          data-row-of={first ? undefined : spot(use, use.sites[0]!)}
           aria-current={isOpen || undefined}
-          onFocus={() => setAt(mine)}
-          onClick={() => {
-            clearTimeout(resting.current);
-            if (!isOpen) onSelect(mine);
-            else goTo(use)?.();
-          }}
+          onClick={() => onSelect(mine)}
         >
           <CodeLine
             name={first ? nameOf(use) : undefined}
@@ -204,7 +171,12 @@ export function CodeUses({
           />
         </button>
         {isOpen && !room && (
-          <CodeHere use={use} site={site} name={nameOf(use)} onGo={goTo(use)} />
+          <CodeHere
+            use={use}
+            site={site}
+            name={nameOf(use)}
+            onGo={goTo(use, mine)}
+          />
         )}
       </Fragment>
     );
@@ -217,9 +189,9 @@ export function CodeUses({
       <li key={use.id ?? use.file}>
         {line(use, first!, true)}
         {isOpen && others.map((site) => line(use, site, false))}
-        {isOpen && use.count > use.sites.length && (
+        {isOpen && use.lines > use.sites.length && (
           <small className="muted">
-            and {count(use.count - use.sites.length, "more line")}
+            and {count(use.lines - use.sites.length, "more line")}
           </small>
         )}
       </li>
@@ -234,15 +206,18 @@ export function CodeUses({
       return (
         <div key={file} className="use-file">
           <h2>
-            {file.slice(cut)} <small>{file.slice(0, cut - 1)}</small>
+            {file.slice(cut)}{" "}
+            <small>{file.slice(0, Math.max(0, cut - 1))}</small>
           </h2>
           <ul role="list">{part.map(row)}</ul>
         </div>
       );
     });
   };
-  const shown = uses.filter((use) => !use.test).length;
-  const rest = (found?.users ?? 0) - shown;
+  function showMore(test: boolean, most: number) {
+    next.current = { test, index: (test ? inTests : code).length };
+    onListed({ ...listed, [test ? "tests" : "rows"]: most });
+  }
   return (
     <div className="code-uses">
       <div
@@ -256,6 +231,7 @@ export function CodeUses({
         }
         aria-busy={!read.data && !read.error}
         onKeyDown={key}
+        onFocus={keys.onFocus}
       >
         <GraphReadError
           error={read.error}
@@ -290,21 +266,13 @@ export function CodeUses({
             ))}
           </p>
         )}
-        {byFile(uses.filter((use) => !use.test))}
-        {rest > 0 && (
-          <button
-            type="button"
-            className="use-line more"
-            data-line
-            tabIndex={-1}
-            onClick={() => {
-              next.current = uses.length;
-              setLimit(limit * 4);
-            }}
-          >
-            Show more: {rest.toLocaleString("en")} are not listed yet
-          </button>
-        )}
+        {byFile(code)}
+        <More
+          all={found?.users ?? 0}
+          shown={code.length}
+          asked={rows}
+          onMore={(most) => showMore(false, most)}
+        />
         {found && !read.error && direction === "in" && (
           <div className="use-others">{uncertain(found)}</div>
         )}
@@ -312,24 +280,66 @@ export function CodeUses({
           <button
             type="button"
             className="use-line more"
-            data-line
-            tabIndex={-1}
-            aria-expanded={asked}
-            onClick={() => setAsked(!asked)}
+            data-row=""
+            aria-expanded={hasTests}
+            onClick={() =>
+              onListed({ ...listed, tests: hasTests ? 0 : USES_LISTED })
+            }
           >
-            {asked ? "▾" : "▸"} {count(found.tests, "use")} in tests
+            {hasTests ? "▾" : "▸"} {count(found.tests, "use")} in tests
           </button>
         )}
-        {asked && byFile(uses.filter((use) => use.test))}
+        {byFile(inTests)}
+        {hasTests && (
+          <More
+            all={found?.tests ?? 0}
+            shown={inTests.length}
+            asked={tests ?? rows}
+            onMore={(most) => showMore(true, most)}
+          />
+        )}
       </div>
       {open && room ? (
         <section aria-label={`Code of ${nameOf(open.use)}`}>
-          <CodeHere {...open} name={nameOf(open.use)} onGo={goTo(open.use)} />
+          <CodeHere
+            {...open}
+            name={nameOf(open.use)}
+            onGo={goTo(open.use, selected!)}
+          />
         </section>
       ) : (
         about
       )}
     </div>
+  );
+}
+
+/** What is not listed yet, with the way to it as long as there is one. */
+function More({
+  all,
+  shown,
+  asked,
+  onMore,
+}: {
+  all: number;
+  shown: number;
+  asked: number;
+  onMore: (most: number) => void;
+}) {
+  const left = all - shown;
+  if (left <= 0) return null;
+  const rest = `${left.toLocaleString("en")} ${left === 1 ? "is" : "are"} not listed`;
+  return asked >= MOST_USES_LISTED ? (
+    <p className="muted">{rest}: choose a folder to see fewer at once.</p>
+  ) : (
+    <button
+      type="button"
+      className="use-line more"
+      data-row=""
+      onClick={() => onMore(Math.min(MOST_USES_LISTED, asked * 4))}
+    >
+      Show more: {rest} yet
+    </button>
   );
 }
 
@@ -383,14 +393,20 @@ function CodeHere({
   return (
     <div className="use-code" ref={code}>
       <p>
-        <strong>{name}</strong>{" "}
+        <strong>{name}</strong>
         <code>
           {site.file}:{site.line}
-        </code>{" "}
-        <CopyLocation source={site} />{" "}
+        </code>
+        <CopyLocation source={site} />
         {onGo && (
-          <button type="button" className="text-link" onClick={onGo}>
-            Who uses {name === "The file itself" ? "it" : name}
+          <button
+            type="button"
+            className="text-link"
+            aria-keyshortcuts="ArrowRight"
+            onClick={onGo}
+          >
+            Who uses {name === "The file itself" ? "it" : name}{" "}
+            <kbd className="for-keys">→</kbd>
           </button>
         )}
       </p>

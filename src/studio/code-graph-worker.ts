@@ -85,7 +85,7 @@ function read(
     case "lines":
       return linesAround(store, request.path, request.line, state.source);
     case "possible-callers":
-      return possibleCallers(store, request.id);
+      return possibleCallers(store, request.id, request.under);
     case "detail":
       return nodeDetail(
         store,

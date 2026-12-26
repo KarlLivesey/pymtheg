@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Studio's code graph reads over HTTP: the stored graph one level at a time.
-import { FILE_PAGE_SIZE, FOLDER_PAGE_SIZE } from "../shared/graph-pages.js";
+import {
+  FILE_PAGE_SIZE,
+  FOLDER_PAGE_SIZE,
+  MOST_USES_LISTED,
+  USES_LISTED,
+} from "../shared/graph-pages.js";
 import { isProblemScope } from "../shared/graph-problems.js";
 import type { AutoSyncStatus } from "../graph/auto-sync.js";
 import {
@@ -67,10 +72,19 @@ function pageNumber(url: URL, size: number) {
   return page;
 }
 
-function wholeNumber(url: URL, name: string, usual: number, most: number) {
+function wholeNumber(
+  url: URL,
+  name: string,
+  least: number,
+  most: number,
+  usual = least,
+) {
   const value = Number(url.searchParams.get(name) ?? usual);
-  if (!Number.isInteger(value) || value < 1 || value > most)
-    throw new StudioError(400, `Choose a whole ${name} from 1 to ${most}`);
+  if (!Number.isInteger(value) || value < least || value > most)
+    throw new StudioError(
+      400,
+      `Choose a whole number of ${name} from ${least} to ${most}`,
+    );
   return value;
 }
 
@@ -113,8 +127,10 @@ function request(url: URL): CodeGraphRequest | null {
         id: parameter(url, "id"),
         direction: parameter(url, "direction") === "in" ? "in" : "out",
         under: parameter(url, "under"),
-        tests: url.searchParams.get("tests") === "1",
-        limit: wholeNumber(url, "limit", 50, 5000),
+        limit: wholeNumber(url, "limit", 1, MOST_USES_LISTED, USES_LISTED),
+        ...(url.searchParams.has("tests")
+          ? { tests: wholeNumber(url, "tests", 0, MOST_USES_LISTED) }
+          : {}),
       };
     case "/api/code-graph/lines":
       return {
@@ -123,7 +139,11 @@ function request(url: URL): CodeGraphRequest | null {
         line: wholeNumber(url, "line", 1, Number.MAX_SAFE_INTEGER),
       };
     case "/api/code-graph/possible-callers":
-      return { op: "possible-callers", id: parameter(url, "id") };
+      return {
+        op: "possible-callers",
+        id: parameter(url, "id"),
+        under: parameter(url, "under"),
+      };
     case "/api/code-graph/focus":
       return {
         op: "focus",

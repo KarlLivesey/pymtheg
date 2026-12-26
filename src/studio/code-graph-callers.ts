@@ -4,7 +4,7 @@
 import { shownName } from "../shared/symbol-names.js";
 import { CALLER_COUNT_BOUND, queryGraph } from "../graph/command-queries.js";
 import { graphLocations } from "../graph/command-locations.js";
-import { lineAt } from "../graph/uses.js";
+import { isUnder, lineAt } from "../graph/uses.js";
 import type { PossibleMatch } from "../graph/command-possible.js";
 import type { GraphLink, GraphSymbol } from "../graph/types.js";
 import type { SqliteGraphStore } from "../graph/store.js";
@@ -24,13 +24,20 @@ type Call = GraphLink & {
 };
 export type PossibleCallers = NonNullable<ReturnType<typeof possibleCallers>>;
 
-export function possibleCallers(store: SqliteGraphStore, id: string) {
+export function possibleCallers(
+  store: SqliteGraphStore,
+  id: string,
+  /** Only calls written in this folder; "" is the project. */
+  under = "",
+) {
   const bound = CALLER_COUNT_BOUND;
   const { status, data } = queryGraph(store, "callers", [id], 1, bound);
   if (status !== "ok") return null;
-  const calls = (data.possibleCallers as Call[]).toSorted(
-    (a, b) => strongest.indexOf(a.matchKind) - strongest.indexOf(b.matchKind),
-  );
+  const calls = (data.possibleCallers as Call[])
+    .filter(({ file }) => isUnder(file, under))
+    .toSorted(
+      (a, b) => strongest.indexOf(a.matchKind) - strongest.indexOf(b.matchKind),
+    );
   // `of`: what they call for certain, which this declaration may answer. A
   // call that only shares the name is no reason: it is counted apart.
   type Reason = Exclude<PossibleMatch, "name-only">;

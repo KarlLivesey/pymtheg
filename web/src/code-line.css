@@ -41,10 +41,32 @@ li.use-line {
   outline-offset: -2px;
 }
 .use-name,
-.use-line code {
+.use-before,
+.use-after {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre;
+}
+.use-line code {
+  display: flex;
+  min-width: 0;
+}
+.use-line mark {
+  flex: none;
+  white-space: pre;
+}
+/* Cut at its beginning, where it is cut. */
+.use-before {
+  flex: 0 1 auto;
+  direction: rtl;
+}
+/* The space before the name stays there: at an end it would go to the other. */
+.use-before bdi::after {
+  content: "\200e";
+}
+.use-after {
+  flex: 0 10000 auto;
+  min-width: min(3ch, 100%);
 }
 .use-at {
   color: var(--ink-2);

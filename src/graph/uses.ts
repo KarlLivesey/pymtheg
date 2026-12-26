@@ -32,17 +32,19 @@ export interface Use {
   kind: string;
   file: string;
   test: boolean;
-  /** How many lines do, and the first of them. */
+  /** How often, on how many lines, and the first of these. */
   count: number;
+  lines: number;
   sites: UseSite[];
 }
 export interface UsesQuery {
   direction: "in" | "out";
   /** Only those in this folder; "" is the project. */
   under?: string;
-  /** Tests too, after the others. */
-  tests?: boolean;
   limit: number;
+  /** How many of the users in test code to list, apart from `limit`. Without
+   * it none, unless there are no others. */
+  tests?: number;
 }
 export interface Uses {
   /** How many calls, users and files there are under the folder, tests aside. */
@@ -53,7 +55,7 @@ export interface Uses {
   tests: number;
   /** Files that only import it. */
   imports: number;
-  /** The folders below, with how many users each has: most first. */
+  /** The folders below, with how many users each has, tests aside: most first. */
   folders: { path: string; users: number }[];
   uses: Use[];
 }
@@ -65,7 +67,7 @@ const SITES = 20,
 export function usesOf(
   store: SqliteGraphStore,
   id: string,
-  { direction, under = "", tests = false, limit }: UsesQuery,
+  { direction, under = "", tests, limit }: UsesQuery,
 ): Uses {
   const symbol = graphStore.getSymbol(store, id);
   const own = symbol?.file ?? "";
@@ -80,7 +82,7 @@ export function usesOf(
   const users = new Map<string, LinkSite[]>();
   const importing = new Set<string>();
   for (const site of graphStore.linkSites(store, id, direction)) {
-    if (under && !site.file.startsWith(under + "/")) continue;
+    if (!isUnder(site.file, under)) continue;
     if (isInside(site)) continue;
     if (site.kind === "imports") {
       importing.add(site.file);
@@ -94,20 +96,26 @@ export function usesOf(
   const all = [...users.values()].map((sites) => ({
     sites,
     first: sites[0]!,
-    test: isTestPath(sites[0]!.file),
+    // What it uses is one list, whatever that is for.
+    test: direction === "in" && isTestPath(sites[0]!.file),
   }));
   const code = all.filter(({ test }) => !test);
   const files = new Set(code.map(({ first }) => first.file));
   const near = nearness(own);
-  const asked = (tests ? all : code)
-    .toSorted(
-      (a, b) =>
-        Number(a.test) - Number(b.test) ||
-        near(a.first.file) - near(b.first.file) ||
-        compareText(a.first.file, b.first.file) ||
-        a.first.start - b.first.start,
-    )
-    .slice(0, limit);
+  const inTests = all.filter(({ test }) => test);
+  const nearest = (part: typeof all, most: number) =>
+    part
+      .toSorted(
+        (a, b) =>
+          near(a.first.file) - near(b.first.file) ||
+          compareText(a.first.file, b.first.file) ||
+          a.first.start - b.first.start,
+      )
+      .slice(0, most);
+  const asked = [
+    ...nearest(code, limit),
+    ...nearest(inTests, tests ?? (code.length ? 0 : limit)),
+  ];
   const locations = graphLocations(store);
   return {
     calls: code
@@ -115,7 +123,7 @@ export function usesOf(
       .filter(({ kind }) => kind === "calls").length,
     users: code.length,
     files: files.size,
-    tests: all.length - code.length,
+    tests: inTests.length,
     imports: [...importing].filter(
       (file) => !isTestPath(file) && !files.has(file),
     ).length,
@@ -123,38 +131,48 @@ export function usesOf(
       code.map(({ first }) => first.file),
       under,
     ),
-    uses: asked.map(({ sites, first, test }) => ({
-      id: first.other,
-      name: first.other === null ? "" : shownName(first),
-      kind: first.symbolKind,
-      file: first.file,
-      test,
-      count: sites.length,
-      sites: sites.slice(0, SITES).map(({ kind, at, start }) => ({
-        kind,
-        file: at,
-        ...lineAt(locations, at, start),
-      })),
-    })),
+    uses: asked.map(({ sites, first, test }) => {
+      const byLine = new Map<string, UseSite>();
+      for (const { kind, at, start } of sites) {
+        const site = { kind, file: at, ...lineAt(locations, at, start) };
+        const key = `${at}:${site.line}`;
+        if (!byLine.has(key)) byLine.set(key, site);
+      }
+      return {
+        id: first.other,
+        name: first.other === null ? "" : shownName(first),
+        kind: first.symbolKind,
+        file: first.file,
+        test,
+        count: sites.length,
+        lines: byLine.size,
+        sites: [...byLine.values()].slice(0, SITES),
+      };
+    }),
   };
 }
 
 /** The number and the text of the line at an offset, and where in that text
- * the offset is. */
+ * the offset is. A long line is cut around it. */
 export function lineAt(locations: GraphLocations, file: string, start: number) {
   const { line } = locate(locations, file, { start, end: start });
   const range = lineRange(locations, file, line);
   const whole = range
     ? locations.files.get(file)!.text.slice(range.start, range.end)
     : "";
-  const text = whole.trim().slice(0, WIDTH);
-  const before = whole.length - whole.trimStart().length;
-  return {
-    line,
-    text,
-    from: Math.max(0, start - (range?.start ?? start) - before),
-  };
+  const text = whole.trim();
+  const indent = whole.length - whole.trimStart().length;
+  const from = Math.max(0, start - (range?.start ?? start) - indent);
+  const cut = from + WIDTH / 2 > WIDTH ? from - WIDTH / 2 : 0;
+  const shown = text.slice(cut, cut + WIDTH);
+  return cut
+    ? { line, text: `…${shown}`, from: from - cut + 1 }
+    : { line, text: shown, from };
 }
+
+/** Whether a file is in a folder; "" is the project. */
+export const isUnder = (file: string, folder: string): boolean =>
+  !folder || file.startsWith(folder + "/");
 
 /** 0 in the same file, then the fewer folders apart the nearer. */
 function nearness(own: string) {
