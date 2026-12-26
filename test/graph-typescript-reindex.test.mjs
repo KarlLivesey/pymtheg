@@ -533,10 +533,10 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
       8_800_000,
       analysing(5_770_000),
       { characters, programs },
-      { cost: 50, programs: 48 },
-      71,
+      { cost: 0, programs: 0 },
+      { programs: 71, faster: 3 },
     );
-  assert.equal(whole(2_200_000, 30), true);
+  assert.equal(whole(2_000_000, 36), true);
   assert.equal(whole(60_000, 3), false);
   const loads = (text, ...loadedBy) => ({
     text,

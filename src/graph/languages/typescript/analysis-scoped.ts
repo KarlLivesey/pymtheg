@@ -25,6 +25,7 @@ import {
   type ComparedEdit,
   type Comparison,
 } from "./scoped-compare.js";
+import { fasterInWorkers } from "./analysis-parallel.js";
 import { compareInWorkers } from "./scoped-workers.js";
 import type { StartedWorker } from "./started-worker.js";
 import { namesRecorded } from "./reaching-names.js";
@@ -711,7 +712,10 @@ export async function scopedAnalysis(
       everything,
       { characters: charactersOf(also), programs: opened + built },
       { cost: compared, programs: compared ? inOrder.length : 0 },
-      model.groups.length,
+      {
+        programs: model.groups.length,
+        faster: fasterInWorkers(model, files.length),
+      },
     );
   };
   if (tooMuch(walkers)) return declined(TOO_MUCH);

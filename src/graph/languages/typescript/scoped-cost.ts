@@ -31,9 +31,6 @@ const PART = 1 / 2;
 /** Building one program, for each million characters it loads of packages
  * (trpc: 48 programs of 12 million on average took 230). */
 const PACKAGES_PER_MILLION = 0.45;
-/** How many processes the whole way is counted with, where this one analyses
- * the files again alone. It has more in most projects. */
-const PROCESSES = 2;
 /** Less than this is always worth it: any index takes some twenty. */
 const LITTLE = 5;
 
@@ -79,19 +76,20 @@ export const describable = (everything: number, programs: number) =>
 /** Whether analysing everything is done sooner: files of so many characters are
  * analysed again here, in so many programs, one after another, while others
  * compare the edit in those that load it. Each program loads so much of
- * packages, as far as the first one tells. */
+ * packages, as far as the first one tells. In several processes at once,
+ * everything is so many times `faster`. */
 export function quickerWhole(
   packages: number,
   everything: number,
   again: { characters: number; programs: number },
   compared: { cost: number; programs: number },
-  programs: number,
+  whole: { programs: number; faster: number },
 ): boolean {
   const program = (PACKAGES_PER_MILLION * packages) / 1e6;
   const here = analysing(again.characters) + program * again.programs;
   return (
     here > LITTLE &&
-    PROCESSES * here + compared.cost + program * compared.programs >
-      everything + program * programs
+    whole.faster * here + compared.cost + program * compared.programs >
+      everything + program * whole.programs
   );
 }
