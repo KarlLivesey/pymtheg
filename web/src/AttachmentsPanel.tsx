@@ -113,16 +113,16 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
   }
   const pageError =
     read.error || (result?.error && "Unexpected attachment page.");
-  if (summary.error || (summary.last !== undefined && count === undefined))
-    return (
+  const countError =
+    summary.error || (summary.last !== undefined && count === undefined) ? (
       <p role="alert">
         {summary.error || "Unexpected attachment count."}{" "}
         <button className="text-link" onClick={summary.retry}>
           Retry attachment count
         </button>
       </p>
-    );
-  if (!count) return null;
+    ) : null;
+  if (!count) return countError;
   return (
     <details
       onToggle={(event) => {
@@ -135,9 +135,9 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
           Large files a folder import kept by path, size and SHA-256. Their
           content stays in the source folder and is never stored or parsed.
         </p>
+        {countError}
         {opened &&
-          !attachments &&
-          (list.error || list.last !== undefined ? (
+          (list.error || (list.last !== undefined && !attachments) ? (
             <p role="alert">
               {list.error || "Unexpected attachment list."}{" "}
               <button className="text-link" onClick={list.retry}>
@@ -145,7 +145,7 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
               </button>
             </p>
           ) : (
-            <p role="status">Checking attachments…</p>
+            !attachments && <p role="status">Checking attachments…</p>
           ))}
         {attachments && (
           <AttachmentList
@@ -195,7 +195,9 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
         )}
         {pageError && (
           <p role="alert">
-            {turn && "Could not turn the page. Your place is unchanged. "}
+            {turn &&
+              read.last === undefined &&
+              "Could not turn the page. Your place is unchanged. "}
             {pageError}{" "}
             <button className="text-link" onClick={read.retry}>
               Retry attachment
@@ -291,7 +293,11 @@ function AttachmentList({
           <li key={a.sourceId + "\0" + a.path}>
             <button
               className="architecture-row"
-              aria-current={selected === a || undefined}
+              aria-current={
+                (selected?.sourceId === a.sourceId &&
+                  selected.path === a.path) ||
+                undefined
+              }
               onClick={() => onSelect(a)}
             >
               <strong>{a.path}</strong>

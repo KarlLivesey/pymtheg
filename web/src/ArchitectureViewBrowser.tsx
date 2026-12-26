@@ -250,7 +250,11 @@ export function ArchitectureViewBrowser({
             }
             failure={{
               reason: error,
-              retry,
+              // The button goes with what it says.
+              retry: () => {
+                search.current?.focus();
+                retry();
+              },
               retryLabel: "Retry document search",
             }}
           />
