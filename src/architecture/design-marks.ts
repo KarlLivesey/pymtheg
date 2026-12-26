@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** The marks a store keeps in its meta table about the design folder
- * (design-sync.ts): the digest of the text it last wrote or loaded, whether
+ * (design-load.ts): the digest of the text it last wrote or loaded, whether
  * a write is under way, and the manifest of the folder it holds. */
 import { settledKey } from "../shared/file-stat.js";
 import {

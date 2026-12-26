@@ -53,6 +53,7 @@ import {
   trackedChanges,
   tracksDesignChanges,
 } from "./design-next.js";
+import { conflictMarked } from "./design-refuse.js";
 import { fileName } from "./design-text.js";
 import { sourceRegistry } from "./import-merge.js";
 import { readOwn, renderWithOwn, writeOwn } from "./design-own.js";
@@ -70,10 +71,6 @@ import {
 /** The checkpoint a load of the folder saves, and its source. */
 export const loadLabel = "Loaded from .pymtheg/design";
 export const loadSource = "design text";
-
-/** Whether a design file's text holds Git merge conflict markers. */
-export const conflictMarked = (text: string) =>
-  /^<{7}( |$)/m.test(text) && /^>{7}( |$)/m.test(text);
 
 const recordPath = /^plan\/records\/([^/]+)\.json$/;
 const pretty = (value: unknown) => JSON.stringify(value, null, 2) + "\n";
@@ -249,7 +246,7 @@ async function applyChanged(
   const dropped = [...changes.keys()].filter((path) => own?.has(path));
   const kept = new Map(own);
   for (const path of dropped) kept.delete(path);
-  // As a full load writes it (design-sync.ts `reconcile`).
+  // As a full load writes it (design-load.ts `loadFolder`).
   await setMeta(store, { [loading]: digest });
   await withKnownJson(values, () =>
     keepStoreCheckpoint(
