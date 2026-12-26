@@ -3477,6 +3477,74 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       Object.fromEntries([...named].map(([id, { state }]) => [id, state])),
       alone,
     );
+    // Each state says what it comes from, from where it was judged.
+    const reasoned = await project();
+    try {
+      const at = { root: reasoned, writer };
+      const part = (item, parent) => ({ item, title: item, parent });
+      const component = (item) => ({ item, title: item, kind: "component" });
+      await changePlanVersion({
+        ...at,
+        action: "start",
+        id: "v1",
+        items: [
+          { item: "F", title: "start()", kind: "function", parent: "MADE" },
+          { item: "R", title: "Nothing yet" },
+          component("OWN"),
+          part("OWN1", "OWN"),
+          component("MADE"),
+          component("OPEN"),
+          part("OPEN1", "OPEN"),
+          component("GONE"),
+          part("GONE1", "GONE"),
+          component("LEFT"),
+          part("LEFT1", "LEFT"),
+          { item: "Q", title: "Which?", kind: "question" },
+          { item: "QGONE", title: "Whether?", kind: "question" },
+          {
+            item: "D",
+            title: "This",
+            kind: "decision",
+            status: "accepted",
+            connections: [{ kind: "satisfies", to: "Q" }],
+          },
+        ],
+      });
+      for (const record of ["F", "OWN"])
+        await createCodeLink({ ...at, record, selector: "start" });
+      for (const item of ["GONE", "QGONE"])
+        await changePlanVersion({ ...at, action: "drop", item });
+      await changePlanVersion({ ...at, action: "disable", item: "LEFT" });
+      const { states: why } = await planShownStates(at, [
+        "F",
+        "R",
+        "OWN",
+        "MADE",
+        "OPEN",
+        "GONE",
+        "LEFT",
+        "Q",
+        "QGONE",
+        "D",
+      ]);
+      assert.deepEqual(
+        [...why].map(([id, { state, because }]) => [id, state, because]),
+        [
+          ["F", "built", "code"],
+          ["R", "planned", "nothing"],
+          ["OWN", "built", "code"],
+          ["MADE", "built", "parts"],
+          ["OPEN", "planned", "parts"],
+          ["GONE", "dropped", "version"],
+          ["LEFT", "disabled", "version"],
+          ["Q", "answered", "satisfier"],
+          ["QGONE", "dropped", "version"],
+          ["D", "accepted", "status"],
+        ],
+      );
+    } finally {
+      await rm(reasoned, { recursive: true, force: true });
+    }
     // The pass is kept between calls (the same answer object) only while
     // nothing it reads changed: a version change, a link change and an
     // edit of the linked code, re-indexed, are each read afresh.

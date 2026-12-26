@@ -2,21 +2,22 @@
 // The open record of the plan, beside the list: what it is and how it stands,
 // when it is done, its code, why it is so, what it needs and what needs it.
 // A part with nothing in it is offered in one line at the end, not shown.
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import {
   planItemSchema,
   type ArchitectureEntity,
 } from "../../../src/architecture/schema";
+import { statusSettled } from "../../../src/architecture/plan-progress";
 import { functionDesignOf } from "../../../src/architecture/function-design";
 import type { ShownState } from "../../../src/architecture/plan-shown-state";
 import type { PlanItemDetail } from "../../../src/architecture/plan-item-reads";
-import { object, type Detail } from "../ArchitectureViewData";
+import { object, planEdit, type Detail } from "../ArchitectureViewData";
 import { api } from "../api";
 import type { OpenCode } from "../CodeLinkActions";
 import { CopyId } from "../CopyId";
 import { shownRecordId } from "../display";
 import { FunctionDesignSummary } from "../FunctionDesign";
-import type { RecordWaits } from "../../../src/shared/plan-list";
+import type { RecordInVersion } from "../../../src/shared/plan-list";
 import { useRead } from "../home/useRead";
 import { ago } from "../ago";
 import { PlanningEvidence } from "../PlanningEvidence";
@@ -25,9 +26,10 @@ import { RecordTitle } from "../RecordTitle";
 import { RemovePlanRecord } from "../RemovePlanRecord";
 import { Button } from "../ui/Button";
 import { drifted, shownItemState } from "../ui/state";
-import { setInVain, whyShown } from "./why-shown";
+import { nextStep, setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
-import { RecordIssues } from "./RecordIssues";
+import { besideLink, Connections } from "./Connections";
+import { RecordIssues, useRecordIssues } from "./RecordIssues";
 import "./inspector.css";
 
 /** Links shown before one asks for all of them. */
@@ -101,14 +103,48 @@ export function Inspector({
   // after each save.
   const waitsAsked =
     entity.id.startsWith("plan:") && !entity.conflictOf && !past
-      ? "architecture/record-waits?" +
+      ? "architecture/record-in-version?" +
         new URLSearchParams({ id: entity.id }).toString()
       : null;
-  const waits = useRead<RecordWaits>(
+  const inVersion = useRead<RecordInVersion>(
     waitsAsked,
     changes,
     waitsAsked && entity.id,
   ).value;
+  // The plan as it is without a revision: right after a save that would be
+  // an earlier one.
+  const issuesRead = useRecordIssues(entity.id, past ? revision : "", changes);
+  // Said beside what they are about, or offered at the end: not twice.
+  const wrong = (issuesRead.issues ?? []).filter(
+    (issue) =>
+      issue.kind !== "linked-code" &&
+      !["missing-criteria", "open-decision", "open-question"].includes(
+        issue.kind,
+      ) &&
+      !besideLink(issue, needs),
+  );
+  const step =
+    inVersion &&
+    shown &&
+    issuesRead.issues &&
+    nextStep({
+      kind: entity.kind,
+      state: status,
+      shown,
+      inVersion,
+      issues: issuesRead.issues,
+      parts: parts.length > 0,
+      reworded: object(data.previousDecision),
+    });
+  const code = (
+    <RecordCodeLinks
+      onOpenCode={onOpenCode}
+      record={entity.id}
+      changes={changes}
+      loud={step?.about === "code"}
+      never={question || statusSettled.has(entity.kind)}
+    />
+  );
   const missing: string[] = [
     ...(entity.summary ? [] : ["what it is"]),
     ...(acceptance ? [] : ["when it is done"]),
@@ -150,6 +186,28 @@ export function Inspector({
       <h2 tabIndex={-1}>
         <RecordTitle record={entity} />
       </h2>
+      {step && (
+        <p className="next-step" aria-label="What to do next">
+          {step.text}
+          {step.waits &&
+            inVersion.waitsFor.map((other, i) => (
+              <Fragment key={other.id}>
+                {i > 0 ? ", " : " "}
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => void inspect(other.id)}
+                >
+                  <Named id={other.id} record={other} />
+                </button>
+              </Fragment>
+            ))}
+          {step.waits &&
+            (inVersion.waits > inVersion.waitsFor.length
+              ? ` and ${inVersion.waits - inVersion.waitsFor.length} more.`
+              : ".")}
+        </p>
+      )}
       {entity.conflictOf && (
         <p role="alert" className="message error-message">
           Conflicting identity: {entity.conflictOf}. This definition comes from{" "}
@@ -164,29 +222,9 @@ export function Inspector({
             <StateMark state={drift ? drifted(state) : state} />
           </span>
           <small className="eyebrow">
-            {whyShown(entity, status, shown, parts.length > 0)}
+            {past ? "as recorded" : whyShown(status, entity.kind, shown)}
           </small>
         </dd>
-        {!!waits?.total && (
-          <>
-            <dt>Waits for</dt>
-            <dd className="inspector-waits">
-              {waits.records.map((other) => (
-                <button
-                  key={other.id}
-                  type="button"
-                  className="text-link"
-                  onClick={() => void inspect(other.id)}
-                >
-                  <Named id={other.id} record={other} />
-                </button>
-              ))}
-              {waits.total > waits.records.length && (
-                <span>and {waits.total - waits.records.length} more</span>
-              )}
-            </dd>
-          </>
-        )}
         {parent && (
           <>
             <dt>Part of</dt>
@@ -211,6 +249,29 @@ export function Inspector({
       {setInVain(entity.status, shown) && (
         <p className="muted">{setInVain(entity.status, shown)}</p>
       )}
+      {acceptance && (
+        <>
+          <h3>Done when</h3>
+          <p>{acceptance}</p>
+        </>
+      )}
+      {code}
+      {(wrong.length > 0 || issuesRead.error) && (
+        <RecordIssues
+          read={{ ...issuesRead, issues: wrong }}
+          loud={step?.about === "issue"}
+          onOpenCopy={onOpenCopy}
+        />
+      )}
+      <Connections
+        edges={needs}
+        issues={issuesRead.issues ?? []}
+        revision={revision}
+        edit={planEdit(detail)}
+        editable={!blocked && !past && !entity.conflictOf}
+        link={link}
+        few={(label, rows) => <Few label={label}>{rows}</Few>}
+      />
       {parts.length > 0 && (
         <Few label="Parts">
           {parts.map((part) => (
@@ -218,18 +279,6 @@ export function Inspector({
           ))}
         </Few>
       )}
-      <RecordIssues
-        id={entity.id}
-        revision={revision}
-        changes={changes}
-        onOpenCopy={onOpenCopy}
-        linksBelow
-      />
-      <RecordCodeLinks
-        onOpenCode={onOpenCode}
-        record={entity.id}
-        changes={changes}
-      />
       {entity.kind === "decision" && object(data.previousDecision) && (
         <p className="message notice-message">
           The decision wording changed. Choose Edit to compare it with the
@@ -237,12 +286,6 @@ export function Inspector({
         </p>
       )}
       <FunctionDesignSummary design={functionDesignOf(data)} />
-      {acceptance && (
-        <>
-          <h3>Done when</h3>
-          <p>{acceptance}</p>
-        </>
-      )}
       {(evidence || incoming.length > 0 || question) && (
         <PlanningEvidence
           detail={detail}
@@ -251,24 +294,6 @@ export function Inspector({
           limit={impactCount}
           showMore={() => setImpactCount((n) => n + 100)}
         />
-      )}
-      {needs.length > 0 && (
-        <Few label="Needs">
-          {needs.map((edge, i) => (
-            <li key={i}>
-              {edge.unresolved ? (
-                <>
-                  {edge.targetName}{" "}
-                  <small className="warn">
-                    {edge.kind.replaceAll("-", " ")} · not found, or there twice
-                  </small>
-                </>
-              ) : (
-                link(edge.to, edge.kind.replaceAll("-", " "))
-              )}
-            </li>
-          ))}
-        </Few>
       )}
       {near.length > 0 && (
         <Few label="Needed by">
@@ -297,7 +322,7 @@ export function Inspector({
           </button>
         </p>
       )}
-      <History key={entity.id} item={id} changes={changes} />
+      <History key={`history ${entity.id}`} item={id} changes={changes} />
       <details>
         <summary>More about this record</summary>
         {typeof data.originRevision === "string" && (
@@ -326,7 +351,7 @@ export function Inspector({
         </p>
       ) : native ? (
         <RemovePlanRecord
-          key={entity.id}
+          key={`remove ${entity.id}`}
           id={planItemSchema.parse(detail.data).id}
           contentHash={entity.contentHash}
           disabled={blocked}
@@ -342,11 +367,14 @@ const Named = ({
   record,
 }: {
   id: string;
-  record: { name?: string; key?: string } | undefined;
+  record:
+    | { name?: string; key?: string; kind?: string; document?: string }
+    | undefined;
 }) => (
   <>
     {id.startsWith("plan:") && <code>{shownRecordId(id)}</code>}{" "}
     {record?.name || record?.key || (id.startsWith("plan:") ? "" : id)}
+    {record?.kind === "heading" && ` (section of ${record.document})`}
   </>
 );
 

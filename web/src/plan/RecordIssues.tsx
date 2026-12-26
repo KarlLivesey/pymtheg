@@ -6,21 +6,19 @@ import type { WorkIssue } from "../../../src/architecture/work";
 import { AnalysisList } from "../AnalysisList";
 import { api } from "../api";
 
-export function RecordIssues({
-  id,
-  revision,
-  changes,
-  onOpenCopy,
-  linksBelow = false,
-}: {
-  id: string;
-  revision: string;
-  changes: number;
-  /** Opens the other of two copies that differ. */
-  onOpenCopy: (record: string) => void;
-  /** Its linked code follows, saying what is wrong with it itself. */
-  linksBelow?: boolean;
-}) {
+export interface IssuesRead {
+  /** Undefined until they are read. */
+  issues: WorkIssue[] | undefined;
+  error: string;
+  retry: () => void;
+}
+/** What the checks say about one record. Of the same record the last answer
+ * stays until the newer one is there. */
+export function useRecordIssues(
+  id: string,
+  revision: string,
+  changes: number,
+): IssuesRead {
   const key = `${revision} ${id} ${changes}`;
   const [read, setRead] = useState<{
     id: string;
@@ -49,27 +47,42 @@ export function RecordIssues({
       });
     return () => request.abort();
   }, [key, revision, id, attempt]);
-  // Of the same record the last answer stays until the newer one is there.
   const shown = read?.id === id ? read : undefined;
-  if (shown?.error)
+  return {
+    issues: shown?.issues,
+    error: shown?.error ?? "",
+    retry: () => setAttempt((n) => n + 1),
+  };
+}
+
+export function RecordIssues({
+  read: { issues, error, retry },
+  loud = true,
+  onOpenCopy,
+}: {
+  read: IssuesRead;
+  /** It is what to do next; else it is told quietly. */
+  loud?: boolean;
+  /** Opens the other of two copies that differ. */
+  onOpenCopy: (record: string) => void;
+}) {
+  if (error)
     return (
       <p role="alert">
-        What is wrong here could not be read. {shown.error}{" "}
+        What is wrong here could not be read. {error}{" "}
         <button
           type="button"
           className="text-link"
-          onClick={() => setAttempt((n) => n + 1)}
+          onClick={retry}
         >
           Try again
         </button>
       </p>
     );
-  const issues = shown?.issues?.filter(
-    ({ kind }) => !linksBelow || kind !== "linked-code",
-  );
   if (!issues?.length) return null;
   return (
-    <section className="record-issues" aria-label="What needs attention">
+    <section className={loud ? "record-issues" : "record-issues quiet"}
+      aria-label="What needs attention">
       <h3>What needs attention</h3>
       <ul>
         {issues.map((issue, i) => (

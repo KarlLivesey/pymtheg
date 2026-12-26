@@ -469,7 +469,7 @@ try {
       if (!/Waits for.*N1 Step 1/.test(e.textContent)) seen.gaps++;
     }).observe(e, { childList: true, subtree: true, characterData: true });
   });
-  const waitsRead = page.waitForResponse(/record-(in-version|waits)\?/);
+  const waitsRead = page.waitForResponse(/record-in-version\?/);
   await changePlanVersion({
     root,
     source: "Test",
@@ -478,6 +478,7 @@ try {
   });
   await (await waitsRead).finished();
   await expect(line("Step 10")).toBeVisible();
+  await expect(detail.getByText("History", { exact: true })).toHaveCount(1);
   assert.equal(
     await page.evaluate(() => (window as unknown as { gaps: number }).gaps),
     0,

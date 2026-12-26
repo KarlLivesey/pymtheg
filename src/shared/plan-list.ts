@@ -40,12 +40,16 @@ export interface PlanListVersion {
   leftOut: number;
 }
 
-/** What a record of the open version cannot be built before, the first to
- * build first. */
-export interface RecordWaits {
-  records: { id: string; name: string }[];
+/** How a record stands in the open version's work, by the rule of Next. */
+export interface RecordInVersion {
+  /** The open version; none is open without it. */
+  version?: string;
+  /** What is to be done with it, while it is outstanding there. */
+  work?: "decide" | "implement" | "review" | "answer" | "design" | "evidence";
+  /** What it cannot be built before, the first to build first. */
+  waitsFor: { id: string; name: string }[];
   /** All of them: a long list is not told in full. */
-  total: number;
+  waits: number;
 }
 
 /** What is wrong with a record, or what it waits for. */

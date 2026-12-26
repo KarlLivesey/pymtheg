@@ -10,7 +10,7 @@ import type {
   PlanListRow,
   PlanListView,
   RowTrouble,
-  RecordWaits,
+  RecordInVersion,
 } from "../shared/plan-list.js";
 import { hash } from "../shared/identity.js";
 import {
@@ -619,27 +619,30 @@ export async function recordIssues(
     .sort((a, b) => rankOf.get(a.kind)! - rankOf.get(b.kind)!);
 }
 
-/** What a record waits for in the open version; nothing for one that is not
- * outstanding there, or in an earlier plan. */
-export async function recordWaits(
+/** How a record stands in the open version's work; nothing of an earlier
+ * plan. */
+export async function recordInVersion(
   { architecture, standing }: PlanListSource,
   { id, revision }: { id: string; revision?: string | undefined },
   signal: AbortSignal,
-): Promise<RecordWaits> {
+): Promise<RecordInVersion> {
   const read = await revisionView(architecture, revision);
-  const none = { records: [], total: 0 };
-  if (!read || storeActiveRevisionId(read.store) !== read.view.id) return none;
+  if (!read || storeActiveRevisionId(read.store) !== read.view.id)
+    return { waitsFor: [], waits: 0 };
   await orderStanding(standing, signal);
-  const row = read.store.db
-    .prepare("SELECT waits_for, waits FROM temp.ordered WHERE id = ?")
+  const { db } = read.store;
+  const version = openVersion(db)?.id;
+  const row = db
+    .prepare("SELECT waits_for, waits, work FROM temp.ordered WHERE id = ?")
     .get(id);
-  if (!row) return none;
-  const names = JSON.parse(String(row.waits_for)) as string[];
+  const names = row ? (JSON.parse(String(row.waits_for)) as string[]) : [];
   return {
-    records: names.map((item) => {
+    ...(version === undefined ? {} : { version }),
+    ...(row ? { work: row.work as NonNullable<RecordInVersion["work"]> } : {}),
+    waitsFor: names.map((item) => {
       const other = "plan:" + item;
       return { id: other, name: read.view.entity(other)?.name ?? "" };
     }),
-    total: Number(row.waits),
+    waits: Number(row?.waits ?? 0),
   };
 }

@@ -879,10 +879,13 @@ try {
       await route.continue();
     },
   );
-  const [nowRow, nowEyebrow, nowBadge] = await recordStatus(current);
+  const [nowRow, notYet, nowBadge] = await recordStatus(current);
+  assert.doesNotMatch(notYet, /as recorded/);
   lookup.resolve();
+  await expect(page.locator(".architecture-detail .eyebrow")).toHaveText(
+    "its linked code is there",
+  );
   assert.match(nowRow, /function[^]*\bbuilt$/);
-  assert.match(nowEyebrow, /from its linked code/);
   assert.equal(nowBadge, "built");
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })

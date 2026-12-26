@@ -492,6 +492,9 @@ try {
   await page.locator(".plan-row").filter({ hasText: "Start counting" }).click();
   const suggested = linked.getByRole("region", { name: "Candidate code" });
   const candidate = suggested.getByRole("listitem");
+  // Folded, with how many there are, until asked for.
+  await expect(candidate).toBeHidden();
+  await linked.getByText("Link its code · 1 suggestion").click();
   await expect(candidate).toContainText("start (function) in app.ts:1");
   // Retry a failed preview in place, without linking or losing focus.
   await page.setViewportSize({ width: 320, height: 640 });

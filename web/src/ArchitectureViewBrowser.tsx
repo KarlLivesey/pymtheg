@@ -14,6 +14,8 @@ import { Slot } from "./Slots";
  * earlier revision shows the status it stored. What was read for another
  * record or revision is never shown for this one. */
 export function useShownState(
+  /** Empty for the plan as it is: right after a save the shown revision is
+   * an earlier one. */
   revision: string,
   id: string | undefined,
   /** Counts changes of the plan or its code: it is read again. */

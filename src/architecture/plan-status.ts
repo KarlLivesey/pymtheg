@@ -203,6 +203,7 @@ export function statusJudge(
   return {
     read: reads.read,
     progress: progress.state,
+    because: progress.because,
     /** A code item's status, a question's, a built component's; undefined
      * for any other record. */
     status: (

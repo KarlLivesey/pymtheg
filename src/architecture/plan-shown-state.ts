@@ -16,7 +16,7 @@ import type { DatabaseSync as Database } from "node:sqlite";
 import { codeLinkMark } from "./code-link-changes.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import type { PlanCode } from "./plan-code.js";
-import { statusSettled } from "./plan-progress.js";
+import { statusSettled, type Because } from "./plan-progress.js";
 import { withPlan } from "./plan-snapshot.js";
 import { codeKinds, statusJudge, statusKinds } from "./plan-status.js";
 import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
@@ -43,6 +43,11 @@ export const shownStateWords: readonly string[] = [
 type Judged = Pick<PlanItem, "id" | "kind" | "status">;
 export interface ShownState {
   state: string;
+  /** What it comes from (`reasons`): what settled its progress, or how the
+   * last finished version ended (`endedIn`). */
+  because?: Because | "ended";
+  /** The open version, where the record is judged in that. */
+  openIn?: string;
   /** The finished version that ended so for it, where that is why. */
   endedIn?: string;
   /** And someone gave it a status since, which changed nothing. */
@@ -57,6 +62,8 @@ export function* shownStates<T extends Judged>(
   records: Iterable<T>,
   /** Called between two chunks. */
   pause: () => void = () => {},
+  /** With what each comes from. */
+  reasons = false,
 ): Generator<[T, ShownState]> {
   const open = table.openVersion(db)?.id;
   let entries: ReadonlyMap<string, PlanVersionEntry> = new Map();
@@ -79,15 +86,30 @@ export function* shownStates<T extends Judged>(
     return since(r) ?? false;
   };
   const stateOf = (r: T, end: table.VersionEnd | undefined): ShownState => {
-    if (entries.has(r.id))
-      return { state: stateInVersion(r, inVersion.progress(r.id)) };
+    const because = (judge: () => Because | "ended", openIn?: string) =>
+      reasons
+        ? { because: judge(), ...(openIn === undefined ? {} : { openIn }) }
+        : {};
+    if (entries.has(r.id)) {
+      const state = stateInVersion(r, inVersion.progress(r.id));
+      return {
+        state,
+        ...because(
+          () =>
+            state === r.status && !codeKinds.has(r.kind)
+              ? "status"
+              : inVersion.because(r.id),
+          open,
+        ),
+      };
+    }
     if (r.status === "superseded" || statusSettled.has(r.kind))
-      return { state: r.status };
+      return { state: r.status, ...because(() => "status") };
     const status = byCode.status(r);
-    if (status) return { state: status };
+    if (status) return { state: status, ...because(() => byCode.because(r.id)) };
     return end && !setSince(r, end)
-      ? { state: end.state, endedIn: end.version }
-      : { state: r.status };
+      ? { state: end.state, endedIn: end.version, ...because(() => "ended") }
+      : { state: r.status, ...because(() => "status") };
   };
   for (const chunk of chunks(records)) {
     pause();
@@ -146,15 +168,23 @@ export const planShownStates = (
   ids?: readonly string[],
 ): Promise<PlanStates> =>
   withPlan({ ...input, orEmpty: true }, false, (store, plan, code, root) => {
-    const judge = (records: Iterable<Judged>): PlanStates => {
+    const judge = (records: Iterable<Judged>, reasons = false): PlanStates => {
       const states = new Map<string, ShownState>();
-      for (const [{ id }, state] of shownStates(store.db, plan, code, records))
+      for (const [{ id }, state] of shownStates(
+        store.db,
+        plan,
+        code,
+        records,
+        undefined,
+        reasons,
+      ))
         states.set(id, state);
       return { revision: plan.revision, states };
     };
     if (ids) {
       const { revision, states } = judge(
         ids.flatMap((id) => plan.records.record(id) ?? []),
+        true,
       );
       const { db } = store;
       return {

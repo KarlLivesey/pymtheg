@@ -4,7 +4,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from "react";
 import {
@@ -169,6 +168,12 @@ export function PlanRecords({
   const back = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(savedWidth);
+  // On what is round it too: what is said there does not lie under a record.
+  useLayoutEffect(() => {
+    box.current
+      ?.closest<HTMLElement>(".architecture-workspace")
+      ?.style.setProperty("--inspector", `${width}px`);
+  }, [width]);
   const isOpen = selected !== undefined;
   useLayoutEffect(() => {
     const list = back.current?.parentElement?.querySelector(".plan-list");
@@ -180,7 +185,6 @@ export function PlanRecords({
   return (
     <div
       ref={box}
-      style={{ "--inspector": `${width}px` } as CSSProperties}
       className={`architecture-browser plan-records ${selected === undefined ? "record-index" : "record-reader"}`}
       onKeyDown={(event) => {
         // Out of the open record.

@@ -387,13 +387,13 @@ export async function architectureReadRoutes({
   if (
     req.method === "GET" &&
     (url.pathname === "/api/architecture/record-issues" ||
-      url.pathname === "/api/architecture/record-waits")
+      url.pathname === "/api/architecture/record-in-version")
   )
     return send(
       await askPlan(
         service,
         {
-          what: url.pathname.endsWith("-waits") ? "waits" : "issues",
+          what: url.pathname.endsWith("-version") ? "version" : "issues",
           revision: url.searchParams.get("revision") || undefined,
           id: url.searchParams.get("id") ?? "",
         },
