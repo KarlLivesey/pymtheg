@@ -101,7 +101,7 @@ import {
   packageFolders,
 } from "./toolchain-named-files.js";
 import { copyState } from "./toolchain-nested-key.js";
-import type { ScriptGap } from "./toolchain-script-gaps.js";
+import { foldersApart, type ScriptGap } from "./toolchain-script-gaps.js";
 import { heldBack, runWatch } from "./toolchain-memory.js";
 import { cleanKeptMessages } from "../../kept-messages.js";
 import { shortened, toolMessage } from "../../tool-message.js";
@@ -784,17 +784,25 @@ async function analyzerRun(
       nested.copy.fit = copyState(copy, join(project, "Cargo.lock")) === before;
     mark("gaps");
     const scriptGaps: ScriptGap[] = [];
+    const inFolder = (dirs: readonly string[]) =>
+      dirs.map(inProject).filter((dir) => dir !== undefined);
     for (const name of missing?.scripts ?? []) {
       const dirs = packageDirs.get(name);
       if (!dirs) partial.push(`build script of ${name} did not finish`);
-      else
+      else {
+        const folders = inFolder(dirs);
+        const { metadata } = cargoRun;
+        const apart = inFolder(metadata ? foldersApart(metadata, name) : []);
+        const below = apart.filter((dir) =>
+          folders.some((own) => dir.startsWith(own && `${own}/`)),
+        );
         scriptGaps.push({
           package: name,
           ...whyUnfinished(name, built?.failures),
-          folders: dirs
-            .map(inProject)
-            .filter((dir): dir is string => dir !== undefined),
+          folders,
+          ...(below.length ? { apart: below } : {}),
         });
+      }
     }
     // Kept only when complete: a partial index or a failed proc macro may
     // come from the environment (a missing system library), which the key

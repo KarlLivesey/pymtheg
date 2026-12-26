@@ -159,6 +159,13 @@ pub fn widened(_: TokenStream, item: TokenStream) -> TokenStream {
 pub fn tested(_: TokenStream, item: TokenStream) -> TokenStream {
     "#[cfg(test)]".parse::<TokenStream>().unwrap().into_iter().chain(item).collect()
 }
+// Another body in a build without tests.
+#[proc_macro_attribute]
+pub fn tested_apart(_: TokenStream, item: TokenStream) -> TokenStream {
+    let mut out = tested(TokenStream::new(), item);
+    out.extend("#[cfg(not(test))] pub fn apart() { other(); }".parse::<TokenStream>().unwrap());
+    out
+}
 #[proc_macro_derive(Helped, attributes(helped))]
 pub fn helped(_: TokenStream) -> TokenStream { TokenStream::new() }
 // Gives a type's fields a derive's attribute, and a token the place of a name.
@@ -272,6 +279,8 @@ pub fn widened() { #[cfg(feature = "runtime")] other(); helper(); }
 pub fn conditioned() { #[cfg(not(feature = "runtime"))] other(); helper(); }
 #[identity_macro::tested]
 pub fn under_a_condition() { helper(); }
+#[identity_macro::tested_apart]
+pub fn apart() { helper(); }
 #[identity_macro::either]
 pub fn one_of_two() { helper(); }
 #[identity_macro::borrows]
@@ -439,7 +448,8 @@ written!(Plain);
     // An attribute macro that gives a written name back once keeps its
     // answer, also under `#[cfg(test)]`; one that drops, copies or rebuilds the
     // name does not, nor one that puts it under another condition, in a macro call
-    // or under an attribute that does not keep it, or twice.
+    // or under an attribute that does not keep it, or twice, nor one that has
+    // other code for a build without `test`.
     assert.equal(opaque.data.toolchain?.origin, "toolchain");
     const calls = used.filter(
       (l) => l.file === file && l.targetName === "helper" && l.kind === "calls",
@@ -455,6 +465,7 @@ written!(Plain);
         "withheld:opaque-expansion",
         "toolchain",
         "toolchain",
+        "withheld:opaque-expansion",
         "withheld:opaque-expansion",
         "toolchain",
         "toolchain",
