@@ -28,6 +28,8 @@ import {
   namedByCargo,
   type Named,
   type Names,
+  stateFrom,
+  stateNow,
 } from "./toolchain-named-files.js";
 import { skipped } from "./toolchain-run-folder.js";
 
@@ -55,14 +57,8 @@ const THERE = "there";
 const LINK = "-> ";
 const NOWHERE = `${LINK}nowhere`;
 
-async function stateOf(path: string): Promise<string> {
-  try {
-    const { size, mtimeMs, mode } = await stat(path);
-    return `${size} ${mtimeMs} ${mode & 0o111}`;
-  } catch {
-    return "missing";
-  }
-}
+const stateOf = async (path: string): Promise<string> =>
+  await stat(path).then(stateFrom, () => "missing");
 
 interface Entry {
   path: string;
@@ -244,6 +240,7 @@ function rule(
     ((cargo.packages.has(folderOf(path)) && !OF_TYPESCRIPT.test(path)) ||
       isNamed(path, false));
   return {
+    read: cargo.read,
     counts: (entry: Entry) => [...pathsOf(entry)].some(counts),
     isNamed,
     follows,
@@ -252,14 +249,22 @@ function rule(
   };
 }
 
-/** What a run has of the checkout. */
-export async function countedFiles(
+/** Which files count, by the names alone, and which were read to say so. */
+export interface Choice {
+  files: string[];
+  /** Those that are named, also without a file in them. */
+  folders: string[];
+  /** Of `dev`, those that something names. */
+  named: string[];
+  /** With their states. */
+  read: [path: string, state: string][];
+}
+export async function chooseFiles(
   walked: Walked,
   asked: Asked,
-  signal?: AbortSignal,
-): Promise<CountedFiles> {
-  const { root, files, folders, links, unread } = walked;
-  const { counts, isNamed, follows, follow } = rule(walked, asked);
+): Promise<Choice> {
+  const { root, files, folders } = walked;
+  const { counts, isNamed, follows, follow, read } = rule(walked, asked);
   const followed = new Set<string>();
   for (let more = true; more; ) {
     more = false;
@@ -268,6 +273,7 @@ export async function countedFiles(
       followed.add(entry.path);
       more = true;
       const at = join(root, entry.path);
+      read.set(entry.path, stateNow(at));
       try {
         if ((await stat(at)).size <= MOST_WITH_NAMES)
           follow(entry.path, await readFile(at, "utf8"));
@@ -276,26 +282,40 @@ export async function countedFiles(
       }
     }
   }
+  const chosen = files.filter(counts).map(({ path }) => path);
+  return {
+    files: chosen,
+    folders: folders.filter((folder) => isNamed(folder)),
+    named: chosen.filter(
+      (path) => asked.dev?.some((dir) => inside(path, dir)) && isNamed(path),
+    ),
+    read: [...read],
+  };
+}
+
+/** The files that a run has, each with its state now. */
+export async function countedFiles(
+  { root, links, unread }: Walked,
+  choice: Choice,
+  { captured, dev = [] }: Pick<Asked, "captured" | "dev">,
+  signal?: AbortSignal,
+): Promise<CountedFiles> {
   const found = new Map<string, string>();
-  for (const folder of folders)
-    if (isNamed(folder)) found.set(`${folder}/`, "folder");
+  for (const folder of choice.folders) found.set(`${folder}/`, "folder");
   for (const folder of unread) found.set(`${folder}/`, "unreadable");
   for (const { path, to } of links.values())
     found.set(path, to === undefined ? NOWHERE : `${LINK}${to}`);
-  const counted = files.filter(counts);
-  for (let at = 0; at < counted.length; at += 256) {
+  const named = new Set(choice.named);
+  const { files } = choice;
+  for (let at = 0; at < files.length; at += 256) {
     signal?.throwIfAborted();
     await Promise.all(
-      counted.slice(at, at + 256).map(async ({ path }) => {
-        const known = asked.captured.get(path);
-        if (known !== undefined)
-          return found.set(
-            path,
-            asked.dev?.some((dir) => inside(path, dir)) && !isNamed(path)
-              ? THERE
-              : `captured ${known}`,
-          );
-        return found.set(path, await stateOf(join(root, path)));
+      files.slice(at, at + 256).map(async (path) => {
+        const known = captured.get(path);
+        if (known === undefined)
+          return found.set(path, await stateOf(join(root, path)));
+        const there = !named.has(path) && dev.some((dir) => inside(path, dir));
+        return found.set(path, there ? THERE : `captured ${known}`);
       }),
     );
   }

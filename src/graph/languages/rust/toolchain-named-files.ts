@@ -4,7 +4,7 @@
  * source in an attribute or a macro call (a macro can read a file while it
  * compiles), a manifest and Cargo's configuration.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import { isScopeNeutralMacro } from "./macro-rules-tokens.js";
 import { attributeRules } from "./parse-attribute-rules.js";
@@ -206,16 +206,28 @@ export const includedConfigs = (text: string): string[] => [
 /** Where a package says no name for it, Cargo asks which of these it has. */
 const README = ["README", "README.md", "README.txt"];
 
+/** A file's state, as a key has it. */
+export const stateFrom = (info: {
+  size: number;
+  mtimeMs: number;
+  mode: number;
+}) => `${info.size} ${info.mtimeMs} ${info.mode & 0o111}`;
+export function stateNow(path: string): string {
+  const info = statSync(path, { throwIfNoEntry: false });
+  return info ? stateFrom(info) : "missing";
+}
+
 /**
  * What manifests and Cargo's configuration name in the checkout: `folders`,
  * those with a manifest, also of those that no index captured (Git ignores
- * them, say), of them the `packages` (a workspace's root need be none), and
- * `paths`.
+ * them, say), of them the `packages` (a workspace's root need be none),,
+ * `paths`, and `read`, the files that no index captured with their states.
  */
 export function namedByCargo(root: string, contexts: readonly Text[]) {
   const folders = new Set<string>();
   const packages = new Set<string>();
   const paths = new Set<string>();
+  const read = new Map<string, string>();
   const seen = new Set<string>();
   const queue = contexts.map(({ path }) => path);
   const captured = new Map(contexts.map(({ path, text }) => [path, text]));
@@ -225,6 +237,7 @@ export function namedByCargo(root: string, contexts: readonly Text[]) {
     let text = captured.get(path);
     if (text === undefined)
       try {
+        read.set(path, stateNow(join(root, path)));
         text = readFileSync(join(root, path), "utf8");
       } catch {
         continue;
@@ -257,5 +270,5 @@ export function namedByCargo(root: string, contexts: readonly Text[]) {
         paths.add(at(folderOf(folder), written));
   }
   paths.delete(".");
-  return { folders: [...folders], packages, paths: [...paths] };
+  return { folders: [...folders], packages, paths: [...paths], read };
 }

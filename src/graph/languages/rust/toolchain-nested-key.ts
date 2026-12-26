@@ -7,6 +7,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import { hashParts } from "../../../shared/identity.js";
 import {
+  chooseFiles,
   countedFiles,
   digestOf,
   walkCheckout,
@@ -103,18 +104,17 @@ export function openCounted(
       (file) => !isCargo(file) && from.has(homes.get(file.path) ?? "\0"),
     );
     const named = namedIn(sources, contexts);
-    const counted = await countedFiles(
-      await (walked ??= walkCheckout(root, signal)),
-      {
-        named,
-        list,
-        captured,
-        contexts,
-        from,
-        dev: dev.filter((each) => !inside(each, dir)),
-      },
-      signal,
-    );
+    const there = await (walked ??= walkCheckout(root, signal));
+    const asked = {
+      named,
+      list,
+      captured,
+      contexts,
+      from,
+      dev: dev.filter((each) => !inside(each, dir)),
+    };
+    const choice = await chooseFiles(there, asked);
+    const counted = await countedFiles(there, choice, asked, signal);
     return { files: counted, digest: digestOf(counted) };
   };
 }

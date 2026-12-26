@@ -11,13 +11,15 @@ import { join } from "node:path";
 import { contentHash } from "../../identity.js";
 import { hashParts } from "../../../shared/identity.js";
 import {
+  chooseFiles,
   countedFiles,
   digestOf,
   walkCheckout,
+  type Choice,
   type CountedFiles,
   type KeptList,
 } from "./toolchain-counted-files.js";
-import { namedIn, type Named } from "./toolchain-named-files.js";
+import { namedIn, stateNow, type Named } from "./toolchain-named-files.js";
 
 /** Bumped when other things are named in the same source. */
 const NAMES_VERSION = "names-1";
@@ -50,6 +52,19 @@ export interface CapturedSource {
   hash: string;
   text?: string;
 }
+/** What was worked out last, `of` what it rests on. */
+async function keptAs<T>(workDir: string, name: string, of: string) {
+  try {
+    const kept = JSON.parse(await readFile(join(workDir, name), "utf8")) as {
+      of: string;
+      value: T;
+    };
+    return kept.of === of ? kept.value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** What the source names, kept beside the runs: a check whether they hold has
  * the texts' digests only. */
 async function namedBy(
@@ -57,22 +72,10 @@ async function namedBy(
   workDir: string,
   sources: readonly CapturedSource[],
   contexts: readonly { path: string; text?: string | undefined }[],
+  of: string,
 ): Promise<Named> {
-  const of = hashParts(
-    NAMES_VERSION,
-    ...sources.map(({ path, hash }) => `${path}\0${hash}`).sort(),
-    ...contexts.map(({ path, text }) => `${path}\0${text}`).sort(),
-  );
-  const name = "named.json";
-  try {
-    const kept = JSON.parse(await readFile(join(workDir, name), "utf8")) as {
-      of: string;
-      named: Named;
-    };
-    if (kept.of === of) return kept.named;
-  } catch {
-    // None yet.
-  }
+  const kept = await keptAs<Named>(workDir, "named.json", of);
+  if (kept) return kept;
   const texts: { path: string; text: string }[] = [];
   for (const { path, hash, text } of sources) {
     if (text !== undefined) texts.push({ path, text });
@@ -83,12 +86,14 @@ async function namedBy(
       texts.push({ path, text: bytes.toString("utf8") });
     }
   }
-  const named = namedIn(texts, contexts);
-  await keep(workDir, name, { of, named }).catch(() => {});
-  return named;
+  const value = namedIn(texts, contexts);
+  await keep(workDir, "named.json", { of, value }).catch(() => {});
+  return value;
 }
 
-/** What a run of the whole checkout has of it. */
+/** What a run of the whole checkout has of it. Which files is worked out anew
+ * only when a file came, went or is ignored, or one has changed that says so:
+ * else each is only asked for its state. */
 export async function countedNow(
   root: string,
   workDir: string,
@@ -97,19 +102,29 @@ export async function countedNow(
   list: KeptList,
   signal?: AbortSignal,
 ): Promise<Counted> {
-  const named = await namedBy(root, workDir, sources, contexts);
-  const files = await countedFiles(
-    await walkCheckout(root, signal),
-    {
-      named,
-      list,
-      // Their texts are in the key as they are.
-      captured: new Map(
-        [...sources, ...contexts].map(({ path }) => [path, ""]),
-      ),
-      contexts,
-    },
-    signal,
+  const texts = hashParts(
+    NAMES_VERSION,
+    ...sources.map(({ path, hash }) => `${path}\0${hash}`).sort(),
+    ...contexts.map(({ path, text }) => `${path}\0${text}`).sort(),
   );
+  const walked = await walkCheckout(root, signal);
+  const of = hashParts(
+    texts,
+    JSON.stringify([list.declared, !!list.wide, walked.folders]),
+    JSON.stringify([...walked.links]),
+    ...walked.files.map(({ path, ignored }) => (ignored ? `${path}\0` : path)),
+  );
+  const captured = new Map(
+    [...sources, ...contexts].map(({ path }) => [path, ""]),
+  );
+  let choice = await keptAs<Choice>(workDir, "chosen.json", of);
+  if (
+    !choice?.read.every(([path, state]) => stateNow(join(root, path)) === state)
+  ) {
+    const named = await namedBy(root, workDir, sources, contexts, texts);
+    choice = await chooseFiles(walked, { named, list, captured, contexts });
+    await keep(workDir, "chosen.json", { of, value: choice }).catch(() => {});
+  }
+  const files = await countedFiles(walked, choice, { captured }, signal);
   return { files, digest: digestOf(files) };
 }
