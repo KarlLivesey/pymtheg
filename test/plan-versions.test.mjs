@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
+import { composedHooks } from "../dist/architecture/design-composed.js";
 import { inWords } from "../dist/architecture/design-belongs.js";
 import { mergeList } from "../dist/architecture/design-lists.js";
 import { describe, test as nodeTest } from "node:test";
 
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { packedText, unpackText } from "../dist/storage/packed-text.js";
 import {
@@ -64,7 +66,10 @@ import {
   reviewStatus,
 } from "../dist/architecture/review-gate-store.js";
 import { reviewAnswer } from "../dist/mcp/plan-reviews.js";
-import { designFilesReport } from "../dist/architecture/design-sync.js";
+import {
+  designFilesReport,
+  keepDesign,
+} from "../dist/architecture/design-sync.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { authoredDocuments } from "../dist/architecture/work.js";
 import {
@@ -77,6 +82,7 @@ import { driftTitles } from "../dist/studio/drift-titles.js";
 import * as studio from "../dist/studio/service.js";
 import { planShownStates } from "../dist/architecture/plan-shown-state.js";
 import { answerPlan, closePlan } from "../dist/studio/plan-reader.js";
+import { codeAttentionHooks } from "../dist/studio/code-attention.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
 import {
@@ -1501,7 +1507,7 @@ test("plan versions: built comes from code links; finish needs every item built,
       );
       await assert.rejects(
         () => codeLinkHistory(cloned),
-        /merge conflicts in \.pymtheg\/design\/: plan\/records\/R2\.json/,
+        /merge conflicts in \.pymtheg\/design\/: plan\/records\/R2\.json.*two different new records, give one of them another ID/,
       );
       assert.equal(await titleOf(), "Pulled title");
       await writeFile(r2, merged);
@@ -2103,6 +2109,29 @@ test("plan versions: built comes from code links; finish needs every item built,
       assert.equal(await readFile(file, "utf8"), "outside\n");
       // Written over, as the store holds it, for what follows.
       await saveDesignText(direct, true);
+      // So is one changed once the save has looked at all its files: each is
+      // looked at again right before it is replaced.
+      await writeStoreCodeLink(direct, "outside-check", {
+        record: "R1",
+        note: "again",
+      });
+      const fs = createRequire(import.meta.url)("node:fs");
+      const { lstatSync, readFileSync, writeFileSync } = fs;
+      fs.writeFileSync = (path, ...rest) => {
+        writeFileSync(path, ...rest);
+        if (String(path).endsWith(".tmp"))
+          writeFileSync(file, "outside, late\n");
+      };
+      syncBuiltinESMExports();
+      try {
+        assert.equal(await saveDesignText(direct), "changed-outside");
+      } finally {
+        fs.writeFileSync = writeFileSync;
+        syncBuiltinESMExports();
+      }
+      assert.equal(await readFile(file, "utf8"), "outside, late\n");
+      assert.ok(!(await readdir(dirname(file))).some((n) => /tmp$/.test(n)));
+      await saveDesignText(direct, true);
       // A save that removes one record file and writes another, with the
       // file it removes edited outside while it checks the other: the edit
       // is kept and the save refused, as an edit to a written file is.
@@ -2129,8 +2158,6 @@ test("plan versions: built comes from code links; finish needs every item built,
       const records = join(root, ".pymtheg/design/plan/records");
       const removedFile = join(records, `${first}.json`),
         checkedFile = join(records, `${last}.json`);
-      const fs = createRequire(import.meta.url)("node:fs");
-      const { lstatSync, readFileSync, writeFileSync } = fs;
       let edited = false;
       fs.lstatSync = (path, ...rest) => {
         if (!edited && String(path) === checkedFile) {
@@ -2951,6 +2978,23 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       ]),
     );
   try {
+    // A first save that stops before its first file leaves the folder as init
+    // made it: the next command writes them all the same.
+    {
+      const first = root + "-first",
+        design = join(first, ".pymtheg/design");
+      await cp(root, first, { recursive: true });
+      await mkdir(design, { recursive: true });
+      await chmod(design, 0o500);
+      assert.equal((await pym(first, "plan", "start", "v1")).code, 3);
+      await chmod(design, 0o700);
+      await pym(first, "plan", "status");
+      assert.match(
+        await readFile(join(design, "versions/v1/version.json"), "utf8"),
+        /"open"/,
+      );
+      await rm(first, { recursive: true });
+    }
     await changePlanVersion({
       ...options,
       action: "start",
@@ -3774,25 +3818,47 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       const staying = {};
       const lists = async (held) => {
         const views = [];
-        for (const view of ["all", "next", "built"]) {
+        const { signal } = new AbortController();
+        for (const view of ["all", "next", "built", "attention"]) {
           const { items, total } = await answerPlan(
             app,
             held,
             { what: "list", ask: { view, offset: 0, limit: 500 } },
-            new AbortController().signal,
+            signal,
           );
           views.push({ view, total, items });
         }
+        // And what each record's page says of it.
+        for (const id of ["F1", "F2", "C1", "Q1", "D1"])
+          views.push(
+            await answerPlan(
+              app,
+              held,
+              { what: "version", id: "plan:" + id },
+              signal,
+              // One defined twice has no page under its own ID.
+            ).catch((error) => error.message),
+          );
         return views;
       };
       await lists(staying);
-      const again = {};
+      const again = {},
+        kept = {};
       const after = async (shape, save) => {
+        const { basis } = staying.plan.standing,
+          { again: looked } = codeAttentionHooks;
         await save();
         const once = {};
-        const [now, anew] = [await lists(staying), await lists(once)];
-        assert.deepEqual(now, anew, shape);
-        again[shape] = staying.plan.standing.again;
+        const now = await lists(staying);
+        const { standing } = staying.plan;
+        again[shape] = standing.again;
+        // Whether the order was kept, and how many records alone were
+        // compared with the code (none where all were).
+        kept[shape] = [
+          standing.basis === basis,
+          codeAttentionHooks.again - looked,
+        ];
+        assert.deepEqual(now, await lists(once), shape);
         await closePlan(once);
         ways.length = 0;
         const carried = await read();
@@ -3932,6 +3998,14 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         [["C2"], ["C2", "F2"], ["C1", "X9"]],
       );
       assert.equal(again["earlier text unreadable"], null);
+      // Other words leave the order as it is and are compared with the code
+      // for that record alone; what a comparison rests on is compared whole.
+      assert.deepEqual(again.edit, []);
+      assert.deepEqual(kept.edit, [true, 1]);
+      assert.deepEqual(kept["parent moved"], [false, 0]);
+      assert.deepEqual(kept["question answered"], [false, 1]);
+      assert.deepEqual(kept["earlier text unreadable"], [false, 0]);
+      assert.deepEqual(kept["code indexed anew"], [false, 0]);
       assert.deepEqual(judged, [
         ["edit", ["C1", "F1"]],
         ["parent moved", ["C1", "C2", "F2"]],
@@ -4347,11 +4421,16 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     assert.deepEqual(await designFilesReport(root), {});
     const blocked = join(root, ".pymtheg/design/plan/records");
     await chmod(blocked, 0o500);
-    assert.equal(
-      (await pym(root, "plan", "add", "RX1", "--title", "Stopped")).code,
-      3,
+    const stopped = await pym(root, "plan", "add", "RX1", "--title", "Stopped");
+    assert.equal(stopped.code, 3);
+    assert.match(
+      stopped.stderr,
+      /This change is saved in Pymtheg, but not in all of the design files \(without it: .*RX1\)/,
     );
     await chmod(blocked, 0o700);
+    // As a write that was killed leaves its own.
+    const staged = join(blocked, `.${randomUUID()}.tmp`);
+    await writeFile(staged, "{");
     assert.match(
       (await designFilesReport(root)).designFiles?.message ?? "",
       /A design write stopped before all the shared design files/,
@@ -4382,6 +4461,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     assert.equal(besides.code, 0, besides.stdout + besides.stderr);
     assert.equal(await readFile(other, "utf8"), handEdited);
     assert.match(await readFile(taken, "utf8"), /"Stopped"/);
+    await assert.rejects(readFile(staged), { code: "ENOENT" });
     assert.equal((await designFilesReport(root)).designFiles, undefined);
     // The same record changed in both: nothing is saved until one is kept, and
     // the other is a step in the history.
@@ -4471,7 +4551,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
             JSON.stringify({ ...record, parent: "plan:RX1" }, null, 2) + "\n",
           );
         },
-        /RX1 under R10 was put here, R10 under RX1 in the files/,
+        /\(RX1\) under .*\(R10\) was put here, .*\(R10\) under .*\(RX1\) in the files/,
       ],
     ]) {
       if (folder !== blocked)
@@ -4493,11 +4573,119 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     }
     assert.match(await readFile(taken, "utf8"), /"Changed here"/);
     await pym(root, "plan", "add", "RX1", "--parent", "none");
+    // Two new records with one ID: both are kept, and the one made here gets
+    // the next one that nothing had before, with what leads to it. Never the
+    // one in the files, though nothing leads to it: others have it by that ID,
+    // and what they add to it later would go to the wrong record.
+    {
+      const twin = join(blocked, "TW8.json"),
+        add = (...items) =>
+          changePlanVersion({ ...options, action: "plan", items });
+      await add({ item: "TW9", title: "Had this ID once" });
+      await removePlanRecord({ root, source: "Test", item: "TW9" });
+      await chmod(blocked, 0o500);
+      await assert.rejects(
+        add(
+          { item: "TW8", title: "Made here" },
+          { item: "RX1", parent: "TW8" },
+        ),
+        { code: "EACCES" },
+      );
+      await chmod(blocked, 0o700);
+      await writeFile(
+        twin,
+        (await readFile(join(blocked, "R10.json"), "utf8"))
+          .replace('"id": "R10"', '"id": "TW8"')
+          .replace(/"title": .*/, '"title": "Made outside",'),
+      );
+      const named = await pym(root, "plan", "status");
+      assert.match(
+        named.stderr,
+        /Two new records are called TW8: `keep both TW8` keeps both, the one saved here becomes TW10/,
+      );
+      const both = await pym(root, "plan", "keep", "both", "TW8");
+      assert.equal(both.code, 0, both.stderr);
+      const inFile = async (id) =>
+        JSON.parse(await readFile(join(blocked, id + ".json"), "utf8"));
+      assert.equal((await inFile("TW8")).title, "Made outside");
+      // It is no renamed TW8, which it would be taken for later: only the
+      // history says which ID it had.
+      const { title, previousIds } = await inFile("TW10");
+      assert.deepEqual([title, previousIds], ["Made here", undefined]);
+      assert.match(
+        (await pym(root, "plan", "item", "TW10")).stdout,
+        /Put together with \.pymtheg\/design: the new TW8 is TW10/,
+      );
+      assert.equal((await inFile("RX1")).parent, "plan:TW10");
+      await pym(root, "plan", "add", "RX1", "--parent", "none");
+      // Three with long IDs: the step's name has room for some of them. Where
+      // the end of a choice is refused, the plan is as it was before it, and
+      // waits for the choice as before.
+      const long = [1, 2, 3].map((n) => `TW-${"A-LONG-NAME-".repeat(3)}${n}0`);
+      await chmod(blocked, 0o500);
+      await assert.rejects(
+        add(...long.map((item) => ({ item, title: "Mine " + item }))),
+        { code: "EACCES" },
+      );
+      await chmod(blocked, 0o700);
+      const theirs = await readFile(twin, "utf8");
+      for (const id of long)
+        await writeFile(
+          join(blocked, id + ".json"),
+          theirs.replace('"TW8"', JSON.stringify(id)),
+        );
+      composedHooks.beforeEnd = () => {
+        throw Error("Refused for good.");
+      };
+      try {
+        await assert.rejects(
+          keepDesign(root, () => "both"),
+          /could not be kept: Refused for good\. .*waits for a choice as before/,
+        );
+      } finally {
+        composedHooks.beforeEnd = undefined;
+      }
+      assert.match(
+        (await pym(root, "plan", "status")).stderr,
+        /Two new records are called TW-A-LONG-NAME-/,
+      );
+      const three = await pym(root, "plan", "keep", "both");
+      assert.equal(three.code, 0, three.stderr);
+      for (const id of long) {
+        assert.equal((await inFile(id)).title, "Made outside");
+        const next = id.replace(/0$/, "1");
+        assert.equal((await inFile(next)).title, "Mine " + id);
+        assert.match(three.stdout, new RegExp(`${id} saved here is ${next}`));
+        for (const item of [id, next])
+          await removePlanRecord({ root, source: "Test", item });
+      }
+      // Renamed here and changed in the files: one record, with both.
+      await chmod(blocked, 0o500);
+      await assert.rejects(add({ item: "TW11", renameFrom: "TW10" }), {
+        code: "EACCES",
+      });
+      await chmod(blocked, 0o700);
+      const old = join(blocked, "TW10.json");
+      await writeFile(
+        old,
+        (await readFile(old, "utf8")).replace("Made here", "Said better"),
+      );
+      const joined = await pym(root, "plan", "status");
+      assert.equal(joined.code, 0, joined.stderr);
+      const said = await inFile("TW11");
+      assert.deepEqual(
+        [said.title, said.previousIds],
+        ["Said better", ["TW10"]],
+      );
+      await assert.rejects(readFile(old), { code: "ENOENT" });
+      for (const item of ["TW8", "TW11"])
+        await removePlanRecord({ root, source: "Test", item });
+    }
     // Both finish v3 into v4, each its own way: one of the two whole, and the
     // other's title and note are kept beside it. A file in its author's own
     // form is left as it is.
     {
-      const theirs = join(root, "../their-finish"),
+      const theirs = root + "-theirs",
         design = (at) => join(at, ".pymtheg/design"),
         ownForm = join(design(root), "plan/records/R10.json");
       await writeFile(
@@ -4506,7 +4694,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       );
       const asWritten = await readFile(ownForm, "utf8");
       assert.equal((await pym(root, "plan", "status")).code, 0);
-      const mine = join(root, "../my-finish");
+      const mine = root + "-mine";
       for (const copy of [mine, theirs])
         await cp(root, copy, { recursive: true });
       const finish = (at, rest, title) =>

@@ -85,7 +85,7 @@ ${nextUsage}
                                          of 8+ characters), saved as a new checkpoint; refused
                                          while a record it would delete has a code link or is
                                          planned in the open version; versions and links stay
-  keep saved|files [ID...]               after a record was changed twice, here and in the
+  keep saved|files|both [ID...]               after a record was changed twice, here and in the
                                          files (a pull, an editor): which text goes on; for
                                          each its own: keep saved R1 R4 files D2;
                                          --whole: the whole design of that side, where
@@ -443,19 +443,23 @@ export async function planCommand(
       const chosen = chosenIn(positional);
       if (!chosen)
         throw usage(
-          "plan keep takes saved or files, alone or each with the IDs it is for: plan keep saved R1 R4 files D2",
+          "plan keep takes saved, files or both, alone or each with the IDs it is for: plan keep saved R1 R4 files D2 both R12",
         );
-      const { asked, lost } = await keepDesign(
+      const { asked, lost, moved } = await keepDesign(
         await projectRoot(common.root),
         chosen.choose,
         { named: chosen.named.keys(), whole: flags.has("--whole") },
         undefined,
         signal,
       );
-      data = { schema: planVersionsSchema, kept: asked, lost };
+      data = { schema: planVersionsSchema, kept: asked, lost, moved };
       lines = asked
         ? [
             "Kept. The records and documents of the other side are in the history.",
+            ...moved.map(
+              ({ name, to, moves, mentions }) =>
+                `The ${name} ${moves === "saved" ? "saved here" : "from the files"} is ${to} now, with its links and its place in the plan.${mentions.length ? ` The text of ${mentions.join(", ")} still says ${name}.` : ""}`,
+            ),
             ...(lost.length
               ? [
                   "Not kept, and not in the history (again: pymtheg plan keep left-out):",

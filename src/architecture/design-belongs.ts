@@ -4,7 +4,9 @@
  * wrote: a record one side deleted while the other changed or used it, with
  * all that belongs to it; which version is open, with what is planned in the
  * versions; and one code link that both made. */
+import type { DesignSide } from "../shared/design-questions.js";
 import { fileName, type DesignText } from "./design-text.js";
+import { ArchitectureConflict } from "./import-merge.js";
 
 export const orderFile = "plan/order";
 const recordFolder = "plan/records/",
@@ -18,9 +20,9 @@ export const versionsChoice = "versions";
 
 /** Which of the two texts of a file goes on: the one Pymtheg saved, or the
  * one in the folder. */
-export type Side = "saved" | "files";
+export type Side = DesignSide;
 /** The side chosen for a file both changed; undefined while none is. */
-export type Choose = (path: string) => Side | undefined;
+export type Choose<Answer = Side> = (path: string) => Answer | undefined;
 
 /** What a design file is of, by its ID: a record, or a version; the file's
  * path for any other. */
@@ -94,6 +96,34 @@ export function recordsIn(path: string, side: OneSide): (string | undefined)[] {
   }
   return [];
 }
+
+/** A record by its title and ID: "Mail (M1)". */
+function nameIn(path: string, { digests, textOf }: OneSide) {
+  const title = digests.has(path) && read(textOf(path)).title;
+  return typeof title === "string" && title
+    ? `${title} (${changedName(path)})`
+    : changedName(path);
+}
+/** What a side changed that leads to a record, in words. */
+export const usersOf = (
+  record: string,
+  base: ReadonlyMap<string, string>,
+  side: OneSide,
+): string[] => [
+  ...new Set(
+    [...side.digests].flatMap(([path, digest]) => {
+      if (path === record || digest === base.get(path)) return [];
+      const name = record.slice(recordFolder.length, -".json".length);
+      if (!recordsIn(path, side).includes(name)) return [];
+      const version = /^versions\/([^/]+)\//.exec(path)?.[1];
+      return version
+        ? [`version ${decodeURIComponent(version)}`]
+        : path.startsWith("links/")
+          ? ["a code link"]
+          : [nameIn(path, side)];
+    }),
+  ),
+];
 
 /** A record one side deleted and the other changed, or used in another record,
  * a version or a code link, is one choice with all that belongs to it: its
@@ -255,7 +285,9 @@ export function settleCircles(
             : undefined;
         const parent = parentOf(member, text(side));
         return parent && parent !== parentOf(member, text(other))
-          ? [`${changedName(member)} under ${changedName(parent)}`]
+          ? [
+              `${nameIn(member, sides[side])} under ${nameIn(parent, sides[side])}`,
+            ]
           : [];
       });
     const circle = {
@@ -287,6 +319,10 @@ export const isInHistory = (path: string) => /^(?:plan|documents)\//.test(path);
 export function inWords(path: string, text: string): string {
   const [, version, name] =
     /^versions\/([^/]+)\/entries\/(.+)\.json$/.exec(path) ?? [];
+  if (!isVersion(path) && name === undefined && !path.startsWith("links/"))
+    throw new ArchitectureConflict(
+      `${path} in the design files would be lost by this choice. Nothing was changed. Move it out of the folder, then choose again.`,
+    );
   const said = read(text);
   if (version !== undefined && name !== undefined) {
     const { state, group, reason } = said;
@@ -308,8 +344,6 @@ export function inWords(path: string, text: string): string {
       .filter(Boolean)
       .join(", ");
   }
-  if (!path.startsWith("links/"))
-    throw Error(`What ${path} says would be lost by this choice.`);
   const { record, symbol, note } = (said.body ?? {}) as {
     record?: string;
     symbol?: { identity?: string; path?: string };
@@ -375,16 +409,41 @@ export function settleVersions(
   return side ? undefined : open;
 }
 
+/** A code link both made, in words, with the file of its record. */
+export interface LinkTwice {
+  path: string;
+  /** Of its record. */
+  name: string;
+  saved: string;
+  files: string;
+}
+/** The question for a link with two texts, by the file of the one saved here. */
+export const linkTwice = (
+  here: string,
+  inFiles: string,
+  sides: Readonly<Record<Side, OneSide>>,
+): LinkTwice => ({
+  path: here,
+  name: changedName(recordOf(here, sides.saved)),
+  saved: inWords(here, sides.saved.textOf(here)),
+  files: inWords(inFiles, sides.files.textOf(inFiles)),
+});
+/** The file of the record a code link is of. */
+export function recordOf(link: string, side: OneSide): string {
+  const [own] = recordsIn(link, side);
+  return own === undefined ? link : recordFile(own);
+}
+
 /** Two files for the link of one record with one symbol, one made on each
- * side: that of the side chosen for the record. Returns the records without a
- * choice, by their files. */
+ * side: that of the side chosen for the record. Returns the links without a
+ * choice. */
 export function settleLinks(
   base: ReadonlyMap<string, string>,
   sides: Readonly<Record<Side, OneSide>>,
   both: DesignText,
   settled: Set<string>,
   sideOf: Choose,
-): string[] {
+): LinkTwice[] {
   const made = (side: Side) =>
     new Map(
       [...sides[side].digests].flatMap(([path, digest]) => {
@@ -393,21 +452,19 @@ export function settleLinks(
         return removed ? [] : [[String(key), path] as const];
       }),
     );
-  const open: string[] = [];
+  const open: LinkTwice[] = [];
   const saved = made("saved");
   if (!saved.size) return open;
   for (const [key, inFiles] of made("files")) {
     const here = saved.get(key);
     if (!here || here === inFiles || settled.has(here) || settled.has(inFiles))
       continue;
-    const [own] = recordsIn(here, sides.saved);
-    const record = own === undefined ? here : `${recordFolder}${own}.json`;
-    const body = (path: string, side: Side) =>
-      JSON.stringify(read(sides[side].textOf(path)).body);
+    const words = (path: string, side: Side) =>
+      inWords(path, sides[side].textOf(path));
     // The same link: the one others have already.
     const side =
-      body(here, "saved") === body(inFiles, "files") ? "files" : sideOf(record);
-    if (!side) open.push(record);
+      words(here, "saved") === words(inFiles, "files") ? "files" : sideOf(here);
+    if (!side) open.push(linkTwice(here, inFiles, sides));
     for (const path of [here, inFiles]) {
       settled.add(path);
       if (side) take(path, sides[side], both);

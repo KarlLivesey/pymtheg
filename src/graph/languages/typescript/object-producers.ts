@@ -152,15 +152,19 @@ export function propertyWrite(
   const { expression, name } = node.expression;
   const target = node.arguments[0];
   if (!target || !ts.isIdentifier(expression)) return undefined;
+  const both = expression.text === "Object" || expression.text === "Reflect";
   const reflectSet = expression.text === "Reflect" && name.text === "set";
   if (
     reflectSet ||
-    (expression.text === "Object" && name.text === "defineProperty")
+    (both && name.text === "defineProperty") ||
+    (expression.text === "Reflect" && name.text === "deleteProperty")
   ) {
     const key = node.arguments[1] && writtenKey(node.arguments[1]);
     const receiver = reflectSet && node.arguments[3];
     return { receivers: receiver ? [target, receiver] : [target], key };
   }
+  if (both && name.text === "setPrototypeOf")
+    return { receivers: [target], key: undefined };
   if (expression.text !== "Object") return undefined;
   if (name.text === "assign")
     return {
@@ -168,7 +172,7 @@ export function propertyWrite(
       key: undefined,
       assigned: node.arguments.slice(1),
     };
-  if (name.text === "defineProperties" || name.text === "setPrototypeOf")
+  if (name.text === "defineProperties")
     return { receivers: [target], key: undefined };
   return undefined;
 }

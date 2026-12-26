@@ -3,6 +3,7 @@
  * C-43: the rebuildable folder's cached indexes. Metadata is accepted only
  * together with the exact SCIP bytes it describes, read with bounded memory.
  */
+import type { Json } from "../../types.js";
 import type { RunWatch } from "./toolchain-memory.js";
 import type { RunLock } from "../../../storage/process-lock.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -18,9 +19,11 @@ import { join } from "node:path";
 import { hashParts } from "../../../shared/identity.js";
 import type { ProcessClock } from "../../../backends/process.js";
 import type { CargoFacts } from "./toolchain-cargo.js";
-import { folderListing } from "./toolchain-prepare.js";
+import { folderListing } from "./toolchain-outside.js";
 import type { Expansions } from "./toolchain-expansions.js";
 import type { InactiveRanges } from "./toolchain-inactive.js";
+import type { CountedFiles, KeptList } from "./toolchain-counted-files.js";
+import type { Counted } from "./toolchain-list.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
 import type { SecondRunFacts } from "./toolchain-second-run.js";
@@ -38,7 +41,7 @@ const KEEP = 2;
 /**
  * A package or workspace in a folder of the checkout that the root's own does
  * not count as its. It can name what lies beside it (`path = ".."`), so its
- * run has the whole checkout in its copy.
+ * run has what it is built from, in its place, in its copy.
  */
 export interface NestedFolder {
   /** The checkout, where its runs are, and the folder in it. */
@@ -47,18 +50,19 @@ export interface NestedFolder {
   dir: string;
   /** The checkout's captured sources and Cargo files. */
   files: readonly { path: string; text: string }[];
-  /** Folders of others like it: what they hold is no input of this one. */
-  others: readonly string[];
-  /** What a folder of the checkout holds that a build can read, without
-   * those folders (toolchain-nested-key.ts). */
-  listing: (folder: string, without: readonly string[]) => string;
+  /** What its run has of the checkout (toolchain-nested-key.ts). */
+  counted: (
+    dir: string,
+    list: KeptList,
+    signal?: AbortSignal,
+  ) => Promise<Counted>;
   /**
    * The copy that the runs of one pass share, and the lock on the folder it
    * is in, held to the pass's end. A run that changed something in the copy
    * leaves it unfit for the next, which makes it anew: its files are newer
    * then, so Cargo runs build scripts again too.
    */
-  copy: { lock?: RunLock; path?: string; fit?: boolean };
+  copy: { lock?: RunLock; path?: string; fit?: CountedFiles | undefined };
   /** How long one of its processes may take: a hang backstop. */
   limitMs: number;
 }
@@ -93,6 +97,12 @@ export interface RunControls {
   /** See `ToolchainRequest`. */
   scriptsSince?: number;
   inBackground?: boolean;
+  /** A run whose build scripts read files that it has not says which, before
+   * rust-analyzer starts; else it goes on without them. */
+  completing?: boolean;
+  /** Only for the build scripts, of which fewer have to fail than these: else
+   * it ends before rust-analyzer starts. */
+  fewerScripts?: number;
   automatic?: boolean;
   /** Follows the machine's memory while the run is made. */
   watch?: RunWatch;
@@ -198,6 +208,19 @@ export function inputsFingerprint(
       ? ["variables", variablesNow(inputs.variables, user)]
       : []),
   );
+}
+
+/**
+ * What a run after the first one read, as it was then. The reported key is the
+ * first one's; one for code behind features or a package below the root can
+ * read other files and variables, and use another toolchain.
+ */
+export interface FurtherInputs {
+  root: string;
+  inputs: ResolvedInputs;
+  fingerprint: string;
+  /** Of a package below the root, whose folder can choose another. */
+  probe?: Json;
 }
 
 /** Metadata is accepted only together with the exact bytes it describes. */
@@ -323,6 +346,7 @@ export async function readAnalyzerCache(
  * exact bytes with bounded streaming memory; indexing retains its one read.
  */
 export async function resolvedKey(
+  root: string,
   workDir: string,
   key: string,
   controls: RunControls,

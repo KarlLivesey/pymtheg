@@ -24,24 +24,8 @@
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import {
-  mkdir,
-  readFile,
-  realpath,
-  rm,
-  stat,
-  utimes,
-  writeFile,
-} from "node:fs/promises";
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  posix,
-  relative,
-  sep,
-} from "node:path";
+import { mkdir, readFile, realpath, rm, stat, utimes } from "node:fs/promises";
+import { basename, isAbsolute, join, posix, relative, sep } from "node:path";
 import { hashParts } from "../../../shared/identity.js";
 import type { ScipDocument } from "./scip.js";
 import { applyRustInputs, nativeUnchanged } from "./toolchain-inputs.js";
@@ -63,12 +47,12 @@ import {
   registryState,
   readAnalyzerCache,
   writeAnalyzerCache,
+  type FurtherInputs,
   type ResolvedInputs,
   type RunControls,
 } from "./toolchain-cache.js";
 import { keepCrash, keptCrash } from "./toolchain-crash.js";
 import {
-  copyProject,
   crateCacheOverlay,
   removeCargoConfig,
   linkPathDependencies,
@@ -96,6 +80,7 @@ import {
   hasOtherFeatures,
   type SecondRunFacts,
 } from "./toolchain-second-run.js";
+import { copyCounted, stillCounted } from "./toolchain-counted-files.js";
 import { copyState } from "./toolchain-nested-key.js";
 import { foldersApart, type ScriptGap } from "./toolchain-script-gaps.js";
 import { heldBack, runWatch } from "./toolchain-memory.js";
@@ -126,11 +111,7 @@ export {
   type ResolvedInputs,
   type RunControls,
 } from "./toolchain-cache.js";
-export {
-  copyProject,
-  removeRun,
-  sweepStaleRuns,
-} from "./toolchain-run-folder.js";
+export { removeRun, sweepStaleRuns } from "./toolchain-run-folder.js";
 export {
   expectedUnits,
   treePackages,
@@ -173,6 +154,8 @@ export interface AnalyzerRun {
   /** Digest of the exact metadata and SCIP bytes used by a cached result. */
   cacheIdentity?: string;
   key: string;
+  /** What it read, to be kept with the graph if it is not the first. */
+  further?: FurtherInputs;
   /** An observation only. */
   elapsedMs: number;
   /** The same of the run whose index was read. */
@@ -181,13 +164,24 @@ export interface AnalyzerRun {
   stages?: Record<string, number>;
 }
 
+/** Files that a run's build scripts read and it did not have. */
+interface Declared {
+  declared: string[];
+}
+/** As many build scripts fail as in the run it was to better. */
+interface NoBetter {
+  noBetter: true;
+}
+
 /**
  * rust-analyzer's SCIP index of this snapshot, from the cache or a fresh run.
  * One that someone waits for is stopped before the machine's memory is gone.
  */
 export async function runAnalyzer(
   ...args: Parameters<typeof analyzerRun>
-): Promise<AnalyzerRun | Unavailable | { pending: true }> {
+): Promise<
+  AnalyzerRun | Unavailable | { pending: true } | Declared | NoBetter
+> {
   const [, , , , workDir, , signal, controls] = args;
   if (controls?.inBackground) return analyzerRun(...args);
   const watch = runWatch(workDir);
@@ -221,12 +215,15 @@ async function analyzerRun(
   expectedKey?: string,
   /** Source first, or a query's sync: a miss starts no run and answers `pending`. */
   cacheOnly = false,
-): Promise<AnalyzerRun | Unavailable | { pending: true }> {
+): Promise<
+  AnalyzerRun | Unavailable | { pending: true } | Declared | NoBetter
+> {
   await mkdir(workDir, { recursive: true, mode: 0o700 });
   await cleanKeptMessages(workDir);
   const {
     key,
     crateCache,
+    counted,
     manifest,
     outside,
     macroConfigs,
@@ -310,6 +307,15 @@ async function analyzerRun(
           cached: true,
           cacheIdentity: entry.identity,
           key: current,
+          ...(record.inputs && record.inputsFingerprint
+            ? {
+                further: {
+                  root,
+                  inputs: record.inputs,
+                  fingerprint: record.inputsFingerprint,
+                },
+              }
+            : {}),
           elapsedMs: 0,
           ...(record.analyzerMs === undefined
             ? {}
@@ -408,17 +414,23 @@ async function analyzerRun(
     };
     mark("copy");
     // The previous run's copy, in a warm folder, is never reused, but by the
-    // next nested folder of the same pass.
-    const copied = !!held && nested.copy.fit === true;
+    // next nested folder of the same pass: that one takes what is the same.
+    const before = held && nested?.copy.fit;
     if (nested && warmLock && !held)
       Object.assign(nested.copy, { lock: warmLock, path: copy });
-    if (!copied) {
-      if (warmLock && !(await removeRun(copy)))
-        return {
-          unavailable: "the previous run's project copy cannot be removed",
-        };
-      await copyProject(nested?.checkout ?? root, copy, signal);
-    }
+    if (!before && warmLock && !(await removeRun(copy)))
+      return {
+        unavailable: "the previous run's project copy cannot be removed",
+      };
+    if (nested) nested.copy.fit = undefined;
+    // The captured files as the index has them: an edit made on disk after the
+    // capture never reaches the run (Sol review of 3d7fe37e, item 4), so the
+    // index is cached only under the key of what it read.
+    const texts = new Map<string, string>();
+    for (const { path, text } of nested?.files ?? [...sources, ...contexts])
+      if (text !== undefined) texts.set(path, text);
+    const checkout = nested?.checkout ?? root;
+    await copyCounted(checkout, counted.files, texts, copy, before, signal);
     if (
       manifest &&
       (!confinedFile(join(project, manifest)) ||
@@ -428,27 +440,9 @@ async function analyzerRun(
         unavailable:
           "the selected Rust manifest changed or has a rust-analyzer project override",
       };
-    // The snapshot's Rust files and Cargo contexts (manifests, lockfile,
-    // Cargo configuration), as the index captured them: an edit made on disk
-    // after the capture never reaches the run (Sol review of 3d7fe37e,
-    // item 4), so the index is cached only under the key of what it read.
-    for (const file of copied
-      ? []
-      : (nested?.files ?? [
-          ...sources,
-          ...contexts.filter(
-            (c): c is { path: string; text: string } =>
-              typeof c.text === "string",
-          ),
-        ])) {
-      const path = join(copy, file.path);
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, file.text);
-    }
     // Only a lock that Cargo makes there is no change.
-    const before =
+    const atStart =
       nested && warmLock ? copyState(copy, join(project, "Cargo.lock")) : "";
-    if (nested && warmLock) nested.copy.fit = false;
     // C-109: the verified Git link contents, in this copy only, verified
     // again after they are written.
     if (declared) {
@@ -604,6 +598,21 @@ async function analyzerRun(
             shorten,
           })
         : undefined;
+    const inputsOfScripts = () =>
+      buildScriptInputs(target, cargoRun.packageDirs, {
+        checkout,
+        copy,
+        run,
+        runReal,
+        counted: counted.files,
+      });
+    if (built && controls.completing) {
+      const { declared: more } = await inputsOfScripts();
+      if (more.size) return { declared: [...more.keys()] };
+    }
+    const scripts = built?.missing?.scripts.length ?? 0;
+    if (scripts >= (controls.fewerScripts ?? Infinity))
+      return { noBetter: true };
     const readsCargo = !hasAnalyzerProject(project, manifest ?? "Cargo.toml");
     if (!built && !readsCargo)
       return {
@@ -648,7 +657,7 @@ async function analyzerRun(
             ),
             crashed: true,
           }
-        : indexed;
+        : { ...indexed, unfit: true };
     const { scip, scipHash, missing, failures, inactive, elapsedMs } = indexed;
     const { withheld, expansions } = indexed;
     const builds = indexed.builds ? { builds: indexed.builds } : {};
@@ -704,18 +713,13 @@ async function analyzerRun(
         partial.length = 0;
     }
     mark("buildInputs");
-    const resolvedFiles = await buildScriptInputs(
-      target,
-      packageDirs,
-      root,
-      run,
-      runReal,
-      nested && {
-        copy: await realpath(copy),
-        checkout: nested.checkout,
-        dir: nested.dir,
-      },
-    );
+    const { resolvedFiles, declared: more } = await inputsOfScripts();
+    if (more.size && controls.completing) return { declared: [...more.keys()] };
+    if (!(await stillCounted(checkout, counted.files, signal)))
+      return {
+        unavailable:
+          "a file that the run has changed during the Rust toolchain run",
+      };
     const lockText = contexts.find(
       (file) => file.path === lockPath(manifest),
     )?.text;
@@ -765,6 +769,7 @@ async function analyzerRun(
       };
     // As the run was: a variable it did not pass, only named, changes the key.
     const fingerprint = inputsFingerprint(inputs, {});
+    const further: FurtherInputs = { root, inputs, fingerprint };
     let cacheIdentity: string | undefined;
     // A package's checkout folders, relative to the project; a package
     // whose folder Cargo did not report cannot be scoped, so the whole
@@ -777,12 +782,22 @@ async function analyzerRun(
         ?.split(sep)
         .join("/");
     if (nested && warmLock)
-      nested.copy.fit = copyState(copy, join(project, "Cargo.lock")) === before;
+      nested.copy.fit =
+        copyState(copy, join(project, "Cargo.lock")) === atStart
+          ? counted.files
+          : undefined;
     mark("gaps");
     const scriptGaps: ScriptGap[] = [];
     const inFolder = (dirs: readonly string[]) =>
       dirs.map(inProject).filter((dir) => dir !== undefined);
-    for (const name of missing?.scripts ?? []) {
+    /** Scripts that read what they had not, again: their answers may differ. */
+    const without = new Map<string, string>();
+    for (const [path, names] of more)
+      for (const name of names) without.set(name, path);
+    for (const name of new Set([
+      ...(missing?.scripts ?? []),
+      ...without.keys(),
+    ])) {
       const dirs = packageDirs.get(name);
       if (!dirs) partial.push(`build script of ${name} did not finish`);
       else {
@@ -794,7 +809,9 @@ async function analyzerRun(
         );
         scriptGaps.push({
           package: name,
-          ...whyUnfinished(name, built?.failures),
+          ...(without.has(name)
+            ? { reason: `it reads ${without.get(name)}, which its run had not` }
+            : whyUnfinished(name, built?.failures)),
           folders,
           ...(below.length ? { apart: below } : {}),
         });
@@ -845,6 +862,7 @@ async function analyzerRun(
       cached: false,
       ...(cacheIdentity ? { cacheIdentity } : {}),
       key: hashParts(key, fingerprint),
+      further,
       elapsedMs,
       stages: stagesOf(),
     };

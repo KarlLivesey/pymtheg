@@ -25,6 +25,8 @@ export type Unavailable = {
   unavailable: string;
   /** Also for the next run on the same inputs (toolchain-crash.ts). */
   crashed?: true;
+  /** rust-analyzer could not do with what it had. */
+  unfit?: true;
 };
 
 export interface RustProbe {
