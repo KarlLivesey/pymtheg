@@ -24,6 +24,9 @@ import { GraphReadError } from "./GraphReadError";
 import { PageNavigation } from "./GraphPages";
 import { useChanged } from "./useChanged";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
+import { usePhone } from "./useCompactArchitecture";
+import { Menu } from "./ui/Menu";
+import { menuReason, SaveButton, useSavingWaits } from "./SaveButton";
 import {
   followRecord,
   mapAddress,
@@ -190,10 +193,16 @@ export function DesignGraphView({
       ]);
   }
   const graph = useRef<HTMLElement>(null);
+  const phone = usePhone();
+  const reason = useSavingWaits() && menuReason;
   const historyNav = useFocusOnRemoval(graph);
   const [answer, setAnswer] = useState<{
+    /** The page it is of, and that page as it was read. */
+    page: string;
     key: string;
     value: DesignGraphAnswer;
+    /** The plan's rows were not up to date: it is asked again. */
+    behind: boolean;
   } | null>(null);
   const [error, setError] = useState("");
   // The node a user chose, with the level and page it was chosen on.
@@ -246,8 +255,16 @@ export function DesignGraphView({
       query.set("anchor", level.anchor);
     api(`architecture/design-graph?${query}`, undefined, cancel.signal)
       .then((value) => {
-        if (!cancel.signal.aborted)
-          setAnswer({ key, value: value as DesignGraphAnswer });
+        if (cancel.signal.aborted) return;
+        const read = value as DesignGraphAnswer;
+        const behind = read.planned && !read.current;
+        // One that is not up to date never takes the place of one that was.
+        setAnswer((old) => ({
+          page,
+          key,
+          value: behind && old?.page === page ? old.value : read,
+          behind,
+        }));
       })
       .catch((e: unknown) => {
         if (cancel.signal.aborted) return;
@@ -255,8 +272,19 @@ export function DesignGraphView({
         setError(message || "Could not load this level.");
       });
     return () => cancel.abort();
-  }, [key, level, loading]);
-  const shown = answer?.key === key ? answer.value : null;
+  }, [key, page, level, loading]);
+  const behind = answer?.key === key && answer.behind;
+  useEffect(() => {
+    if (!behind) return;
+    const timer = setTimeout(
+      () => setAnswer((old) => old && { ...old, key: "" }),
+      1000,
+    );
+    return () => clearTimeout(timer);
+  }, [behind, answer]);
+  // While the plan is read again its page stays: what one is on, and presses,
+  // must not go from under them.
+  const shown = answer?.page === page ? answer.value : null;
   const pageTotal = pagedTotal(level, shown, declared.length);
   if (!focus) {
     const available = availableLevel(level, pageTotal);
@@ -401,12 +429,12 @@ export function DesignGraphView({
     !level.group &&
     shown &&
     (!shown.planned || shown.current) && (
-      <button
-        className={data ? "button secondary" : "button primary"}
+      <SaveButton
+        look={data ? "secondary" : "primary"}
         onClick={() => inspect({ action: "add-module" })}
       >
         Add module
-      </button>
+      </SaveButton>
     );
 
   const views = (
@@ -440,6 +468,46 @@ export function DesignGraphView({
       </section>
     );
 
+  const place = (
+    <>
+      {focus ? (
+        <nav
+          key="history"
+          ref={historyNav}
+          aria-label="Graph history"
+          className="design-history"
+        >
+          <button className="text-link" onClick={() => setTrail([])}>
+            Return to {label}
+          </button>
+        </nav>
+      ) : (
+        <nav aria-label="Graph level" className="code-graph-crumbs">
+          {level.group ? (
+            <>
+              <button className="text-link" onClick={allGroups}>
+                {top.label}
+              </button>
+              {" / "}
+              <strong aria-current="location">{label}</strong>
+            </>
+          ) : (
+            <strong aria-current="location">{top.label}</strong>
+          )}
+        </nav>
+      )}
+      {!focus && data && data.total > 0 && (
+        <p className="muted">
+          {level.group
+            ? `${level.group === DESIGN ? "Declarations" : "Records"} ${data.offset + 1}–${data.offset + data.nodes.filter((n) => n.type === "record" || n.type === "declaration").length} of ${data.total}`
+            : data.total === 1
+              ? "1 group"
+              : `${data.total} groups`}
+        </p>
+      )}
+    </>
+  );
+  const addFunction = !focus && canAddFunction(data?.rootKind);
   return (
     <section
       ref={graph}
@@ -448,43 +516,12 @@ export function DesignGraphView({
       aria-label="Design graph"
     >
       {views}
-      <Slot name="where">
-        {focus ? (
-          <nav
-            key="history"
-            ref={historyNav}
-            aria-label="Graph history"
-            className="design-history"
-          >
-            <button className="text-link" onClick={() => setTrail([])}>
-              Return to {label}
-            </button>
-          </nav>
-        ) : (
-          <nav aria-label="Graph level" className="code-graph-crumbs">
-            {level.group ? (
-              <>
-                <button className="text-link" onClick={allGroups}>
-                  {top.label}
-                </button>
-                {" / "}
-                <strong aria-current="location">{label}</strong>
-              </>
-            ) : (
-              <strong aria-current="location">{top.label}</strong>
-            )}
-          </nav>
-        )}
-        {!focus && data && data.total > 0 && (
-          <p className="muted">
-            {level.group
-              ? `${level.group === DESIGN ? "Declarations" : "Records"} ${data.offset + 1}–${data.offset + data.nodes.filter((n) => n.type === "record" || n.type === "declaration").length} of ${data.total}`
-              : data.total === 1
-                ? "1 group"
-                : `${data.total} groups`}
-          </p>
-        )}
-      </Slot>
+      {/* On a phone the header holds the views: this stands with the map. */}
+      {phone ? (
+        <div className="map-place">{place}</div>
+      ) : (
+        <Slot name="where">{place}</Slot>
+      )}
       <Slot name="filter">
         <DesignSearch follow={follow} planningChanges={recordChanges} />
         {!focus && (
@@ -500,14 +537,47 @@ export function DesignGraphView({
         )}
       </Slot>
       <Slot name="actions">
-        {addModule}
-        {!focus && canAddFunction(data?.rootKind) && (
-          <button
-            className="button primary"
-            onClick={() => inspect({ id: level.group, action: "add-function" })}
-          >
-            Add function
-          </button>
+        {phone && (addModule || addFunction) ? (
+          <Menu
+            className="button secondary"
+            label="⋯"
+            ariaLabel="More"
+            items={[
+              ...(addFunction
+                ? [
+                    {
+                      label: "Add function",
+                      reason,
+                      onSelect: () =>
+                        inspect({ id: level.group, action: "add-function" }),
+                    },
+                  ]
+                : []),
+              ...(addModule
+                ? [
+                    {
+                      label: "Add module",
+                      reason,
+                      onSelect: () => inspect({ action: "add-module" }),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        ) : (
+          <>
+            {addModule}
+            {addFunction && (
+              <SaveButton
+                look="primary"
+                onClick={() =>
+                  inspect({ id: level.group, action: "add-function" })
+                }
+              >
+                Add function
+              </SaveButton>
+            )}
+          </>
         )}
       </Slot>
       {focus && (
@@ -522,8 +592,10 @@ export function DesignGraphView({
           showGroup={({ group, label, level: result }) => {
             const target = { group, label, offset: result.offset };
             setAnswer({
+              page: pageKey(target),
               key: readKey(pageKey(target), planningChanges),
               value: { planned: true, current: true, level: result },
+              behind: false,
             });
             setTrail([]);
             reveal(target, focus.id);
@@ -549,7 +621,7 @@ export function DesignGraphView({
               offset: (next - 1) * PAGE,
             })
           }
-          loading={loading ? "Loading this level…" : ""}
+          loading={loading && !shown ? "Loading this level…" : ""}
         />
         {error && (
           <div role="alert">
@@ -561,10 +633,9 @@ export function DesignGraphView({
             />
           </div>
         )}
-        {shown && shown.planned && !shown.current && (
+        {behind && (
           <p className="message notice-message">
-            The plan's stored rows are being brought up to date; they are read
-            again after the next planning change.
+            The plan is being brought up to date; it is read again in a moment.
           </p>
         )}
         {level.group === DESIGN && !declared.length ? (

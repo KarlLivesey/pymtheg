@@ -123,6 +123,34 @@ try {
   await page.goBack();
   await expect(opened("Second record")).toHaveCount(0);
   await expect(page).toHaveURL(/#view=plan$/);
+  // With a record open the list leads: it follows the arrow keys, as one
+  // step for Back. Enter goes into it, Escape out of it and then closes it.
+  await row("First record").click();
+  await expect(opened("First record")).toBeVisible();
+  await expect(page).toHaveURL(/record=plan:R1$/);
+  const along = await steps();
+  await page.keyboard.press("ArrowDown");
+  await expect(opened("Second record")).toBeVisible();
+  await expect(row("Second record")).toBeFocused();
+  await expect(page).toHaveURL(/record=plan:R2$/);
+  assert.equal(await steps(), along);
+  await page.keyboard.press("Enter");
+  await expect(opened("Second record")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(row("Second record")).toBeFocused();
+  const divider = page.getByRole("separator", {
+    name: "Width of the open record",
+  });
+  const width = Number(await divider.getAttribute("aria-valuenow"));
+  await divider.press("ArrowLeft");
+  await expect(divider).toHaveAttribute("aria-valuenow", String(width + 24));
+  await page.reload();
+  await expect(divider).toHaveAttribute("aria-valuenow", String(width + 24));
+  await expect(opened("Second record")).toBeVisible();
+  await row("Second record").focus();
+  await page.keyboard.press("Escape");
+  await expect(opened("Second record")).toHaveCount(0);
+  await expect(row("Second record")).toBeFocused();
   // A filter is part of the address, but no step of its own.
   const before = await steps();
   await page.keyboard.press("/");
@@ -530,11 +558,21 @@ try {
   await expect(alone.locator("html")).toHaveAttribute("data-theme", "dark");
   // An address that names no session leaves the tab the one it has. That of
   // another start of Studio is told of, and does not stay in the address.
+  // Its own connection, made after that, does not take the message away.
+  let connect;
+  const connecting = new Promise((r) => (connect = r));
+  await alone.route("**/api/project", async (route) => {
+    await connecting;
+    await route.continue();
+  });
   await alone.goto(new URL(app.url).origin + "/?again#token=");
   await expect(
     alone.getByRole("heading", { level: 1, name: "Plan" }),
   ).toBeVisible();
   await alone.evaluate(() => (location.hash = "#token=another"));
+  const connected = alone.waitForResponse("**/api/project");
+  connect();
+  await (await connected).finished();
   await expect(
     alone.getByText(/^Studio is open under a new address\./),
   ).toBeVisible();

@@ -60,8 +60,8 @@ export interface GroupExtraction {
 }
 
 /**
- * The project files a file's receiver walks read, other than the file
- * itself, sorted. Library and default-library files are not project files.
+ * The project files that a file's receiver walks and object-producer lookups
+ * read, other than the file itself, sorted. Library and default-library files are not project files.
  */
 function readPaths(reads: ReadonlySet<ts.SourceFile>, path: string): string[] {
   const paths = new Set<string>();
@@ -223,7 +223,8 @@ export function groupExtractor(env: GroupExtraction) {
         });
       const lookups = producerStatistics.lookups;
       const receiverCalls = receiverStatistics.calls;
-      // The files this file's receiver walks read (receiver-arms-walk.ts).
+      // The files its receiver walks (receiver-arms-walk.ts) and its lookups
+      // of object producers (object-producers.ts) read.
       const { value: extracted, reads } = collectReads(() =>
         extractFile(
           source,
@@ -295,10 +296,8 @@ export function groupExtractor(env: GroupExtraction) {
               data: {
                 ...(extracted.data as { [key: string]: Json }),
                 ...(objectProducers && { objectProducers: true }),
-                ...(receiverWalk && {
-                  receiverWalk: true,
-                  receiverReads: readPaths(reads, path),
-                }),
+                ...(receiverWalk && { receiverWalk: true }),
+                followedInto: readPaths(reads, path),
               },
             }
           : extracted;

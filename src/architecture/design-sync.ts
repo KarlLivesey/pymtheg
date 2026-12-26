@@ -13,9 +13,12 @@
  *    not: the store is rebuilt from the text;
  *  - the store changed and the folder did not (a write stopped before its
  *    text was written): the text is written;
- *  - both changed: refused, nothing is changed.
+ *  - both changed: put together, except what both changed to something
+ *    different, which is refused with nothing changed (design-together.ts).
  * After a write, `saveDesignText` writes the changed files and the digest. */
 import { lstat, realpath } from "node:fs/promises";
+import { dirname } from "node:path";
+import { fileErrorText, isFileError, rootsOf } from "../shared/file-errors.js";
 import { localPaths, withLocalDesign } from "./design-local.js";
 import {
   findProjectRoot,
@@ -88,6 +91,14 @@ import {
   withDesignLock,
 } from "./design-lock.js";
 import { heldSave } from "./design-held-save.js";
+import {
+  finishComposed,
+  notKeptSoFar,
+  type NotKeptOnce,
+} from "./design-composed.js";
+import { AskAPerson, refuseUnasked } from "./design-question.js";
+import { putTogether, type Choice } from "./design-together.js";
+import type { Choose } from "./design-belongs.js";
 import {
   type FolderRead,
   type Verified,
@@ -313,6 +324,7 @@ async function save(store: ArchitectureStore, force: boolean) {
   }
   if (folder && stateDigest(folder) === digest) {
     await holdFolder(store, manifest, folder, seen, {
+      [writing]: null,
       [heldPlan]: next.plan,
     });
     return "unchanged" as const;
@@ -884,12 +896,15 @@ function conflictedFiles(text: DesignText) {
 /** Refuses, changing nothing, a folder with merge conflicts or an
  * inconsistent plan. */
 function refuseUnloadable(text: DesignText) {
+  refuseConflicted(text);
+  refuseInconsistentPlan(text);
+}
+function refuseConflicted(text: DesignText) {
   const conflicted = conflictedFiles(text);
   if (conflicted.length)
     throw new ArchitectureConflict(
       `Git merge conflicts in .pymtheg/design/: ${conflicted.slice(0, 20).join(", ")}${conflicted.length > 20 ? ` and ${conflicted.length - 20} more` : ""}. Resolve them: keep one side, or both under different IDs, and take out Git's marks. Nothing was changed.`,
     );
-  refuseInconsistentPlan(text);
 }
 
 /** Checks the design folder as a command's load does, writing nothing.
@@ -1085,6 +1100,8 @@ const ended = async (running: RunningCheck, signal?: AbortSignal) =>
 export interface LastPlan {
   /** Why the design files cannot be loaded; null when they are. */
   refused: string | null;
+  /** They could be, and a person has to choose which of two texts goes on. */
+  asks: boolean;
   /** Whether there is an earlier plan, which is then shown. */
   shown: boolean;
   /** Counts what is said here: a higher one is newer. 0 while the files were
@@ -1115,6 +1132,7 @@ const sharedLookMs = 1000;
 export function readWhileRefused(root: string): () => void {
   const screen = screens.get(root) ?? {
     refused: null,
+    asks: false,
     shown: true,
     count: 0,
     users: 0,
@@ -1130,16 +1148,22 @@ export function readWhileRefused(root: string): () => void {
 }
 /** Whether the plan that is read is an older one, as the last read found it. */
 export function lastPlanRead(root: string): LastPlan {
-  const { refused, shown, count } = screens.get(root) ?? {
+  const { refused, asks, shown, count } = screens.get(root) ?? {
     refused: null,
+    asks: false,
     shown: true,
     count: 0,
   };
-  return { refused, shown, count };
+  return { refused, asks, shown, count };
 }
-function sayLastPlan(screen: Screen, refused: string | null, shown: boolean) {
+function sayLastPlan(
+  screen: Screen,
+  refused: string | null,
+  shown: boolean,
+  asks = false,
+) {
   if (screen.refused !== refused || screen.shown !== shown) screen.count++;
-  Object.assign(screen, { refused, shown });
+  Object.assign(screen, { refused, asks, shown });
 }
 
 /** The folder as it is, by its files' stat keys where they are known. */
@@ -1229,7 +1253,7 @@ export async function loadDesignTextForRead(
   } catch (error) {
     if (!(error instanceof ArchitectureConflict)) throw error;
     const shown = await hasPlan(root);
-    sayLastPlan(screen, error.message, shown);
+    sayLastPlan(screen, error.message, shown, error instanceof AskAPerson);
     Object.assign(screen, { folder, at: vouchClock(), notices });
     if (!shown) throw error;
     return "current";
@@ -1418,29 +1442,78 @@ export function useLoadPageCache(kib: number) {
   loadCacheKiB = kib;
 }
 
+/** What earlier choices did not keep and no revision has, the last first. */
+export async function keptAside(root: string): Promise<NotKeptOnce[]> {
+  if (!(await storeExists(root))) return [];
+  const store = await openArchitectureStore(root, { readOnly: true });
+  try {
+    return notKeptSoFar(store);
+  } finally {
+    closeArchitectureStore(store);
+  }
+}
+
+/** What `keepDesign` did. */
+export interface KeptDesign {
+  /** Whether anything waited for a choice. */
+  asked: boolean;
+  /** What was not kept and is in no revision of the history, in words;
+   * `keptAside` has it with its text. */
+  lost: readonly string[];
+}
+
+/**
+ * Keeps, of what was changed twice (design-together.ts), the side `choose`
+ * says, and what either changed beside it. What waits and has no choice is
+ * refused, and so is a name in `named` that waits for none: nothing is changed.
+ */
+export function keepDesign(
+  root: string,
+  choose: Choose,
+  /** The names the choice was given for; the whole design of one side is meant
+   * (`Choice`). */
+  { named = [], whole }: { named?: Iterable<string>; whole?: boolean } = {},
+  writer?: HistoryWriter,
+  signal?: AbortSignal,
+): Promise<KeptDesign> {
+  return withDesignLock(
+    root,
+    async () => {
+      const state = scanDesignFolder(root, noManifest(), true);
+      const kept: KeptDesign = { asked: false, lost: [] };
+      const report: Choice["report"] = (paths, lost) => {
+        refuseUnasked(named, paths);
+        kept.asked = paths.length > 0;
+        kept.lost = lost.map(({ said }) => said);
+      };
+      if (!nothingToLoad(state, await storeView(root)))
+        await loadUnderLock(root, state!, writer, {
+          choose,
+          whole,
+          report,
+        });
+      if (!kept.asked) refuseUnasked(named, []);
+      return kept;
+    },
+    signal,
+  );
+}
+
 async function loadUnderLock(
   root: string,
   state: FolderState,
   writer: HistoryWriter | undefined,
+  choice: Choice = { choose: () => undefined, report: () => {} },
 ) {
   const text = texts(state),
     digest = stateDigest(state),
     view = await storeView(root);
   // A folder write this store started and did not finish (it stopped part
-  // way) is finished first: that folder is its own, not an edit to check.
-  if (view?.marks.has(writing)) {
-    const store = await openArchitectureStore(root, writer ? { writer } : {});
-    try {
-      if ((await saveDesignText(store)) === "changed-outside")
-        throw new ArchitectureConflict(
-          "The design in .pymtheg/design/ was changed outside Pymtheg (a pull, checkout or edit) while a design write of this checkout had stopped before all its files were written. Nothing was changed. Keep one: restore the folder's last committed state (git stash or git checkout -- .pymtheg/design) to let the write finish, or move .pymtheg/shared/architecture.sqlite aside to load the folder.",
-        );
-      return "written" as const;
-    } finally {
-      closeArchitectureStore(store);
-    }
-  }
-  refuseUnloadable(text);
+  // way) is finished first (`reconcile`): that folder is its own, not an edit
+  // to check.
+  const isOwn =
+    view?.marks.has(writing) === true || view?.marks.get(written) === digest;
+  if (!isOwn) refuseUnloadable(text);
   if (holds(view, state)) return "current";
   const store = await openArchitectureStore(root, writer ? { writer } : {});
   try {
@@ -1450,7 +1523,7 @@ async function loadUnderLock(
     // from the file page by page.
     if (loadCacheKiB !== null)
       store.db.exec(`PRAGMA cache_size=-${loadCacheKiB}`);
-    return await reconcile(store, state, text, digest);
+    return await reconcile(store, state, text, digest, choice);
   } finally {
     closeArchitectureStore(store);
   }
@@ -1474,13 +1547,57 @@ async function reconcile(
   state: FolderState,
   text: DesignText,
   digest: string,
+  choice: Choice,
 ) {
+  await finishComposed(store);
   const manifest = readManifest(store.db),
     seen = trackedChanges(store.db);
+  // Both changed: put together in the store, then written as any save is.
+  const bothChanged = async () => {
+    refuseConflicted(text);
+    let isChosen = false;
+    const told: Choice = {
+      ...choice,
+      report: (paths, lost) => {
+        isChosen = paths.length > 0;
+        choice.report(paths, lost);
+      },
+    };
+    if (await putTogether(store, manifest, seen, state, text, told)) {
+      // Files changed outside again since are the next command's.
+      await saveDesignText(store).catch((error: unknown) => {
+        if (!isFileError(error)) throw error;
+        const { code, syscall, path } = error;
+        const file = path?.endsWith(".tmp") ? dirname(path) : path;
+        throw Object.assign(
+          Error(
+            `${isChosen ? "What you chose is kept" : "Both changes are put together"} in Pymtheg. The design files could not be written: ${fileErrorText({ code, syscall, ...(file ? { path: file } : {}) }, rootsOf(store.projectRoot))} The next command writes them once that is mended; nothing has to be chosen again.`,
+            { cause: error },
+          ),
+          { code },
+        );
+      });
+      return "rebuilt" as const;
+    }
+    // What the two were last the same as is not known, but the folder holds
+    // nothing this store has not held: an older state of its own design (left
+    // by an earlier version's concurrent writers). The store's current design
+    // is written.
+    if (olderOwnState(store, text)) {
+      await saveDesignText(store, true);
+      return "written" as const;
+    }
+    throw new ArchitectureConflict(
+      "The design in .pymtheg/design/ was changed outside Pymtheg (a pull, checkout or edit), Pymtheg saved another change that is not in the folder yet, and what the two were last the same as is not known. Neither was changed. To go on with the folder, stop Pymtheg and move .pymtheg/shared/architecture.sqlite aside: what was saved and is not in the folder is then only in that file.",
+    );
+  };
   // A folder write this store started and did not finish: finish it.
   if (meta(store, writing) !== undefined) {
-    await saveDesignText(store);
-    return "written" as const;
+    if ((await saveDesignText(store)) !== "changed-outside")
+      return "written" as const;
+    // Changed outside meanwhile: the folder gets the rest of the write
+    // beside that change.
+    return bothChanged();
   }
   const last = meta(store, written);
   // Held under an earlier rule (an earlier release's load) with no write of
@@ -1539,20 +1656,20 @@ async function reconcile(
       await saveDesignText(store);
       return "written" as const;
     }
-    // Both look changed, but the folder holds nothing this store has not
-    // held: an older state of its own design (left by an earlier version's
-    // concurrent writers). The store's current design is written.
-    if (storeChanged && olderOwnState(store, text)) {
-      await saveDesignText(store, true);
-      return "written" as const;
-    }
-    if (storeChanged)
-      throw new ArchitectureConflict(
-        "The design in .pymtheg/design/ was changed outside Pymtheg (a pull, checkout or edit) while this checkout's planning database holds design writes the folder lacks. Nothing was changed. Keep one: restore the folder's last committed state (git stash or git checkout -- .pymtheg/design) to write the database's design into it, or move .pymtheg/shared/architecture.sqlite aside to load the folder.",
-      );
+    if (storeChanged) return bothChanged();
   }
-  // The folder is newer: load it. Marked first, so a stop part way through
-  // loads it again on the next command.
+  return loadFolder(store, manifest, state, text, digest);
+}
+
+/** Loads a folder newer than the store. Marked first, so a stop part way
+ * through loads it again on the next command. */
+async function loadFolder(
+  store: ArchitectureStore,
+  manifest: Manifest,
+  state: FolderState,
+  text: DesignText,
+  digest: string,
+) {
   // Private sources' documents are this store's own and stay
   // (design-local.ts); a plan loaded in pages leaves their paths to them.
   const local = storeHeadDocuments(store);

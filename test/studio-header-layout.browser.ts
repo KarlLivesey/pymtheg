@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { browserExecutable, browserType } from "./browser-launch.ts";
+import { browserExecutable, browserType, resize } from "./browser-launch.ts";
 import {
   chromium,
   firefox,
@@ -82,7 +82,7 @@ try {
     "true",
   );
   for (let width = 320; width <= 1440; width += 20) {
-    await page.setViewportSize({ width, height: 844 });
+    await resize(page, { width, height: 844 });
     assert.equal(
       await page.evaluate(
         () =>
@@ -110,7 +110,7 @@ try {
     [640, 844],
     [390, 844],
   ] as const) {
-    await page.setViewportSize({ width, height });
+    await resize(page, { width, height });
     await page.locator(".cm-content").focus();
     await page.keyboard.press("ControlOrMeta+Home");
     await expect(page.locator(".interface-hint")).toBeVisible();
@@ -232,7 +232,7 @@ try {
       );
   const widths = Array.from({ length: 57 }, (_, i) => 320 + i * 20);
   for (const width of widths) {
-    await page.setViewportSize({ width, height: 844 });
+    await resize(page, { width, height: 844 });
     const layout = await page.evaluate(() => {
       const box = (name: string) =>
         document.querySelector(name)!.getBoundingClientRect();
@@ -278,11 +278,11 @@ try {
   for (const view of ["Map", "List"]) {
     await page.getByRole("button", { name: view, exact: true }).click();
     for (const width of widths) {
-      await page.setViewportSize({ width, height: 844 });
+      await resize(page, { width, height: 844 });
       assert.deepEqual(await covered(), [], `${view} at ${width}`);
     }
   }
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resize(page, { width: 390, height: 844 });
   await page.screenshot({
     path: browserEvidence("product-audit/header-" + engine + ".png"),
     fullPage: true,
@@ -291,7 +291,7 @@ try {
   // toolbar wraps: every control stays inside the viewport and the source
   // pane keeps room to edit. The run is held: the next run request is
   // answered with a copy of a real run that no event ever finishes.
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await resize(page, { width: 1440, height: 900 });
   await page.getByRole("link", { name: "Designs", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Design files" })
@@ -350,7 +350,7 @@ try {
     "reconcileUnknownPaymentsBeforeAnotherCaptureAttempt",
   );
   for (const width of [720, 970, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
+    await resize(page, { width, height: 900 });
     const toolbar = await page.locator(".tools button").evaluateAll(
       (buttons, width) =>
         buttons

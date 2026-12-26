@@ -862,7 +862,7 @@ try {
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   const [pastRow, pastEyebrow, pastBadge] = await recordStatus(builtAt);
   assert.match(pastRow, /function[^]*\bproposed$/);
-  assert.match(pastEyebrow, /Status as it was recorded/);
+  assert.match(pastEyebrow, /as recorded/);
   assert.equal(pastBadge, "proposed");
   await openHistory(page);
   const current = await revisionSelect
@@ -879,10 +879,13 @@ try {
       await route.continue();
     },
   );
-  const [nowRow, nowEyebrow, nowBadge] = await recordStatus(current);
+  const [nowRow, notYet, nowBadge] = await recordStatus(current);
+  assert.doesNotMatch(notYet, /as recorded/);
   lookup.resolve();
+  await expect(page.locator(".architecture-detail .eyebrow")).toHaveText(
+    "its linked code is there",
+  );
   assert.match(nowRow, /function[^]*\bbuilt$/);
-  assert.match(nowEyebrow, /Status from its linked code/);
   assert.equal(nowBadge, "built");
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })
@@ -952,10 +955,34 @@ try {
   ).toBeInViewport();
   // Internal links on the second page lead straight to their target.
   await zones.getByRole("button", { name: /^Zone 61 / }).click();
-  await design
+  const inside = design
     .getByRole("region", { name: "Within this group" })
-    .getByRole("button", { name: /Depends on × 1.*Explore ZP61/ })
-    .press("Enter");
+    .getByRole("button", { name: /Depends on × 1.*Explore ZP61/ });
+  await inside.focus();
+  // Another writer saves: what has the focus stays while the map is read again.
+  const mapRead = Promise.withResolvers();
+  const mapAsked = page.waitForRequest("**/api/architecture/design-graph?*");
+  await interceptFirst(
+    page,
+    "**/api/architecture/design-graph?*",
+    async (route) => {
+      await mapRead.promise;
+      await route.fulfill({ json: { planned: true, current: false } });
+    },
+  );
+  await changePlanVersion({
+    root,
+    writer,
+    action: "plan",
+    items: [{ item: "Z01", note: "The first of them." }],
+  });
+  await mapAsked;
+  await expect(inside).toBeFocused();
+  // Nor when it is told that the plan is only being brought up to date.
+  mapRead.resolve();
+  await expect(design).toContainText("is being brought up to date");
+  await expect(inside).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(
     record.getByRole("heading", { name: "Zone part 61" }),
   ).toBeFocused();

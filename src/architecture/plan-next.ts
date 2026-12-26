@@ -116,6 +116,9 @@ export interface PlanNextInput extends CodeLinkOptions {
   readiness?: "ready" | "waiting";
   work?: WorkKind;
   owner?: string;
+  /** Studio's order, wherever it shows it: what can start first, then the
+   * rest as before. One whose code cannot be found is no start. */
+  startFirst?: boolean;
 }
 
 export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
@@ -252,6 +255,8 @@ function readOrder(
   return { ...result, matches, orderDigest: digest?.digest("hex") };
 }
 
+/** How many of the records another waits for are told by name. */
+const waitsTold = 5;
 /** The open version's outstanding work in the order `planBuildOrder` gives
  * it, each with what it waits for: none of it is kept here. */
 export function* openWork(
@@ -259,16 +264,40 @@ export function* openWork(
   plan: PlanReading,
   code: PlanCode,
   reading: Pieces,
-): Generator<{ item: string; waitsFor: string | null; waits: number }> {
+): Generator<{
+  item: string;
+  /** The first of them. */
+  waitsFor: string[];
+  waits: number;
+  /** How many wait for it. */
+  awaited: number;
+  work: WorkKind;
+}> {
   const open = table.openVersion(db);
   if (!open) return;
-  const { sequence, waits } = readOrder(db, plan, code, open.id, {}, reading);
+  const { sequence, waits, order, position } = readOrder(
+    db,
+    plan,
+    code,
+    open.id,
+    {},
+    reading,
+  );
+  const awaited = new Map<string, number>();
+  for (const on of waits.values())
+    for (const item of on.keys())
+      awaited.set(item, (awaited.get(item) ?? 0) + 1);
   for (const item of sequence) {
     const on = waits.get(item)!;
     yield {
+      awaited: awaited.get(item) ?? 0,
       item,
-      waitsFor: on.keys().next().value ?? null,
+      waitsFor: [...on.keys()].slice(0, waitsTold),
       waits: on.size,
+      work: workFor(
+        plan.records.progressFacts(item)?.kind,
+        order[position.get(item)!]!.state,
+      ),
     };
   }
 }
@@ -281,7 +310,9 @@ export function buildOrder(
   offset: number,
   limit: number,
 ): PlanNext {
-  return workPage(plan, version, orderedWork(plan, scope), offset, limit, {});
+  return workPage(plan, version, orderedWork(plan, scope), offset, limit, {
+    startFirst: true,
+  });
 }
 
 function emptyPage(
@@ -314,7 +345,7 @@ function workPage(
   },
   offset: number,
   limit: number,
-  { readiness }: Pick<PlanNextInput, "readiness">,
+  { readiness, startFirst }: Pick<PlanNextInput, "readiness" | "startFirst">,
 ): PlanNext {
   const {
     order,
@@ -337,19 +368,26 @@ function workPage(
     titles.set(item, name);
     return name;
   }
+  const canStart = (item: string) =>
+    !waits.get(item)!.size &&
+    !(startFirst && order[position.get(item)!]!.state === "unverified");
+  const inOrder = startFirst
+    ? [
+        ...sequence.filter(canStart),
+        ...sequence.filter((item) => !canStart(item)),
+      ]
+    : sequence;
   // A ready record can follow a long chain of earlier work. Keep the
   // order, but select across the whole queue before taking a page.
   const visible =
     matches || readiness
-      ? sequence.filter(
+      ? inOrder.filter(
           (item) =>
             (!matches || matches.has(item)) &&
-            (!readiness ||
-              (waits.get(item)!.size === 0) === (readiness === "ready")),
+            (!readiness || canStart(item) === (readiness === "ready")),
         )
-      : sequence;
-  const ready = (ids: string[]) =>
-    ids.reduce((n, id) => n + Number(!waits.get(id)!.size), 0);
+      : inOrder;
+  const ready = (ids: string[]) => ids.filter(canStart).length;
   const items = visible.slice(offset, offset + limit).map((item) => {
     const record = plan.records.record(item);
     titles.set(item, record?.title ?? "");
@@ -372,7 +410,7 @@ function workPage(
       state,
       owner: record?.owner ?? "",
       work: workFor(record?.kind, state),
-      ready: !waitsFor.length,
+      ready: canStart(item),
       waitsFor,
       ...(record?.location ? { location: record.location } : {}),
       ...(record?.parent ? { parent: bare(record.parent) } : {}),

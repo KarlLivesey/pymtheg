@@ -470,7 +470,13 @@ async function executeGraphOnce(
     nameOnly(sourceFilter, namedContexts(metadata.contexts));
     const keptUnder = snapshotKey && completionKey(store);
     const tree =
-      options.inventory ?? walkedSource(root, registry, sourceFilter);
+      options.inventory ??
+      walkedSource(root, registry, sourceFilter, {
+        path: storagePath(root, "knownFiles"),
+        fresh: request.full === true,
+        // What only reads writes nothing.
+        keep: request.command !== "status" && !request.noSync,
+      });
     const checkDependencies = request.command === "index";
     const scan = contextListing(metadata, checkDependencies);
     let inventory = await stage("command.inventory", () =>

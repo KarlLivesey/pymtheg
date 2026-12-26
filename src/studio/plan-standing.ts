@@ -101,10 +101,10 @@ export function createPlanStanding(
      CREATE TEMP TABLE stood_entries (version TEXT, item TEXT, position INTEGER, grp TEXT, state TEXT, reason TEXT, baseline TEXT, links TEXT, PRIMARY KEY (version, item)) WITHOUT ROWID;
      CREATE INDEX temp.stood_order ON stood_entries (version, position, item);
      CREATE TEMP TABLE stood_links (id TEXT PRIMARY KEY, body TEXT, removed INTEGER) WITHOUT ROWID;
-     CREATE TEMP TABLE trouble (id TEXT PRIMARY KEY, brief TEXT NOT NULL, more INTEGER NOT NULL) WITHOUT ROWID;
+     CREATE TEMP TABLE trouble (id TEXT PRIMARY KEY, brief TEXT NOT NULL, more INTEGER NOT NULL, drift INTEGER NOT NULL) WITHOUT ROWID;
      CREATE TEMP TABLE code_issues (place INTEGER PRIMARY KEY, id TEXT NOT NULL, issue TEXT NOT NULL);
      CREATE INDEX temp.code_issues_id ON code_issues (id);
-     CREATE TEMP TABLE ordered (place INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, waits_for TEXT, waits INTEGER NOT NULL);`,
+     CREATE TEMP TABLE ordered (place INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, waits_for TEXT NOT NULL, waits INTEGER NOT NULL, awaited INTEGER NOT NULL, work TEXT NOT NULL);`,
   );
   return {
     root,
@@ -387,15 +387,17 @@ export async function orderStanding(
   await read(standing, signal, (plan, code, pause) => {
     const progress = (standing.progress = emptyCounts());
     db.exec("DELETE FROM temp.ordered");
-    const keep = db.prepare("INSERT INTO temp.ordered VALUES (NULL, ?, ?, ?)");
+    const keep = db.prepare(
+      "INSERT INTO temp.ordered VALUES (NULL, ?, ?, ?, ?, ?)",
+    );
     const work = openWork(db, plan, code, {
       // The entries as they were just read, from the copy of them.
       entries: (open) => copiedEntries(db, open),
       pause,
       judged: (state) => countProgress(progress, state),
     });
-    for (const { item, waitsFor, waits } of work)
-      keep.run("plan:" + item, waitsFor, waits);
+    for (const { item, waitsFor, waits, awaited, work: kind } of work)
+      keep.run("plan:" + item, JSON.stringify(waitsFor), waits, awaited, kind);
   });
   standing.ordered = standing.mark;
 }
@@ -434,7 +436,7 @@ export async function checkStanding(standing: PlanStanding, first: boolean) {
     "INSERT INTO temp.code_issues VALUES (NULL, ?, ?)",
   );
   for (const issue of issues) keepIssue.run(issue.id, JSON.stringify(issue));
-  const keep = db.prepare("INSERT INTO temp.trouble VALUES (?, ?, ?)");
+  const keep = db.prepare("INSERT INTO temp.trouble VALUES (?, ?, ?, 1)");
   const found = troubles(issues);
   const digest = createHash("sha256").update(failed ?? "");
   for (const [id, briefs] of found) {
