@@ -96,7 +96,9 @@ export function wordCounter(words: Iterable<string>) {
     let held = known.get(identifier);
     if (!held) {
       const own = wordsOf(identifier);
-      held = { length: own.length, found: own.flatMap((token) =>
+      held = {
+        length: own.length,
+        found: own.flatMap((token) =>
           matches(token).map(([word, factor]): Held["found"][number] => [
             word,
             factor,

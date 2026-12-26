@@ -605,7 +605,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     // The reason has the word as the code has it.
     assert.equal(
       wrapper.candidates.find((c) => c.identity === "SaveValueLimit").reason,
-      "its name has limit",
+      "its name has limit; its path has limit",
     );
     assert.deepEqual(
       [named.identity, named.named, named.reason],

@@ -282,7 +282,8 @@ function reasonOf(c: Ranked): string {
     ...(c.planned ? [c.planned] : []),
     ...(c.near ? [c.near] : []),
     ...c.strongest.map(
-      (place) => `${placeSaid[place]} ${c.written[place].slice(0, 3).join(", ")}`,
+      (place) =>
+        `${placeSaid[place]} ${c.written[place].slice(0, 3).join(", ")}`,
     ),
   ]
     .slice(0, 2)

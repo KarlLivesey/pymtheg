@@ -456,7 +456,9 @@ export function RecordCodeLinks({
             </div>
           ) : !candidates.found ? (
             <p role="status">Reading code suggestions…</p>
-          ) : codeIndex.indexExists !== false ? (
+          ) : candidates.found.candidates.length ||
+            // That nothing fits is said where nothing is linked.
+            (!shownLinks?.links.length && codeIndex.indexExists !== false) ? (
             <CodeSuggestions
               key={record}
               found={candidates.found}
