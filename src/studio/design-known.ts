@@ -43,7 +43,7 @@ const settleMs = 100,
 /** Files looked at before others have their turn. */
 const atOnce = 100;
 
-const nothing: DesignsKnown = { designs: [], changed: {} };
+const nothing: DesignsKnown = { designs: [], clean: [], changed: {} };
 
 export interface DesignKnowledge {
   readonly root: string;
@@ -174,7 +174,7 @@ async function look(knowledge: DesignKnowledge): Promise<DesignsKnown> {
   }
   for (const [key, { file }] of results)
     if (digestOf(file) === null) forget(knowledge, key);
-  const known = { designs: designsKnown(results.values(), digestOf), changed };
+  const known = { ...designsKnown(results.values(), digestOf), changed };
   watchFolders(knowledge, filesThatCount(knowledge, results, reached));
   const said = JSON.stringify(known);
   if (said !== knowledge.said && !knowledge.closed) {
