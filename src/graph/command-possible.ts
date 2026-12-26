@@ -92,26 +92,29 @@ export function possibleCallsOf(
   limit: number,
   kinds: readonly string[] | undefined = ["calls"],
 ): PossibleCall[][] {
-  const found: PossibleCall[][] = targets.map(() => []);
-  let open = targets.length;
+  // Calls through an interface have a reason and come first: those of the same
+  // name can be any number, and must not take their room.
+  const found =
+    kinds === undefined || kinds.includes("calls")
+      ? targets.map((target) => interfaceCalls(store, target, limit))
+      : targets.map((): PossibleCall[] => []);
   const wanted = (i: number) => found[i]!.length < limit;
-  const hints = graphStore.unresolvedCallHints(store, targets, kinds, wanted);
-  if (limit > 0)
-    for (const row of hints) {
+  let open = targets.filter((_, i) => wanted(i)).length;
+  if (open)
+    for (const row of graphStore.unresolvedCallHints(
+      store,
+      targets,
+      kinds,
+      wanted,
+    )) {
       for (const i of row.targets) {
         const matchKind = possibleMatch(row.link, targets[i]!, kinds);
         if (!matchKind) continue;
         found[i]!.push({ link: row.link, matchKind });
-        if (found[i]!.length >= limit) open--;
+        if (!wanted(i)) open--;
       }
       if (!open) break;
     }
-  if (kinds === undefined || kinds.includes("calls"))
-    targets.forEach((target, i) => {
-      found[i]!.push(
-        ...interfaceCalls(store, target, limit - found[i]!.length),
-      );
-    });
   return found;
 }
 

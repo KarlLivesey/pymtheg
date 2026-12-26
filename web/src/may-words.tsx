@@ -23,13 +23,16 @@ export const Why = ({ match, of, calls: n }: MayReason) => (
 );
 /** Those that only share its name. */
 export function SameName({
-  may: { name, definite, reasons, named, atLeast },
-  under,
+  may: { name, named, atLeast },
+  under = "",
+  isMore,
 }: {
   may: MayUse;
-  under: string;
+  under?: string;
+  /** Others are told of before them. */
+  isMore: boolean;
 }) {
-  const more = definite || reasons.length ? "more " : "";
+  const more = isMore ? "more " : "";
   const n = named.calls;
   return (
     <>

@@ -143,8 +143,7 @@ function request(url: URL): CodeGraphRequest | null {
         op: "may-use",
         id: parameter(url, "id"),
         under: parameter(url, "under"),
-        limit: wholeNumber(url, "limit", 0, MOST_USES_LISTED),
-        named: wholeNumber(url, "named", 0, MOST_USES_LISTED),
+        named: url.searchParams.get("named") === "1",
       };
     case "/api/code-graph/focus":
       return {

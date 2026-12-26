@@ -54,7 +54,7 @@ export function PossibleCallers({
       </p>
       {named.calls > 0 && (
         <p className="muted">
-          <SameName may={last} under="" />
+          <SameName may={last} isMore={!!definite || !!may} />
         </p>
       )}
       <button type="button" className="text-link" onClick={onShow}>

@@ -32,7 +32,7 @@ try {
       "export interface Shelf { find(id: string): string }\n" +
       "export class Drawer implements Shelf { find(id: string) { return id; } }\n" +
       'export function ask(shelf: Shelf) { const find = shelf.find("a"); return find; }\n' +
-      "export function guess(any: any) { return any.find(); }\n" +
+      'export function guess(shelf: Shelf, any: any) { return shelf.find("b") + any.find(); }\n' +
       "export function twice() {\n  readValue();\n  return readValue();\n}\n",
   );
   await writeFile(
@@ -118,7 +118,7 @@ try {
   await page.getByRole("option", { name: /Drawer\.find/ }).click();
   const may = panel.getByRole("region", { name: "Calls that may lead here" });
   await expect(may).toContainText(
-    "No call leads here for certain. 1 may: call of Shelf.find, which this answers.",
+    "No call leads here for certain. 2 may: calls of Shelf.find, which this answers.",
   );
   // One that only shares the name is no reason to think so, but is told.
   await expect(may.locator(".muted")).toHaveText(
@@ -129,7 +129,7 @@ try {
   const finders = graph.getByRole("region", { name: "Who uses find" });
   await expect(finders).toContainText("Nothing uses it for certain.");
   await expect(finders).toContainText(
-    "1 may: call of Shelf.find, which this answers.",
+    "2 may: calls of Shelf.find, which this answers.",
   );
   const asks = finders.getByRole("button", { name: /^may: ask/ });
   await expect(asks).toContainText(
@@ -137,10 +137,11 @@ try {
   );
   // The call is marked, not the variable of its name.
   await expect(asks.locator("mark + span")).toHaveText('("a"); return find; }');
-  await expect(finders).not.toContainText("guess");
   await finders.getByRole("button", { name: /^▸ 1 more call uses/ }).click();
   const guess = finders.getByRole("button", { name: /^not known: guess/ });
+  // The same line stands under a reason too: only this one opens.
   await guess.press("Enter");
+  await expect(finders.locator('[aria-current="true"]')).toHaveCount(1);
   await expect(
     graph.getByRole("region", { name: "Code of guess" }),
   ).toContainText("sample.ts:7");

@@ -18,7 +18,7 @@ export interface Listed {
   rows?: number;
   /** Of those in tests; 0 is folded. */
   tests?: number;
-  /** Of the calls that only share the name. */
+  /** 1 where the calls that only share the name are unfolded. */
   named?: number;
 }
 const listedIn = ({ rows, tests, named }: Address): Listed => {

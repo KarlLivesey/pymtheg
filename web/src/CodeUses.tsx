@@ -35,14 +35,16 @@ const useRoom = () =>
     },
     () => roomy.matches,
   );
-/** Users listed for each reason why a call may lead here. */
-const MAY_LISTED = 200;
-
 type Doubt = "may" | "not known";
+/** A user in its part of the list: one line can stand in two, with a call
+ * that is certain and one that is not. */
+type Row = Use & { part?: string };
+const inPart = (part: string, uses: readonly Use[]): Row[] =>
+  uses.map((use) => ({ ...use, part: `${part} ` }));
 
 /** A line of the list by what it is of: it is found again after a read. */
-const spot = (use: Use, site: UseSite) =>
-  `use:${use.id ?? use.file}@${site.file}:${site.line}`;
+const spot = (use: Row, site: UseSite) =>
+  `use:${use.part ?? ""}${use.id ?? use.file}@${site.file}:${site.line}`;
 const count = (n: number, one: string, more = one + "s") =>
   `${n.toLocaleString("en")} ${n === 1 ? one : more}`;
 /** A call needs no word: nearly all are. */
@@ -91,7 +93,7 @@ export function CodeUses({
 }) {
   const room = useRoom();
   const list = useRef<HTMLDivElement>(null);
-  const { rows = USES_LISTED, tests, named = 0 } = listed;
+  const { rows = USES_LISTED, tests, named } = listed;
   const question = `code-graph/uses?id=${encodeURIComponent(target.id)}&direction=${direction}&under=${encodeURIComponent(under)}`;
   const read = usePanelRead<Uses>(
     `${question}&limit=${rows}${tests === undefined ? "" : `&tests=${tests}`}`,
@@ -106,17 +108,24 @@ export function CodeUses({
   // Asked for once the certain ones are there: one reader answers both.
   const uncertain = usePanelRead<MayUse | null>(
     found && direction === "in"
-      ? `code-graph/may-use?id=${encodeURIComponent(target.id)}&under=${encodeURIComponent(under)}&limit=${MAY_LISTED}&named=${named}`
+      ? `code-graph/may-use?id=${encodeURIComponent(target.id)}&under=${encodeURIComponent(under)}${named ? "&named=1" : ""}`
       : "",
     found ?? "",
     "",
     `${question} may`,
   );
-  const may = uncertain.last;
-  const uses = [
+  // Not beside a list that could not be read again: it may be of before.
+  const may = read.error || uncertain.error ? null : uncertain.last;
+  const reasons = (may?.reasons ?? []).map((reason) => ({
+    ...reason,
+    uses: inPart(`${reason.match} ${reason.of}`, reason.uses),
+  }));
+  const sameName = inPart("name", may?.named.uses ?? []);
+  const uncertainHere = !!may && (reasons.length > 0 || may.named.calls > 0);
+  const uses: Row[] = [
     ...certain,
-    ...(may?.reasons.flatMap((reason) => reason.uses) ?? []),
-    ...(may?.named.uses ?? []),
+    ...reasons.flatMap((reason) => reason.uses),
+    ...sameName,
   ];
   const hasTests = tests === undefined ? inTests.length > 0 : tests > 0;
   const open = uses
@@ -176,7 +185,7 @@ export function CodeUses({
     use.id === null
       ? null
       : () => onGo({ id: use.id!, name: use.name, file: use.file }, from);
-  function line(use: Use, site: UseSite, first: boolean, doubt?: Doubt) {
+  function line(use: Row, site: UseSite, first: boolean, doubt?: Doubt) {
     const mine = spot(use, site);
     const isOpen = mine === selected;
     return (
@@ -213,7 +222,7 @@ export function CodeUses({
     );
   }
   /** One row for each user; its other lines once one of them is open. */
-  const row = (use: Use, doubt?: Doubt) => {
+  const row = (use: Row, doubt?: Doubt) => {
     const isOpen = open?.use === use;
     const [first, ...others] = use.sites;
     return (
@@ -228,10 +237,10 @@ export function CodeUses({
       </li>
     );
   };
-  const byFile = (part: Use[], doubt?: Doubt) => {
+  const byFile = (part: Row[], doubt?: Doubt) => {
     // Under a reason a file is one step further in.
     const Heading = doubt ? "h3" : "h2";
-    const files = new Map<string, Use[]>();
+    const files = new Map<string, Row[]>();
     for (const use of part)
       files.set(use.file, [...(files.get(use.file) ?? []), use]);
     return [...files].map(([file, part]) => {
@@ -306,21 +315,20 @@ export function CodeUses({
           asked={rows}
           onMore={(most) => showMore(false, most)}
         />
-        {may && !read.error && (
+        {may && (
           <section className="use-may" aria-label="Calls that may lead here">
             {may.early && (
               <p>
                 The first index has not finished, so no call was followed yet.
               </p>
             )}
-            {may.reasons.map((reason) => (
+            {reasons.map((reason) => (
               <Fragment key={reason.match + reason.of}>
                 <h2>
                   {reason.calls}
                   {may.atLeast && " or more"} may: <Why {...reason} />.
                 </h2>
                 {byFile(reason.uses, "may")}
-                <Rest all={reason.calls} shown={callsOf(reason.uses)} />
               </Fragment>
             ))}
             {may.named.calls > 0 ? (
@@ -328,28 +336,32 @@ export function CodeUses({
                 type="button"
                 className="use-line more quiet"
                 data-row=""
-                aria-expanded={named > 0}
+                aria-expanded={!!named}
                 onClick={() =>
-                  onListed({ ...listed, named: named ? 0 : MAY_LISTED })
+                  onListed({ ...listed, named: named ? 0 : 1 })
                 }
               >
-                {named ? "▾" : "▸"} <SameName may={may} under={under} />
+                {named ? "▾" : "▸"} <SameName
+                  may={may}
+                  under={under}
+                  isMore={uses.length > sameName.length || !!found?.tests}
+                />
               </button>
             ) : (
               !may.reasons.length &&
               !may.early && (
                 <p className="muted">
-                  {may.atLeast
-                    ? `Only the first ${may.looked.toLocaleString("en")} uncertain calls were looked at: none of them is in ${under}.`
-                    : `No uncertain call${under && ` in ${under}`} names it.`}
+                  {!may.atLeast &&
+                    `No uncertain call${under && ` in ${under}`} names it.`}
                 </p>
               )
             )}
-            {named > 0 && (
-              <>
-                {byFile(may.named.uses, "not known")}
-                <Rest all={may.named.calls} shown={callsOf(may.named.uses)} />
-              </>
+            {byFile(sameName, "not known")}
+            {may.atLeast && (
+              <p className="muted">
+                Only the first {may.looked.toLocaleString("en")} uncertain calls
+                were looked at{under && !uncertainHere && `: none of them is in ${under}`}.
+              </p>
             )}
           </section>
         )}
@@ -396,17 +408,6 @@ export function CodeUses({
       )}
     </div>
   );
-}
-
-const callsOf = (uses: readonly Use[]) =>
-  uses.reduce((n, use) => n + use.count, 0);
-/** Of the uncertain ones the nearest are enough here. */
-function Rest({ all, shown }: { all: number; shown: number }) {
-  return all > shown ? (
-    <p className="muted">
-      The nearest {shown}. <code>pymtheg graph callers</code> gives all.
-    </p>
-  ) : null;
 }
 
 /** What is not listed yet, with the way to it as long as there is one. */

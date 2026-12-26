@@ -53,16 +53,13 @@ export function mayUse(
   id: string,
   {
     under = "",
-    limit,
-    named = 0,
+    named = true,
   }: {
     /** Only calls written in this folder; "" is the project. */
     under?: string;
-    /** Rows for each reason. */
-    limit: number;
-    /** Rows of those that only share the name. */
-    named?: number;
-  },
+    /** The rows of those that only share the name; their number always. */
+    named?: boolean;
+  } = {},
 ): MayUse | null {
   const { status, data } = queryGraph(
     store,
@@ -99,15 +96,14 @@ export function mayUse(
   }
   const locations = graphLocations(store);
   // Tests come last, as among the certain ones.
-  const rows = (sites: LinkSite[], most: number) => {
+  const rows = (sites: LinkSite[]) => {
     const users = usersIn(sites);
     const [code, tests] = [false, true].map((test) =>
       users.filter(([{ file }]) => isTestPath(file) === test),
     ) as [Sites[], Sites[]];
-    return [
-      ...rowsOf(locations, code, symbol, most),
-      ...rowsOf(locations, tests, symbol, Math.max(0, most - code.length)),
-    ];
+    return [code, tests].flatMap((part) =>
+      rowsOf(locations, part, symbol, CALLER_COUNT_BOUND),
+    );
   };
   const same = byReason.get("name-only ")?.sites ?? [];
   return {
@@ -120,10 +116,10 @@ export function mayUse(
           match: match as MayReason["match"],
           of,
           calls: sites.length,
-          uses: rows(sites, limit),
+          uses: rows(sites),
         })),
     ),
-    named: { calls: same.length, uses: rows(same, named) },
+    named: { calls: same.length, uses: named ? rows(same) : [] },
     atLeast: data.countsTruncated as boolean,
     looked: CALLER_COUNT_BOUND,
     early: graphStore.atSyntaxLevel(store),
