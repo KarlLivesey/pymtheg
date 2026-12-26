@@ -122,7 +122,8 @@ const entryInput = (
 });
 
 /** Each item's code links now, for the baselines of items a change plans
- * (none before the project has a plan). */
+ * (none before the project has a plan), and the index they were read from,
+ * brought up to date: the receipt is judged on the same. */
 async function linksNow(input: ChangePlanVersionInput, items: string[]) {
   try {
     // Read as `planToChange` loaded it: the save loads the folder again
@@ -130,12 +131,14 @@ async function linksNow(input: ChangePlanVersionInput, items: string[]) {
     return await withPlan(
       { ...input, orEmpty: true, designLoaded: true },
       false,
-      (_s, _p, code) =>
-        new Map(items.map((item) => [item, code.linksOf(item)])),
+      (_s, _p, code) => ({
+        links: new Map(items.map((item) => [item, code.linksOf(item)])),
+        synced: code.summary,
+      }),
     );
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
-      return new Map<string, ItemLink[]>();
+      return { links: new Map<string, ItemLink[]>(), synced: null };
     throw error;
   }
 }
@@ -442,7 +445,7 @@ export async function applyPlanVersionChange(
       snapshot.positionOf,
     );
     if (!sameRecords(next, snapshot.plan.items)) {
-      const links = await linksNow(
+      const { links, synced } = await linksNow(
         input,
         items.map((i) => i.item),
       );
@@ -500,7 +503,12 @@ export async function applyPlanVersionChange(
       // Judge new waits with the same progress and revision as the receipt.
       const edges = input.itemIds ? addedWaits(items, previous) : [];
       return withPlan(
-        { ...input, orEmpty: true, designLoaded: true },
+        {
+          ...input,
+          ...(synced ? { synced } : {}),
+          orEmpty: true,
+          designLoaded: true,
+        },
         false,
         (store, plan, code) => {
           const scope =
