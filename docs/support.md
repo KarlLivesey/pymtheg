@@ -614,6 +614,8 @@ at most 10,000). The MCP tools run the same commands
 
 - Every query first syncs the index with the files; `--no-sync` answers from
   the index as it is, with stale-file warnings. `status` never indexes.
+- A file is taken as unchanged, without being read, while its size, times and
+  number in the file system are the same.
 - `graph index --full` reads and analyses every file again, also when nothing
   changed: for an index that looks wrong, or after a change outside the project
   (`GOMODCACHE`, say). Rust's cached toolchain answers stay while their key
