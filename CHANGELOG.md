@@ -1,5 +1,44 @@
 # Changes
 
+## 0.9.17
+
+When a save and a pull or an editor changed a plan at the same time, Pymtheg now puts the two together. Where both changed the same thing, you choose, in Studio or on the command line. Edits in larger TypeScript projects take about a quarter less processor time, and in trusted Rust projects many edits in other languages no longer take the Rust answers away.
+
+Upgrading from 0.9.16 does not change your planning database. Your code is indexed again at the next sync, which can take a while on a large project. In a trusted Rust project, that first index also runs rust-analyzer again.
+
+### A plan changed in two places
+
+- When a save has not reached the design files yet and a pull or an editor changes them, changes that do not touch each other go together by themselves, for commands, agents and Studio. Before, every command was refused until you had moved one side away with Git. If Git left conflict marks in a file, resolve those first (#2762).
+- Where both sides changed the same record, a person chooses. Studio shows both texts beside each other, one question at a time, and keeps nothing before you have seen all your choices. "Decide later" leaves the plan readable; saving waits until you have chosen (#2786).
+- On the command line, `pymtheg plan keep saved` or `pymtheg plan keep files` takes one side for everything. Or answer all questions together, for example `pymtheg plan keep saved R1 R4 files D2`. Where only a whole side can be kept, the command says so and explains `--whole` (#2762).
+- Two new records with the same ID can both be kept: `pymtheg plan keep both R12`. The one saved here gets the next free ID, and its connections, versions and code links go with it. Texts that mention the old ID stay as they are; the command names those it finds in what was changed on the same side (#2779).
+- A record that was renamed on one side and changed on the other stays one record (#2779).
+- Agents and scripts get the code `person-must-choose` for such a question. An agent is told to ask a person and to try again after they have chosen. A refused `pymtheg plan` command ends with exit code 3 (#2762, #2786).
+- A save looks at each design file once more right before it replaces it, so an edit made in that moment is very rarely written over: 1 time in 465 saves in a hard test, instead of 51 in 516. If writing stops, Pymtheg says what is missing from the files. Once writing is possible again, the next command finishes the save, or asks which changes to keep (#2768).
+
+### Studio
+
+- Suggestions of code for a planning record are right more often. We tested it on six public projects with commit messages in place of planning records: the function that the commit changed was among the first five suggestions in 22% to 56% of the cases, instead of 7% to 35%. Where nothing fits clearly, Studio says so (#2784).
+- After a change of words in a plan of 20,000 records, a record's page is there in 0.3 seconds instead of 2 (#2781).
+- The search in the documents, the attachments and the comparison of a linked record keep what they show while the plan is read again after a save (#2774).
+
+### Faster
+
+- An edit inside a function of a TypeScript project takes about a quarter less processor time in the running server, and up to half less when you edit the same file again: in mermaid 4.5 seconds instead of 9, in vite 19.5 instead of 26.5, in redux-toolkit 10 instead of 13. The first edits after opening a project still take longer than that. For this, the process that follows your edits keeps more parsed files, up to about 512 MiB for each open project, and less on a machine with little memory. With mermaid and redux-toolkit open together on a machine with 8 GB, memory at its highest was 5.1 GB instead of 6.4 (#2782).
+- After some edits inside a function, far fewer other files are analysed again. In trpc, one such edit now takes 3 files instead of 123. Several other projects gain little from this (#2769, #2778).
+- In a trusted Rust project, edits of TypeScript files and pages that the Rust build does not use can now leave the answers from rust-analyzer in place. In tauri, after one changed line of TypeScript and a query, `graph index` takes 1.8 seconds instead of 319 (#2760, #2783).
+- `pymtheg plan add` takes 10% to 38% less time in the four plans we tested. Its answer uses the code index from the save, so code that changes during the save is seen by the next command (#2776).
+
+### Rust
+
+- An import of everything in a module or enum, such as `use crate::log::*`, leads to that module or enum. In a trusted project, an import of a module itself does too, also when it is one of a library. In 15 projects this gives 1,080 more links. Where the file could also mean a function or macro of the same name, the import stays unresolved (#2785).
+
+### Fixes
+
+- A call through an object in TypeScript or JavaScript was still given as certain after `Reflect.defineProperty`, `Reflect.deleteProperty` or `Reflect.setPrototypeOf` had changed that object (#2778).
+- In TypeScript and JavaScript, a call such as `make()().run()`, where a function gives back another function, could be missing one of its possible targets (#2780).
+- In Studio, the keyboard could lose its place on the page when the source of linked code was open and that code was renamed or removed. It now stays at the linked code (#2789).
+
 ## 0.9.16
 
 A SvelteKit project that was only just cloned gets most of its links, before its own settings are generated. Queries that change nothing take about half the time in large projects. In Studio, an open record says first what to do next with it, and a phone shows the plan instead of toolbars.
