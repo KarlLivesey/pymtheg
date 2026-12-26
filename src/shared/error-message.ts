@@ -3,20 +3,29 @@
 export function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
-/** Keep validation locations and guidance, never dump validator internals. */
-export function errorMessage(error: unknown): string {
-  let message = (
-    error instanceof Error ? error.message : String(error)
-  ).replace(/^Error:\s*/, "");
+const textOf = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error)).replace(
+    /^Error:\s*/,
+    "",
+  );
+/** What is wrong with data that did not pass its schema; undefined for any
+ * other error. A ZodError's message is its issues as JSON (zod itself is not
+ * loaded here: the CLI's commands load this file at their start). */
+export function validationIssues(error: unknown): Issue[] | undefined {
   try {
-    // A ZodError's message is its issues as JSON (zod itself is not loaded
-    // here: the CLI's commands load this file at their start).
-    const issues: unknown = JSON.parse(message);
+    const issues: unknown = JSON.parse(textOf(error));
     if (Array.isArray(issues) && issues.length && issues.every(isIssue))
-      return validation(issues);
+      return issues;
   } catch {
     /* ordinary error text */
   }
+  return undefined;
+}
+/** Keep validation locations and guidance, never dump validator internals. */
+export function errorMessage(error: unknown): string {
+  const issues = validationIssues(error);
+  if (issues) return validation(issues);
+  let message = textOf(error);
   if (
     /^(Unexpected (end|token|non-whitespace).*JSON|[^:]*JSON.*position)/i.test(
       message,

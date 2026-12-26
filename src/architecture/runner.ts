@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { z } from "zod";
+import { RequestError } from "../shared/request-error.js";
 import { documentSchema } from "./schema.js";
 import { maxStoredDocuments, documentCountsWithinLimits } from "./limits.js";
 import { historySchema, historySummarySchema } from "./history.js";
@@ -28,7 +29,14 @@ export type ArchitectureWorkerInput =
 /** Messages posted back by the architecture worker thread. */
 export type ArchitectureWorkerMessage =
   | { id: number; kind: "indexed"; value: unknown }
-  | { id: number; kind: "failed"; message: string; stale?: true };
+  | {
+      id: number;
+      kind: "failed";
+      message: string;
+      stale?: true;
+      /** It was refused, with this HTTP status. */
+      refused?: number;
+    };
 export function indexInWorker(
   documents: ArchitectureDocument[],
   signal: AbortSignal,
@@ -197,7 +205,9 @@ function runInWorker<T>(
       } else if (reply.stale && !everyText) {
         again = true;
         done(null);
-      } else done(Error(reply.message || "Architecture indexing failed"));
+      } else if (reply.refused)
+        done(new RequestError(reply.refused, reply.message));
+      else done(Error(reply.message || "Architecture indexing failed"));
     };
     const failed = (error: Error) => done(error);
     const exited = (code: number) =>

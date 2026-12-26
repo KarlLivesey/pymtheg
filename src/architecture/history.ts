@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { RequestError } from "../shared/request-error.js";
 import { documentSetHash } from "./manifest.js";
 export { documentSetHash } from "./manifest.js";
 import { compareText } from "../shared/order.js";
@@ -201,9 +202,10 @@ export function historySummary(
   };
 }
 
-export class HistoryArchiveTooLarge extends Error {
+export class HistoryArchiveTooLarge extends RequestError {
   constructor() {
     super(
+      413,
       `Portable history exceeds the ${limits.archiveBytes / 2 ** 20} MiB archive limit. Existing history was not changed.`,
     );
   }

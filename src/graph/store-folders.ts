@@ -8,6 +8,7 @@
 // of it: a page of its children, largest first, and the counted links between
 // them.
 import { DatabaseSync } from "node:sqlite";
+import { RequestError } from "../shared/request-error.js";
 import { createHash } from "node:crypto";
 import { openDatabase } from "../storage/local.js";
 import { rolledBack } from "../storage/write-lock.js";
@@ -26,7 +27,7 @@ export function checkedPath(path: string): string {
       path.includes("\\") ||
       path.split("/").some((part) => !part || part === "." || part === ".."))
   )
-    throw Error("Expected a project-relative POSIX path");
+    throw new RequestError(400, "Expected a project-relative POSIX path");
   return path;
 }
 
