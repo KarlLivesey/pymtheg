@@ -48,6 +48,7 @@ export function CodeGraphPanel({
   onOpen,
   onSelect,
   onFocus,
+  listed,
   onShowInFile,
   onOpenProblem,
   onProblemRead,
@@ -68,6 +69,9 @@ export function CodeGraphPanel({
   onFocus: (node: FocusTarget, direction: "out" | "in") => void;
   onOpenProblem: (path: string) => void;
   onProblemRead: ((section: HTMLElement | null) => void) | null;
+  /** The list beside it: of its users, with those that are not certain, or of
+   * what it uses. */
+  listed: "in" | "out" | undefined;
   onShowInFile: ((path: string, id: string) => void) | null;
   pathStart: FocusTarget | null;
   onPathStart: (node: FocusTarget) => void;
@@ -357,20 +361,22 @@ export function CodeGraphPanel({
       )}
       {selected.type === "symbol" && detail?.exists && (
         <div className="code-graph-actions">
-          {(["out", "in"] as const).map((direction) => (
-            <button
-              key={direction}
-              className="button secondary"
-              onClick={() =>
-                onFocus(
-                  { id: selected.id, name: detail.name, file: detail.file },
-                  direction,
-                )
-              }
-            >
-              {direction === "out" ? "What this touches" : "What touches this"}
-            </button>
-          ))}
+          {(["out", "in"] as const)
+            .filter((direction) => direction !== listed)
+            .map((direction) => (
+              <button
+                key={direction}
+                className="button secondary"
+                onClick={() =>
+                  onFocus(
+                    { id: selected.id, name: detail.name, file: detail.file },
+                    direction,
+                  )
+                }
+              >
+                {direction === "out" ? "What this uses" : "Who uses this"}
+              </button>
+            ))}
           <CopyId key={selected.id} id={selected.id} label="Copy selector" />
           {source && <CopyLocation source={source} />}
           {onShowInFile && (
@@ -431,13 +437,16 @@ export function CodeGraphPanel({
         />
       )}
       {/* Not beside details that could not be read again: it may be of before. */}
-      {selected.type === "symbol" && details.last && !error && (
-        <PossibleCallers
-          key={selected.id}
-          id={selected.id}
-          after={details.last}
-        />
-      )}
+      {selected.type === "symbol" &&
+        details.last &&
+        !error &&
+        listed !== "in" && (
+          <PossibleCallers
+            key={selected.id}
+            id={selected.id}
+            after={details.last}
+          />
+        )}
       {fan && <FanTable fan={fan} />}
       {detail?.handedOver && (
         <section aria-label="Possible targets">

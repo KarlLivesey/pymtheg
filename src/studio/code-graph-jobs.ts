@@ -3,6 +3,7 @@
 // started on the first read, answering one request at a time in order.
 import { Worker } from "node:worker_threads";
 import type { NodeRef } from "../graph/store-view.js";
+import type { UsesQuery } from "../graph/uses.js";
 import type { SearchScope } from "./code-graph-detail.js";
 
 export type CodeGraphRequest =
@@ -14,7 +15,10 @@ export type CodeGraphRequest =
       anchor: string;
     }
   | { op: "file"; path: string; page: number; anchor: string }
-  | { op: "source" | "possible-callers"; id: string }
+  | { op: "source"; id: string }
+  | { op: "possible-callers"; id: string; under: string }
+  | ({ op: "uses"; id: string } & UsesQuery)
+  | { op: "lines"; path: string; line: number }
   | { op: "detail"; node: NodeRef; includeSource?: boolean }
   | { op: "search"; text: string; scope: SearchScope; path: string }
   | { op: "focus"; id: string; direction: "out" | "in"; depth: number }
