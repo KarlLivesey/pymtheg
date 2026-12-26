@@ -99,7 +99,7 @@ function inLargest(model: ProjectModel): number {
 }
 /** How many times as fast as in one process a full analysis is counted to be,
  * with so many workers. No more than it surely is: trpc's was 4 to 5 times with
- * six, but a busy machine gives them less. */
+ * five, but a busy machine gives them less. */
 export const fasterInWorkers = (
   model: ProjectModel,
   workers: number,
