@@ -337,11 +337,10 @@ export function CodeUses({
                 className="use-line more quiet"
                 data-row=""
                 aria-expanded={!!named}
-                onClick={() =>
-                  onListed({ ...listed, named: named ? 0 : 1 })
-                }
+                onClick={() => onListed({ ...listed, named: named ? 0 : 1 })}
               >
-                {named ? "▾" : "▸"} <SameName
+                {named ? "▾" : "▸"}{" "}
+                <SameName
                   may={may}
                   under={under}
                   isMore={uses.length > sameName.length || !!found?.tests}
@@ -360,7 +359,8 @@ export function CodeUses({
             {may.atLeast && (
               <p className="muted">
                 Only the first {may.looked.toLocaleString("en")} uncertain calls
-                were looked at{under && !uncertainHere && `: none of them is in ${under}`}.
+                were looked at
+                {under && !uncertainHere && `: none of them is in ${under}`}.
               </p>
             )}
           </section>
