@@ -925,6 +925,52 @@ const SHAPES: DependentShape[] = [
     to: "foo: B;",
   },
   {
+    name: "a window's member, had without writing Window",
+    files: {
+      "win2.ts":
+        'import type { T } from "./t";\ndeclare global { interface Window { ofView: T } }\nexport {};\n',
+      "use.ts":
+        "export const r = () => document.defaultView!.ofView.foo.go();\n",
+    },
+    from: "foo: A;",
+    to: "foo: B;",
+  },
+  {
+    name: "a library type extended by a base",
+    files: {
+      "base.ts":
+        'import type { T } from "./t";\nexport interface More { ofMore: T["foo"] }\n',
+      "reg.ts":
+        'import type { More } from "./base";\ndeclare global { interface RegExp extends More {} }\nexport {};\n',
+      "use.ts": "export const r = () => /x/.ofMore.go();\n",
+    },
+    from: "foo: A;",
+    to: "foo: B;",
+  },
+  {
+    name: "a member that await asks for",
+    files: {
+      "wait.ts":
+        'import type { T } from "./t";\ndeclare global { interface WeakRefConstructor { then(on: (x: T["foo"]) => void): void } }\nexport {};\n',
+      "use.ts": "export const r = async () => (await WeakRef).go();\n",
+    },
+    from: "foo: A;",
+    to: "foo: B;",
+  },
+  {
+    name: "two that add to one library type",
+    files: {
+      "two.ts":
+        'declare global { interface Navigator { ofOne: import("./t").T; plain: 1 } }\nexport {};\n',
+      "three.ts":
+        'declare global { interface Navigator { ofTwo: import("./t").T } }\nexport {};\n',
+      "use.ts":
+        "export const r = () => [navigator.ofOne.foo.go(), navigator.ofTwo.foo.go()];\n",
+    },
+    from: "foo: A;",
+    to: "foo: B;",
+  },
+  {
     name: "a type the compiler looks up",
     files: {
       "arr.ts":

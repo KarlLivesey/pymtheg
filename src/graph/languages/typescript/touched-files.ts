@@ -2,7 +2,6 @@
 // Which files an edit that others see touches, by declarations: a file whose
 // answers can change uses a declaration that the edit changed, or one that
 // says such a one outward, and so on, through any number of files.
-import { posix } from "node:path";
 import ts from "typescript";
 import {
   changedNames,
@@ -50,9 +49,9 @@ const ALIAS_TEXT =
 
 /**
  * The files of `now`, by their names in it, whose answers the edit can have
- * changed. Undefined where a name reaches files that do not write it: a type
- * the compiler itself looks up (`Array`), or a global that is no
- * declaration (analysis-workspace.ts).
+ * changed. Undefined where one can be reached that writes no name of it: by a
+ * member the compiler asks for itself (`then`, an index), or a global that is
+ * no declaration (analysis-workspace.ts).
  */
 export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
   const { before, now, file: edited, inferredSame } = edit;
@@ -282,9 +281,22 @@ export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
     return news;
   }
 
-  const ofTheLanguage = (source: ts.SourceFile) =>
-    now.isSourceFileDefaultLibrary(source) &&
-    /^lib\.(?:es|decorators)/.test(posix.basename(source.fileName));
+  const ofTheLibrary = (source: ts.SourceFile) =>
+    now.isSourceFileDefaultLibrary(source);
+  const reach = (name: string) => {
+    if (globals.has(name)) return;
+    globals.add(name);
+    for (const other of sources)
+      if (
+        // An edit changes nothing in the library's own files. Their types name
+        // each other so much that one touched would touch them all.
+        !ofTheLibrary(other) &&
+        (other.identifiers.has(name) ||
+          (name === JSX_NAMESPACE &&
+            other.languageVariant === ts.LanguageVariant.JSX))
+      )
+        queue.add(other.fileName);
+  };
   const seenOtherwise = new Set<string>();
   while (queue.size) {
     const file = queue.values().next().value!;
@@ -295,7 +307,9 @@ export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
     const writes = namesWritten(source);
     if ([...names.keys()].some((name) => writes.has(name))) touched.add(file);
     if (handOn(source, names)) {
-      if (declaresGlobalsOtherwise(source)) return undefined;
+      const umd = source.statements.find(ts.isNamespaceExportDeclaration);
+      if (umd) reach(umd.name.text);
+      else if (declaresGlobalsOtherwise(source)) return undefined;
       touched.add(file);
       again(file);
     }
@@ -317,30 +331,70 @@ export function touchedFiles(edit: TouchingEdit): Set<string> | undefined {
             inside.set(other, known.set(name, true));
             queue.add(other);
           }
-        } else if (!globals.has(name)) {
-          // The compiler looks up the language's own types (`Array`) with no
-          // name written; a browser's are reached by one (`window`).
-          if (
-            checker
-              .getSymbolAtLocation((node as ts.NamedDeclaration).name ?? node)
-              ?.declarations?.some((declaration) =>
-                ofTheLanguage(declaration.getSourceFile()),
-              )
-          )
-            return undefined;
-          globals.add(name);
-          for (const other of sources)
-            if (
-              other.identifiers.has(name) ||
-              (name === JSX_NAMESPACE &&
-                other.languageVariant === ts.LanguageVariant.JSX)
-            )
-              queue.add(other.fileName);
+        } else {
+          reach(name);
+          const key = `${file}\0${name}`;
+          if (seenOtherwise.has(key)) continue;
+          seenOtherwise.add(key);
+          const at = (node as ts.NamedDeclaration).name ?? node;
+          const ofLibrary = checker
+            .getSymbolAtLocation(at)
+            ?.declarations?.some((each) => ofTheLibrary(each.getSourceFile()));
+          if (!ofLibrary) continue;
+          // What this adds to a type of the library: a value of it is had
+          // without writing its name (`[]`, `document.defaultView`), and what
+          // was added only by writing the member's.
+          const added =
+            file === edited ? undefined : membersOf(node, [before, now]);
+          if (!added) return undefined;
+          for (const member of added) reach(member);
         }
       }
     }
   }
   return touched;
+}
+
+/** Members that the compiler asks a value for by itself, with no name written. */
+const ASKED_FOR = new Set(["then", "next", "return", "throw", "done", "value"]);
+/**
+ * The names of the members a global declaration adds to a type: those it
+ * writes, and those of what it extends, before and after the edit (both
+ * programs hold its very file). Undefined where one is had without a name.
+ */
+function membersOf(
+  node: ts.Node,
+  programs: readonly ts.Program[],
+): Set<string> | undefined {
+  // Only an interface adds members to a type. A variable or a function is had
+  // by its own name.
+  if (ts.isVariableDeclaration(node) || ts.isFunctionDeclaration(node))
+    return new Set();
+  if (!ts.isInterfaceDeclaration(node)) return undefined;
+  const names = new Set<string>();
+  for (const { name } of node.members) {
+    if (!name || !(ts.isIdentifier(name) || ts.isStringLiteral(name)))
+      return undefined;
+    names.add(name.text);
+  }
+  const bases = (node.heritageClauses ?? []).flatMap(({ types }) => types);
+  for (const checker of programs.map((program) => program.getTypeChecker()))
+    for (const base of bases) {
+      const type = checker.getTypeAtLocation(base);
+      if (
+        type.flags & ts.TypeFlags.Any ||
+        checker.getIndexInfosOfType(type).length ||
+        type.getCallSignatures().length ||
+        type.getConstructSignatures().length
+      )
+        return undefined;
+      for (const { escapedName } of checker.getPropertiesOfType(type)) {
+        const name = ts.unescapeLeadingUnderscores(escapedName);
+        if (name.startsWith("__@")) return undefined;
+        names.add(name);
+      }
+    }
+  return [...names].some((name) => ASKED_FOR.has(name)) ? undefined : names;
 }
 
 /** The top-level statement (or the end of the file, for a comment there) that
