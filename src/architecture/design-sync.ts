@@ -1114,8 +1114,8 @@ interface Screen extends LastPlan {
   notices: number | undefined;
 }
 const screens = new Map<string, Screen>();
-/** How long reads share one look at a folder that is refused, while nothing
- * is noticed of its files. */
+/** How long reads share one look at a folder that is refused, while its watch
+ * notices nothing. Without a watch each looks for itself. */
 const sharedLookMs = 1000;
 
 /** Has this process's reads of `root` go on with the store's plan while the
@@ -1207,8 +1207,9 @@ export async function loadDesignTextForRead(
     await noticesSoFar(root);
     const { at, notices } = screen;
     if (
-      vouchClock() - at < sharedLookMs &&
-      notices === watchMark(root)?.notices
+      notices !== undefined &&
+      notices === watchMark(root)?.notices &&
+      vouchClock() - at < sharedLookMs
     )
       return "current";
     // Looked at before it is loaded: a file mended in between is loaded, or
