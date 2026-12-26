@@ -30,6 +30,7 @@ test("a completed session with unresolved evidence is visibly not fully checked"
 
 test("what is said of a run is never stronger than what it did", () => {
   const property = (method, completion, outcome, more) => ({
+    assumptions: [],
     propertyId: "m.pym#M/" + method,
     analysisKind: "behaviour",
     diagnostics: [],
@@ -117,6 +118,19 @@ test("what is said of a run is never stronger than what it did", () => {
       [property("structural", "complete", "not_run")],
       plain,
       "1 not proven",
+    ],
+    // What an operation outside promises is trusted.
+    [
+      "check",
+      [
+        condition,
+        property("structural", "complete", "not_run", {
+          assumptions: ["Trusted"],
+        }),
+      ],
+      plain,
+      "",
+      "1 proven",
     ],
     ...["cancelled", "failed"].map((completion) => [
       "verify",

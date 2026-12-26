@@ -3,6 +3,7 @@
 // once, however many kinds of check met it, and each question without an
 // answer by what it asks.
 import type { Report } from "../reporting/report.js";
+import { isBroken, isUnproven } from "../reporting/standing.js";
 
 type Checked = Pick<Report, "diagnostics" | "results">;
 
@@ -26,11 +27,12 @@ export function findingsByFile(
       JSON.stringify([code, span.start, span.end, message]),
       severity === "error",
     );
-  for (const { propertyId, outcome, diagnostics: told } of results) {
+  for (const result of results) {
+    const { propertyId, diagnostics: told } = result;
     const at = propertyId.indexOf("#");
     if (
       at >= 0 &&
-      outcome === "counterexample" &&
+      isBroken(result) &&
       !told?.some(({ severity }) => severity === "error")
     )
       add(propertyId.slice(0, at), propertyId.slice(at), true);
@@ -47,11 +49,12 @@ export function questionsOf(
 ): { open: Set<string>; settled: Set<string> } {
   const open = new Set<string>(),
     settled = new Set<string>();
-  for (const { propertyId, completion } of results) {
+  for (const result of results) {
+    const { propertyId } = result;
     const at = propertyId.indexOf("#");
     if (at >= 0 && relative(propertyId.slice(0, at)) !== file) continue;
     const id = at >= 0 ? propertyId.slice(at) : propertyId;
-    (completion === "complete" ? settled : open).add(id);
+    (isUnproven(result) ? open : settled).add(id);
   }
   // Asked twice, one answer is an answer.
   for (const id of settled) open.delete(id);

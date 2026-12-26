@@ -363,6 +363,16 @@ test("each design keeps what its last check of each kind found, until it is mend
     assert.deepEqual(withMore.slice(0, 2), ["bad.pym 1 of 1", "m.pym 1 of 1"]);
     assert.match(withMore[2], /^look\.pym 0 of [1-9]/);
     assert.deepEqual(clean, ["good.pym"]);
+    // What is trusted is not open, and what is broken is not open as well.
+    await put("given.pym", "op pick() -> Bool ensures result;");
+    await run("given.pym");
+    await put("wrong.pym", "flow f() -> Nat { return false; }");
+    await run("wrong.pym");
+    const { designs } = (await studio.project(app.service)).known;
+    assert.ok((await facts())[1].includes("given.pym"));
+    assert.equal(designs.find((d) => d.file === "wrong.pym").unsettled, 0);
+    await rm(join(dir, "given.pym"));
+    await rm(join(dir, "wrong.pym"));
     await put("good.pym", source + "\n");
     assert.deepEqual((await facts())[1], []);
     await put("good.pym", source);
