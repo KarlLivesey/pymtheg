@@ -775,7 +775,15 @@ try {
     await expect(
       matches.getByRole("button", { name: "Link start", exact: true }),
     ).toHaveCount(0);
-    // The linked code is gone, and its preview with the focus in it.
+    // The linked code is gone, and its preview with the focus in it: first
+    // the source, which leaves the focus on the row's button, then the row.
+    await page.unroute(/\/api\/code-graph\/source\?/);
+    await page.route(/\/api\/code-graph\/source\?/, (route) =>
+      route.fulfill({ json: null }),
+    );
+    await createRequirement({ ...options, id: "R93", title: "And another" });
+    await expect(linked).toContainText("No source is available");
+    await expect(hideTotal).toBeFocused();
     await writeFile(join(root, "app.ts"), startFresh);
     await expect(linked).toContainText("not found");
     await expect(
