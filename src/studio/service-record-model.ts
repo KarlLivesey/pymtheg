@@ -29,8 +29,8 @@ import {
 import type { ArchitectureView } from "../architecture/view.js";
 import { StudioError } from "./errors.js";
 import { builtinTypeNames, primitiveTypeNames } from "../semantic/core.js";
-import * as architectureAccess from "./service-architecture-access.js";
-import type { ArchitectureAccess } from "./service-architecture-access.js";
+import * as architectureAccess from "../architecture/access.js";
+import type { ArchitectureAccess } from "../architecture/access.js";
 
 /** The language's own type names (`semantic/core.ts`): scalars are used as
  * they are; no other built-in name is ever declared. */

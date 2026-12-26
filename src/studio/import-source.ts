@@ -13,7 +13,7 @@ import {
 } from "../architecture/import-merge.js";
 import { importRemovesRecordsInUse } from "./service-architecture-imports.js";
 import { withImportInventory } from "../architecture/import-policy.js";
-import { prepareDesign } from "./prepare-design.js";
+import { prepareDesign } from "../architecture/prepare-design.js";
 import {
   bundleSchema,
   nonCanonicalDocumentPath,

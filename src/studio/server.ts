@@ -48,7 +48,7 @@ import {
 } from "./design-load-process.js";
 import { holdPlanning } from "./planning-watch.js";
 import { preferencesRoute, withPreferences } from "./preferences.js";
-import { withReaderLeases } from "./service-architecture-access.js";
+import { withReaderLeases } from "../architecture/access.js";
 import { here, leave } from "./visit.js";
 import { lastPlanRead } from "../architecture/design-sync.js";
 import { lastPlanHeader, writeLastPlan } from "../shared/last-plan.js";

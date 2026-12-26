@@ -1,43 +1,42 @@
 // SPDX-License-Identifier: MIT
-// Studio's architecture store handles: the writer, a read-only reader that is
-// reopened when another process changes the snapshot, and the one import or
-// saves, queued to run one at a time, which closing Studio aborts and awaits.
+// One caller's handles on the planning store (a command, an MCP server,
+// Studio): the writer, a read-only reader that is reopened when another
+// process changes the snapshot, and the imports or saves, queued to run one at
+// a time, which `close` aborts and awaits.
 import { existsSync } from "node:fs";
 import {
   type ArchitectureStore,
   closeArchitectureStore,
   closeStoreReadWorkers,
   openArchitectureStore,
+  storeActiveRevisionId,
   storeSnapshotChanged,
-} from "../architecture/store.js";
-import { withDesignLock } from "../architecture/design-lock.js";
-import { lookAtTouched } from "../architecture/design-held-save.js";
-import {
-  DesignFileChanged,
-  lookBeforeCommits,
-} from "../architecture/design-look.js";
+} from "./store.js";
+import { withDesignLock } from "./design-lock.js";
+import { lookAtTouched } from "./design-held-save.js";
+import { DesignFileChanged, lookBeforeCommits } from "./design-look.js";
 import {
   endRequestSnapshot,
   keepRequestSnapshot,
   requestScope,
   requestSnapshot,
   withRequestScope,
-} from "../architecture/request-scope.js";
+} from "./request-scope.js";
 import {
   loadDesignTextForRead,
   loadDesignTextForWrite,
   clearFailedWriteMark,
   markDesignWrite,
   saveWrittenDesign,
-} from "../architecture/design-sync.js";
+} from "./design-sync.js";
 import { initializeBeforeWrite } from "../project/workspace.js";
 import type { ProjectTrust } from "../shared/config.js";
 import { storagePath } from "../storage/local.js";
 import { fileStatKey } from "../graph/store-connection.js";
-import { StudioError } from "./errors.js";
-import type { FrozenIndex } from "../architecture/schema.js";
+import { RequestError } from "../shared/request-error.js";
+import type { FrozenIndex } from "./schema.js";
 
-/** What architecture access borrows from the Studio service that owns it. */
+/** What architecture access borrows from its owner. */
 export interface ArchitectureAccessHost {
   isClosed(): boolean;
   /** Whether the first write initialises the project, and its trust answer. */
@@ -140,7 +139,7 @@ export async function write<T>(
   signal: AbortSignal,
   operation: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
-  if (access.host.isClosed()) throw new StudioError(503, "Studio is closing");
+  if (access.host.isClosed()) throw new RequestError(503, "Studio is closing");
   const abort = new AbortController(),
     cancel = () => abort.abort();
   signal.addEventListener("abort", cancel, { once: true });
@@ -202,7 +201,7 @@ export async function write<T>(
     // Cancelled while it waited for the design lock: reported as a
     // cancelled write, as the write itself reports one.
     if (abort.signal.aborted && (error as Error)?.name === "AbortError")
-      throw new StudioError(409, "Architecture write cancelled");
+      throw new RequestError(409, "Architecture write cancelled");
     throw error;
   });
   const job = { abort, done };
@@ -225,7 +224,7 @@ export async function open(
   create = false,
   designWrite = true,
 ) {
-  if (access.host.isClosed()) throw new StudioError(503, "Studio is closing");
+  if (access.host.isClosed()) throw new RequestError(503, "Studio is closing");
   if (create) {
     endRequestSnapshot(access.root);
     const firstWrite = access.host.firstWrite();
@@ -264,7 +263,8 @@ export async function openReader(
   access: ArchitectureAccess,
 ): Promise<ArchitectureStore | null> {
   for (;;) {
-    if (access.host.isClosed()) throw new StudioError(503, "Studio is closing");
+    if (access.host.isClosed())
+      throw new RequestError(503, "Studio is closing");
     const read = requestSnapshot(access.root);
     if (read) return read;
     if (access.architectureStore) return access.architectureStore;
@@ -326,4 +326,30 @@ export async function close(access: ArchitectureAccess): Promise<void> {
   }
   for (const reader of access.retiredReaders) await closeReader(reader);
   access.retiredReaders.clear();
+}
+
+/** The active revision's ID, or null before any architecture exists. */
+export async function architectureHead(access: ArchitectureAccess) {
+  const store = await open(access);
+  return store ? storeActiveRevisionId(store) : null;
+}
+
+/** Runs `run` with the access its caller holds or, without one, with access
+ * to the project at `root` that ends with it. A project without a planning
+ * store is not initialised. */
+export async function withArchitectureAccess<T>(
+  root: string,
+  held: ArchitectureAccess | undefined,
+  run: (access: ArchitectureAccess) => Promise<T>,
+): Promise<T> {
+  if (held) return run(held);
+  const own = createArchitectureAccess(root, {
+    isClosed: () => false,
+    firstWrite: () => ({ initialize: false, trust: undefined }),
+  });
+  try {
+    return await run(own);
+  } finally {
+    await close(own);
+  }
 }
