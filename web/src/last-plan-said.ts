@@ -4,7 +4,12 @@
 // (api.ts), so it is never left to an event that may not come.
 import { readLastPlan, type SaidLastPlan } from "../../src/shared/last-plan";
 
-let said: SaidLastPlan = { refused: null, shown: true, count: 0 };
+let said: SaidLastPlan = {
+  refused: null,
+  asks: false,
+  shown: true,
+  count: 0,
+};
 const listeners = new Set<() => void>();
 
 /** Takes over what an answer said; one that was overtaken says nothing. */
