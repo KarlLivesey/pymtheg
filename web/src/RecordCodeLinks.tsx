@@ -20,6 +20,7 @@ import { CodeSuggestions } from "./CodeSuggestions";
 import { LinkCodeSearch } from "./LinkCodeSearch";
 import { IndexStatusError, ReindexCode, useCodeIndex } from "./ReindexCode";
 import { StateMark } from "./ui/StateMark";
+import { tellDone } from "./ui/undo";
 import { shownState } from "./ui/state";
 import { SaveButton, useSavingWaits } from "./SaveButton";
 
@@ -171,6 +172,25 @@ export function RecordCodeLinks({
       reload();
     };
   };
+  /** The same for a change of a link, with its way back. */
+  const changed = (words: string, name: string) => {
+    const tell = told("refreshed", name, () => "");
+    const at = section.current;
+    return (value: unknown) => {
+      tell(value);
+      const { status, undo } = value as { status: string; undo?: string };
+      if (status !== "refreshed") return;
+      tellDone({
+        text: words,
+        undo: async () => {
+          await api("architecture/code-links/undo", { undo });
+          reload();
+        },
+        here: () => !!at?.getClientRects().length,
+        focus: () => heading.current?.focus({ preventScroll: true }),
+      });
+    };
+  };
   // Accept a changed link after review (the CLI and MCP refresh), as shown.
   const accept = (link: Links["links"][number]) =>
     api("architecture/code-links/refresh", {
@@ -178,7 +198,7 @@ export function RecordCodeLinks({
       expectedTarget: link.target,
       expectedSource: link.sourceDigest,
     })
-      .then(told("refreshed", link.name, (n) => `Said that ${n} still fits.`))
+      .then(changed(`Said that ${link.name} still fits`, link.name))
       .catch(failed);
   // Link a proposed or candidate symbol the user chose (never automatic).
   const linkSymbol = (ref: string, name: string) =>
@@ -188,6 +208,7 @@ export function RecordCodeLinks({
         setNotice("");
         setEditError(`Could not link code: ${errorMessage(e)}`);
       });
+  const moved = (name: string) => changed(`The link goes to ${name} now`, name);
   /** The link whose code is gone goes to this declaration instead. */
   const relink = (link: Links["links"][number], ref: string, name: string) =>
     api("architecture/code-links/refresh", {
@@ -195,7 +216,7 @@ export function RecordCodeLinks({
       expectedTarget: link.target,
       to: ref,
     })
-      .then(told("refreshed", name, (n) => `The link goes to ${n} now.`))
+      .then(moved(name))
       .catch(failed);
   // Retargeting keeps the link ID, but needs a fresh confirmation.
   const [confirming, setConfirming] = useState<{
@@ -240,6 +261,7 @@ export function RecordCodeLinks({
         <button
           type="button"
           className="text-link"
+          data-remove-link={link.id}
           aria-expanded={open}
           aria-disabled={blocked}
           title={savingWaits}
@@ -410,11 +432,10 @@ export function RecordCodeLinks({
             ))}
           </ul>
           {reading && <p role="status">Updating linked code…</p>}
-          {codeIndex.indexExists !== false && (
+          {codeIndex.indexExists !== false && links.staleFiles > 0 && (
             <p className="muted">
-              {links.staleFiles
-                ? `${links.staleFiles} source files changed since the last code index; re-index to update these states.`
-                : "States are from the last code index."}
+              {links.staleFiles} source files changed since the last code index;
+              re-index to update these states.
             </p>
           )}
         </>
@@ -467,6 +488,7 @@ export function RecordCodeLinks({
             record={record}
             indexed={codeIndex.indexExists ?? true}
             onLinked={reload}
+            onReplacing={moved}
           />
         )}
       </MoreCode>
@@ -477,7 +499,7 @@ export function RecordCodeLinks({
           The code has not been indexed yet. Re-index it to check and link code.
         </p>
       )}
-      <ReindexCode onIndexed={reload} />
+      <ReindexCode hideIdle onIndexed={reload} />
     </section>
   );
 }

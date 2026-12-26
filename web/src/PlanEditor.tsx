@@ -305,8 +305,7 @@ export function PlanEditor({
                   onRefused(item.title, String(e));
                   if (
                     e instanceof ApiError &&
-                    e.status === 409 &&
-                    e.conflictKind !== "request"
+                    e.conflictKind === "architecture"
                   )
                     setConflict(true);
                 })

@@ -468,6 +468,7 @@ try {
   await expect(linked).toContainText("total (function)");
   // Deleting a record asks first, and is refused while code links to it.
   const detail = page.getByRole("main");
+  await detail.getByText("More about this record", { exact: true }).click();
   await detail.getByRole("button", { name: "Delete planning record" }).click();
   await detail
     .getByRole("group", { name: "Delete R2?" })
@@ -494,6 +495,7 @@ try {
   await expect(linked).toContainText(
     "No code clearly fits this record. Search for it below.",
   );
+  await detail.getByText("More about this record", { exact: true }).click();
   await detail.getByRole("button", { name: "Delete planning record" }).click();
   await detail
     .getByRole("group", { name: "Delete R4?" })
@@ -686,7 +688,8 @@ try {
       page.getByRole("heading", { level: 2, name: "Total", exact: true }),
     ).toBeVisible();
     await expect(linked).toContainText("total (function)");
-    await expect(linked).toContainText("kept current as files change");
+    // Nothing is said of an index that is kept current.
+    await expect(linked).not.toContainText("Code index");
     await expect(
       linked.getByRole("button", { name: "Re-index code" }),
     ).toHaveCount(0);
@@ -772,6 +775,12 @@ try {
     );
     await expect(copyTotal(3)).toBeFocused();
     await expect(linked).toContainText("code changed");
+    // That it still fits is taken back like any other change.
+    await decisions[0].click();
+    await expect(linked).not.toContainText("code changed");
+    await page.getByRole("button", { name: /^Undo/ }).click();
+    await expect(linked).toContainText("code changed");
+    await copyTotal(3).focus();
     await expect(
       matches.getByRole("button", { name: "Link start", exact: true }),
     ).toHaveCount(0);
@@ -795,6 +804,14 @@ try {
       .check();
     await search.fill("app.ts:2:18");
     await expect(matches).toContainText("startFresh (function) in app.ts:2:1");
+    // It takes the place of the one that is gone, and gives it back.
+    await linked.getByLabel("Link action").selectOption({ index: 1 });
+    await matches
+      .getByRole("button", { name: /^Replace total with startFresh/ })
+      .click();
+    await expect(linked).not.toContainText("not found");
+    await page.getByRole("button", { name: /^Undo/ }).click();
+    await expect(linked).toContainText("not found");
     // Closing Studio leaves nothing writing: the daemon it was the last
     // client of (no linger here) has released its lease and its socket.
     await app.close();

@@ -44,6 +44,7 @@ export function NextStep({
   onEdit,
   inspect,
   goTo,
+  pressAt,
   faults,
 }: {
   next: RecordNext;
@@ -55,6 +56,8 @@ export function NextStep({
   inspect: (id: string) => Promise<void>;
   /** Leads to a part further down. */
   goTo: (what: string, or?: string) => void;
+  /** Presses a button further down, or leads to `or`. */
+  pressAt: (button: string, or: string) => void;
   /** What stands under "What needs attention". */
   faults: number;
 }) {
@@ -81,6 +84,14 @@ export function NextStep({
     press(words, () => goTo(`[data-link="${CSS.escape(link)}"]`, heading));
   const toLink = (words: string) =>
     press(words, () => goTo("[data-more-code]", heading));
+  /** Asks at the link itself. */
+  const toRemove = (link: string) =>
+    saves("remove the link", () =>
+      pressAt(
+        `[data-remove-link="${CSS.escape(link)}"][aria-expanded="false"]`,
+        `[data-link="${CSS.escape(link)}"]`,
+      ),
+    );
   const toFaults = (words: string) =>
     press(words, () => goTo("[aria-label='What needs attention'] h3"));
   const many = (more: number) => (more > 0 ? ` and ${more} more` : "");
@@ -128,9 +139,7 @@ export function NextStep({
           <>
             Its code has not been read yet, so nothing is known of {next.code}
             {many(next.more)}.{" "}
-            {press("Read the code", () =>
-              goTo(".reindex-code button", heading),
-            )}
+            {press("Read the code", () => pressAt("[data-read-code]", heading))}
           </>
         );
       case "check-code":
@@ -145,12 +154,13 @@ export function NextStep({
           <>
             {next.code}
             {many(next.more)} are not found where they were:{" "}
-            {toLink("link what took their place")}, or remove the links.
+            {toLink("link what took their place")}, or{" "}
+            {toCode("remove the links", next.link)}.
           </>
         ) : (
           <>
             {next.code} is not found where it was:{" "}
-            {toLink("link what took its place")}, or remove the link.
+            {toLink("link what took its place")}, or {toRemove(next.link)}.
           </>
         );
       case "tell-apart":
@@ -158,7 +168,7 @@ export function NextStep({
           <>
             Which {next.code} was linked can no longer be told
             {next.more > 0 && `, nor for ${next.more} more`}:{" "}
-            {toLink("link the right one")}, or remove the link.
+            {toLink("link the right one")}, or {toRemove(next.link)}.
           </>
         );
       case "look-at-code":

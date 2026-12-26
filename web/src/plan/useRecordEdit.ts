@@ -53,9 +53,7 @@ const changedSince = (field: EditedField) =>
   new ChangedElsewhere(`The ${words[field]} was changed elsewhere since.`);
 const byAnother = (error: unknown) =>
   error instanceof ChangedElsewhere ||
-  (error instanceof ApiError &&
-    error.status === 409 &&
-    error.conflictKind !== "request");
+  (error instanceof ApiError && error.conflictKind === "architecture");
 const reasonOf = (error: unknown) =>
   byAnother(error) && error instanceof ApiError
     ? "The record was changed elsewhere since."
@@ -110,10 +108,16 @@ export function useRecordEdit(
       ? left.current
       : { revision: detail.revision, ...planEdit(detail) };
   }
-  async function write(at: Base, item: PlanItem, label: string) {
+  async function write(
+    at: Base,
+    item: PlanItem,
+    label: string,
+    /** Puts the record back as this revision has it. */
+    backTo?: string,
+  ) {
     const { id: revision } = (await api("architecture/plan", {
       revision: at.revision,
-      target: at.target,
+      target: { ...at.target, backTo },
       item,
       label: label.slice(0, 150),
       answer: "saved",
@@ -134,13 +138,12 @@ export function useRecordEdit(
       { ...before.item, [field]: value },
       `Update: ${field === "title" ? value : before.item.title}`,
     );
-    // The wording agreed to before is not kept with an accepted one.
-    if (field === "status" && before.item.previousDecision) return undefined;
     return async () => {
       await write(
-        { ...after, item: before.item },
+        after,
         before.item,
         `Undo: ${before.item.title}`,
+        before.revision,
       );
     };
   }
@@ -179,18 +182,14 @@ export function useRecordEdit(
         settle(value);
         tellDone({
           text: `Changed the ${words[field]} of ${name}`,
-          undo:
-            undo &&
-            (async () => {
-              try {
-                await next(undo);
-              } catch (error) {
-                throw error instanceof ApiError
-                  ? Error(reasonOf(error))
-                  : error;
-              }
-              settle(was);
-            }),
+          undo: async () => {
+            try {
+              await next(undo);
+            } catch (error) {
+              throw error instanceof ApiError ? Error(reasonOf(error)) : error;
+            }
+            settle(was);
+          },
           here: () => !!top.current?.getClientRects().length,
           focus: () =>
             top.current?.parentElement
