@@ -1036,7 +1036,7 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       JSON.stringify(early),
     );
     let connections;
-    const equalToCold = async (step) => {
+    const equalToCold = async (step, sourceFilter) => {
       const reader = openSqliteGraphStore(graph, undefined, { readOnly: true });
       const projectId = reader.projectId;
       graphStore.close(reader);
@@ -1048,7 +1048,7 @@ test("a running MCP server keeps the graph equal to a cold index as files change
           root,
           await discoverLanguages(),
           graphStore.graphStorage(cold),
-          { excludeDirectories: [".pymtheg"] },
+          { excludeDirectories: [".pymtheg"], sourceFilter },
         );
       } finally {
         graphStore.close(cold);
@@ -1183,6 +1183,54 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     revision = await synced(revision);
     if (revision === null) return;
     await equalToCold("ignore rules changed and changed back");
+    // A config that Git ignores is read, and watched, where another config
+    // names it: when it is made, changed and removed.
+    replace(".gitignore", ".gen/\n");
+    write(root, "app/tsconfig.json", '{"extends":"./.gen/tsconfig.json"}');
+    write(root, "app/lib/f.ts", "export function f() {}\n");
+    write(root, "app/use.ts", 'import { f } from "$lib/f";\nf();\n');
+    revision = await synced(revision);
+    if (revision === null) return;
+    const generated = (paths) =>
+      JSON.stringify({ compilerOptions: { paths: { "$lib/*": [paths] } } });
+    /** Whether a file beside the named one is read, and what the call is. */
+    const read = () => {
+      const reader = openSqliteGraphStore(graph, undefined, { readOnly: true });
+      try {
+        return [
+          !!graphStore.getFile(reader, "app/.gen/beside.ts"),
+          graphStore
+            .links(reader)
+            .find((l) => l.file === "app/use.ts" && l.kind === "calls")
+            ?.resolution,
+        ];
+      } finally {
+        graphStore.close(reader);
+      }
+    };
+    for (const [step, text, resolution] of [
+      ["made", generated("../lib/*"), "resolved"],
+      ["changed", generated("../gone/*"), "unresolved"],
+      ["removed", null, undefined],
+      ["made again", generated("../lib/*"), "resolved"],
+    ]) {
+      if (text === null) rmSync(join(root, "app/.gen"), { recursive: true });
+      else {
+        write(root, "app/.gen/tsconfig.json", text);
+        write(root, "app/.gen/beside.ts", "export const beside = 1;\n");
+      }
+      revision = await synced(revision);
+      if (revision === null) return;
+      await equalToCold(
+        `a named config that Git ignores ${step}`,
+        await projectSourceFilter(root),
+      );
+      assert.deepEqual(read(), [false, resolution], step);
+    }
+    rmSync(join(root, "app"), { recursive: true });
+    replace(".gitignore", "");
+    revision = await synced(revision);
+    if (revision === null) return;
     // A folder deleted and made again at its path is another folder: it is
     // watched again, so an edit in it after its first sync is noticed.
     rmSync(join(root, "src"), { recursive: true });

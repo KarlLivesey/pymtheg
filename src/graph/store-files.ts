@@ -311,6 +311,17 @@ export function fileInventory(db: DatabaseSync, path?: string) {
       cacheable: cacheable.has(row.path as string),
     }));
 }
+/** The context files that name others, or are named (`namedContexts`), alone:
+ * a project can have many thousands that do neither. */
+export function namingContexts(db: DatabaseSync): ContextFile[] {
+  return db
+    .prepare(
+      `SELECT body FROM graph_contexts
+        WHERE instr(body,'"followedBy":') OR instr(body,'"missingContexts":')`,
+    )
+    .all()
+    .map((row) => JSON.parse(row.body as string) as ContextFile);
+}
 export function contextInventory(db: DatabaseSync) {
   return db
     .prepare(

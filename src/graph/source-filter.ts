@@ -2,7 +2,7 @@
 // Which project files the graph reads: Git's ignore rules, read from files
 // as Git reads them (no program is run), plus the project's own
 // `graph.exclude` patterns. A file Git tracks is never ignored.
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
@@ -34,6 +34,10 @@ export interface SourceFilter {
   chains: Map<string, Rule[]>;
   tracked: Set<string>;
   trackedFolders: Set<string>;
+  /** Files that the project's own configs name (`admitNamed`), and the folders
+   * above them: taken as tracked ones are, where Git ignores them. */
+  named: Set<string>;
+  namedFolders: Set<string>;
 }
 
 /** A walk's answer for one entry: skip it, and whether what is below it is ignored. */
@@ -82,6 +86,8 @@ export function loadSourceFilter(
     chains: new Map(),
     tracked: new Set(),
     trackedFolders: new Set(),
+    named: new Set(),
+    namedFolders: new Set(),
   };
   if (!gitRoot) return filter;
   const gitDirectory = gitDirectoryOf(gitRoot);
@@ -104,21 +110,85 @@ export function loadSourceFilter(
         "/.",
       );
       filter.tracked.add(inside);
-      for (
-        let at = inside.indexOf("/");
-        at > 0;
-        at = inside.indexOf("/", at + 1)
-      )
-        filter.trackedFolders.add(inside.slice(0, at));
+      for (const folder of foldersAbove(inside))
+        filter.trackedFolders.add(folder);
     }
   return filter;
+}
+/** `a/b/c` is in `a` and in `a/b`. */
+function* foldersAbove(path: string) {
+  for (let at = path.indexOf("/"); at > 0; at = path.indexOf("/", at + 1))
+    yield path.slice(0, at);
+}
+
+/** Has walks take these project-relative paths, and nothing beside them, where
+ * Git ignores them. `graph.exclude` still leaves them out. */
+export function admitNamed(filter: SourceFilter, paths: Iterable<string>) {
+  for (const path of paths) {
+    filter.named.add(path);
+    for (const folder of foldersAbove(path)) filter.namedFolders.add(folder);
+  }
+}
+/** The same for these paths alone: what the configs name now. */
+export function nameOnly(filter: SourceFilter, paths: Iterable<string>) {
+  filter.named.clear();
+  filter.namedFolders.clear();
+  admitNamed(filter, paths);
+}
+/** The files that a project's captured configs name: those followed, and those
+ * that were not there. */
+export const namedContexts = (
+  contexts: readonly {
+    path: string;
+    followedBy?: string;
+    missingContexts?: string[];
+  }[],
+): string[] =>
+  contexts.flatMap(({ path, followedBy, missingContexts }) => [
+    ...(followedBy ? [path] : []),
+    ...(missingContexts ?? []),
+  ]);
+/** Whether walks take this path only because a config names it. */
+export function takenByName(filter: SourceFilter, path: string): boolean {
+  if (!filter.named.has(path)) return false;
+  const unnamed = { ...filter, named: NONE, namedFolders: NONE };
+  let ignored = false;
+  for (const here of [...foldersAbove(path), path]) {
+    const decision = decideEntry(unnamed, here, here !== path, ignored);
+    if (decision.skip) return true;
+    ignored = decision.ignored;
+  }
+  return false;
+}
+const NONE: Set<string> = new Set();
+
+/** Whether a walk of the project would take this file: through its folders'
+ * rules, and through no link. */
+export function walkTakes(
+  root: string,
+  filter: SourceFilter | undefined,
+  path: string,
+): boolean {
+  const parts = path.split("/");
+  let ignored = false;
+  for (let at = 1; at <= parts.length; at++) {
+    const here = parts.slice(0, at).join("/");
+    const folder = at < parts.length;
+    const stats = lstatSync(join(root, here), { throwIfNoEntry: false });
+    if (!(folder ? stats?.isDirectory() : stats?.isFile())) return false;
+    const decision = walkEntry(filter, here, parts[at - 1]!, folder, ignored);
+    if (decision.skip) return false;
+    ignored = decision.ignored;
+  }
+  return true;
 }
 
 /**
  * Whether two filters were loaded from the same inputs: Git's tracked files,
- * its exclude files and the `.gitignore` files above the project, and
- * `graph.exclude`. The project's own `.gitignore` files are read on use, so
- * they are not compared; a change to one is a change in the watched tree.
+ * its exclude files and the `.gitignore` files above the project, the files
+ * that configs name, and `graph.exclude`. The project's own `.gitignore` files
+ * are read on use, so they are not compared; a change to one is a change in the
+ * watched tree.
  */
 export function sameFilterInputs(
   a: SourceFilter | undefined,
@@ -144,14 +214,16 @@ export function sameFilterInputs(
   }
   if (a.tracked.size !== b.tracked.size) return false;
   for (const path of a.tracked) if (!b.tracked.has(path)) return false;
+  if (a.named.size !== b.named.size) return false;
+  for (const path of a.named) if (!b.named.has(path)) return false;
   return true;
 }
 
 /**
  * Whether a walk takes `path` (project-relative, under `parent`) and, for a
  * folder, whether everything below it is ignored. `parentIgnored` is the
- * parent folder's `ignored`. A tracked file is never skipped; an ignored
- * folder is entered only for the tracked files below it.
+ * parent folder's `ignored`. A tracked file is never skipped, nor is one that a
+ * config names; an ignored folder is entered only for those below it.
  */
 export function decideEntry(
   filter: SourceFilter,
@@ -163,8 +235,8 @@ export function decideEntry(
   const ignored =
     parentIgnored || lastMatch(gitRules(filter, path), full, folder);
   const tracked = folder
-    ? filter.trackedFolders.has(path)
-    : filter.tracked.has(path);
+    ? filter.trackedFolders.has(path) || filter.namedFolders.has(path)
+    : filter.tracked.has(path) || filter.named.has(path);
   // graph.exclude is the project's own choice: it applies to tracked files too.
   const excluded = lastMatch(filter.configured, full, folder);
   return { skip: excluded || (ignored && !tracked), ignored };
