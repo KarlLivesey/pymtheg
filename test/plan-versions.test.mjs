@@ -26,7 +26,7 @@ import {
 import { statusCarryHooks } from "../dist/architecture/plan-status-carry.js";
 import { storagePath } from "../dist/storage/local.js";
 import { createRequire, syncBuiltinESMExports } from "node:module";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { tmpdir } from "node:os";
 import {
   codeLinkHistory,
@@ -2091,6 +2091,29 @@ test("plan versions: built comes from code links; finish needs every item built,
       assert.equal(await readFile(file, "utf8"), "outside\n");
       // Written over, as the store holds it, for what follows.
       await saveDesignText(direct, true);
+      // So is one changed once the save has looked at all its files: each is
+      // looked at again right before it is replaced.
+      await writeStoreCodeLink(direct, "outside-check", {
+        record: "R1",
+        note: "again",
+      });
+      const fs = createRequire(import.meta.url)("node:fs");
+      const { lstatSync, readFileSync, writeFileSync } = fs;
+      fs.writeFileSync = (path, ...rest) => {
+        writeFileSync(path, ...rest);
+        if (String(path).endsWith(".tmp"))
+          writeFileSync(file, "outside, late\n");
+      };
+      syncBuiltinESMExports();
+      try {
+        assert.equal(await saveDesignText(direct), "changed-outside");
+      } finally {
+        fs.writeFileSync = writeFileSync;
+        syncBuiltinESMExports();
+      }
+      assert.equal(await readFile(file, "utf8"), "outside, late\n");
+      assert.ok(!(await readdir(dirname(file))).some((n) => /tmp$/.test(n)));
+      await saveDesignText(direct, true);
       // A save that removes one record file and writes another, with the
       // file it removes edited outside while it checks the other: the edit
       // is kept and the save refused, as an edit to a written file is.
@@ -2117,8 +2140,6 @@ test("plan versions: built comes from code links; finish needs every item built,
       const records = join(root, ".pymtheg/design/plan/records");
       const removedFile = join(records, `${first}.json`),
         checkedFile = join(records, `${last}.json`);
-      const fs = createRequire(import.meta.url)("node:fs");
-      const { lstatSync, readFileSync, writeFileSync } = fs;
       let edited = false;
       fs.lstatSync = (path, ...rest) => {
         if (!edited && String(path) === checkedFile) {
