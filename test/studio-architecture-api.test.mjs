@@ -2365,6 +2365,9 @@ test("a planning record shows its requirement links to code and their state afte
     // store changes meanwhile, and the second Studio closes.
     const second = await startStudio({ path: root });
     await second.designLoaded;
+    // Its watch's first load may still be telling its screens, by a read: held
+    // up with the lock, that read and a page's would be one wait, not two.
+    await until(() => !app.design.loading && !second.design.loading);
     const headBefore = await studio.architectureHead(app.service);
     let closing;
     try {

@@ -859,14 +859,17 @@
 .line-found:not(.old) .line-faults {
   color: var(--danger);
 }
-/* As wide as what they say at their longest: what stands before them stays. */
+/* As wide as what they say at their longest, while there is room: what stands
+   before them stays. */
 .statusbar > .draft-state {
-  flex: none;
+  flex: 0 1 11.5rem;
   justify-content: flex-end;
-  min-width: 11.5rem;
 }
 .line-place {
-  min-width: 13.5rem;
+  flex: 0 1 13.5rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -904,7 +907,7 @@
     display: none;
   }
   .statusbar > .draft-state {
-    min-width: 10.5rem;
+    flex-basis: 10.5rem;
   }
   .statusbar {
     min-height: 40px;
