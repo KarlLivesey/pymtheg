@@ -55,8 +55,9 @@ export interface Comparing {
   readonly contexts: readonly ContextFile[];
   readonly dependencies: DependencyInputs | undefined;
   readonly edit: ComparedEdit;
-  /** Those to compare, the largest first. */
-  readonly groups: readonly ProjectGroup[];
+  /** Those to compare, each run together (`compareTogether`), the largest
+   * first. */
+  readonly runs: readonly (readonly ProjectGroup[])[];
   /** What comparing them costs, worked out beforehand (scoped-cost.ts). */
   readonly cost: number;
   /** How many processes a full analysis would run. */
@@ -70,7 +71,7 @@ export interface Comparing {
 }
 interface Worker {
   readonly started: StartedWorker;
-  /** The groups it was handed and has not answered for. */
+  /** The runs it was handed and has not answered for. */
   readonly groups: Set<number>;
   /** How many messages to it are not yet written. */
   unsent: number;
@@ -78,12 +79,12 @@ interface Worker {
 
 /** How many processes of a full analysis's `workers` compare so many
  * programs in the memory there is, and the heap of each in MiB. */
-function processes({ model, workers, reserved, groups, cost }: Comparing) {
+function processes({ model, workers, reserved, runs, cost }: Comparing) {
   const least = Math.ceil((2 * process.memoryUsage().heapUsed) / MIB);
   const budget = memoryBudget(reserved) / MIB;
   const many = Math.min(
     workers,
-    Math.floor(groups.length / LEAST_PROGRAMS),
+    Math.floor(runs.length / LEAST_PROGRAMS),
     // Tests have small projects.
     testHooks().comparison
       ? workers
@@ -111,14 +112,14 @@ let rounds = 0;
 export function compareInWorkers(comparing: Comparing): {
   readonly handed: Promise<void>;
   finish(
-    compare: (group: ProjectGroup) => Comparison,
+    compare: (run: readonly ProjectGroup[]) => Comparison,
   ): Promise<string | undefined>;
   release(): void;
 } {
   const { model, edit, dependencies, signal, judge, started } = comparing;
   const round = ++rounds;
   const indexes = new Map(model.groups.map((group, index) => [group, index]));
-  const queue = comparing.groups.map((group) => indexes.get(group)!);
+  const queue = [...comparing.runs.keys()];
   /** Those without an answer yet, whoever has them. */
   const open = new Set(queue);
   const running = new Set<Worker>();
@@ -150,7 +151,11 @@ export function compareInWorkers(comparing: Comparing): {
     while (running.has(worker) && worker.groups.size < AHEAD && queue.length) {
       const index = queue.shift()!;
       worker.groups.add(index);
-      send(worker, { kind: "compare", index });
+      send(worker, {
+        kind: "compare",
+        index,
+        groups: comparing.runs[index]!.map((group) => indexes.get(group)!),
+      });
     }
   };
   const received = (worker: Worker, message: WorkerMessage) => {
@@ -265,7 +270,7 @@ export function compareInWorkers(comparing: Comparing): {
         // With no worker left to answer, what is open is done here.
         const index = queue.pop() ?? (busy ? undefined : [...open][0]);
         if (index !== undefined) {
-          reason = judge(compare(model.groups[index]!));
+          reason = judge(compare(comparing.runs[index]!));
           open.delete(index);
         } else if (await silent()) {
           stop(true);

@@ -648,16 +648,23 @@ test("TypeScript re-index equals cold: a project reference reads the edited file
 test("TypeScript re-index equals cold: an edit compared in several processes", async () => {
   const f = (body, result = "flag ? text : null") =>
     `export function pick(flag: boolean, text: string) {\n  ${body}return ${result};\n}\n`;
-  const loose = JSON.stringify({
-    compilerOptions: { strict: false, allowJs: true },
-    include: ["."],
-  });
+  // Each of settings of its own, but the last four: they are one program.
+  const loose = (depth) =>
+    JSON.stringify({
+      compilerOptions: {
+        strict: false,
+        allowJs: true,
+        jsxFactory: `h${depth}`,
+      },
+      include: ["."],
+    });
   const projects = Object.fromEntries(
-    Array.from({ length: 9 }, (_, at) => [
-      [`p${at}/tsconfig.json`, at ? loose : tsconfig(["."])],
+    Array.from({ length: 13 }, (_, at) => [
+      [`p${at}/tsconfig.json`, at ? loose(Math.min(at, 9)) : tsconfig(["."])],
       [
         `p${at}/use.ts`,
-        'import { pick } from "../lib/f";\ndeclare function see(x: string): { left(): void };\ndeclare function see(x: string | null): { right(): void };\nconst seen = see(pick(true, "a"));\nseen.left();\nseen.right();\n',
+        // Three of the four have no global that `lib/env.ts` declares.
+        `${at < 9 || at > 11 ? 'import "../lib/env";\n' : ""}import { pick } from "../lib/f";\ndeclare function see(x: string): { left(): void };\ndeclare function see(x: string | null): { right(): void };\nconst seen = see(pick(true, "a"));\nseen.left();\nseen.right();\npick(true, "a").toUpperCase();\n`,
       ],
     ]).flat(),
   );
@@ -697,8 +704,8 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       name: "where it is killed before it has any",
       group: "starting",
       edit: f("void 1;\n  ", "text"),
-      // Itself for the first attempt, then with the nine that see it.
-      extracted: 11,
+      // Itself for the first attempt, then with the thirteen that see it.
+      extracted: 15,
     },
     {
       name: "where it is stopped and takes nothing",
@@ -742,6 +749,43 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
       edit: f("void 2;\n  ", "[1]"),
       declined: ["no previous facts"],
     },
+    // What an edit changes of which projects may be compared together. With a
+    // count: how many of them the edit is then compared in as one program.
+    ...[
+      [
+        "with a global",
+        {
+          "p8/wide.ts": null,
+          "lib/f.ts": `${f("")}declare global {\n  var wide: 1;\n}\n`,
+        },
+      ],
+      ["without it", { "lib/f.ts": f("") }],
+      ["together", { "lib/f.ts": f("void 4;\n  ") }, 4],
+      ["one a script", { "p12/use.ts": "function see() {}\nsee();\n" }],
+      ["beside a script", { "lib/f.ts": f("void 5;\n  ") }, 0],
+      [
+        "a module again, with an import that it alone finds",
+        {
+          "p12/only.ts":
+            "export {};\ndeclare global {\n  interface String {\n    own(): void;\n  }\n}\n",
+          "p12/use.ts": `import "./only";\n${projects["p12/use.ts"]}"a".own();\n`,
+        },
+      ],
+      ["beside that import", { "lib/f.ts": f("void 6;\n  ") }, 4],
+      ["one with other settings", { "p12/tsconfig.json": tsconfig(["."]) }],
+      ["which sees the edit", { "lib/f.ts": f("void 6;\n  ", "text") }, 0],
+      [
+        "with the same settings, and without that import",
+        {
+          "p12/tsconfig.json": loose(9),
+          "p12/only.ts": null,
+          "p12/use.ts": projects["p12/use.ts"],
+        },
+      ],
+      ["together again", { "lib/f.ts": f("void 7;\n  ", "text") }, 4],
+      ["a global that one of them has", { "lib/f.ts": f("", "buildMode") }, 4],
+      ["which is read no more", { "lib/f.ts": f("", "text") }, 4],
+    ].map(([name, files, together]) => ({ name, files, together })),
   ];
   const set = ({ group = "none", hangs = "" } = {}) => {
     process.env.PYMTHEG_TEST_TS_COMPARISON = group;
@@ -755,20 +799,30 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
         // The largest is compared first, there. And the sources are more than
         // a pipe holds of what nobody reads.
         "p0/large.ts": `export {};\n// ${"-".repeat(2_000_000)}\n`,
-        "lib/tsconfig.json": loose,
+        "lib/tsconfig.json": loose(20),
         "lib/f.ts": f(""),
+        "lib/env.ts":
+          "export {};\ndeclare global {\n  var buildMode: string;\n}\n",
       },
       steps.map((step, at) => ({
         name: step.name,
-        edit: { [step.file ?? "lib/f.ts"]: step.edit },
-        scoped: !step.declined,
+        edit: step.files ?? { [step.file ?? "lib/f.ts"]: step.edit },
+        scoped: step.files ? step.together !== undefined : !step.declined,
         extracted: step.extracted,
         ...(step.cancelled && { cancelled: step.cancelled }),
         check: (_, report) => {
+          if (step.files) {
+            const { together = 0 } = step;
+            assert.equal(more("comparedTogether"), together, step.name);
+            return;
+          }
           assert.ok(
             step.file || more("comparisonWorkers") >= 1,
             `${step.name}: compared in this process alone`,
           );
+          const together = more("comparedTogether");
+          if (step.name === "there and here")
+            assert.equal(together, 4, step.name);
           assert.equal(more("workersHandedOn"), step.handedOn ?? 0, step.name);
           assert.deepEqual(report.analysisPaths[0].declined, step.declined);
           set(steps[at + 1]);

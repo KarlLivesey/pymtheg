@@ -3,7 +3,7 @@ import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
@@ -599,6 +599,32 @@ try {
   await mine.click();
   await expect(heading).toContainText("Step 1 mine");
   await expect(line("Step 1 mine")).toBeVisible();
+  // A design file that cannot be read is nobody's change: it is named, and
+  // what was typed is there to be saved once it can.
+  const file = join(root, ".pymtheg/design/plan/records/N8.json");
+  const whole = await readFile(file, "utf8");
+  await page.route(
+    "**/api/architecture/plan",
+    async (route) => {
+      await writeFile(file, `<<<<<<< HEAD\n${whole}`);
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await heading.click();
+  await page.keyboard.type(" once more");
+  await page.keyboard.press("Enter");
+  const refusal = detail
+    .getByRole("alert")
+    .filter({ hasText: "“Step 1 mine once more” was not kept" });
+  await expect(refusal).toContainText("records/N8.json");
+  await expect(mine).toHaveCount(0);
+  await writeFile(file, whole);
+  await refusal.getByRole("button", { name: "Try again" }).click();
+  await expect(detail.getByLabel("title", { exact: true })).toHaveValue(
+    "Step 1 mine once more",
+  );
+  await page.keyboard.press("Escape");
   // What is being written is not lost without a word.
   await heading.click();
   await page.keyboard.type(" and more");

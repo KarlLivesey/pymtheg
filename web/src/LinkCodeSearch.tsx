@@ -27,6 +27,7 @@ export function LinkCodeSearch({
   indexed = true,
   onOpenCode,
   onLinked,
+  onReplacing,
 }: {
   record: string;
   /** Undefined while the record's links are being refreshed. */
@@ -37,6 +38,9 @@ export function LinkCodeSearch({
   indexed?: boolean;
   onOpenCode: OpenCode;
   onLinked: () => void;
+  /** Before a link goes to the named code: gives what takes the answer, tells
+   * it with its way back and reads the links again. */
+  onReplacing: (name: string) => (answer: unknown) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   // A refresh must never silently switch a replacement to an add or a new target.
@@ -120,6 +124,7 @@ export function LinkCodeSearch({
     if (busy || unavailable) return;
     setBusy(true);
     setMessage(replacing ? "Replacing link…" : "Linking code…");
+    const replaced = replacing && onReplacing(hit.name);
     try {
       const result = (await (replacing
         ? api("architecture/code-links/refresh", {
@@ -131,15 +136,16 @@ export function LinkCodeSearch({
             record,
             selector: hit.node.id,
           }))) as { status: string; message: string };
-      setMessage(result.message);
+      setMessage(replaced ? "" : result.message);
       if (result.status === "created" || result.status === "refreshed") {
         setTarget("");
         setFound(null);
         setSuggestAt(undefined);
         setFilter(undefined);
         setQuery("");
-        onLinked();
+        if (!replaced) onLinked();
       }
+      replaced?.(result);
     } catch (e) {
       setMessage(e instanceof Error ? e.message : String(e));
       if (replacing && e instanceof ApiError && e.status === 409) onLinked();

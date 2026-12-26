@@ -67,6 +67,9 @@ export type ImportSource = Pick<
 >;
 export class ArchitectureConflict extends Error {
   readonly status = 409;
+  /** The design files cannot be loaded, whatever was to be written: nobody
+   * changed what the request is about. */
+  ofDesignFiles = false;
 }
 /** Another writer saved first: nothing of this request was saved, and
  * repeating it against the new revision is safe. Other conflicts need a

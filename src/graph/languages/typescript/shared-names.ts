@@ -64,20 +64,26 @@ export interface Additions {
   readonly seenBy: ReadonlySet<ts.SourceFile>;
 }
 
-/** What each file of a program adds, but for its default libraries. */
+/** What each file of a program adds, but for its default libraries. A file with
+ * an `earlier` text sees what either of the two writes. */
 export function additions(
   program: ts.Program,
+  earlier?: ts.SourceFile,
 ): ReadonlyMap<ts.SourceFile, Additions> {
   const found = new Map<ts.SourceFile, Additions>();
   for (const file of program.getSourceFiles()) {
     if (program.isSourceFileDefaultLibrary(file)) continue;
-    const added = additionsOf(program, file as Source);
+    const added = additionsOf(program, file as Source, earlier as Source);
     if (added) found.set(file, added);
   }
   return found;
 }
 
-function additionsOf(program: ts.Program, file: Source): Additions | undefined {
+function additionsOf(
+  program: ts.Program,
+  file: Source,
+  earlier: Source | undefined,
+): Additions | undefined {
   const options = program.getCompilerOptions();
   bindSourceFile!(file, options);
   const names = new Set<string>();
@@ -136,7 +142,10 @@ function additionsOf(program: ts.Program, file: Source): Additions | undefined {
     ]),
     seenBy: new Set(
       (program.getSourceFiles() as readonly Source[]).filter(
-        (other) => other !== file && sees(other),
+        (other) =>
+          other !== file &&
+          (sees(other) ||
+            (other.fileName === earlier?.fileName && sees(earlier))),
       ),
     ),
   };

@@ -66,25 +66,33 @@ export function Connections({
     setSaving(true);
     setError("");
     try {
-      await api("architecture/plan", {
+      const record = place.current?.closest(".architecture-detail");
+      const saved = (await api("architecture/plan", {
         revision,
         target: document,
         item: { ...item, linkReviewRevision: revision },
         label: `Its connections still fit: ${item.title}`.slice(0, 150),
         answer: "saved",
-      });
+      })) as { id: string };
       setLooking("");
-      // No way back is offered: from when on changes count is set anew.
+      const focus = () =>
+        record?.querySelector("h2")?.focus({ preventScroll: true });
       tellDone({
         text: `Said that what ${item.id} is connected with still fits`,
-        here: () => false,
+        undo: async () => {
+          await api("architecture/plan", {
+            revision: saved.id,
+            target: { ...document, backTo: revision },
+            item,
+            label: `Undo: ${item.title}`.slice(0, 150),
+            answer: "saved",
+          });
+        },
+        here: () => !!record?.getClientRects().length,
+        focus,
       });
       // The button goes with what it was about.
-      if (place.current?.contains(window.document.activeElement))
-        place.current
-          .closest(".architecture-detail")
-          ?.querySelector("h2")
-          ?.focus({ preventScroll: true });
+      if (place.current?.contains(window.document.activeElement)) focus();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
