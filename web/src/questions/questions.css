@@ -2,7 +2,7 @@
 .architecture-workspace:has(> .questions) {
   flex: 1;
   padding: 0;
-  background: var(--surface);
+  background: var(--canvas);
 }
 .main-workspace
   > div:not([hidden]):has(> .architecture-workspace > .questions) {
@@ -27,6 +27,7 @@
   padding-bottom: var(--space-6);
 }
 .questions-one {
+  background: var(--surface);
   padding: var(--space-4) var(--space-6) var(--space-8);
 }
 .questions-back {
@@ -50,7 +51,7 @@
   }
 }
 @media (max-width: 700px) {
-  .app-shell:has(.questions) {
+  .app-shell:has(.questions[data-open]) {
     background: var(--surface);
   }
   :is(.answer-field, .only-here) .answer-actions {
@@ -67,6 +68,7 @@
   margin: 0;
   padding: var(--space-4) var(--space-4) var(--space-1);
   color: var(--ink-2);
+  font-family: var(--sans);
   font-size: var(--text-body);
 }
 .question-list h2 span {
@@ -94,7 +96,7 @@
   overflow-wrap: anywhere;
 }
 .question-list li > button:hover {
-  background: var(--surface-2);
+  background: var(--surface);
 }
 .question-list li > button[aria-current] {
   background: var(--selection);
@@ -131,8 +133,8 @@
   color: var(--ink-2);
 }
 .question-sign.yours {
-  fill: currentColor;
-  color: var(--lichen);
+  fill: var(--slate-waits);
+  color: var(--slate-waits-edge);
 }
 .question-sign.answered {
   color: var(--built);

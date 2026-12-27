@@ -461,6 +461,7 @@
     padding: var(--space-2) var(--space-3);
   }
   .design-board .code-graph-selected h2 {
+    font-family: var(--sans);
     font-size: var(--text-lead);
     margin: 0;
   }

@@ -4,7 +4,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(320px, 460px);
   grid-template-rows: auto 1fr;
   flex: 1 0 auto;
-  background: var(--surface);
+  background: var(--canvas);
 }
 .home-top {
   grid-column: 1 / -1;
@@ -31,7 +31,6 @@
   margin-bottom: var(--space-2);
   padding: var(--space-4);
   border-radius: var(--corner-panel);
-  background: var(--canvas);
 }
 .home-waits > .button {
   margin: var(--space-1) 0 var(--space-3);
@@ -47,7 +46,7 @@
   overflow-wrap: anywhere;
 }
 .home-asked:hover {
-  background: var(--canvas);
+  background: var(--surface);
 }
 .home-asked :is(strong, small) {
   display: block;
@@ -66,7 +65,7 @@
   gap: var(--space-8);
   min-width: 0;
   padding: var(--space-4) var(--space-6) var(--space-6);
-  border-left: 1px solid var(--line);
+  border-left: 1px solid transparent;
 }
 .home section > header {
   display: flex;
@@ -78,7 +77,8 @@
 }
 .home section > header > h2 {
   margin: 0;
-  font-size: var(--text-lead);
+  font-family: var(--title);
+  font-size: var(--text-group);
   line-height: 28px;
 }
 .home-next .version-progress {
@@ -106,7 +106,7 @@
   overflow-wrap: anywhere;
 }
 :is(.home-row, .home-wrong):hover {
-  background: var(--canvas);
+  background: var(--surface);
 }
 .home-first,
 .home-row {
@@ -118,7 +118,7 @@
   margin-bottom: var(--space-2);
   padding: var(--space-4);
   border-radius: var(--corner-panel);
-  background: var(--canvas);
+  background: var(--surface);
 }
 .home-first:hover {
   background: var(--selection);
@@ -241,7 +241,7 @@
 .home-awaited span {
   height: 28px;
   border-radius: var(--corner);
-  background: var(--canvas);
+  background: var(--line);
 }
 @media (max-width: 920px) {
   /* What is below comes into sight only where it stays. */
@@ -253,7 +253,7 @@
     grid-template-rows: auto auto 1fr;
   }
   .home-beside {
-    border-top: 1px solid var(--line);
+    border-top: 1px solid transparent;
     border-left: 0;
   }
   :is(.home-next, .home-waits, .home-beside) {

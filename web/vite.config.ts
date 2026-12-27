@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { defineConfig, type Plugin } from "vite";
 
-/** Asks for the two everyday font files with the page, not once text needs
+/** Asks for the three everyday font files with the page, not once text needs
  * them: nothing is drawn in another typeface first. */
 const preloadFonts: Plugin = {
   name: "studio-preload-fonts",

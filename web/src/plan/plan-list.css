@@ -6,17 +6,17 @@
   min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  background: var(--surface);
+  background: var(--canvas);
   scroll-padding: 4px;
 }
 /* The list fills its place; the open record stands beside it. */
 .architecture-workspace:has(> .plan-records) {
   flex: 1;
   padding: 0;
-  background: var(--surface);
+  background: var(--canvas);
 }
 .architecture-browser.plan-records {
-  background: var(--surface);
+  background: var(--canvas);
   margin: 0;
   gap: 0;
 }
@@ -114,7 +114,7 @@
     margin: 0;
     padding: 0;
     border-color: transparent;
-    background: var(--surface);
+    background: var(--canvas);
     font-size: var(--text-lead);
   }
   .plan-records .back-sign {
@@ -138,7 +138,7 @@
     display: none;
   }
   .plan-records {
-    background: var(--surface);
+    background: var(--canvas);
   }
   /* One line stays in reach: back, what it is, Edit. */
   .plan-records > .architecture-back {
@@ -199,7 +199,7 @@
   white-space: nowrap;
 }
 .plan-row:hover {
-  background: var(--surface-2);
+  background: var(--surface);
 }
 .plan-row[aria-current] {
   background: var(--selection);
@@ -289,7 +289,7 @@
   width: 40%;
   height: 8px;
   border-radius: var(--corner);
-  background: var(--surface-2);
+  background: var(--surface);
 }
 .plan-list-more {
   margin: 0;

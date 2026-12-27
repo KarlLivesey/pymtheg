@@ -1580,6 +1580,7 @@
 }
 .scaffold-export > h2 {
   margin: 0 0 var(--space-2);
+  font-family: var(--sans);
   font-size: var(--text-lead);
 }
 .scaffold-export h3 {
@@ -1859,6 +1860,7 @@
   overflow-wrap: anywhere;
 }
 .architecture-import-scope h2 {
+  font-family: var(--sans);
   font-size: var(--text-lead);
   margin: var(--space-3) 0 var(--space-1);
 }
@@ -3675,7 +3677,7 @@
 .code-graph-canvas {
   border: 1px solid var(--line);
   border-radius: var(--corner-panel);
-  background: var(--surface);
+  background: var(--canvas);
   min-height: 480px;
 }
 .code-graph-loading {
@@ -3810,7 +3812,8 @@
   background: var(--surface);
 }
 .code-graph-panel h2 {
-  font-size: var(--text-lead);
+  font-family: var(--title);
+  font-size: var(--text-group);
   margin: var(--space-1) 0 var(--space-2);
   overflow-wrap: anywhere;
 }

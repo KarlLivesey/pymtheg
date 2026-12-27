@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Every state the server knows, as Studio shows it: one of seven marks, a
+// Every state the server knows, as Studio shows it: one of eight marks, a
 // plain word and a tone. The words are said here and nowhere else.
 
 export type Mark =
@@ -9,7 +9,8 @@ export type Mark =
   | "built"
   | "accepted"
   | "drifted"
-  | "dropped";
+  | "dropped"
+  | "waits";
 
 export interface ShownState {
   mark: Mark;

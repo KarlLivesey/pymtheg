@@ -23,7 +23,7 @@
 }
 .segmented button[aria-pressed="true"] {
   background: var(--selection);
-  color: var(--action);
+  color: var(--ink);
   font-weight: 600;
 }
 @media (forced-colors: active) {
