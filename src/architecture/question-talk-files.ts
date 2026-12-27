@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { designFolder } from "../storage/layout.js";
-import { readDesignFile } from "./design-folder.js";
+import { readDesignFile, refuseLaterDesign } from "./design-folder.js";
 import { keepOutOfGit } from "../storage/local.js";
 import { fileName } from "./design-text.js";
 import { ArchitectureConflict } from "./import-merge.js";
@@ -50,13 +50,19 @@ export interface TalkPlace {
 export const inDesign = `${designFolder}/talk`;
 export const onThisMachine = ".pymtheg/shared/talk";
 
+/** Asked before anything in a place is made, changed or removed. */
+export function toChange({ root, base }: TalkPlace) {
+  if (base === inDesign) refuseLaterDesign(root);
+}
 /** The folder's path, each step of it a real folder; null when there is
  * none, unless it is to be made. */
 export function talkFolder(
-  { root, base }: TalkPlace,
+  place: TalkPlace,
   name: string | undefined,
   make: boolean,
 ): string | null {
+  if (make) toChange(place);
+  const { root, base } = place;
   let path = root;
   for (const step of [
     ...base.split("/"),

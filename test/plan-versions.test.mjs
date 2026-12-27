@@ -1534,11 +1534,11 @@ test("plan versions: built comes from code links; finish needs every item built,
       for (const [text, says] of [
         [
           '{ "format": 2, "writtenBy": "0.12.0" }',
-          /^This plan needs a later Pymtheg \(it was written by 0\.12\.0\)\. Upgrade; nothing was changed\.$/,
+          /^This plan needs a later Pymtheg \(it was written by 0\.12\.0\)\. Upgrade with pymtheg upgrade; nothing was changed\.$/,
         ],
         [
           '{ "format": 2, "writtenBy": "\\u001b[31m" }',
-          /^This plan needs a later Pymtheg\. Upgrade; nothing was changed\.$/,
+          /^This plan needs a later Pymtheg\. Upgrade with pymtheg upgrade; nothing was changed\.$/,
         ],
         ['{ "format": "2" }', /design\/format\.json is not valid: "format"/],
         ['{ "format": 2', /design\/format\.json is not valid JSON at line 1/],

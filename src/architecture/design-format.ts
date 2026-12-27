@@ -10,6 +10,7 @@
  * a plan that has it. */
 import { z } from "zod";
 import { designFolder } from "../storage/layout.js";
+import { identity } from "../shared/identity.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { jsonProblem } from "./plan-text.js";
 
@@ -54,6 +55,6 @@ export function refuseLaterFormat(text: string): void {
   const { format, writtenBy } = data;
   if (format > readable)
     throw new LaterDesign(
-      `This plan needs a later Pymtheg${writtenBy ? ` (it was written by ${writtenBy})` : ""}. Upgrade; nothing was changed.`,
+      `This plan needs a later Pymtheg${writtenBy ? ` (it was written by ${writtenBy})` : ""}. Upgrade with ${identity.cli} upgrade; nothing was changed.`,
     );
 }

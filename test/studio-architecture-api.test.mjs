@@ -2304,7 +2304,7 @@ test("a planning record shows its requirement links to code and their state afte
       [
         true,
         true,
-        "This plan needs a later Pymtheg. Upgrade; nothing was changed.",
+        "This plan needs a later Pymtheg. Upgrade with pymtheg upgrade; nothing was changed.",
       ],
     );
     await rm(formatFile);

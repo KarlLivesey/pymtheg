@@ -147,10 +147,16 @@ export function designFiles(
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
-  const format = join(top, formatFile);
+  refuseLaterDesign(root);
+  return walkFolder(root, top, known, withText);
+}
+/** Refuses a design folder that a later release wrote. Whoever changes a file
+ * in it asks this first, and changes nothing where it throws: the design lock
+ * does for what holds it, `toChange` for talk, and `init`. */
+export function refuseLaterDesign(root: string): void {
+  const format = join(root, designFolder, formatFile);
   if (lstatSync(format, { throwIfNoEntry: false }))
     refuseLaterFormat(readDesignFile(format));
-  return walkFolder(root, top, known, withText);
 }
 function* walkFolder(
   root: string,
