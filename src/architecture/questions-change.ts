@@ -66,7 +66,6 @@ import {
   timeAfter,
 } from "./question-talk-files.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
-import { takeFeedback } from "./feedback-change.js";
 import type { PlanItem } from "./schema.js";
 import {
   type Reading,
@@ -206,8 +205,13 @@ const inOpenVersion = (id: string) => (target: table.VersionTarget) => {
   if (table.openVersion(target.db))
     table.planItemsIn(target, [{ item: id }], () => []);
 };
-function requireRecords({ plan }: Reading, about: readonly string[]) {
-  const unknown = about.filter((id) => !plan.records.progressFacts(id));
+type HasRecord = (id: string) => boolean;
+const inPlan =
+  ({ plan }: Reading): HasRecord =>
+  (id) =>
+    !!plan.records.progressFacts(id);
+function requireRecords(hasRecord: HasRecord, about: readonly string[]) {
+  const unknown = about.filter((id) => !hasRecord(id));
   if (unknown.length)
     throw new PlanVersionError(
       "item-not-found",
@@ -215,6 +219,19 @@ function requireRecords({ plan }: Reading, about: readonly string[]) {
       unknown,
     );
 }
+function questionBegins({ ask, by, now }: { ask: Ask; by: Who; now?: Date }) {
+  const asked = askedFrom(ask, {
+    key: randomUUID(),
+    by,
+    at: (now ?? new Date()).toISOString(),
+  });
+  const turn = turnsOf(asked, [])[0]!;
+  return { asked, turn, about: recordsAbout([turn]) };
+}
+/** Refuses what `askQuestion` would refuse in a project without a plan, and
+ * writes nothing: to be asked before one is set up. */
+export const checkFirstQuestion = (input: { ask: Ask; by: Who }) =>
+  requireRecords(() => false, questionBegins(input).about);
 
 export interface AskedQuestion {
   question: string;
@@ -235,17 +252,11 @@ export interface AskedQuestion {
 export async function askQuestion(
   input: WriteInput & { ask: Ask; by: Who; now?: Date },
 ): Promise<AskedQuestion> {
-  const { title, situation } = input.ask;
-  const asked = askedFrom(input.ask, {
-    key: randomUUID(),
-    by: input.by,
-    at: (input.now ?? new Date()).toISOString(),
-  });
-  const turn = turnsOf(asked, [])[0]!,
-    about = recordsAbout([turn]);
+  const { title, situation } = input.ask,
+    { asked, turn, about } = questionBegins(input);
   const saved = await onNewestPlan(async () => {
     const found = await reading(input, (now) => {
-      requireRecords(now, about);
+      requireRecords(inPlan(now), about);
       for (const record of now.plan.records.ofKinds(questions)) {
         if (record.title !== title || record.detail !== situation) continue;
         const before = questionFrom(now, record);
@@ -587,7 +598,6 @@ export interface TakenAnswer {
  * nothing is new. A checkout that cannot be written to takes nothing: it shows
  * the answers all the same. */
 export async function takeAnswers(input: WriteInput): Promise<TakenAnswer[]> {
-  await takeFeedback(input);
   const root = await projectRoot(input.root),
     taken: TakenAnswer[] = [];
   const { all } = betweenCheckouts(root, "mine");
@@ -805,7 +815,7 @@ export function answerQuestion(
         ...turnFrom(input.reply, { by: input.by, at }, asked, answers),
       };
       const about = question.owner ? [] : recordsAbout([turn]);
-      requireRecords(now, about);
+      requireRecords(inPlan(now), about);
       const next = conversation(asked, [...answers, turn]);
       const isNew = next.settled?.turn === answers.length + 1;
       const turns = turnsOf(asked, answers);

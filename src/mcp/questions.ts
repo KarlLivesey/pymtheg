@@ -29,6 +29,7 @@ import {
 import {
   sayFeedback,
   takeBackFeedback,
+  takeFeedback,
 } from "../architecture/feedback-change.js";
 import { discardDrafts, draftOf } from "../architecture/questions-drafts.js";
 import { heardFrom } from "../architecture/questions-news.js";
@@ -161,7 +162,7 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
             .optional()
             .describe("discard: the ids of drafts of your own"),
           about: z
-            .union([z.string().max(1000), z.array(placeSchema).max(20)])
+            .union([z.string().max(1000), z.array(placeSchema).max(50)])
             .optional()
             .describe(
               "why: a record, question or decision (R1), a place or symbol in the code (src/store.ts:40), or words. say: a list of records of the plan, or files with a line",
@@ -222,6 +223,9 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
                 if (isWrite) throw error;
                 return [];
               });
+        // What is refused has changed nothing: only a look brings it home.
+        if (a.action === "list" || a.action === "read")
+          await takeFeedback({ root });
         if (!isWrite) await loadDesignTextForRead(root);
         const common = {
           root,

@@ -272,8 +272,8 @@ export async function listQuestions(
     }
     const unreadable: string[] = [];
     if (input.only !== "questions")
-      for (const one of allFeedback(now.root, (name) =>
-        unreadable.push(name),
+      for (const one of allFeedback(now.root, (_, folder) =>
+        unreadable.push(folder),
       )) {
         const { id, start, said, waitsFor, speaker, last } = one;
         const group =

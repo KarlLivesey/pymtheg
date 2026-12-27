@@ -2,14 +2,13 @@
 /** `pymtheg feedback …`: saying what one notices, and what became of it.
  * Arguments and wording only; the rest is architecture/feedback-*.ts. */
 import { parseArgs } from "node:util";
-import { projectRoot } from "../architecture/code-links-store.js";
 import {
+  beginning,
   sayFeedback,
   takeBackFeedback,
   takeFeedback,
   writeToFeedback,
   type FeedbackChanged,
-  type Place,
 } from "../architecture/feedback-change.js";
 import {
   readFeedback,
@@ -21,7 +20,6 @@ import type { Does } from "../architecture/question-talk.js";
 import { errorMessage } from "../shared/error-message.js";
 import { commandLine, optionWords } from "./command-line.js";
 import { becameWords, listLines, placeWords } from "./questions-list.js";
-import { initialiseForCliWrite } from "./main-trust.js";
 import {
   doing,
   indented,
@@ -83,22 +81,10 @@ const writes: Record<string, Does | undefined> = {
   reopen: "opens",
 };
 
-/** `src/a.ts:4`, `src/a.ts` or `R1`: what has a slash or a dot is a file. */
-function placeOf(text: string): Place {
-  const [, path = text, line] = /^(.+?):(\d{1,9})$/.exec(text) ?? [];
-  return line !== undefined || /[/.]/.test(path)
-    ? {
-        of: "file",
-        path: path.replace(/^\.\//, ""),
-        ...(line === undefined ? {} : { line: Number(line) }),
-      }
-    : { of: "record", id: text };
-}
-
 function placeLines(one: AboutNow): string[] {
   const heading = `About ${placeWords(one)}`;
   if (one.of !== "file" || !("wasLine" in one)) return [heading];
-  const { lines, line, nowAt = [], text } = one;
+  const { lines, line, nowAt = [], text, isCut } = one;
   if (lines)
     return [
       `${heading}:`,
@@ -107,7 +93,7 @@ function placeLines(one: AboutNow): string[] {
       ),
     ];
   return [
-    `${heading}. ${nowAt.length ? `${nowAt.length} lines have these words now: ${nowAt.slice(0, 20).join(", ")}` : `The line is gone. It was: ${text}`}`,
+    `${heading}. ${nowAt.length ? `${isCut ? "It is long, and only its beginning is known. So begin now" : `${nowAt.length} lines have these words now`}: ${nowAt.slice(0, 20).join(", ")}` : `The line is gone. It was: ${text}`}`,
   ];
 }
 
@@ -209,13 +195,20 @@ export async function feedbackCommand(
         ...optionWords(values, Object.keys(more)),
         ...optionWords(more),
       ]);
-    const isWrite = sub !== "list" && sub !== "read";
-    if (isWrite) await initialiseForCliWrite(values.root, signal);
-    const root = await projectRoot(values.root),
-      { is, name, who } = await speaker(values, root, signal),
-      you = { is, ...(name ? { name } : {}) },
+    const say = { words: first ?? "", about: values.about ?? [] };
+    const { root, is, name, who } = await speaker(
+      values,
+      signal,
+      sub === "say"
+        ? (root, who) =>
+            void beginning(root, () => false, { ...say, by: who() })
+        : undefined,
+    );
+    const you = { is, ...(name ? { name } : {}) },
       common = { root, signal };
-    await takeFeedback(common);
+    // What others wrote is brought home when somebody looks; what is refused
+    // has changed nothing.
+    if (sub === "list" || sub === "read") await takeFeedback(common);
     let data: object, lines: string[];
     if (sub === "list") {
       const list = await listQuestions({
@@ -251,12 +244,7 @@ export async function feedbackCommand(
     } else {
       const done =
         sub === "say"
-          ? await sayFeedback({
-              ...common,
-              by: who(),
-              words: first ?? "",
-              about: (values.about ?? []).map(placeOf),
-            })
+          ? await sayFeedback({ ...common, ...say, by: who() })
           : await writeToFeedback({
               ...common,
               by: who(),

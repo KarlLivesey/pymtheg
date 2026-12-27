@@ -30,6 +30,7 @@ import {
 import {
   sayFeedback,
   takeBackFeedback,
+  takeFeedback,
 } from "../architecture/feedback-change.js";
 import { readQuestion } from "../architecture/questions-read.js";
 import { whyOf } from "../architecture/questions-why.js";
@@ -69,7 +70,7 @@ const saySchema = z
   .object({
     by: own.by,
     words: wordsSchema,
-    about: z.array(placeSchema).max(20).default([]),
+    about: z.array(placeSchema).max(50).default([]),
   })
   .strict();
 const questionSchema = z.object({ ask: askSchema, by: own.by }).strict();
@@ -146,6 +147,7 @@ export async function questionsRoute({
   };
   try {
     if (page && url.pathname === "/api/questions") {
+      if (page.feedback) await takeFeedback(input);
       const list = await listQuestions({
         ...input,
         ...page,

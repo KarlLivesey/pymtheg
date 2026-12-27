@@ -1265,10 +1265,19 @@ once a person has resolved it. The talk goes with the design into Git, one
 file per message in `.pymtheg/design/talk/`, so two people never collide. For
 older messages send `nextTalk`.
 
+`say` begins feedback: `words`, and `about` as a list of records and of files with
+a line. It changes no plan, waits for an agent (for a person, if an agent said
+it), and is open until a person says that it is resolved. `list` has it among the
+questions; `kind` tells which is which, and `resolved` counts what is done. `read`,
+`write`, `ask-back`, `resolve`, `reopen` and `take-back` take its name (`F-7K3M`).
+`became` names the record that came of it, and `read` gives that with its state.
+A line is found by its words: `line` where they are now, or `nowAt` where they are
+there more than once, or not at all.
+
 `plan_versions` and `requirement_links` tell what is new among the questions in
 `news`, a few lines, at most once a minute and each once: somebody answered you,
-an answer you had read stands no more, or a question waits for an agent. Then
-read the question it names.
+an answer you had read stands no more, or a question or feedback waits for an agent. Then
+read the one it names.
 
 `draft` says something only on this machine, for a person to think it over with
 an agent. `read` gives drafts in `onlyHere`, apart from the talk, and `list` says

@@ -7,6 +7,7 @@ import {
   chmod,
   cp,
   mkdir,
+  mkdtemp,
   readFile,
   readdir,
   rename,
@@ -2033,6 +2034,31 @@ test("feedback is open until a person says that it is resolved", async () => {
       [{ of: "file", path: "ts/form.ts", line: 2 }, /is empty/],
     ])
       await assert.rejects(say(sam, "Where?", { about: [place] }), { message });
+    // Two long lines that begin alike are not told apart by that.
+    const long = "word ".repeat(120);
+    await writeFile(file, `${long}one\n${long}two\n`);
+    const { question: paragraph } = await say(sam, "Too long", {
+      about: [{ of: "file", path: "ts/form.ts", line: 1 }],
+    });
+    await writeFile(file, `${long}two\n`);
+    const [cut] = (await readFeedback({ ...there, question: paragraph })).about;
+    assert.deepEqual([cut.line, cut.nowAt, cut.isCut], [undefined, [1], true]);
+    // The plan says what a word names, and not how it looks.
+    await made.plans({ item: "R1.1", title: "With a dot" });
+    await writeFile(join(tree, "R2.1"), "a file\n");
+    const named = async (word) => {
+      const { question } = await say(sam, `About ${word}`, { about: [word] });
+      const [one] = (await readFeedback({ ...there, question: question }))
+        .about;
+      return [one.of, one.id ?? one.path, one.wasLine];
+    };
+    assert.deepEqual(await named("R1.1"), ["record", "R1.1", undefined]);
+    assert.deepEqual(await named("plan:R1.1"), ["record", "R1.1", undefined]);
+    assert.deepEqual(await named("R2.1:1"), ["file", "R2.1", 1]);
+    await assert.rejects(named("plan:R2.1"), { message: /no record R2\.1\./ });
+    await assert.rejects(say(sam, "All", { about: Array(51).fill("B") }), {
+      message: /50 places at most\. Nothing was said/,
+    });
     // From another worktree it is answered there; the one that has it takes
     // that into its design, and nothing is left behind.
     const reply = { ...inThird, question: wide, by: claude, words: "On it" };
@@ -2043,6 +2069,21 @@ test("feedback is open until a person says that it is resolved", async () => {
         (one) => one.words,
       );
     assert.deepEqual(await under(there), ["On it"]);
+    // What is refused brings nothing home.
+    const inDesign = async () =>
+      (await readdir(join(tree, ".pymtheg/design/talk"), { recursive: true }))
+        .length;
+    const files = await inDesign();
+    const refusal = await pym(
+      tree,
+      "feedback",
+      "take-back",
+      wide,
+      "--by",
+      "Sam",
+    );
+    assert.match(refusal.stderr, /Claude has written .* Nothing was changed/);
+    assert.equal(await inDesign(), files);
     await takeFeedback(there);
     await takeFeedback(inThird);
     for (const input of [there, inThird, at])
@@ -2069,6 +2110,39 @@ test("feedback is open until a person says that it is resolved", async () => {
     const { unreadable } = await listQuestions({ ...there, you: sam });
     assert.deepEqual(unreadable, [broken]);
     await writeFile(begins, whole);
+    // One that cannot be read can be the one that is meant.
+    const short = broken.slice(2, 6),
+      twin = join(talk, `f-${short}${"2".repeat(12)}`);
+    await mkdir(twin);
+    await writeFile(join(twin, "start.json"), "<<<<<<< ours\n");
+    await assert.rejects(readFeedback({ ...there, question: `F-${short}` }), {
+      message: /^F-.* fits 2: .*its start\.json cannot be read/,
+    });
+    await rm(twin, { recursive: true });
+    // In a repository that was never set up, a refusal leaves nothing.
+    const fresh = await mkdtemp(join(tmpdir(), "pym-fresh-"));
+    try {
+      execFileSync("git", ["init", "-q"], { cwd: fresh });
+      const by = ["--by", "Sam"];
+      for (const args of [
+        ["feedback", "say", "note", "--about", "missing.ts", ...by],
+        ["feedback", "say", "", ...by],
+        ["feedback", "say", "note"],
+        ["feedback", "write", "F-2345", "note", ...by],
+        ["feedback", "take-back", "F-2345", ...by],
+        ["questions", "ask", "Which?", ...by, "--agent", "Bot"],
+        ["questions", "ask", "Which?", "--by", "x".repeat(121)],
+        ["questions", "ask", "Which?", "--about", "R1", ...by],
+        ["questions", "answer", "Q1", "--words", "So", ...by],
+        ["questions", "withdraw", "Q1", ...by],
+      ]) {
+        assert.equal((await pym(fresh, ...args)).code, 3, args.join(" "));
+        assert.deepEqual(await readdir(fresh), [".git"], args.join(" "));
+      }
+      assert.equal((await pym(fresh, "feedback", "say", "So", ...by)).code, 0);
+    } finally {
+      await rm(fresh, { recursive: true, force: true });
+    }
     // The commands say it in words, and the plan is the same as before.
     const before = (await planBuildOrder(there)).revision;
     const typed = async (...args) => {
@@ -2140,9 +2214,10 @@ test("what waits for whom is one list, of questions and of feedback", async () =
     // An agent hears of it by the rule for questions: not of its own words,
     // and again once a person has opened it.
     let clock = 0;
-    const news = noNews(() => (clock += 1_000_000));
+    const news = noNews(() => clock);
     heardFrom(news, "Flint");
     const heard = async () => {
+      clock += 60_001;
       const { lines, markTold } = await newsFor(news, at);
       markTold();
       return lines;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // How the parts of a question are said.
 import type { AnsweredQuestion } from "../../../src/architecture/questions-change";
-import type { QuestionRow } from "../../../src/architecture/questions-read";
+import type { QuestionRow } from "../../../src/architecture/questions-list";
 import type { QuestionPage } from "../../../src/studio/questions-protocol";
 import { counted } from "../app-helpers";
 import { shownState } from "../ui/state";
