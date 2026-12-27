@@ -100,7 +100,6 @@ try {
   const home = page.getByRole("region", { name: "Home", exact: true });
   const next = home.getByRole("region", { name: "Next to build" });
   const wrong = home.getByRole("region", { name: "Needs attention" });
-  const version = next.getByRole("button", { name: /\d done$/ });
   try {
     app = await startStudio({ path: root, autoSync: true });
     await designLockWaited(root, (waiting) => waiting.polling > 0);
@@ -115,18 +114,38 @@ try {
     lock.exec("ROLLBACK");
     lock.close();
   }
-  await expect(version).toHaveText(/0 of 2 done$/);
-  await expect(next.getByRole("link")).toHaveText([/R1\s*Start/, /R2\s*Total/]);
+  // The version on top as a roof: each record a slate that opens it.
+  await expect(home).toContainText("Version 1 has 2 records to build.");
+  const slates = home.getByRole("group", { name: "Version 1, by its groups" });
+  await slates.getByRole("link", { name: "Start, planned" }).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    slates.getByRole("link", { name: "Total, planned" }),
+  ).toBeFocused();
+  await expect(next.getByRole("link")).toHaveText([/Start\s*R1/, /Total\s*R2/]);
   await expect(wrong).toContainText(`Not read: ${refused}`);
   await expect(wrong.getByRole("status")).toHaveCount(0);
   await page.unroute(wrongList);
   await wrong.getByRole("button", { name: "Try again" }).click();
-  await expect(wrong).toContainText("records do not say when they are done");
+  await expect(next).toContainText("records do not say when they are done");
   await expect(wrong).toBeFocused();
-  // What happened, in the time one asks for; a number pressed shows its days.
-  const past = home.getByRole("region", { name: "What happened" }),
-    numbers = past.getByRole("group", { name: "Shown by the day" });
-  await expect(home).toContainText(/ is 0 of 2 done/);
+  const audit = await new AxeBuilder({ page })
+    .include('[aria-label="Home"]')
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  assert.deepEqual(
+    audit.violations.map((v) => v.id),
+    [],
+    "Home passes the automated accessibility scan",
+  );
+  // What happened, in numbers, in the time one asks for; a number pressed
+  // shows its days.
+  await expect(home.getByRole("region", { name: "Last 7 days" })).toContainText(
+    "Nothing counted here happened in the last 7 days.",
+  );
+  await home.getByRole("link", { name: "All, day by day" }).click();
+  const past = page.getByRole("region", { name: "What happened, day by day" }),
+    numbers = past.getByRole("group", { name: /^Only these/ });
   await expect(numbers).toContainText(
     /0 records got their code 0 in the 7 days before/,
   );
@@ -161,33 +180,17 @@ try {
     /^yesterday: 1$/,
     /^today: 1$/,
   ]);
-  await expect(home).toContainText(
-    "at least 2 changes reached main in the last 7 days",
-  );
   await page.unroute("**/api/happened?*");
   await past.getByRole("button", { name: "30 days", exact: true }).click();
   await numbers.getByRole("button", { name: /questions answered/ }).click();
   await expect(past.getByRole("figure")).toContainText(
     "Questions answered, by the day",
   );
-  const audit = await new AxeBuilder({ page })
-    .include('[aria-label="Home"]')
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
-  assert.deepEqual(
-    audit.violations.map((v) => v.id),
-    [],
-    "Home passes the automated accessibility scan",
-  );
-  await wrong
+  await past.getByRole("link", { name: "Home" }).click();
+  await next
     .getByRole("button", { name: /do not say when they are done$/ })
     .click();
   await expect(page).toHaveURL(/show=attention.*without=check/);
-  await page.getByRole("link", { name: "Home", exact: true }).click();
-  await version.click();
-  await expect(
-    page.getByRole("region", { name: "Plan versions" }),
-  ).toBeVisible();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("button", { name: "Versions", exact: true }).click();
   const panel = page.getByRole("region", { name: "Plan versions" });
@@ -372,7 +375,8 @@ try {
   const later = await context.newPage();
   await later.clock.install();
   await later.goto(app.url);
-  await later.getByRole("button", { name: /\d done$/ }).click();
+  await later.getByRole("link", { name: "Plan", exact: true }).click();
+  await later.getByRole("button", { name: "Versions", exact: true }).click();
   const start1 = later.getByRole("row", { name: /R1 Start/ });
   await start1.getByRole("button", { name: /^Actions for/ }).click();
   await start1.getByRole("menuitem", { name: /^Disable/ }).click();
@@ -753,7 +757,8 @@ try {
   await page.unroute(v1Read);
   // Home follows what happens elsewhere, and says who did it.
   await page.getByRole("link", { name: "Home", exact: true }).click();
-  await expect(numbers).toContainText("0 questions answered");
+  const lately = home.getByRole("region", { name: "Last 7 days" });
+  await expect(lately.getByRole("link", { name: /decided$/ })).toHaveCount(0);
   const asked = await askQuestion({
     ...options,
     by: { name: "Claude", is: "agent" },
@@ -765,12 +770,11 @@ try {
     by: { name: "Sam", is: "person" },
     reply: { words: "Hourly" },
   });
-  await expect(numbers).toContainText("1 question answered");
   await expect(
-    past.getByRole("link", { name: /How often is it read\? Hourly/ }),
+    lately.getByRole("link", { name: /How often is it read\?\s*“Hourly”/ }),
   ).toContainText("Sam decided");
   // All of it, day by day, has an address: what is listed is in it.
-  await past.getByRole("link", { name: "All, day by day" }).click();
+  await lately.getByRole("link", { name: "All, day by day" }).click();
   const days = page.getByRole("region", { name: "What happened, day by day" });
   await days.getByRole("button", { name: /1 question answered/ }).click();
   await expect(page).toHaveURL(/show=days&time=\w+&kind=answered$/);
@@ -800,7 +804,7 @@ try {
   await page.goto(ofAnswers);
   await page.getByRole("link", { name: "‹ Home" }).click();
   await expect(page).toHaveURL(/#view=home$/);
-  await past
+  await lately
     .getByRole("button", { name: "Who saved what in the plan" })
     .click();
   await expect(page).toHaveURL(/show=history/);

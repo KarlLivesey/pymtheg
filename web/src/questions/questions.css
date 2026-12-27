@@ -215,7 +215,7 @@
 .answer-choices button {
   width: 100%;
   min-height: 44px;
-  padding: var(--space-2) var(--space-4);
+  padding: 10px var(--space-4);
   border: 1px solid var(--line-control);
   border-radius: var(--corner);
   background: var(--surface);
@@ -229,8 +229,15 @@
 .answer-choices button:active:not([aria-disabled="true"]) {
   transform: translateY(1px);
 }
+/* What whoever asked would take. */
+.answer-choices button:has(.answer-pick) {
+  border-color: var(--action);
+}
 .answer-choices strong {
   margin-right: var(--space-2);
+}
+.answer-choices .answer-pick {
+  display: block;
   color: var(--action);
 }
 .answer-choices em {

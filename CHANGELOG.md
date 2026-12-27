@@ -1,5 +1,44 @@
 # Changes
 
+## 0.9.26
+
+Studio has a look of its own, and Home shows your plan as a slate roof, one slate for each record. You can say what you notice from anywhere in Studio, and add a photo to it on the command line.
+
+Upgrading from 0.9.25 does not change your planning database, and your code is not indexed again.
+
+### Studio
+
+- Home begins with how far the open version is and what waits for you, in two sentences, and draws it as a roof: a row for each group, a slate for each record. Press a slate to open its record, or a group's name for its list; the arrow keys go along the roof (#2873).
+- You can answer the first question that waits for you on Home, and the newest things of the last 7 days are a list. The numbers and the chart are in "All, day by day"; "Needs attention" shows only where something does (#2873).
+- Home shows up to eight groups, those with most to do. In a large version one slate stands for several records, and Home says how many: open the group to see them (#2873).
+- A new look: titles in a letter of their own, one quiet ground, and white only where you can answer, open or write. A record's state is a small slate everywhere: a full one is done, an outline is to build, a half one is not checked, a crooked one has drifted, and a gold one waits for you (#2871, #2873).
+- Say something from anywhere: press F, or Ctrl/⌘ and the full stop while you type. It is about what you have open, a record, a line of a design, a file or a function. If it is about a line, that line's words go with it into the design and so into Git; one press takes the place off before you send. Undo takes it back and gives you your words again (#2868).
+- "Questions" in Plan is now called "Talk": one list of questions and feedback. Its count, and the one at Home, include the feedback that waits for you. A asks a question. A piece of feedback has its page: reply, ask back, resolve or open again. When an agent says that it is resolved, you agree or write what is still wrong (#2868).
+- What you write stays in this tab until it is sent, also when sending fails (#2868).
+
+### Photos
+
+- `pymtheg feedback say "Cut off" --photo phone.jpg` adds a photo to feedback, and `--photo` with `write` to a remark under a question. PNG, JPEG or WebP, up to 20 MB and 50 million pixels each, four at a time (#2866).
+- The picture itself stays out of Git. The message says that there is one, how large it is, and a name made from its content; the name of your own file is not kept (#2866).
+- **Agents that work in the project can look at it**, and then it goes to whoever runs that agent. They can add photos too, from the project or the system's temporary folder (#2866).
+- To share one with everybody, a person takes it into the design: `pymtheg feedback photo F-7K3M a3f1 --with-design`, up to 1 MB. The command says what that means and does nothing until you add `--yes`. Once you commit and push, others have it, and **Git keeps it for good**, also after you remove it (#2866).
+- Pymtheg's copy leaves out where, when and with what a photo was taken; your own file stays as it is. What one sees in the picture stays: look at it before you share it (#2866).
+- A photo that lies in a linked worktree alone goes when you remove that worktree. The list warns you (#2866).
+- Studio does not show photos yet.
+
+### Fixes
+
+- When a record could not be opened, the message about it could vanish at once (#2868).
+- A request to Studio that was too large broke the next one: what you saved after it could be lost (#2869).
+
+### For scripts
+
+- `GET /api/happened` has `resolved`: the feedback people have resolved, by the day, and what is still open. `resolved` of a feedback also says when (#2870).
+- `questions` over MCP takes `photos` with `say`, `write`, `ask-back`, `resolve` and `reopen`. The action `photo` gives the picture up to 1 MB, else its path (#2866).
+- Studio's routes for photos: `photos` with `POST /api/questions/say` and `/write`, `GET /api/questions/photo`, `POST /api/questions/photo/with-design` and `/photo/remove`. `with-design` does it at once, without asking again (#2869).
+
+**If somebody still uses 0.9.25 on the same project:** it keeps photos and does not show them. A reply with a photo and no words looks empty there, so write a few words beside it.
+
 ## 0.9.25
 
 Say what you notice, as feedback, on the command line or as an agent: it stays open until a person says that it is resolved. Studio's search answers "Why …?".

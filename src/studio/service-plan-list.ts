@@ -45,6 +45,7 @@ import {
   standingOf,
   type PlanStanding,
 } from "./plan-standing.js";
+import { planRoof } from "./plan-roof.js";
 import { architectureWorkIssues } from "./service-architecture-queries.js";
 import { architectureRecordsPage } from "./service-architecture-records.js";
 import type { ArchitectureAccess } from "../architecture/access.js";
@@ -64,6 +65,8 @@ export interface PlanListAsk {
   withoutCheck?: boolean;
   /** Next and Attention: they have a place of their own. */
   withoutQuestions?: boolean;
+  /** Next: with the whole version by its groups. */
+  withRoof?: boolean;
   offset: number;
   limit: number;
 }
@@ -147,7 +150,12 @@ export async function planList(
   let listed: Listed, attention: string | undefined;
   if (ask.view === "next") {
     await orderStanding(standing, signal);
-    listed = { ...nextList(reading), ...versionOf(standing) };
+    const roof = ask.withRoof ? planRoof(standing) : undefined;
+    listed = {
+      ...nextList(reading),
+      ...versionOf(standing),
+      ...(roof ? { roof } : {}),
+    };
   } else if (ask.view === "attention") {
     attention = await findWrong(source, reading, signal);
     listed = {

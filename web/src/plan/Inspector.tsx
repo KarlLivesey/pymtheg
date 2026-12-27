@@ -248,7 +248,7 @@ export function Inspector({
     <button
       ref={leaving}
       type="button"
-      className="text-link"
+      className="text-link opens"
       onClick={() => void inspect(target)}
     >
       <Named id={target} record={byId.get(target)} />

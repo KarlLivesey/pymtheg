@@ -13,16 +13,12 @@ import { shownItemState } from "../ui/state";
 import { NotRead } from "./NotRead";
 import { RecordLink } from "./RecordLink";
 import type { Read } from "./useRead";
-import { VersionProgress } from "./VersionProgress";
 
 /** Settled by a person's answer, not by code. */
 const toAnswer: Record<string, string> = {
   decision: "to decide",
   risk: "to settle",
 };
-
-/** Kinds that have to say when they are done (as the plan's checks do). */
-const toCheck = ["requirement", "test"];
 
 /** The first sentence, or as much of it as a line or two hold. */
 export function firstSentence(text: string): string {
@@ -32,7 +28,10 @@ export function firstSentence(text: string): string {
 
 export function NextToBuild({
   list,
+  most,
   acceptance,
+  unsaid,
+  onWithoutCheck,
   noRecords,
   onQuestions,
   onOpen,
@@ -42,15 +41,20 @@ export function NextToBuild({
   onRetry,
 }: {
   list: Read<PlanList>;
-  /** When the first record is done, as it says itself: "" says nothing,
-   * undefined is not known. */
-  acceptance: string | undefined;
+  /** How many are named here. */
+  most: number;
+  /** When the first record is done, as it says itself; "" says nothing, or is
+   * not known. */
+  acceptance: string;
+  /** How many records do not say so. */
+  unsaid: number;
+  onWithoutCheck: () => void;
   /** The plan holds documents only. */
   noRecords: boolean;
   onQuestions: () => void;
   onOpen: (record: string) => void;
   onAll: () => void;
-  onVersion: (inForm: boolean) => void;
+  onVersion: () => void;
   onDocuments: () => void;
   onRetry: () => void;
 }) {
@@ -65,9 +69,6 @@ export function NextToBuild({
     >
       <header>
         <h2 id="home-next-title">Next to build</h2>
-        {version?.open && version.total > 0 && (
-          <VersionProgress version={version} onOpen={() => onVersion(false)} />
-        )}
       </header>
       {!list.value ? (
         <NotRead error={list.error} rows={5} onRetry={onRetry} />
@@ -76,15 +77,16 @@ export function NextToBuild({
           <First row={first} acceptance={acceptance} onOpen={onOpen} />
           {rest.length > 0 && (
             <ol>
-              {rest.map((row) => (
+              {rest.slice(0, most - 1).map((row) => (
                 <li key={row.id}>
                   <RecordLink
                     id={row.id}
                     className={`home-row ${row.trouble?.waits ? "waits" : ""}`.trim()}
                     onOpen={onOpen}
                   >
-                    <Marked row={row} />
+                    <Mark row={row} />
                     <span className="home-name">{row.name}</span>
+                    <code>{shownRecordId(row.id)}</code>
                     <span className="home-why">
                       {row.trouble?.brief ?? toAnswer[row.kind]}
                     </span>
@@ -94,7 +96,7 @@ export function NextToBuild({
             </ol>
           )}
           <button type="button" className="text-link" onClick={onAll}>
-            {list.value.total > list.value.items.length
+            {list.value.total > most
               ? `All ${list.value.total.toLocaleString("en")} in build order`
               : "All in build order"}
           </button>
@@ -117,20 +119,26 @@ export function NextToBuild({
           onDocuments={onDocuments}
         />
       )}
+      {unsaid > 0 && (
+        <button
+          type="button"
+          className="text-link home-unsaid"
+          onClick={onWithoutCheck}
+        >
+          {unsaid === 1
+            ? "1 record does not say when it is done"
+            : `${unsaid.toLocaleString("en")} records do not say when they are done`}
+        </button>
+      )}
     </section>
   );
 }
 
 /** The mark says how it stands, its name what it is. */
-const Marked = ({ row }: { row: PlanListRow }) => (
-  <>
-    <StateMark state={shownItemState(row.status, row.kind)}>
-      <span className="sr-only">
-        {shownItemState(row.status, row.kind).word}
-      </span>
-    </StateMark>
-    <code>{shownRecordId(row.id)}</code>
-  </>
+const Mark = ({ row }: { row: PlanListRow }) => (
+  <StateMark state={shownItemState(row.status, row.kind)}>
+    <span className="sr-only">{shownItemState(row.status, row.kind).word}</span>
+  </StateMark>
 );
 
 function First({
@@ -139,15 +147,15 @@ function First({
   onOpen,
 }: {
   row: PlanListRow;
-  acceptance: string | undefined;
+  acceptance: string;
   onOpen: (record: string) => void;
 }) {
   const answer = toAnswer[row.kind];
   return (
     <RecordLink id={row.id} className="home-first" onOpen={onOpen}>
-      <Marked row={row} />
+      <Mark row={row} />
       <span>
-        <strong>{row.name}</strong>
+        <strong>{row.name}</strong> <code>{shownRecordId(row.id)}</code>
         {row.gist && (
           <span className="home-gist">{firstSentence(row.gist)}</span>
         )}
@@ -157,14 +165,11 @@ function First({
           <span className="home-look">{capital(row.trouble.brief)}</span>
         ) : answer ? (
           <span className="home-look">{capital(answer)}</span>
-        ) : acceptance ? (
-          <span className="home-quiet">
-            Done when: {firstSentence(acceptance)}
-          </span>
         ) : (
-          acceptance === "" &&
-          toCheck.includes(row.kind) && (
-            <span className="home-look">Does not say when it is done</span>
+          acceptance && (
+            <span className="home-quiet">
+              Done when: {firstSentence(acceptance)}
+            </span>
           )
         )}
       </span>
@@ -211,7 +216,7 @@ function NoneLeft({
 }: {
   version: PlanListVersion | undefined;
   noRecords: boolean;
-  onVersion: (inForm: boolean) => void;
+  onVersion: () => void;
   onDocuments: () => void;
 }) {
   const [title, say, act] = nextStep(version, noRecords);
@@ -219,10 +224,7 @@ function NoneLeft({
     <div className="home-none">
       <h3>{title}</h3>
       <p>{say}</p>
-      <Button
-        look="primary"
-        onClick={() => (noRecords ? onDocuments() : onVersion(true))}
-      >
+      <Button look="primary" onClick={noRecords ? onDocuments : onVersion}>
         {act}
       </Button>
     </div>
