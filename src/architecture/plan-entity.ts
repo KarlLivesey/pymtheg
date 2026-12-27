@@ -60,14 +60,13 @@ function relationshipHash(item: PlanItem, content: string): string {
   );
 }
 
-/** What a question that was asked (`asked`) says of its answers. */
+/** What a question says of its answers. */
 const answerFields = new Set(["asked", "answers", "status"]);
-/** For such a question, its relationship hash without its answers: somebody
+/** For a question, its relationship hash without its answers: somebody
  * answered, and that is no change of what is linked to it. Evidence reads the
  * whole: what was tried can have been tried for another answer. */
 function linkHash(item: PlanItem): string | undefined {
-  if (item.kind !== "question" || !Object.hasOwn(item, "asked"))
-    return undefined;
+  if (item.kind !== "question") return undefined;
   const said = Object.entries(item).filter(
     ([key]) => !reviewBookkeeping.has(key) && !answerFields.has(key),
   );

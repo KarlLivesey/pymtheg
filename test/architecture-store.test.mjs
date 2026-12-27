@@ -265,7 +265,12 @@ test("saved versions keep their exact documents, names and order across reopen",
         // …each a listing (no hashes) as the records page reads it.
         const listed = (e) => {
           const copy = { ...e };
-          for (const field of ["contentHash", "reviewHash", "relationshipHash"])
+          for (const field of [
+            "contentHash",
+            "reviewHash",
+            "relationshipHash",
+            "linkHash",
+          ])
             delete copy[field];
           return copy;
         };
@@ -280,7 +285,12 @@ test("saved versions keep their exact documents, names and order across reopen",
         // its other hashes and search text.
         const content = (e) => {
           const copy = { ...e };
-          for (const field of ["reviewHash", "relationshipHash", "searchText"])
+          for (const field of [
+            "reviewHash",
+            "relationshipHash",
+            "linkHash",
+            "searchText",
+          ])
             delete copy[field];
           return copy;
         };
