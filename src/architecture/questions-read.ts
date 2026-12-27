@@ -24,6 +24,7 @@ import type { CodeLinkOptions } from "./code-links-types.js";
 import { afterTalk, type TalkStands } from "./question-talk.js";
 import {
   talkName,
+  designsWithTalk,
   talkPage,
   talkSince,
   type TalkPage,
@@ -171,6 +172,8 @@ export interface Reading {
   root: string;
   /** What other checkouts say of questions; looked for when first asked. */
   checkouts: () => Checkouts;
+  /** Whether a checkout's design has talk of a question, by its talk's name. */
+  hasTalk: (root: string, name: string) => boolean;
   /** Neither where the project has no plan yet: other checkouts can have
    * questions all the same. */
   store: ArchitectureStore | null;
@@ -192,6 +195,7 @@ export async function reading<T>(
     return use({
       root,
       checkouts: () => (checkouts ??= betweenCheckouts(root)),
+      hasTalk: designsWithTalk(),
       store,
       code,
       plan,
@@ -382,14 +386,15 @@ function withTalk(
 }
 /** Another checkout's question, with all that was answered. */
 function fromOwner(
-  { root }: Reading,
+  { root, hasTalk }: Reading,
   owner: Owner,
   between: Between,
   record: PlanItem,
   /** What the plan here has of it. */
   own?: { answers: readonly Answer[]; settledBy: string[] },
 ): Question {
-  const { asked, answers: known, stands, isSetAside } = owner.copy;
+  const { asked, answers: known, stands, isSetAside } = owner.copy,
+    name = talkName(record.id, asked);
   const turns = turnsOf(asked, own?.answers ?? []);
   const loose = [
     ...(own?.answers ?? []).map((answer) => loosened(answer, turns)),
@@ -414,8 +419,8 @@ function fromOwner(
       known,
       ...(edit ? { edit } : {}),
       talk: {
-        name: talkName(record.id, asked),
-        places: talkPlaces(root, between),
+        name,
+        places: talkPlaces(root, name, between, hasTalk),
       },
       owner,
       isInPlan: !!own,
@@ -481,7 +486,7 @@ export function questionFrom(
       known,
       ...(edit ? { edit } : {}),
       isInPlan: true,
-      talk: { name, places: talkPlaces(root, between) },
+      talk: { name, places: talkPlaces(root, name, between, now.hasTalk) },
       ...stands,
     },
     !isNews && status === "answered" && !stands.answer ? null : settledFor,
