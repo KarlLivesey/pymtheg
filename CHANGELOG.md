@@ -9,22 +9,27 @@ Upgrading from 0.9.26 does not change your planning database, and your code is n
 ### What is happening
 
 - `pymtheg report` says how far the open version is, what waits for you, what is stuck, what comes next, and what happened since you last read it. It is counted at that moment from the plan, the code and Git (#2872).
-- The first time it looks back 7 days, then to your last reading. `--since yesterday`, a day or a version looks from there, and does not count as a reading (#2872).
+- The first report covers today and the 6 days before. After that it looks back to your last reading; if nothing new has happened, it shows the same again. `--since yesterday`, a day or a version looks from there. `--since`, `--json` and an agent's reading leave your place as it was (#2872).
 - "Built" says that a record's code is there. It does not say that it works. What is not fully known is said as such (#2872).
-- An agent writes a report at the end of a piece of work: one sentence and a few lines. Beside each thing a line names you read what the plan and the code say of it, then and now: "built", "built in worktree work, not here yet", "names nothing that can be looked up" (#2877).
-- If an agent calls something done that is not built, it is told first and nothing is kept. If it repeats that, you see both (#2877).
-- These reports stay on this machine, out of Git. `pymtheg report list` and `report read P-7K3M` show older ones (#2877).
+- An agent writes a report at the end of a piece of work: one sentence and a few lines. Below each line you read what the plan and the code say of the records and files it names, and what has changed since it was written: "built", "built in worktree work, not here yet". A line under "Done" that names none says "names nothing that can be looked up" (#2877).
+- If the plan contradicts what an agent calls done, or a name leads nowhere, the agent is told why and nothing is kept. It can insist (`--as-it-is`, over MCP `asItIs`); then you see its words and what Pymtheg found (#2877).
+- These reports stay on this machine, out of Git, in the main checkout. `pymtheg report list` and `report read P-7K3M` show older ones (#2877).
 - What is built in another worktree can still be offered as next here: by the report, by `pymtheg plan next` and on Home.
 
 ### Studio
 
-- The plan's list has your version's groups, with how much of each is done. The state stands beside each name; a gold slate waits for your answer (#2875).
+- With a version open, the plan's list shows its groups and how much of each is done, under "All" and "Built"; records outside it come last. The state stands beside each name; a gold slate waits for your answer (#2875).
 - A record reads from top to bottom: how it stands, what is next, what it is, why, when it is done, what it needs, its code. Write what is missing in its place; answer a question from there (#2875).
 - What you have half written in a record stays in this tab until you keep it or throw it away, also when saving fails (#2875).
 - "Versions" begins with your open version as the roof from Home, and what comes next in the order it can be built: "can begin", "waits for your answer", "after Q2". Beside it stands what is missing before the version is finished (#2879).
 - "Finish this version" is a button on that page and asks for the name of the next one. The version's records, the review gates and the comparison of plan and code are at the foot of the page, one press away (#2879).
 - In a very large plan the list takes longer than before: with 50,000 records about 0.17 s for a page, and 11 s the first time after a start, where it was 7 s (#2875).
-- Home and the report say how a project stands in the same words. If your code was never read, Home says that what is built is not known (#2876).
+- Home and the report say how a project stands in the same words. If records are linked to code that was never read, Home says that what is built is not known (#2876).
+
+**Where things are now**
+
+- On a record, press the name of a linked function to see its source. "Open in code graph", "Why is it as it is?" and "Remove link" are in the menu at the end of its line. "Re-index code" is called "Read it again" there (#2875).
+- In "Versions", "Ready" is called "Can begin", "Planned records" is "Its records", and "Drift" is "Plan and code compared". "Disable (optional)" for a built record is in its Actions menu (#2879).
 
 ### Fixes
 
