@@ -31,6 +31,7 @@ try {
   console.log("Opened initialized project");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("button", { name: "New record", exact: true }).click();
+  await page.getByRole("button", { name: "All fields" }).click();
   console.log("Opened planning form");
   const form = page.getByRole("region", { name: "Planning record" });
   await form.getByLabel("Short title").fill("Charge every order once");

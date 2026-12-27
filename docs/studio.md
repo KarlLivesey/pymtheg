@@ -730,7 +730,12 @@ additionally supports explicit trusted language-emitter plugins; see
 
 ## Keep the whole architecture
 
-Select **Plan** in the rail. **New record** captures a
+Select **Plan** in the rail. **New record** opens a line above the list: write
+what it is called and press Enter. It goes into the open version, in the group of
+the record that was open, and the line is free for the next one. Kind, group and
+version can be changed below the words. **Looks like** names records that are
+there already and may be the same. What you began and did not add stands under
+**Begun before**. **All fields** takes what you wrote to the form, which captures a
 requirement, decision, risk, component, milestone, test or evidence note. Give it
 an owner, say how completion will be recognised, and link the parts it affects.
 Its status is a recorded claim; it is not automatically a checker proof.

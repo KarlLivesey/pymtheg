@@ -419,8 +419,8 @@ try {
     /^New record/,
   );
   await page.keyboard.press("Enter");
-  await expect(page.getByLabel("Short title")).toBeVisible();
-  await expect(page).toHaveURL(/#view=plan&(?!.*doc=).*edit=1$/);
+  await expect(page.getByLabel("What it is called")).toBeFocused();
+  await expect(page).toHaveURL(/#view=plan(?!.*doc=)/);
   await page.goBack();
   await expect(detail).toContainText("Searchneedle 124");
   // The plan's list while the plan changes under it: the focus stays with its

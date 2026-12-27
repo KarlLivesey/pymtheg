@@ -62,6 +62,7 @@ try {
   ).toBeVisible();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("button", { name: "New record", exact: true }).click();
+  await page.getByRole("button", { name: "All fields" }).click();
   const form = page.getByRole("region", { name: "Planning record" });
   await form.getByLabel("Short title").fill("Keep accepted writes");
   await form.getByLabel("Owner or team").fill("storage");
@@ -193,6 +194,7 @@ try {
   // A record's place in the design: part of another, a planned location and
   // a code connection kind; the stored record shows them and its parent lists it.
   await page.getByRole("button", { name: "New record", exact: true }).click();
+  await page.getByRole("button", { name: "All fields" }).click();
   // A code kind keeps only design statuses; built comes from code links.
   await form.getByLabel("Kind").selectOption("function");
   await expect(

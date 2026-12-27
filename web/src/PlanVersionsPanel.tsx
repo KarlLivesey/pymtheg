@@ -459,6 +459,9 @@ export function PlanVersionsPanel({
                   refresh={() => readNow(versions.current, read)}
                   isYours={isYours}
                   isHeld={(item) => held.has(item)}
+                  isGone={(item) =>
+                    v.missingCode.some((one) => bare(one.item) === item)
+                  }
                   onOpenRecord={onOpenRecord}
                 />
                 <BeforeFinished

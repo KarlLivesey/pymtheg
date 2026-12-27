@@ -1,0 +1,141 @@
+/* SPDX-License-Identifier: MIT */
+.new-line {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  margin: var(--space-2) var(--space-4) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 2px solid var(--action);
+  border-radius: var(--corner-panel);
+  background: var(--surface);
+}
+.new-line > .state-mark {
+  align-self: start;
+  margin-top: 7px;
+}
+.new-line textarea {
+  display: block;
+  width: 100%;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  font-family: var(--title);
+  font-size: var(--text-title);
+  font-weight: 600;
+  line-height: 1.3;
+  resize: none;
+  field-sizing: content;
+}
+.new-line textarea::placeholder {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.new-line-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  align-items: center;
+  margin-top: var(--space-1);
+  color: var(--ink-2);
+}
+/* They read as words, and are chosen with a press. */
+.new-line-facts :is(select, input) {
+  min-height: 28px;
+  padding: 0 var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+}
+.new-line-facts select {
+  margin-left: calc(-1 * var(--space-1));
+  field-sizing: content;
+}
+.new-line-facts input {
+  min-width: 0;
+  max-width: 12rem;
+  field-sizing: content;
+}
+/* Its groups come as one writes; a sign for them would stand in a gap. */
+.new-line-facts input::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+.new-line-facts :is(select, input):is(:hover, :focus) {
+  border-color: var(--line-control);
+  color: var(--ink);
+}
+.new-line-actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: start;
+}
+.new-line [role="alert"] {
+  margin: var(--space-2) 0 0;
+  color: var(--danger);
+}
+.new-line .new-line-others {
+  margin: var(--space-2) 0 0;
+  color: var(--ink-2);
+}
+.new-line-alike {
+  margin-top: var(--space-3);
+}
+.new-line-alike p {
+  margin: 0 0 2px;
+  color: var(--ink-2);
+}
+.new-line-alike ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.new-line-alike li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+  padding: 3px 0;
+}
+.new-line-alike small {
+  color: var(--ink-2);
+}
+/* In the list's own column: an open record keeps its place beside it. */
+@media (min-width: 1101px) {
+  .architecture-browser.plan-records:has(> .new-line) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .plan-records > .new-line {
+    grid-area: 1 / 1;
+  }
+  .plan-records:has(> .new-line) > .plan-list {
+    grid-area: 2 / 1;
+  }
+}
+/* An open record lies over the right part of the list: not over the line. */
+@media (min-width: 701px) and (max-width: 1100px) {
+  .plan-records.record-reader > .new-line {
+    grid-template-columns: 14px minmax(0, 1fr);
+    margin-right: calc(
+      min(var(--inspector), calc(100vw - 320px)) + var(--space-4)
+    );
+  }
+  .plan-records.record-reader > .new-line .new-line-actions {
+    grid-column: 2;
+  }
+}
+@media (max-width: 700px) {
+  .plan-records.record-reader > .new-line {
+    display: none;
+  }
+  .new-line {
+    grid-template-columns: 14px minmax(0, 1fr);
+    margin-inline: var(--space-3);
+  }
+  .new-line-actions {
+    grid-column: 2;
+  }
+}

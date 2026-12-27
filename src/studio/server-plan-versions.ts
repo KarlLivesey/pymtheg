@@ -21,6 +21,12 @@ import {
   PlanVersionError,
   type PlanVersionChange,
 } from "../architecture/plan-versions-store.js";
+import {
+  hasPlanVersionTables,
+  openVersion,
+} from "../architecture/plan-versions-table.js";
+import { open } from "../architecture/access.js";
+import type { OpenVersion } from "../shared/plan-list.js";
 import { StudioError } from "./service.js";
 import type { AutoSyncStatus } from "../graph/auto-sync.js";
 import { abortOnClose, body, type StudioRoute } from "./server-http.js";
@@ -160,6 +166,16 @@ export function planVersionRoutes(
               : {}),
           }),
         );
+      if (req.method === "GET" && url.pathname === "/api/plan-versions/open") {
+        const store = await open(service.architecture);
+        const version =
+          store && hasPlanVersionTables(store.db)
+            ? openVersion(store.db)
+            : undefined;
+        return send({
+          version: version ? { id: version.id, title: version.title } : null,
+        } satisfies OpenVersion);
+      }
       // What to build next, in build order (one page).
       if (req.method === "GET" && url.pathname === "/api/plan-versions/next") {
         const readiness = url.searchParams.get("readiness");

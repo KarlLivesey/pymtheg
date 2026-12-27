@@ -5,6 +5,7 @@
 // planning-integrity regression.
 import { updateDecision } from "./decision-text.js";
 import { renameInGates } from "./review-gate.js";
+import { contentHash } from "./plan-entity.js";
 import { renamedRecord } from "./plan-records.js";
 import { storedDocument } from "./stored-document.js";
 import { hash, json } from "../shared/identity.js";
@@ -40,6 +41,7 @@ import {
 } from "./schema.js";
 import { newRecordDocument, pageText } from "./plan-pages.js";
 import { RequestError } from "../shared/request-error.js";
+import { planItemsIn, requireExpectedOpen } from "./plan-versions-table.js";
 import type { ArchitectureAccess } from "./access.js";
 import * as architectureAccess from "./access.js";
 import {
@@ -164,6 +166,9 @@ export interface PlanItemSave {
   /** The record edited; without it, a new one is added. */
   target?: PlanEditTarget | undefined;
   sources?: DesignSources;
+  /** The open version, as it was shown (null: none was open), that a new
+   * record goes into: in the same save, or nothing is saved. */
+  into?: { version: string | null; group?: string | undefined } | undefined;
 }
 
 export async function savePlanItem(
@@ -175,6 +180,7 @@ export async function savePlanItem(
     source,
     target,
     sources = noSources,
+    into,
   }: PlanItemSave,
   signal: AbortSignal,
 ) {
@@ -614,7 +620,19 @@ export async function savePlanItem(
       prepared.documents,
       prepared.save,
       headId,
-      {},
+      into
+        ? {
+            inTransaction: (db, recorded) => {
+              requireExpectedOpen(db, into.version);
+              if (into.version === null) return;
+              planItemsIn(
+                { db, recorded },
+                [{ item: item.id, group: into.group, expectedEntry: null }],
+                () => [],
+              );
+            },
+          }
+        : {},
       owned,
     );
     // The saved record's ID, assigned here when the record came without one,
@@ -628,6 +646,7 @@ export async function savePlanItem(
       record: item.id,
       document: path,
       entity: entity?.id,
+      contentHash: contentHash(item),
     };
   }
 }
