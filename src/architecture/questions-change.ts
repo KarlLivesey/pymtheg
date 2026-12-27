@@ -321,7 +321,7 @@ export function answerQuestion(
   return onNewestPlan(async () => {
     const found = await reading(input, (now) => {
       const question = findQuestion(now, id);
-      const { asked, answers, said, stands } = question;
+      const { asked, answers, said, stands, answer } = question;
       if (stands === "set-aside")
         throw new PlanVersionError(
           "invalid-input",
@@ -344,7 +344,11 @@ export function answerQuestion(
         } catch {
           // It would be another answer now.
         }
-        if (again && sameTurn(again, last))
+        // Unless what it settled was changed since: then it is said anew.
+        const stillStands =
+          said.settled?.turn !== answers.length ||
+          answer?.turn === answers.length;
+        if (again && sameTurn(again, last) && stillStands)
           return { question, already: true, revision: now.plan.revision };
       }
       if ((seen ??= answers.length) !== answers.length)
@@ -359,23 +363,27 @@ export function answerQuestion(
       const next = conversation(asked, [...answers, turn]);
       const isNew = next.settled?.turn === answers.length + 1;
       const turns = turnsOf(asked, answers);
-      const builtOn = said.settled?.isDecision
-        ? said.settled
-        : goingOnWith(turns);
+      const builtOn = answer?.decision
+        ? answer
+        : said.settled?.isDecision
+          ? said.settled
+          : goingOnWith(turns);
       const built =
         isNew &&
         next.settled?.isDecision &&
         builtOn &&
-        builtOn.title !== next.settled.title
+        (builtOn.title !== next.settled.title ||
+          builtOn.text !== next.settled.text)
           ? restingOn(now, question).filter((one) =>
               ["built", "unverified"].includes(now.judge.progress(one)),
             )
           : [];
       if (built.length && !input.evenIfBuilt) {
-        const isOne = built.length === 1;
+        const isOne = built.length === 1,
+          isSameTitle = builtOn!.title === next.settled!.title;
         throw new PlanVersionError(
           "answer-is-built",
-          `${inWords(built)} ${isOne ? "is" : "are"} built already, for “${shortened(builtOn!.title)}”. With “${shortened(next.settled!.title)}” ${isOne ? "it" : "they"} may have to be built again. Nothing was changed.`,
+          `${inWords(built)} ${isOne ? "is" : "are"} built already, for “${shortened(builtOn!.title)}”. With ${isSameTitle ? "its new wording" : `“${shortened(next.settled!.title)}”`} ${isOne ? "it" : "they"} may have to be built again. Nothing was changed.`,
           built,
         );
       }
@@ -403,9 +411,8 @@ export function answerQuestion(
     if (!found) return notThere(id);
     const { question, already, revision, turn, next, decision } = found,
       { held = [], about = [] } = found;
-    const { answers, said, record } = question;
+    const { answers, said, record, answer } = question;
     if (already || !turn || !next) {
-      const { answer } = await readQuestion({ ...input, question: id });
       return {
         question: id,
         turn: answers.length,
@@ -418,7 +425,8 @@ export function answerQuestion(
               },
             }
           : {}),
-        isSuggestion: false,
+        isSuggestion:
+          !answers.at(-1)?.choices && said.settled?.turn !== answers.length,
         already: true,
         revision,
       };
@@ -466,13 +474,15 @@ export function answerQuestion(
       ...(settled
         ? {
             answer: {
-              title: settled.title,
+              title: decision
+                ? settled.title
+                : (answer?.title ?? settled.title),
               ...(decision ? { decision: decision.id } : {}),
             },
           }
         : {}),
-      ...(said.settled && said.settled.title !== settled?.title
-        ? { replaced: said.settled.title }
+      ...(answer && settled && answer.title !== settled.title
+        ? { replaced: answer.title }
         : {}),
       isSuggestion: !turn.choices && settled?.turn !== answers.length + 1,
       already: false,

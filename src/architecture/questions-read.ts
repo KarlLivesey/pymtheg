@@ -15,6 +15,7 @@ import { waitingFor } from "./plan-waits.js";
 import {
   conversation,
   isFor,
+  sameWho,
   meaningOf,
   questionFields,
   recordsAbout,
@@ -81,16 +82,9 @@ export interface QuestionDetail {
     choices: Choice[];
     by?: string;
   };
-  answer?: {
-    title: string;
-    text: string;
-    by: Who;
-    /** Whose words they are, where `by` only agreed. */
-    agreedWith?: string;
-    at: string;
-    /** The plan's record of it, where it was decided. */
-    decision?: string;
-  };
+  /** What stands. Without `by`, a record says it that nobody gave as an
+   * answer, or that was changed since. */
+  answer?: StandingAnswer;
   holdsUp: { total: number; records: Resting[] };
   /** What rests on the answer, held up or not. */
   rests: { total: number; records: Resting[] };
@@ -145,11 +139,53 @@ interface Question {
   waitsFor: string | null;
   /** The records that settle it. */
   settledBy: string[];
+  /** What stands now; none while nothing does. */
+  answer?: StandingAnswer;
 }
-export function questionFrom(
-  { plan, judge }: Reading,
-  record: PlanItem,
-): Question {
+/** What stands: the plan's record of it, where there is one, and else what
+ * was told. The turn it came from says who and when, while the record still
+ * says the same. */
+interface StandingAnswer {
+  title: string;
+  text: string;
+  /** The plan's record of it. */
+  decision?: string;
+  turn?: number;
+  by?: Who;
+  /** Whose words they are, where `by` only agreed. */
+  agreedWith?: string;
+  at?: string;
+}
+function answerThatStands(
+  { plan }: Reading,
+  turns: readonly Partial<Answer>[],
+  settled: Conversation["settled"],
+  decision: string | undefined,
+): StandingAnswer | undefined {
+  const record = decision && plan.records.record(decision);
+  const stands = record
+    ? { title: record.title, text: record.detail, decision }
+    : settled && !settled.isDecision
+      ? { title: settled.title, text: settled.text }
+      : undefined;
+  if (
+    !stands ||
+    stands.title !== settled?.title ||
+    stands.text !== settled.text
+  )
+    return stands;
+  const { by, at, agrees } = turns[settled.turn]!;
+  const agreedWith = agrees === undefined ? undefined : turns[agrees]?.by?.name;
+  return {
+    ...stands,
+    turn: settled.turn,
+    ...(by ? { by } : {}),
+    ...(agreedWith === undefined ? {} : { agreedWith }),
+    ...(at === undefined ? {} : { at }),
+  };
+}
+export function questionFrom(now: Reading, record: PlanItem): Question {
+  const { plan, judge } = now;
   const fields = questionFields(record),
     said = conversation(fields.asked, fields.answers);
   const status = judge.status(record);
@@ -163,6 +199,19 @@ export function questionFrom(
           ? said.waitsFor
           : null
         : (said.waitsFor ?? fields.asked.for);
+  const settledBy = plan.records
+    .satisfiersOf(record.id)
+    .filter((id) => ["accepted", "built"].includes(judge.progress(id)));
+  const own = decisionOf(now, record.id);
+  const answer =
+    status === "answered"
+      ? answerThatStands(
+          now,
+          turnsOf(fields.asked, fields.answers),
+          said.settled,
+          own !== undefined && settledBy.includes(own) ? own : settledBy[0],
+        )
+      : undefined;
   return {
     record,
     ...fields,
@@ -174,9 +223,8 @@ export function questionFrom(
           ? "answered"
           : "waits",
     waitsFor,
-    settledBy: plan.records
-      .satisfiersOf(record.id)
-      .filter((id) => ["accepted", "built"].includes(judge.progress(id))),
+    settledBy,
+    ...(answer ? { answer } : {}),
   };
 }
 export function findQuestion(now: Reading | null, id: string): Question {
@@ -196,7 +244,8 @@ export const decisionOf = ({ plan }: Reading, id: string) =>
     .satisfiersOf(id)
     .find(
       (one) =>
-        one === decisionId(id) &&
+        one.startsWith(decisionId(id)) &&
+        /^(-\d+)?$/.test(one.slice(decisionId(id).length)) &&
         plan.records.progressFacts(one)?.kind === "decision",
     );
 
@@ -227,13 +276,6 @@ const dependents = ({ records }: PlanReading, id: string) =>
     .filter(({ kind }) => kind === "depends-on")
     .map(({ from }) => bare(from));
 
-/** Whose words the turn agreed to. */
-const agreedWith = (turns: readonly Partial<Answer>[], turn: number) => {
-  const agrees = turns[turn]?.agrees;
-  const name = agrees === undefined ? undefined : turns[agrees]?.by?.name;
-  return name === undefined ? {} : { agreedWith: name };
-};
-
 /** Which records a question holds up. The open version knows who waits for
  * whom; a record outside it waits if it depends on the question itself. */
 function heldUpBy({ store, plan, code, judge }: Reading) {
@@ -257,15 +299,12 @@ function rowOf(
   holdsUp: number,
   isYours: boolean,
 ): QuestionRow {
-  const { record, asked, answers, said, stands, waitsFor, settledBy } =
-    question;
+  const { record, asked, answers, said, stands, waitsFor, answer } = question;
   const turns = turnsOf(asked, answers);
   const pick =
     said.proposal === undefined ? undefined : meaningOf(turns, said.proposal);
-  const isAnswered = now.judge.status(record) === "answered";
-  const settled = isAnswered ? said.settled : undefined;
   const became: Record<string, number> = {};
-  if (isAnswered)
+  if (answer)
     for (const { state } of resting(now, restingOn(now, question)))
       became[state] = (became[state] ?? 0) + 1;
   return {
@@ -276,7 +315,7 @@ function rowOf(
     ...(isYours ? { waitsForYou: true as const } : {}),
     holdsUp,
     ...(asked.by ? { askedBy: asked.by.name } : {}),
-    ...(pick && stands === "waits"
+    ...(pick && stands === "waits" && !answer
       ? {
           pick: {
             title: pick.title,
@@ -284,18 +323,11 @@ function rowOf(
           },
         }
       : {}),
-    ...(isAnswered
+    ...(answer
       ? {
-          answer:
-            settled?.title ??
-            now.plan.records.record(settledBy[0] ?? "")?.title ??
-            "",
-          ...(settled
-            ? {
-                answeredBy: turns[settled.turn]!.by!.name,
-                ...agreedWith(turns, settled.turn),
-              }
-            : {}),
+          answer: answer.title,
+          ...(answer.by ? { answeredBy: answer.by.name } : {}),
+          ...(answer.agreedWith ? { agreedWith: answer.agreedWith } : {}),
           became,
         }
       : {}),
@@ -322,13 +354,21 @@ export async function listQuestions(
     // Who waits for whom is read only if a question is open.
     let heldUp: ReturnType<typeof heldUpBy> | undefined;
     for (const record of now.plan.records.ofKinds(questions)) {
-      const { stands, waitsFor, asked, answers } = questionFrom(now, record);
+      const { stands, waitsFor, asked, answers, said, answer } = questionFrom(
+        now,
+        record,
+      );
       const group: Group =
         waitsFor === null
           ? stands === "waits"
             ? "others"
             : stands
-          : isFor(waitsFor, you)
+          : // Nobody is to answer what they ask themselves.
+            isFor(waitsFor, you) &&
+              !(
+                you.name !== undefined &&
+                sameWho(said.speaker, { ...you, name: you.name })
+              )
             ? "yours"
             : "others";
       counts[group]++;
@@ -336,7 +376,7 @@ export async function listQuestions(
         id: record.id,
         group,
         holdsUp:
-          waitsFor !== null && now.judge.status(record) !== "answered"
+          waitsFor !== null && !answer
             ? (heldUp ??= heldUpBy(now))(record.id).length
             : 0,
         at: (stands === "answered" ? answers.at(-1)?.at : asked.at) ?? "",
@@ -381,18 +421,22 @@ export async function readQuestion(
     { offset = 0, limit = 10 } = input;
   const detail = await reading(input, (now): QuestionDetail => {
     const question = findQuestion(now, id);
-    const { record, asked, answers, said, stands, waitsFor, settledBy } =
-      question;
+    const {
+      record,
+      asked,
+      answers,
+      said,
+      stands,
+      waitsFor,
+      answer,
+      settledBy,
+    } = question;
     const turns = turnsOf(asked, answers);
-    const isAnswered = now.judge.status(record) === "answered";
     const first = (ids: readonly string[]) => ({
       total: ids.length,
       records: resting(now, ids.slice(0, listed)),
     });
     const offer = said.offer === undefined ? undefined : turns[said.offer]!;
-    const settled = isAnswered ? said.settled : undefined,
-      by = settled && answers[settled.turn - 1]!;
-    const decision = settled?.isDecision ? decisionOf(now, id) : undefined;
     const numbered = answers
       .map((answer, index) => ({ turn: index + 1, ...answer }))
       .reverse();
@@ -416,25 +460,14 @@ export async function readQuestion(
             },
           }
         : {}),
-      ...(settled && by
-        ? {
-            answer: {
-              title: settled.title,
-              text: settled.text,
-              by: by.by,
-              ...agreedWith(turns, settled.turn),
-              at: by.at,
-              ...(decision ? { decision } : {}),
-            },
-          }
-        : {}),
-      holdsUp: first(waitsFor !== null && !isAnswered ? heldUpBy(now)(id) : []),
+      ...(answer ? { answer } : {}),
+      holdsUp: first(waitsFor !== null && !answer ? heldUpBy(now)(id) : []),
       rests: first(restingOn(now, question)),
       turns: numbered.slice(offset, offset + limit),
       turnsTotal: answers.length,
       nextOffset: offset + limit < answers.length ? offset + limit : null,
       alsoAnsweredBy: settledBy
-        .filter((one) => one !== decision)
+        .filter((one) => one !== answer?.decision)
         .slice(0, listed),
       revision: now.plan.revision,
     };

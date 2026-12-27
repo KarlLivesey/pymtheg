@@ -174,7 +174,7 @@ function detailLines(detail: QuestionDetail): string[] {
     ...(situation ? indented(situation) : []),
     ...(answer
       ? [
-          `Answered by ${said(answer.by)}${answer.agreedWith ? `, who agreed with ${answer.agreedWith}` : ""}: ${answer.title}${answer.decision ? ` (${answer.decision})` : ""}`,
+          `${answer.by ? `Answered by ${said(answer.by)}${answer.agreedWith ? `, who agreed with ${answer.agreedWith}` : ""}` : "Answer"}: ${answer.title}${answer.decision ? ` (${answer.decision})` : ""}`,
           ...(answer.text && answer.text !== answer.title
             ? indented(answer.text)
             : []),
@@ -325,28 +325,30 @@ export async function questionsCommand(
     if (sub === "ask") {
       if ((first === undefined) === (values.file === undefined))
         throw usage("Ask with a title, or with --file.");
-      const ask =
-        values.file === undefined
-          ? checked(
-              askSchema,
-              {
-                title: first,
-                ...(values.situation ? { situation: values.situation } : {}),
-                ...(values.waits ? { meanwhile: "waits" } : {}),
-                ...(values.for ? { for: values.for } : {}),
-                ...(values.about
-                  ? { about: values.about.map((id) => ({ of: "record", id })) }
-                  : {}),
-              },
-              "ask",
-            )
-          : await fromFile(values.file, askSchema);
+      // What is typed goes before what the file says.
+      const ask = checked(
+        askSchema,
+        {
+          ...(values.file === undefined
+            ? { title: first }
+            : await fromFile(values.file, askSchema)),
+          ...(values.situation ? { situation: values.situation } : {}),
+          ...(values.waits ? { meanwhile: "waits" } : {}),
+          ...(values.for ? { for: values.for } : {}),
+          ...(values.about
+            ? { about: values.about.map((id) => ({ of: "record", id })) }
+            : {}),
+        },
+        "ask",
+      );
       const done = await askQuestion({ ...common, ask, by: who() });
       data = done;
       lines = [
         `${done.already ? "Asked before" : "Asked"}: ${done.question}. It waits for ${target(done.waitsFor)}${done.holdsUp ? ` and holds up ${records(done.holdsUp)}` : ""}.`,
         ...(done.notHeld.length
-          ? [`Not held up, since built or settled: ${done.notHeld.join(", ")}`]
+          ? [
+              `Not held up, since built, settled or kept in an imported document: ${done.notHeld.join(", ")}`,
+            ]
           : []),
       ];
     } else if (sub === "answer") {

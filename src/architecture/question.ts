@@ -9,6 +9,7 @@
  * turn it is, and what is settled, follows from the turns alone
  * (`conversation`). */
 import { z } from "zod";
+import { sameSortedJson } from "../shared/order.js";
 import { PlanVersionError } from "./plan-versions.js";
 
 const name = z.string().trim().min(1).max(120);
@@ -190,7 +191,7 @@ export function questionFields(record: Record<string, unknown>): {
 
 const sameName = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
-const sameWho = (a: Who | undefined, b: Who | undefined) =>
+export const sameWho = (a: Who | undefined, b: Who | undefined) =>
   !!a && !!b && a.is === b.is && sameName(a.name, b.name);
 
 /** Whether what waits for `target` waits for this one. */
@@ -216,6 +217,10 @@ export interface Settled {
 export interface Conversation {
   /** For whom it waits: person, agent, anyone or a name; null for nobody. */
   waitsFor: string | null;
+  /** Who may agree to the proposal. */
+  agreeing: string;
+  /** Who waits for the answer: it is never theirs to give. */
+  speaker?: Who;
   /** The turn whose choices count: the latest that has any. */
   offer?: number;
   /** What `agree` agrees to: the latest turn that says how it could be. */
@@ -267,24 +272,23 @@ export function conversation(
 ): Conversation {
   const turns = turnsOf(asked, answers);
   const asker = asked.by?.is ?? "agent";
-  // A name says nothing of who bears it until they speak.
-  const isAgentNamed = answers.some(
-    ({ by }) => by.is === "agent" && sameName(by.name, asked.for),
-  );
-  const mayAnswer = (target: string, by: Pick<Who, "is" | "name">) =>
-    isFor(target, by) ||
-    (by.is === "person" &&
-      (target === "agent" || (target === asked.for && isAgentNamed)));
   let waiting: string | null = asked.for,
     target = asked.for,
     /** Who waits for the answer. */
     speaker: Who | undefined = asked.by,
+    /** A name says nothing of who bears it until they have spoken. */
+    isAgentNamed = false,
     offer = asked.choices ? 0 : undefined,
     proposal = asked.pick ? 0 : undefined,
     settled: Settled | undefined;
-  answers.forEach((turn, at) => {
-    const index = at + 1,
-      { by } = turn;
+  const mayAnswer = (whom: string, by: Who) =>
+    isFor(whom, by) ||
+    (by.is === "person" &&
+      (whom === "agent" || (whom === asked.for && isAgentNamed)));
+  // What was only told is for the asker to agree to.
+  const agreeing = () => (settled && !settled.isDecision ? asker : target);
+  const read = (turn: Answer, index: number) => {
+    const { by, agrees } = turn;
     if (turn.choices) {
       const isAsker =
         sameWho(by, asked.by) || (!mayAnswer(asked.for, by) && by.is === asker);
@@ -300,29 +304,38 @@ export function conversation(
       by.is === "agent" &&
       (sameWho(by, speaker) ||
         (settled?.isDecision && turns[settled.turn]?.by?.is === "person"));
-    const meaning = meaningOf(turns, turn.agrees ?? index);
-    if (!meaning || isBound || !mayAnswer(target, by)) {
-      if (turn.agrees === undefined) proposal = index;
+    const meaning = meaningOf(turns, agrees ?? index);
+    proposal = agrees ?? index;
+    if (
+      !meaning ||
+      isBound ||
+      !mayAnswer(agrees === undefined ? target : agreeing(), by)
+    )
       return;
-    }
     settled = {
       turn: index,
       title: turn.title ?? meaning.title,
-      text: [meaning.text, turn.agrees === undefined ? "" : turn.words]
+      text: [meaning.text, agrees === undefined ? "" : turn.words]
         .filter(Boolean)
         .join("\n\n"),
+      // An agent asked by a person tells them how it is, until there is
+      // something to choose.
       isDecision:
-        by.is === "person" ||
-        asker === "agent" ||
-        turn.choice !== undefined ||
-        turn.agrees !== undefined ||
-        offer !== undefined,
+        by.is === "person" || asker === "agent" || offer !== undefined,
     };
     waiting = null;
-    proposal = index;
+  };
+  // Each turn is read by those before it alone: a later one never changes
+  // what it meant.
+  answers.forEach((turn, at) => {
+    read(turn, at + 1);
+    isAgentNamed ||=
+      turn.by.is === "agent" && sameName(turn.by.name, asked.for);
   });
   return {
     waitsFor: waiting,
+    agreeing: agreeing(),
+    ...(speaker ? { speaker } : {}),
     ...(offer !== undefined ? { offer } : {}),
     ...(proposal !== undefined ? { proposal } : {}),
     ...(settled ? { settled } : {}),
@@ -429,7 +442,7 @@ export function turnFrom(
     conversation(asked, [...answers, turn]).settled?.turn !== turns.length
   )
     throw refuse(
-      `This is not for ${who.by.name} to decide: it needs ${needed(now.waitsFor ?? asked.for)}. Say it in words, as a suggestion.`,
+      `This is not for ${who.by.name} to decide: it needs ${needed(now.agreeing)}. Say it in words, as a suggestion.`,
     );
   return turn;
 }
@@ -443,18 +456,15 @@ const needed = (target: string) =>
         : target;
 
 /** Whether two turns say the same, whenever each was said. */
-export function sameTurn(a: Partial<Answer>, b: Partial<Answer>): boolean {
-  const said = (turn: Partial<Answer>) =>
-    JSON.stringify(
-      Object.entries(turn)
-        .filter(
-          ([field, value]) =>
-            value !== undefined && field !== "at" && field !== "key",
-        )
-        .sort(([one], [two]) => (one < two ? -1 : 1)),
-    );
-  return said(a) === said(b);
-}
+export const sameTurn = (a: Partial<Answer>, b: Partial<Answer>) => {
+  const [one, other] = [a, b].map((turn) => {
+    const said: Record<string, unknown> = { ...turn };
+    delete said.at;
+    delete said.key;
+    return said;
+  });
+  return sameSortedJson(one, other);
+};
 
 /** What an asker goes on with while the question is open. */
 export function goingOnWith(turns: readonly Partial<Answer>[]) {
