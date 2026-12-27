@@ -14,11 +14,11 @@ import { PlanVersionError } from "./plan-versions.js";
 
 const name = z.string().trim().min(1).max(120);
 const line = z.string().trim().min(1).max(240);
-const words = z.string().trim().min(1).max(4000);
+export const wordsSchema = z.string().trim().min(1).max(4000);
 const time = z.string().max(40);
 
 /** Who asked or answered, as they say. */
-const whoSchema = z.looseObject({
+export const whoSchema = z.looseObject({
   name,
   is: z.enum(["person", "agent"]),
   /** The agent that wrote down what this person told it. */
@@ -116,7 +116,7 @@ export type Ask = z.infer<typeof askSchema>;
 /** An answer as somebody gives it. */
 export const replySchema = z
   .object({
-    words: words.optional().describe("in your own words"),
+    words: wordsSchema.optional().describe("in your own words"),
     choice: z
       .string()
       .max(40)
@@ -155,14 +155,14 @@ const askedSchema = z.looseObject({
   ...keptOffer,
   /** Who took it back. */
   withdrawn: z
-    .looseObject({ by: whoSchema, at: time, reason: words.optional() })
+    .looseObject({ by: whoSchema, at: time, reason: wordsSchema.optional() })
     .optional(),
 });
 export type Asked = z.infer<typeof askedSchema>;
 const answerSchema = z.looseObject({
   by: whoSchema,
   at: time,
-  words: words.optional(),
+  words: wordsSchema.optional(),
   /** A choice by its ID, which no other offer of the question has. */
   choice: z.string().max(40).optional(),
   /** The turn agreed to: 0 is the question, 1 the first answer. */
@@ -219,6 +219,8 @@ export interface Conversation {
   waitsFor: string | null;
   /** Who may settle it, or change what is settled. */
   target: string;
+  /** Who may change what a person decided, while it stands. */
+  decider: string | undefined;
   /** Who may agree to the proposal. */
   agreeing: string;
   /** Who waits for the answer: it is never theirs to give. */
@@ -268,6 +270,29 @@ export function meaningOf(
   };
 }
 
+/** Who may answer whom, and who the other side is, once `before` was said.
+ * A person may speak for an agent; a name says nothing of who bears it until
+ * they have spoken. */
+export function sidesOf(asked: Asked, before: readonly Answer[]) {
+  const asker = asked.by?.is ?? "agent";
+  const isAgentNamed = before.some(
+    ({ by }) => by.is === "agent" && sameName(by.name, asked.for),
+  );
+  const mayAnswer = (whom: string, by: Who) =>
+    isFor(whom, by) ||
+    (by.is === "person" &&
+      (whom === "agent" || (whom === asked.for && isAgentNamed)));
+  /** Whom something said now waits for: from an agent, who decided
+   * (`decider`); from who asked, or could not have answered, who is asked. */
+  const otherSide = (by: Who, decider: string | undefined): string => {
+    if (by.is === "agent" && decider !== undefined) return decider;
+    return sameWho(by, asked.by) || !mayAnswer(asked.for, by)
+      ? asked.for
+      : asker;
+  };
+  return { mayAnswer, otherSide };
+}
+
 /** Whose turn it is and what is settled, from the turns alone.
  *
  * A question waits for whom it is for, and an offer of choices for the other
@@ -287,33 +312,30 @@ export function conversation(
     target = asked.for,
     /** Who waits for the answer. */
     speaker: Who | undefined = asked.by,
-    /** A name says nothing of who bears it until they have spoken. */
-    isAgentNamed = false,
     offer = asked.choices ? 0 : undefined,
     proposal = asked.pick ? 0 : undefined,
     settled: Settled | undefined;
-  const mayAnswer = (whom: string, by: Who) =>
-    isFor(whom, by) ||
-    (by.is === "person" &&
-      (whom === "agent" || (whom === asked.for && isAgentNamed)));
   // What was only told is for the asker to agree to.
   const agreeing = () => (settled && !settled.isDecision ? asker : target);
   /** Who may change what a person decided, while it stands. */
-  const deciders = () => {
+  const decider = () => {
     const by = settled?.isDecision ? turns[settled.turn]?.by : undefined;
     if (by?.is !== "person") return undefined;
     return sameName(asked.for, by.name) ? asked.for : "person";
   };
   const read = (turn: Answer, index: number) => {
     const { by, agrees } = turn;
+    // Only what came before counts: a later turn never changes what an
+    // earlier one meant.
+    const { mayAnswer, otherSide } = sidesOf(
+      asked,
+      answers.slice(0, index - 1),
+    );
     if (turn.choices) {
       offer = index;
       proposal = turn.pick ? index : undefined;
       speaker = by;
-      // To the other side; from who could not have answered, to who can.
-      const others =
-        sameWho(by, asked.by) || !mayAnswer(asked.for, by) ? asked.for : asker;
-      waiting = target = (by.is === "agent" && deciders()) || others;
+      waiting = target = otherSide(by, decider());
       // What an agent only told is no longer the last word.
       if (!settled?.isDecision) settled = undefined;
       return;
@@ -337,18 +359,13 @@ export function conversation(
         by.is === "person" || asker === "agent" || offer !== undefined,
     };
     waiting = null;
-    target = deciders() ?? target;
+    target = decider() ?? target;
   };
-  // Each turn is read by those before it alone: a later one never changes
-  // what it meant.
-  answers.forEach((turn, at) => {
-    read(turn, at + 1);
-    isAgentNamed ||=
-      turn.by.is === "agent" && sameName(turn.by.name, asked.for);
-  });
+  answers.forEach((turn, at) => read(turn, at + 1));
   return {
     waitsFor: waiting,
     target,
+    decider: decider(),
     agreeing: agreeing(),
     ...(speaker ? { speaker } : {}),
     ...(offer !== undefined ? { offer } : {}),
@@ -471,7 +488,7 @@ const needed = (target: string) =>
         : target;
 
 /** Whether two turns say the same, whenever each was said. */
-export const sameTurn = (a: Partial<Answer>, b: Partial<Answer>) => {
+export const sameTurn = (a: object, b: object) => {
   const [one, other] = [a, b].map((turn) => {
     const said: Record<string, unknown> = { ...turn };
     delete said.at;

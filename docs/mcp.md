@@ -1244,6 +1244,14 @@ of the plan; what an agent tells a person who asked decides nothing until they
 agree. Records it is about wait for the answer only where `meanwhile` is `waits`.
 `list` (the default) puts what holds up most work first.
 
+`take-back` undoes one's own last answer while nobody has said anything since:
+what waited waits again. `write` says something under a question and settles nothing. `ask-back` makes
+it the other side's turn; a decision stands meanwhile. `resolve` says that an
+answered question needs no more talk: an agent's word waits for a person to
+agree, and writing again opens it. The talk goes with the design into Git, one
+file per message in `.pymtheg/design/talk/`, so two people never collide. For
+older messages send `nextTalk`.
+
 ```js
 // verified-mcp
 // questions: a person asks and is handed choices; an agent asks openly
@@ -1312,6 +1320,52 @@ const openly = await call("questions", {
 });
 expect(
   openly.answer.text === "Oh, do xyz" && openly.answer.by.passedOnBy === "Claude",
+);
+const askedBack = await call("questions", {
+  action: "ask-back",
+  question: askedOpenly.question,
+  by: "Claude",
+  words: "For the orders alone?",
+});
+expect(askedBack.waitsFor === "person");
+await call("questions", {
+  action: "write",
+  question: askedOpenly.question,
+  by: "Claude",
+  person: "Sam",
+  words: "Yes, those alone.",
+});
+const claimed = await call("questions", {
+  action: "resolve",
+  question: askedOpenly.question,
+  by: "Claude",
+});
+expect(claimed.waitsFor === "person");
+const pressed = await call("questions", {
+  action: "answer",
+  question: askedByPerson.question,
+  by: "Claude",
+  person: "Sam",
+  reply: { choice: "a" },
+});
+expect(pressed.replaced === "ABC");
+const undone = await call("questions", {
+  action: "take-back",
+  question: askedByPerson.question,
+  by: "Claude",
+  person: "Sam",
+});
+expect(undone.answer.title === "ABC");
+const withTalk = await call("questions", {
+  action: "read",
+  question: askedOpenly.question,
+  limit: 1,
+});
+expect(
+  withTalk.stands === "waits" &&
+    withTalk.resolved.isClaim &&
+    withTalk.talk.total === 3 &&
+    withTalk.nextTalk.talkOffset === 1,
 );
 ```
 

@@ -48,9 +48,10 @@ ask what the plan, the code or a sensible default answers.
   your choice as the pick and `goes-on`, so that a person can still change it
   cheaply.
 - A person's own words settle it as well as a choice does. If you did not
-  understand them, hand the question back with choices.
-- Answers go into the repository with the plan. Keep credentials and private
-  things out of them.
+  understand them, ask back (`ask-back`), or hand the question back with
+  choices.
+- Answers and talk go into the repository with the plan. Keep credentials and
+  private things out of them.
 
 The MCP server never saves source or design text. Return proposed text and its
 evidence for the user or caller to apply. It writes project metadata only where

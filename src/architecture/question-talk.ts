@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: MIT
+/** What is said under a question beside its answers: remarks, asking back,
+ * and that the talk is resolved. It decides nothing; it only says whose turn
+ * it is (`afterTalk`). Kept by question-talk-files.ts. */
+import { z } from "zod";
+import {
+  isFor,
+  sameWho,
+  sidesOf,
+  whoSchema,
+  wordsSchema,
+  type Answer,
+  type Asked,
+  type Who,
+} from "./question.js";
+
+/** `asks-back` waits for the other side, `opens` takes a resolution back. */
+export type Does = "asks-back" | "resolves" | "opens";
+export const messageSchema = z.looseObject({
+  by: whoSchema,
+  at: z.string().max(40),
+  words: wordsSchema.optional(),
+  /** What it does beside saying something. One a later release knows is
+   * read as a remark. */
+  does: z.string().max(40).optional(),
+});
+export type Message = z.infer<typeof messageSchema>;
+
+export interface TalkStands {
+  /** For whom the question waits, with what was said since its last answer. */
+  waitsFor: string | null;
+  /** Who waits for them, where something said here made it their turn. */
+  speaker?: Who;
+  /** Who said that it is resolved. An agent's word is a claim: it waits for a
+   * person to agree. */
+  resolved?: { by: Who; isClaim: boolean };
+}
+
+/** Whose turn it is after `messages`, said since the last answer, the oldest
+ * first; `waitsFor` is whose it was before them. */
+export function afterTalk(
+  asked: Asked,
+  answers: readonly Answer[],
+  /** Who may change what a person decided, while it stands. */
+  decider: string | undefined,
+  waitsFor: string | null,
+  messages: readonly Message[],
+): TalkStands {
+  const { otherSide } = sidesOf(asked, answers);
+  let now: TalkStands = { waitsFor };
+  for (const { by, does } of messages) {
+    if (does === "resolves") {
+      const isClaim = by.is === "agent";
+      now = {
+        waitsFor: isClaim ? "person" : waitsFor,
+        ...(isClaim ? { speaker: by } : {}),
+        resolved: { by, isClaim },
+      };
+    } else if (does === "asks-back" || does === "opens") {
+      now = { waitsFor: otherSide(by, decider), speaker: by };
+    } else if (now.resolved)
+      // Writing back opens it again; against a claim, it says that it is not.
+      now =
+        now.resolved.isClaim && by.is === "person"
+          ? { waitsFor: otherSide(by, decider), speaker: by }
+          : { waitsFor };
+    else if (
+      // Only whom it asks replies to it: another person's remark, written
+      // elsewhere in the meantime, leaves it waiting.
+      now.speaker &&
+      now.waitsFor !== null &&
+      isFor(now.waitsFor, by) &&
+      !sameWho(by, now.speaker)
+    ) {
+      now = { waitsFor };
+    }
+  }
+  return now;
+}
