@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** What one does with a photo of a talk, of a question or of feedback: look at
  * it, take it into the design, remove it. The files are photo-files.ts. */
-import { rmSync } from "node:fs";
 import { decideEntry, loadSourceFilter } from "../graph/source-filter.js";
-import { linkedWorktree } from "../shared/linked-worktree.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { feedbackNamed } from "./feedback-read.js";
 import {
@@ -11,21 +9,26 @@ import {
   mostInDesign,
   photoBytes,
   photoNamed,
+  photoPlaces,
   photosInDesign,
   photosNow,
+  placesWith,
   refusePhoto,
+  removePhotoFrom,
   weight,
+  type Left,
   type NewPhoto,
   type PhotoNow,
 } from "./photo-files.js";
 import { bare } from "./plan-records-read.js";
 import { sameWho, type Who } from "./question.js";
 import {
+  bringTalk,
   feedbackName,
   inDesign,
-  talkFolder,
   talkSince,
   writeTalkBytes,
+  type TalkPlace,
 } from "./question-talk-files.js";
 import type { Message, PhotoNote } from "./question-talk.js";
 import { findQuestion, reading, type Reading } from "./questions-read.js";
@@ -38,7 +41,9 @@ type OfPhoto = CodeLinkOptions & {
 interface Found {
   id: string;
   folder: string;
-  /** Whether it was said in this checkout, whose design it goes with. */
+  /** Where its messages are. */
+  places: readonly TalkPlace[];
+  /** Whether the design here has what it is said of. */
   isHere: boolean;
   now: PhotoNow;
   by: Who;
@@ -48,16 +53,20 @@ function find(now: Reading, input: OfPhoto): Found {
     { root } = now;
   const isQuestion =
     !feedbackName.test(given) || !!now.plan.records.record(bare(given));
-  let id: string, folder: string, isHere: boolean, said: readonly Message[];
+  let id: string,
+    folder: string,
+    places: readonly TalkPlace[],
+    isHere: boolean,
+    said: readonly Message[];
   if (isQuestion) {
-    const { record, talk, owner } = findQuestion(now, bare(given));
+    const { record, talk, isInPlan } = findQuestion(now, bare(given));
     id = record.id;
-    folder = talk.name;
-    isHere = !owner;
-    said = talkSince(talk.places, talk.name, "");
+    ({ name: folder, places } = talk);
+    isHere = isInPlan;
+    said = talkSince(places, folder, "");
   } else {
     const one = feedbackNamed(root, given);
-    ({ id, folder } = one);
+    ({ id, folder, places } = one);
     isHere = one.startedIn.includes(root);
     said = [one.start, ...one.said];
   }
@@ -70,7 +79,7 @@ function find(now: Reading, input: OfPhoto): Found {
     id,
   );
   const [photo] = photosNow(root, id, folder, { by, photos: [note] });
-  return { id, folder, isHere, now: photo!, by };
+  return { id, folder, places, isHere, now: photo!, by };
 }
 const nothing = "Nothing was changed.";
 
@@ -94,12 +103,15 @@ export const lookAtPhoto = (
   });
 
 export interface PhotoGoes extends PhotoShown {
-  /** False: this is what it would do. */
+  /** False: this is what it would do, and `means` says what that is. */
   isDone: boolean;
+  means?: string;
   /** What the design has with it, all photos together. */
   inDesign: { count: number; bytes: number };
 }
-/** Takes a photo into the design, and with it into Git, which keeps it for
+const goesForGood =
+  "Everybody with the repository gets it, and Git keeps it for good, also after it is removed.";
+/** Takes a photo into the design here, and with it into Git, which keeps it for
  * good. Only a person does, and has read that before (`isSure`). */
 export const takePhotoIntoDesign = (
   input: OfPhoto & { by: Who; isSure: boolean },
@@ -111,7 +123,7 @@ export const takePhotoIntoDesign = (
       throw refusePhoto(
         `Only a person takes a photo into the design. ${nothing}`,
       );
-    const { id, folder, isHere, now: photo } = find(now, input),
+    const { id, folder, places, isHere, now: photo } = find(now, input),
       { file, path } = photo;
     if (path === undefined)
       throw refusePhoto(`Photo ${photo.photo} is not here. ${photo.told}`);
@@ -136,7 +148,19 @@ export const takePhotoIntoDesign = (
       count: total.count + 1,
       bytes: total.bytes + bytes.length,
     };
-    if (!isSure) return { question: id, photo, isDone: false, inDesign: inIt };
+    if (!isSure)
+      return {
+        question: id,
+        photo,
+        isDone: false,
+        means: goesForGood,
+        inDesign: inIt,
+      };
+    // Said in another worktree, the message that shows it comes along: without
+    // that, nobody who gets this design would see it.
+    bringTalk(root, places, folder, ({ photos }) =>
+      photos?.some((one) => one.file === file),
+    );
     writeTalkBytes({ root, base: inDesign }, folder, file, bytes);
     dropPhotos(root, folder, (one) => one === file);
     return {
@@ -163,32 +187,36 @@ function isLeftOut(root: string, path: string) {
   return ignored;
 }
 
-/** Removes a photo here; its message stays. An agent removes only one that it
- * added, and none that goes with the design. */
+/** Removes a photo from this machine, in whichever worktrees it lies, and from
+ * the design here; its message stays. An agent removes only one that it added,
+ * and none that goes with the design. */
 export const removePhoto = (
   input: OfPhoto & { by: Who },
-): Promise<PhotoShown & { wasInDesign: boolean }> =>
+): Promise<PhotoShown & { wasInDesign: boolean; left?: Left[] }> =>
   reading(input, (now) => {
     const { root } = now,
       { id, folder, now: photo, by } = find(now, input),
-      { file, path } = photo;
-    if (path === undefined)
+      wasInDesign = photo.where === "design";
+    if (photo.path === undefined)
       throw refusePhoto(`Photo ${photo.photo} is not here. ${nothing}`);
-    const wasInDesign = photo.where === "design";
     if (input.by.is === "agent" && (wasInDesign || !sameWho(by, input.by)))
       throw refusePhoto(
         `An agent removes only a photo that it added and that is not in the design. ${nothing}`,
       );
-    const own = talkFolder({ root, base: inDesign }, folder, false);
-    if (!path.startsWith(root + "/") && !path.startsWith(root + "\\"))
+    const isOnlyInDesigns = placesWith(
+      photoPlaces(root),
+      folder,
+      photo.file,
+    ).every(({ base }) => base === inDesign);
+    if (!wasInDesign && isOnlyInDesigns)
       throw refusePhoto(
-        `Photo ${photo.photo} is in another worktree${linkedWorktreeOf(path)}. Remove it there. ${nothing}`,
+        `Photo ${photo.photo} is only in the design of worktree ${photo.designOf}. Remove it there. ${nothing}`,
       );
-    if (own !== null && wasInDesign) rmSync(path, { force: true });
-    dropPhotos(root, folder, (one) => one === file);
-    return { question: id, photo: find(now, input).now, wasInDesign };
+    const left = removePhotoFrom(root, folder, photo.file);
+    return {
+      question: id,
+      photo: find(now, input).now,
+      wasInDesign,
+      ...(left.length ? { left } : {}),
+    };
   });
-const linkedWorktreeOf = (path: string) => {
-  const name = linkedWorktree(path.split("/.pymtheg/")[0]!);
-  return name === undefined ? "" : ` (${name})`;
-};

@@ -20,7 +20,13 @@ import type { Does } from "../architecture/question-talk.js";
 import { errorMessage } from "../shared/error-message.js";
 import { commandLine, optionWords } from "./command-line.js";
 import { becameWords, listLines, placeWords } from "./questions-list.js";
-import { addedLines, photoCommand, photoLines, photosAt } from "./photos.js";
+import {
+  addedLines,
+  leftLines,
+  photoCommand,
+  photoLines,
+  photosAt,
+} from "./photos.js";
 import {
   doing,
   indented,
@@ -234,6 +240,7 @@ export async function feedbackCommand(
         ...common,
         only: "feedback",
         you,
+        withDrafts: true,
         ...page,
       });
       data = list;
@@ -259,7 +266,10 @@ export async function feedbackCommand(
         question: feedback(),
       });
       data = done;
-      lines = [`Took ${done.question} back: ${done.title}`];
+      lines = [
+        `Took ${done.question} back: ${done.title}`,
+        ...leftLines(done.left),
+      ];
     } else if (sub === "photo") {
       ({ data, lines } = await photoCommand(
         { ...common, question: feedback() },

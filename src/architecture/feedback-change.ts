@@ -21,10 +21,11 @@ import { lineCount, projectText, wordsAt } from "./line-by-words.js";
 import { projectRoot } from "./code-links-store.js";
 import {
   bringPhotos,
-  dropPhotos,
+  inOthers,
   notesOf,
   photosNow,
   withPhotosKept,
+  type Left,
   type NewPhoto,
   type PhotoNow,
 } from "./photo-files.js";
@@ -273,24 +274,37 @@ export const writeToFeedback = (
     });
   });
 
-/** Takes one's own feedback back, while nobody else has written under it: its
- * folder is removed. */
+/** Takes one's own feedback back, while nobody else has written under it: it is
+ * removed from the design here, and what lies outside of a design from all
+ * worktrees. */
 export const takeBackFeedback = (
   input: Input & { question: string },
-): Promise<Pick<FeedbackChanged, "question" | "kind" | "title">> =>
+): Promise<
+  Pick<FeedbackChanged, "question" | "kind" | "title"> & { left?: Left[] }
+> =>
   reading(input, (now) => {
     const one = feedbackNamed(now.root, input.question),
       why = whyItStays(now, one, input.by);
     if (why !== undefined)
       throw refuse(`${why} Nothing was changed.`, [one.id]);
-    const path = talkFolder(
-      { root: now.root, base: inDesign },
-      one.folder,
-      false,
-    );
-    if (path !== null) rmSync(path, { recursive: true });
-    dropPhotos(now.root, one.folder);
-    return { question: one.id, kind: "feedback", title: one.title };
+    const remove = (root: string, base: string) => {
+      const path = talkFolder({ root, base }, one.folder, false);
+      if (path !== null) rmSync(path, { recursive: true });
+    };
+    remove(now.root, inDesign);
+    remove(now.root, onThisMachine);
+    const left = inOthers(now.root, (other) => {
+      remove(other, onThisMachine);
+      return one.startedIn.includes(other)
+        ? "it is in the design there"
+        : undefined;
+    });
+    return {
+      question: one.id,
+      kind: "feedback",
+      title: one.title,
+      ...(left.length ? { left } : {}),
+    };
   });
 
 /** Brings into this design what other worktrees wrote under feedback that

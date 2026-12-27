@@ -128,8 +128,8 @@ function readBoth(root: string, name: string) {
     loose: Loose[] = [];
   let copy: Copy | undefined,
     hasTalk = false,
-    drafts = 0,
-    photos = 0;
+    drafts = 0;
+  const photos: string[] = [];
   for (const file of folder === null ? [] : readdirSync(folder)) {
     const id = looseFile.exec(file)?.[1];
     if (id) {
@@ -139,7 +139,7 @@ function readBoth(root: string, name: string) {
       copy = copySchema.safeParse(readTalkFile(folder!, file)).data;
     else if (isMessage(file)) hasTalk = true;
     else if (/\.(draft|sharing)\.json$/.test(file)) drafts++;
-    else if (isPhoto(file)) photos++;
+    else if (isPhoto(file)) photos.push(file);
   }
   return { copy, loose, hasTalk, drafts, photos };
 }
@@ -177,8 +177,8 @@ export interface Between {
   withTalk: string[];
   /** How many drafts of it are in which of them (question-drafts.ts). */
   drafts: { root: string; count: number }[];
-  /** And photos that are not in a design. */
-  photos: { root: string; count: number }[];
+  /** And photos outside of a design, by their files. */
+  photos: { root: string; file: string }[];
 }
 export interface Checkouts {
   of: (name: string) => Between;
@@ -217,7 +217,7 @@ export function betweenCheckouts(
         one.roots.push(at);
         if (hasTalk) one.withTalk.push(at);
         if (drafts) one.drafts.push({ root: at, count: drafts });
-        if (photos) one.photos.push({ root: at, count: photos });
+        one.photos.push(...photos.map((file) => ({ root: at, file })));
         all.set(name, one);
       }
     } catch (error) {
