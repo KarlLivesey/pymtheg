@@ -19,6 +19,8 @@ import {
   type Edit,
   type Loose,
 } from "./question-together.js";
+import { linkedWorktree } from "../shared/git-folders.js";
+import { draftsIn, type Draft } from "./question-drafts.js";
 import { newPlanItem } from "./planning.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { afterTalk, type TalkStands } from "./question-talk.js";
@@ -93,6 +95,8 @@ export interface QuestionRow {
   before?: { title: string; by: string };
   /** What rests on the answer, counted by how far it is. */
   became?: Record<string, number>;
+  /** Somebody of the other side wrote the last draft of it, only here. */
+  draftForYou?: true;
 }
 export interface QuestionList {
   revision: string;
@@ -110,6 +114,8 @@ export interface QuestionList {
   nextOffset: number | null;
   /** Other worktrees that are there and cannot be read. */
   unread?: readonly string[];
+  /** Drafts that are only in a linked worktree, and go with it. */
+  draftsOnlyIn?: { worktree: string; drafts: number }[];
 }
 export interface QuestionDetail {
   question: string;
@@ -151,6 +157,9 @@ export interface QuestionDetail {
   nextOffset: number | null;
   /** What was said beside the answers, the latest first. */
   talk: TalkPage;
+  /** What was said only on this machine, the latest first. */
+  onlyHere?: (Draft & { worktree?: string })[];
+  onlyHereTotal?: number;
   /** Records that settle it without having been given as an answer. */
   alsoAnsweredBy: string[];
   revision: string;
@@ -425,6 +434,24 @@ function fromOwner(
     isSetAside,
   );
 }
+/** The checkouts that have drafts of a question, by its talk's name. */
+export const draftRoots = (now: Reading, name: string) =>
+  now
+    .checkouts()
+    .of(name)
+    .drafts.map(({ root }) => root);
+/** How many drafts are in linked worktrees, which take them along when they
+ * are removed: Git says nothing of it then. */
+function goingWith(now: Reading) {
+  const counts = new Map<string, number>();
+  for (const { drafts } of now.checkouts().all.values())
+    for (const { root, count } of drafts)
+      counts.set(root, (counts.get(root) ?? 0) + count);
+  return [...counts].flatMap(([root, drafts]) => {
+    const worktree = linkedWorktree(root);
+    return worktree === undefined ? [] : [{ worktree, drafts }];
+  });
+}
 export function questionFrom(
   now: Reading,
   record: PlanItem,
@@ -693,6 +720,9 @@ export async function listQuestions(
     limit?: number;
     withYours?: boolean;
     withNames?: boolean;
+    /** Says too where there are drafts. They are for this machine alone: only
+     * for whoever is here. */
+    withDrafts?: boolean;
     /** Told of each question that is on the page. */
     onShown?: (question: Question) => void;
   },
@@ -763,9 +793,13 @@ export async function listQuestions(
         .map(({ id, question, holdsUp, group }) => {
           const one = question ?? findQuestion(now, id);
           input.onShown?.(one);
-          return rowOf(now, one, holdsUp, group === "yours");
+          const row = rowOf(now, one, holdsUp, group === "yours");
+          return input.withDrafts && isDraftFor(now, one, you)
+            ? { ...row, draftForYou: true as const }
+            : row;
         }),
       unread: now.checkouts().unread,
+      goingWith: input.withDrafts ? goingWith(now) : [],
       nextOffset: offset + limit < places.length ? offset + limit : null,
     };
   });
@@ -783,7 +817,14 @@ export async function listQuestions(
     offset,
     nextOffset: page.nextOffset,
     ...(page.unread.length ? { unread: page.unread } : {}),
+    ...(page.goingWith.length ? { draftsOnlyIn: page.goingWith } : {}),
   };
+}
+
+/** Whether the last draft waits for a reply of this side. */
+function isDraftFor(now: Reading, { talk }: Question, { is }: You): boolean {
+  const last = draftsIn(draftRoots(now, talk.name), talk.name).at(-1);
+  return !!last && last.by.is !== is;
 }
 
 /** Whoever looks. */
@@ -801,6 +842,28 @@ const isYours = (
   isFor(waitsFor, { is, name }) &&
   !(name !== undefined && sameWho(speaker, { is, name }));
 
+function onlyHere(
+  now: Reading,
+  { talk }: Question,
+  limit: number,
+): Pick<QuestionDetail, "onlyHere" | "onlyHereTotal"> {
+  const drafts = draftsIn(draftRoots(now, talk.name), talk.name).reverse();
+  if (!drafts.length) return {};
+  return {
+    onlyHere: drafts.slice(0, limit).map(({ id, by, at, words, ...one }) => {
+      const worktree = linkedWorktree(one.root);
+      return {
+        id,
+        by,
+        at,
+        words,
+        onlyHere: true,
+        ...(worktree === undefined ? {} : { worktree }),
+      };
+    }),
+    onlyHereTotal: drafts.length,
+  };
+}
 /** One question whole: what is offered, what it holds up, what rests on it,
  * how it was settled, and a page of its answers, the latest first. */
 export async function readQuestion(
@@ -812,6 +875,8 @@ export async function readQuestion(
     offset?: number;
     talkOffset?: number;
     limit?: number;
+    /** With its drafts, as for the list. */
+    withDrafts?: boolean;
     /** Told of the question that is read. */
     onShown?: (question: Question) => void;
   },
@@ -897,6 +962,7 @@ export async function readQuestion(
         talkOffset,
         limit,
       ),
+      ...(input.withDrafts ? onlyHere(now, question, limit) : {}),
       alsoAnsweredBy: settledBy
         .filter((one) => one !== answer?.decision)
         .slice(0, listed),

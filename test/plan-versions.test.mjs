@@ -103,6 +103,11 @@ import {
   listQuestions,
   readQuestion,
 } from "../dist/architecture/questions-read.js";
+import {
+  discardDrafts,
+  draftOf,
+  shareDraft,
+} from "../dist/architecture/questions-drafts.js";
 import { lookedAt } from "../dist/architecture/questions-seen.js";
 import { loosened, together } from "../dist/architecture/question-together.js";
 import { otherCheckouts } from "../dist/shared/git-folders.js";
@@ -4319,6 +4324,113 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await withdrawQuestion({ ...there, question: tips, by: sam });
         assert.deepEqual(await look(), [["Coins", undefined, true]]);
         await take();
+        // What is said only here stays here, whoever reads it, until a person
+        // shares words of their own; then what they name is gone.
+        const { question: hours } = await askQuestion({
+          ...there,
+          by: claude,
+          ask: askSchema.parse({ title: "Which hours?" }),
+        });
+        const hours3 = { ...inThird, question: `${hours}@${name}` };
+        const hoursThere = { ...there, question: hours };
+        const { draft: mused } = await draftOf({
+          ...hoursThere,
+          by: sam,
+          words: "Mornings, I suppose",
+        });
+        const drafted = async (you) =>
+          (
+            await listQuestions({
+              ...inThird,
+              you,
+              limit: 500,
+              withDrafts: true,
+            })
+          ).items.find((i) => i.question === hours3.question).draftForYou;
+        assert.deepEqual(
+          [await drafted(claude), await drafted(sam)],
+          [true, undefined],
+        );
+        const { draft: hinted } = await draftOf({
+          ...hours3,
+          by: claude,
+          words: "Say why: the light",
+        });
+        const read2 = await readQuestion({ ...hoursThere, withDrafts: true });
+        assert.deepEqual(
+          read2.onlyHere.map((one) => [one.id, one.onlyHere, one.worktree]),
+          [
+            [hinted, true, basename(third)],
+            [mused, true, name],
+          ],
+        );
+        assert.deepEqual([read2.waitsFor, read2.talk.total], ["person", 0]);
+        assert.ok(!("onlyHere" in (await readQuestion(hoursThere))));
+        const files = await readdir(
+          join(third, ".pymtheg/shared/talk", read2.asked.key),
+        );
+        assert.ok(files.some((file) => file.endsWith(".draft.json")));
+        assert.doesNotMatch(
+          String(git("-C", third, "status", "--short", "-uall")),
+          /draft|shared/,
+        );
+        const share = (by, more = {}) =>
+          shareDraft({
+            ...hoursThere,
+            by,
+            as: "remark",
+            words: "Mornings, for the light",
+            drafts: [hinted],
+            ...more,
+          });
+        await assert.rejects(share(claude), {
+          message: /Only a person shares/,
+        });
+        await assert.rejects(share({ ...sam, passedOnBy: "Claude" }), {
+          message: /Only a person shares/,
+        });
+        await assert.rejects(
+          discardDrafts({ ...hoursThere, by: claude, drafts: [mused] }),
+          { message: /only its own/ },
+        );
+        // Stopped before the draft is gone, it is not said twice, though
+        // somebody else has said something since.
+        const drafts3 = join(third, ".pymtheg/shared/talk", read2.asked.key);
+        await chmod(drafts3, 0o500);
+        assert.deepEqual((await share(sam)).stillThere, [hinted]);
+        await chmod(drafts3, 0o700);
+        await writeToQuestion({ ...hoursThere, by: codex, words: "Fine" });
+        const again3 = await share(sam);
+        assert.deepEqual(
+          [again3.already, again3.removed, again3.left],
+          [true, [hinted], 1],
+        );
+        const { talk: said3, onlyHere: left3 } = await readQuestion({
+          ...hoursThere,
+          withDrafts: true,
+        });
+        assert.deepEqual(
+          said3.messages.map(({ words }) => words),
+          ["Fine", "Mornings, for the light"],
+        );
+        assert.deepEqual(
+          left3.map(({ id }) => id),
+          [mused],
+        );
+        const asAnswer = { as: "answer", drafts: [mused], words: "Mornings" };
+        assert.equal(
+          (await share(sam, asAnswer)).answer.answer.title,
+          "Mornings",
+        );
+        const after3 = await readQuestion({ ...hoursThere, withDrafts: true });
+        assert.equal(after3.onlyHere, undefined);
+        assert.deepEqual(Object.keys(after3.turns[0]).sort(), [
+          "at",
+          "by",
+          "id",
+          "turn",
+          "words",
+        ]);
         // Given at once, each is there, with a number of its own; and said
         // again after it was taken, it is known.
         const { question: many } = await askQuestion({

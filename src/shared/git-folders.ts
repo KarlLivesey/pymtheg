@@ -48,6 +48,16 @@ export function commonDirectory(gitDirectory: string): string {
   }
 }
 
+/** Git's name for the linked worktree `root` is in; none in the main checkout.
+ * What is only in a linked worktree goes with it. */
+export function linkedWorktree(root: string): string | undefined {
+  const tree = workTreeRoot(root),
+    own = tree && gitDirectoryOf(tree);
+  return own && resolve(commonDirectory(own)) !== resolve(own)
+    ? basename(own)
+    : undefined;
+}
+
 /** Another checkout of the same repository on this machine. */
 export interface OtherCheckout {
   /** `main`, or the name Git has for the worktree. */
