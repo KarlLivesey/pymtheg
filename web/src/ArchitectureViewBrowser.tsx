@@ -3,7 +3,7 @@ import "./record-browser.css";
 import { ReadStatus } from "./ReadStatus";
 import { AttachmentsPanel } from "./AttachmentsPanel";
 import { useEffect, useMemo, useState } from "react";
-import { api } from "./api";
+import { readUntilAnswered } from "./api";
 import type { ShownState } from "../../src/architecture/plan-shown-state";
 import type { ArchitectureIndex } from "../../src/architecture/schema";
 import { useDocumentSearch } from "./useDocumentSearch";
@@ -30,7 +30,7 @@ export function useShownState(
   useEffect(() => {
     if (!asked || !id) return;
     const request = new AbortController();
-    api("architecture/code-status?" + asked, undefined, request.signal)
+    readUntilAnswered("architecture/code-status?" + asked, request.signal)
       .then((value) => {
         const [state] = Object.values(
           (value ?? {}) as Record<string, ShownState>,

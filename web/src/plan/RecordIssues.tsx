@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import type { WorkIssue } from "../../../src/architecture/work";
 import { AnalysisList } from "../AnalysisList";
-import { api } from "../api";
+import { readUntilAnswered } from "../api";
 
 export interface IssuesRead {
   /** Undefined until they are read. */
@@ -28,10 +28,9 @@ export function useRecordIssues(
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const request = new AbortController();
-    api(
+    readUntilAnswered(
       "architecture/record-issues?" +
         new URLSearchParams({ revision, id }).toString(),
-      undefined,
       request.signal,
     )
       .then((value) => {
