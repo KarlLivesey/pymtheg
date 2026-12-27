@@ -213,8 +213,12 @@ try {
     panel.locator("summary").filter({ hasText: name }).press("Enter");
   await page.setViewportSize({ width: 1920, height: 1080 });
   const nextName = panel.getByLabel("Next version name");
-  await panel.getByRole("button", { name: "Finish this version" }).click();
+  const finishIt = panel.getByRole("button", { name: "Finish this version" });
+  await finishIt.click();
   await expect(nextName).toBeFocused();
+  await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(finishIt).toBeFocused();
+  await finishIt.press("Enter");
   await nextName.fill("v2");
   await ready.press("Enter");
   await expect(
@@ -416,7 +420,8 @@ try {
     "dropped (start is fixed at one)",
   );
   const finish = panel.getByRole("form", { name: "Finish version" });
-  await finish.getByRole("button", { name: "Finish and start next" }).click();
+  // Enter in a field of a form does what the form is for.
+  await nextName.press("Enter");
   await expect(
     panel.getByRole("heading", { name: "Version 2", exact: true }),
   ).toBeVisible();
@@ -474,7 +479,7 @@ try {
   await expect(add.getByText("1 match", { exact: true })).toBeVisible();
   await add.getByRole("button", { name: "R1 Start (requirement)" }).click();
   await add.getByLabel("Group").fill("core");
-  await add.getByRole("button", { name: "Add to v2" }).click();
+  await add.getByLabel("Group").press("Enter");
   await expect(items.getByRole("row", { name: /R1 Start core/ })).toContainText(
     "planned",
   );

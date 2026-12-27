@@ -30,6 +30,7 @@ const edits = draftsIn<Edit>("edits", {
         { words, was, ...(refused ? { refused } : {}) },
 });
 export const useEdit = edits.useDraft;
+export const editNow = edits.now;
 export const keepEdit = edits.keep;
 export const dropEdit = edits.drop;
 /** Opens a field with what stands there. */

@@ -16,6 +16,7 @@ export function VersionPart({
   about: string;
   isOpen: boolean;
   onOpen: (isOpen: boolean) => void;
+  /** Its name, for whoever is led there. */
   summaryRef?: Ref<HTMLElement>;
   children: ReactNode;
 }) {

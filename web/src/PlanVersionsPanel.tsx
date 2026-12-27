@@ -275,10 +275,11 @@ export function PlanVersionsPanel({
     setReviewsShown(reviewsAsked);
     if (reviewsAsked) openPart("reviews");
   }
+  const gates = useRef<HTMLElement>(null);
   const cameTo = useRef(0);
   useEffect(() => {
     if (!goTo || cameTo.current === goTo.count) return;
-    const part = goTo.at === "form" ? nextName.current : reviews.current;
+    const part = goTo.at === "form" ? nextName.current : gates.current;
     if (!part || !status) return;
     cameTo.current = goTo.count;
     part.scrollIntoView({ block: "start" });
@@ -298,6 +299,20 @@ export function PlanVersionsPanel({
     part?.focus({ preventScroll: true });
     part?.scrollIntoView({ block: "start" });
   };
+  const title = useRef<HTMLHeadingElement>(null),
+    finishButton = useRef<HTMLButtonElement>(null),
+    addButton = useRef<HTMLButtonElement>(null),
+    addForm = useRef<HTMLFormElement>(null),
+    codeNotice = useRef<HTMLDivElement>(null);
+  // With a save the search for the next record begins anew, and one goes on in
+  // it who added the last.
+  useEffect(() => {
+    if (saves && document.activeElement === document.body)
+      addForm.current?.querySelector("input")?.focus();
+  }, [saves]);
+  /** Once it stands there: what was pressed is gone by then. */
+  const focusOn = (find: () => HTMLElement | null | undefined) =>
+    requestAnimationFrame(() => find()?.focus());
   const canStart = status && !status.versions.some((x) => x.status === "open");
   const open = v?.status === "open";
   const filtering = status?.toBuildOnly !== toBuildOnly;
@@ -308,7 +323,7 @@ export function PlanVersionsPanel({
         <header className="version-top">
           {v && !switching && (
             <>
-              <h3>
+              <h3 ref={title} tabIndex={-1}>
                 {versionName(v)}
                 {!open && <small> finished</small>}
               </h3>
@@ -333,7 +348,7 @@ export function PlanVersionsPanel({
               </span>
             )}
             {open && !switching && !isFormOpen && (
-              <Button onClick={() => setIsFinishing(true)}>
+              <Button ref={finishButton} onClick={() => setIsFinishing(true)}>
                 Finish this version
               </Button>
             )}
@@ -342,11 +357,13 @@ export function PlanVersionsPanel({
       ) : status ? (
         <p className="muted">No plan version yet.</p>
       ) : null}
-      <CodeIndexNotice
-        reads={reads}
-        staleFiles={stale.length}
-        onIndexed={() => readNow(versions.current, read)}
-      />
+      <div ref={codeNotice} className="version-notice">
+        <CodeIndexNotice
+          reads={reads}
+          staleFiles={stale.length}
+          onIndexed={() => readNow(versions.current, read)}
+        />
+      </div>
       {switching && !readError && (
         <p role="status">Reading version {selected}…</p>
       )}
@@ -370,6 +387,7 @@ export function PlanVersionsPanel({
                 setNextTitle("");
                 setIsFinishing(false);
                 setLeftForm(goTo?.count ?? 0);
+                focusOn(() => title.current);
               },
             );
           }}
@@ -406,6 +424,7 @@ export function PlanVersionsPanel({
                 setLeftForm(goTo?.count ?? 0);
                 setNextId("");
                 setNextTitle("");
+                focusOn(() => finishButton.current);
               }}
             >
               Cancel
@@ -446,11 +465,16 @@ export function PlanVersionsPanel({
                   isYours={isYours}
                   reads={reads}
                   missingCode={v.missingCodeTotal}
+                  isCodeStale={stale.length > 0}
                   onReviews={() => {
                     openPart("reviews");
-                    // Once it is there.
-                    requestAnimationFrame(() => showPart(reviews.current));
+                    showPart(gates.current);
                   }}
+                  onCode={() =>
+                    showPart(
+                      codeNotice.current?.querySelector("button") ?? null,
+                    )
+                  }
                   onMissing={() => showPart(lost.current)}
                 />
               </div>
@@ -515,11 +539,20 @@ export function PlanVersionsPanel({
                 Show only records to build
               </label>
               {open && !isAdding && !adding && (
-                <Button onClick={() => setIsAdding(true)}>Add records</Button>
+                <Button
+                  ref={addButton}
+                  onClick={() => {
+                    setIsAdding(true);
+                    focusOn(() => addForm.current?.querySelector("input"));
+                  }}
+                >
+                  Add records
+                </Button>
               )}
             </div>
             {open && (isAdding || adding) ? (
               <form
+                ref={addForm}
                 className="version-form"
                 aria-label="Add records to this version"
                 onSubmit={(e) => {
@@ -542,6 +575,7 @@ export function PlanVersionsPanel({
                     () => {
                       setAdding(null);
                       setAddGroup("");
+                      setIsAdding(true);
                     },
                   );
                 }}
@@ -573,6 +607,7 @@ export function PlanVersionsPanel({
                     setIsAdding(false);
                     setAdding(null);
                     setAddGroup("");
+                    focusOn(() => addButton.current);
                   }}
                 >
                   Close
@@ -612,6 +647,7 @@ export function PlanVersionsPanel({
         <VersionPart
           name="Review gates"
           about="who has to accept what before it counts"
+          summaryRef={gates}
           isOpen={parts.reviews}
           onOpen={(isOpen) => openPart("reviews", isOpen)}
         >

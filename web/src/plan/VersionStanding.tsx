@@ -50,7 +50,9 @@ export function BeforeFinished({
   isYours,
   reads,
   missingCode,
+  isCodeStale,
   onReviews,
+  onCode,
   onMissing,
 }: {
   list: PlanList | undefined;
@@ -58,13 +60,15 @@ export function BeforeFinished({
   reads: number;
   /** Records whose linked code is gone. */
   missingCode: number;
+  /** Files changed since the code was read. */
+  isCodeStale: boolean;
   onReviews: () => void;
+  /** To where it is read anew. */
+  onCode: () => void;
   onMissing: () => void;
 }) {
-  const reviews = usePanelRead<{ gates: Gate[] }>(
-    "plan-versions/reviews",
-    reads,
-  ).last;
+  const read = usePanelRead<{ gates: Gate[] }>("plan-versions/reviews", reads),
+    reviews = read.last;
   if (!list?.roof) return null;
   const { half, slipped } = countLooks(list.roof.counts, isYours);
   const rows: ReactNode[] = [];
@@ -129,6 +133,35 @@ export function BeforeFinished({
         what was linked is no longer there
       </Row>,
     );
+  // What is not known is said first: all else is said on that ground.
+  if (isCodeStale || list.builtUnknown)
+    rows.unshift(
+      <Row
+        key="code"
+        state={shownState("unverified")}
+        title={
+          list.builtUnknown
+            ? "The code was not read yet"
+            : "The code changed since it was read"
+        }
+        onOpen={onCode}
+      >
+        {list.builtUnknown
+          ? "read it, and what is built is known"
+          : "read it again, and this is as it is now"}
+      </Row>,
+    );
+  if (read.error)
+    rows.push(
+      <Row
+        key="reviews"
+        state={shownState("unverified")}
+        title="Reviews could not be read"
+        onOpen={read.retry}
+      >
+        try again
+      </Row>,
+    );
   for (const gate of reviews?.gates ?? [])
     if (gate.accepted < gate.targets)
       rows.push(
@@ -152,11 +185,11 @@ export function BeforeFinished({
         <ul>{rows}</ul>
       ) : (
         <p className="muted">
-          {list.builtUnknown
-            ? "The code was not read yet, so what is built is not known."
-            : list.version?.done === list.version?.total
+          {list.version?.done !== list.version?.total
+            ? "Only what is still to build."
+            : read.data
               ? "Nothing: it can be finished."
-              : "Only what is still to build."}
+              : "Reading the reviews…"}
         </p>
       )}
     </section>
@@ -180,7 +213,22 @@ function Row({
     <li>
       <StateMark state={state}>{""}</StateMark>
       {to ? (
-        <a href={writeAddress(to)}>{title}</a>
+        <a
+          href={writeAddress(to)}
+          onClick={() =>
+            // It goes on in what the line leads to, once that is there.
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() =>
+                (
+                  document.querySelector<HTMLElement>(".tools [data-filter]") ??
+                  document.querySelector("main")
+                )?.focus(),
+              ),
+            )
+          }
+        >
+          {title}
+        </a>
       ) : (
         <button type="button" className="text-link opens" onClick={onOpen}>
           {title}

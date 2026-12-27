@@ -9,7 +9,7 @@ import type { RecordInVersion } from "../../../src/shared/plan-list";
 import { api, ApiError } from "../api";
 import { planEdit, readRecord, type Detail } from "../ArchitectureViewData";
 import { tellDone } from "../ui/undo";
-import { dropEdit, editOf, keepEdit, type Edit } from "./edit-drafts";
+import { dropEdit, editNow, editOf, keepEdit, type Edit } from "./edit-drafts";
 
 export type RecordField =
   | "title"
@@ -208,8 +208,12 @@ export function useRecordEdit(
       (error: unknown) => {
         const reason = reasonOf(error);
         setTold((old) => ({ ...old, [field]: undefined }));
+        const newer = editNow(of);
         if (field === "status") setRefused({ value, reason });
-        else
+        else if (newer && newer !== sent) {
+          // One writes on already: against what stands there after all.
+          if (!newer.isSent) keepEdit(of, { ...newer, was });
+        } else
           keepEdit(of, {
             words: value,
             was,

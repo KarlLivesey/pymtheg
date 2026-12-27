@@ -20,6 +20,9 @@
   padding: 0;
   list-style: none;
 }
+.version-notice:empty {
+  display: none;
+}
 .version-top {
   display: flex;
   flex-wrap: wrap;

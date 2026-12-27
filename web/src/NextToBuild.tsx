@@ -36,7 +36,8 @@ export function NextToBuild({
   onOpenRecord: (item: string) => void;
 }) {
   const initial = usePanelRead<PlanNext>("plan-versions/next", reads);
-  const first = initial.data;
+  // While it is read anew the last one stays: nothing below it moves.
+  const first = initial.data ?? (initial.error ? undefined : initial.last);
   const heading = useRef<HTMLHeadingElement>(null);
   const [start, setStart] = useState(0);
   const [filter, setFilter] = useState<(typeof filters)[number]>("all");
@@ -72,9 +73,14 @@ export function NextToBuild({
         )}
       </section>
     );
-  const page = separate ? read.data : first;
+  const page = separate
+    ? (read.data ?? (read.error ? undefined : read.last))
+    : first;
+  // Two of the same reading: else one of them is on its way.
+  const isCurrent = !!initial.data && (!separate || !!read.data);
   // The route follows the open version, which can change between requests.
   const changed =
+    isCurrent &&
     page &&
     (page.version !== first.version ||
       page.revision !== first.revision ||

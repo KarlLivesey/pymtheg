@@ -123,6 +123,7 @@ export function PlanHereForm({
         </p>
         {state.error && <p className="message error-message">{state.error}</p>}
         <SaveButton
+          type="submit"
           look={action.primary ? "primary" : "secondary"}
           disabled={state.busy || !form.title}
         >
@@ -247,6 +248,7 @@ export function PlannedEdit({
         />
         {state.error && <p className="message error-message">{state.error}</p>}
         <SaveButton
+          type="submit"
           look={action.primary ? "primary" : "secondary"}
           disabled={state.busy || missing}
         >

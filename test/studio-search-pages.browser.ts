@@ -626,7 +626,27 @@ try {
   await expect(detail.getByLabel("title", { exact: true })).toHaveValue(
     "Step 1 mine once more",
   );
+  // What another writes meanwhile is not written over by trying again, and a
+  // press on it brings back one's own words.
+  const setTitle = async (title: string) => {
+    await changePlanVersion({
+      root,
+      source: "Test",
+      action: "plan",
+      items: [{ item: "N1", title, expectedHash: await hashOf("N1") }],
+    });
+    await expect(line(title)).toBeVisible();
+  };
+  await setTitle("A fourth");
+  await page.keyboard.press("Enter");
+  await expect(mine).toBeVisible();
+  await expect(heading).toContainText("A fourth");
+  await heading.click();
+  await expect(detail.getByLabel("title", { exact: true })).toHaveValue(
+    "Step 1 mine once more",
+  );
   await page.keyboard.press("Escape");
+  await setTitle("Step 1 mine");
   // What is being written is not lost without a word.
   await heading.click();
   await page.keyboard.type(" and more");
