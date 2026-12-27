@@ -348,6 +348,7 @@ export function AnalysisPane({
           draft={recipeDraft}
           report={report}
           current={checkedCurrent}
+          canRun={!!selectedEntry}
           editable={value === recipeDraft.source}
           onView={(view) => {
             if (view === "try") onTryOpen();
