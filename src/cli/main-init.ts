@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // `pymtheg init`: set up a project, its trust answer and documentation.
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { json } from "../shared/identity.js";
 import type { CliRun } from "./main-run.js";
 export async function initCommand(run: CliRun): Promise<void> {
@@ -13,19 +15,18 @@ export async function initCommand(run: CliRun): Promise<void> {
    * D22: this machine's trust answer, asked when the checkout has none
    * (a new project, or a clone of an initialised one). A flag answers it;
    * a terminal is asked; with neither, source only is recorded and said.
-   * A committed "source-only" binds, so nothing is asked.
+   * A committed "source-only" binds, so nothing is asked. A folder that gets
+   * a project of its own inside another one takes over that one's answer.
    */
   const initTrust = async (
-    directory: string,
     flag: "trusted" | "source-only" | undefined,
   ): Promise<{
     answer?: "trusted" | "source-only";
     asked?: "terminal" | "no-terminal";
   }> => {
     if (flag) return { answer: flag };
-    const existing = await findWorkspace(directory).catch(() => null);
-    if (existing && (await checkoutTrust(existing.root)) !== "unanswered")
-      return {};
+    const known = around && (await checkoutTrust(around.root));
+    if (known && known !== "unanswered") return own ? { answer: known } : {};
     if (process.stdin.isTTY && process.stderr.isTTY)
       return {
         answer: await askTrust(process.stdin, process.stderr, signal),
@@ -75,11 +76,20 @@ export async function initCommand(run: CliRun): Promise<void> {
     !["text", "json"].includes(values.get("--format")!)
   )
     throw Error("Init format must be text or json");
+  // Where one stands (no folder, or ".") belongs to the project around it, if
+  // there is one. Another folder that is named is meant itself.
+  const input = directory ?? ".";
+  const folder = await realpath(input).catch(() => resolve(input));
+  let there = folder; // It may still have to be made.
+  while (!existsSync(there)) there = dirname(there);
+  const around = await findWorkspace(there).catch(() => null);
+  const own =
+    around !== null && around.root !== folder && folder !== process.cwd();
   // Ask only when this checkout has no answer on this machine: re-running
   // init never changes a recorded one.
   let trust: Awaited<ReturnType<typeof initTrust>>;
   try {
-    trust = await initTrust(directory ?? ".", trustFlag);
+    trust = await initTrust(trustFlag);
   } catch (error) {
     const { TrustCancelled } = await import("../project/trust.js");
     if (!(error instanceof TrustCancelled)) throw error;
@@ -88,13 +98,14 @@ export async function initCommand(run: CliRun): Promise<void> {
     process.exit(130);
   }
   const response = await setupProject(
-    directory ?? ".",
+    input,
     values.get("--name"),
     importDocs,
     signal,
     {
       ...(trust.answer ? { trust: trust.answer } : {}),
       ...(trust.asked === "no-terminal" ? { defaulted: true } : {}),
+      ...(own ? { own } : {}),
       allowBrokenLinks,
       resolutions: values.has("--resolutions")
         ? (await import("../architecture/schema.js")).importResolutionSchema
@@ -131,6 +142,11 @@ export async function initCommand(run: CliRun): Promise<void> {
           initialized.created
             ? `Initialized ${initialized.workspace.name} at ${initialized.root}`
             : `Already initialized: opened ${initialized.workspace.name} at ${initialized.root}${initialized.filesCreated.length ? " (completed missing metadata)" : " (no metadata changes)"}`,
+          ...(own
+            ? [
+                `It has a plan of its own; that of ${around.workspace.name} at ${around.root} stays as it is.`,
+              ]
+            : []),
           ...(initialized.filesCreated.length
             ? [`Created: ${initialized.filesCreated.join(", ")}`]
             : []),
