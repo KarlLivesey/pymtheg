@@ -154,6 +154,8 @@ interface StandingAnswer {
   decision?: string;
   turn?: number;
   by?: Who;
+  /** The choice it is, by its ID. */
+  choice?: string;
   /** Whose words they are, where `by` only agreed. */
   agreedWith?: string;
   at?: string;
@@ -177,12 +179,13 @@ function answerThatStands(
   )
     return stands;
   const { by, at, agrees } = turns[settled.turn]!;
-  const agreedWith =
-    agrees === undefined ? undefined : meaningOf(turns, settled.turn)?.saidBy;
+  const meant = meaningOf(turns, settled.turn),
+    agreedWith = agrees === undefined ? undefined : meant?.saidBy;
   return {
     ...stands,
     turn: settled.turn,
     ...(by ? { by } : {}),
+    ...(meant?.choice === undefined ? {} : { choice: meant.choice }),
     ...(agreedWith === undefined ? {} : { agreedWith }),
     ...(at === undefined ? {} : { at }),
   };

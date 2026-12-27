@@ -4,6 +4,7 @@
 // with a choice.
 import { useId, useRef, useState } from "react";
 import type { Reply } from "../../../src/architecture/question";
+import type { AnsweredQuestion } from "../../../src/architecture/questions-change";
 import type {
   AnswerResult,
   QuestionPage,
@@ -11,8 +12,11 @@ import type {
 import { api } from "../api";
 import { Button } from "../ui/Button";
 import { withMod } from "../ui/keys";
-import { answerDraft, keepAnswerDraft } from "./answer-drafts";
-import { forWhom } from "./question-words";
+import {
+  dropAnswerDraft,
+  keepAnswerDraft,
+  useAnswerDraft,
+} from "./answer-drafts";
 
 const nameKey = "pymtheg-your-name";
 function keptName() {
@@ -25,36 +29,44 @@ function keptName() {
 
 export function AnswerField({
   detail,
+  onWrite,
   onSaved,
   onKeep,
 }: {
   detail: QuestionPage;
+  onWrite: () => void;
   /** Leaves an answer there is as it is. */
   onKeep: (() => void) | undefined;
-  /** What became of it, in a sentence. */
-  onSaved: (said: string) => void;
+  /** What became of it; nothing where it has only to be read again. */
+  onSaved: (saved?: AnsweredQuestion) => void;
 }) {
   const { question, offer, turnsTotal, waitsForYou, waitsFor, turns } = detail;
   const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
-  const [words, setWords] = useState(() => answerDraft(question));
+  const words = useAnswerDraft(question);
   /** How many answers there were when one began to write. */
   const [began, setBegan] = useState(turnsTotal);
   const [name, setName] = useState(keptName);
   const [isSaving, setSaving] = useState(false);
   const [trouble, setTrouble] = useState<{
     message: string;
-    /** To be saved all the same, though something is built on the one before. */
-    anyway?: Reply;
+    /** To be saved all the same, though something is built on the one before:
+     * what was asked about, and what stood then. */
+    anyway?: { reply: Reply; seen: number; stood: string };
   } | null>(null);
   const write = (next: string) => {
     if (!words) setBegan(turnsTotal);
-    setWords(next);
     keepAnswerDraft(question, next);
+    if (trouble?.anyway) setTrouble(null);
   };
   const isNamed = !!detail.you || !!name.trim();
 
-  async function answer(reply: Reply, evenIfBuilt = false) {
+  const stands = JSON.stringify([turnsTotal, detail.answer]);
+  // A question about another answer than the one that stands is no longer one.
+  const asks =
+    trouble?.anyway && trouble.anyway.stood !== stands ? null : trouble;
+
+  async function answer(reply: Reply, seen = turnsTotal, evenIfBuilt = false) {
     if (isSaving || !isNamed) return;
     setSaving(true);
     setTrouble(null);
@@ -62,28 +74,22 @@ export function AnswerField({
       const result = (await api("questions/answer", {
         question,
         reply,
-        seen: turnsTotal,
+        seen,
         ...(evenIfBuilt ? { evenIfBuilt } : {}),
         ...(detail.you ? {} : { by: name.trim() }),
       })) as AnswerResult;
       if ("refused" in result) {
         setTrouble({
           message: result.message,
-          ...(result.refused === "answer-is-built" ? { anyway: reply } : {}),
+          ...(result.refused === "answer-is-built"
+            ? { anyway: { reply, seen, stood: stands } }
+            : {}),
         });
-        if (result.refused === "conflict") onSaved("");
+        if (result.refused === "conflict") onSaved();
         return;
       }
-      setWords("");
-      keepAnswerDraft(question, "");
-      const { answer: settled, isSuggestion, waitsFor: next } = result.saved;
-      onSaved(
-        isSuggestion
-          ? `Added as a suggestion.${next ? ` It still waits for ${forWhom(next)}.` : ""}`
-          : settled
-            ? `Decided: ${settled.title}`
-            : "Answered.",
-      );
+      dropAnswerDraft(question, words);
+      onSaved(result.saved);
     } catch (error) {
       setTrouble({
         message: `Not saved: ${error instanceof Error ? error.message : String(error)}`,
@@ -119,8 +125,8 @@ export function AnswerField({
                   })
                 }
               >
-                <strong>{choice.title}</strong>
-                {detail.answer?.title === choice.title && <em>stands now</em>}
+                <strong>{choice.title}</strong>{" "}
+                {detail.answer?.choice === choice.id && <em>stands now</em>}{" "}
                 {offer.pick?.choice === choice.id && (
                   <em>
                     {offer.by ?? "Whoever asked"} would take this
@@ -168,7 +174,10 @@ export function AnswerField({
         }
         value={words}
         readOnly={isSaving}
-        onChange={(event) => write(event.target.value)}
+        onChange={(event) => {
+          write(event.target.value);
+          onWrite();
+        }}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey))
             return;
@@ -176,11 +185,17 @@ export function AnswerField({
           inWords();
         }}
       />
-      {trouble && (
+      {asks && (
         <div className="answer-trouble" role="alert">
-          <p>{trouble.message}</p>
-          {trouble.anyway && (
-            <Button bar onClick={() => void answer(trouble.anyway!, true)}>
+          <p>{asks.message}</p>
+          {asks.anyway && (
+            <Button
+              bar
+              onClick={() => {
+                const { reply, seen } = asks.anyway!;
+                void answer(reply, seen, true);
+              }}
+            >
               Change it all the same
             </Button>
           )}

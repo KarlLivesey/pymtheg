@@ -2,6 +2,7 @@
 // One question: waiting, it is answered here; answered, the answer is the
 // heading, and below it what else was offered and what became of it.
 import { useEffect, useRef, useState } from "react";
+import type { AnsweredQuestion } from "../../../src/architecture/questions-change";
 import type { Resting } from "../../../src/architecture/questions-read";
 import type { QuestionPage } from "../../../src/studio/questions-protocol";
 import { counted } from "../app-helpers";
@@ -10,10 +11,10 @@ import { Button } from "../ui/Button";
 import { shownState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { AnswerField } from "./AnswerField";
-import { answerDraft } from "./answer-drafts";
+import { useAnswerDraft } from "./answer-drafts";
 import { QuestionSign } from "./QuestionSign";
 import { QuestionTurns } from "./QuestionTurns";
-import { forWhom, whoAsks } from "./question-words";
+import { forWhom, savedWords, whoAsks } from "./question-words";
 
 export function QuestionDetail({
   detail,
@@ -29,20 +30,24 @@ export function QuestionDetail({
   const { question, title, asked, answer, waitsFor, waitsForYou, stands } =
     detail;
   const heading = useRef<HTMLHeadingElement>(null);
-  const [isChanging, setChanging] = useState(() => !!answerDraft(question));
-  const [said, setSaid] = useState("");
+  const [wantsChange, setChanging] = useState(false);
+  // Words that are not sent keep their field, whoever answers meanwhile.
+  const isChanging = !!useAnswerDraft(question) || wantsChange;
+  const [save, setSave] = useState<AnsweredQuestion>();
+  const said = save && savedWords(save, detail);
   const isSettled = !!answer && !waitsFor;
   const isOwn = !!detail.you && asked.by?.name === detail.you;
   // What was answered is read from its heading on: the field is gone.
-  const [saved, setSaved] = useState(0);
   useEffect(() => {
-    if (saved) heading.current?.focus();
-  }, [saved]);
+    if (save) heading.current?.focus();
+  }, [save]);
+  // Chosen far down in the list, it is in sight.
+  useEffect(() => {
+    heading.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   const others =
     isSettled && !isChanging
-      ? (detail.offer?.choices ?? []).filter(
-          (one) => one.title !== answer.title,
-        )
+      ? (detail.offer?.choices ?? []).filter((one) => one.id !== answer.choice)
       : [];
   const held = detail.holdsUp.total;
   const files = [asked, ...detail.turns].flatMap((one) =>
@@ -64,7 +69,9 @@ export function QuestionDetail({
           />
           {isSettled ? (
             <>
-              {answer.by ? `${answer.by.name} decided` : "Decided"}
+              {!answer.by
+                ? "Decided"
+                : `${answer.by.name} ${answer.decision ? "decided" : "says"}`}
               {answer.agreedWith && ` with ${answer.agreedWith}`}
               {answer.at && (
                 <>
@@ -126,11 +133,11 @@ export function QuestionDetail({
             key={question}
             detail={detail}
             onKeep={isSettled ? () => setChanging(false) : undefined}
-            onSaved={(words) => {
-              setSaid(words);
-              if (words) {
+            onWrite={() => setChanging(true)}
+            onSaved={(saved) => {
+              if (saved) {
+                setSave(saved);
                 setChanging(false);
-                setSaved((n) => n + 1);
               }
               onChanged();
             }}

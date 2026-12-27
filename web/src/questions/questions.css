@@ -148,6 +148,8 @@
 }
 .question-page h2 {
   margin: 0;
+  /* The line above it is in sight with it. */
+  scroll-margin: 8rem 0 4rem;
   font-size: var(--text-title);
   line-height: 1.3;
 }

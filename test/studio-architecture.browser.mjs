@@ -425,6 +425,40 @@ try {
   await expect(page.locator(".question-page")).toContainText(
     "phone support does it",
   );
+  // What the page says of a save, and what it asks, goes when somebody else
+  // answers or the words are others.
+  const saysSam = (reply) =>
+    answerQuestion({ root, source, by: sam, question: refund, reply });
+  const said = page.locator(".question-said"),
+    anyway = page.getByRole("button", { name: "Change it all the same" });
+  await expect(said).toHaveText("Decided: To the card");
+  await saysSam({ choice: "b" });
+  await expect(
+    page.getByRole("heading", { name: "To the account" }),
+  ).toBeVisible();
+  await expect(said).toHaveText("");
+  await page.route("**/api/questions/answer", (route) =>
+    route.fulfill({
+      json: { refused: "answer-is-built", message: "R1 is built already." },
+    }),
+  );
+  await page.getByRole("button", { name: "Change the answer" }).click();
+  await words.fill("receipt required");
+  await card.click();
+  await expect(anyway).toBeVisible();
+  await words.fill("NO receipt required");
+  await expect(anyway).toHaveCount(0);
+  await card.click();
+  await expect(anyway).toBeVisible();
+  await saysSam({ words: "As a gift card" });
+  await expect(
+    page.getByRole("heading", { name: "As a gift card" }),
+  ).toBeVisible();
+  await expect(anyway).toHaveCount(0);
+  await expect(words).toHaveValue("NO receipt required");
+  await page.unroute("**/api/questions/answer");
+  await card.click();
+  await expect(settled).toBeFocused();
   // What is written stays over another question, a refused save and somebody
   // else's answer.
   await list.getByRole("button", { name: /store the baskets/ }).click();

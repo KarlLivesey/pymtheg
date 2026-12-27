@@ -248,7 +248,15 @@ const inOneLine = (text: string) => {
 export function meaningOf(
   turns: readonly Partial<Answer>[],
   index: number,
-): { title: string; text: string; saidBy: string | undefined } | undefined {
+):
+  | {
+      title: string;
+      text: string;
+      /** The choice it is, by its ID: two offers may word theirs alike. */
+      choice: string | undefined;
+      saidBy: string | undefined;
+    }
+  | undefined {
   const { agrees, by, choice, choices, pick, ...turn } = turns[index]!;
   // An offer's words lead to its choices. They are none of the answer.
   const words = choices ? undefined : turn.words;
@@ -264,6 +272,7 @@ export function meaningOf(
     title:
       (choices ? undefined : turn.title) ?? base?.title ?? inOneLine(words!),
     text: [base?.text, words].filter(Boolean).join("\n\n"),
+    choice: agreed ? agreed.choice : chosen?.id,
     saidBy: agreed ? agreed.saidBy : by?.name,
   };
 }
