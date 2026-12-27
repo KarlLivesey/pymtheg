@@ -70,6 +70,14 @@ export interface QuestionRow {
   /** What rests on the answer, counted by how far it is. */
   became?: Record<string, number>;
 }
+/** One that waits, as it is told apart from what it was before. */
+export interface Waiting {
+  question: string;
+  /** Another text whenever somebody has said something. */
+  said: string;
+  /** You were the last who did. */
+  byYou?: true;
+}
 export interface QuestionList {
   revision: string;
   waitsForYou: number;
@@ -79,8 +87,8 @@ export interface QuestionList {
   /** Who has asked, answered or been asked, by name, where that was asked
    * for. */
   names?: string[];
-  /** The IDs of all that wait for you, where they were asked for. */
-  yours?: string[];
+  /** All that wait for you, where that was asked for. */
+  yours?: Waiting[];
   items: QuestionRow[];
   offset: number;
   nextOffset: number | null;
@@ -183,6 +191,8 @@ export interface Question {
   askedBack?: true;
   /** Who waits for them. */
   speaker: Who | undefined;
+  /** The last that was said to it. */
+  last: { at?: string | undefined; by?: Who | undefined };
   /** The records that settle it. */
   settledBy: string[];
   /** What stands now; none while nothing does. */
@@ -250,20 +260,15 @@ export function questionFrom(now: Reading, record: PlanItem): Question {
           : null
         : (said.waitsFor ?? said.target);
   const { asked, answers } = fields;
+  const since = talkSince(
+    root,
+    talkName(record.id, asked),
+    lastAnswer(answers)?.at ?? asked.at ?? "",
+  );
   const { waitsFor, speaker, resolved }: TalkStands =
     status === "superseded"
       ? { waitsFor: null }
-      : afterTalk(
-          asked,
-          answers,
-          said.decider,
-          settledFor,
-          talkSince(
-            root,
-            talkName(record.id, asked),
-            lastAnswer(answers)?.at ?? asked.at ?? "",
-          ),
-        );
+      : afterTalk(asked, answers, said.decider, settledFor, since);
   const settledBy = plan.records
     .satisfiersOf(record.id)
     .filter((id) => ["accepted", "built"].includes(judge.progress(id)));
@@ -291,10 +296,17 @@ export function questionFrom(now: Reading, record: PlanItem): Question {
     ...(resolved ? { resolved } : {}),
     ...(speaker && !resolved ? { askedBack: true as const } : {}),
     speaker: speaker ?? said.speaker,
+    last: latest([asked, answers.at(-1), since.at(-1)]),
     settledBy,
     ...(answer ? { answer } : {}),
   };
 }
+/** The latest of them; what has no time is before all that has. */
+const latest = (said: readonly (Question["last"] | undefined)[]) =>
+  said.reduce<Question["last"]>(
+    (a, b) => (b && (b.at ?? "") >= (a.at ?? "") ? b : a),
+    {},
+  );
 export function findQuestion(now: Reading | null, id: string): Question {
   const record = now?.plan.records.record(id);
   if (now && record?.kind === "question") return questionFrom(now, record);
@@ -463,10 +475,11 @@ export async function listQuestions(
   const page = await reading(input, (now) => {
     const places: { id: string; group: Group; holdsUp: number; at: string }[] =
       [];
+    const yours: Waiting[] = [];
     // Who waits for whom is read only if a question is open.
     let heldUp: ReturnType<typeof heldUpBy> | undefined;
     for (const record of now.plan.records.ofKinds(questions)) {
-      const { stands, waitsFor, asked, answers, speaker, answer } =
+      const { stands, waitsFor, asked, answers, speaker, answer, last } =
         questionFrom(now, record);
       const group: Group =
         waitsFor === null
@@ -477,6 +490,15 @@ export async function listQuestions(
             ? "yours"
             : "others";
       counts[group]++;
+      if (group === "yours")
+        yours.push({
+          question: record.id,
+          said: `${answers.length} ${last.at ?? ""}`,
+          ...(you.name !== undefined &&
+          sameWho(last.by, { is: you.is, name: you.name })
+            ? { byYou: true as const }
+            : {}),
+        });
       for (const name of [
         asked.by?.name,
         asked.for,
@@ -503,7 +525,7 @@ export async function listQuestions(
     });
     return {
       revision: now.plan.revision,
-      yours: places.flatMap(({ id, group }) => (group === "yours" ? id : [])),
+      yours,
       items: places
         .slice(offset, offset + limit)
         .map(({ id, holdsUp, group }) =>

@@ -642,6 +642,53 @@ try {
   await expect(homeLink).toHaveAccessibleDescription(
     "1 question waits for you",
   );
+  // Something new for them is said where they are, once, and not what they did
+  // themselves; the number stays when it goes.
+  const fresh = page.getByRole("region", { name: "New for you" }),
+    code = page.getByRole("link", { name: "Code", exact: true });
+  await code.click();
+  await page.clock.install();
+  const { question: rope } = await asked("Which rope is it?");
+  await expect(fresh.getByRole("status")).toHaveText(
+    "Claude asks: Which rope is it?",
+  );
+  // It has twenty seconds in which the page is seen, whatever is drawn.
+  const isSeen = (seen) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value: hidden,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, !seen);
+  await isSeen(false);
+  await page.clock.runFor(300_000);
+  await isSeen(true);
+  await page.clock.runFor(12_000);
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await expect(fresh.getByRole("button", { name: "Later" })).toBeVisible();
+  await page.clock.runFor(12_000);
+  await expect(fresh.getByRole("button")).toHaveCount(0);
+  await writeToQuestion({
+    root,
+    question: rope,
+    by: claude,
+    words: "Any will do for now.",
+  });
+  await expect(fresh.getByRole("status")).toHaveText(
+    "Claude writes: Which rope is it?",
+  );
+  await fresh.getByRole("button", { name: "Later" }).click();
+  await expect(fresh.getByRole("button")).toHaveCount(0);
+  await expect(homeLink).toHaveAccessibleDescription(
+    "2 questions wait for you",
+  );
+  await asked("Which anchor is it?");
+  await fresh.getByRole("button", { name: "Look" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Which anchor is it?" }),
+  ).toBeVisible();
+  await homeLink.click();
   // One asks from where one is, about what is there, and stays; a question
   // that was only begun waits for one, and an asked one can be taken back.
   const ask = page.getByRole("dialog", { name: "Ask" }),

@@ -75,6 +75,8 @@ import { browsed } from "./useAddress";
 import { AskDialog, withdrawAsked } from "./questions/AskDialog";
 import { aboutHere, type AskedAbout } from "./questions/asked-about";
 import { useYourName } from "./questions/your-name";
+import { NewWaiting } from "./questions/NewWaiting";
+import { useNewWaiting } from "./questions/useNewWaiting";
 import { useQuestionsWaiting } from "./questions/useQuestionsWaiting";
 import { usePlaces } from "./usePlaces";
 import { designFileRow } from "./search/found-rows";
@@ -630,6 +632,10 @@ function App() {
   const waitingQuestions = useQuestionsWaiting(
     planningChange.count,
     shown === "home",
+  );
+  const newWaiting = useNewWaiting(
+    waitingQuestions.list.value,
+    shown === "home" || (shown === "records" && places.seesQuestions),
   );
   const waiting = useDesignWaiting(refused, planningChange.count);
   const [versionsOpen, setVersionsOpen] = useState(false);
@@ -1396,6 +1402,13 @@ function App() {
         )}
       </Shell>
       <UndoLine blocked={modalOpen} />
+      <NewWaiting
+        news={newWaiting.news}
+        onGone={newWaiting.forget}
+        onLook={(question) =>
+          places.open({ view: "plan", show: "questions", question })
+        }
+      />
       {asking && (
         <AskDialog
           about={asking.about}

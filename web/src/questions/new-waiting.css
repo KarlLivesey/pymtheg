@@ -1,0 +1,97 @@
+/* SPDX-License-Identifier: MIT */
+.new-waiting {
+  position: fixed;
+  right: var(--space-4);
+  /* Above the status bar of a design. */
+  bottom: calc(var(--space-4) + 28px);
+  z-index: 15;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  max-width: min(560px, calc(100vw - 16px));
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--lichen-line);
+  border-radius: var(--corner-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.new-waiting:not([data-shown]) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+.new-waiting p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.new-waiting :is(strong, small) {
+  display: block;
+}
+.new-waiting small {
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.new-waiting .button {
+  flex: none;
+}
+.new-look > .question-sign {
+  display: none;
+}
+/* Above the line about what was just done, where both have no room. */
+@media (max-width: 1300px) {
+  :root:has(.undo-line[data-shown]) .new-waiting {
+    bottom: calc(var(--space-6) + var(--bar-below, 0px) + 56px);
+  }
+}
+@media (max-width: 700px) {
+  .new-waiting {
+    right: var(--space-2);
+    bottom: calc(var(--space-2) + var(--bar-below, 0px));
+    left: var(--space-2);
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .new-waiting p {
+    flex: 1 1 calc(100% - 40px);
+  }
+  /* While one types only a sign, below the tools and beside the text. */
+  :root:has(
+      :is(
+        textarea,
+        input:not([type="checkbox"], [type="radio"]),
+        select,
+        [contenteditable="true"]
+      ):focus
+    )
+    .new-waiting[data-shown] {
+    inset: 104px var(--space-2) auto auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+
+    & > .question-sign,
+    & > .new-later {
+      display: none;
+    }
+    & > p,
+    & > .new-look > span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    & > .new-look {
+      width: var(--control);
+      padding: 0;
+      border-color: var(--lichen-line);
+      border-radius: 50%;
+    }
+    & > .new-look > .question-sign {
+      display: block;
+      margin: auto;
+    }
+  }
+}
