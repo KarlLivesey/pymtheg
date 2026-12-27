@@ -167,7 +167,14 @@ export function Home({
             isAwaited={!isFirstKnown || !isTopKnown}
             waits={
               waiting.list.value
-                ? { questions: waiting.count - feedback, feedback }
+                ? {
+                    questions: waiting.count - feedback,
+                    feedback,
+                    ...(waiting.list.value.unreadable?.length ||
+                    waiting.list.value.unread?.length
+                      ? { isPartly: true }
+                      : {}),
+                  }
                 : undefined
             }
             isYours={(one) => yours.has(one)}

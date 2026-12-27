@@ -1380,6 +1380,15 @@ test("plan versions: built comes from code links; finish needs every item built,
         (await codeLinkHistory(options)).entries,
       );
       assert.deepEqual(await designAt(clone), await designAt(root));
+      // Its code was never read here, and there are links to it.
+      const reported = async (more) =>
+        (await projectReport({ ...cloned, you: { is: "person" }, ...more }))
+          .report;
+      const unread = await reported({ noSync: true });
+      assert.match(unread.sentence, /; what is built is not known\./);
+      assert.deepEqual(unread.happened.built, { unknown: "code-not-read" });
+      assert.equal(unread.version.staleFiles, undefined);
+      assert.doesNotMatch((await reported()).sentence, /not known/);
       // A version was started when it was, and not when it was cloned.
       const startOf = async (at) =>
         (await projectReport({ ...at, you: { is: "person" }, since: "v1" }))

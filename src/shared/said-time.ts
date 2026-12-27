@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 // A time as one says it, in one's own days.
-const day = (date: Date) =>
+/** The midnight a day began with, as a number. */
+export const dayStart = (date: Date): number =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 /** "today", "yesterday", "12 December". */
 export function dayName(date: Date, now: Date): string {
-  const days = Math.round((day(now) - day(date)) / 86_400_000);
+  const days = Math.round((dayStart(now) - dayStart(date)) / 86_400_000);
   if (days === 0) return "today";
   if (days === 1) return "yesterday";
   return date.toLocaleDateString("en-GB", {

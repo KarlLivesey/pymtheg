@@ -275,12 +275,15 @@ export function reportLines(report: ProjectReport, now: Date): string[] {
       ...inColumns(stuck.items.map(stuckRow)),
       ...more(stuck),
     ]),
-    ...section("Next", [
-      ...inColumns(
-        comingNext.items.map(({ record, title }) => [record, title]),
-      ),
-      ...more(comingNext),
-    ]),
+    // What is built already may stand among it, where that is not known.
+    ...("unknown" in report.happened.built
+      ? []
+      : section("Next", [
+          ...inColumns(
+            comingNext.items.map(({ record, title }) => [record, title]),
+          ),
+          ...more(comingNext),
+        ])),
     ...section(
       since.nothingSince
         ? `Nothing new since you read this ${readAt(since.nothingSince, now)}. It said then:`
