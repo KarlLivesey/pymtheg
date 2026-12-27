@@ -5,6 +5,7 @@ import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { startStudio } from "../dist/studio/server.js";
+import { writeToFeedback } from "../dist/architecture/feedback-change.js";
 import { askQuestion } from "../dist/architecture/questions-change.js";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, readFile, mkdir } from "node:fs/promises";
@@ -144,7 +145,7 @@ try {
   const waits = page.getByRole("region", { name: "Waits for you" });
   await expect(waits).toContainText("Which way round?");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await page.getByRole("button", { name: /^Questions/ }).click();
+  await page.getByRole("button", { name: /^Talk/ }).click();
   await page.getByRole("button", { name: /Which way round/ }).click();
   await page.reload();
   const question = page.locator(".question-page");
@@ -155,7 +156,7 @@ try {
   await question.getByRole("button", { name: "Decide" }).click();
   await expect(question).toContainText("Decided: By the left");
   await expect(
-    page.getByRole("button", { name: "Ask", exact: true }).first(),
+    page.getByRole("button", { name: "Say something" }).first(),
   ).toBeVisible();
   await page.getByRole("link", { name: "Home", exact: true }).click();
   await expect(waits).toHaveCount(0);
@@ -216,6 +217,94 @@ try {
   await expect(
     strict.locator(".plan-row").filter({ hasText: "Pricing rules" }),
   ).toBeVisible();
+  // One says what one notices from where one is, also while typing, and goes on
+  // there. What is not sent is kept.
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  const filter = page.locator("[data-filter]:visible"),
+    say = page.getByRole("region", { name: "Say something" }),
+    seen = say.getByLabel("What did you see?");
+  await filter.fill("pric");
+  await filter.press("ControlOrMeta+.");
+  await expect(seen).toBeFocused();
+  await seen.fill("The price is 0.00\nThe total is right.");
+  await page.keyboard.press("Escape");
+  await expect(filter).toBeFocused();
+  await expect(filter).toHaveValue("pric");
+  await filter.press("ControlOrMeta+.");
+  await expect(seen).toHaveValue("The price is 0.00\nThe total is right.");
+  await page.route("**/api/questions/say", (route) =>
+    route.fulfill({ status: 503, json: { error: "Busy." } }),
+  );
+  await seen.press("ControlOrMeta+Enter");
+  await expect(say.getByRole("alert")).toHaveText("Not sent: Busy.");
+  await page.unroute("**/api/questions/say");
+  await seen.press("ControlOrMeta+Enter");
+  await expect(say).toHaveCount(0);
+  await expect(filter).toBeFocused();
+  const justDone = page.getByRole("region", { name: "Just done" });
+  await expect(justDone).toContainText("Said: The price is 0.00");
+  // Taken back, the words are there to be sent anew.
+  await justDone.getByRole("button", { name: /^Undo/ }).click();
+  await expect(seen).toHaveValue("The price is 0.00\nThe total is right.");
+  // Said as a question after all, the words go along; where one is begun it
+  // stays, and so do they.
+  const kind = say.getByRole("group", { name: "What it is" }),
+    asks = kind.getByRole("button", { name: "A question" }),
+    tells = kind.getByRole("button", { name: "Feedback" }),
+    asked = say.getByLabel("Your question");
+  await asks.click();
+  await expect(asked).toHaveValue("The price is 0.00");
+  await tells.click();
+  await expect(seen).toHaveValue("The price is 0.00\nThe total is right.");
+  await asks.click();
+  await say.getByLabel("For").selectOption("person");
+  await tells.click();
+  await expect(seen).toHaveValue("");
+  await seen.fill("Something else");
+  await asks.click();
+  await expect(asked).toHaveValue("The price is 0.00");
+  await say.getByLabel("For").selectOption("agent");
+  await tells.click();
+  await expect(seen).toHaveValue("Something else");
+  await seen.fill("");
+  await asks.click();
+  await tells.click();
+  await expect(seen).toHaveValue("The price is 0.00\nThe total is right.");
+  await seen.press("ControlOrMeta+Enter");
+  await expect(say).toHaveCount(0);
+  // Said twice it is one, and what was said first cannot be undone by it.
+  await filter.press("ControlOrMeta+.");
+  await seen.fill("The price is 0.00\nThe total is right.");
+  await seen.press("ControlOrMeta+Enter");
+  await expect(justDone).toContainText("Said before: The price is 0.00");
+  await expect(justDone.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+  // It waits for an agent, who says that it is resolved; a person agrees.
+  const talk = page.getByRole("button", { name: "Talk", exact: true }),
+    list = page.getByRole("navigation", { name: "Talk" }),
+    price = list.getByRole("button", { name: /The price is 0\.00/ });
+  await talk.click();
+  await expect(
+    list.getByRole("region", { name: "Wait for others" }),
+  ).toContainText("You said it · waits for an agent");
+  await price.click();
+  const { hash } = new URL(page.url());
+  await writeToFeedback({
+    root,
+    question: new URLSearchParams(hash.slice(1)).get("question"),
+    by: { name: "Claude", is: "agent" },
+    words: "The price is read too late. Mended.",
+    does: "resolves",
+  });
+  const thread = page.locator(".question-page");
+  await expect(thread).toContainText("waits for you: is it resolved?");
+  await expect(talk).toHaveAccessibleDescription("1 wait for you");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await thread.getByRole("button", { name: "Yes, resolved" }).click();
+  await expect(thread).toContainText("You resolved it");
+  await expect(list.getByRole("region", { name: "Resolved" })).toContainText(
+    "You resolved it",
+  );
   console.log(
     "First-use: inputs/output defined without syntax, automatic real check, guided 600→400 correction, no silent save, visible create error, accessibility passed.",
   );

@@ -260,7 +260,7 @@ export function QuestionDetail({
         </div>
       )}
       {!isSettled && turnsTotal + talk.total > 0 && (
-        <QuestionTurns detail={detail} onEarlier={onEarlier} />
+        <QuestionTurns detail={detail} onEarlier={onEarlier} you={you} />
       )}
       {isAsked && !isSettled && detail.offer && (
         <Choices title="The choices" choices={detail.offer.choices} />

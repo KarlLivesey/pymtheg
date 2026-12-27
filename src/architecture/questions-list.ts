@@ -73,6 +73,8 @@ export interface QuestionRow {
 /** One that waits, as it is told apart from what it was before. */
 export interface Waiting {
   question: string;
+  /** Something said of the project, and no question. */
+  isFeedback?: true;
   /** Another text whenever somebody has said something, and the same when Git
    * brings it here under another ID. */
   said: string;
@@ -249,9 +251,15 @@ export async function listQuestions(
       at: string;
     }[] = [];
     const yours: Waiting[] = [];
-    const wait = (question: string, said: string, by: Who | undefined) =>
+    const wait = (
+      question: string,
+      said: string,
+      by: Who | undefined,
+      isFeedback = false,
+    ) =>
       yours.push({
         question,
+        ...(isFeedback ? { isFeedback } : {}),
         said,
         ...(you.name !== undefined &&
         sameWho(by, { is: you.is, name: you.name })
@@ -324,7 +332,7 @@ export async function listQuestions(
               : "others";
         counts[group]++;
         if (group === "yours")
-          wait(id, `${one.folder} ${said.length} ${last.at}`, last.by);
+          wait(id, `${one.folder} ${said.length} ${last.at}`, last.by, true);
         for (const { by } of [start, ...said]) names.add(by.name);
         const { at } = waitsFor === null ? last : start;
         places.push({ id, feedback: one, group, holdsUp: 0, at });

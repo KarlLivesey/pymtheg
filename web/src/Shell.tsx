@@ -10,7 +10,8 @@ import {
   type RefObject,
 } from "react";
 import type { Place } from "./address";
-import { placeNames, Rail } from "./Rail";
+import { IconButton } from "./ui/IconButton";
+import { footSigns, placeNames, Rail } from "./Rail";
 import { SlotsContext, type SlotElements } from "./Slots";
 import { NoticeLine } from "./ui/Notice";
 import { Sheet } from "./ui/Sheet";
@@ -34,7 +35,7 @@ export function Shell({
   waits,
   onGo,
   onKeys,
-  onAsk,
+  onSay,
 }: {
   project: string;
   projectTitle: string | undefined;
@@ -59,7 +60,7 @@ export function Shell({
   children: ReactNode;
   onGo: (place: Place) => void;
   onKeys: () => void;
-  onAsk: () => void;
+  onSay: (as: "feedback" | "question") => void;
 }) {
   const [where, setWhere] = useState<HTMLElement | null>(null);
   const [views, setViews] = useState<HTMLElement | null>(null);
@@ -91,7 +92,7 @@ export function Shell({
       setByKey((n) => n + 1);
     },
     onKeys,
-    onAsk,
+    onSay,
   });
   useEffect(() => {
     if (byKey) main.current?.focus({ preventScroll: true });
@@ -119,6 +120,14 @@ export function Shell({
           <h1 id="place-name">{placeNames[place]}</h1>
           <div className="where-slot" ref={setWhere} />
           <div className="where-search">{search}</div>
+          {/* A phone has no key for it, and its other places are taken. */}
+          <IconButton
+            className="where-say"
+            label="Say something"
+            onClick={() => onSay("feedback")}
+          >
+            {footSigns.say}
+          </IconButton>
           <div className="where-end">
             {/* Cancel comes and goes at the left of what stays. */}
             <div className="run-slot" ref={setRun} />

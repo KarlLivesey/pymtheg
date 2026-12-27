@@ -33,7 +33,6 @@ export function ArchitectureViewHeader({
   view,
   setView,
   onAsk,
-  isQuestionOpen,
 }: {
   index: ArchitectureIndex | null;
   /** Nothing is stored yet: both ways to begin are offered. */
@@ -63,8 +62,6 @@ export function ArchitectureViewHeader({
   view: string;
   setView: (view: string) => void;
   onAsk: () => void;
-  /** One has the page on a phone: there "Ask" is in the menu. */
-  isQuestionOpen: boolean;
 }) {
   const [review, setReview] = useState<"space" | { revision?: string }>();
   const phone = usePhone();
@@ -104,9 +101,10 @@ export function ArchitectureViewHeader({
               {label}
             </SaveButton>
           ))}
-        {view === "questions" && !(phone && isQuestionOpen) && (
+        {/* A phone has it in the first row, everywhere. */}
+        {view === "questions" && !phone && (
           <SaveButton bar look="primary" onClick={onAsk}>
-            Ask
+            Say something
           </SaveButton>
         )}
         {view !== "documents" && view !== "questions" && (

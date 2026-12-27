@@ -20,7 +20,7 @@ export interface Trouble {
 
 export function useQuestionSave(
   /** What stands now: a question about something else is no longer one. */
-  detail: QuestionPage,
+  detail: Pick<QuestionPage, "turnsTotal" | "readAs"> & { answer?: unknown },
   /** What stands in the field, with the notes it is from: what is asked is
    * about sending this and nothing else. */
   draft: Draft | undefined,
