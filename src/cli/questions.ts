@@ -6,8 +6,7 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import type { Does } from "../architecture/question-talk.js";
 import { projectRoot } from "../architecture/code-links-store.js";
-import { PlanVersionError } from "../architecture/plan-versions.js";
-import { askSchema, replySchema, type Who } from "../architecture/question.js";
+import { askSchema, replySchema } from "../architecture/question.js";
 import {
   answerQuestion,
   askQuestion,
@@ -37,10 +36,20 @@ import {
   lookedAt,
   type ChangedAnswer,
 } from "../architecture/questions-seen.js";
-import { nameInGit } from "../project/git-name.js";
 import { errorMessage } from "../shared/error-message.js";
 import { commandLine, optionWords } from "./command-line.js";
 import { initialiseForCliWrite } from "./main-trust.js";
+import {
+  doing,
+  indented,
+  resolvedWords,
+  speaker,
+  spoken,
+  target,
+  toldFailure,
+  usage,
+  wholeNumber,
+} from "./speaking.js";
 import { designWaits } from "./waiting.js";
 
 export const questionsUsage = `pymtheg questions [SUBCOMMAND] [--root DIRECTORY] [--json]
@@ -82,9 +91,6 @@ You are a person, called as in Git's user.name if you trust this project, or --b
 An agent says so: --agent NAME.
 `;
 
-const usage = (message: string) =>
-  new PlanVersionError("invalid-input", message);
-
 async function fromFile<T>(path: string, schema: z.ZodType<T>): Promise<T> {
   let value: unknown;
   try {
@@ -108,13 +114,6 @@ function checked<T>(schema: z.ZodType<T>, value: unknown, from: string): T {
 }
 
 const records = (count: number) => `${count} record${count === 1 ? "" : "s"}`;
-const target = (waitsFor: string) =>
-  waitsFor === "person"
-    ? "a person"
-    : waitsFor === "agent"
-      ? "an agent"
-      : waitsFor;
-
 function rowLines(row: QuestionRow): string[] {
   const { question, title, pick, holdsUp, answer, answeredBy, became } = row;
   const facts = [
@@ -218,8 +217,6 @@ function listLines(list: QuestionList, again: Again): string[] {
   ];
 }
 
-const indented = (text: string, by = "  ") =>
-  text.split("\n").map((line) => by + line);
 const recordLines = (
   heading: string,
   { total, records: shown }: { total: number; records: Resting[] },
@@ -233,30 +230,15 @@ const recordLines = (
         ...(total > shown.length ? [`  and ${total - shown.length} more`] : []),
       ]
     : [];
-const doing: Record<string, string> = {
-  "asks-back": " · asks back",
-  resolves: " · says it is resolved",
-  opens: " · opens it again",
-};
-const resolvedWords = (resolved: QuestionRow["resolved"]) =>
-  resolved
-    ? [
-        resolved.isClaim
-          ? `${resolved.by.name} says it is resolved: is it?`
-          : `resolved by ${resolved.by.name}`,
-      ]
-    : [];
 function detailLines(detail: QuestionDetail, again: Again): string[] {
   const { question, title, situation, offer, answer, waitsFor, asked } = detail;
-  const said = (by: Who) =>
-    by.name + (by.passedOnBy ? `, passed on by ${by.passedOnBy}` : "");
   return [
     `${question}  ${title}`,
-    ...(asked.by ? [`${said(asked.by)} asks ${target(asked.for)}`] : []),
+    ...(asked.by ? [`${spoken(asked.by)} asks ${target(asked.for)}`] : []),
     ...(situation ? indented(situation) : []),
     ...(answer
       ? [
-          `${answer.by ? `Answered by ${said(answer.by)}${answer.agreedWith ? `, who agreed with ${answer.agreedWith}` : ""}` : "Answer"}: ${answer.title}${answer.decision ? ` (${answer.decision})` : ""}`,
+          `${answer.by ? `Answered by ${spoken(answer.by)}${answer.agreedWith ? `, who agreed with ${answer.agreedWith}` : ""}` : "Answer"}: ${answer.title}${answer.decision ? ` (${answer.decision})` : ""}`,
           ...(answer.text && answer.text !== answer.title
             ? indented(answer.text)
             : []),
@@ -284,7 +266,7 @@ function detailLines(detail: QuestionDetail, again: Again): string[] {
     ...(answer ? recordLines("Rests on it:", detail.rests) : []),
     ...(detail.turns.length ? ["Answers, the latest first:"] : []),
     ...detail.turns.flatMap((turn) => [
-      `  ${turn.turn}  ${said(turn.by)} · ${turn.at}${turn.takesBack ? ` · took answer ${turn.takesBack} back` : ""}`,
+      `  ${turn.turn}  ${spoken(turn.by)} · ${turn.at}${turn.takesBack ? ` · took answer ${turn.takesBack} back` : ""}`,
       ...(turn.choice !== undefined ? [`     chose ${turn.choice}`] : []),
       ...(turn.agrees !== undefined
         ? [
@@ -298,7 +280,7 @@ function detailLines(detail: QuestionDetail, again: Again): string[] {
     ]),
     ...(detail.talk.messages.length ? ["Talk, the latest first:"] : []),
     ...detail.talk.messages.flatMap(({ by, at, words, does }) => [
-      `  ${said(by)} · ${at}${doing[does ?? ""] ?? ""}`,
+      `  ${spoken(by)} · ${at}${doing[does ?? ""] ?? ""}`,
       ...(words ? indented(words, "     ") : []),
     ]),
     ...(detail.onlyHere
@@ -306,7 +288,7 @@ function detailLines(detail: QuestionDetail, again: Again): string[] {
           "Only here, on this machine, the latest first:",
           ...detail.onlyHere.flatMap(
             ({ id, by, at, words, worktree, wasBeingShared }) => [
-              `  ${id}  ${said(by)} · ${at}${worktree ? ` · only in worktree ${worktree}` : ""}${wasBeingShared ? " · was being shared when that stopped: look whether it was said, then discard it" : ""}`,
+              `  ${id}  ${spoken(by)} · ${at}${worktree ? ` · only in worktree ${worktree}` : ""}${wasBeingShared ? " · was being shared when that stopped: look whether it was said, then discard it" : ""}`,
               ...indented(words, "     "),
             ],
           ),
@@ -459,13 +441,7 @@ export async function questionsCommand(
         throw usage(`questions ${sub} does not take --${option}.`);
     const number = <Name extends "limit" | "offset" | "talk-offset" | "seen">(
       option: Name,
-    ): { [name in Name]?: number } => {
-      const text = values[option];
-      if (text === undefined) return {};
-      if (!/^\d{1,9}$/.test(text) || (option === "limit" && !Number(text)))
-        throw usage(`--${option} takes a whole number.`);
-      return { [option]: Number(text) } as { [name in Name]: number };
-    };
+    ) => wholeNumber(option, values[option]);
     const [first, second, ...rest] = positionals;
     const takesDrafts = sub === "share" || sub === "discard";
     if (
@@ -485,8 +461,6 @@ export async function questionsCommand(
         throw usage(`Which question? questions ${sub} Q1`);
       return first;
     };
-    if (values.by !== undefined && values.agent !== undefined)
-      throw usage("Give --by for a person or --agent for an agent, not both.");
     const isWrite = !["list", "read"].includes(sub);
     const again: Again = (more) =>
       commandLine([
@@ -504,14 +478,7 @@ export async function questionsCommand(
     if (isWrite && !["draft", "discard"].includes(sub) && !isFirstLook)
       await initialiseForCliWrite(values.root, signal);
     const root = await projectRoot(values.root);
-    const is = values.agent === undefined ? "person" : "agent";
-    const name =
-      (values.agent ?? values.by)?.trim() || (await nameInGit(root, signal));
-    const who = (): Who => {
-      if (!name) throw usage("Who are you? Add --by NAME.");
-      if (name.length > 120) throw usage("A name has at most 120 characters.");
-      return { name, is };
-    };
+    const { is, name, who } = await speaker(values, root, signal);
     const common = {
       root,
       signal,
@@ -729,30 +696,14 @@ export async function questionsCommand(
     );
     return 0;
   } catch (error) {
-    const { code: known, items } = error as {
-      code?: unknown;
-      items?: readonly string[];
-    };
-    const code = typeof known === "string" ? known : "error";
-    const exitCode = signal.aborted ? 130 : 3;
-    const message = errorMessage(error);
-    if (json)
-      process.stdout.write(
-        JSON.stringify({
-          command: sub,
-          status: "error",
-          exitCode,
-          error: { code, message, ...(items?.length ? { items } : {}) },
-        }) + "\n",
-      );
-    else
-      process.stderr.write(
-        message +
-          (code === "answer-is-built"
-            ? "\nTo change it all the same, add --even-if-built."
-            : "") +
-          "\n",
-      );
-    return exitCode;
+    return toldFailure(error, {
+      command: sub,
+      json,
+      signal,
+      hint: (code) =>
+        code === "answer-is-built"
+          ? "\nTo change it all the same, add --even-if-built."
+          : "",
+    });
   }
 }

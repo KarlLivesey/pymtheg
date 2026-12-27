@@ -56,13 +56,14 @@ import {
 } from "./question.js";
 import type { Does, Message } from "./question-talk.js";
 import {
-  addMessage,
+  addNext,
   bringTalk,
   inDesign,
   onThisMachine,
   talkName,
   talkPage,
   talkSince,
+  timeAfter,
 } from "./question-talk-files.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import type { PlanItem } from "./schema.js";
@@ -418,20 +419,16 @@ const builtUnder = (now: Reading, question: Question): string[] =>
   restingOn(now, question).filter((one) =>
     ["built", "unverified"].includes(now.judge.progress(one)),
   );
-/** The time of what is said now: after everything one can see of the question,
- * however the clocks differ. The order of time is the order of the talk. */
-function timeOfNext(
-  { asked, answers, talk }: Question,
-  now = new Date(),
-): string {
-  const said = talkPage(talk.places, talk.name, 0, 1).messages[0];
-  const last = Math.max(
-    ...[asked.at, answers.at(-1)?.at, said?.at].map(
-      (at) => (at === undefined ? 0 : Date.parse(at)) || 0,
-    ),
+/** The time of what is said to a question now. */
+const timeOfNext = ({ asked, answers, talk }: Question, now?: Date) =>
+  timeAfter(
+    [
+      asked.at,
+      answers.at(-1)?.at,
+      talkPage(talk.places, talk.name, 0, 1).messages[0]?.at,
+    ],
+    now,
   );
-  return new Date(Math.max(now.getTime(), last + 1)).toISOString();
-}
 
 /** What was built before was built on: the decision, or what the asker went
  * on with. */
@@ -1123,15 +1120,14 @@ export async function writeToQuestion(
       ...(words ? { words } : {}),
       ...(does ? { does } : {}),
     };
-    if (last && sameTurn({ ...last }, { ...message })) return true;
     // To another checkout's question it goes there first, and into the design
     // from there.
-    addMessage(
+    return !addNext(
       { root: now.root, base: question.owner ? onThisMachine : inDesign },
       name,
       message,
+      last,
     );
-    return false;
   });
   const { waitsFor, askedIn } = await afterwards(input, id);
   return {
