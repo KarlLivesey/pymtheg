@@ -9,7 +9,7 @@ import type {
   Waits,
 } from "../architecture/report.js";
 import { many } from "../shared/project-sentence.js";
-import { dayOf, moment } from "../shared/said-time.js";
+import { dayName, dayOf, moment } from "../shared/said-time.js";
 
 const records = (n: number) => many(n, "record", "records");
 /** "at 09:12", "yesterday, 17:40". */
@@ -90,30 +90,53 @@ function howFarLines({
   const inPlan = `The plan has ${records(all)}`;
   if (!version?.open)
     return [`  ${inPlan}. Start a version: pymtheg plan start ID`];
-  const { total, done, canBuild, toAnswer, codeGone, unchecked } = version,
+  const {
+      total,
+      done,
+      canBuild,
+      toAnswer,
+      answeredElsewhere,
+      codeGone,
+      unchecked,
+      staleFiles = [],
+    } = version,
     left = total - done;
   if (!total)
     return [
       `  ${inPlan}, ${all === 1 ? "and it is not" : "none of them"} in this version. Add ${all === 1 ? "it" : "one"}: pymtheg plan add RECORD`,
     ];
-  if (!left) return ["  Finish it, and start the next: pymtheg plan finish ID"];
   if ("unknown" in happened.built)
     return [
-      `  ${records(left)} ${left === 1 ? "is" : "are"} left. Whether ${left === 1 ? "it is" : "they are"} built is not known: the code has not been read.`,
+      "  What is built is not known: the code has not been read.",
       "  Read it: pymtheg graph index",
     ];
-  const waits = left - canBuild - toAnswer - codeGone - unchecked;
+  const [first, ...others] = staleFiles,
+    stale = first
+      ? [
+          `  ${first}${others.length ? ` and ${many(others.length, "other file", "other files")}` : ""} changed since the code was read, so this may be out of date.`,
+          "  Read it again: pymtheg graph index",
+        ]
+      : [];
+  if (!left)
+    return stale.length
+      ? stale
+      : ["  Finish it, and start the next: pymtheg plan finish ID"];
+  const waits =
+    left - canBuild - toAnswer - answeredElsewhere - codeGone - unchecked;
   if (canBuild === left)
     return [
       left === 1
         ? "  1 record is left, and it can be started now."
         : `  ${records(left)} are left, and all can be started now.`,
+      ...stale,
     ];
   return [
     `  ${records(left)} ${left === 1 ? "is" : "are"} left: ${[
       canBuild && `${canBuild.toLocaleString("en")} can be started now`,
       toAnswer &&
         `${many(toAnswer, "is a question", "are questions")} to answer`,
+      answeredElsewhere &&
+        `${many(answeredElsewhere, "is a question answered", "are questions answered")} in another worktree`,
       waits > 0 &&
         `${waits.toLocaleString("en")} ${waits === 1 ? "waits" : "wait"} for others`,
       codeGone && `the code of ${codeGone.toLocaleString("en")} is gone`,
@@ -122,6 +145,7 @@ function howFarLines({
     ]
       .filter(Boolean)
       .join(", ")}.`,
+    ...stale,
   ];
 }
 
@@ -130,15 +154,23 @@ function kindLines(
   n: number,
   [one, some]: [string, string],
   items: readonly string[],
+  /** There can be more. */
+  isPart = false,
 ): string[] {
   if (!n) return [];
   const shown = items.slice(0, n);
   return [
-    `  ${many(n, one, some)}${n > shown.length ? ", the newest" : ""}:`,
+    `  ${isPart ? "At least " : ""}${many(n, one, some)}${n > shown.length ? ", the newest" : ""}:`,
     ...shown.map((line) => `    ${line}`),
   ];
 }
-function happenedLines({ built, changes, answered, resolved }: Counted) {
+/** Whether the history that is here begins after that time. */
+const isPart = ({ knownFrom }: { knownFrom?: string }, since: string) =>
+  knownFrom !== undefined && knownFrom > since;
+function happenedLines(
+  { built, changes, answered, resolved }: Counted,
+  since: string,
+) {
   return [
     ...("count" in built
       ? kindLines(
@@ -155,6 +187,7 @@ function happenedLines({ built, changes, answered, resolved }: Counted) {
             `changes reached ${changes.branch}`,
           ],
           changes.latest.map(({ title, number }) => facts(title, [number])),
+          isPart(changes, since),
         )
       : []),
     ...kindLines(
@@ -181,11 +214,18 @@ function happenedLines({ built, changes, answered, resolved }: Counted) {
   ];
 }
 /** What is not known is said, and does not stand there as none. */
-const unknownLines = ({ built, changes, resolved }: Counted): string[] =>
+const unknownLines = (
+  { built, changes, resolved }: Counted,
+  since: string,
+  now: Date,
+): string[] =>
   [
     "hasUndated" in built &&
       built.hasUndated &&
       "A record built by changing older code is not counted here: the day is not known.",
+    "knownFrom" in changes &&
+      isPart(changes, since) &&
+      `What reached ${changes.branch} before ${dayName(new Date(changes.knownFrom), now)} is not known: Git here goes back no further.`,
     "unknown" in changes &&
       changes.unknown === "not-trusted" &&
       "What reached the main branch is not known: this project is not trusted, so Git is not asked.",
@@ -196,9 +236,26 @@ const unknownLines = ({ built, changes, resolved }: Counted): string[] =>
       "What feedback was resolved is not known: it cannot be read.",
   ].flatMap((one) => (one ? [`  ${one}`] : []));
 
+const unreadableLines = (
+  one: ProjectReport["forYou"]["unreadable"],
+): string[] => {
+  if (!one) return [];
+  const { feedback, worktrees } = one;
+  return [
+    ...(feedback
+      ? [
+          `  ${many(feedback, "piece of feedback", "pieces of feedback")} cannot be read and may be for you. Which: pymtheg feedback`,
+        ]
+      : []),
+    ...worktrees.map(
+      (folder) =>
+        `  The worktree ${folder} cannot be read from here: what is asked there is not known.`,
+    ),
+  ];
+};
 export function reportLines(report: ProjectReport, now: Date): string[] {
   const { sentence, since, forYou, stuck, comingNext } = report;
-  const happened = happenedLines(report.happened);
+  const happened = happenedLines(report.happened, since.at);
   const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1);
   return [
     sentence,
@@ -211,6 +268,7 @@ export function reportLines(report: ProjectReport, now: Date): string[] {
             `  Read and answer: pymtheg questions read ${forYou.items[0].question}`,
           ]
         : []),
+      ...unreadableLines(forYou.unreadable),
     ]),
     ...section("How far", howFarLines(report)),
     ...section("Stuck", [
@@ -240,7 +298,7 @@ export function reportLines(report: ProjectReport, now: Date): string[] {
               `  ${since.late.count.toLocaleString("en")} more with an older day ${since.late.count === 1 ? "was" : "were"} not here when you read this before. All of it: pymtheg report --since ${dayOf(since.late.from)}`,
             ]
           : []),
-        ...unknownLines(report.happened),
+        ...unknownLines(report.happened, since.at, now),
       ],
     ),
   ];
