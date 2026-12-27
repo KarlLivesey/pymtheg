@@ -54,9 +54,10 @@ export function draftOf(
         : "Say something: words.",
     );
   return withDrafts(input, ({ record, talk }, drafts, root) => {
-    const last = drafts.at(-1);
-    if (last && last.words === words && sameWho(last.by, by))
-      return { question: record.id, draft: last.id, already: true };
+    const last = drafts.at(-1),
+      before = drafts.findLast((one) => !one.wasBeingShared);
+    if (before && before.words === words && sameWho(before.by, by))
+      return { question: record.id, draft: before.id, already: true };
     const draft = addDraft(root, talk.name, { by, words }, last, input.now);
     return { question: record.id, draft, already: false };
   });

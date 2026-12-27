@@ -39,6 +39,7 @@ import {
 } from "../architecture/questions-seen.js";
 import { nameInGit } from "../project/git-name.js";
 import { errorMessage } from "../shared/error-message.js";
+import { commandLine, optionWords } from "./command-line.js";
 import { initialiseForCliWrite } from "./main-trust.js";
 import { designWaits } from "./waiting.js";
 
@@ -172,7 +173,9 @@ const goesTo = (askedIn: string | undefined) =>
   askedIn
     ? `${askedIn} takes it into its plan when it next looks at its questions.`
     : "It is in the plan and goes with it into Git.";
-function listLines(list: QuestionList): string[] {
+/** This command again, with `more` in the place of the options it names. */
+type Again = (more: Partial<Record<Option, string>>) => string;
+function listLines(list: QuestionList, again: Again): string[] {
   const { waitsForYou, waitsForOthers, answered, setAside, items } = list;
   if (!waitsForYou && !waitsForOthers && !answered && !setAside)
     return [
@@ -202,7 +205,7 @@ function listLines(list: QuestionList): string[] {
     ),
     ...(list.nextOffset === null
       ? []
-      : [`More: pymtheg questions --offset ${list.nextOffset}`]),
+      : [`More: ${again({ offset: String(list.nextOffset) })}`]),
   ];
 }
 
@@ -234,7 +237,7 @@ const resolvedWords = (resolved: QuestionRow["resolved"]) =>
           : `resolved by ${resolved.by.name}`,
       ]
     : [];
-function detailLines(detail: QuestionDetail): string[] {
+function detailLines(detail: QuestionDetail, again: Again): string[] {
   const { question, title, situation, offer, answer, waitsFor, asked } = detail;
   const said = (by: Who) =>
     by.name + (by.passedOnBy ? `, passed on by ${by.passedOnBy}` : "");
@@ -311,13 +314,11 @@ function detailLines(detail: QuestionDetail): string[] {
     ...(detail.talk.nextOffset === null
       ? []
       : [
-          `More talk: pymtheg questions read ${question} --talk-offset ${detail.talk.nextOffset}`,
+          `More talk: ${again({ "talk-offset": String(detail.talk.nextOffset) })}`,
         ]),
     ...(detail.nextOffset === null
       ? []
-      : [
-          `More: pymtheg questions read ${question} --offset ${detail.nextOffset}`,
-        ]),
+      : [`More: ${again({ offset: String(detail.nextOffset) })}`]),
   ];
 }
 function answeredLine(done: AnsweredQuestion): string {
@@ -478,8 +479,20 @@ export async function questionsCommand(
     if (values.by !== undefined && values.agent !== undefined)
       throw usage("Give --by for a person or --agent for an agent, not both.");
     const isWrite = !["list", "read"].includes(sub);
-    // A draft is no change of the plan, and sets nothing up.
-    if (isWrite && sub !== "draft" && sub !== "discard")
+    const again: Again = (more) =>
+      commandLine([
+        "pymtheg",
+        "questions",
+        sub,
+        ...positionals,
+        ...optionWords(values, Object.keys(more)),
+        ...optionWords(more),
+      ]);
+    const isFirstLook =
+      sub === "share" && values.words === undefined && !values.yes;
+    // A draft is no change of the plan, and to look at one is none either:
+    // neither sets anything up.
+    if (isWrite && !["draft", "discard"].includes(sub) && !isFirstLook)
       await initialiseForCliWrite(values.root, signal);
     const root = await projectRoot(values.root);
     const is = values.agent === undefined ? "person" : "agent";
@@ -614,16 +627,19 @@ export async function questionsCommand(
           ? await wordsOf(common, question(), drafts)
           : undefined;
       const words = values.words ?? own!.words;
-      if (own && !values.yes) {
+      if (own && isFirstLook) {
         const { seen } = own;
         data = { question: question(), as, words, seen, isShared: false };
-        const again = `pymtheg questions share ${[question(), ...drafts].join(" ")}${as === "answer" ? ` --answer --seen ${seen}` : ""}`;
+        const shared = again({
+          by: who().name,
+          ...(as === "answer" ? { seen: String(seen) } : {}),
+        });
         lines = [
           `${as === "answer" ? `This would answer ${question()}` : `This would be written under ${question()}`}, as ${who().name}, for all to read:`,
           ...indented(words),
           "Nothing was shared. Share it so, or say it your way:",
-          `  ${again} --yes`,
-          `  ${again} --words "..."`,
+          `  ${shared} --yes`,
+          `  ${shared} --words "..."`,
         ];
       } else {
         const done = await shareDraft({
@@ -672,7 +688,7 @@ export async function questionsCommand(
         onShown,
       });
       data = detail;
-      lines = detailLines(detail);
+      lines = detailLines(detail, again);
     } else {
       const found = await listQuestions({
         ...common,
@@ -683,7 +699,7 @@ export async function questionsCommand(
         onShown,
       });
       data = found;
-      lines = listLines(found);
+      lines = listLines(found, again);
     }
     const changed =
       !isWrite && is === "agent"

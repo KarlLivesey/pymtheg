@@ -4445,6 +4445,16 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await rename(join(drafts3, own3), stopped3);
         assert.deepEqual(await left3(), [[hinted, true], both3[1]]);
         await assert.rejects(share(sam), { message: /was being shared/ });
+        // Drafted again, it is another that can be shared.
+        const { draft: anew } = await draftOf({
+          ...hours3,
+          by: claude,
+          words: "Say why: the light",
+        });
+        assert.notEqual(anew, hinted);
+        assert.deepEqual((await share(sam, { drafts: [anew] })).removed, [
+          anew,
+        ]);
         await rename(stopped3, join(drafts3, own3));
         assert.deepEqual((await share(sam)).removed, [hinted]);
         await assert.rejects(share(sam), { message: /There is no draft/ });
@@ -4653,6 +4663,44 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await unseen();
         const readAfter = await pym(twice, "questions", "read", plain);
         assert.doesNotMatch(readAfter.stdout, /Quillwort|Only here/);
+        // The first look sets nothing up. What it prints does what it shows,
+        // run as it is by a shell, where Git may have another name.
+        const pine = "Pine & Sons' own";
+        const { draft: signed } = await draftOf({
+          ...plain3,
+          by: sam,
+          words: "It's shady",
+        });
+        const look3 = await pym(
+          third,
+          ...["questions", "share", plain3.question, signed, "--answer"],
+          ...["--even-if-built", "--by", pine, "--root", third],
+        );
+        assert.match(look3.stdout, /as Pine & Sons' own, for all/);
+        assert.deepEqual(await readdir(join(third, ".pymtheg")), ["shared"]);
+        const printed = look3.stdout
+          .split("\n")
+          .find((one) => one.endsWith(" --yes"));
+        assert.match(printed, /--even-if-built/);
+        execFileSync(
+          "sh",
+          ["-c", printed.replace("pymtheg", '"$NODE" "$CLI"')],
+          {
+            cwd: tmpdir(),
+            env: {
+              ...process.env,
+              NODE: process.execPath,
+              CLI: join(process.cwd(), "dist/cli/main.js"),
+            },
+            stdio: "pipe",
+          },
+        );
+        const signedBy = (await readQuestion({ ...at, question: plain }))
+          .answer;
+        assert.deepEqual(
+          [signedBy.title, signedBy.by.name],
+          ["It's shady", pine],
+        );
       } finally {
         await rm(third, { recursive: true, force: true });
         await rm(tree, { recursive: true, force: true });
