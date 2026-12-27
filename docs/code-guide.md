@@ -344,7 +344,8 @@ possible callers exactly up to 1,000 (or the `limit`, if larger); when there
 are more than that bound, `unresolved` shows the bound and
 `countsTruncated: true` says it is a lower bound (`countBound` gives the
 bound). Exactly 1,000 possible callers report `unresolved: 1000` with
-`countsTruncated: false`. Section `legend` expands reason codes such as `r1` in `reasons`;
+`countsTruncated: false`. Section `legend` expands reason codes such as `r1` in `reasons`,
+many with a `description` in plain words;
 section `detail` with a `ref` returns the exact stored JSON.
 
 ## Limits and how to raise them
