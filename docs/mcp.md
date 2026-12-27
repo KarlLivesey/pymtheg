@@ -1244,6 +1244,12 @@ of the plan; what an agent tells a person who asked decides nothing until they
 agree. Records it is about wait for the answer only where `meanwhile` is `waits`.
 `list` (the default) puts what holds up most work first.
 
+A question asked in another worktree of the repository is listed too, with
+`askedIn`, as `Q1@worktree`. It can be answered and talked about like any other.
+The worktree that asked writes the answers into its plan at its next `questions`
+call or plan change, which then names them in `taken`. A decision changed in the
+plan stands over an answer given without knowing of that; `overruled` says which.
+
 `take-back` undoes one's own last answer while nobody has said anything since:
 what waited waits again. It takes `seen`, the answer's `turn`, so that a repeated
 call never takes another one back. An offer is not taken back; give a better one. `write` says something under a question and settles nothing. `ask-back` makes
