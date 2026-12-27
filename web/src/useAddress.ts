@@ -5,26 +5,17 @@
 import { useEffect, useInsertionEffect, useRef, useState } from "react";
 import { isStep, readAddress, writeAddress, type Address } from "./address";
 import { openingHash } from "./session";
+import { keepInTab, readFromTab } from "./tab-store";
 
-const lastKey = "pymtheg-view";
 function keepLast(hash: string) {
-  try {
-    sessionStorage.setItem(lastKey, hash);
-  } catch {
-    // Storage refused: the address keeps it.
-  }
+  keepInTab("view", hash);
 }
 /** The address the page was opened on, else the last one of this tab. */
 function openingAddress(): Address {
   const here = readAddress(openingHash);
   if (here) return here;
-  let last: string | null = null;
-  try {
-    last = sessionStorage.getItem(lastKey);
-  } catch {
-    // Storage refused: the page opens on Home.
-  }
-  return (last && readAddress(last)) || { view: "home" };
+  const last = readFromTab("view");
+  return (typeof last === "string" && readAddress(last)) || { view: "home" };
 }
 const opened = openingAddress();
 // At once: a reload before anything is shown comes back to the same place.

@@ -12,7 +12,8 @@ import assert from "node:assert/strict";
 import { interceptFirst } from "./browser-intercept.ts";
 import { openMap } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
-  root = await mkdtemp(join(tmpdir(), "pym-arch-navigation-"));
+  root = await mkdtemp(join(tmpdir(), "pym-arch-navigation-")),
+  other = await mkdtemp(join(tmpdir(), "pym-arch-navigation-other-"));
 let app, browser, release;
 try {
   app = await startStudio({ path: root });
@@ -585,6 +586,30 @@ try {
     alone.getByText(/^Studio is open under a new address\./),
   ).toBeVisible();
   assert.ok(!alone.url().includes("token"), alone.url());
+  // What was typed is of its project: another one, started at the same address,
+  // sees nothing of it, and the same one has it again.
+  const port = Number(new URL(app.url).port);
+  const typing = await context.newPage();
+  const words = typing.getByLabel("Your question");
+  const ask = () =>
+    typing.getByRole("button", { name: "Ask", exact: true }).click();
+  await typing.goto(app.url);
+  await ask();
+  await typing.getByLabel("Who are you?").fill("Ivy");
+  await typing.getByRole("button", { name: "That’s me" }).click();
+  await words.fill("Which harbour is it?");
+  await typing.keyboard.press("Escape");
+  for (const [path, typed] of [
+    [other, ""],
+    [root, "Which harbour is it?"],
+  ]) {
+    await app.close();
+    app = await startStudio({ path, port });
+    await typing.goto(app.url);
+    await typing.getByRole("button", { name: "Start here again" }).click();
+    await ask();
+    await expect(words).toHaveValue(typed);
+  }
   console.log(
     "Architecture navigation: unfinished form and pending save survive editor/planner switches using a held request handshake; Back, Forward, addresses, filter and keys.",
   );
@@ -593,4 +618,5 @@ try {
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });
+  await rm(other, { recursive: true, force: true });
 }
