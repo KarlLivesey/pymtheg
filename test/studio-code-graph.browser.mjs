@@ -620,46 +620,48 @@ try {
   ).toBeVisible();
   await open("plan:PRICING");
   await expect(crumbs).toContainText("inside planned Pricing");
-  // The design graph shows Pricing as a group with its part; opening the
-  // group lists its records.
+  // The map has a course for Pricing with its part in it. A record opens
+  // beside it, with a line to each that goes with it.
   await openMap(page);
   const design = page.locator(".stage");
-  const designList = design.locator(".code-graph-list");
-  // On arrival the panel shows the level's first node, pressed in the
-  // list, and its next step, the view's one primary action.
-  const pressed = designList.getByRole("button", { pressed: true });
-  await expect(pressed).toHaveCount(1);
-  await expect(designList.getByRole("button").first()).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(design.locator(".code-graph-selected h2")).toHaveText(
-    await pressed.locator("strong").innerText(),
-  );
-  await expect(design.locator(".button.primary")).toHaveCount(1);
-  await designList.getByRole("button", { name: /^Refund handler / }).click();
-  await design
-    .getByRole("region", { name: "Incoming" })
-    .getByRole("button", { name: /Called by × 1/ })
-    .click();
-  await expect(design.getByRole("region", { name: "Outgoing" })).toContainText(
-    "Refund handler",
-  );
-  await designList
-    .getByRole("button", { name: /^Pricing\s+2 records/ })
-    .click();
-  await design.getByRole("button", { name: "Show its records" }).click();
+  const map = design.getByRole("group", { name: "The plan by its groups" });
+  const slate = (name) =>
+    map.getByRole("link", { name: new RegExp(`^${name},`) });
+  const lines = map.locator(".map-lines path");
+  const record = design.getByRole("article");
+  const incoming = design.getByRole("region", { name: "What needs it" });
+  const outgoing = design.getByRole("region", { name: "What it needs" });
+  await expect(lines).toHaveCount(0);
   await expect(
-    design.getByRole("navigation", { name: "Graph level" }),
-  ).toContainText("Pricing");
-  await expect(designList).toContainText("Compute the total");
+    page.getByRole("list", { name: "How they stand" }),
+  ).toContainText("to build");
+  await slate("Check the refund").click();
+  await expect(slate("Check the refund")).toBeFocused();
+  await expect(incoming).toContainText("Called by");
+  await expect(lines).toHaveCount(1);
+  await expect(slate("Refunds")).toHaveAccessibleName(/, needs it$/);
+  await expect(slate("Refund handler")).toHaveAccessibleName(/part of/);
+  // The keys go over the map, and lead out of the record again.
+  await page.keyboard.press("Escape");
+  await expect(record).toHaveCount(0);
+  await expect(slate("Check the refund")).toBeFocused();
+  await expect(
+    map.getByRole("group", { name: /^Pricing, . of 2 done$/ }),
+  ).toContainText("Compute the total");
+  // What cannot be read is not "nothing goes with it".
+  await interceptFirst(page, "**/api/architecture/plan-map?*", (route) =>
+    route.fulfill({ status: 500, json: { error: "Out of order" } }),
+  );
+  await slate("Pricing").click();
+  await expect(page.getByRole("alert")).toContainText("Out of order");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(design).toContainText("Nothing is connected with Pricing");
   const addFunction = page.getByRole("button", {
     name: "Add function",
     disabled: false,
   });
   await expect(addFunction).toBeInViewport({ ratio: 1 });
-  await designList.getByRole("button", { name: /^Compute the total / }).click();
-  const record = design.getByRole("article");
+  await slate("Compute the total").click();
   await expect(
     record.getByText("service/pricing/total.go", { exact: true }),
   ).toBeVisible();
@@ -668,22 +670,17 @@ try {
   await expect(record).toContainText("Line amounts");
   await expect(record).toContainText("Their sum");
   await page.goBack();
-  const designSearch = design.getByLabel("Search the design graph");
+  const designSearch = design.getByLabel("Find a record on the map");
   await designSearch.fill("Check the refund");
   await designSearch.press("ArrowDown");
   await expect(
     design.getByRole("button", { name: /R3 Check the refund/ }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
-  await design
-    .getByRole("region", { name: "Incoming" })
-    .getByRole("button", { name: /Refunds/ })
-    .click();
+  await incoming.getByRole("button", { name: /Refunds/ }).click();
   await expect(design).toContainText("Refund the full amount once.");
   await expect(record).toContainText("Only one refund is issued.");
-  await expect(design.getByRole("region", { name: "Outgoing" })).toContainText(
-    "Check the refund",
-  );
+  await expect(outgoing).toContainText("Check the refund");
   await record.getByRole("button", { name: "Open in the list" }).click();
   await expect(page.locator(".architecture-detail h2")).toHaveText("Refunds");
   await page.getByRole("button", { name: "Back to the map" }).click();
@@ -692,19 +689,21 @@ try {
   await expect(
     design.getByRole("heading", { name: "Check the refund" }),
   ).toBeVisible();
-  // A group rename also reaches a record outside that group.
+  // A rename made elsewhere reaches the map, and leaves the record open.
   await changePlanVersion({
     root,
     writer,
     action: "plan",
     items: [{ item: "PRICING", title: "Pricing rules" }],
   });
-  await design.getByRole("button", { name: "Return to Pricing rules" }).click();
   await expect(
-    design.getByRole("navigation", { name: "Graph level" }),
-  ).toContainText("Pricing rules");
+    map.getByRole("group", { name: /^Pricing rules,/ }),
+  ).toBeVisible();
+  await expect(
+    design.getByRole("heading", { name: "Check the refund" }),
+  ).toBeVisible();
   await page.screenshot({
-    path: browserEvidence("product-audit/design-graph-group.png"),
+    path: browserEvidence("product-audit/plan-map.png"),
     fullPage: true,
   });
   await page.getByRole("link", { name: "Code", exact: true }).click();
@@ -1108,8 +1107,8 @@ try {
   await expect(page.locator(".architecture-detail")).toContainText(
     "Ask for revised amounts.",
   );
-  // With more groups than a page holds, the design graph's other groups
-  // open the next page of groups.
+  // A large plan names those that the most others go with; the rest are small
+  // slates, and groups beyond the first sixty are counted.
   await changePlanVersion({
     root,
     writer,
@@ -1133,81 +1132,49 @@ try {
     }).flat(),
   });
   await openMap(page);
-  const zones = page
-    .getByRole("region", { name: "Design graph", exact: true })
-    .locator(".code-graph-list");
-  await expect(zones).toContainText("Zone 01");
-  await expect(zones).not.toContainText("Zone 61");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await zones.getByRole("button", { name: /^\d+ other groups/ }).click();
-  await expect(
-    design.getByRole("button", { name: "Show more", exact: true }),
-  ).toBeInViewport({ ratio: 1 });
-  await page
-    .getByRole("region", { name: "Design graph", exact: true })
-    .getByRole("button", { name: "Show more" })
-    .click();
-  await expect(zones).toContainText("Zone 61");
-  await expect(
-    zones.getByRole("button", { name: /^Zone 61 / }),
-  ).toBeInViewport();
-  // Internal links on the second page lead straight to their target.
-  await zones.getByRole("button", { name: /^Zone 61 / }).click();
-  const inside = design
-    .getByRole("region", { name: "Within this group" })
-    .getByRole("button", { name: /Depends on × 1.*Explore ZP61/ });
-  await inside.focus();
+  await expect(map).toContainText(/\d+ more groups?: all records in the list$/);
+  await expect(map.locator(".map-slate")).not.toHaveCount(0);
+  await expect(map.locator(".roof-slate")).not.toHaveCount(0);
+  await expect(slate("Compute the total")).toContainText("Compute the total");
   // Another writer saves: what has the focus stays while the map is read again.
+  const small = slate("Zone 01");
+  await small.focus();
   const mapRead = Promise.withResolvers();
-  const mapAsked = page.waitForRequest("**/api/architecture/design-graph?*");
-  await interceptFirst(
-    page,
-    "**/api/architecture/design-graph?*",
-    async (route) => {
-      await mapRead.promise;
-      await route.fulfill({ json: { planned: true, current: false } });
-    },
-  );
-  await changePlanVersion({
-    root,
-    writer,
-    action: "plan",
-    items: [{ item: "Z01", note: "The first of them." }],
+  const mapAsked = page.waitForRequest("**/api/architecture/plan-map");
+  await interceptFirst(page, "**/api/architecture/plan-map", async (route) => {
+    await mapRead.promise;
+    await route.fulfill({ status: 409, json: { error: "Not now" } });
   });
+  const note = (item, text) =>
+    changePlanVersion({
+      root,
+      writer,
+      action: "plan",
+      items: [{ item, note: text }],
+    });
+  await note("Z01", "The first of them.");
   await mapAsked;
-  await expect(inside).toBeFocused();
-  // Nor when it is told that the plan is only being brought up to date.
+  await expect(small).toBeFocused();
+  // Nor when that fails: what was read stays, and can be read again.
   mapRead.resolve();
-  await expect(design).toContainText("is being brought up to date");
-  await expect(inside).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(
-    record.getByRole("heading", { name: "Zone part 61" }),
-  ).toBeFocused();
-  await page.goBack();
-  await expect(
-    zones.getByRole("button", { name: /^Zone 61 /, pressed: true }),
-  ).toBeVisible();
-  const network = page.getByRole("button", { name: "Network", exact: true });
-  await network.click();
-  await expect(network).toBeInViewport({ ratio: 1 });
-  // Regrouping outside Studio removes the last page. Keep the layout and
-  // show the remaining groups without asking the user to page back.
-  await changePlanVersion({
-    root,
-    writer,
-    action: "plan",
-    items: Array.from({ length: 10 }, (_, i) => ({
-      item: `Z${52 + i}`,
-      parent: "Z01",
-    })),
-  });
-  await expect(zones).toContainText("Zone 01");
-  await expect(network).toHaveAttribute("aria-pressed", "true");
+  await expect(design.getByRole("alert")).toContainText("Not now");
+  await expect(small).toBeFocused();
+  await design.getByRole("button", { name: "Try again" }).click();
+  await expect(design.getByRole("alert")).toHaveCount(0);
+  // The chosen one and all that goes with it have their names, wherever they
+  // are: also of a group that is not among the first sixty.
+  await designSearch.fill("Zone part 61");
+  await designSearch.press("Enter");
+  await expect(slate("Zone part 61")).toHaveAttribute("aria-current", "true");
+  await expect(map.locator(".map-slate[data-goes]")).toHaveCount(2);
+  // Where there is no room for both, the record has the map's place.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(map).toBeHidden();
+  await design.getByRole("button", { name: "← Map" }).click();
+  await expect(map).toBeVisible();
   // Paging through a function's links keeps the keyboard in the list.
   await designSearch.fill("Compute the total");
   await designSearch.press("Enter");
-  const incoming = design.getByRole("region", { name: "Incoming" });
   const nextLinks = incoming.getByRole("button", { name: "Next" });
   await nextLinks.press("Enter");
   await expect(incoming.getByText("Zone part 21")).toBeInViewport();
@@ -1283,7 +1250,6 @@ try {
   await editor.getByRole("button", { name: "Cancel" }).click();
   await expect(record.getByRole("heading", { name: "Pricing" })).toBeFocused();
   // Record a call on the caller and follow it to see the reverse link.
-  const outgoing = design.getByRole("region", { name: "Outgoing" });
   await outgoing.getByRole("button", { name: /Round the total/ }).click();
   await record
     .getByRole("button", { name: "Add call", disabled: false })
@@ -1317,15 +1283,23 @@ try {
   await expect(
     record.getByRole("heading", { name: "Round the total" }),
   ).toBeFocused();
-  await expect(outgoing).toContainText("No outgoing plan links");
-  // At phone width neither graph view scrolls sideways, and the canvas
-  // keeps a width (the side panel goes below it).
-  for (const view of ["Code", "Map"]) {
+  await expect(outgoing).toHaveCount(0);
+  // At phone width neither the map nor the code graph scrolls sideways, and
+  // the canvas keeps a width (the side panel goes below it).
+  await design.getByRole("button", { name: "← Map" }).click();
+  for (const width of [360, 460]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(map).toBeVisible();
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      `the map at ${width}px`,
+    );
+  }
+  {
     await page.setViewportSize({ width: 1440, height: 1000 });
-    if (view === "Map") {
-      await openMap(page);
-      await network.click();
-    } else await page.getByRole("link", { name: view, exact: true }).click();
+    await page.getByRole("link", { name: "Code", exact: true }).click();
     const canvas = page.locator(".code-graph-canvas");
     await canvas.getByRole("button", { name: "Fit", exact: true }).click();
     for (const width of [360, 390, 425, 460]) {
@@ -1364,7 +1338,7 @@ try {
       });
       assert.ok(
         fit.main <= 0 && fit.page <= 0 && fit.canvas > 0,
-        `${view} at ${width}px: ${JSON.stringify(fit)}`,
+        `Code at ${width}px: ${JSON.stringify(fit)}`,
       );
     }
   }

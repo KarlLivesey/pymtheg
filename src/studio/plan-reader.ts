@@ -17,6 +17,7 @@ import {
   closeStoreReadWorkers,
   fileIdentity,
   openArchitectureStore,
+  storeActiveRevisionId,
   storeSnapshotChanged,
   type ArchitectureStore,
 } from "../architecture/store.js";
@@ -26,12 +27,15 @@ import {
 } from "../architecture/other-worktrees.js";
 import { hasCodeLinkTable } from "../architecture/store-records.js";
 import type { PlanList, RecordInVersion } from "../shared/plan-list.js";
+import type { MapTies, PlanMap } from "../shared/plan-map.js";
+import { emptyMap, mapTies, planMap } from "./plan-map.js";
 import { storagePath } from "../storage/local.js";
 import type { Remarks } from "../shared/elsewhere.js";
 import type { OtherCheckout } from "../shared/git-folders.js";
 import type { WorkIssue } from "../architecture/work.js";
 import { StudioError } from "./errors.js";
 import {
+  checkStanding,
   createPlanStanding,
   orderStanding,
   ownStanding,
@@ -60,6 +64,8 @@ export interface PlanAnswers {
   elsewhere:
     | ({ remarks: Remarks } & Pick<OthersHave, "unread" | "rests">)
     | undefined;
+  map: PlanMap;
+  ties: MapTies;
 }
 export type PlanAsk =
   | { what: "list"; ask: PlanListAsk }
@@ -68,7 +74,10 @@ export type PlanAsk =
   /** How one record stands in the open version. */
   | { what: "version"; id: string; revision?: string | undefined }
   /** Begins a look at these worktrees; without them it goes on to the next. */
-  | { what: "elsewhere"; others?: readonly OtherCheckout[] };
+  | { what: "elsewhere"; others?: readonly OtherCheckout[] }
+  /** All records by what they belong to, and what goes with one of them. */
+  | { what: "map" }
+  | { what: "ties"; id: string };
 
 /** A plan opened to be read. */
 export interface OpenPlan {
@@ -138,6 +147,15 @@ export function answerPlan(
         return undefined;
       }
       if (asked.what === "list") return planList(source, asked.ask, signal);
+      if (asked.what === "map" || asked.what === "ties") {
+        if (!storeActiveRevisionId(standing.store) && asked.what === "map")
+          return emptyMap;
+        await checkStanding(standing, asked.what === "map");
+        await orderStanding(standing, signal);
+        return asked.what === "map"
+          ? planMap(standing)
+          : mapTies(standing, asked.id);
+      }
       return asked.what === "version"
         ? recordInVersion(source, asked, signal)
         : recordIssues(source, asked, signal);
@@ -197,7 +215,11 @@ export async function askPlan<W extends PlanAsk["what"]>(
 ): Promise<PlanAnswers[W]> {
   await loadDesignTextForRead(service.root);
   const store = await openArchitecture(service.architecture);
-  if (!store) throw new StudioError(404, "There is no plan yet.");
+  if (!store) {
+    // The map has the design files as well, and says how a plan begins.
+    if (asked.what === "map") return emptyMap as PlanAnswers[W];
+    throw new StudioError(404, "There is no plan yet.");
+  }
   const large = isLarge(store);
   let reader = readers.get(service);
   if (!reader)

@@ -32,7 +32,8 @@ const entries = `FROM plan_version_entries AS e
   WHERE e.version = ? AND p.state NOT IN (${counting("gone")})`;
 const kinds =
   "IFNULL(s.state, p.state) AS state, IFNULL(s.kind, '') AS kind, t.id IS NOT NULL AS drift, o.asks AS asks";
-const kindOf = (row: Record<string, unknown>): SlateKind => ({
+/** How a record stands, from a row with these columns. */
+export const kindOf = (row: Record<string, unknown>): SlateKind => ({
   state: String(row.state),
   kind: String(row.kind),
   ...(row.drift ? { drift: true as const } : {}),

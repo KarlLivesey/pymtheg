@@ -16,8 +16,7 @@ import {
   type GraphStart,
 } from "./code-graph-history";
 import {
-  afterDesignEdit,
-  followRecord,
+  atRecord,
   mapAddress,
   mapPosition,
   type DesignPosition,
@@ -248,16 +247,15 @@ export function usePlaces() {
       requestRecord(action);
     },
     leaveMap: () => setDesign(null),
-    recordEdited: (original: string, id: string, title: string) =>
-      setDesign((position) => afterDesignEdit(position, original, id, title)),
+    recordEdited: (original: string, id: string) =>
+      setDesign((position) =>
+        position?.stop?.id === original ? atRecord(id) : position,
+      ),
     moves: () => moved.current,
     /** `left`: someone went elsewhere meanwhile, and stays there. */
     graphEditorClosed: (request: RecordRequest, id?: string, left = false) => {
       if (graphEditor.current !== request) return;
-      const position =
-        id && design
-          ? { ...design, trail: followRecord(design.trail, id) }
-          : design;
+      const position = id && design ? atRecord(id) : design;
       setDesign(position);
       // The editor took the map's place: this takes the editor's.
       if (!left) openMap(position, "done");

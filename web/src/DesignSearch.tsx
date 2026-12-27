@@ -71,9 +71,9 @@ export function DesignSearch({
         exactFirst
         planningChanges={planningChanges}
         action={action}
-        label="Search the design graph"
+        label="Find a record on the map"
         scope="planning"
-        placeholder="Find a function, module or type…"
+        placeholder="Find a record…"
         value={query}
         onChange={change}
         onPick={(record) => {

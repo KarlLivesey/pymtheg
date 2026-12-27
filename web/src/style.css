@@ -3757,7 +3757,7 @@
   .code-graph-body {
     grid-template-columns: minmax(0, 1fr);
   }
-  .code-graph-view:not(.design-graph) .code-graph-body {
+  .code-graph-view .code-graph-body {
     flex: none;
   }
 }

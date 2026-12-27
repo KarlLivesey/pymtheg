@@ -79,20 +79,18 @@ try {
     path: browserEvidence("rework/checked-design.png"),
     fullPage: true,
   });
-  // The design graph holds the design files' declarations as a group,
-  // drawn with their dependencies; one opens in the design editor.
+  // The map has the design files' declarations as a group beside the plan's;
+  // a line leads to each that goes with the chosen one, and it opens in Designs.
   await openMap(page);
   const design = page.locator(".stage");
-  const designList = design.locator(".code-graph-list");
-  await designList.getByRole("button", { name: /^Design files/ }).click();
-  await design.getByRole("button", { name: "Show its records" }).click();
-  await expect(designList).toContainText("main");
-  await expect(designList).toContainText("save");
+  const files = design.getByRole("group", { name: /^Design files,/ });
+  await expect(files).toContainText("main");
+  await files.getByRole("link", { name: /^save,/ }).click();
+  await expect(design.locator(".plan-map .map-lines path")).not.toHaveCount(0);
   await page.screenshot({
-    path: browserEvidence("product-audit/design-graph-files.png"),
+    path: browserEvidence("product-audit/plan-map-files.png"),
     fullPage: true,
   });
-  await designList.getByRole("button", { name: /^save/ }).click();
   await design.getByRole("button", { name: "Open in Designs" }).click();
   await expect(page.locator(".where")).toContainText("library.pym");
   console.log(

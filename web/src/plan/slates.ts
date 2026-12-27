@@ -12,6 +12,14 @@ import { drifted, shownItemState, waitsForYou } from "../ui/state";
 /** In the order they stand in what explains them. */
 export const looks = ["laid", "slipped", "half", "waits", "open"] as const;
 export type Look = (typeof looks)[number];
+/** What each says of several records. */
+export const legend: Record<Look, string> = {
+  laid: "done",
+  slipped: "drifted",
+  half: "not checked",
+  waits: "wait for you",
+  open: "to build",
+};
 /** Whether whoever looks is the one to answer it. */
 export type IsYours = (question: string) => boolean;
 
