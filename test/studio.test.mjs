@@ -720,8 +720,8 @@ test("the code graph shows a folder's children with their links counted, a file'
     );
     const [open] = boxTies.notKnown.first;
     assert.deepEqual(
-      [open.id, open.kind, open.line, open.reasons.length],
-      [go.id, "calls", 4, 1],
+      [open.id, open.within, open.kind, open.line, open.reasons.length],
+      [go.id, "go", "calls", 4, 1],
     );
     // Said in words; what has none is said to be open, with its term.
     assert.match(

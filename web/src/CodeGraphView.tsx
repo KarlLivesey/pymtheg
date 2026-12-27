@@ -694,6 +694,7 @@ export function CodeGraphView({
                 setSelected(id);
               }}
               onShow={(path, id) => setLevel({ type: "file", path }, id)}
+              onFolder={(dir) => setLevel({ type: "folder", dir })}
               onOpen={open}
               onDraw={() => drawIt(true)}
               codeChanges={codeChanges}
@@ -729,14 +730,19 @@ export function CodeGraphView({
           )}
           <div className="code-graph-about">
             {file && selected !== null && (
-              <button
-                ref={toFile}
-                type="button"
-                className="text-link file-back"
-                onClick={() => setSelected(null)}
-              >
-                ← {file.path.slice(file.path.lastIndexOf("/") + 1)}
-              </button>
+              <div className="file-back">
+                <button
+                  ref={toFile}
+                  type="button"
+                  className="text-link"
+                  onClick={() => setSelected(null)}
+                >
+                  ← {file.path.slice(file.path.lastIndexOf("/") + 1)}
+                </button>
+                <Button bar onClick={() => drawIt(true)}>
+                  Draw it
+                </Button>
+              </div>
             )}
             {about}
           </div>

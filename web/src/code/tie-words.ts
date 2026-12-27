@@ -71,11 +71,10 @@ export interface NotKnownHere {
 /** Links that lead nowhere known, by why that is. */
 export function byReason(
   first: NotKnown["first"],
-  names: ReadonlyMap<string, string>,
   language: string | null,
 ): NotKnownHere[] {
   const all = new Map<string, NotKnownHere>();
-  for (const { id, line, reasons } of first) {
+  for (const { id, within, line, reasons } of first) {
     const { why, help } = whyNotKnown(reasons, language ?? "");
     const one = all.get(why) ?? { why, ...(help ? { help } : {}), at: [] };
     all.set(why, one);
@@ -83,7 +82,7 @@ export function byReason(
     if (!here)
       one.at.push({
         id,
-        name: names.get(id) ?? "The file itself",
+        name: within || "The file itself",
         lines: [line],
       });
     else if (!here.lines.includes(line)) here.lines.push(line);

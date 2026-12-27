@@ -281,9 +281,8 @@ export function MapView({
               isYours={isYours}
               onChoose={choose}
               onOpen={(id) => inspect({ id })}
-              onList={(group) =>
-                onOpenView("records", group ? { group } : undefined)
-              }
+              // What was looked for in the list before would hide them.
+              onList={(group) => onOpenView("records", group ? { group } : {})}
             />
           </div>
         ) : (

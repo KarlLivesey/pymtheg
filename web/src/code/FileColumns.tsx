@@ -8,6 +8,7 @@ import type { FileView, SymbolNode } from "../../../src/studio/code-graph";
 import type { PlanVersionItem } from "../../../src/architecture/plan-versions-store";
 import { writeAddress } from "../address";
 import { codeAddress } from "../code-graph-history";
+import type { NodePlan } from "../../../src/studio/code-graph-plan";
 import { plannedNode, type PlanOverlay } from "../code-graph-plan";
 import { GraphReadError } from "../GraphReadError";
 import { follow } from "../Rail";
@@ -32,6 +33,7 @@ export function FileColumns({
   selected,
   onSelect,
   onShow,
+  onFolder,
   onOpen,
   onDraw,
   codeChanges,
@@ -42,6 +44,7 @@ export function FileColumns({
   onSelect: (id: string | null) => void;
   /** Goes to another file, to one of its declarations. */
   onShow: (path: string, id?: string) => void;
+  onFolder: (dir: string) => void;
   /** Goes into a planned record, to its parts. */
   onOpen: (id: string) => void;
   onDraw: () => void;
@@ -113,6 +116,8 @@ export function FileColumns({
       )}
     </>
   );
+  // An address can outlive its file.
+  if (!file.exists) return <NotInIndex path={file.path} onFolder={onFolder} />;
   return (
     <div
       className="file-columns"
@@ -177,7 +182,7 @@ export function FileColumns({
               name="The file itself"
               selected={selected}
               onSelect={onSelect}
-              records={overlay?.byNode.get(FILE_ITSELF)?.list}
+              plan={overlay?.byNode.get(FILE_ITSELF)}
             />
           )}
           {file.symbols.map((symbol) => (
@@ -189,10 +194,11 @@ export function FileColumns({
               depth={depthOf(symbol, file.symbols)}
               selected={selected}
               onSelect={onSelect}
-              records={overlay?.byNode.get(symbol.id)?.list}
+              plan={overlay?.byNode.get(symbol.id)}
             />
           ))}
         </ul>
+        <Unlisted overlay={overlay} />
         {!!overlay?.planned.length && (
           <>
             <h3>Planned here</h3>
@@ -235,7 +241,7 @@ export function FileColumns({
       >
         {!!ties?.notKnown.links && (
           <Beside title={notKnown(ties.notKnown)}>
-            {byReason(ties.notKnown.first, names, file.module).map(
+            {byReason(ties.notKnown.first, file.module).map(
               ({ why, help, at }) => (
                 <p key={why}>
                   {why} {help}
@@ -299,7 +305,7 @@ function Inside({
   depth = 0,
   selected,
   onSelect,
-  records = [],
+  plan,
 }: {
   id: string;
   name: string;
@@ -307,7 +313,7 @@ function Inside({
   depth?: number;
   selected: string | null;
   onSelect: (id: string) => void;
-  records?: readonly PlanVersionItem[] | undefined;
+  plan?: NodePlan | undefined;
 }) {
   return (
     <li style={{ "--depth": depth } as React.CSSProperties}>
@@ -325,14 +331,24 @@ function Inside({
             {symbol.line.toLocaleString("en")}
           </small>
         )}
-        {records.slice(0, RECORDS).map((item) => (
-          <Record key={item.item} item={item} />
-        ))}
-        {records.length > RECORDS && (
-          <small>and {counted(records.length - RECORDS, "more record")}</small>
-        )}
+        <Records plan={plan} />
       </button>
     </li>
+  );
+}
+
+/** The records one was built for, the first of them by name: the answer has
+ * the first few, and how many there are. */
+function Records({ plan }: { plan: NodePlan | undefined }) {
+  if (!plan) return null;
+  const more = Math.max(plan.items, plan.list.length) - RECORDS;
+  return (
+    <>
+      {plan.list.slice(0, RECORDS).map((item) => (
+        <Record key={item.item} item={item} />
+      ))}
+      {more > 0 && <small>and {counted(more, "more record")}</small>}
+    </>
   );
 }
 
@@ -346,6 +362,47 @@ function Record({ item }: { item: PlanVersionItem }) {
         <span className="sr-only">, {state.word}</span>
       </StateMark>
     </span>
+  );
+}
+
+/** Records of declarations that this page does not list, by their names. */
+function Unlisted({ overlay }: { overlay: PlanOverlay | null }) {
+  if (!overlay?.unlisted.size) return null;
+  return (
+    <>
+      <h3>Elsewhere in this file</h3>
+      <ul role="list">
+        {[...overlay.unlisted].map(([name, plan]) => (
+          <li key={name} className="inside-other">
+            <span className="inside-name">{name}</span>
+            <Records plan={plan} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** An address can outlive its file. */
+function NotInIndex({
+  path,
+  onFolder,
+}: {
+  path: string;
+  onFolder: (dir: string) => void;
+}) {
+  const dir = path.slice(0, Math.max(0, path.lastIndexOf("/")));
+  return (
+    <div className="file-gone">
+      <h2>{path.slice(path.lastIndexOf("/") + 1)}</h2>
+      <p>
+        {path} is not in the index: it was moved or deleted, or it was never
+        read.
+      </p>
+      <Button onClick={() => onFolder(dir)}>
+        {dir ? `Go to ${dir}` : "Go to the project"}
+      </Button>
+    </div>
   );
 }
 

@@ -50,10 +50,6 @@ try {
   const inFile = graph.locator(".file-inside [data-row]");
   const total = inFile.filter({ hasText: "ComputeTotal" });
   // Plan from the graph: a planned item appears as its own node.
-  await graph
-    .getByRole("navigation", { name: "Graph level" })
-    .getByRole("button", { name: "Project" })
-    .click();
   await page.getByText("Plan something here").click();
   const form = page.locator(".code-graph-plan-form form").first();
   await form
@@ -268,6 +264,28 @@ try {
   for (const id of ["service", "pricing", "total.go"]) await open(id);
   await total.focus();
   await page.keyboard.press(" ");
+  // Of many records a declaration has, the first are told and how many there
+  // are; one that this page does not list keeps its own name.
+  await page.route("**/api/code-graph/plan-level", async (route) => {
+    const level = await (await route.fetch()).json();
+    const one = level.nodes?.ComputeTotal;
+    if (one) {
+      one.list = Array.from({ length: 12 }, (_, i) => ({
+        ...one.list[0],
+        item: `M${i}`,
+      }));
+      one.items = 13;
+      level.nodes.finish = { ...one, items: 1, list: one.list.slice(0, 1) };
+    }
+    await route.fulfill({ json: level });
+  });
+  await page.reload();
+  await expect(total).toContainText("and 11 more records");
+  await expect(
+    graph.getByRole("listitem").filter({ hasText: /^finish/ }),
+  ).toContainText("Compute the total");
+  await page.unroute("**/api/code-graph/plan-level");
+  await page.reload();
   const planned = panel.getByRole("region", { name: "Planned" });
   await expect(planned).toContainText("Compute the total");
   await expect(planned).toContainText("Sum the lines, then the tax.");

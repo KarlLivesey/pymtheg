@@ -106,6 +106,7 @@ export function fileTies(
       calls: sum("unresolved", "calls"),
       first: open.map(({ source, name, kind, start, reason }) => ({
         id: local(source),
+        within: nameOf.get(local(source)) ?? "",
         name,
         kind,
         line: lineOf(starts, start),

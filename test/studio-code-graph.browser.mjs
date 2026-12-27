@@ -100,7 +100,7 @@ try {
   // where that is not known.
   const inFile = graph.locator(".file-inside [data-row]");
   const usesOfFile = graph.getByRole("region", { name: "It uses" });
-  await expect(usesOfFile).toContainText(/calls? not known/);
+  await expect(usesOfFile).toContainText(/links? not known/);
   const uses = graph.getByRole("region", { name: "Uses this" });
   await expect(uses).toContainText("In 1 test file");
   await inFile.filter({ hasText: "readValue" }).press("Space");
@@ -117,10 +117,22 @@ try {
   const toFile = graph.getByRole("button", { name: "← sample.ts" });
   await expect(toFile).toBeFocused();
   await expect(readRow).toBeHidden();
+  await expect(graph.getByRole("button", { name: "Draw it" })).toBeVisible();
   await toFile.press("Enter");
   await expect(readRow).toBeFocused();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await inFile.filter({ hasText: "other" }).press("Space");
+  // An address can outlive its file: that is said, with the way on.
+  const here = page.url();
+  await page.evaluate(() => {
+    location.hash = "#view=code&graph=file&file=service/gone.go";
+  });
+  await expect(graph).toContainText("service/gone.go is not in the index");
+  await graph.getByRole("button", { name: "Go to service" }).click();
+  await expect(node("main.go")).toBeVisible();
+  await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveURL(here);
   await expect(graph.locator(".code-graph-source")).toContainText(
     "unknownCall",
   );
@@ -537,6 +549,11 @@ try {
     graph.getByRole("region", { name: "Level summary" }),
   ).toBeVisible();
   await expect(total).toBeFocused();
+  await graph
+    .getByRole("navigation", { name: "Graph level" })
+    .getByRole("button", { name: "Project" })
+    .click();
+  await expect(node("service")).toBeVisible();
   const show = graph.getByRole("button", { name: /^Show ?▾?$/ });
   const drawIt = graph.getByRole("button", { name: "Draw it" });
   // Keep the search open as the index changes under it.

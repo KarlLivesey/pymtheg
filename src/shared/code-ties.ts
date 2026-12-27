@@ -40,8 +40,10 @@ export interface NotKnown {
   calls: number;
   /** Calls first, then by their place. */
   first: {
-    /** The declaration it is written in, as the page lists them. */
+    /** The declaration it is written in, as the page lists them, and its name:
+     * none for the file itself. */
     id: string;
+    within: string;
     name: string;
     kind: string;
     line: number;

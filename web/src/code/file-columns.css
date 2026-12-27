@@ -77,6 +77,17 @@
   font-family: var(--mono);
   font-weight: 600;
 }
+.inside-other {
+  flex-wrap: wrap;
+  padding: 6px var(--space-2);
+}
+.inside-other > * {
+  flex-basis: 100%;
+}
+.file-gone {
+  max-width: 60ch;
+  overflow-wrap: anywhere;
+}
 .inside-file {
   color: var(--ink-2);
 }
@@ -99,6 +110,8 @@
 }
 .file-back {
   display: none;
+  justify-content: space-between;
+  align-items: center;
 }
 /* Beside it. */
 .file-ties {
@@ -190,7 +203,6 @@
     display: none;
   }
   .file-back {
-    display: block;
-    min-height: var(--control);
+    display: flex;
   }
 }
