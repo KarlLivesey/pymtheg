@@ -146,11 +146,11 @@ test("reviewed and newly added links are tracked separately, and any real change
     // it makes nor what waits for it is to be reviewed. A baseline to the
     // question is there, as 0.9.20 wrote it too.
     const sam = { name: "Sam", is: "person" };
-    const answer = async (words) =>
+    const answer = async (words, question = "Q1") =>
       (
         await answerQuestion({
           root,
-          question: "Q1",
+          question,
           by: sam,
           reply: replySchema.parse({ words }),
         })
@@ -193,6 +193,15 @@ test("reviewed and newly added links are tracked separately, and any real change
         [["stale-evidence", undefined, "plan:Q1"]],
         id,
       );
+    // A question that was put into the plan as any record is one as well.
+    rev = await save(rev, item("h", "Which?", [], { kind: "question" }));
+    await save(rev, item("wh", "Waits", ["plan:h"]));
+    await answer("This", "h");
+    rev = await answer("That", "h");
+    for (const id of ["wh", "h-answer"]) {
+      assert.ok((await record(rev, id)).linkBaselines["plan:h"], id);
+      assert.deepEqual(summary(await issues(rev, id)), [], id);
+    }
     // What else the decision is linked to is told, and so is a question that
     // asks something else now.
     for (const id of ["c", "Q1"])

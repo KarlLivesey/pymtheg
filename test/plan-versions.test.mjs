@@ -5740,6 +5740,70 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     }
     assert.match(await readFile(taken, "utf8"), /"Changed here"/);
     await pym(root, "plan", "add", "RX1", "--parent", "none");
+    // A write that stopped between two files leaves the order with a record
+    // that has none. The folder stays this store's own to finish, also where
+    // the next write meets an edit before its first file: what was changed
+    // twice is asked, and nobody has to mend the order.
+    {
+      const fs = createRequire(import.meta.url)("node:fs");
+      const { renameSync, writeFileSync } = fs;
+      const instead = (calls) => {
+        Object.assign(fs, { renameSync, writeFileSync }, calls);
+        syncBuiltinESMExports();
+      };
+      const retitle = (path, title) =>
+        writeFileSync(
+          path,
+          fs
+            .readFileSync(path, "utf8")
+            .replace(/"title": .*/, `"title": "${title}",`),
+        );
+      for (const [item, isPutTogetherFirst] of [
+        ["SW1", false],
+        ["SW2", true],
+      ])
+        try {
+          instead({
+            renameSync: (from, to) => {
+              if (dirname(to) === blocked)
+                throw Object.assign(Error("stopped"), { code: "EIO" });
+              renameSync(from, to);
+            },
+          });
+          await assert.rejects(
+            changePlanVersion({
+              ...options,
+              action: "plan",
+              items: [
+                { item, title: "New" },
+                { item: "RX1", title: `With ${item}` },
+              ],
+            }),
+            { code: "EIO" },
+          );
+          if (isPutTogetherFirst) retitle(join(blocked, "R10.json"), item);
+          instead({
+            writeFileSync: (path, ...rest) => {
+              writeFileSync(path, ...rest);
+              if (dirname(String(path)) !== blocked) return;
+              instead({});
+              retitle(taken, `Beside ${item}`);
+            },
+          });
+          await loadDesignText(root).catch(() => {});
+          assert.match(await readFile(taken, "utf8"), /"Beside SW/);
+          const asked = await pym(root, "plan", "status");
+          assert.match(asked.stderr, /Two versions of RX1:/);
+          const settled = await pym(root, "plan", "keep", "saved", "RX1");
+          assert.equal(settled.code, 0, settled.stderr);
+          assert.match(
+            await readFile(join(blocked, item + ".json"), "utf8"),
+            /"New"/,
+          );
+        } finally {
+          instead({});
+        }
+    }
     // Two new records with one ID: both are kept, and the one made here gets
     // the next one that nothing had before, with what leads to it. Never the
     // one in the files, though nothing leads to it: others have it by that ID,
