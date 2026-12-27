@@ -883,7 +883,14 @@ try {
   await changePlanVersion({
     root,
     action: "plan",
-    items: [{ item: "COUNT", title: "Count the writes", kind: "requirement" }],
+    items: [
+      // Longer than what is shown of an ID.
+      {
+        item: "count-accepted-writes",
+        title: "Count the writes",
+        kind: "requirement",
+      },
+    ],
   });
   await page.keyboard.press("a");
   await expect(asksWhat).toBeFocused();
@@ -918,14 +925,14 @@ try {
     page.locator(".plan-row").filter({ hasText: "Count every write" }),
   ).toBeVisible();
   await expect(fact.getByRole("heading")).toHaveText("Count every write");
-  await expect(page).toHaveURL(/record=plan:COUNT/);
+  await expect(page).toHaveURL(/record=plan:count-accepted-writes/);
   // It is asked by the name it has now; and what one writes stays while
   // somebody else asks, and when it is refused.
   await why.getByRole("button", { name: "Ask why" }).click();
   await expect(asksWhy).toHaveValue("Why is “Count every write” as it is?");
   await asksWhy.fill("Why every single one?");
   const { question: counted } = await asked("Which writes are counted?", {
-    about: [{ of: "record", id: "COUNT" }],
+    about: [{ of: "record", id: "count-accepted-writes" }],
     choices: [{ title: "All of them" }, { title: "Every tenth" }],
     pick: { choice: "a", why: "nothing is lost" },
   });

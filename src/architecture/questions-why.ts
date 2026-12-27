@@ -187,16 +187,16 @@ function textOf(root: string, path: string): string | undefined {
     throw error;
   }
 }
-/** The first and the last line of a symbol in its file as it is now. Where the
- * file has changed since it was indexed, the symbol is found by its whole text,
- * if that is there once; else nobody can say for certain. */
+/** The first and the last line of a symbol in its file as it is now. If the
+ * file has changed since it was indexed, that is known only of what stands
+ * whole above the first line that changed, or below the last. */
 function whereNow(
   root: string,
   { file, range: { start, end } }: GraphSymbol,
 ): readonly [number, number] | undefined {
-  const now = textOf(root, file),
-    graph = openGraph(root);
-  if (now === undefined || !graph) return undefined;
+  const text = textOf(root, file),
+    graph = text === undefined ? undefined : openGraph(root);
+  if (text === undefined || !graph) return undefined;
   let indexed: string | undefined;
   try {
     indexed = graphStore.fileSnapshot(graph, file)?.text;
@@ -204,11 +204,19 @@ function whereNow(
     graphStore.close(graph);
   }
   if (indexed === undefined) return undefined;
-  const body = indexed.slice(start, end),
-    at = now === indexed ? start : now.indexOf(body);
-  if (at < 0 || (now !== indexed && now.indexOf(body, at + 1) >= 0))
-    return undefined;
-  return [lineAt(now, at), lineAt(now, at + body.length)];
+  const was = indexed.split("\n"),
+    is = text.split("\n"),
+    shorter = Math.min(was.length, is.length);
+  let above = 0,
+    below = 0;
+  while (above < shorter && was[above] === is[above]) above++;
+  while (below < shorter - above && was.at(-1 - below) === is.at(-1 - below))
+    below++;
+  const first = lineAt(indexed, start),
+    last = lineAt(indexed, end),
+    moved = is.length - was.length;
+  if (last <= above) return [first, last];
+  return first > was.length - below ? [first + moved, last + moved] : undefined;
 }
 /** What `about` names in the code, by the graph's own selectors. */
 async function inCode(

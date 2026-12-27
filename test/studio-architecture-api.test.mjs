@@ -3477,22 +3477,25 @@ test("a planning record shows its requirement links to code and their state afte
       isOnce: true,
     });
     // Changed since it was indexed, a symbol is asked about where it is now, or
-    // else its file as a whole: never what stands on its old line.
+    // else its file as a whole: never where another one like it stands.
     const guard = join(root, "guard.ts"),
-      guest = "export function allowGuest() {\n  return false;\n}\n",
-      member = "export function allowMember() {\n  return true;\n}\n",
+      allowed = "  allowed() { return false; }",
+      guards = ["class Guest {", allowed, "}", "class Member {", allowed, "}"],
       asksOf = async (about) =>
-        (await ok("questions/why?about=" + about)).place.asks;
-    await writeFile(guard, member + guest);
+        (await ok("questions/why?about=" + about)).place.asks,
+      at = (line) => ({ line, text: allowed.trim() });
+    await writeFile(guard, guards.join("\n"));
     await reindex();
-    await writeFile(guard, guest + member);
-    assert.deepEqual(await asksOf("allowMember"), {
-      line: 4,
-      text: "export function allowMember() {",
+    await writeFile(guard, ["let feature = true;", ...guards].join("\n"));
+    assert.deepEqual(await asksOf("Guest.allowed"), at(3));
+    assert.deepEqual(await asksOf("Member.allowed"), at(6));
+    guards[1] = allowed.replace("false", "true");
+    await writeFile(guard, guards.join("\n"));
+    assert.equal(await asksOf("Guest.allowed"), undefined);
+    assert.deepEqual(await asksOf("Member.allowed"), {
+      ...at(5),
       isOnce: true,
     });
-    await writeFile(guard, guest + member.replace("true", "1 > 0"));
-    assert.equal(await asksOf("allowMember"), undefined);
     await rm(guard);
     await reindex();
     const why = await ok("questions/why?about=N3");
