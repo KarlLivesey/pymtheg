@@ -20,6 +20,8 @@ export interface Trouble {
 export function useQuestionSave(
   /** What stands now: a question about something else is no longer one. */
   detail: QuestionPage,
+  /** What stands in the field: what is asked is about these words. */
+  words: string,
   /** Another answer or message was in the way: read again. */
   onStale: () => void,
 ) {
@@ -31,6 +33,7 @@ export function useQuestionSave(
     detail.turnsTotal,
     detail.answer,
     detail.readAs,
+    words,
   ]);
   async function send<T>(
     route: Route,
@@ -69,8 +72,6 @@ export function useQuestionSave(
     isSaving,
     send,
     trouble: trouble?.anyway && trouble.stood !== stands ? null : trouble,
-    /** What is asked is about words that are others by now. */
-    unask: () => setTrouble((now) => (now?.anyway ? null : now)),
   };
 }
 export type QuestionSave = ReturnType<typeof useQuestionSave>;

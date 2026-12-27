@@ -17,9 +17,8 @@ export interface Draft {
   notes?: Notes;
 }
 export interface Notes {
-  ids: string[];
-  /** Whose they are, to name them. */
-  names: string[];
+  /** Each with whose it is, to name them. */
+  of: { id: string; whose: string }[];
   /** What stood in the field before them. */
   before: string;
 }

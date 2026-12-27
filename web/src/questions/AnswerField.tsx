@@ -3,7 +3,7 @@
 // button that decides, and a field for one's own words. What stands in the
 // field goes along with a choice; it can also be said without deciding, or ask
 // back (answer-ways.ts).
-import { useId, useRef, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import type { Reply } from "../../../src/architecture/question";
 import type {
   AnsweredQuestion,
@@ -11,7 +11,6 @@ import type {
 } from "../../../src/architecture/questions-change";
 import type { QuestionPage } from "../../../src/studio/questions-protocol";
 import type { Shared } from "../../../src/architecture/questions-drafts";
-import { api } from "../api";
 import { Button } from "../ui/Button";
 import { withMod } from "../ui/keys";
 import {
@@ -26,13 +25,12 @@ import type { QuestionSave } from "./useQuestionSave";
 export function AnswerField({
   detail,
   isRemark,
-  save: { isSaving, send, unask },
+  save: { isSaving, send },
   by,
   trouble,
   onWrite,
   onSaved,
   onKeep,
-  onNotesGone,
 }: {
   detail: QuestionPage;
   /** Something is added: nothing is decided here. */
@@ -46,107 +44,104 @@ export function AnswerField({
   onSaved: (said: Said) => void;
   /** Leaves an answer there is as it is. */
   onKeep: (() => void) | undefined;
-  /** Notes that were only here are gone: read again. */
-  onNotesGone: () => void;
 }) {
   const { question, turnsTotal, waitsFor, turns, talk } = detail;
   const offer = isRemark ? undefined : detail.offer;
   const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
+  const [isLeft, setLeft] = useState(false);
   const draft = useAnswerDraft(question);
   const words = draft?.words ?? "",
     own = words.trim();
   // Nothing but blanks is not begun yet.
   const begun = own && draft ? draft.as : begunNow(detail, isRemark);
   // Words that were only here: those notes go once these are said.
-  const notes = own ? draft?.notes : undefined;
+  const kept = own ? draft?.notes : undefined,
+    here = detail.onlyHere ?? [];
+  // One that was thrown away meanwhile is not named any more.
+  const isAllRead = here.length === (detail.onlyHereTotal ?? 0);
+  const of = (kept?.of ?? []).filter(
+    ({ id: one }) => !isAllRead || here.some((note) => note.id === one),
+  );
+  const notes = kept && of.length ? { ...kept, of } : undefined;
   const write = (next: string) => {
+    setLeft(false);
     keepAnswerDraft(question, {
-      ...(next.trim() && notes ? { notes } : {}),
+      ...(next.trim() && kept ? { notes: kept } : {}),
       as: begun,
       seen: own && draft ? draft.seen : turnsTotal,
       words: next,
     });
-    unask();
   };
   const saved = (said: Said) => {
     dropAnswerDraft(question, draft);
     onSaved(said);
   };
 
-  /** Notes whose words were said another way than by sharing them. */
-  const removeNotes = () => {
-    if (notes)
-      void api("questions/discard", { question, drafts: notes.ids, ...by })
-        // They are only here still: to be thrown away by hand.
-        .catch(() => {})
-        .finally(onNotesGone);
-  };
-  function share(as: "answer" | "remark") {
+  const answered = (result: AnsweredQuestion) =>
+    saved({
+      ...answerWords(result),
+      turns: result.turn,
+      messages: talk.total,
+    });
+  const wrote = (
+    asksBack: boolean,
+    { waitsFor: next, already }: WrittenMessage,
+  ) =>
+    saved({
+      words:
+        (asksBack ? "Asked back." : "Added.") +
+        (next && (asksBack || next !== waitsFor)
+          ? ` Now it waits for ${forWhom(next)}.`
+          : ""),
+      waitsFor: next,
+      turns: turnsTotal,
+      messages: talk.total + (already ? 0 : 1),
+    });
+  /** Says what is in the field, and the notes it is from are gone with that. */
+  const share = (as: Way["does"], choice?: string) =>
     void send<Shared>(
       "share",
       {
         question,
         words: own,
         as,
-        drafts: notes!.ids,
+        ...(choice === undefined ? {} : { choice }),
+        drafts: of.map(({ id: one }) => one),
         seen: turnsTotal,
         ...by,
       },
-      ({ answer: given, remark }) =>
-        saved({
-          ...(given
-            ? answerWords(given)
-            : { words: "Added.", waitsFor: remark?.waitsFor }),
-          turns: given?.turn ?? turnsTotal,
-          messages: talk.total + (remark && !remark.already ? 1 : 0),
-        }),
+      (shared) => {
+        if (shared.answer) answered(shared.answer);
+        else if (shared.remark) wrote(as === "asks-back", shared.remark);
+      },
     );
-  }
   function answer(reply: Reply) {
+    if (notes) return share("answer", reply.choice);
     void send<AnsweredQuestion>(
       "answer",
       { question, reply, seen: turnsTotal, ...by },
-      (result) => {
-        removeNotes();
-        saved({
-          ...answerWords(result),
-          turns: result.turn,
-          messages: talk.total,
-        });
-      },
+      answered,
     );
   }
   /** Says it without deciding anything. */
-  function say(asksBack: boolean) {
+  function say(does: "remark" | "asks-back") {
+    if (notes) return share(does);
     void send<WrittenMessage>(
       "write",
       {
         question,
         words: own,
-        ...(asksBack ? { does: "asks-back" } : {}),
+        ...(does === "asks-back" ? { does } : {}),
         ...by,
       },
-      ({ waitsFor: next, already }) => {
-        removeNotes();
-        saved({
-          words:
-            (asksBack ? "Asked back." : "Added.") +
-            (next && (asksBack || next !== waitsFor)
-              ? ` Now it waits for ${forWhom(next)}.`
-              : ""),
-          waitsFor: next,
-          turns: turnsTotal,
-          messages: talk.total + (already ? 0 : 1),
-        });
-      },
+      (result) => wrote(does === "asks-back", result),
     );
   }
   const take = ({ does }: Way) => {
     if (!own) field.current?.focus();
-    else if (notes && does !== "asks-back") share(does);
     else if (does === "answer") answer({ words: own });
-    else say(does === "asks-back");
+    else say(does);
   };
   const [first, beside] = waysOf(detail, begun);
   const latest = turns[0];
@@ -176,7 +171,10 @@ export function AnswerField({
                 }
               >
                 <strong>{choice.title}</strong>{" "}
-                {detail.answer?.choice === choice.id && <em>stands now</em>}{" "}
+                {detail.answer?.choice === choice.id && <em>stands now</em>}
+                {detail.answer?.choice === choice.id &&
+                  offer.pick?.choice === choice.id &&
+                  " · "}
                 {offer.pick?.choice === choice.id && (
                   <em>
                     {offer.by ?? "Whoever asked"} would take this
@@ -191,12 +189,16 @@ export function AnswerField({
       )}
       {notes && (
         <div className="from-only-here">
-          <p>
+          <p id={`${id}-from`}>
             <strong>
-              From “Only here”: {new Intl.ListFormat("en").format(notes.names)}.
+              From “Only here”:{" "}
+              {new Intl.ListFormat("en").format(
+                new Set(notes.of.map(({ whose }) => whose)),
+              )}
+              .
             </strong>{" "}
             Change it as you like: what stands here is what all will read. Then{" "}
-            {notes.ids.length === 1 ? "the note is" : "these notes are"} thrown
+            {notes.of.length === 1 ? "the note is" : "these notes are"} thrown
             away.
           </p>
           <Button
@@ -207,12 +209,19 @@ export function AnswerField({
                 seen: turnsTotal,
                 words: notes.before,
               });
-              unask();
+              setLeft(true);
+              // Once the words about it are there, to be read with it.
+              requestAnimationFrame(() => field.current?.focus());
             }}
           >
             Leave it only here
           </Button>
         </div>
+      )}
+      {isLeft && !notes && (
+        <p id={`${id}-from`} className="question-meta">
+          It stays only here.
+        </p>
       )}
       <label className="sr-only" htmlFor={id}>
         {isRemark
@@ -225,6 +234,7 @@ export function AnswerField({
         id={id}
         ref={field}
         className="text-input"
+        aria-describedby={notes || isLeft ? `${id}-from` : undefined}
         rows={2}
         maxLength={4000}
         placeholder={

@@ -66,7 +66,8 @@ const shareSchema = z
   .object({
     ...change,
     words: wordsSchema,
-    as: z.enum(["answer", "remark"]),
+    as: z.enum(["answer", "remark", "asks-back"]),
+    choice: z.string().max(40).optional(),
     drafts,
   })
   .strict();
@@ -128,7 +129,12 @@ export async function questionsRoute({
       });
       const waits = page.first && list.items.find((one) => one.waitsForYou);
       const first = waits && {
-        ...(await readQuestion({ ...input, question: waits.question, you })),
+        ...(await readQuestion({
+          ...input,
+          question: waits.question,
+          you,
+          withDrafts: true,
+        })),
         ...forYou,
       };
       return send({ ...list, ...(first ? { first } : {}), ...forYou });
@@ -209,7 +215,13 @@ export async function questionsRoute({
     }
   } catch (error) {
     if (error instanceof PlanVersionError) {
-      const { code, message } = error;
+      const { message } = error;
+      // A note that is gone meanwhile: read again, the others can be shared.
+      const code =
+        error.code === "item-not-found" &&
+        url.pathname === "/api/questions/share"
+          ? "conflict"
+          : error.code;
       if (
         req.method === "POST" &&
         (code === "answer-is-built" ||

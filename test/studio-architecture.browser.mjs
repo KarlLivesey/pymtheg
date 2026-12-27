@@ -18,7 +18,10 @@ import {
   writeToQuestion,
 } from "../dist/architecture/questions-change.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
-import { draftOf } from "../dist/architecture/questions-drafts.js";
+import {
+  discardDrafts,
+  draftOf,
+} from "../dist/architecture/questions-drafts.js";
 import { readQuestion } from "../dist/architecture/questions-read.js";
 import { lookedAt } from "../dist/architecture/questions-seen.js";
 import { openHistory } from "./studio-places.ts";
@@ -597,6 +600,39 @@ try {
   );
   assert.equal(await notes(), undefined);
   await expect(onlyHere).toHaveCount(0);
+  // Begun as another answer it stays one. What is asked about it is about the
+  // words that stood there, and one note that is gone keeps no other.
+  const drafts = [];
+  for (const text of ["Two queues.", "One for each shop."])
+    drafts.push(
+      (await draftOf({ root, question: store, by: claude, words: text })).draft,
+    );
+  await page.reload();
+  await page.getByRole("button", { name: "Change the answer" }).click();
+  const makePublic = onlyHere.getByRole("button", { name: "Make public…" });
+  await makePublic.first().click();
+  await page.route("**/api/questions/share", (route) =>
+    route.fulfill({
+      json: { refused: "answer-is-built", message: "R1 is built already." },
+    }),
+  );
+  const replace = page.getByRole("button", { name: "Put mine in its place" });
+  await replace.click();
+  await expect(anyway).toBeVisible();
+  await makePublic.click();
+  await expect(anyway).toHaveCount(0);
+  await page.unroute("**/api/questions/share");
+  await discardDrafts({
+    root,
+    question: store,
+    by: claude,
+    drafts: [drafts[0]],
+  });
+  await replace.click();
+  await expect(page.getByRole("alert")).toContainText("There is no draft");
+  await replace.click();
+  await expect(said).toContainText("Decided: Two queues.");
+  assert.equal(await notes(), undefined);
   // Asked back, one has the word, and still nothing of theirs would decide it.
   const pip = { name: "Pip", is: "agent" };
   const { question: road } = await askQuestion({

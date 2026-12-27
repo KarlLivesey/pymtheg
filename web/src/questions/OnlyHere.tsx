@@ -50,7 +50,7 @@ export function OnlyHere({
   const [isOpen, setOpen] = useState(false),
     [said, setSaid] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
-  const { isSaving, trouble, send } = useQuestionSave(detail, onChanged);
+  const { isSaving, trouble, send } = useQuestionSave(detail, words, onChanged);
   const saving = isSaving ? "Saving…" : undefined;
   if (!onlyHere.length && !(isOpen || words) && !said)
     return by && onMakePublic ? (
