@@ -577,6 +577,9 @@ sees the installed `@types` packages and those its nearest config names in
   are possible, never `resolved`, as other code may call `run` too;
   `data.callers` names the callers. This holds for functions declared by
   name, not for methods.
+- **A workspace package that is not built:** a call of a name imported from it
+  shows, as possible, what the source of its entry exports by that name
+  (`named-by-package-entry`); with the package built the link is definite.
 - **Unresolved:** other members of `any`, `unknown` or index-signature
   receivers; computed `require` and `import()`; calls through other parameters
   and reassigned functions; receivers the walk cannot follow

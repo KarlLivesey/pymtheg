@@ -239,6 +239,13 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
   // A package whose entry leads where its build config says.
   const stating = (input, rest = "") =>
     `import { out } from "./shared.js";\nexport default { input: ${input}, output: { file: out } };\n${rest}`;
+  const manifest = (exports) =>
+    JSON.stringify({
+      name: "stated",
+      type: "module",
+      exports,
+      scripts: { build: "node ./build.js" },
+    });
   const leadsTo = (file) => (store) => {
     for (const from of ["src/direct.ts", "src/through.ts"]) {
       const { data } = graphStore
@@ -249,18 +256,14 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
   };
   return equalAfterEdits(
     {
-      "packages/stated/package.json": JSON.stringify({
-        name: "stated",
-        type: "module",
-        exports: "./dist/main.js",
-        scripts: { build: "node ./build.js" },
-      }),
+      "packages/stated/package.json": manifest("./dist/main.js"),
       "packages/stated/tool.config.js": stating('"src/one.ts"'),
       "packages/stated/shared.js": 'export const out = "dist/main.js";\n',
       "packages/stated/build.js": "export {};\n",
       "packages/stated/src/one.ts": "export function open() {}\n",
       "packages/stated/src/two.ts": "export function open() {}\n",
       "src/direct.ts": 'import { open } from "stated";\nopen();\n',
+      "src/given.ts": 'import { open } from "stated";\nopen(1)();\n',
       "src/barrel.ts": 'export * from "stated";\n',
       "src/through.ts": 'import { open } from "./barrel.js";\nopen();\n',
       "package.json": JSON.stringify({
@@ -380,6 +383,51 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
         edit: { [`packages/stated/${file}`]: text },
         scoped,
         check: leadsTo(source && `packages/stated/src/${source}.ts`),
+      })),
+      // No config states its source any more; package.json means one by name.
+      ...[
+        ["package.json", manifest("./dist/two.js"), "function:open", false],
+        ["src/two.ts", "export function other() {}\n", undefined, undefined],
+        [
+          "src/two.ts",
+          "function other() {}\nexport { other as open };\n",
+          "function:other",
+          undefined,
+        ],
+        // What the function gives is not said of the package.
+        ...["one", "two"].map((name) => [
+          "src/two.ts",
+          `function one() {}\nfunction two() {}\nexport function open(x: any): any { return ${name}; }\n`,
+          "function:open",
+          undefined,
+        ]),
+        [
+          "src/two.ts",
+          "function other() {}\nexport { other as open };\n",
+          "function:other",
+          undefined,
+        ],
+        // A second source that the entry can mean, and gone again.
+        ["lib/two.ts", "export function open() {}\n", undefined, undefined],
+        ["lib/two.ts", null, "function:other", undefined],
+        // Built, and gone again: then its declarations are what counts.
+        ["dist/two.d.ts", "export function open(): void;\n", undefined, false],
+        ["dist/two.d.ts", null, "function:other", false],
+        ["package.json", manifest("./dist/three.js"), undefined, false],
+      ].map(([file, text, key, scoped], at) => ({
+        name: `an edit of what an entry's source exports (${at}: ${file})`,
+        edit: { [`packages/stated/${file}`]: text },
+        ...(scoped !== undefined && { scoped }),
+        check: (store) => {
+          const { data } = graphStore
+            .linksForFile(store, "src/direct.ts")
+            .find(({ kind }) => kind === "calls");
+          assert.deepEqual(
+            data.targets,
+            key && [{ file: "packages/stated/src/two.ts", key }],
+          );
+          assert.equal(data.reason === "named-by-package-entry", !!key);
+        },
       })),
     ],
     typescriptModule(),

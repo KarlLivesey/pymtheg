@@ -10,7 +10,9 @@ import type { Json } from "../../types.js";
 import type { ExtractionState, Extraction } from "./extract-context.js";
 import { isCompilerAssertion } from "./analysis-common.js";
 import { CheckerLimit, syntax } from "./extract-context.js";
+import { exportedNames } from "./entry-exports.js";
 import {
+  exportPlace,
   factKey,
   reaches,
   OPEN_KEY,
@@ -50,6 +52,8 @@ export interface OpenCall {
   member: string | null;
   /** The checker found the value itself untyped. */
   untyped: boolean;
+  /** The value is a name imported from a package whose entry is not there. */
+  entry: boolean;
 }
 const unbracketed = (expression: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(expression)
@@ -565,6 +569,33 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     const local = localValue(at);
     return !!local && !(local.flags & ts.SymbolFlags.Alias);
   }
+  /** Where the source that a package's entry means says what this name is,
+   * which is imported from the package whose entry is not there. */
+  function exportedAs(name: ts.Expression): Place | undefined {
+    const [declaration] = checker.getSymbolAtLocation(name)?.declarations ?? [];
+    if (
+      !declaration ||
+      !(ts.isImportSpecifier(declaration) || ts.isImportClause(declaration)) ||
+      ts.isTypeOnlyImportDeclaration(declaration)
+    )
+      return undefined;
+    const from = ts.findAncestor(declaration, ts.isImportDeclaration);
+    if (!from || !ts.isStringLiteral(from.moduleSpecifier)) return undefined;
+    const { lookups } = ex.specifierResolution(from.moduleSpecifier);
+    const source = ex.context.entrySource(
+      from.moduleSpecifier.text,
+      ex.path,
+      lookups,
+    );
+    return source === undefined
+      ? undefined
+      : exportPlace(
+          source,
+          ts.isImportSpecifier(declaration)
+            ? (declaration.propertyName ?? declaration.name).text
+            : "default",
+        );
+  }
   /** What a function gives, where its calls have no type of their own;
    * undefined where the type says it, or leaves it to the call. */
   function returned(fn: Callable): number[] | undefined {
@@ -587,14 +618,34 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     visit(fn.body);
     return values;
   }
-  for (const { link, value, member } of openCalls) {
+  for (const { link, value, member, entry } of openCalls) {
+    if (entry) {
+      // The name itself is called: no other value rests on it.
+      const place = exportedAs(value);
+      if (place)
+        facts.open.push([
+          link,
+          add(["result", add(["function", ...place]), -1]),
+          null,
+        ]);
+      continue;
+    }
     if (!canFollow(value)) continue;
     const at = valueOf(value);
     if (reaches(facts.values, at, saysSomething))
       facts.open.push([link, at, member]);
   }
-  for (const [, , ...rest] of resultsOf(facts.values))
-    about(rest as unknown as Place).result = true;
+  for (const [, ...place] of resultsOf(facts.values))
+    about(place).result = true;
+  if (ex.context.isEntrySource(ex.path))
+    for (const [name, declaration] of exportedNames(checker, file)) {
+      const place = placeAt(declaration);
+      if (place)
+        about(exportPlace(ex.path, name)).own = {
+          defaults: [],
+          returns: [add(["function", ...place])],
+        };
+    }
   // Every type is known now: members say which of them they give.
   Object.assign(facts, types.described());
   const entries = [...keyed].sort(([a], [b]) => (a < b ? -1 : 1));
