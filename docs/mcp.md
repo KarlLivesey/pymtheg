@@ -1234,6 +1234,87 @@ expect(
 );
 ```
 
+## Questions
+
+Use **questions** to ask a person or another agent, to answer them, and to see
+what waits for whom. A question can be one sentence. A question or an answer
+can offer choices (`choices`, `pick`), and then waits for the other side. Who
+it waits for settles it, with a choice or in words, and that becomes a decision
+of the plan; what an agent tells a person who asked decides nothing until they
+agree. Records it is about wait for the answer only where `meanwhile` is `waits`.
+`list` (the default) puts what holds up most work first.
+
+```js
+// verified-mcp
+// questions: a person asks and is handed choices; an agent asks openly
+const askedByPerson = await call("questions", {
+  action: "ask",
+  by: "Claude",
+  person: "Sam",
+  ask: { title: "How are you planning to store the data?" },
+});
+expect(askedByPerson.waitsFor === "agent");
+const handedBack = await call("questions", {
+  action: "answer",
+  question: askedByPerson.question,
+  by: "Claude",
+  reply: {
+    words: "Like XYZ, but ABC would do too. Which do you prefer?",
+    choices: [{ title: "XYZ", means: "One file." }, { title: "ABC" }],
+    pick: { choice: "a", why: "Enough for now." },
+  },
+});
+expect(handedBack.waitsFor === "person");
+const notMine = await refuse("questions", {
+  action: "answer",
+  question: askedByPerson.question,
+  by: "Claude",
+  reply: { agree: true },
+});
+expect(notMine.body.error.message.includes("needs a person"));
+const decided = await call("questions", {
+  action: "answer",
+  question: askedByPerson.question,
+  by: "Claude",
+  person: "Sam",
+  reply: { choice: "b" },
+});
+expect(decided.answer.title === "ABC" && decided.answer.decision !== undefined);
+const askedOpenly = await call("questions", {
+  action: "ask",
+  by: "Claude",
+  ask: { title: "I need to store the orders. How do you want it?" },
+});
+await call("questions", {
+  action: "answer",
+  question: askedOpenly.question,
+  by: "Claude",
+  person: "Sam",
+  reply: { words: "Oh, do xyz" },
+});
+const agentsTurn = await call("questions", {
+  action: "ask",
+  by: "Claude",
+  ask: { title: "Which port does your server take?", for: "agent" },
+});
+expect((await call("questions", { by: "Codex" })).waitsForYou === 1);
+await call("questions", {
+  action: "answer",
+  question: agentsTurn.question,
+  by: "Codex",
+  reply: { words: "9090" },
+});
+const allAnswered = await call("questions", {});
+expect(allAnswered.waitsForYou === 0 && allAnswered.answered === 3);
+const openly = await call("questions", {
+  action: "read",
+  question: askedOpenly.question,
+});
+expect(
+  openly.answer.text === "Oh, do xyz" && openly.answer.by.passedOnBy === "Claude",
+);
+```
+
 ## Design history
 
 Use **design_history** with `action: "status"` and no file to check retained

@@ -14,7 +14,7 @@
  *
  * A question is answered by a settled record that satisfies it (a decision,
  * once accepted), by the same rule: it shows answered, or open until then. */
-import { progressContext } from "./plan-progress.js";
+import { progressContext, settledByStatus } from "./plan-progress.js";
 import type { ItemLink, PlanVersionEntry } from "./plan-versions.js";
 import type { PlanRecords } from "./plan-records-read.js";
 import type { PlanItem, PlanKind } from "./schema.js";
@@ -63,7 +63,8 @@ export type CodeItemStatus =
 /** A question's answers: the records that satisfy it and that the plan's
  * progress judges done (an accepted decision; a function with its code
  * linked built), as `plan:<ID>`. The one rule a question's status, its
- * `answeredBy`, open work and Studio read: answered when there is one. */
+ * `answeredBy`, open work and Studio read: answered when there is one. A
+ * question answered in words alone answers itself. */
 export function questionAnswers(
   records: Pick<PlanRecords, "record" | "satisfiersOf" | "partsOf">,
   progress: { state: (item: string) => string },
@@ -74,11 +75,14 @@ export function questionAnswers(
   entryOf: (item: string) => PlanVersionEntry | undefined = () => undefined,
 ): string[] {
   const inVersion = !!entryOf(question)?.baseline;
-  return records
-    .satisfiersOf(question)
+  const record = records.record(question);
+  return [
+    ...(record && settledByStatus(record) ? [question] : []),
+    ...records.satisfiersOf(question),
+  ]
     .filter(
       (s) =>
-        (!inVersion || entryOf(s) !== undefined) &&
+        (!inVersion || s === question || entryOf(s) !== undefined) &&
         ["built", "accepted"].includes(progress.state(s)),
     )
     .map((s) => "plan:" + s);

@@ -251,7 +251,8 @@ export function* workIssues(
   const answered = (id: string) =>
     answers
       ? !!answers.get(id)?.length
-      : view
+      : settledByStatus(current.get(id) ?? { kind: "", status: "" }) ||
+        view
           .edgesInto(id)
           .some(
             (e) =>

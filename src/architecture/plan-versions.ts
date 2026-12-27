@@ -64,7 +64,9 @@ export type PlanVersionErrorCode =
   /** An entry (or, for a finish, any entry) changed since it was shown. */
   | "entry-changed"
   /** A planned item's `code` could not be linked; nothing was saved. */
-  | "code-refused";
+  | "code-refused"
+  /** What rests on a question's answer is built: changing it is new work. */
+  | "answer-is-built";
 export class PlanVersionError extends Error {
   constructor(
     readonly code: PlanVersionErrorCode,

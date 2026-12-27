@@ -85,6 +85,20 @@ import { planShownStates } from "../dist/architecture/plan-shown-state.js";
 import { answerPlan, closePlan } from "../dist/studio/plan-reader.js";
 import { codeAttentionHooks } from "../dist/studio/code-attention.js";
 import { executeGraph } from "../dist/graph/commands.js";
+import {
+  askSchema,
+  conversation,
+  isFor,
+} from "../dist/architecture/question.js";
+import {
+  answerQuestion,
+  askQuestion,
+  withdrawQuestion,
+} from "../dist/architecture/questions-change.js";
+import {
+  listQuestions,
+  readQuestion,
+} from "../dist/architecture/questions-read.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
 import {
   startVersion as startVersionRows,
@@ -3397,6 +3411,281 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         atCode.items.map((i) => [i.item, i.state, i.links.length]),
         [["B", "built", 1]],
       );
+      // Questions, all four ways: who asks and who it is for differ alone.
+      const [sam, claude, codex] = [
+        { name: "Sam", is: "person" },
+        { name: "Claude", is: "agent" },
+        { name: "Codex", is: "agent" },
+      ];
+      const saves = { ...at, source: "test" };
+      const ask = (by, ask) =>
+        askQuestion({ ...saves, by, ask: askSchema.parse(ask) });
+      const answer = (question, by, reply, more = {}) =>
+        answerQuestion({ ...saves, question, by, reply, ...more });
+      const waits = async () =>
+        Object.fromEntries(
+          (await planBuildOrder(at)).items.map((i) => [
+            i.item,
+            i.waitsFor.map((w) => w.item),
+          ]),
+        );
+      // A person asks. What an agent tells is no decision until they agree.
+      await ask(sam, { title: "How do you plan to store the data?" });
+      const told = await answer("Q1", claude, { words: "I plan XYZ" });
+      assert.deepEqual(
+        [told.waitsFor, told.answer],
+        [undefined, { title: "I plan XYZ" }],
+      );
+      assert.deepEqual(
+        (await planItemDetail({ ...at, item: "Q1" })).answeredBy,
+        ["plan:Q1"],
+      );
+      const agreed = await answer("Q1", sam, { agree: true });
+      assert.deepEqual(agreed.answer, {
+        title: "I plan XYZ",
+        decision: "Q1-answer",
+      });
+      // An agent hands it back with choices: what is still to do waits, what
+      // is built is only connected, and its code asks for no review.
+      await ask(sam, { title: "Where do backups go?" });
+      const offered = await answer("Q2", claude, {
+        words: "XYZ, or one of these?",
+        choices: [{ title: "XYZ" }, { title: "ABC" }, { title: "123" }],
+        pick: { choice: "a" },
+        meanwhile: "waits",
+        about: [
+          { of: "record", id: "N8" },
+          { of: "record", id: "B" },
+        ],
+      });
+      assert.equal(offered.waitsFor, "person");
+      assert.deepEqual((await waits()).N8, ["Q2"]);
+      assert.deepEqual(
+        (await planItemDetail({ ...at, item: "B" })).connections.filter((c) =>
+          c.target.startsWith("plan:Q"),
+        ),
+        [{ direction: "in", kind: "supports", target: "plan:Q2" }],
+      );
+      const suggested = await answer("Q2", codex, { choice: "b" });
+      assert.deepEqual(
+        [suggested.isSuggestion, suggested.waitsFor],
+        [true, "person"],
+      );
+      const mine = await listQuestions({ ...at, you: sam });
+      assert.deepEqual(
+        [mine.waitsForYou, mine.items[0].question, mine.items[0].holdsUp],
+        [1, "Q2", 1],
+      );
+      assert.equal(
+        (await listQuestions({ ...at, you: claude })).waitsForYou,
+        0,
+      );
+      await assert.rejects(answer("Q2", sam, { choice: "a" }, { seen: 1 }), {
+        code: "conflict",
+      });
+      const chosen = await answer("Q2", sam, { choice: "b" }, { seen: 2 });
+      assert.equal(chosen.answer.title, "ABC");
+      assert.deepEqual((await waits()).N8, []);
+      const again = await answer("Q2", sam, { choice: "b" }, { seen: 2 });
+      assert.deepEqual(
+        [again.already, again.revision],
+        [true, chosen.revision],
+      );
+      // B is built: another answer is new work, which is said before.
+      await assert.rejects(answer("Q2", sam, { choice: "c" }), {
+        code: "answer-is-built",
+        items: ["B"],
+        message: /^B is built already, for “ABC”\. With “123” it may have/,
+      });
+      const changed = await answer(
+        "Q2",
+        sam,
+        { choice: "c" },
+        { evenIfBuilt: true },
+      );
+      assert.equal(changed.replaced, "ABC");
+      // An agent asks unprompted, in one sentence; a person says what to do.
+      const cli = async (...args) => {
+        const r = await pym(twice, "questions", ...args, "--json");
+        return JSON.parse(r.stdout);
+      };
+      const open = ["ask", "How do you want it?", "--agent", "Claude"];
+      assert.equal((await cli(...open, "--about", "N9", "--waits")).holdsUp, 1);
+      const said = ["answer", "Q3", "--words", "do xyz", "--by", "Sam"];
+      assert.deepEqual((await cli(...said)).answer, {
+        title: "do xyz",
+        decision: "Q3-answer",
+      });
+      assert.deepEqual((await waits()).N9, []);
+      // Between agents the other one settles it; a person can change it, and
+      // then no agent can.
+      await ask(claude, { title: "Which port?", for: "Codex" });
+      const own = await answer("Q4", claude, { words: "8080" });
+      assert.equal(own.isSuggestion, true);
+      const other = await answer("Q4", codex, { words: "9090" });
+      assert.equal(other.answer.decision, "Q4-answer");
+      const person = await answer("Q4", sam, { words: "7070" });
+      assert.equal(person.replaced, "9090");
+      await answer("Q4", codex, { words: "9090" });
+      const port = await readQuestion({ ...at, question: "Q4" });
+      assert.deepEqual(
+        [port.stands, port.answer.title, port.turnsTotal],
+        ["answered", "7070", 4],
+      );
+      // A question taken back holds nothing up.
+      const about = [{ of: "record", id: "N8" }];
+      // One about a record holds it up only where it says so.
+      const why = await ask(sam, { title: "Why two calls?", about });
+      assert.deepEqual([why.holdsUp, (await waits()).N8], [0, []]);
+      await ask(claude, { title: "Still needed?", about, meanwhile: "waits" });
+      assert.deepEqual((await waits()).N8, ["Q6"]);
+      await withdrawQuestion({ ...saves, question: "Q6", by: claude });
+      assert.deepEqual((await waits()).N8, []);
+      // What an agent only told is the asker's to agree to, not an agent's.
+      await ask(sam, { title: "Storage?" });
+      await answer("Q7", claude, { words: "Files" });
+      for (const agent of [claude, codex])
+        await assert.rejects(answer("Q7", agent, { agree: true }), {
+          message: /^This is not for \w+ to decide: it needs a person\./,
+        });
+      const byAsker = await answer("Q7", sam, { agree: true });
+      assert.equal(byAsker.answer.decision, "Q7-answer");
+      // A turn is read by those before it: that the one named is an agent,
+      // known only later, does not make a suggestion before it an answer.
+      await ask(claude, { title: "Which host?", for: "Codex" });
+      const byOther = await answer("Q8", sam, { words: "here" });
+      const byNamed = await answer("Q8", codex, { words: "there" });
+      assert.deepEqual(
+        [byOther.isSuggestion, byNamed.isSuggestion, byNamed.answer.title],
+        [true, false, "there"],
+      );
+      // The same call again saves nothing, whatever the order of its fields.
+      const offer = {
+        title: "Which way?",
+        choices: [{ title: "Left", means: "l" }, { title: "Right" }],
+        meanwhile: "waits",
+        about,
+      };
+      await ask(claude, offer);
+      const twiceAsked = await ask(claude, offer);
+      assert.deepEqual([twiceAsked.question, twiceAsked.already], ["Q9", true]);
+      const back = {
+        choices: [{ title: "Up", means: "u" }, { title: "Down" }],
+      };
+      await answer("Q9", sam, back);
+      assert.equal((await answer("Q9", sam, back)).already, true);
+      // Nobody has their own question before them.
+      const theirs = async (you) =>
+        (await listQuestions({ ...at, you })).items
+          .filter((i) => i.waitsForYou)
+          .map((i) => i.question);
+      assert.deepEqual(await theirs(claude), ["Q9", "Q5"]);
+      assert.deepEqual(await theirs(sam), []);
+      // Another second line is another decision, where something is built.
+      const onB = { about: [{ of: "record", id: "B" }] };
+      await ask(claude, { title: "How is it kept?", ...onB });
+      const files = { words: "Keep it\nin files" };
+      await answer("Q10", sam, files);
+      assert.equal((await answer("Q10", sam, files)).already, true);
+      await assert.rejects(answer("Q10", sam, { words: "Keep it\nin rows" }), {
+        code: "answer-is-built",
+        message: /With its new wording it may have to be built again/,
+      });
+      // The accepted record is what stands, also when it was edited by hand;
+      // who said the earlier words did not say these.
+      for (const fields of [
+        { title: "Keep it apart", note: "In a store" },
+        { status: "accepted" },
+      ])
+        await changePlanVersion({
+          ...at,
+          action: "plan",
+          items: [{ item: "Q10-answer", ...fields }],
+        });
+      assert.deepEqual(
+        (await readQuestion({ ...at, question: "Q10" })).answer,
+        { title: "Keep it apart", text: "In a store", decision: "Q10-answer" },
+      );
+      await assert.rejects(answer("Q10", sam, { agree: true }), {
+        message: /^The plan says “Keep it apart” now/,
+      });
+      // To agree is to say it as well, with what one adds: whoever agrees
+      // next agrees to that. The answer to a write is what a read says.
+      const toldAsRead = async (question, by, reply) => {
+        const { answer: said, replaced } = await answer(question, by, reply);
+        const read = (await readQuestion({ ...at, question })).answer;
+        assert.deepEqual(
+          [said?.title, said?.decision],
+          [read?.title, read?.decision],
+        );
+        return [read?.text, read?.agreedWith, replaced];
+      };
+      await ask(sam, { title: "Which store?" });
+      await toldAsRead("Q11", claude, { words: "Disk" });
+      assert.deepEqual(await toldAsRead("Q11", claude, { words: "Cloud" }), [
+        "Cloud",
+        undefined,
+        "Disk",
+      ]);
+      const inEU = ["Cloud\n\nOnly in the EU", "Claude", undefined];
+      const agreeing = { agree: true, words: "Only in the EU" };
+      assert.deepEqual(await toldAsRead("Q11", sam, agreeing), inEU);
+      assert.equal((await answer("Q11", sam, { agree: true })).already, true);
+      const pat = { name: "Pat", is: "person" };
+      assert.deepEqual(await toldAsRead("Q11", pat, { agree: true }), inEU);
+      // Set back by hand, it stands no more, whatever is suggested.
+      await changePlanVersion({
+        ...at,
+        action: "plan",
+        items: [{ item: "Q11-answer", status: "proposed" }],
+      });
+      assert.deepEqual(await toldAsRead("Q11", codex, { words: "Tape" }), [
+        undefined,
+        undefined,
+        undefined,
+      ]);
+      // Whoever it waits for can settle it, whatever was said before: every
+      // course of three turns, in all four directions and by name.
+      const kinds = [
+        ["words", () => ({ words: "so" })],
+        ["offer", (n) => ({ choices: [{ id: `c${n}`, title: `C${n}` }] })],
+      ];
+      const everyone = [sam, pat, claude, codex];
+      let courses = 0;
+      const check = (asked, turns) => {
+        const now = conversation(asked, turns);
+        for (const by of now.waitsFor === null ? [] : everyone) {
+          if (!isFor(now.waitsFor, by) || by === now.speaker) continue;
+          const reply = now.offer
+            ? { choice: turns[now.offer - 1].choices[0].id }
+            : { words: "this" };
+          const next = conversation(asked, [
+            ...turns,
+            { by, at: "", ...reply },
+          ]);
+          assert.equal(
+            next.settled?.turn,
+            turns.length + 1,
+            JSON.stringify([asked, turns, by]),
+          );
+          courses++;
+        }
+        if (turns.length === 3) return;
+        for (const by of everyone)
+          for (const [, make] of kinds)
+            check(asked, [...turns, { by, at: "", ...make(turns.length) }]);
+      };
+      for (const by of [sam, claude])
+        for (const whom of ["person", "agent", "Codex", "Pat"])
+          check({ by, for: whom }, []);
+      assert.ok(courses > 1000);
+      // What is typed goes before what the file says.
+      await writeFile(join(twice, "ask.json"), '{"title":"Which one?"}');
+      const typed = await cli(
+        ...["ask", "--file", join(twice, "ask.json"), "--agent", "Claude"],
+        ...["--for", "Codex", "--about", "N9", "--waits"],
+      );
+      assert.deepEqual([typed.waitsFor, typed.holdsUp], ["Codex", 1]);
     } finally {
       await rm(twice, { recursive: true, force: true });
     }

@@ -35,7 +35,7 @@ export const plannedItemSchema = z
       kind: planKindSchema
         .optional()
         .describe(
-          "a new record's kind (default requirement), or a changed kind. Code kinds (module, type, interface, function, method, field, constant) name what the item will be in code; actor, external-system, data-store and event name things around it; a question is an open design question (its options in the note), answered by a decision that satisfies it once that decision is accepted.",
+          "a new record's kind (default requirement), or a changed kind. Code kinds (module, type, interface, function, method, field, constant) name what the item will be in code; actor, external-system, data-store and event name things around it; a question is better asked with the questions tool; a decision that satisfies it answers it once accepted.",
         ),
       acceptance: planItemSchema.shape.acceptance
         .optional()
