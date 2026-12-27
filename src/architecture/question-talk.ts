@@ -45,7 +45,7 @@ export interface TalkStands {
   speaker?: Who;
   /** Who said that it is resolved. An agent's word is a claim: it waits for a
    * person to agree. */
-  resolved?: { by: Who; isClaim: boolean };
+  resolved?: { by: Who; at: string; isClaim: boolean };
 }
 
 /** Whose turn it is after `messages`, said since the last answer, the oldest
@@ -60,7 +60,7 @@ export function afterTalk(
 ): TalkStands {
   const { otherSide } = sidesOf(asked, answers);
   let now: TalkStands = { waitsFor };
-  for (const { by, does } of messages) {
+  for (const { by, at, does } of messages) {
     // What a person has resolved, an agent opens only by saying so: neither a
     // remark of its own nor its word that it is resolved changes that.
     if (
@@ -72,10 +72,12 @@ export function afterTalk(
       continue;
     if (does === "resolves") {
       const isClaim = by.is === "agent";
+      // It is since the first who said so.
+      if (now.resolved?.isClaim === false) continue;
       now = {
         waitsFor: isClaim ? "person" : waitsFor,
         ...(isClaim ? { speaker: by } : {}),
-        resolved: { by, isClaim },
+        resolved: { by, at, isClaim },
       };
     } else if (does === "asks-back" || does === "opens") {
       now = { waitsFor: otherSide(by, decider), speaker: by };

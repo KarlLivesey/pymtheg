@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 /** What happened in a project in a time: what was built, what reached its main
- * branch and which questions were answered, counted from what is recorded.
+ * branch, which questions were answered and which feedback was resolved,
+ * counted from what is recorded.
  * What nothing records is said to be unknown, and never counted as none.
  * Studio's Home reads it; it knows nothing of Studio. */
 import type { DatabaseSync as Database } from "node:sqlite";
+import { isFileError } from "../shared/file-errors.js";
 import { readLocalTrust } from "../project/local-trust.js";
 import { changesToMain, type MainChange } from "../shared/git-changes.js";
 import { gitDirectoryOf, workTreeRoot } from "../shared/git-folders.js";
@@ -11,12 +13,18 @@ import { storagePath } from "../storage/local.js";
 import { codeLinkMark } from "./code-link-changes.js";
 import { projectRoot } from "./code-links-store.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
+import { becameNow, type Became } from "./feedback-read.js";
+import {
+  feedbackStanding,
+  type FeedbackStanding,
+} from "./feedback-resolved.js";
 import { bare } from "./plan-records-read.js";
 import { statusJudge } from "./plan-status.js";
 import type { PlanVersionEntry } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
 import { talkName } from "./question-talk-files.js";
 import { questionFields } from "./question.js";
+import { ArchitectureConflict } from "./import-merge.js";
 import {
   questionFrom,
   questions,
@@ -42,6 +50,15 @@ export interface AnsweredQuestion {
   by?: string;
   at: string;
 }
+export interface ResolvedFeedback {
+  question: string;
+  title: string;
+  /** The person who said so. */
+  by: string;
+  at: string;
+  /** The record that came of it, as the plan shows that now. */
+  became?: Became;
+}
 export interface Happened {
   /** The first of the times asked for. */
   since: string;
@@ -64,6 +81,20 @@ export interface Happened {
       }
     | { unknown: "no-git" | "not-trusted" | "not-read" };
   answered: { counts: Counts; latest: AnsweredQuestion[] };
+  /** Feedback a person has resolved, that is so still. */
+  resolved:
+    | {
+        counts: Counts;
+        latest: ResolvedFeedback[];
+        /** What is open now, whenever it was said, and which of it longest. */
+        open: {
+          count: number;
+          oldest?: { question: string; title: string; at: string };
+        };
+        /** So many more cannot be read: they are in none of these numbers. */
+        unreadable?: number;
+      }
+    | { unknown: "not-read" };
 }
 
 const isIn = (at: string, bounds: readonly string[]) => at >= bounds[0]!;
@@ -229,6 +260,53 @@ function answeredIn(
   };
 }
 
+function resolvedIn(
+  now: Reading,
+  standing: FeedbackStanding | undefined,
+  bounds: readonly string[],
+  most: number,
+): Happened["resolved"] {
+  if (!standing) return { unknown: "not-read" };
+  const { all, unreadable, names } = standing;
+  const found = all.flatMap(({ resolved, ...one }) =>
+    resolved && isIn(resolved.at, bounds) ? [{ ...one, ...resolved }] : [],
+  );
+  const open = all.filter((one) => !one.resolved),
+    oldest = open.reduce<(typeof open)[number] | undefined>(
+      (a, b) => (a && a.begun <= b.begun ? a : b),
+      undefined,
+    );
+  return {
+    counts: countsOf(
+      found.map(({ at }) => at),
+      bounds,
+    ),
+    latest: newest(found, most).map((one) => {
+      const became = becameNow(now, one.became);
+      return {
+        question: names.get(one.folder)!,
+        title: one.title,
+        by: one.by,
+        at: one.at,
+        ...(became ? { became } : {}),
+      };
+    }),
+    open: {
+      count: open.length,
+      ...(oldest
+        ? {
+            oldest: {
+              question: names.get(oldest.folder)!,
+              title: oldest.title,
+              at: oldest.begun,
+            },
+          }
+        : {}),
+    },
+    ...(unreadable ? { unreadable } : {}),
+  };
+}
+
 async function changesIn(
   root: string,
   bounds: readonly string[],
@@ -255,10 +333,19 @@ export async function happened(
   if (!bounds.length) throw new Error("From when is not said.");
   const root = await projectRoot(input.root);
   const [planned, changes] = await Promise.all([
-    reading(input, (now) => ({
-      built: builtIn(now, bounds, most),
-      answered: answeredIn(now, bounds, most),
-    })),
+    feedbackStanding(root, signal)
+      .catch((error: unknown) => {
+        if (isFileError(error) || error instanceof ArchitectureConflict)
+          return undefined;
+        throw error;
+      })
+      .then((feedback) =>
+        reading(input, (now) => ({
+          built: builtIn(now, bounds, most),
+          answered: answeredIn(now, bounds, most),
+          resolved: resolvedIn(now, feedback, bounds, most),
+        })),
+      ),
     changesIn(root, bounds, most, signal),
   ]);
   return { since: bounds[0]!, ...planned, changes };
