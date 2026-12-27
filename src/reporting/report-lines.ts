@@ -76,14 +76,6 @@ function stuckRow(one: Stuck): [string, string] {
   ];
 }
 
-/** `Q1@work`, `Q2@work`: "Q1 and Q2, asked in worktree work". */
-function askedThere(questions: readonly string[]): string {
-  const parts = questions.map((one) => one.split("@") as [string, string]),
-    [, worktree] = parts[0]!;
-  return parts.every(([, other]) => other === worktree)
-    ? `${parts.map(([id]) => id).join(" and ")}, asked in worktree ${worktree}`
-    : questions.join(" and ");
-}
 /** How far the version is, beyond what the first sentence says. */
 function howFarLines({
   version,
@@ -105,8 +97,6 @@ function howFarLines({
       canBuild,
       toAnswer,
       answeredElsewhere,
-      builtElsewhere,
-      waitsElsewhere,
       codeGone,
       unchecked,
       staleFiles = [],
@@ -137,8 +127,6 @@ function howFarLines({
     canBuild -
     toAnswer -
     answeredElsewhere -
-    (builtElsewhere?.count ?? 0) -
-    (waitsElsewhere?.count ?? 0) -
     codeGone -
     unchecked;
   if (canBuild === left)
@@ -157,10 +145,6 @@ function howFarLines({
         `${many(answeredElsewhere, "is a question answered", "are questions answered")} in another worktree`,
       waits > 0 &&
         `${waits.toLocaleString("en")} ${waits === 1 ? "waits" : "wait"} for others`,
-      builtElsewhere &&
-        `${builtElsewhere.count.toLocaleString("en")} ${builtElsewhere.count === 1 ? "is" : "are"} built in worktree${builtElsewhere.worktrees.length === 1 ? "" : "s"} ${builtElsewhere.worktrees.join(" and ")} and not here yet`,
-      waitsElsewhere &&
-        `${waitsElsewhere.count.toLocaleString("en")} ${waitsElsewhere.count === 1 ? "waits" : "wait"} for ${askedThere(waitsElsewhere.questions)}`,
       codeGone && `the code of ${codeGone.toLocaleString("en")} is gone`,
       unchecked &&
         `the code of ${unchecked.toLocaleString("en")} could not be checked`,

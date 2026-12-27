@@ -26,7 +26,6 @@ import { linkedWorktree } from "../shared/linked-worktree.js";
 import { keepOutOfGit } from "../storage/local.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { shortNames } from "./feedback-read.js";
-import { bare } from "./plan-records-read.js";
 import { withPlan } from "./plan-snapshot.js";
 import { PlanVersionError } from "./plan-versions.js";
 import { whoSchema, type Who } from "./question.js";
@@ -479,32 +478,6 @@ export const saidSince = (
       }),
       othersTotal: rest.length,
     };
-  });
-/** So many of the newest are asked what was built elsewhere. */
-const mostAsked = 50;
-/** The records that agents reported as built from worktrees that are there
- * still, where the plan confirmed it then, and that are not built here: each
- * with its worktree. Whether a report was read says nothing of that. */
-export const builtInWorktrees = (
-  input: CodeLinkOptions,
-): Promise<ReadonlyMap<string, string>> =>
-  reading(input, (now) => {
-    const found = new Map<string, string>();
-    for (const place of places(now.root).slice(0, mostAsked)) {
-      const one = read(place),
-        said = one && heldAll(now, place, one);
-      if (said?.worktree === undefined || said.isGone) continue;
-      for (const kind of lineKinds)
-        for (const { about } of said[kind])
-          for (const { name, state, was } of about)
-            if (
-              state === "not-built" &&
-              (was?.state === "built" || was?.state === "code-changed") &&
-              !found.has(bare(name))
-            )
-              found.set(bare(name), said.worktree);
-    }
-    return found;
   });
 /** When the newest that can be read was written. */
 export const lastSaidAt = (root: string): string | undefined => {
