@@ -112,8 +112,8 @@ export interface PlanListRow {
   trouble?: RowTrouble;
   /** The open questions it cannot be built before, or its own. */
   waitsForAnswers?: string[];
-  /** Where its code is: the first that is linked. */
-  code?: { path: string; line: number };
+  /** The file its code is in now: of the first that is linked. */
+  code?: string;
   conflictOf?: string;
   /** How what it says begins. */
   gist?: string;

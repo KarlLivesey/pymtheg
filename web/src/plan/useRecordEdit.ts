@@ -9,6 +9,7 @@ import type { RecordInVersion } from "../../../src/shared/plan-list";
 import { api, ApiError } from "../api";
 import { planEdit, readRecord, type Detail } from "../ArchitectureViewData";
 import { tellDone } from "../ui/undo";
+import { dropEdit, editOf, keepEdit, type Edit } from "./edit-drafts";
 
 export type RecordField =
   | "title"
@@ -17,14 +18,6 @@ export type RecordField =
   | "owner"
   | "acceptance";
 export type EditedField = RecordField | "group";
-export interface Refused {
-  field: EditedField;
-  /** What was to be kept. */
-  value: string;
-  reason: string;
-  /** Someone else changed the record: their text stands now. */
-  elsewhere: boolean;
-}
 interface Told {
   value: string;
   saved: boolean;
@@ -69,7 +62,12 @@ export function useRecordEdit(
   top: RefObject<HTMLElement | null>,
 ) {
   const [told, setTold] = useState<Partial<Record<EditedField, Told>>>({});
-  const [refused, setRefused] = useState<Refused>();
+  /** A status is chosen and not written: why it was not kept is told here,
+   * of all else beside its words (InPlace.tsx). */
+  const [refused, setRefused] = useState<{
+    value: string;
+    reason: string;
+  }>();
   const now = useRef({ detail, place });
   useEffect(() => {
     now.current = { detail, place };
@@ -130,7 +128,12 @@ export function useRecordEdit(
       from: now.current.detail.revision,
     });
   }
-  async function saveField(field: RecordField, value: string, was: string) {
+  async function saveField(field: RecordField, next: string, seen: string) {
+    // Nobody is written another way than it is stored.
+    const stored = (words: string) =>
+      field === "owner" ? words || "unassigned" : words;
+    const value = stored(next),
+      was = stored(seen);
     const before = base();
     if (before.item[field] !== was) throw changedSince(field);
     const after = await write(
@@ -169,6 +172,10 @@ export function useRecordEdit(
   /** Keeps `value` where one saw `was`. */
   function keep(field: EditedField, value: string, was: string) {
     setRefused(undefined);
+    // The words stay until it is known that they are kept.
+    const of = editOf(id, field),
+      sent: Edit = { words: value, was, isSent: true };
+    if (field !== "status") keepEdit(of, sent);
     setTold((old) => ({ ...old, [field]: { value, saved: false } }));
     const settle = (value: string) =>
       setTold((old) => ({
@@ -180,6 +187,7 @@ export function useRecordEdit(
     ).then(
       (undo) => {
         settle(value);
+        dropEdit(of, sent);
         tellDone({
           text: `Changed the ${words[field]} of ${name}`,
           undo: async () => {
@@ -200,7 +208,13 @@ export function useRecordEdit(
       (error: unknown) => {
         const reason = reasonOf(error);
         setTold((old) => ({ ...old, [field]: undefined }));
-        setRefused({ field, value, reason, elsewhere: byAnother(error) });
+        if (field === "status") setRefused({ value, reason });
+        else
+          keepEdit(of, {
+            words: value,
+            was,
+            refused: { reason, elsewhere: byAnother(error) },
+          });
         // Someone who has gone on hears of it where they are.
         if (!shown.current)
           tellDone({
@@ -220,7 +234,6 @@ export function useRecordEdit(
     valueOf,
     keep,
     refused,
-    forget: () => setRefused(undefined),
     whenSaved,
   };
 }

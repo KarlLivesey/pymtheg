@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // A text changed where it stands: a click on it or its pencil opens it, Enter
-// or leaving keeps it, Escape puts back what was there.
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+// or leaving keeps it, Escape puts back what was there. Until then the words
+// are in the tab (edit-drafts.ts), and stand here again when one comes back.
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { isComposing } from "../search-keys";
 import { useSavingWaits } from "../SaveButton";
 import { IconButton } from "../ui/IconButton";
+import { beginEdit, dropEdit, keepEdit, useEdit } from "./edit-drafts";
 import "./in-place.css";
 
 const pencil = (
@@ -23,10 +25,7 @@ export function InPlace({
   most,
   offers,
   blocked: busy,
-  refused,
-  onForget,
-  open: begun = false,
-  onDone,
+  of,
 }: {
   /** What it is, as one would say it: "title". */
   label: string;
@@ -43,19 +42,16 @@ export function InPlace({
   /** What others have here. */
   offers?: readonly string[] | undefined;
   blocked: boolean;
-  /** What was not kept, and why. */
-  refused: { value: string; reason: string; elsewhere: boolean } | undefined;
-  onForget: () => void;
-  /** Opened by what stands elsewhere. */
-  open?: boolean;
-  onDone?: () => void;
+  /** Whose words these are, among those of the tab. */
+  of: string;
 }) {
   /** Nothing can be saved now, and why. */
   const waits = useSavingWaits();
   const blocked = busy || !!waits;
-  const [text, setText] = useState<string | null>(begun ? value : null);
-  const button = useRef<HTMLDivElement>(null);
-  const was = useRef(value);
+  const edit = useEdit(of);
+  const refused = edit?.refused;
+  const text = edit && !edit.isSent && !refused ? edit.words : null;
+  const root = useRef<HTMLDivElement>(null);
   /** Closed by a key: what follows is not one's leaving. */
   const closed = useRef(false);
   const list = useId();
@@ -63,41 +59,47 @@ export function InPlace({
   useEffect(() => {
     if (text === null) return;
     const warn = (event: BeforeUnloadEvent) => {
-      if (text.trim() === was.current) return;
+      if (text.trim() === edit?.was) return;
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [text]);
-  function open(text: string) {
+  }, [text, edit?.was]);
+  const open = (words = value) => {
     closed.current = false;
-    was.current = value;
-    onForget();
-    setText(text);
+    beginEdit(of, value, words);
+  };
+  /** To its place, also where an invitation stands in it again. */
+  function goBack() {
+    const place = root.current?.closest("[data-field]");
+    requestAnimationFrame(() => {
+      closed.current = false;
+      place?.querySelector("button")?.focus();
+    });
   }
-  function close(keep: boolean, back: boolean) {
-    if (closed.current) return;
+  function close(isKept: boolean, back: boolean) {
+    if (closed.current || !edit) return;
     closed.current = true;
-    const next = (text ?? "").trim();
-    setText(null);
-    onDone?.();
-    if (keep && next !== was.current && (next || !needed))
-      onKeep(next, was.current);
-    if (back)
-      requestAnimationFrame(() =>
-        button.current?.querySelector("button")?.focus(),
-      );
+    const next = edit.words.trim();
+    if (isKept && next !== edit.was && (next || !needed)) {
+      onKeep(next, edit.was);
+    } else dropEdit(of, edit);
+    if (back) goBack();
+    else closed.current = false;
   }
   if (text !== null) {
     const field = {
       className: "text-input",
       "aria-label": label,
-      autoFocus: true,
+      autoFocus: !!edit?.isAsked,
       value: text,
       maxLength: most,
       onChange: ({ target: { value } }: { target: { value: string } }) =>
-        setText(long ? value : value.replace(/\s*\n\s*/g, " ")),
+        keepEdit(of, {
+          words: long ? value : value.replace(/\s*\n\s*/g, " "),
+          was: edit!.was,
+        }),
       // One goes on writing at its end.
       onFocus: ({
         target,
@@ -116,7 +118,7 @@ export function InPlace({
       },
     };
     return (
-      <div className="in-place-open">
+      <div className="in-place-open" ref={root}>
         {/* What is being changed keeps its place among the headings. */}
         {children && <div className="sr-only">{children}</div>}
         {offers ? (
@@ -144,7 +146,7 @@ export function InPlace({
   return (
     <>
       <div
-        ref={button}
+        ref={root}
         className="in-place"
         data-blocked={blocked || undefined}
         onClick={(event) => {
@@ -155,7 +157,7 @@ export function InPlace({
             !getSelection()?.isCollapsed
           )
             return;
-          open(value);
+          open();
         }}
       >
         <div>{children ?? value}</div>
@@ -163,26 +165,36 @@ export function InPlace({
           label={`Change ${label}`}
           title={waits ?? `Change ${label}`}
           disabled={blocked}
-          onClick={() => open(value)}
+          onClick={() => open()}
         >
           {pencil}
         </IconButton>
       </div>
       {refused && (
         <span role="alert" className="in-place-refused">
-          “{refused.value || "nothing"}” was not kept. {refused.reason}{" "}
+          “{edit.words || "nothing"}” was not kept. {refused.reason}{" "}
           <button
             type="button"
             className="text-link"
             disabled={blocked}
             onClick={() => {
-              if (!refused.elsewhere) return open(refused.value);
+              if (!refused.elsewhere) return open(edit.words);
               // In the place of what is seen now, and of nothing newer.
-              onKeep(refused.value, value);
-              button.current?.querySelector("button")?.focus();
+              onKeep(edit.words, value);
+              root.current?.querySelector("button")?.focus();
             }}
           >
             {refused.elsewhere ? "Use mine instead" : "Try again"}
+          </button>{" "}
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => {
+              goBack();
+              dropEdit(of, edit);
+            }}
+          >
+            Throw it away
           </button>
         </span>
       )}

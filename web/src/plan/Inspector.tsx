@@ -44,6 +44,7 @@ import { footSigns } from "../Rail";
 import { writeAddress } from "../address";
 import type { IsYours } from "./slates";
 import { InPlace } from "./InPlace";
+import { beginEdit, editOf, useEdit, type Edit } from "./edit-drafts";
 import { useRecordEdit, type Base, type EditedField } from "./useRecordEdit";
 import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
@@ -126,16 +127,18 @@ export function Inspector({
   // What “Why” names stands there, and not once more below.
   const led = new Set(
     [
-      ...(why.value?.reasons.flatMap(({ question: asked, decision }) => [
-        asked,
-        decision,
-      ]) ?? []),
+      ...(why.value?.reasons.map((reason) => reason.question) ?? []),
       ...(why.value?.undecided.map((one) => one.id) ?? []),
       ...(why.value?.fallen.map((one) => one.id) ?? []),
     ].map((one) => `plan:${one}`),
   );
+  // Its decision stands there too: what it says of this record is told below,
+  // that it needs it is not.
+  const decided = new Set(
+    why.value?.reasons.map(({ decision }) => `plan:${decision ?? ""}`),
+  );
   const near = [...new Set([...impact.direct, ...impact.planning])].filter(
-    (other) => !led.has(other),
+    (other) => !led.has(other) && !decided.has(other),
   );
   const incoming = detail.incoming.filter(({ from }) => !led.has(from));
   const far = impact.transitive.filter(
@@ -171,7 +174,7 @@ export function Inspector({
   // A connection removed elsewhere takes its button with it.
   const heading = useRef<HTMLHeadingElement>(null);
   const leaving = useFocusOnRemoval(heading);
-  const { valueOf, keep, refused, forget, whenSaved } = useRecordEdit(
+  const { valueOf, keep, refused, whenSaved } = useRecordEdit(
     detail,
     place,
     top,
@@ -189,8 +192,7 @@ export function Inspector({
   const field = (name: EditedField) => ({
     value: valueOf(name, own[name]),
     blocked: blocked || past || !editable,
-    refused: refused?.field === name ? refused : undefined,
-    onForget: forget,
+    of: editOf(entity.id, name),
     onKeep: (value: string, was: string) => keep(name, value, was),
   });
   const native = entity.document === "architecture/plan.json";
@@ -198,8 +200,7 @@ export function Inspector({
   const editable = !entity.conflictOf;
   const acceptance = valueOf("acceptance", own.acceptance);
   const note = valueOf("detail", own.detail);
-  const owner = valueOf("owner", entity.owner);
-  const owned = owner && owner !== "unassigned";
+  const owner = valueOf("owner", entity.owner).replace(/^unassigned$/, "");
   const ownStatus = valueOf("status", entity.status);
   // What was kept a moment ago shows in the state too, where that was it.
   const state = shownItemState(
@@ -215,14 +216,33 @@ export function Inspector({
   const shownWord = state.word;
   const setWord = shownState(ownStatus).word;
   type Added = "detail" | "owner" | "acceptance";
-  const [adding, setAdding] = useState<Added>();
+  // Something is written there, though nothing is said there yet.
+  const isWritten = (edit: Edit | undefined) =>
+    !!edit && !(edit.isSent && !edit.words);
+  const written: Record<Added, boolean> = {
+    detail: isWritten(useEdit(editOf(entity.id, "detail"))),
+    owner: isWritten(useEdit(editOf(entity.id, "owner"))),
+    acceptance: isWritten(useEdit(editOf(entity.id, "acceptance"))),
+  };
   /** Nothing is said there yet: one can, in its place. */
-  const add = (name: Added, words: string) =>
-    blocked || past || !editable || savingWaits ? null : (
-      <button type="button" className="invite" onClick={() => setAdding(name)}>
+  const add = (name: Added, words: string) => {
+    if (past || !editable) return null;
+    // It stays while nothing can be saved, and the focus with it.
+    const waits = blocked || !!savingWaits;
+    return (
+      <button
+        type="button"
+        className="invite"
+        title={savingWaits}
+        aria-disabled={waits || undefined}
+        onClick={() => {
+          if (!waits) beginEdit(editOf(entity.id, name), "");
+        }}
+      >
         {words}
       </button>
     );
+  };
   /** Leads to what the sentence speaks of, further down. */
   const goTo = (what: string, or = what) => {
     const record = top.current?.parentElement;
@@ -362,7 +382,7 @@ export function Inspector({
             <small className="eyebrow">
               {past ? "as recorded" : !answer && whyThisState}
             </small>
-            {refused?.field === "status" && (
+            {refused && (
               <span role="alert" className="in-place-refused">
                 “{shownState(refused.value).word}” was not kept.{" "}
                 {refused.reason}
@@ -401,31 +421,22 @@ export function Inspector({
             </dd>
           </div>
         )}
-        {!owned && adding !== "owner" && refused?.field !== "owner" ? (
-          <div>
-            <dt>Owner</dt>
-            <dd>{add("owner", "nobody yet") ?? "nobody yet"}</dd>
-          </div>
-        ) : (
-          <div>
-            <dt>Owner</dt>
-            <dd data-field="owner">
+        <div>
+          <dt>Owner</dt>
+          <dd data-field="owner">
+            {!owner && !written.owner ? (
+              (add("owner", "nobody yet") ?? "nobody yet")
+            ) : (
               <InPlace
-                key={adding}
                 label="owner"
                 most={120}
                 offers={offers.owners.filter((name) => name !== "unassigned")}
                 {...field("owner")}
-                value={owned ? owner : ""}
-                onKeep={(name, was) =>
-                  keep("owner", name || "unassigned", was || "unassigned")
-                }
-                open={adding === "owner"}
-                onDone={() => setAdding(undefined)}
+                value={owner}
               />
-            </dd>
-          </div>
-        )}
+            )}
+          </dd>
+        </div>
         {was.length > 0 && (
           <div>
             <dt>ID before</dt>
@@ -445,7 +456,7 @@ export function Inspector({
           <Marked state={waitsForYou} />
           <span>
             <strong>Waits for your answer</strong>
-            {answer.name}
+            {answer.id !== entity.id && answer.name}
           </span>
           <a
             className="button primary"
@@ -478,23 +489,20 @@ export function Inspector({
           {entity.document}; other definitions remain separately visible.
         </p>
       )}
-      {!note && adding !== "detail" && refused?.field !== "detail" ? (
-        add("detail", "Say what it is")
-      ) : (
-        <div data-field="detail">
+      <div data-field="detail">
+        {!note && !written.detail ? (
+          add("detail", "Say what it is")
+        ) : (
           <InPlace
-            key={adding}
             label="what it is"
             long
             most={planTextLimit}
             {...field("detail")}
-            open={adding === "detail"}
-            onDone={() => setAdding(undefined)}
           >
             <p className="record-summary">{note}</p>
           </InPlace>
-        </div>
-      )}
+        )}
+      </div>
       {!past && !question && !isAllTold(why, answer) && (
         <WhyPart
           key={`why ${id}`}
@@ -505,24 +513,19 @@ export function Inspector({
           onAgain={() => setAgain((n) => n + 1)}
         />
       )}
-      {!question && (
+      {(!question || acceptance || written.acceptance) && (
         <section data-field="acceptance">
           <h3>Done when</h3>
-          {!acceptance &&
-          adding !== "acceptance" &&
-          refused?.field !== "acceptance" ? (
+          {!acceptance && !written.acceptance ? (
             (add("acceptance", "Say when it is done") ?? (
               <p className="muted">Not said yet.</p>
             ))
           ) : (
             <InPlace
-              key={adding}
               label="when it is done"
               long
               most={planTextLimit}
               {...field("acceptance")}
-              open={adding === "acceptance"}
-              onDone={() => setAdding(undefined)}
             />
           )}
         </section>

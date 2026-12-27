@@ -34,9 +34,9 @@ import {
   type WorkIssue,
   type WorkItem,
 } from "../architecture/work.js";
-import { recordLinks } from "../architecture/code-links-store.js";
 import { listCodeLinks } from "../architecture/code-links-list.js";
 import { planItemDetail } from "../architecture/plan-item-reads.js";
+import { withPlan } from "../architecture/plan-snapshot.js";
 import { planShownStates } from "../architecture/plan-shown-state.js";
 import { StudioError } from "./errors.js";
 import { doneStates, recordNext } from "./record-next.js";
@@ -168,6 +168,9 @@ export async function planList(
     };
   } else listed = await recordList(source, reading, signal);
   const { failed, found } = standing.checked ?? {};
+  const before = current
+    ? questionsBefore(store, view, listed.items)
+    : new Map<string, string[]>();
   return {
     ...listed,
     revision: view.id,
@@ -176,7 +179,10 @@ export async function planList(
     ),
     view: ask.view,
     groups: groupsOf(db),
-    items: withGroups(db, listed.items),
+    items: withGroups(db, listed.items).map((row) => {
+      const waitsForAnswers = before.get(row.id);
+      return waitsForAnswers?.length ? { ...row, waitsForAnswers } : row;
+    }),
     ...(current && failed ? { unread: failed } : {}),
     ...(current && !standing.codeRead ? { noCode: true } : {}),
   };
@@ -217,28 +223,20 @@ async function recordList(
   const wrong = current
     ? troublesOf(store.db, listed.items)
     : new Map<string, RowTrouble>();
-  const asks = store.db.prepare(
-    "SELECT asks FROM temp.ordered WHERE id = ? AND asks <> '[]'",
-  );
+  const places = current
+    ? await codePlaces(standing, listed.items, signal)
+    : undefined;
   return {
     ...listed,
     owners: page.owners.toSorted(([a], [b]) => a.localeCompare(b)),
     statuses: page.statuses,
     items: listed.items.map((row) => {
       const trouble = wrong.get(row.id),
-        code = current ? codeOf(store, row.id) : undefined,
-        waits = current ? asks.get(row.id) : undefined,
-        // One that is in no version waits for its answer all the same.
-        isOpen = current && row.kind === "question" && row.status === "planned";
+        code = places?.get(row.id.slice(5))?.[0]?.path;
       return {
         ...row,
         ...(trouble ? { trouble } : {}),
         ...(code ? { code } : {}),
-        ...(waits
-          ? { waitsForAnswers: JSON.parse(String(waits.asks)) as string[] }
-          : isOpen
-            ? { waitsForAnswers: [row.id.slice(5)] }
-            : {}),
       };
     }),
   };
@@ -271,9 +269,48 @@ function grouped(
     : undefined;
 }
 
-function codeOf(store: ArchitectureStore, id: string): PlanListRow["code"] {
-  const [link] = recordLinks(store, id);
-  return link && { path: link.symbol.path, line: link.hint.line };
+/** Where the code of these records is now, as their links were found: one
+ * can have moved since it was linked. */
+const codePlaces = (
+  { root }: PlanStanding,
+  rows: readonly PlanListRow[],
+  signal: AbortSignal,
+) =>
+  withPlan(
+    { root, storedGraph: true, designLoaded: true, signal, orEmpty: true },
+    false,
+    (_store, _plan, code) =>
+      code.linksNear(rows.map(({ id }) => id.replace(/^plan:/, ""))),
+  );
+
+/** The questions that keep each of these from being built, whoever is to
+ * answer them: of the open version's work as its order has it, through others
+ * too; else those it depends on itself. A question is its own, in a version or
+ * in none. */
+function questionsBefore(
+  { db }: ArchitectureStore,
+  view: ArchitectureView,
+  rows: readonly { id: string; kind: string; status: string }[],
+): Map<string, string[]> {
+  const ordered = db.prepare("SELECT asks FROM temp.ordered WHERE id = ?"),
+    counted = db.prepare("SELECT 1 FROM temp.progressed WHERE item = ?");
+  const edges = view.edgesFromMany(rows.map(({ id }) => id));
+  const isQuestion = (id: string) => view.entity(id)?.kind === "question";
+  return new Map(
+    rows.map(({ id, kind, status }) => {
+      const own = id.slice(5);
+      if (kind === "question") return [id, [own]];
+      const work = ordered.get(id);
+      if (work) return [id, JSON.parse(String(work.asks)) as string[]];
+      if (counted.get(own) || doneStates.has(status)) return [id, []];
+      return [
+        id,
+        (edges.get(id) ?? [])
+          .filter((edge) => edge.kind === "depends-on" && isQuestion(edge.to))
+          .map((edge) => edge.to.slice(5)),
+      ];
+    }),
+  );
 }
 
 function rowOf(
@@ -784,8 +821,6 @@ export async function recordIssues(
     .sort((a, b) => rankOf.get(a.kind)! - rankOf.get(b.kind)!);
 }
 
-const asksOf = (row: Record<string, unknown> | undefined) =>
-  typeof row?.asks === "string" ? (JSON.parse(row.asks) as string[]) : [];
 /** How many of the records round one say how they stand. */
 const mostAround = 500;
 /** States of a part that is not waited for. */
@@ -816,7 +851,7 @@ export async function recordInVersion(
   const entry =
     version === undefined ? undefined : versionEntry(db, version, id.slice(5));
   const ordered = db.prepare(
-    "SELECT waits_for, waits, work, asks FROM temp.ordered WHERE id = ?",
+    "SELECT waits_for, waits, work FROM temp.ordered WHERE id = ?",
   );
   const row = ordered.get(id);
   const work = row?.work as RecordInVersion["work"];
@@ -832,6 +867,23 @@ export async function recordInVersion(
     .filter((edge) => edge.kind === "part-of" && !edge.unresolved)
     .map((edge) => edge.from);
   const shown = states.get(id.slice(5));
+  const around = [
+    ...new Set([
+      ...view.edgesFrom(id).map((edge) => edge.to),
+      ...view.edgesInto(id).map((edge) => edge.from),
+    ]),
+  ]
+    .slice(0, mostAround)
+    .flatMap((other) => {
+      const status = stateOf(other.slice(5));
+      return status === undefined || other === id
+        ? []
+        : [{ id: other, kind: view.entity(other)?.kind ?? "", status }];
+    });
+  const before = questionsBefore(store, view, [
+    ...around,
+    { id, kind: record.kind, status: shown?.state ?? record.status },
+  ]);
   const reworded =
     record.kind === "decision" &&
     !!(await planItemDetail({ ...at, item: id })).previousDecision;
@@ -847,24 +899,15 @@ export async function recordInVersion(
       : {}),
     ...(work ? { work } : {}),
     waitsFor: names.map((item) => named("plan:" + item)),
-    asks: asksOf(row).map((item) => named("plan:" + item)),
+    asks: before.get(id)!.map((item) => named("plan:" + item)),
     around: Object.fromEntries(
-      [
-        ...view.edgesFrom(id).map((edge) => edge.to),
-        ...view.edgesInto(id).map((edge) => edge.from),
-      ]
-        .slice(0, mostAround)
-        .flatMap((other) => {
-          const state = stateOf(other.slice(5));
-          if (state === undefined) return [];
-          const held = asksOf(ordered.get(other));
-          return [
-            [
-              other,
-              { state, ...(held.length ? { waitsForAnswers: held } : {}) },
-            ],
-          ];
-        }),
+      around.map(({ id: other, status: state }) => {
+        const waitsForAnswers = before.get(other)!;
+        return [
+          other,
+          { state, ...(waitsForAnswers.length ? { waitsForAnswers } : {}) },
+        ];
+      }),
     ),
     waits,
     issues,

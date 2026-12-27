@@ -150,7 +150,7 @@
 .architecture-detail .invite:hover {
   color: var(--action);
 }
-.architecture-detail > .invite {
+.architecture-detail > [data-field="detail"]:has(> .invite) {
   display: block;
   margin-top: var(--space-3);
 }

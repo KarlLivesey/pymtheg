@@ -444,12 +444,7 @@ function Line({
       </span>
       <span className="plan-row-state">{state.word}</span>
       <span className={`plan-row-trouble ${trouble?.waits ? "waits" : ""}`}>
-        {wrong ??
-          (code && (
-            <code title={`${code.path}:${code.line}`}>
-              {code.path}:{code.line}
-            </code>
-          ))}
+        {wrong ?? (code && <code title={code}>{code}</code>)}
         {!!trouble?.more && `, ${trouble.more} more`}
       </span>
       <span className="plan-row-group">{group}</span>

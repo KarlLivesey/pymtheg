@@ -638,6 +638,17 @@ try {
   await expect(detail.getByLabel("title", { exact: true })).toHaveValue(
     "Step 1 mine and more",
   );
+  // Nor on the way through other places, or with the page: it stands in its
+  // field again, until it is kept or thrown away.
+  await page.goBack();
+  await expect(detail.getByLabel("title", { exact: true })).toHaveCount(0);
+  await page.goForward();
+  const field = detail.getByLabel("title", { exact: true });
+  await expect(field).toHaveValue("Step 1 mine and more");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.reload();
+  await expect(field).toHaveValue("Step 1 mine and more");
+  await field.focus();
   // The form waits for what is being saved, and begins from that.
   let saveGoes = () => {};
   const saveHeld = new Promise<void>((resolve) => (saveGoes = resolve));

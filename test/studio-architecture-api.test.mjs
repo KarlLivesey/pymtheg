@@ -3525,6 +3525,26 @@ test("a planning record shows its requirement links to code and their state afte
         about: [{ of: "record", id: "N3" }],
       },
     });
+    // It is in no version, and waits for whoever answers it all the same.
+    const { items: listed } = await ok(
+      "architecture/plan-list?view=all&limit=1000",
+    );
+    assert.deepEqual(
+      listed.find(({ id }) => id === "plan:" + saved.question).waitsForAnswers,
+      [saved.question],
+    );
+    assert.deepEqual(
+      (
+        await ok("architecture/record-in-version?id=plan:" + saved.question)
+      ).asks.map(({ id }) => id),
+      ["plan:" + saved.question],
+    );
+    // The file of a record's code is the one its links are found in now.
+    const withCode = listed.find(({ code }) => code);
+    assert.equal(
+      withCode.code,
+      (await ok("architecture/code-links?record=" + withCode.id)).links[0].path,
+    );
     await ok("questions/answer", {
       by: "Sam",
       question: saved.question,
