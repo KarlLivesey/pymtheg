@@ -6,15 +6,19 @@
 import type { DatabaseSync as Database } from "node:sqlite";
 import { midnightBefore, dayName, moment } from "../shared/said-time.js";
 import {
-  projectSentence,
-  type VersionNow,
+  sentencesOf,
+  versionName,
+  type Standing,
 } from "../shared/project-sentence.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { happened, type Happened } from "./happened.js";
-import { planBuildOrder } from "./plan-next.js";
+import type { PlanCode } from "./plan-code.js";
+import { openWaits, planBuildOrder } from "./plan-next.js";
 import { withPlan } from "./plan-snapshot.js";
 import { PlanVersionError } from "./plan-versions.js";
+import type { PlanReading } from "./plan-version-shape.js";
 import * as table from "./plan-versions-table.js";
+import { chunks } from "./view.js";
 import { howFar, planVersionStatus } from "./plan-version-status.js";
 import { listQuestions, type QuestionList } from "./questions-list.js";
 import type { You } from "./questions-read.js";
@@ -57,7 +61,13 @@ export interface ProjectReport {
   since: Since;
   forYou: Shown<Waits>;
   /** The open version, or the last one. */
-  version?: VersionNow & {
+  version?: {
+    id: string;
+    title: string;
+    open: boolean;
+    /** Those in it still, and of them the ones that are done. */
+    total: number;
+    done: number;
     /** Of what is left: what can be built now. */
     canBuild: number;
     /** And the questions among it. */
@@ -194,11 +204,7 @@ async function sinceLastRead(
       ? [point.from, point.read]
       : [point.read]
     : [first];
-  const found = inOne(await happened({
-    ...input,
-    bounds,
-    most: mostOfAKind,
-  });
+  const found = await happened({ ...input, bounds, most: mostOfAKind });
   const shownOf = (one: Counted) =>
     Object.fromEntries(kinds.map((kind) => [kind, sum(countsIn(one, kind))]));
   const read = now.toISOString();
@@ -259,6 +265,40 @@ export interface ReportInput extends CodeLinkOptions {
   since?: string | undefined;
   now?: Date;
 }
+/** The group of the open version with most records that wait for answers to
+ * these questions: each by the first question it waits for. */
+function heldGroup(
+  db: Database,
+  plan: PlanReading,
+  code: PlanCode,
+  questions: ReadonlySet<string>,
+): Standing["held"] {
+  const open = table.openVersion(db)?.id;
+  if (open === undefined) return undefined;
+  const isQuestion = (id: string) =>
+    plan.records.progressFacts(id)?.kind === "question";
+  const waiting = new Map<string, string>();
+  for (const [item, on] of openWaits(db, plan, code)) {
+    // Most wait for none of yours: only then is it looked at.
+    if (![...on.keys()].some((id) => questions.has(id))) continue;
+    const first = [...on.keys()].find(isQuestion);
+    if (first !== undefined && questions.has(first) && !isQuestion(item))
+      waiting.set(item, first);
+  }
+  const groups = new Map<string, string[]>();
+  for (const chunk of chunks(waiting.keys()))
+    for (const [item, { group }] of table.entriesOf(db, open, chunk))
+      if (group)
+        groups.set(group, [...(groups.get(group) ?? []), waiting.get(item)!]);
+  const [most] = [...groups].sort(([, a], [, b]) => b.length - a.length);
+  return (
+    most && {
+      group: most[0],
+      records: most[1].length,
+      answers: new Set(most[1]).size,
+    }
+  );
+}
 /** What a project says that has no plan yet: nothing, and no refusal. */
 const orNoPlan = <T>(read: Promise<T>): Promise<T | undefined> =>
   read.catch((error: unknown) => {
@@ -297,11 +337,9 @@ export async function projectReport(
     ));
   else {
     since = await askedSince(common, asked, now);
-    found = await happened({
-      ...common,
-      bounds: [since.at],
-      most: mostOfAKind,
-    }));
+    found = inOne(
+      await happened({ ...common, bounds: [since.at], most: mostOfAKind }),
+    );
   }
   const ready = (limit: number, work?: "answer") =>
     orNoPlan(
@@ -315,17 +353,25 @@ export async function projectReport(
     );
   // A question is answered, not started: it stands with whom it is for.
   const toAnswer = (await ready(1, "answer"))?.ready ?? 0;
-  const [mine, order, counts = []] = await Promise.all([
+  const [mine, order] = await Promise.all([
     listQuestions({ ...common, you, limit: mostOfAKind, withYours: true }),
     ready(mostOfAKind + toAnswer),
-    orNoPlan(
-      withPlan(
-        { ...common, storedGraph: true, orEmpty: true },
-        false,
-        (_, plan) => plan.records.kindStatusCounts(),
-      ),
-    ),
   ]);
+  const facts = await orNoPlan(
+    withPlan({ ...common, orEmpty: true }, false, ({ db }, plan, code) => ({
+      records: plan.records
+        .kindStatusCounts()
+        .reduce((n, { count }) => n + count, 0),
+      held: mine.yours?.length
+        ? heldGroup(
+            db,
+            plan,
+            code,
+            new Set(mine.yours.map(({ question }) => question)),
+          )
+        : undefined,
+    })),
+  );
   const canBuild = (order?.ready ?? 0) - toAnswer;
   const feedback = (mine.yours ?? []).filter(({ said }) =>
       isFeedback(said.split(" ")[0]!),
@@ -370,32 +416,28 @@ export async function projectReport(
       title,
     })),
   ];
-  const { built, changes } = found,
-    records = counts.reduce((n, { count }) => n + count, 0);
   const report: ProjectReport = {
-    sentence: projectSentence({
-      isPlanRead: true,
-      hasRecords: records > 0,
-      version,
-      built: "counts" in built ? sum(built.counts) : undefined,
-      reached:
-        "counts" in changes
-          ? {
-              count: sum(changes.counts),
-              branch: changes.branch,
-              isPart: !!changes.knownFrom && changes.knownFrom > since.at,
-            }
-          : undefined,
-      said: since.said,
-      waiting: { questions, feedback },
-    }),
+    sentence: sentencesOf({
+      ...(version
+        ? {
+            version: {
+              name: versionName(version),
+              isOpen: version.open,
+              total: version.total,
+              done: version.done,
+            },
+          }
+        : {}),
+      waits: { questions, feedback },
+      ...(facts?.held ? { held: facts.held } : {}),
+    }).join(" "),
     since,
     forYou: {
       total: mine.waitsForYou,
       items: waitsOf(mine, Math.min(mine.waitsForYou, mostOfAKind)),
     },
     ...(version ? { version } : {}),
-    records,
+    records: facts?.records ?? 0,
     stuck: {
       total:
         held.length +

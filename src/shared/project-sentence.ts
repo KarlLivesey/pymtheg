@@ -1,75 +1,66 @@
 // SPDX-License-Identifier: MIT
-/** What is happening with a project, in one sentence of three facts at most:
- * how far the open version is, what was built, and what waits for you. Home
- * begins with it, and so does `pymtheg report`. */
-import type { PlanListVersion } from "./plan-list.js";
-
+/** How a project stands, in two short sentences: `pymtheg report` begins with
+ * them, and Home says the same. */
 /** `1 record`, `2,000 records`. */
 export const many = (n: number, one: string, more: string): string =>
   `${n.toLocaleString("en")} ${n === 1 ? one : more}`;
 
-export type VersionNow = Pick<
-  PlanListVersion,
-  "id" | "title" | "open" | "total" | "done"
->;
-export interface ProjectNow {
-  /** False while the plan is not read, or cannot be. */
-  isPlanRead: boolean;
-  /** False where the plan has none at all. */
-  hasRecords?: boolean;
-  /** The open version, or the last one. */
-  version?: VersionNow | undefined;
-  /** What happened in a time; each only where it is known. */
-  built?: number | undefined;
-  /** What reached the main branch; `isPart` where there can be more. */
-  reached?: { count: number; branch: string; isPart: boolean } | undefined;
-  /** That time: "since yesterday, 17:40". */
-  said: string;
-  /** What waits for whoever reads it; `isShort` where there is little room. */
-  waiting: { questions: number; feedback: number; isShort?: boolean };
-}
-export const versionName = ({ title, id }: Pick<VersionNow, "id" | "title">) =>
-  title || id;
+/** A version as a sentence begins with it: its title, else "Version 1" for one
+ * that is called v1. */
+export const versionName = ({ id, title }: { id: string; title: string }) =>
+  title || id.replace(/^v(?=\d[\d.]*$)/i, "Version ");
 
-export function projectSentence(now: ProjectNow): string {
-  const { version, built, reached, said } = now,
-    { questions, feedback, isShort } = now.waiting,
-    parts: string[] = [];
-  if (version?.open && version.total > 0)
-    parts.push(
-      `${versionName(version)} is ${version.done.toLocaleString("en")} of ${version.total.toLocaleString("en")} done`,
+/** How the project stands, as plain facts. */
+export interface Standing {
+  /** The open version, else the last one; none before the first. */
+  version?: { name: string; isOpen: boolean; total: number; done: number };
+  /** What waits for whoever is told: questions, and what was said of the
+   * project. Nothing where that is not known. */
+  waits?: { questions: number; feedback: number };
+  /** The group with most records that wait for their answers. */
+  held?: { group: string; records: number; answers: number };
+}
+/** The project in two short sentences: how far it is, and what waits for
+ * whoever is told, the most important first. */
+export function sentencesOf({ version, waits, held }: Standing): string[] {
+  const said: string[] = [];
+  if (!version) said.push("No version is open.");
+  else {
+    const { name, isOpen, total, done } = version;
+    said.push(
+      !isOpen
+        ? `${name} is finished.`
+        : !total
+          ? `${name} has no records yet.`
+          : done === total
+            ? `${name} has everything done.`
+            : done === 0
+              ? `${name} has ${many(total, "record", "records")} to build.`
+              : `${name} has ${done.toLocaleString("en")} of its ${total.toLocaleString("en")} records done.`,
     );
-  if (built)
-    parts.push(
-      `${many(built, "record got its", "records got their")} code ${said}`,
-    );
-  else if (reached?.count)
-    parts.push(
-      `${reached.isPart ? "at least " : ""}${many(reached.count, "change", "changes")} reached ${reached.branch} ${said}`,
-    );
-  if (questions && feedback)
-    parts.push(
-      isShort
-        ? `${(questions + feedback).toLocaleString("en")} things wait for you`
-        : `${many(questions, "question", "questions")} and ${many(feedback, "piece", "pieces")} of feedback wait for you`,
+  }
+  if (!waits) return said;
+  const { questions, feedback } = waits;
+  if (held)
+    said.push(
+      `${capital(few(held.records, "record", "records"))} in ${held.group} ${held.records === 1 ? "waits" : "wait"} for ${few(held.answers, "answer", "answers")} from you.`,
     );
   else if (questions)
-    parts.push(
-      `${many(questions, "question waits", "questions wait")} for you`,
+    said.push(
+      `${capital(few(questions, "question waits", "questions wait"))} for you.`,
     );
   else if (feedback)
-    parts.push(
-      `${many(feedback, "piece of feedback waits", "pieces of feedback wait")} for you`,
+    said.push(
+      `${capital(few(feedback, "piece of feedback waits", "pieces of feedback wait"))} for you.`,
     );
-  if (!parts.length)
-    return version?.open
-      ? `${versionName(version)} has no records yet.`
-      : !now.isPlanRead
-        ? ""
-        : now.hasRecords === false
-          ? "Nothing is planned here yet."
-          : "No version is open.";
-  const last = parts.length > 1 ? parts.pop()! : undefined,
-    all = parts.join("; ") + (last ? `, and ${last}` : "");
-  return `${all.charAt(0).toUpperCase()}${all.slice(1)}.`;
+  else said.push("Nothing waits for you.");
+  return said;
 }
+const words =
+  "no one two three four five six seven eight nine ten eleven twelve".split(
+    " ",
+  );
+/** A small number as a word. */
+const few = (n: number, one: string, more: string) =>
+  `${words[n] ?? n.toLocaleString("en")} ${n === 1 ? one : more}`;
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

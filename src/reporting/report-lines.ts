@@ -8,7 +8,7 @@ import type {
   Stuck,
   Waits,
 } from "../architecture/report.js";
-import { many, versionName } from "../shared/project-sentence.js";
+import { many } from "../shared/project-sentence.js";
 import { moment } from "../shared/said-time.js";
 
 const records = (n: number) => many(n, "record", "records");
@@ -74,24 +74,19 @@ function howFarLines({ version, records: all }: ProjectReport): string[] {
   if (!all)
     return [
       version?.open
-        ? `  ${versionName(version)} is open and has no records yet. Plan the first: pymtheg plan add R1 --title TITLE`
+        ? "  Plan the first record: pymtheg plan add R1 --title TITLE"
         : "  Plan what you build, in a version. Start one: pymtheg plan start v1",
     ];
+  const inPlan = `The plan has ${records(all)}`;
   if (!version?.open)
-    return [
-      `  ${version ? `${versionName(version)} is finished, and no version is open.` : "No version is open."} The plan has ${records(all)}.`,
-      "  Start one: pymtheg plan start ID",
-    ];
+    return [`  ${inPlan}. Start a version: pymtheg plan start ID`];
   const { total, done, canBuild, toAnswer, unchecked } = version,
     left = total - done;
   if (!total)
     return [
-      `  ${versionName(version)} has no records yet. The plan has ${records(all)}.`,
+      `  ${inPlan}, none of them in this version. Add one: pymtheg plan add RECORD`,
     ];
-  if (!left)
-    return [
-      `  All of ${versionName(version)} is done. Finish it, and start the next: pymtheg plan finish ID`,
-    ];
+  if (!left) return ["  Finish it, and start the next: pymtheg plan finish ID"];
   const waits = left - canBuild - toAnswer - unchecked;
   if (canBuild === left)
     return [
@@ -196,12 +191,11 @@ export function reportLines(report: ProjectReport, now: Date): string[] {
   const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1);
   return [
     sentence,
-    ...section(
-      "For you",
-      forYou.total
-        ? [...inColumns(forYou.items.map(waitsRow)), ...more(forYou)]
-        : ["  Nothing waits for you."],
-    ),
+    // The sentence says it where nothing does.
+    ...section("For you", [
+      ...inColumns(forYou.items.map(waitsRow)),
+      ...more(forYou),
+    ]),
     ...section("How far", howFarLines(report)),
     ...section("Stuck", [
       ...inColumns(stuck.items.map(stuckRow)),
