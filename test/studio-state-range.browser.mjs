@@ -147,6 +147,13 @@ try {
   await expect(max).toHaveValue("6");
   await max.fill("7");
   await page.setViewportSize({ width: 390, height: 844 });
+  // Its notice leads to the field, from the results too.
+  await showSide(page, "Results");
+  await page
+    .getByRole("button", { name: "Open range for Counter.count", exact: true })
+    .press("Enter");
+  await expect(min).toBeFocused();
+  await expect(min).toBeInViewport();
   await form
     .getByRole("button", { name: "Apply range", exact: true })
     .scrollIntoViewIfNeeded();

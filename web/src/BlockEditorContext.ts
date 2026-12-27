@@ -15,6 +15,9 @@ export interface BlockEditorProps {
   onChange: (text: string) => void;
   rangeDrafts: RangeDraft[];
   onRangeDrafts: (update: (old: RangeDraft[]) => RangeDraft[]) => void;
+  /** The one to go to, by its key. */
+  askedRange: string | undefined;
+  onRangeShown: () => void;
   onCheck: () => void;
   onText: (start?: number) => void;
   onInterface: (symbolId: string) => void;

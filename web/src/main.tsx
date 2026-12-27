@@ -67,10 +67,11 @@ import { StatusBar } from "./StatusBar";
 import { RunMark, type NotStarted } from "./RunMark";
 import { Shell } from "./Shell";
 import { ShownSlots, Slot } from "./Slots";
-import { Menu } from "./ui/Menu";
+import { Menu, type MenuAction } from "./ui/Menu";
 import { footSigns, placeNames } from "./Rail";
 import { KeysDialog, SettingsDialog } from "./StudioDialogs";
 import { HistorySpaceDialog } from "./HistorySpaceDialog";
+import { browsed } from "./useAddress";
 import { usePlaces } from "./usePlaces";
 import { designFileRow } from "./search/found-rows";
 import { SearchEverywhere } from "./search/SearchEverywhere";
@@ -106,6 +107,7 @@ import {
 import "./style.css";
 import { Button } from "./ui/Button";
 import { Notice } from "./ui/Notice";
+import { ActionGroup } from "./ui/Sheet";
 import { session } from "./session";
 import { NoSession } from "./NoSession";
 import { UndoLine } from "./ui/UndoLine";
@@ -114,6 +116,10 @@ import { useCheckAsIEdit } from "./useCheckAsIEdit";
 function App() {
   const [tryOpen, setTryOpen] = useState(false);
   const [triesAsked, setTriesAsked] = useState(0);
+  const [askedRange, setAskedRange] = useState<{
+    file: string;
+    key: string;
+  } | null>(null);
   const places = usePlaces();
   const { ask, shown } = places;
   const phone = usePhone();
@@ -169,7 +175,7 @@ function App() {
     frozen,
   );
   const report = current?.report ?? null;
-  const sides = useDesignsSides();
+  const sides = useDesignsSides(editorOpen);
   const { side, form: editorMode, ask: askPlace } = sides;
   /** To a place in the text; one the text only goes along to asks for none. */
   const setRange = useCallback(
@@ -667,20 +673,22 @@ function App() {
     setVersionsOpen(false);
   };
   const goOnFromDialog = useDialogFocus(openDialogs, closeDialogs);
-  // Back and Forward leave a dialog as Escape does: its form is kept.
+  // Back and Forward leave a dialog as Escape does: its form is kept. In Designs
+  // it is a step of its own (useDesignsAddress): one stays there.
   const leaveDialogs = useEffectEvent(() => {
     if (modalOpen) closeDialogs();
   });
   useEffect(() => {
     const went = () => leaveDialogs();
-    window.addEventListener("popstate", went);
-    return () => window.removeEventListener("popstate", went);
+    window.addEventListener(browsed, went);
+    return () => window.removeEventListener(browsed, went);
   }, []);
   useDesignsAddress({
     places,
     file: source.recoveryFile,
     files: project?.files,
     sides,
+    isDialogOpen: modalOpen,
     openFile,
   });
   useEffect(() => {
@@ -739,6 +747,17 @@ function App() {
     else resetFindingFilters();
     selection.selectTab(view, true);
   }
+  const fileActions: MenuAction[] = [
+    {
+      label: dirty ? "Revert to saved…" : "Read again from disk",
+      disabled: frozen,
+      onSelect: () => void reloadFile(),
+    },
+    {
+      label: "Import check report",
+      onSelect: () => reportInput.current?.click(),
+    },
+  ];
   const asksTrust = project?.trust === "unanswered";
   const hasNoDesign = !file && project?.files.length === 0;
   // On a phone under the text, where there is one.
@@ -760,12 +779,23 @@ function App() {
       }
     >
       <Shell
+        sheet={
+          phone && editorOpen
+            ? {
+                label: "Actions",
+                isOpen: sides.over === "actions",
+                onOpen: () => sides.setOver("actions"),
+                onClose: sides.closeOver,
+                buttonRef: projectButton,
+              }
+            : undefined
+        }
         project={projectName}
         projectTitle={project?.root}
         place={places.place}
         connected={connected}
         blocked={modalOpen}
-        isCovered={editorOpen && sides.isListBehind && sides.isListOpen}
+        isCovered={editorOpen && sides.isListBehind && sides.over === "list"}
         main={main}
         onGo={places.go}
         onKeys={() => setKeysOpen(true)}
@@ -880,7 +910,7 @@ function App() {
         }
         side={
           editorOpen &&
-          (!sides.isListBehind || sides.isListOpen) && (
+          (!sides.isListBehind || sides.over === "list") && (
             <FileExplorer
               project={project}
               file={file}
@@ -890,12 +920,10 @@ function App() {
               architectureOpen={false}
               onNewDesign={openNewDesign}
               onOpen={(path) => {
-                sides.setListOpen(false);
+                sides.closeOver();
                 void openFile(path);
               }}
-              onClose={
-                sides.isListBehind ? () => sides.setListOpen(false) : undefined
-              }
+              onClose={sides.isListBehind ? sides.closeOver : undefined}
             />
           )
         }
@@ -1071,24 +1099,23 @@ function App() {
         )}
         {editorOpen && (
           <>
-            <Slot name="end">
-              <Menu
-                label={sides.isListBehind ? "Actions" : "More"}
-                className="button secondary in-bar"
-                buttonRef={projectButton}
-                items={[
-                  {
-                    label: dirty ? "Revert to saved…" : "Read again from disk",
-                    disabled: frozen,
-                    onSelect: () => void reloadFile(),
-                  },
-                  {
-                    label: "Import check report",
-                    onSelect: () => reportInput.current?.click(),
-                  },
-                ]}
+            {phone ? (
+              <ActionGroup
+                title="This file"
+                order={4}
+                items={fileActions}
+                onDone={sides.closeOver}
               />
-            </Slot>
+            ) : (
+              <Slot name="end">
+                <Menu
+                  label="More"
+                  className="button secondary in-bar"
+                  buttonRef={projectButton}
+                  items={fileActions}
+                />
+              </Slot>
+            )}
             {(file || !project) && (
               <WorkspaceToolbar
                 sides={sides}
@@ -1163,6 +1190,7 @@ function App() {
               declarationForms={declarationForms}
               onOpenRange={(draft) => {
                 askPlace("blocks");
+                setAskedRange(draft);
                 void openFile(draft.file);
               }}
               recoveryNotice={recoveryNotice}
@@ -1191,6 +1219,8 @@ function App() {
                   <SourcePane
                     side={side}
                     onPlace={askPlace}
+                    over={sides.over}
+                    onOver={sides.setOver}
                     below={phone && statusBar}
                     file={file}
                     path={sourcePath}
@@ -1235,6 +1265,10 @@ function App() {
                         : undefined
                     }
                     rangeDrafts={rangeDrafts}
+                    askedRange={
+                      askedRange?.file === file ? askedRange.key : undefined
+                    }
+                    onRangeShown={() => setAskedRange(null)}
                     setRangeDrafts={setRangeDrafts}
                     onInterface={(id) => void interfaceForm.openInterface(id)}
                     onType={(id) => void typeForm.openType(id)}

@@ -412,22 +412,9 @@
   .tools-end {
     margin-left: auto;
   }
-  /* The editor has the most tools: how one works and the menu, then what
-     one runs. They come in parts, so their place is kept. */
+  /* The editor's stand in one line: the rest is in the sheet of actions. */
   .app-shell:not(.architecture-mode) .tools {
-    min-height: 76px;
-    align-content: flex-start;
-  }
-  .app-shell:not(.architecture-mode) .tools-filter {
-    padding-left: 0;
-  }
-  .tools-actions:has(.run-controls) {
-    order: 1;
-    flex: 1 1 100%;
-    margin-left: 0;
-  }
-  .tools .run-controls {
-    flex: 1;
+    min-height: 48px;
   }
   .app-shell:not(.architecture-mode) .tools-views {
     flex: none;
@@ -512,7 +499,7 @@
   .app-shell:has(main:not([hidden]) .work-area[data-side="text"]) {
     display: flex;
     flex-direction: column;
-    height: 100dvh;
+    height: var(--seen, 100dvh);
     min-height: 0;
   }
   .app-shell:has(main:not([hidden]) .work-area[data-side="text"]) > .stage {
@@ -530,7 +517,7 @@
       gap: 0;
     }
     .app-shell:has(.work-area) .tools-views button,
-    .app-shell:has(.work-area) :is(.tools-filter, .tools-end) .button {
+    .app-shell:has(.work-area) :is(.tools-actions, .tools-sheet) .button {
       padding-inline: 6px;
     }
     .app-shell:has(.work-area) .tools-views + .tools-filter:not(:empty) {
@@ -564,12 +551,27 @@
     padding-inline: var(--space-1);
   }
 }
-/* While one types on a phone the keyboard has the room of the places. */
-@media (max-width: 700px) and (max-height: 520px) {
-  :root:has(:is(input, textarea, .cm-content):focus) {
+/* While one types on a phone the keyboard has the room of the places, and in
+   a text that of the tools too (useTyping.ts). */
+:root[data-typing] .tools {
+  display: none;
+}
+:root[data-typing] .app-shell {
+  height: var(--seen);
+}
+@media (max-width: 700px) {
+  :root[data-typing] {
     --places: 0px;
   }
-  :root:has(:is(input, textarea, .cm-content):focus) .rail {
+  :root[data-typing] .rail {
+    display: none;
+  }
+}
+@media (max-width: 700px) and (max-height: 520px) {
+  :root:has(:is(input, textarea):focus) {
+    --places: 0px;
+  }
+  :root:has(:is(input, textarea):focus) .rail {
     display: none;
   }
 }

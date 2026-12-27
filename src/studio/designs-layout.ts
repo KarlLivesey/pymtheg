@@ -22,6 +22,22 @@ export const designsLayout = (width: number): DesignsLayout => ({
   list: width >= listFrom ? "beside" : "behind",
 });
 
+/** Below this there is no room for the tools beside a text one types in. */
+const lowBelow = 520;
+
+/** One types where there is little height: the keyboard of a phone has the
+ * rest, or the phone lies on its side. The name and Save stay then, and what
+ * one needs next is in the last line. A real keyboard takes no height, and
+ * beside the results nothing gives way. */
+export const isTyping = (seen: {
+  width: number;
+  height: number;
+  hasTextFocus: boolean;
+}): boolean =>
+  seen.hasTextFocus &&
+  designsLayout(seen.width).sides === "one" &&
+  seen.height < lowBelow;
+
 /** The text of a design, or its blocks. */
 export type Form = "text" | "blocks";
 
@@ -32,6 +48,26 @@ export interface DesignPlace {
   /** Of the results: the findings, the trace and the others. */
   view: string;
   form: Form;
+}
+
+/** What lies over a design, one at a time: on a phone its actions or the list
+ * of all, anywhere the blocks one can add to the text or what goes in and comes
+ * back. */
+export const overs = ["actions", "list", "block", "interface"] as const;
+export type Over = (typeof overs)[number];
+
+/** What of it is open: only what its place in sight has. A modal in a hidden
+ * place would hold everything and could not be seen. */
+export function openOver(
+  over: Over | null,
+  { sides, list }: DesignsLayout,
+  { side, form }: DesignPlace,
+): Over | null {
+  const isThere =
+    over === "actions" || over === "list"
+      ? list === "behind"
+      : form === "text" && (sides === "both" || side === "text");
+  return isThere ? over : null;
 }
 
 /** What is asked for. Each names all that has to be there for it, so that

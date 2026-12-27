@@ -239,6 +239,19 @@ function onLine(state: EditorState, from: number) {
   return found.sort((a, b) => +isError(b.fault) - +isError(a.fault));
 }
 
+/** The next one from a place whose line is as it was checked, or the one
+ * before; after the last comes the first. */
+export function faultFrom(state: EditorState, at: number, backwards: boolean) {
+  const known: Fault[] = [];
+  const { marks } = state.field(field);
+  marks.between(0, state.doc.length, (from, to, one) => {
+    if (!isOld(one)) known.push({ ...faultOf(one), from, to });
+  });
+  return backwards
+    ? (known.filter(({ from }) => from < at).at(-1) ?? known.at(-1))
+    : (known.find(({ from }) => from > at) ?? known[0]);
+}
+
 /** What was found at a place, in words, for a tooltip. */
 export function foundAt(state: EditorState, position: number) {
   const words: string[] = [];

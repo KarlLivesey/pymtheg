@@ -13,6 +13,7 @@ import type { Place } from "./address";
 import { placeNames, Rail } from "./Rail";
 import { SlotsContext, type SlotElements } from "./Slots";
 import { NoticeLine } from "./ui/Notice";
+import { Sheet } from "./ui/Sheet";
 import { useStudioKeys } from "./useStudioKeys";
 import "./shell.css";
 
@@ -27,6 +28,7 @@ export function Shell({
   foot,
   search,
   end,
+  sheet,
   side,
   children,
   onGo,
@@ -46,6 +48,8 @@ export function Shell({
   search?: ReactNode;
   /** At the end of the first row: the run, a lost connection, a question. */
   end: ReactNode;
+  /** One sheet for all that can be done in the view: on a phone. */
+  sheet: Omit<Parameters<typeof Sheet>[0], "onElement"> | undefined;
   /** A list of its own beside the view (the design files). */
   side: ReactNode;
   children: ReactNode;
@@ -57,11 +61,21 @@ export function Shell({
   const [filter, setFilter] = useState<HTMLElement | null>(null);
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const [last, setLast] = useState<HTMLElement | null>(null);
+  const [group, setGroup] = useState<HTMLElement | null>(null);
   const [run, setRun] = useState<HTMLElement | null>(null);
   const [notices, setNotices] = useState<HTMLElement | null>(null);
   const slots = useMemo<SlotElements>(
-    () => ({ where, views, filter, actions, end: last, run, notices }),
-    [where, views, filter, actions, last, run, notices],
+    () => ({
+      where,
+      views,
+      filter,
+      actions,
+      end: last,
+      sheet: group,
+      run,
+      notices,
+    }),
+    [where, views, filter, actions, last, group, run, notices],
   );
   // Gone to by key, a place is heard by its name and read from its start.
   const [byKey, setByKey] = useState(0);
@@ -114,6 +128,11 @@ export function Shell({
           <div className="tools-filter" ref={setFilter} />
           <div className="tools-actions" ref={setActions} />
           <div className="tools-end" ref={setLast} />
+          {sheet && (
+            <div className="tools-sheet">
+              <Sheet {...sheet} onElement={setGroup} />
+            </div>
+          )}
         </section>
         {side}
         <main
