@@ -45,6 +45,8 @@ import { writeAddress } from "../address";
 import type { IsYours } from "./slates";
 import { InPlace } from "./InPlace";
 import { beginEdit, editOf, useEdit, type Edit } from "./edit-drafts";
+import { Tickets } from "./Tickets";
+import { ticketsOf } from "../../../src/shared/ticket-names";
 import { useRecordEdit, type Base, type EditedField } from "./useRecordEdit";
 import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
@@ -589,6 +591,7 @@ export function Inspector({
           ))}
         </Few>
       )}
+      <Tickets names={ticketsOf(data)} patterns={stands?.ticketPatterns} />
       {code}
       <History key={`history ${entity.id}`} item={id} changes={changes} />
       <details>

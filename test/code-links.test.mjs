@@ -498,6 +498,50 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       M9: "missing: No symbol",
       M10: "proposed function handle",
     });
+    // A ticket's name becomes an address by the patterns given here: this
+    // machine's before the project's, then the longest. None can send the
+    // name to a server of its choice.
+    const tickets = (...args) => pym(root, "tickets", ...args);
+    const address = async (...args) =>
+      assert.equal((await tickets("address", ...args)).code, 0);
+    const shownTickets = async () =>
+      (await pym(root, "plan", "item", "M8")).stdout
+        .split("\n")
+        .filter((line) => line.startsWith("  ticket: "))
+        .map((line) => line.slice(10));
+    const named = ["--ticket", "SHOP-142", "--ticket", "#7"];
+    await pym(root, "plan", "add", "M8", ...named);
+    assert.deepEqual(await shownTickets(), ["SHOP-142", "#7"]);
+    await address("*", "https://all.example/?q={name}", "--in-project");
+    await address("SHOP-*", "https://shop.example/{*}/{name}", "--in-project");
+    assert.deepEqual(await shownTickets(), [
+      "SHOP-142 https://shop.example/142/SHOP-142 (address from the project)",
+      "#7 https://all.example/?q=%237 (address from the project)",
+    ]);
+    await address("s*", "https://mine.example/{name}");
+    assert.equal(
+      (await shownTickets())[0],
+      "SHOP-142 https://mine.example/SHOP-142",
+    );
+    for (const [pattern, wrong] of [
+      ["A-*", "javascript:alert('{name}')"],
+      ["A-*", "https://{*}.example/"],
+      ["A-*", "https://a@b.example/{name}"],
+      ["A-*", "https://b.example/"],
+      ["A-1", "https://b.example/{name}"],
+    ])
+      assert.match(
+        (await tickets("address", pattern, wrong)).stderr,
+        /Nothing was changed\.\n$/,
+        wrong,
+      );
+    await writeFile(join(root, ".pymtheg/tickets.json"), "<<<<<<< ours\n");
+    assert.deepEqual(await shownTickets(), [
+      "SHOP-142 https://mine.example/SHOP-142",
+      "#7",
+    ]);
+    assert.equal((await tickets()).code, 3);
+    await rm(join(root, ".pymtheg/tickets.json"));
     // Rows an earlier version wrote hold a root location as written (".")
     // under an older rule: read from the plan documents until rebuilt, so
     // the overlay finds the record placed at the root, and a record an

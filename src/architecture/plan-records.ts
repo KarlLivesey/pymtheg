@@ -8,6 +8,7 @@ import { newPlanItem } from "./planning.js";
 import { functionDesignOf, type FunctionDesign } from "./function-design.js";
 import { parentLoops } from "./planning-integrity.js";
 import { refusedStatus } from "./plan-status.js";
+import { changeTickets } from "./tickets.js";
 import { PlanVersionError } from "./plan-versions.js";
 import { canonicalPlanPath, planItemSchema, type PlanItem } from "./schema.js";
 
@@ -39,6 +40,10 @@ export interface PlanRecordInput {
   connections?: { kind: ConnectionKind; to: string }[] | undefined;
   /** Planned connections from this record, removed. Each must exist. */
   disconnect?: { kind: ConnectionKind; to: string }[] | undefined;
+  /** Tickets it is about, by name, added to those it has. */
+  tickets?: string[] | undefined;
+  /** Tickets taken off it. Each must be on it. */
+  dropTickets?: string[] | undefined;
   /** The heading this record is planned from (its identity, `heading:…`):
    * a `supports` link to it (plan-from-document.ts). */
   heading?: string | undefined;
@@ -75,6 +80,8 @@ const changesRecord = (input: PlanRecordInput) =>
   input.status !== undefined ||
   !!input.connections?.length ||
   !!input.disconnect?.length ||
+  !!input.tickets?.length ||
+  !!input.dropTickets?.length ||
   input.heading !== undefined ||
   input.fromHeading !== undefined ||
   input.renameFrom !== undefined;
@@ -229,6 +236,7 @@ export function planRecords(
       if (input.functionDesign === null) delete record.functionDesign;
       else record.functionDesign = input.functionDesign;
     }
+    changeTickets(record, input.tickets, input.dropTickets);
     if (input.owner?.trim()) record.owner = input.owner.trim();
     if (input.fromHeading) record.fromHeading = input.fromHeading;
     for (const gone of input.disconnect ?? []) {

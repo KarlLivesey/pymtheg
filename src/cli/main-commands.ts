@@ -142,6 +142,8 @@ try {
   } else if (args[0] === "trust") {
     const { trustCommand } = await import("./main-trust.js");
     await trustCommand(await startedRun());
+  } else if (args[0] === "tickets") {
+    await (await import("./tickets.js")).ticketsCommand(args.slice(1));
   } else if (args[0] === "install" || args[0] === "uninstall") {
     process.exitCode = await (
       await import("./install.js")

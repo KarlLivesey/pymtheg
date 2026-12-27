@@ -660,6 +660,36 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         .code.map((c) => c.identity),
       ["CallerGo"],
     );
+    // A record names tickets, and is found by one. That is no change of what
+    // it says: its code asks for no review.
+    const naming = (item, more) =>
+      call("plan_versions", { action: "plan", items: [{ item, ...more }] });
+    const withTickets = await naming("R11", { tickets: ["SHOP-142", "#7"] });
+    assert.deepEqual(withTickets.receipt.items[0].changed, ["tickets"]);
+    await naming("R11", { tickets: ["shop-142"], dropTickets: ["#7"] });
+    const byTicket = await call("plan_versions", {
+      action: "item",
+      item: "shop-142",
+    });
+    assert.deepEqual(
+      [byTicket.item, byTicket.tickets, byTicket.code.map((c) => c.state)],
+      ["R11", ["SHOP-142"], ["ok"]],
+    );
+    await naming("R10", { tickets: ["SHOP-142"] });
+    for (const [asked, says] of [
+      [
+        { action: "item", item: "SHOP-142" },
+        /^2 records name the ticket SHOP-142: R10 Zzz tally; R11 Calls the/,
+      ],
+      [
+        { action: "plan", items: [{ item: "R10", dropTickets: ["#7"] }] },
+        /^R10 does not name the ticket #7\. Nothing was saved\.$/,
+      ],
+    ])
+      assert.match(
+        (await raw("plan_versions", asked)).structuredContent.error.message,
+        says,
+      );
     const refusedCode = await raw("plan_versions", {
       action: "plan",
       items: [{ item: "R12", title: "Nowhere", code: ["NoSuchSymbol"] }],

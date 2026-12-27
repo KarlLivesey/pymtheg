@@ -30,6 +30,10 @@ const commands = [
     "Why something is as it is: who decided it, what else was offered and what stood before. Where nothing says why, it says so.",
   ],
   [
+    "tickets [address PATTERN ADDRESS|--remove [--in-project]] [--root DIRECTORY]",
+    "Where the tickets that records name are found: SHOP-* at https://tracker.example/browse/{name}. Kept on this machine, or in the project for everybody.",
+  ],
+  [
     "init [DIRECTORY] [--name NAME] [--trust | --source-only] [--import-docs] [--resolutions FILE] [--allow-broken-links] [--format text|json]",
     "Start here: create .pymtheg/ without overwriting existing work; old layouts are unused. Asks once whether you trust the repository (--trust or --source-only answers it).",
   ],
