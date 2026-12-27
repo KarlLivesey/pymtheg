@@ -122,6 +122,9 @@ export async function changesToMain(
   from: string,
   most: number,
   signal?: AbortSignal,
+  /** How many commits Git is asked for at once: a command has a longest
+   * length, on Windows some 800 of them. */
+  atOnce = 200,
 ): Promise<MainChanges | undefined> {
   const tree = workTreeRoot(root),
     folder = tree && gitDirectoryOf(tree);
@@ -154,20 +157,23 @@ export async function changesToMain(
     });
   const newestFirst = all.toSorted((a, b) => b.at - a.at),
     shown = newestFirst.slice(0, most).map(({ commit }) => commit);
-  const said = shown.length
-    ? await git(
-        root,
-        [
-          "log",
-          "--no-walk=unsorted",
-          `--format=%ct${FIELD}%P${FIELD}%s${FIELD}%b${END}`,
-          ...shown,
-          "--",
-        ],
-        signal,
-      )
-    : "";
-  if (said === undefined) return undefined;
+  const latest: MainChange[] = [];
+  while (latest.length < shown.length) {
+    const said = await git(
+      root,
+      [
+        "log",
+        "--no-walk=unsorted",
+        `--format=%ct${FIELD}%P${FIELD}%s${FIELD}%b${END}`,
+        ...shown.slice(latest.length, latest.length + atOnce),
+        "--",
+      ],
+      signal,
+    );
+    const read = said?.split(END).filter((one) => one.trim());
+    if (!read?.length) return undefined;
+    latest.push(...read.map((one) => changeOf(one.trimStart())));
+  }
   const cuts = cutText.split("\n").filter(Boolean);
   const cut = cuts.length
     ? all.find(({ commit }) => cuts.includes(commit))
@@ -180,10 +186,7 @@ export async function changesToMain(
     times: newestFirst
       .slice(0, older < 0 ? undefined : older)
       .map(({ at }) => isoOf(at)),
-    latest: said
-      .split(END)
-      .filter((one) => one.trim())
-      .map((one) => changeOf(one.trimStart())),
+    latest,
     ...(cutAt && cutAt >= from ? { knownFrom: cutAt } : {}),
   };
   if (key) {
