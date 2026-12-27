@@ -2,13 +2,12 @@
 import {
   Fragment,
   useEffect,
-  useEffectEvent,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from "react";
 import type { DesignFocus, Neighbour } from "../../src/studio/design-focus";
-import type { DesignRecordPage } from "../../src/studio/design-graph";
 import { usePanelRead } from "./usePanelRead";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { isFunctionKind } from "../../src/architecture/function-design";
@@ -33,8 +32,8 @@ function LinkCard({ node, follow }: { node: Neighbour; follow: Follow }) {
     >
       <strong>{node.unresolved ? node.id : node.title}</strong>
       <span>
+        {!node.unresolved && `${node.id.slice(5)} `}
         {node.kind}
-        {!node.unresolved && ` · ${node.id.slice(5)}`}
       </span>
     </button>
   );
@@ -43,7 +42,7 @@ function LinkCard({ node, follow }: { node: Neighbour; follow: Follow }) {
 export function connectionLabel(relation: string, incoming: boolean) {
   if (relation === "calls") return incoming ? "Called by" : "Calls";
   if (relation === "uses-type") return incoming ? "Used by" : "Types used";
-  if (relation === "depends-on") return incoming ? "Needed by" : "Depends on";
+  if (relation === "depends-on") return incoming ? "Needed by" : "Needs";
   if (relation === "part of") return incoming ? "Contains" : "Part of";
   if (relation === "contains") return "Contains";
   return (incoming ? "Incoming · " : "") + relation.replaceAll("-", " ");
@@ -67,7 +66,7 @@ function Connections({
   move: (offset: number) => void;
 }) {
   const incoming = side === "incoming";
-  const title = incoming ? "Incoming" : "Outgoing";
+  const title = incoming ? "What needs it" : "What it needs";
   const section = useRef<HTMLElement>(null);
   const paged = page.previous !== null || page.next !== null;
   function turn(to: number | null) {
@@ -86,46 +85,39 @@ function Connections({
     list.push(node);
     groups.set(label, list);
   }
+  if (!paged && !page.items.length) return null;
   return (
     <section
       ref={section}
       className={"design-links " + side}
       aria-label={title}
     >
-      <div className="design-direction">
-        <span>
-          {title} <span aria-hidden="true">→</span>
-        </span>
-        {paged && (
-          <>
-            <span role="status">
-              {busy
-                ? "Loading…"
-                : page.items.length
-                  ? `${offset + 1}–${offset + page.items.length}`
-                  : "No links"}
-            </span>
-            <div className="design-pager">
-              <button
-                className="text-link"
-                aria-disabled={busy || page.previous === null}
-                onClick={() => turn(page.previous)}
-              >
-                Previous
-              </button>
-              <button
-                className="text-link"
-                aria-disabled={busy || page.next === null}
-                onClick={() => turn(page.next)}
-              >
-                Next
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-      {!busy && !page.items.length && (
-        <p className="muted">No {side} plan links on this page.</p>
+      {paged && (
+        <div className="design-direction">
+          <span role="status">
+            {busy
+              ? "Loading…"
+              : page.items.length
+                ? `${offset + 1}–${offset + page.items.length}`
+                : "No links"}
+          </span>
+          <div className="design-pager">
+            <button
+              className="text-link"
+              aria-disabled={busy || page.previous === null}
+              onClick={() => turn(page.previous)}
+            >
+              Previous
+            </button>
+            <button
+              className="text-link"
+              aria-disabled={busy || page.next === null}
+              onClick={() => turn(page.next)}
+            >
+              Next
+            </button>
+          </div>
+        </div>
       )}
       {[...groups].map(([name, items]) => (
         <div key={name} inert={busy}>
@@ -158,67 +150,18 @@ function Connections({
   );
 }
 
-export function useDesignFocus(
-  stop: Stop | undefined,
-  group: string,
-  refresh: number,
-) {
+export function useDesignFocus(stop: Stop | undefined, refresh: number) {
   const query = new URLSearchParams();
   if (stop) {
     query.set("id", stop.id);
     query.set("incoming", String(stop.incoming));
     query.set("outgoing", String(stop.outgoing));
-    if (group.startsWith("plan:")) query.set("group", group);
   }
   return usePanelRead<DesignFocus>(
     stop ? "architecture/design-focus?" + query.toString() : "",
     refresh,
-    group,
+    "",
     stop?.id,
-  );
-}
-
-type ShowGroup = (page: DesignRecordPage) => void;
-
-/** Keep the card open until its page arrives. Tie the request to this
- * card's answer so that a refresh cancels the jump. */
-function ShowInGroup({
-  record,
-  show,
-}: {
-  record: DesignFocus | undefined;
-  show: ShowGroup;
-}) {
-  const [requested, setRequested] = useState<DesignFocus>();
-  const active = record && requested === record;
-  const { data, error, retry } = usePanelRead<DesignRecordPage>(
-    active
-      ? "architecture/design-graph?" +
-          new URLSearchParams({ record: record.id }).toString()
-      : "",
-    record ?? "",
-  );
-  const arrive = useEffectEvent(show);
-  useEffect(() => {
-    if (data) arrive(data);
-  }, [data]);
-  const loading = active && !error;
-  return (
-    <>
-      <button
-        className="text-link"
-        aria-disabled={!record}
-        onClick={() => {
-          if (!record) return;
-          if (error) retry();
-          else setRequested(loading ? undefined : record);
-        }}
-      >
-        {loading ? "Cancel" : error ? "Retry group" : "Show in group"}
-      </button>
-      {loading && <span role="status">Opening group…</span>}
-      {error && <span role="alert">{error}</span>}
-    </>
   );
 }
 
@@ -229,7 +172,7 @@ export function DesignFocusView({
   follow,
   move,
   open,
-  showGroup,
+  state,
 }: {
   graph: RefObject<HTMLElement | null>;
   stop: Stop;
@@ -237,7 +180,8 @@ export function DesignFocusView({
   follow: Follow;
   move: (next: Stop) => void;
   open: (action: RecordAction) => void;
-  showGroup: ShowGroup;
+  /** How it stands. */
+  state: ReactNode;
 }) {
   const record = read.last;
   const [change, setChange] = useState<CallChange>();
@@ -245,7 +189,8 @@ export function DesignFocusView({
   // Focus the graph on entry. When the reply arrives, leave focus alone
   // if the user has moved elsewhere, for example to start another search.
   const leaving = useFocusOnRemoval(graph);
-  const opening = useRef(true);
+  // Who goes over the map with the keys stays on it.
+  const opening = useRef(!document.activeElement?.closest(".plan-map"));
   const heading = useRef<HTMLHeadingElement>(null);
   const retry = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -284,9 +229,8 @@ export function DesignFocusView({
             </button>
           )}
           <span>
-            {record.kind} · {record.id.slice(5)}
+            {record.id.slice(5)} {record.kind}
           </span>
-          <ShowInGroup record={read.data} show={showGroup} />
           <button className="text-link" onClick={() => open({ id: record.id })}>
             Open in the list
           </button>
@@ -294,6 +238,7 @@ export function DesignFocusView({
         <h2 ref={heading} tabIndex={-1}>
           {record.title}
         </h2>
+        {state}
         {graphEditable(kind) && (
           <div className="design-actions">
             {showAddFunction && (

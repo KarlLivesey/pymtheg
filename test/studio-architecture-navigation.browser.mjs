@@ -361,7 +361,7 @@ try {
   };
   await shown(
     "view=design-graph",
-    page.getByRole("region", { name: "Design graph", exact: true }),
+    page.getByRole("region", { name: "Map of the plan", exact: true }),
   );
   await shown(
     "view=code-graph",
@@ -458,7 +458,7 @@ try {
   await expect(row("Added from the map")).toHaveCount(1);
   await expect(page).toHaveURL(/#view=plan$/);
   await expect(
-    page.getByRole("region", { name: "Design graph", exact: true }),
+    page.getByRole("region", { name: "Map of the plan", exact: true }),
   ).toHaveCount(0);
   // Back drops a record that waits for an open form to close.
   await changePlanVersion({

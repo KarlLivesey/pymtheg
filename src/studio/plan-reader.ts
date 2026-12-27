@@ -17,16 +17,21 @@ import {
   closeStoreReadWorkers,
   fileIdentity,
   openArchitectureStore,
+  storeActiveRevisionId,
   storeSnapshotChanged,
   type ArchitectureStore,
 } from "../architecture/store.js";
 import { hasCodeLinkTable } from "../architecture/store-records.js";
 import type { PlanList, RecordInVersion } from "../shared/plan-list.js";
+import type { MapTies, PlanMap } from "../shared/plan-map.js";
+import { emptyMap, mapTies, planMap } from "./plan-map.js";
 import { storagePath } from "../storage/local.js";
 import type { WorkIssue } from "../architecture/work.js";
 import { StudioError } from "./errors.js";
 import {
+  checkStanding,
   createPlanStanding,
+  orderStanding,
   withStanding,
   type PlanStanding,
 } from "./plan-standing.js";
@@ -47,13 +52,18 @@ export interface PlanAnswers {
   list: PlanList | null;
   issues: WorkIssue[];
   version: RecordInVersion;
+  map: PlanMap;
+  ties: MapTies;
 }
 export type PlanAsk =
   | { what: "list"; ask: PlanListAsk }
   /** Everything the checks say about one record. */
   | { what: "issues"; id: string; revision?: string | undefined }
   /** How one record stands in the open version. */
-  | { what: "version"; id: string; revision?: string | undefined };
+  | { what: "version"; id: string; revision?: string | undefined }
+  /** All records by what they belong to, and what goes with one of them. */
+  | { what: "map" }
+  | { what: "ties"; id: string };
 
 /** A plan opened to be read. */
 export interface OpenPlan {
@@ -92,6 +102,15 @@ export function answerPlan(
     return withStanding(standing, signal, async () => {
       const source = { architecture, sources: service.sources, standing };
       if (asked.what === "list") return planList(source, asked.ask, signal);
+      if (asked.what === "map" || asked.what === "ties") {
+        if (!storeActiveRevisionId(standing.store) && asked.what === "map")
+          return emptyMap;
+        await checkStanding(standing, asked.what === "map");
+        await orderStanding(standing, signal);
+        return asked.what === "map"
+          ? planMap(standing)
+          : mapTies(standing, asked.id);
+      }
       return asked.what === "version"
         ? recordInVersion(source, asked, signal)
         : recordIssues(source, asked, signal);

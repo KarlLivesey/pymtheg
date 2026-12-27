@@ -43,7 +43,6 @@ import type {
 import { linkCandidates } from "../architecture/code-links-candidates.js";
 import { CodeLinkError } from "../architecture/code-links-types.js";
 import { designFocus } from "./design-focus.js";
-import { designGraphLevel, designRecordPage } from "./design-graph.js";
 import { recordPickerPage } from "./service-record-picker.js";
 import { askPlan } from "./plan-reader.js";
 import { planShownStates } from "../architecture/plan-shown-state.js";
@@ -72,43 +71,27 @@ export async function architectureReadRoutes({
     url.pathname === "/api/architecture/design-focus"
   ) {
     const id = url.searchParams.get("id") ?? "";
-    const group = url.searchParams.get("group") ?? "";
     const incoming = Number(url.searchParams.get("incoming") ?? 0);
     const outgoing = Number(url.searchParams.get("outgoing") ?? 0);
     if (
       !planId(id) ||
-      (group && !planId(group)) ||
       ![incoming, outgoing].every((n) => Number.isSafeInteger(n) && n >= 0)
     )
       throw new StudioError(400, "Invalid design graph record or page");
     return send(
-      await designFocus(service.architecture, id, incoming, outgoing, group),
+      await designFocus(service.architecture, id, incoming, outgoing),
     );
   }
-  if (
-    req.method === "GET" &&
-    url.pathname === "/api/architecture/design-graph"
-  ) {
-    const group = url.searchParams.get("group") ?? "";
-    const anchor = url.searchParams.get("anchor") ?? "";
-    const record = url.searchParams.get("record");
-    const id = group || anchor;
-    const offset = Number(url.searchParams.get("offset") ?? 0);
-    if (record !== null) {
-      if (!planId(record) || id || offset !== 0)
-        throw new StudioError(400, "Invalid design graph record or page");
-      return send(await designRecordPage(service.architecture, record));
-    }
-    if (
-      (anchor && (group || offset)) ||
-      id.length > 4096 ||
-      (id && !/^(plan|folder):/.test(id)) ||
-      !Number.isSafeInteger(offset) ||
-      offset < 0
-    )
-      throw new StudioError(400, "Invalid design graph level");
+  if (req.method === "GET" && url.pathname === "/api/architecture/plan-map") {
+    const id = url.searchParams.get("record");
+    if (id !== null && !planId(id))
+      throw new StudioError(400, "Choose a record of the plan");
     return send(
-      await designGraphLevel(service.architecture, group, offset, anchor),
+      await askPlan(
+        service,
+        id === null ? { what: "map" } : { what: "ties", id },
+        abortOnClose(res).signal,
+      ),
     );
   }
   if (

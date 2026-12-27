@@ -197,7 +197,7 @@ try {
   ).toBeFocused();
   await page.goBack();
   await expect(
-    graph.getByRole("button", { name: "Open Pricing rules" }),
+    graph.getByRole("group", { name: /^Pricing rules, 0 of 1/ }),
   ).toBeVisible();
   // A browser that refuses to keep anything shows Studio all the same.
   const strict = await (await browser.newContext()).newPage();
