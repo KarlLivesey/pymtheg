@@ -121,7 +121,9 @@ export function useRecordEdit(
       answer: "saved",
     })) as { id: string };
     // As it is stored: a save can change more than it was given.
-    const stored = await readRecord(revision, id, never);
+    const stored = await readRecord(revision, id, never, (path, signal) =>
+      api(path, undefined, signal),
+    );
     return (left.current = {
       ...planEdit(stored),
       revision,

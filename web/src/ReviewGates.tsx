@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState, type RefObject } from "react";
-import { api, ApiError } from "./api";
+import { api, ApiError, readUntilAnswered } from "./api";
 import { ReviewTargets, type Gate } from "./ReviewTargets";
 import { ReviewGateForm, type GateDefinition } from "./ReviewGateForm";
 import { Button } from "./ui/Button";
@@ -52,7 +52,7 @@ export function ReviewGates({
     setRemoving(null);
   useEffect(() => {
     const request = new AbortController();
-    api("plan-versions/reviews", undefined, request.signal)
+    readUntilAnswered("plan-versions/reviews", request.signal)
       .then((value) => {
         if (request.signal.aborted) return;
         setReviews(value as Reviews);
