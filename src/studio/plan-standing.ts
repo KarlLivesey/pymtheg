@@ -120,7 +120,8 @@ export function createPlanStanding(
      CREATE TEMP TABLE trouble (id TEXT PRIMARY KEY, brief TEXT NOT NULL, more INTEGER NOT NULL, drift INTEGER NOT NULL) WITHOUT ROWID;
      CREATE TEMP TABLE code_issues (place INTEGER PRIMARY KEY, id TEXT NOT NULL, issue TEXT NOT NULL);
      CREATE INDEX temp.code_issues_id ON code_issues (id);
-     CREATE TEMP TABLE ordered (place INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, waits_for TEXT NOT NULL, waits INTEGER NOT NULL, awaited INTEGER NOT NULL, work TEXT NOT NULL);`,
+     CREATE TEMP TABLE progressed (item TEXT PRIMARY KEY, state TEXT NOT NULL) WITHOUT ROWID;
+     CREATE TEMP TABLE ordered (place INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, waits_for TEXT NOT NULL, waits INTEGER NOT NULL, awaited INTEGER NOT NULL, work TEXT NOT NULL, asks TEXT NOT NULL);`,
   );
   return {
     root,
@@ -401,7 +402,8 @@ export function standingOf(standing: PlanStanding) {
   return (id: string) => one.get(id)?.state as string | undefined;
 }
 /** Brings `temp.ordered` up to date: the open version's work in the order it
- * can be built, and how far the version is. */
+ * can be built, and how far the version is, of each of its records in
+ * `temp.progressed`. */
 export async function orderStanding(
   standing: PlanStanding,
   signal: AbortSignal,
@@ -411,18 +413,29 @@ export async function orderStanding(
   const { db } = standing.store;
   await read(standing, signal, (plan, code, pause) => {
     const progress = (standing.progress = emptyCounts());
-    db.exec("DELETE FROM temp.ordered");
+    db.exec("DELETE FROM temp.ordered; DELETE FROM temp.progressed");
+    const counts = db.prepare("INSERT INTO temp.progressed VALUES (?, ?)");
     const keep = db.prepare(
-      "INSERT INTO temp.ordered VALUES (NULL, ?, ?, ?, ?, ?)",
+      "INSERT INTO temp.ordered VALUES (NULL, ?, ?, ?, ?, ?, ?)",
     );
     const work = openWork(db, plan, code, {
       // The entries as they were just read, from the copy of them.
       entries: (open) => copiedEntries(db, open),
       pause,
-      judged: (state) => countProgress(progress, state),
+      judged: (state, item) => {
+        countProgress(progress, state);
+        counts.run(item, state);
+      },
     });
-    for (const { item, waitsFor, waits, awaited, work: kind } of work)
-      keep.run("plan:" + item, JSON.stringify(waitsFor), waits, awaited, kind);
+    for (const { item, waitsFor, waits, awaited, work: kind, asks } of work)
+      keep.run(
+        "plan:" + item,
+        JSON.stringify(waitsFor),
+        waits,
+        awaited,
+        kind,
+        JSON.stringify(asks),
+      );
   });
   standing.ordered = standing.basis;
 }

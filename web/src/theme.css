@@ -32,14 +32,19 @@
   --action: light-dark(#0a6b61, #63d3bd);
   --action-hover: light-dark(#075249, #8ae3d1);
   --on-action: light-dark(#ffffff, #0d2b28);
-  --selection: light-dark(#e3eef0, #2b3650);
+  --selection: light-dark(#d8e6ea, #303d5a);
 
   /* The slate: one for each record of the plan. Laid, open, and the one that
      waits for you; an edge keeps the light ones 3 to 1 from the page. */
   --slate: light-dark(#465372, #96a4c6);
-  --slate-open: light-dark(#7a849d, #7a84a6);
+  --slate-open: light-dark(#768099, #8089ab);
   --slate-waits: light-dark(#dba32e, #efbd58);
   --slate-waits-edge: light-dark(#9a6a08, #efbd58);
+
+  /* Slates of a roof differ a little, as slates do; it means nothing. */
+  --slate-2: light-dark(#525f7e, #8796ba);
+  --slate-3: light-dark(#5a667f, #8f9cb8);
+  --slate-4: light-dark(#55597b, #8f94bd);
 
   /* What it means. Lichen: look here, not checked, drifted. */
   --lichen: light-dark(#8a5a00, #f0c36b);
@@ -60,7 +65,7 @@
   --magenta: light-dark(#943677, #ffa4de);
   --ochre: light-dark(#91490f, #ffb673);
 
-  /* Type: 12, 13, 14, 16, 19, 22 and 28 px at the browser's usual text size.
+  /* Type: 12, 13, 14, 16, 19, 22, 24, 28 and 35 px at the browser's usual text size.
      The title letter only from 19 px on. */
   --title:
     "Ysabeau Office", "Atkinson Hyperlegible Next", system-ui, sans-serif;
@@ -72,7 +77,9 @@
   --text-lead: 1rem;
   --text-group: 1.1875rem;
   --text-title: 1.375rem;
+  --text-question: 1.5rem;
   --text-display: 1.75rem;
+  --text-home: 2.1875rem;
 
   --space-1: 4px;
   --space-2: 8px;

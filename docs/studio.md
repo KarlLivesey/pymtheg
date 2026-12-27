@@ -263,11 +263,19 @@ takes the question back.
 **Home** has the first question that waits for you, and you can answer it there;
 the number of all that waits for you stands at **Home** and at **Talk**.
 
-**Home** also says what happened since you were here, today, or in the last 7 or
-30 days: the records that got their code, the changes that reached the main branch
-and the questions answered. Press a number to see it by the day; **All, day by day** lists
-all of it, with an address you can share. The changes come from the
-project's own Git, which is asked only in a trusted project.
+**Home** begins with how far the open version is, as a roof: a course for each
+group, a slate for each record. A full slate is done, an outline is to build, a
+half one is not checked, one that hangs askew has code that changed, and a gold
+one waits for you. Press a slate to open its record; with the keyboard, the arrow
+keys go from slate to slate. In a large version one slate stands for several
+records, and Home says for how many.
+
+Below it are what to build next, what needs attention and the newest things of the
+last 7 days. **All, day by day** has all of it, also since you were here, today or
+in the last 30 days, with an address you can share: the records that got their
+code, the changes that reached the main branch and the questions answered. Press a
+number to see only those. The changes come from the project's own Git, which is
+asked only in a trusted project.
 
 When something new waits for you while you are elsewhere, a line at the lower edge
 says so for a while. **Look** opens it, **Later** leaves only the number.

@@ -48,13 +48,14 @@ export function HappenedLines({
         line: (
           <RecordLink
             id={`plan:${record}`}
-            className="happened-line"
+            className="happened-line happened-short"
             onOpen={onRecord}
           >
-            <span>{title}</span>
-            <small>
-              <StateMark state={shownState("built")} />
-            </small>
+            <StateMark state={shownState("built")}>
+              <span className="sr-only">built</span>
+            </StateMark>
+            <strong>{title}</strong>
+            <small>{clock(new Date(at))}</small>
           </RecordLink>
         ),
       }),
@@ -65,10 +66,10 @@ export function HappenedLines({
         at,
         line: (
           <p className="happened-line">
-            <span>{title}</span>
+            <strong>{title}</strong>
             <small>
-              {[isMerge && "merged", number].filter(Boolean).join(" · ") ||
-                clock(new Date(at))}
+              {isMerge ? "merged" : "changed"}
+              {number && ` as ${number}`}, {clock(new Date(at))}
             </small>
           </p>
         ),
@@ -84,12 +85,11 @@ export function HappenedLines({
             href={writeAddress({ view: "plan", show: "questions", question })}
             onClick={(event) => follow(event, () => onQuestion(question))}
           >
-            <span>
-              {title} <strong>{answer}</strong>
-            </span>
+            <QuestionSign look="answered" />
+            <strong>{title}</strong>
             <small>
-              <QuestionSign look="answered" />
-              {by ? `${by === you ? "you" : by} decided` : "decided"}
+              “{answer}”
+              {by ? `, ${by === you ? "you" : by} decided` : ", decided"}
             </small>
           </a>
         ),

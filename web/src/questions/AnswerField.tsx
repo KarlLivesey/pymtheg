@@ -171,16 +171,13 @@ export function AnswerField({
               >
                 <strong>{choice.title}</strong>{" "}
                 {detail.answer?.choice === choice.id && <em>stands now</em>}
-                {detail.answer?.choice === choice.id &&
-                  offer.pick?.choice === choice.id &&
-                  " · "}
+                {choice.means && <small>{choice.means}</small>}
                 {offer.pick?.choice === choice.id && (
-                  <em>
+                  <em className="answer-pick">
                     {offer.by ?? "Whoever asked"} would take this
                     {offer.pick.why && `: ${offer.pick.why}`}
                   </em>
                 )}
-                {choice.means && <small>{choice.means}</small>}
               </button>
             </li>
           ))}
@@ -240,7 +237,7 @@ export function AnswerField({
           isRemark
             ? "It decides nothing…"
             : offer
-              ? "Something else, in your own words…"
+              ? "Or say it in your own words…"
               : "Say it in your own words…"
         }
         value={words}

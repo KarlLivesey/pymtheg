@@ -204,6 +204,9 @@
 .plan-row[aria-current] {
   background: var(--selection);
 }
+.plan-row[aria-current] .plan-row-name {
+  font-weight: 600;
+}
 .plan-row:active {
   background: var(--selection);
 }

@@ -47,6 +47,7 @@ export interface ViewRequest {
     | {
         kind?: string;
         state?: string;
+        group?: string;
         withoutCheck?: boolean;
         withoutQuestions?: boolean;
       }
