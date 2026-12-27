@@ -174,8 +174,7 @@ a.happened-line:hover > span {
   display: grid;
   gap: var(--space-4);
 }
-.day-lines:focus,
-.day-lines li:focus {
+.day-lines:focus {
   outline: none;
 }
 .day-lines > .button {

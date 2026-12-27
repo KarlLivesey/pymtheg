@@ -10,14 +10,31 @@ export const openingHash = location.hash;
 const tokenIn = (hash: string) =>
   new URLSearchParams(hash.slice(1)).get("token");
 
+/** Where the browser refuses storage the token lasts as long as the page. */
+function keep(said: string): boolean {
+  try {
+    sessionStorage.setItem(storeKey, said);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function kept(): string {
+  try {
+    return sessionStorage.getItem(storeKey) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 function takeOpening(): string {
   const said = tokenIn(openingHash);
   if (said) {
-    sessionStorage.setItem(storeKey, said);
+    keep(said);
     history.replaceState(null, "", location.pathname);
   }
   // An address that names none (`#token=`) leaves the one this tab has.
-  return said || (sessionStorage.getItem(storeKey) ?? "");
+  return said || kept();
 }
 /** Empty in a tab that was opened without one. */
 export const session = takeOpening();
@@ -35,7 +52,8 @@ export function onNewSession(notify: (enter: () => void) => void): () => void {
       history.replaceState(history.state, "", location.pathname);
     if (said === session) return;
     notify(() => {
-      sessionStorage.setItem(storeKey, said);
+      // Not kept, it goes along in the address, as at the first start.
+      if (!keep(said)) history.replaceState(null, "", `#token=${said}`);
       location.reload();
     });
   };
