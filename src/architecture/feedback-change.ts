@@ -77,10 +77,13 @@ function placeIn(
   /** As somebody typed it, where that says less than `of`. */
   typed?: string,
 ): About[number] {
+  // Another code for a file: what is told to do about a record does not help.
   const missing = (why: string) =>
-    new PlanVersionError("item-not-found", `${why} ${nothing}`, [
-      typed ?? (place.of === "record" ? place.id : place.path),
-    ]);
+    new PlanVersionError(
+      place.of === "record" ? "item-not-found" : "invalid-input",
+      `${why} ${nothing}`,
+      [typed ?? (place.of === "record" ? place.id : place.path)],
+    );
   if (place.of === "record") {
     const id = bare(place.id);
     if (!hasRecord(id)) throw missing(`There is no record ${id}.`);

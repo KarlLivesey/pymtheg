@@ -2059,6 +2059,26 @@ test("feedback is open until a person says that it is resolved", async () => {
     await assert.rejects(say(sam, "All", { about: Array(51).fill("B") }), {
       message: /50 places at most\. Nothing was said/,
     });
+    // What came of it has the state that the plan shows, and where that does
+    // not have the record, only its name.
+    await made.plans({ item: "EXTRA", title: "Wider" });
+    const { question: grown } = await say(sam, "It grows");
+    await writeToFeedback({
+      ...there,
+      question: grown,
+      by: claude,
+      became: "EXTRA",
+    });
+    await changePlanVersion({ ...there, action: "drop", item: "EXTRA" });
+    for (const [input, became] of [
+      [there, { record: "EXTRA", title: "Wider", state: "dropped" }],
+      [at, { record: "EXTRA" }],
+    ]) {
+      const read = await readFeedback({ ...input, question: grown });
+      const { items } = await listQuestions({ ...input, you: sam, limit: 500 });
+      const row = items.find((one) => one.question === grown);
+      assert.deepEqual([read.became, row.became], [became, became]);
+    }
     // From another worktree it is answered there; the one that has it takes
     // that into its design, and nothing is left behind.
     const reply = { ...inThird, question: wide, by: claude, words: "On it" };
@@ -2340,6 +2360,10 @@ test("what waits for whom is one list, of questions and of feedback", async () =
         [page.words, page.stands, page.canTakeBack, page.readAs],
         ["Too small", "waits", true, "Sam"],
       );
+      const page2 = `/one?by=Sam&question=${jumps}&limit=1&talkOffset=`;
+      const [first, next] = [await studio(page2 + 0), await studio(page2 + 1)];
+      assert.equal(first.talk.nextOffset, 1);
+      assert.notDeepEqual(first.talk.messages, next.talk.messages);
       const over = { question, does: "resolves", became: "N8" };
       assert.equal((await studio("/write", over)).saved.waitsFor, undefined);
       const { refused } = await studio("/answer", {

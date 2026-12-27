@@ -106,6 +106,8 @@ const pageSchema = z.object({
   /** With the feedback among the questions. */
   feedback: z.literal("1").optional(),
   offset: z.coerce.number().int().min(0).default(0),
+  /** Where the page of its talk begins. */
+  talkOffset: z.coerce.number().int().min(0).default(0),
   limit: z.coerce.number().int().min(1).max(500).default(20),
 });
 function pageOf(url: URL) {

@@ -39,6 +39,7 @@ import { openWaits } from "./plan-next.js";
 import { bare, planRecordsOf } from "./plan-records-read.js";
 import { withPlan } from "./plan-snapshot.js";
 import { answeredInWords } from "./plan-progress.js";
+import { shownStates } from "./plan-shown-state.js";
 import { statusJudge } from "./plan-status.js";
 import type { PlanReading } from "./plan-version-shape.js";
 import * as table from "./plan-versions-table.js";
@@ -669,14 +670,19 @@ export function whyNotTakenBack(
   return undefined;
 }
 
-export const resting = ({ plan, judge }: Reading, ids: readonly string[]) =>
-  ids.map(
-    (id): Resting => ({
-      record: id,
-      title: plan.records.record(id)?.title ?? "",
-      state: judge.progress(id),
-    }),
-  );
+/** Records with the state that they are shown with everywhere: those that the
+ * plan here has. */
+export function resting(
+  { store, code, plan }: Reading,
+  ids: readonly string[],
+): Resting[] {
+  const records = ids.flatMap((id) => plan.records.record(id) ?? []);
+  return store && code
+    ? [...shownStates(store.db, plan, code, records)].map(
+        ([{ id, title }, { state }]) => ({ record: id, title, state }),
+      )
+    : [];
+}
 /** The records that rest on a question: those that depend on it, and those
  * it is about. */
 export const restingOn = (
