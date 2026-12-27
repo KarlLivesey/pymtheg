@@ -416,7 +416,7 @@ export function ArchitectureView({
           const kept =
             again === target || (await lookupEntity(at.id, again.id));
           if (goneOn()) return;
-          if (kept) return inspect(again.id, at, again.label);
+          if (kept) return inspect(again.id, at, again.label, again !== target);
         }
         closeOpened();
       })
@@ -667,7 +667,6 @@ export function ArchitectureView({
         <ArchitectureViewHeader
           index={index}
           onAsk={onAsk}
-          isQuestionOpen={!!question}
           empty={!index && !overviewPending}
           activeRevision={activeRevision}
           draft={draft}

@@ -5,11 +5,17 @@
 import type { QuestionPage } from "../../../src/studio/questions-protocol";
 import { moment } from "../home/moment";
 
+/** All that a thread is drawn from: feedback has no answers in it. */
+type Thread = Pick<
+  QuestionPage,
+  "turns" | "turnsTotal" | "nextOffset" | "talk"
+> &
+  Partial<Pick<QuestionPage, "asked" | "offer">>;
 type Turn = QuestionPage["turns"][number];
 type Message = QuestionPage["talk"]["messages"][number];
 
 /** What is there of both, without what is older than a gap in either. */
-function inOrder({ turns, nextOffset, talk }: QuestionPage) {
+function inOrder({ turns, nextOffset, talk }: Thread) {
   const from = [
     nextOffset === null ? "" : (turns.at(-1)?.at ?? ""),
     talk.nextOffset === null ? "" : (talk.messages.at(-1)?.at ?? ""),
@@ -35,9 +41,11 @@ const did: Record<string, string> = {
 export function QuestionTurns({
   detail,
   onEarlier,
+  you,
 }: {
-  detail: QuestionPage;
+  detail: Thread;
   onEarlier: () => void;
+  you?: string | null;
 }) {
   const { turns, turnsTotal, talk } = detail;
   const said = inOrder(detail),
@@ -57,7 +65,9 @@ export function QuestionTurns({
             ? turn.takesBack
               ? "took the answer back"
               : takenBack.has(turn.turn) && "taken back"
-            : did[message.does ?? ""];
+            : message.does === "resolves" && by.is === "person"
+              ? "resolved it"
+              : did[message.does ?? ""];
           return (
             <li
               key={turn ? turn.turn : at + by.name}
@@ -65,7 +75,7 @@ export function QuestionTurns({
               data-taken-back={(turn && takenBack.has(turn.turn)) || undefined}
             >
               <p className="question-meta">
-                <strong>{by.name}</strong>
+                <strong>{by.name === you ? "You" : by.name}</strong>
                 {by.passedOnBy && ` (told ${by.passedOnBy})`}
                 {does &&
                   ` ${turn && !turn.takesBack ? "· " : ""}${does}`} ·{" "}
@@ -74,7 +84,12 @@ export function QuestionTurns({
               {turn ? (
                 <Answered turn={turn} detail={detail} />
               ) : (
-                <Words of={message} />
+                <>
+                  <Words of={message} />
+                  {message.became && (
+                    <p className="question-meta">It became {message.became}.</p>
+                  )}
+                </>
               )}
             </li>
           );
@@ -92,9 +107,9 @@ export function QuestionTurns({
 const Words = ({ of }: { of: Turn | Message }) =>
   of.words ? <p className="question-text">{of.words}</p> : null;
 
-function Answered({ turn, detail }: { turn: Turn; detail: QuestionPage }) {
+function Answered({ turn, detail }: { turn: Turn; detail: Thread }) {
   const { turns, asked, offer } = detail;
-  const choices = [asked, ...turns].flatMap((one) => one.choices ?? []);
+  const choices = [asked, ...turns].flatMap((one) => one?.choices ?? []);
   const first = turn.choices?.[0]?.id;
   return (
     <>

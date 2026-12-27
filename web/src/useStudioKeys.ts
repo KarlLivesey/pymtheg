@@ -4,6 +4,7 @@
 // a dialog open.
 import { useEffect, useEffectEvent } from "react";
 import type { Place } from "./address";
+import { isApple } from "./ui/keys";
 
 export const placeKeys: Record<Place, string> = {
   home: "H",
@@ -21,6 +22,8 @@ export const keyList: readonly (readonly [what: string, keys: string])[] = [
   ["Go to Documents", "G D"],
   ["Go to Designs", "G E"],
   ["Go to Code", "G C"],
+  ["Say something, also while you type", "Ctrl / ⌘ ."],
+  ["Say something", "F"],
   ["Ask", "A"],
   ["Filter what is shown", "/"],
   ["This list", "?"],
@@ -41,17 +44,17 @@ export function useStudioKeys({
   blocked,
   onGo,
   onKeys,
-  onAsk,
+  onSay,
 }: {
   /** A dialog is open: its own keys count. */
   blocked: boolean;
   onGo: (place: Place) => void;
   onKeys: () => void;
-  onAsk: () => void;
+  onSay: (as: "feedback" | "question") => void;
 }) {
   const go = useEffectEvent(onGo);
   const keys = useEffectEvent(onKeys);
-  const ask = useEffectEvent(onAsk);
+  const say = useEffectEvent(onSay);
   useEffect(() => {
     if (blocked) return;
     // G waits this long for its letter.
@@ -85,9 +88,9 @@ export function useStudioKeys({
       else if (key === "?") {
         event.preventDefault();
         keys();
-      } else if (key === "A") {
+      } else if (key === "A" || key === "F") {
         event.preventDefault();
-        ask();
+        say(key === "A" ? "question" : "feedback");
       } else if (key === "/") {
         const filter = [
           ...document.querySelectorAll<HTMLInputElement>("[data-filter]"),
@@ -103,5 +106,18 @@ export function useStudioKeys({
       stop();
       document.removeEventListener("keydown", press);
     };
+  }, [blocked]);
+  // Also from inside a text: it goes before what the text does with a key.
+  useEffect(() => {
+    if (blocked) return;
+    const press = (event: KeyboardEvent) => {
+      if (event.key !== "." || event.altKey || event.isComposing) return;
+      if (event.metaKey !== isApple || event.ctrlKey === isApple) return;
+      event.preventDefault();
+      event.stopPropagation();
+      say("feedback");
+    };
+    document.addEventListener("keydown", press, true);
+    return () => document.removeEventListener("keydown", press, true);
   }, [blocked]);
 }

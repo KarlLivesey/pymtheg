@@ -595,8 +595,10 @@ try {
   app = await startStudio({ path: root, port });
   const typing = await context.newPage();
   const words = typing.getByLabel("Your question");
-  const ask = () =>
-    typing.getByRole("button", { name: "Ask", exact: true }).click();
+  const ask = async () => {
+    await typing.getByRole("button", { name: "Say something" }).first().click();
+    await typing.getByRole("button", { name: "A question" }).click();
+  };
   await typing.goto(app.url);
   await ask();
   await typing.getByLabel("Who are you?").fill("Ivy");

@@ -237,22 +237,31 @@ type/event-machine cards now edit existing field/payload types, state values,
 event conditions/updates and invariants. Structural additions/removals and finite
 state bounds still use Text.
 
-## Answer a question
+## Say something, and answer a question
 
-In **Plan**, **Questions** has what an agent or a person asked: first what waits
+Say what you notice from wherever you are: **Say something** (F, or Ctrl/⌘ and the
+full stop, also while you type), a few words, and Ctrl/⌘ Enter. It is about the
+record, the design's line or the code file you are in, unless you take that off,
+and you stay where you are. An agent reads it when it works here. **Undo** takes it back.
+
+**Plan**, **Talk** has it, with all that was said to it and what became of it. When an
+agent says that it is resolved, it counts once you agree: **Yes, resolved**, or write
+what is still wrong. Resolved, **It is back** opens it again.
+
+**Talk** also has what an agent or a person asked: first what waits
 for you, by how much work it holds up. Press a choice, and it is decided; what
 you wrote in the field goes along with it. Or write your own answer and choose
 **Decide** (Ctrl/⌘ Enter). The answer becomes a decision of the plan and goes with
 the design folder. If you have to know something first, write it and choose
 **Ask … back**: nothing is decided, and the question waits for the other side.
 
-Ask yourself with **Ask** or the key A, from wherever you are: write one line and
+Ask yourself with **A question** there, or the key A, from wherever you are: write one line and
 press Enter. It goes to an agent, or to whom you choose, and is about the record,
 the design's line or the code file you are in, unless you take that off. **Undo**
 takes the question back.
 
 **Home** has the first question that waits for you, and you can answer it there;
-its number stands at **Home** and at **Questions**.
+the number of all that waits for you stands at **Home** and at **Talk**.
 
 **Home** also says what happened since you were here, today, or in the last 7 or
 30 days: the records that got their code, the changes that reached the main branch

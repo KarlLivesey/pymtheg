@@ -76,3 +76,8 @@
     overflow-wrap: anywhere;
   }
 }
+/* What one writes in stands at the lower edge: its buttons stay free. */
+body:has(.say) .undo-line {
+  top: var(--space-2);
+  bottom: auto;
+}

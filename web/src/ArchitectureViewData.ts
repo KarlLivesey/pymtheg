@@ -304,7 +304,8 @@ export function useArchitectureOverview({
       const data = await fetchOverview(request);
       if (request.signal.aborted) return null;
       const target = underWay.current;
-      cancelSelection();
+      // That one could not be opened stays said.
+      if (target) cancelSelection();
       return { ...showOverview(request, data), target };
     } finally {
       overviewSettled(request);
@@ -324,14 +325,19 @@ export function useArchitectureOverview({
       comparison.current?.abort();
     };
   }, [refresh]);
-  async function inspect(id: string, selectedIndex = index, label = id) {
+  async function inspect(
+    id: string,
+    selectedIndex = index,
+    label = id,
+    /** What is open is only read again: nobody has gone on. */
+    isAgain = false,
+  ) {
     if (selectedIndex)
-      await openSelection({
-        kind: "record",
-        id,
-        label,
-        revision: selectedIndex.id,
-      });
+      await openSelection(
+        { kind: "record", id, label, revision: selectedIndex.id },
+        document.activeElement,
+        isAgain,
+      );
   }
   async function openDocument(
     path: string,
@@ -367,6 +373,7 @@ export function useArchitectureOverview({
   async function openSelection(
     target: SelectionTarget,
     opener = document.activeElement,
+    isAgain = false,
   ) {
     selection.current?.abort();
     const request = new AbortController();
@@ -378,7 +385,10 @@ export function useArchitectureOverview({
     const above =
       !!opener && opener.getBoundingClientRect().top > window.innerHeight / 2;
     let pending = { target, opener, above };
-    setOpening(pending);
+    // That another could not be opened stays said.
+    const says = (next: typeof opening) =>
+      setOpening((now) => (isAgain && now?.error ? now : next));
+    says(pending);
     // One that cannot be read says so itself.
     const read = await newer.current?.catch(() => null);
     if (signal.aborted) return;
@@ -423,7 +433,7 @@ export function useArchitectureOverview({
         setDetail(null);
       }
       underWay.current = null;
-      setOpening(null);
+      says(null);
     } catch (e) {
       if (signal.aborted) return;
       underWay.current = null;
