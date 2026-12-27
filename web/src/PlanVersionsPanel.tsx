@@ -18,7 +18,7 @@ import {
 import { NextToBuild } from "./NextToBuild";
 import { PlanVersionPicker } from "./PlanVersionPicker";
 import { ReviewGates } from "./ReviewGates";
-import { api, ApiError } from "./api";
+import { api, ApiError, readUntilAnswered } from "./api";
 import {
   coalescedRead,
   readForChange,
@@ -151,11 +151,13 @@ export function PlanVersionsPanel({
   const [loaded, setLoaded] = useState(false);
   const shownFor = useRef({ selected, toBuildOnly });
   const versions = useRef(coalescedRead());
+  const leaving = useRef(new AbortController());
   const read = async () => {
     const choice = shownFor.current;
     try {
-      const result = await api(
+      const result = await readUntilAnswered(
         versionItemsPath(choice.selected, choice.toBuildOnly),
+        leaving.current.signal,
       );
       // A version or filter change during the read supersedes this result.
       if (versions.current.closed || choice !== shownFor.current) return false;
@@ -180,8 +182,10 @@ export function PlanVersionsPanel({
   useEffect(() => {
     const state = versions.current;
     state.closed = false;
+    const left = (leaving.current = new AbortController());
     return () => {
       state.closed = true;
+      left.abort();
       setLoaded(false);
     };
   }, []);
