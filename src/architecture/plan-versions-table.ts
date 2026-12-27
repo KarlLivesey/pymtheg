@@ -644,6 +644,27 @@ export function renameItemIn(target: VersionTarget, from: string, to: string) {
     }
   });
 }
+/** Refuses a change made for `expected` when it is no longer the open
+ * version (another client finished it, say), or with none open (null) when one
+ * is now; read inside the change's write. */
+export function requireExpectedOpen(
+  db: Database,
+  expected: string | null | undefined,
+) {
+  if (expected === undefined) return;
+  const open = openVersion(db)?.id ?? null;
+  if (open === expected) return;
+  if (expected === null)
+    throw new PlanVersionError(
+      "version-changed",
+      `Version ${open} was opened meanwhile; nothing was changed. Read the versions again and retry.`,
+    );
+  throw new PlanVersionError(
+    "version-changed",
+    `Version ${expected} is no longer the open version${open ? ` (${open} is)` : ""}; nothing was changed. Read the versions again and retry.`,
+  );
+}
+
 export function planItemsIn(
   target: VersionTarget,
   items: Planned,

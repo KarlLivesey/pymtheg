@@ -24,6 +24,7 @@ export function NextToBuild({
   refresh,
   isYours,
   isHeld,
+  isGone,
   onOpenRecord,
 }: {
   version: string;
@@ -33,6 +34,8 @@ export function NextToBuild({
   isYours: IsYours;
   /** Whether it waits for such an answer, also through others. */
   isHeld: (item: string) => boolean;
+  /** Whether the code that was linked to it is no longer there. */
+  isGone: (item: string) => boolean;
   onOpenRecord: (item: string) => void;
 }) {
   const initial = usePanelRead<PlanNext>("plan-versions/next", reads);
@@ -180,7 +183,11 @@ export function NextToBuild({
                     ) : n.ready ? (
                       "can begin"
                     ) : !n.waitsFor.length ? (
-                      "its code cannot be checked"
+                      isGone(n.item) ? (
+                        "its code is gone"
+                      ) : (
+                        "its code cannot be checked"
+                      )
                     ) : (
                       <>
                         after{" "}

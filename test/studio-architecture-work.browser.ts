@@ -147,6 +147,7 @@ try {
     fullPage: true,
   });
   await page.getByRole("button", { name: "New record", exact: true }).click();
+  await page.getByRole("button", { name: "All fields" }).click();
   const form = page.getByRole("region", { name: "Planning record" });
   await form.getByLabel("Short title").fill("Track requirement");
   await form.getByLabel("Kind", { exact: true }).selectOption("decision");

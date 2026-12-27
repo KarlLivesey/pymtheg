@@ -115,7 +115,7 @@ export function PlanEditor({
   const shownStatus =
     useShownState(
       entitiesRevision,
-      initial ? "plan:" + initial.id : undefined,
+      initial?.id ? "plan:" + initial.id : undefined,
       0,
     )?.state ?? item.status;
   const derivedStatus =

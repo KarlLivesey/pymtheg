@@ -164,10 +164,8 @@ try {
     .getByRole("region", { name: "First steps" })
     .getByRole("button", { name: "Write the first record" })
     .click();
-  await expect(
-    page.getByRole("region", { name: "Planning record" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByLabel("What it is called")).toBeFocused();
+  await page.keyboard.press("Escape");
   // A reload opens the screen that was showing, whatever the address said
   // when the page was loaded.
   await page.goto(new URL("/#view=editor", app.url).href);

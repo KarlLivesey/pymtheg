@@ -147,6 +147,10 @@
   text-decoration: underline dashed var(--line-control);
   text-underline-offset: 4px;
 }
+.architecture-detail .inspector-facts .invite {
+  min-height: 24px;
+  line-height: inherit;
+}
 .architecture-detail .invite:hover {
   color: var(--action);
 }
