@@ -12,3 +12,17 @@
   line-height: 18px;
   text-align: center;
 }
+/* A phone's row of views has no room to spare: it stands on the corner. */
+@media (max-width: 700px) {
+  .segmented button:has(> .waits-count) {
+    position: relative;
+  }
+  .segmented .waits-count {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 16px;
+    padding: 0 3px;
+    line-height: 16px;
+  }
+}

@@ -34,6 +34,7 @@ export function Shell({
   waits,
   onGo,
   onKeys,
+  onAsk,
 }: {
   project: string;
   projectTitle: string | undefined;
@@ -58,6 +59,7 @@ export function Shell({
   children: ReactNode;
   onGo: (place: Place) => void;
   onKeys: () => void;
+  onAsk: () => void;
 }) {
   const [where, setWhere] = useState<HTMLElement | null>(null);
   const [views, setViews] = useState<HTMLElement | null>(null);
@@ -89,6 +91,7 @@ export function Shell({
       setByKey((n) => n + 1);
     },
     onKeys,
+    onAsk,
   });
   useEffect(() => {
     if (byKey) main.current?.focus({ preventScroll: true });
