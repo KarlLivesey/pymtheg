@@ -2648,7 +2648,10 @@ test("what waits for whom is one list, of questions and of feedback", async () =
     assert.equal(JSON.parse(asJson.stdout).since.because, "first-look");
     assert.equal(await points(), 1);
     const shown = await pym(twice, "report", "--by", "Pat");
-    assert.match(shown.stdout, /^.+\.\n\n“It starts now\.”\n *Flint, .*\n\nFor you\n[^]*\nHow far\n/);
+    assert.match(
+      shown.stdout,
+      /^.+\.\n\n“It starts now\.”\n *Flint, .*\n\nFor you\n[^]*\nHow far\n/,
+    );
     assert.equal(await points(), 2);
   } finally {
     await p.clean();
