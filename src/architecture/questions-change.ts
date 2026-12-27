@@ -6,7 +6,7 @@
  * writer saved first. A repeated question or answer saves nothing. */
 import { randomUUID } from "node:crypto";
 import { StaleRevision, staleAttempts } from "./import-merge.js";
-import { answeredInWords, settledStatuses } from "./plan-progress.js";
+import { answeredInWords } from "./plan-progress.js";
 import {
   planToChange,
   saveRecords,
@@ -40,7 +40,7 @@ import {
   talkSince,
 } from "./question-talk-files.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
-import { planItemSchema, type PlanItem } from "./schema.js";
+import type { PlanItem } from "./schema.js";
 import {
   type Reading,
   reading,
@@ -339,6 +339,19 @@ function timeOfNext(
   return new Date(Math.max(now.getTime(), last + 1)).toISOString();
 }
 
+/** Whether the decision's record is exactly as the answers left it, and nobody
+ * edited it since. */
+function isAsDecided(now: Reading, { record, said }: Question): boolean {
+  const own = decisionOf(now, record.id),
+    held = own && now.plan.records.record(own);
+  if (!held) return true;
+  return said.settled?.isDecision
+    ? held.title === said.settled.title &&
+        held.detail === said.settled.text &&
+        held.status === "accepted"
+    : held.status === "superseded";
+}
+
 /** What was built before was built on: the decision, or what the asker went
  * on with. */
 const builtOn = ({
@@ -475,19 +488,9 @@ export function answerQuestion(
           `The plan says “${shortened(answer.title)}” now: it was changed there. Answer in words if it is to be something else; nothing was saved.`,
           [id],
         );
-      const own = decisionOf(now, id),
-        ownRecord = own && now.plan.records.record(own);
       const turn: Answer = {
         ...turnFrom(input.reply, { by: input.by, at }, asked, answers),
-        ...(ownRecord && !(answer?.decision === own && answer?.turn)
-          ? {
-              stood: {
-                title: ownRecord.title,
-                text: ownRecord.detail,
-                status: ownRecord.status,
-              },
-            }
-          : {}),
+        ...(isAsDecided(now, question) ? {} : { afterEdit: true }),
       };
       const about = recordsAbout([turn]);
       requireRecords(now, about);
@@ -507,9 +510,9 @@ export function answerQuestion(
           isNew && next.settled?.isDecision
             ? {
                 id:
-                  own ??
+                  decisionOf(now, id) ??
                   freeId(now, (n) => decisionId(id) + (n > 1 ? `-${n}` : "")),
-                isNew: !own,
+                isNew: !decisionOf(now, id),
                 settled: next.settled,
               }
             : undefined,
@@ -578,14 +581,15 @@ export function answerQuestion(
 
 /** Takes one's own last answer back, while nobody has said anything since: it
  * counts no more, and the question waits again. A decision it made is set
- * aside, or says again what it said before; refused as `answer-is-built` like
- * another answer. An offer is not taken back: a better one follows it. */
+ * aside, or says again what was decided before; refused as `answer-is-built`
+ * like another answer. It is for a wrong press: an offer is not taken back, nor
+ * an answer where the decision was edited in between; another one follows. */
 export function takeBackAnswer(
   input: WriteInput & {
     question: string;
     by: Who;
     /** Both as for an answer. A caller that may repeat its call says what it
-     * has seen: the same call after another answer would take that one back. */
+     * has seen. */
     seen?: number;
     evenIfBuilt?: boolean;
     now?: Date;
@@ -611,9 +615,9 @@ export function takeBackAnswer(
           id,
         ]);
       const last = answers.at(-1);
-      if (last?.takenBack && sameWho(last.takenBack.by, input.by))
+      if (last?.takesBack && sameWho(last.by, input.by))
         return { already: true as const, revision };
-      if (!last || last.takenBack || stands === "set-aside")
+      if (!last || last.takesBack || stands === "set-aside")
         throw refuse(`${id} has no answer to take back.`);
       if ((seen ??= answers.length) !== answers.length)
         throw refuse(`${id} got another answer meanwhile.`);
@@ -621,7 +625,7 @@ export function takeBackAnswer(
         throw refuse(
           `The last answer to ${id} is not yours: only ${last.by.name} can take it back.`,
         );
-      if (last.choices || last.about?.length)
+      if (last.choices || last.about || last.meanwhile)
         throw refuse(
           "An answer that offers choices or names records is not taken back. Give a better one.",
         );
@@ -632,44 +636,28 @@ export function takeBackAnswer(
         );
       const isDecided =
         said.settled?.turn === answers.length && said.settled.isDecision;
-      if (isDecided && answer?.turn !== answers.length)
+      if (isDecided && (last.afterEdit || !isAsDecided(now, question)))
         throw refuse(
-          "The decision was changed in the plan since. Give another answer instead.",
+          `The decision was changed in the plan ${last.afterEdit ? "before" : "since"} this answer. Give another answer instead.`,
         );
       const at = timeOfNext(now, question, input.now);
-      const marked = [
-        ...answers.slice(0, -1),
-        { ...last, takenBack: { by: input.by, at } },
+      const next: Answer[] = [
+        ...answers,
+        { by: input.by, at, takesBack: answers.length },
       ];
-      const then = conversation(asked, marked);
-      const before: (Wording & { status: PlanItem["status"] }) | undefined =
-        last.stood
-          ? {
-              title: last.stood.title,
-              text: last.stood.text,
-              // Any other word is none that a record can have.
-              status:
-                planItemSchema.shape.status.safeParse(last.stood.status).data ??
-                "proposed",
-            }
-          : then.settled?.isDecision
-            ? { ...then.settled, status: "accepted" }
-            : undefined;
+      const then = conversation(asked, next);
       if (isDecided && !input.evenIfBuilt)
         refuseIfBuilt(
           now,
           question,
           answer,
-          before && settledStatuses.has(before.status)
-            ? before
-            : builtOn({ asked, answers: marked, said: then }),
+          builtOn({ asked, answers: next, said: then }),
         );
       return {
         already: false as const,
         record,
-        marked,
+        next,
         then,
-        before,
         decision: isDecided ? answer?.decision : undefined,
         revision,
       };
@@ -682,7 +670,8 @@ export function takeBackAnswer(
         already: true,
         revision: found.revision,
       };
-    const { record, marked, then, before, decision, revision } = found;
+    const { record, next, then, decision, revision } = found;
+    const before = then.settled?.isDecision ? then.settled : undefined;
     const checkpoint = await save(
       input,
       revision,
@@ -697,10 +686,8 @@ export function takeBackAnswer(
           : []),
       ],
       {
-        [id]: { answers: marked },
-        ...(decision && before
-          ? { [decision]: { status: before.status } }
-          : {}),
+        [id]: { answers: next },
+        ...(decision && before ? { [decision]: { status: "accepted" } } : {}),
       },
       `Took an answer to ${id} back`,
     );

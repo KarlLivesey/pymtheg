@@ -169,14 +169,11 @@ const answerSchema = z.looseObject({
   agrees: z.number().int().min(0).optional(),
   title: line.optional(),
   ...keptOffer,
-  /** What the decision's record said before, where no answer had said it: it
-   * was edited in the plan. */
-  stood: z
-    .looseObject({ title: z.string(), text: z.string(), status: z.string() })
-    .optional(),
-  /** It counts no more. It stays, so that no number and no choice's ID ever
-   * means another one. */
-  takenBack: z.looseObject({ by: whoSchema, at: time }).optional(),
+  /** The turn before, which it takes back: neither counts, and both stay, so
+   * that no number and no choice's ID ever means another one. */
+  takesBack: z.number().int().min(1).optional(),
+  /** The decision's record was edited before this answer changed it. */
+  afterEdit: z.literal(true).optional(),
 });
 export type Answer = z.infer<typeof answerSchema>;
 
@@ -278,6 +275,15 @@ export function meaningOf(
   };
 }
 
+/** Whether the answer at `index` counts: it takes none back, and is not taken
+ * back by the next. */
+const counts = (answers: readonly Answer[], index: number) =>
+  answers[index]!.takesBack === undefined &&
+  answers[index + 1]?.takesBack === undefined;
+/** The latest answer that counts. */
+export const lastAnswer = (answers: readonly Answer[]) =>
+  answers.findLast((_, index) => counts(answers, index));
+
 /** Who may answer whom, and who the other side is, once `before` was said.
  * A person may speak for an agent; a name says nothing of who bears it until
  * they have spoken. */
@@ -332,7 +338,6 @@ export function conversation(
     return sameName(asked.for, by.name) ? asked.for : "person";
   };
   const read = (turn: Answer, index: number) => {
-    if (turn.takenBack) return;
     const { by, agrees } = turn;
     // Only what came before counts: a later turn never changes what an
     // earlier one meant.
@@ -370,7 +375,9 @@ export function conversation(
     waiting = null;
     target = decider() ?? target;
   };
-  answers.forEach((turn, at) => read(turn, at + 1));
+  answers.forEach((turn, at) => {
+    if (counts(answers, at)) read(turn, at + 1);
+  });
   return {
     waitsFor: waiting,
     target,
@@ -502,21 +509,15 @@ export const sameTurn = (a: object, b: object) => {
     const said: Record<string, unknown> = { ...turn };
     delete said.at;
     delete said.key;
-    delete said.stood;
+    delete said.afterEdit;
     return said;
   });
   return sameSortedJson(one, other);
 };
 
-/** The latest answer that counts. */
-export const lastAnswer = (answers: readonly Answer[]) =>
-  answers.findLast(({ takenBack }) => !takenBack);
-
 /** What an asker goes on with while the question is open. */
 export function goingOnWith(turns: readonly Partial<Answer>[]) {
-  const at = turns.findLastIndex(
-    ({ meanwhile, takenBack }) => meanwhile === "goes-on" && !takenBack,
-  );
+  const at = turns.findLastIndex(({ meanwhile }) => meanwhile === "goes-on");
   return at < 0 ? undefined : meaningOf(turns, at);
 }
 

@@ -3811,29 +3811,42 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       // Its number and its choices never mean another answer: the turn stays.
       const kept3 = await readQuestion({ ...at, question: built });
       assert.deepEqual(
-        [kept3.turnsTotal, !!kept3.turns[0].takenBack, kept3.turns[1].choice],
-        [2, true, "a"],
+        [kept3.turnsTotal, kept3.turns[0].takesBack, kept3.turns[1].choice],
+        [4, 3, "b"],
       );
-      const repeat = { ...saves, question: built, by: sam, seen: 2 };
+      const repeat = { ...saves, question: built, by: sam, seen: 3 };
       assert.equal((await takeBackAnswer(repeat)).already, true);
       await answer(built, sam, { choice: "a" });
       await assert.rejects(takeBackAnswer(repeat), /got another answer/);
-      // What the record said before comes back, not what an answer once said.
+      // Nor does an agreement reach past it to what was said before.
+      const { question: reread } = await ask(sam, { title: "On what?" });
+      await answer(reread, claude, { words: "Files" });
+      await answer(reread, claude, { words: "Database" });
+      await takeBack(reread, claude);
+      await assert.rejects(answer(reread, sam, { agree: true }, { seen: 2 }), {
+        code: "conflict",
+      });
+      // Where the decision was edited, whichever field, before the answer or
+      // since, the answer is not taken back; else a second wrong press is.
       const { question: edited } = await ask(claude, { title: "In what?" });
-      await answer(edited, sam, { words: "Files" });
-      for (const fields of [
-        { title: "Table", note: "A table" },
-        { status: "accepted" },
-      ])
-        await changePlanVersion({
+      const edit = (fields) =>
+        changePlanVersion({
           ...at,
           action: "plan",
           items: [{ item: edited + "-answer", ...fields }],
         });
-      await answer(edited, sam, { words: "Memory" });
-      await takeBack(edited, sam);
-      const restored = (await readQuestion({ ...at, question: edited })).answer;
-      assert.deepEqual([restored.title, restored.text], ["Table", "A table"]);
+      for (const words of ["Files", "Memory"]) {
+        await answer(edited, sam, { words });
+        await takeBack(edited, sam);
+      }
+      await answer(edited, sam, { words: "Files" });
+      for (const fields of [{ note: "By day" }, { status: "implemented" }]) {
+        await edit(fields);
+        await assert.rejects(takeBack(edited, sam), /in the plan since this/);
+        await answer(edited, sam, { words: "Memory" });
+        await assert.rejects(takeBack(edited, sam), /in the plan before this/);
+        await answer(edited, sam, { words: "Files" });
+      }
       // An offer is followed by a better one, and not taken back.
       const { question: turned } = await ask(sam, { title: "Whose?", about });
       const either = { choices: [{ title: "One" }, { title: "Two" }] };

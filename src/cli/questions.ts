@@ -224,7 +224,7 @@ function detailLines(detail: QuestionDetail): string[] {
     ...(answer ? recordLines("Rests on it:", detail.rests) : []),
     ...(detail.turns.length ? ["Answers, the latest first:"] : []),
     ...detail.turns.flatMap((turn) => [
-      `  ${turn.turn}  ${said(turn.by)} · ${turn.at}${turn.takenBack ? " · taken back" : ""}`,
+      `  ${turn.turn}  ${said(turn.by)} · ${turn.at}${turn.takesBack ? ` · took answer ${turn.takesBack} back` : ""}`,
       ...(turn.choice !== undefined ? [`     chose ${turn.choice}`] : []),
       ...(turn.agrees !== undefined
         ? [
