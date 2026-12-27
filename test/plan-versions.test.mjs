@@ -4393,34 +4393,75 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           discardDrafts({ ...hoursThere, by: claude, drafts: [mused] }),
           { message: /only its own/ },
         );
-        // Stopped before the draft is gone, it is not said twice, though
-        // somebody else has said something since.
         const drafts3 = join(third, ".pymtheg/shared/talk", read2.asked.key);
+        const left3 = async () =>
+          (
+            await readQuestion({ ...hoursThere, withDrafts: true })
+          ).onlyHere?.map(({ id, wasBeingShared }) => [id, !!wasBeingShared]);
+        const both3 = [
+          [hinted, false],
+          [mused, false],
+        ];
+        // One that cannot be taken away: nothing is said, and the other is
+        // where it was. Nor is what is too long to be read again.
         await chmod(drafts3, 0o500);
-        assert.deepEqual((await share(sam)).stillThere, [hinted]);
-        await chmod(drafts3, 0o700);
-        await writeToQuestion({ ...hoursThere, by: codex, words: "Fine" });
-        const again3 = await share(sam);
-        assert.deepEqual(
-          [again3.already, again3.removed, again3.left],
-          [true, [hinted], 1],
-        );
-        const { talk: said3, onlyHere: left3 } = await readQuestion({
-          ...hoursThere,
-          withDrafts: true,
+        await assert.rejects(share(sam, { drafts: [mused, hinted] }), {
+          message: /cannot be taken out of .*Nothing was shared/,
         });
-        assert.deepEqual(
-          said3.messages.map(({ words }) => words),
-          ["Fine", "Mornings, for the light"],
+        await chmod(drafts3, 0o700);
+        const tooLong = "x".repeat(4001);
+        await assert.rejects(share(sam, { as: "answer", words: tooLong }), {
+          message: /4,000/,
+        });
+        await assert.rejects(
+          answerQuestion({ ...hoursThere, by: sam, reply: { words: tooLong } }),
+          { code: "invalid-input" },
         );
-        assert.deepEqual(
-          left3.map(({ id }) => id),
-          [mused],
+        // An answer since one looked is not written over.
+        await answerQuestion({
+          ...hoursThere,
+          by: sam,
+          reply: { words: "Noon" },
+        });
+        await assert.rejects(share(sam, { as: "answer", seen: 0 }), {
+          code: "conflict",
+        });
+        assert.deepEqual(await left3(), both3);
+        // A name that fits two takes neither.
+        const own3 = (await readdir(drafts3)).find((file) =>
+          file.endsWith(".draft.json"),
         );
-        const asAnswer = { as: "answer", drafts: [mused], words: "Mornings" };
-        assert.equal(
-          (await share(sam, asAnswer)).answer.answer.title,
-          "Mornings",
+        const twin3 = join(
+          drafts3,
+          own3.replace(/......\.draft/, "000000.draft"),
+        );
+        await cp(join(drafts3, own3), twin3);
+        await assert.rejects(share(sam), {
+          message: /names 2 drafts: Claude, /,
+        });
+        await rm(twin3);
+        // Stopped in between, it is neither a draft nor gone.
+        const stopped3 = join(drafts3, own3.replace(".draft.", ".sharing."));
+        await rename(join(drafts3, own3), stopped3);
+        assert.deepEqual(await left3(), [[hinted, true], both3[1]]);
+        await assert.rejects(share(sam), { message: /was being shared/ });
+        await rename(stopped3, join(drafts3, own3));
+        assert.deepEqual((await share(sam)).removed, [hinted]);
+        await assert.rejects(share(sam), { message: /There is no draft/ });
+        assert.deepEqual(
+          (await readQuestion(hoursThere)).talk.messages.map(
+            (one) => one.words,
+          ),
+          ["Mornings, for the light"],
+        );
+        // The same words as before another answer are said again.
+        const asAnswer = { as: "answer", drafts: [], words: "Mornings" };
+        await share(sam, asAnswer);
+        await share(sam, { ...asAnswer, words: "Never" });
+        const last3 = await share(sam, { ...asAnswer, drafts: [mused] });
+        assert.deepEqual(
+          [last3.answer.answer.title, last3.answer.turn, last3.removed],
+          ["Mornings", 4, [mused]],
         );
         const after3 = await readQuestion({ ...hoursThere, withDrafts: true });
         assert.equal(after3.onlyHere, undefined);
@@ -4558,6 +4599,10 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         // Nor does it have an ignore file: what is only here, a draft or what
         // an agent has seen, is out of Git's sight all the same. And no answer
         // but that of read, which was asked for it, has a word of the draft.
+        // Also where an ignore file that says less is there already.
+        const shared3 = join(third, ".pymtheg/shared");
+        await mkdir(shared3, { recursive: true });
+        await writeFile(join(shared3, ".gitignore"), "*.db\n");
         const plain3 = { ...inThird, question: `${plain}@main` };
         const { draft: secret } = await draftOf({
           ...plain3,
@@ -4577,7 +4622,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
               ".pymtheg",
             ),
           );
-          assert.doesNotMatch(seenByGit, /\.pymtheg\/shared\//);
+          assert.doesNotMatch(seenByGit, /\.pymtheg\/shared\/talk/);
           for (const [at, ...args] of [
             [twice, "questions", "--json"],
             [twice, "questions", "--agent", "Claude", "--json"],

@@ -859,7 +859,9 @@ export async function listQuestions(
 
 /** Whether the last draft waits for a reply of this side. */
 function isDraftFor(now: Reading, { talk }: Question, { is }: You): boolean {
-  const last = draftsIn(draftRoots(now, talk.name), talk.name).at(-1);
+  const last = draftsIn(draftRoots(now, talk.name), talk.name).findLast(
+    (one) => !one.wasBeingShared,
+  );
   return !!last && last.by.is !== is;
 }
 
@@ -894,6 +896,7 @@ function onlyHere(
         at,
         words,
         onlyHere: true,
+        ...(one.wasBeingShared ? { wasBeingShared: true as const } : {}),
         ...(worktree === undefined ? {} : { worktree }),
       };
     }),

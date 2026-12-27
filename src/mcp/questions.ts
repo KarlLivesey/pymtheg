@@ -50,8 +50,6 @@ const writes = new Set([
   "answer",
   "take-back",
   "withdraw",
-  "draft",
-  "discard",
   ...Object.keys(talk),
 ]);
 
@@ -173,7 +171,9 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
       };
       try {
         await slot?.ready;
-        if (isWrite) need(a.by, "by: your name");
+        // A draft names who wrote it, and is no change of the plan.
+        if (isWrite || a.action === "draft" || a.action === "discard")
+          need(a.by, "by: your name");
         if (a.trust) await agentWorkspace.answerTrust(workspace, a.trust);
         else if (isWrite)
           await agentWorkspace.trustForFirstWrite(workspace, undefined);

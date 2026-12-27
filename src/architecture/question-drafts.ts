@@ -7,7 +7,7 @@
  * Nothing else reads these files, and nothing that is shared refers to them:
  * whose turn it is, the answers and the talk are what they are without. */
 import { randomBytes } from "node:crypto";
-import { readdirSync, rmdirSync, rmSync } from "node:fs";
+import { readdirSync, renameSync, rmdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { isFileError } from "../shared/file-errors.js";
@@ -30,11 +30,14 @@ export type Draft = z.infer<typeof draftSchema> & {
   id: string;
   /** Said with each, for whoever reads one alone. */
   onlyHere: true;
+  /** It was being shared when that stopped: whether it was said has to be
+   * looked at. */
+  wasBeingShared?: true;
 };
 /** Where one is: only what removes it needs that. */
 export type KeptDraft = Draft & { root: string; file: string };
 
-const draftFile = /^\d{8}T\d{9}Z-([0-9a-f]{12})\.draft\.json$/;
+const draftFile = /^\d{8}T\d{9}Z-([0-9a-f]{12})\.(draft|sharing)\.json$/;
 export const isDraft = (file: string) => draftFile.test(file);
 
 /** The drafts under a question in these checkouts, the oldest first. */
@@ -43,7 +46,7 @@ export function draftsIn(roots: readonly string[], name: string): KeptDraft[] {
   for (const root of new Set(roots)) {
     const folder = talkFolder(here(root), name, false);
     for (const file of folder === null ? [] : readdirSync(folder)) {
-      const id = draftFile.exec(file)?.[1];
+      const [, id, state] = draftFile.exec(file) ?? [];
       if (id === undefined) continue;
       const { data } = draftSchema.safeParse(readTalkFile(folder!, file));
       if (data)
@@ -51,6 +54,7 @@ export function draftsIn(roots: readonly string[], name: string): KeptDraft[] {
           id: id.slice(0, 6),
           ...data,
           onlyHere: true,
+          ...(state === "sharing" ? { wasBeingShared: true } : {}),
           root,
           file,
         });
@@ -72,24 +76,58 @@ export function addDraft(
   writeTalkFile(here(root), name, `${stamp(at)}-${id}.draft.json`, draft);
   return id.slice(0, 6);
 }
-/** Those that are named; refused where one is not there. */
+/** Those that are named; refused where one is not there, or a name fits two. */
 export function named(
   drafts: readonly KeptDraft[],
   ids: readonly string[],
   question: string,
 ): KeptDraft[] {
+  const refuse = (why: string) =>
+    new PlanVersionError("item-not-found", why, [question]);
   const found = new Set<KeptDraft>();
   for (const id of ids) {
     const like = drafts.filter((one) => one.id === id);
     if (!like.length)
-      throw new PlanVersionError(
-        "item-not-found",
-        `No draft ${id} under ${question} on this machine.`,
-        [question],
+      throw refuse(
+        `There is no draft ${id} under ${question} on this machine.`,
       );
-    for (const one of like) found.add(one);
+    if (like.length > 1)
+      throw refuse(
+        `${id} names ${like.length} drafts: ${like.map(({ by, at }) => `${by.name}, ${at}`).join("; ")}. Nothing was changed. Write the one you mean again; it gets another name.`,
+      );
+    found.add(like[0]!);
   }
   return drafts.filter((one) => found.has(one));
+}
+/** Takes drafts out of their place before their words are said, all or none:
+ * so nobody else shares them, and a stop shows (`wasBeingShared`). */
+export function takeOut(
+  drafts: readonly KeptDraft[],
+  name: string,
+): KeptDraft[] {
+  const out: KeptDraft[] = [];
+  for (const one of drafts)
+    try {
+      const file = one.file.replace(/\.draft\.json$/, ".sharing.json");
+      move(one, name, file);
+      out.push({ ...one, file });
+    } catch (error) {
+      putBack(out, name);
+      if (!isFileError(error)) throw error;
+      throw new PlanVersionError(
+        "invalid-input",
+        `${one.id} cannot be taken out of ${one.root} (${error.code}), so it would be left there. Nothing was shared.`,
+      );
+    }
+  return out;
+}
+export function putBack(taken: readonly KeptDraft[], name: string) {
+  for (const one of taken)
+    move(one, name, one.file.replace(/\.sharing\.json$/, ".draft.json"));
+}
+function move({ root, file }: KeptDraft, name: string, to: string) {
+  const folder = talkFolder(here(root), name, false)!;
+  renameSync(join(folder, file), join(folder, to));
 }
 /** Removes them, in whichever worktree they are: a draft is written once, so
  * nothing of it can be lost but itself. Returns those that are still there. */

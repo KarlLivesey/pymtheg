@@ -292,10 +292,12 @@ function detailLines(detail: QuestionDetail): string[] {
     ...(detail.onlyHere
       ? [
           "Only here, on this machine, the latest first:",
-          ...detail.onlyHere.flatMap(({ id, by, at, words, worktree }) => [
-            `  ${id}  ${said(by)} · ${at}${worktree ? ` · only in worktree ${worktree}` : ""}`,
-            ...indented(words, "     "),
-          ]),
+          ...detail.onlyHere.flatMap(
+            ({ id, by, at, words, worktree, wasBeingShared }) => [
+              `  ${id}  ${said(by)} · ${at}${worktree ? ` · only in worktree ${worktree}` : ""}${wasBeingShared ? " · was being shared when that stopped: look whether it was said, then discard it" : ""}`,
+              ...indented(words, "     "),
+            ],
+          ),
           ...((detail.onlyHereTotal ?? 0) > detail.onlyHere.length
             ? [`  ${drafts(detail.onlyHereTotal!)} in all: --limit shows more`]
             : []),
@@ -366,7 +368,7 @@ const takes: Record<string, readonly Option[]> = {
   resolve: [],
   reopen: [],
   draft: [],
-  share: ["answer", "words", "yes", "even-if-built"],
+  share: ["answer", "words", "yes", "seen", "even-if-built"],
   discard: [],
 };
 /** What each kind of message does beside saying something. */
@@ -380,27 +382,32 @@ const ids = (first: string | undefined, rest: readonly string[]) => {
   if (first === undefined) throw usage("Which draft? read shows their names.");
   return [first, ...rest];
 };
-/** The drafts' own words, in the order they were written. */
+/** The drafts' own words, in the order they were written, and how many answers
+ * there are while one looks at them. */
 async function wordsOf(
   input: { root: string; signal: AbortSignal },
   question: string,
   drafts: readonly string[],
-): Promise<string> {
+): Promise<{ words: string; seen: number }> {
   if (!drafts.length)
     throw usage("Which drafts? Name them, or say it with --words.");
-  const { onlyHere = [] } = await readQuestion({
+  const { onlyHere = [], turnsTotal } = await readQuestion({
     ...input,
     question,
     withDrafts: true,
     limit: Number.MAX_SAFE_INTEGER,
   });
   const missing = drafts.find((id) => !onlyHere.some((one) => one.id === id));
-  if (missing) throw usage(`No draft ${missing} under ${question}.`);
-  return onlyHere
+  if (missing)
+    throw usage(
+      `There is no draft ${missing} under ${question} on this machine.`,
+    );
+  const words = onlyHere
     .filter(({ id }) => drafts.includes(id))
     .reverse()
     .map(({ words }) => words)
     .join("\n\n");
+  return { words, seen: turnsTotal };
 }
 const drafts = (count: number) => `${count} draft${count === 1 ? "" : "s"}`;
 const goneLines = ({ removed, stillThere, left }: DraftsGone) => [
@@ -471,7 +478,9 @@ export async function questionsCommand(
     if (values.by !== undefined && values.agent !== undefined)
       throw usage("Give --by for a person or --agent for an agent, not both.");
     const isWrite = !["list", "read"].includes(sub);
-    if (isWrite) await initialiseForCliWrite(values.root, signal);
+    // A draft is no change of the plan, and sets nothing up.
+    if (isWrite && sub !== "draft" && sub !== "discard")
+      await initialiseForCliWrite(values.root, signal);
     const root = await projectRoot(values.root);
     const is = values.agent === undefined ? "person" : "agent";
     const name =
@@ -600,13 +609,21 @@ export async function questionsCommand(
         as = values.answer ? "answer" : "remark";
       if (values.words !== undefined && values.yes)
         throw usage("Give --words, or --yes for the words of the drafts.");
-      const words = values.words ?? (await wordsOf(common, question(), drafts));
-      if (values.words === undefined && !values.yes) {
-        data = { question: question(), as, words, isShared: false };
+      const own =
+        values.words === undefined
+          ? await wordsOf(common, question(), drafts)
+          : undefined;
+      const words = values.words ?? own!.words;
+      if (own && !values.yes) {
+        const { seen } = own;
+        data = { question: question(), as, words, seen, isShared: false };
+        const again = `pymtheg questions share ${[question(), ...drafts].join(" ")}${as === "answer" ? ` --answer --seen ${seen}` : ""}`;
         lines = [
           `${as === "answer" ? `This would answer ${question()}` : `This would be written under ${question()}`}, as ${who().name}, for all to read:`,
           ...indented(words),
-          'Nothing was shared. Share it with --yes, or say it your way: --words "..."',
+          "Nothing was shared. Share it so, or say it your way:",
+          `  ${again} --yes`,
+          `  ${again} --words "..."`,
         ];
       } else {
         const done = await shareDraft({
@@ -616,15 +633,14 @@ export async function questionsCommand(
           words,
           as,
           drafts,
+          ...number("seen"),
           ...(values["even-if-built"] ? { evenIfBuilt: true } : {}),
         });
         data = done;
         lines = [
           done.answer
             ? answeredLine(done.answer) + seenWords(done.answer)
-            : done.already
-              ? "It was shared before."
-              : `Written under ${done.question}, for all to read.`,
+            : `Written under ${done.question}, for all to read.`,
           ...goneLines(done),
         ];
       }

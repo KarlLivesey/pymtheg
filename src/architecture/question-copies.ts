@@ -132,7 +132,7 @@ function readBoth(root: string, name: string) {
     } else if (file === copyFile)
       copy = copySchema.safeParse(readTalkFile(folder!, file)).data;
     else if (isMessage(file)) hasTalk = true;
-    else if (file.endsWith(".draft.json")) drafts++;
+    else if (/\.(draft|sharing)\.json$/.test(file)) drafts++;
   }
   return { copy, loose, hasTalk, drafts };
 }

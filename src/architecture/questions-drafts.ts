@@ -6,15 +6,16 @@ import type { CodeLinkOptions } from "./code-links-types.js";
 import { PlanVersionError } from "./plan-versions.js";
 import { bare } from "./plan-records-read.js";
 import type { RecordWriteInput } from "./plan-versions-store.js";
-import { sameWho, type Who } from "./question.js";
+import { sameWho, wordsSchema, type Who } from "./question.js";
 import {
   addDraft,
   draftsIn,
   named,
+  putBack,
   removeDrafts,
+  takeOut,
   type KeptDraft,
 } from "./question-drafts.js";
-import { talkSince } from "./question-talk-files.js";
 import {
   answerQuestion,
   writeToQuestion,
@@ -99,65 +100,71 @@ export const discardDrafts = (
   });
 
 export type Shared = DraftsGone & {
-  /** It was shared before, and stopped before its drafts were removed. */
-  already: boolean;
   answer?: AnsweredQuestion;
   remark?: WrittenMessage;
 };
-/** Shares `words` as the answer, or as a remark, and then removes the drafts
- * that are named: only those. Always with the words themselves, so that nobody
- * shares what they have not seen. Called again after a stop in between, it only
- * removes the drafts. */
+/** Shares `words` as the answer, or as a remark, and removes the drafts that
+ * are named: only those. Always with the words themselves, so that nobody
+ * shares what they have not seen. The drafts are taken away first, and put back
+ * where nothing was said. */
 export async function shareDraft(
   input: RecordWriteInput &
     AboutOne & {
       words: string;
       as: "answer" | "remark";
       drafts?: readonly string[];
+      /** How many answers there were when the words were looked at; another
+       * since is not written over. */
+      seen?: number;
       evenIfBuilt?: boolean;
       now?: Date;
     },
 ): Promise<Shared> {
-  const { by, as, drafts: ids = [], ...rest } = input,
-    words = input.words.trim();
+  const { by, as, drafts: ids = [], ...rest } = input;
   if (by.is !== "person" || by.passedOnBy !== undefined)
     throw new PlanVersionError(
       "invalid-input",
       "Only a person shares a draft, in words they have seen. Nothing was shared.",
     );
-  const isShared = await withDrafts(input, (question, drafts) => {
-    const used = named(drafts, ids, question.record.id).at(-1);
-    return !!used && wasSaid(question, by, words, as, used.at);
+  const { data: words } = wordsSchema.safeParse(input.words);
+  if (words === undefined)
+    throw new PlanVersionError(
+      "invalid-input",
+      "What is shared has 1 to 4,000 characters. Say it shorter; nothing was shared.",
+    );
+  const { taken, talk, seen } = await withDrafts(input, (question, drafts) => {
+    const used = named(drafts, ids, question.record.id);
+    const stopped = used.find((one) => one.wasBeingShared);
+    if (stopped)
+      throw new PlanVersionError(
+        "invalid-input",
+        `${stopped.id} was being shared when that stopped. Look whether it was said; then discard it, or draft it again. Nothing was shared.`,
+      );
+    return {
+      seen: input.seen ?? question.answers.length,
+      talk: question.talk.name,
+      taken: takeOut(used, question.talk.name),
+    };
   });
-  const said = isShared
-    ? {}
-    : as === "answer"
-      ? { answer: await answerQuestion({ ...rest, by, reply: { words } }) }
-      : { remark: await writeToQuestion({ ...rest, by, words }) };
+  let said: Pick<Shared, "answer" | "remark">;
+  try {
+    said =
+      as === "answer"
+        ? {
+            answer: await answerQuestion({
+              ...rest,
+              by,
+              seen,
+              reply: { words },
+            }),
+          }
+        : { remark: await writeToQuestion({ ...rest, by, words }) };
+  } catch (error) {
+    putBack(taken, talk);
+    throw error;
+  }
   return withDrafts(input, (question, drafts) => ({
-    ...remove(question, drafts, named(drafts, ids, question.record.id)),
-    already: isShared,
+    ...remove(question, drafts, taken),
     ...said,
   }));
-}
-/** Whether `by` has said these words since `at`, whatever came after them. */
-function wasSaid(
-  { answers, talk }: Question,
-  by: Who,
-  words: string,
-  as: "answer" | "remark",
-  at: string,
-) {
-  if (as === "answer")
-    return answers.some(
-      (one, index) =>
-        one.words === words &&
-        sameWho(one.by, by) &&
-        one.at >= at &&
-        !answers.some(({ takesBack }) => takesBack === index + 1),
-    );
-  const before = new Date(Date.parse(at) - 1).toISOString();
-  return talkSince(talk.places, talk.name, before).some(
-    (one) => one.words === words && !one.does && sameWho(one.by, by),
-  );
 }
