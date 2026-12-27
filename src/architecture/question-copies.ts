@@ -122,7 +122,8 @@ function readBoth(root: string, name: string) {
   const folder = talkFolder(here(root), name, false),
     loose: Loose[] = [];
   let copy: Copy | undefined,
-    hasTalk = false;
+    hasTalk = false,
+    drafts = 0;
   for (const file of folder === null ? [] : readdirSync(folder)) {
     const id = looseFile.exec(file)?.[1];
     if (id) {
@@ -130,9 +131,10 @@ function readBoth(root: string, name: string) {
       if (data) loose.push({ ...data, id });
     } else if (file === copyFile)
       copy = copySchema.safeParse(readTalkFile(folder!, file)).data;
-    else hasTalk ||= isMessage(file);
+    else if (isMessage(file)) hasTalk = true;
+    else if (/\.(draft|sharing)\.json$/.test(file)) drafts++;
   }
-  return { copy, loose, hasTalk };
+  return { copy, loose, hasTalk, drafts };
 }
 
 /** Whether a checkout can take answers: into its plan and the design folder
@@ -166,6 +168,8 @@ export interface Between {
   roots: string[];
   /** Those of them with messages that are not in a design yet. */
   withTalk: string[];
+  /** How many drafts of it are in which of them (question-drafts.ts). */
+  drafts: { root: string; count: number }[];
 }
 export interface Checkouts {
   of: (name: string) => Between;
@@ -178,6 +182,7 @@ export const nothing = (): Between => ({
   loose: [],
   roots: [],
   withTalk: [],
+  drafts: [],
 });
 /** Of all questions, or of those alone that this checkout has something of. */
 export function betweenCheckouts(
@@ -195,12 +200,13 @@ export function betweenCheckouts(
       for (const name of talkNames(here(at))) {
         if (which === "mine" && !mine.has(name)) continue;
         const one = all.get(name) ?? nothing();
-        const { copy, loose, hasTalk } = readBoth(at, name);
+        const { copy, loose, hasTalk, drafts } = readBoth(at, name);
         if (copy && from) one.owner ??= { from, copy };
         else if (copy) one.isOwn = true;
         one.loose.push(...loose);
         one.roots.push(at);
         if (hasTalk) one.withTalk.push(at);
+        if (drafts) one.drafts.push({ root: at, count: drafts });
         all.set(name, one);
       }
     } catch (error) {

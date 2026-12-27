@@ -40,6 +40,9 @@ ask what the plan, the code or a sensible default answers.
   per choice.
 - Give your name when you look (`by`). If `changed` says that an answer you had
   read stands no more, check what you did because of it.
+- What `read` gives in `onlyHere` is a person's draft, on this machine alone.
+  Answer it with `draft`. Never quote or mention it in answers, remarks, records,
+  code or commits, not even as "your draft". The person shares it.
 - When you have an idea of it, offer choices and say which you would take and
   why: that is quicker to answer. When it is really open, or the person's wish
   comes first, ask in one sentence. Never make up choices to fill the form.

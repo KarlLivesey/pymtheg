@@ -43,6 +43,7 @@ import {
   questionFields,
   lastAnswer,
   recordsAbout,
+  replySchema,
   sameTurn,
   sameWho,
   turnFrom,
@@ -697,6 +698,14 @@ export function answerQuestion(
   const id = bare(input.question);
   let seen = input.seen;
   return onNewestPlan(async () => {
+    // What a later read would refuse is not saved.
+    const { error } = replySchema.safeParse(input.reply);
+    if (error)
+      throw new PlanVersionError(
+        "invalid-input",
+        `This cannot be an answer: ${error.issues[0]!.path.join(".")}: ${error.issues[0]!.message}. Nothing was saved.`,
+        [id],
+      );
     const found = await reading(input, (now) => {
       const question = findQuestion(now, id);
       const { asked, answers, said, stands, answer } = question;

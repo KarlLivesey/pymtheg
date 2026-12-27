@@ -16,7 +16,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { designFolder } from "../storage/layout.js";
 import { readDesignFile } from "./design-folder.js";
 import { keepOutOfGit } from "../storage/local.js";
@@ -99,7 +99,8 @@ export function writeTalkFile(
   value: unknown,
 ) {
   if (place.base === onThisMachine)
-    keepOutOfGit(dirname(talkFolder(place, undefined, true)!));
+    // Here, not above: another ignore file there may be committed, and say less.
+    keepOutOfGit(talkFolder(place, undefined, true)!);
   const folder = talkFolder(place, name, true)!,
     staged = join(folder, `.${randomUUID()}.tmp`);
   try {
