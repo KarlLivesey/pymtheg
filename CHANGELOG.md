@@ -2,7 +2,7 @@
 
 ## 0.9.20
 
-People and agents can now ask each other questions about a plan, and what a person answers is kept as a decision you can look up later. In Studio, Designs works on a phone, from reading a result to mending a line.
+People and agents can now ask each other questions about a plan. When you answer a question that is for you, your answer becomes a decision you can look up later. In Studio, Designs works on a phone, from reading a result to mending a line.
 
 Upgrading from 0.9.19 does not change your planning database. TypeScript and JavaScript files are indexed again at the next sync, which can take a while on a large project; Go and Rust are not.
 
@@ -15,11 +15,11 @@ These work on the command line and for agents over MCP. Studio shows the questio
 - Work waits for a question only if whoever asks says so. `plan next` then shows what is held up (#2828).
 - If something is built on an answer already, you are told before it changes. `--even-if-built` goes through (#2828).
 - Ask back without deciding: `pymtheg questions ask-back Q1 "What do we do today?"`. Remarks, and "this is resolved", go under the question too. An agent's "resolved" waits for a person to agree (#2830).
-- `pymtheg questions take-back Q1` undoes your own last answer. That is for a wrong choice: it is refused once somebody has said something since or the decision was edited in the plan, and for an answer that offers choices or names records (#2830).
+- `pymtheg questions take-back Q1` undoes your own last answer. That is for a wrong choice: it is refused once somebody has said something since or the decision was edited in the plan, and for an answer that offers choices, names records or files, or says what happens meanwhile (#2830).
 - Your name is the one Git has, in a project you trust. Otherwise add `--by NAME` (#2828).
 - Questions, answers and what is said under them go into Git with the design, so keep passwords and private things out of them (#2828, #2830).
 
-**If you share a design with somebody on 0.9.19:** that version keeps all of this and loses nothing, but does not understand it. A question that was answered without a decision, or withdrawn, still looks open there and still holds up work. An answer you took back is still shown there as a decision that was superseded. It is best to upgrade together.
+**If you share a design with somebody on 0.9.19:** that version keeps all of this and loses nothing, but does not understand it. A question that was answered without a decision, or withdrawn, still looks open there and still holds up work. If you take back a decision that replaced none, it stays visible there as superseded. It is best to upgrade together.
 
 If a question turns from open to answered after the upgrade, its status was `reviewed`, which now means "answered in words". Set it to `proposed` to open it again (#2828).
 
@@ -28,7 +28,7 @@ If a question turns from open to answered after the upgrade, its status was `rev
 - On a phone the results come first and have the whole screen. **Results**, **Text** and **Blocks** take turns, "Go to line" leads to the text, and Back leads to where you were. The list of designs is behind the name of the open one (#2827).
 - While you type on a phone, the text has the room, and Undo, the next finding, Check and Done stay above the keyboard. Everything else you can do with a design is in one sheet, "Actions" (#2829). This was tried in phone-sized browser windows, not yet on a real phone.
 - Findings are short rows, so more of them fit on the screen; long lists are folded behind "more". One is open at a time, and with the arrow keys the text goes along. The same finding at several places is said once. After another check, the finding you had open stays open if Studio can tell that it is the same (#2821).
-- "Errors" are now called "Faults", and "Review" and "Info" are together "Worth a look". The filter for them is shown from ten findings on (#2819, #2821).
+- "Errors" are now called "Faults", and "Review" and "Info" are together "Worth a look". In the list of findings, the filter for them appears from ten findings on, if there are both kinds (#2819, #2821).
 - The list of designs tells faults from what is only worth a look, and says which designs changed since their last check or were never checked (#2819).
 - You can drag the line between the text and the results, or move it with the arrow keys. Studio remembers it (#2821).
 - After an edit, F8 still goes to what was found in the lines you did not touch (#2829).
@@ -42,7 +42,7 @@ If a question turns from open to answered after the upgrade, its status was `rev
 
 ### For scripts
 
-- In Studio's HTTP interface, `/api/project` and the `designs` events now have `known.clean`, `faults` and `elsewhere[].faults`. A number of faults can be `null` for a check made by an earlier version. What an outside operation promises no longer counts as not proven (#2819).
+- In Studio's HTTP interface, `/api/project` and the `designs` events now have `known.clean`, `known.designs[].faults` and `known.designs[].elsewhere[].faults`. A number of faults can be `null` for a check made by an earlier version. What an outside operation promises no longer counts as not proven (#2819).
 - In the graph's JSON, a possible link can have the new reason `named-by-package-entry` (#2826).
 
 ## 0.9.19
