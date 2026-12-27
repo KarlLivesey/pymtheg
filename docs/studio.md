@@ -254,6 +254,9 @@ takes the question back.
 **Home** has the first question that waits for you, and you can answer it there;
 its number stands at **Home** and at **Questions**.
 
+When something new waits for you while you are elsewhere, a line at the lower edge
+says so for a while. **Look** opens it, **Later** leaves only the number.
+
 **Undo** takes your last answer back, as long as nobody has said anything since.
 
 An answered question shows its answer first, then what else was offered and what

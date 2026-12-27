@@ -202,6 +202,8 @@ export function usePlaces() {
     due: left === ask.count ? undefined : ask,
     shown,
     place,
+    /** What is shown is the plan's questions. */
+    seesQuestions: here.view === "plan" && here.show === "questions",
     visited,
     chosen,
     code,

@@ -642,6 +642,121 @@ try {
   await expect(homeLink).toHaveAccessibleDescription(
     "1 question waits for you",
   );
+  // Something new for them is said where they are, once, and not what they did
+  // themselves; the number stays when it goes.
+  const fresh = page.getByRole("region", { name: "New for you" }),
+    code = page.getByRole("link", { name: "Code", exact: true });
+  await code.click();
+  await page.clock.install();
+  const { question: rope } = await asked("Which rope is it?");
+  await expect(fresh.getByRole("status")).toHaveText(
+    "Claude asks: Which rope is it?",
+  );
+  // It has twenty seconds in which the page is seen, whatever is drawn.
+  const isSeen = (seen) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value: hidden,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, !seen);
+  // Another worktree's questions are read for once a minute, but not while the
+  // page is hidden, and at once when it is seen again.
+  let lists = 0;
+  const isList = (request) =>
+    new URL(request.url()).pathname === "/api/questions";
+  page.on("request", (request) => (lists += isList(request) ? 1 : 0));
+  await isSeen(false);
+  await page.clock.runFor(300_000);
+  assert.equal(lists, 0);
+  const again = page.waitForRequest(isList);
+  await isSeen(true);
+  await again;
+  await page.clock.runFor(12_000);
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await expect(fresh.getByRole("button", { name: "Later" })).toBeVisible();
+  await page.clock.runFor(12_000);
+  await expect(fresh.getByRole("button")).toHaveCount(0);
+  const inAMinute = page.waitForRequest(isList);
+  await page.clock.runFor(60_000);
+  await inAMinute;
+  const later = fresh.getByRole("button", { name: "Later" }),
+    ofRope = (by, words) =>
+      writeToQuestion({ root, question: rope, by, words }),
+    writes = () =>
+      expect(fresh.getByRole("status")).toHaveText(
+        "Claude writes: Which rope is it?",
+      );
+  await ofRope(claude, "Any will do for now.");
+  await writes();
+  // What they reply themselves, wherever, they have seen.
+  await ofRope({ name: "Ivy", is: "person" }, "Hemp, I think.");
+  await expect(fresh.getByRole("button")).toHaveCount(0);
+  await ofRope(claude, "Hemp it is, then?");
+  await writes();
+  await later.click();
+  await expect(fresh.getByRole("button")).toHaveCount(0);
+  await expect(homeLink).toHaveAccessibleDescription(
+    "2 questions wait for you",
+  );
+  // Nothing points at it any more.
+  await page.mouse.move(0, 0);
+  // The time of one runs out while the next is read: that is still told.
+  await ofRope(claude, "Or wire?");
+  await expect(later).toBeVisible();
+  let readOn;
+  const isHeldBack = new Promise((done) => (readOn = done)),
+    next = page.waitForRequest(/questions\/one\?/);
+  await page.route(/questions\/one\?/, async (route) => {
+    await isHeldBack;
+    await route.continue();
+  });
+  await ofRope(claude, "Or chain?");
+  await next;
+  await page.clock.runFor(21_000);
+  await expect(later).toHaveCount(0);
+  readOn();
+  await writes();
+  await expect(later).toBeVisible();
+  await page.unroute(/questions\/one\?/);
+  // It stays under the focus while the next is read; gone with the focus in
+  // it, it holds nothing.
+  await later.focus();
+  const isRead = page.waitForResponse(/questions\/one\?/);
+  await ofRope(claude, "Wire lasts longer.");
+  await isRead;
+  await expect(later).toBeFocused();
+  await answerQuestion({
+    root,
+    source,
+    by: sam,
+    question: rope,
+    reply: { words: "Hemp" },
+  });
+  await expect(page.locator("main")).toBeFocused();
+  const { question: anchor } = await asked("Which anchor is it?");
+  await expect(later).toBeVisible();
+  await page.clock.runFor(21_000);
+  await expect(fresh.getByRole("button")).toHaveCount(0);
+  await writeToQuestion({
+    root,
+    question: anchor,
+    by: claude,
+    words: "The old one is lost.",
+  });
+  await fresh.getByRole("button", { name: "Look" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Which anchor is it?" }),
+  ).toBeVisible();
+  // The list there is read with the number.
+  const isOpenList = (request) =>
+    isList(request) &&
+    new URL(request.url()).searchParams.get("limit") === "20";
+  const listAgain = page.waitForRequest(isOpenList);
+  await page.clock.runFor(60_000);
+  await listAgain;
+  await homeLink.click();
   // One asks from where one is, about what is there, and stays; a question
   // that was only begun waits for one, and an asked one can be taken back.
   const ask = page.getByRole("dialog", { name: "Ask" }),
@@ -708,7 +823,7 @@ try {
   await expect(waits).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "‹ All questions" }).click();
-  await expect(list).toContainText("Answered 6");
+  await expect(list).toContainText("Answered 7");
   await expect(page.locator(".question-page")).toHaveCount(0);
   console.log(
     "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location, a code connection and requires parts; a value-equal change is no edit; accessibility passed.",

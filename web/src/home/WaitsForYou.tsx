@@ -55,7 +55,7 @@ export function withAnswers(
   { list }: QuestionsWaiting,
 ): Read<PlanList> {
   if (!read.value) return read;
-  const yours = new Set(list.value?.yours);
+  const yours = new Set(list.value?.yours?.map(({ question }) => question));
   const items = read.value.items.map((row) => {
     const { trouble } = row,
       on = trouble?.waitsForAnswer;
