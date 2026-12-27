@@ -134,7 +134,8 @@ a.roof-slate:is(:hover, :focus-visible)::after {
   bottom: calc(100% + 6px);
   left: 0;
   width: max-content;
-  max-width: 280px;
+  max-width: min(280px, 46vw);
+  overflow-wrap: anywhere;
   padding: var(--space-1) var(--space-2);
   border-radius: var(--corner);
   background: var(--rail);

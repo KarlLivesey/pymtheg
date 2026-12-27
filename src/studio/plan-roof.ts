@@ -10,26 +10,36 @@ import type {
   SlateCount,
   SlateKind,
 } from "../shared/plan-list.js";
+import type { EntryProgressState } from "../architecture/plan-versions.js";
 import type { PlanStanding } from "./plan-standing.js";
 
 /** With more in one group they are not named, but counted. */
 const namedAtMost = 120;
 const coursesAtMost = 8;
-/** What is in the version no longer, or was left out of it. */
-const gone = "('dropped', 'carried', 'disabled')";
-const done = new Set([
-  "built",
-  "implemented",
-  "accepted",
-  "reviewed",
-  "answered",
-]);
+/** What the version counts a record as. What is in it no longer, or was left
+ * out of it, has no slate. */
+const countedAs: Record<EntryProgressState, "done" | "to-do" | "gone"> = {
+  built: "done",
+  accepted: "done",
+  planned: "to-do",
+  unverified: "to-do",
+  dropped: "gone",
+  carried: "gone",
+  disabled: "gone",
+};
+const counting = (as: "done" | "gone") =>
+  Object.entries(countedAs)
+    .filter(([, one]) => one === as)
+    .map(([state]) => `'${state}'`)
+    .join();
 const entries = `FROM plan_version_entries AS e
-  JOIN temp.standing AS s ON s.id = e.item
+  JOIN temp.progressed AS p ON p.item = e.item
+  LEFT JOIN temp.standing AS s ON s.id = e.item
   LEFT JOIN temp.trouble AS t ON t.id = 'plan:' || e.item AND t.drift = 1
   LEFT JOIN temp.ordered AS o ON o.id = 'plan:' || e.item
-  WHERE e.version = ? AND s.state NOT IN ${gone}`;
-const kinds = "s.state, s.kind, t.id IS NOT NULL AS drift, o.asks AS asks";
+  WHERE e.version = ? AND p.state NOT IN (${counting("gone")})`;
+const kinds =
+  "IFNULL(s.state, p.state) AS state, IFNULL(s.kind, '') AS kind, t.id IS NOT NULL AS drift, o.asks AS asks";
 const kindOf = (row: Record<string, unknown>): SlateKind => ({
   state: String(row.state),
   kind: String(row.kind),
@@ -48,7 +58,7 @@ export function planRoof({
   const whole = new Map<string, SlateCount>();
   const counted = db
     .prepare(
-      `SELECT e.grp, MIN(e.position) AS place, COUNT(*) AS n, ${kinds} ${entries} GROUP BY e.grp, 4, 5, 6, 7`,
+      `SELECT e.grp, MIN(e.position) AS place, COUNT(*) AS n, SUM(p.state IN (${counting("done")})) AS done, ${kinds} ${entries} GROUP BY e.grp, 5, 6, 7, 8`,
     )
     .iterate(version);
   for (const row of counted) {
@@ -65,7 +75,7 @@ export function planRoof({
       );
     course.place = Math.min(course.place, place);
     course.total += count;
-    if (done.has(kind.state)) course.done += count;
+    course.done += Number(row.done);
     course.counts.push({ ...kind, count });
     const key = JSON.stringify(kind),
       sum = whole.get(key);

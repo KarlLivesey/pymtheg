@@ -217,7 +217,7 @@ export function Home({
       {!begins && (
         <div className="home-beside">
           {/* What is wrong comes first, where something is. */}
-          {wrong.value || wrong.error ? (
+          {isTopKnown && isFirstKnown && (wrong.value || wrong.error) ? (
             <>
               <NeedsAttention
                 list={wrong}

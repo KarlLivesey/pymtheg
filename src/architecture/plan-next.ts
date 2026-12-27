@@ -29,6 +29,7 @@ import type { PlanLocation } from "./schema.js";
 import { bare } from "./plan-records-read.js";
 import { buildScope, type ExcludedState } from "./plan-waits.js";
 import { orderedWork } from "./plan-order.js";
+import { waitingFor } from "./plan-waits.js";
 import { codeLinkMark } from "./code-link-changes.js";
 import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
 export { readyOrder } from "./plan-order.js";
@@ -183,7 +184,7 @@ export interface Pieces {
   /** Called between two chunks of it. */
   pause: () => void;
   /** Told how each entry stands. */
-  judged: (state: EntryProgressState) => void;
+  judged: (state: EntryProgressState, item: string) => void;
 }
 
 function readOrder(
@@ -224,7 +225,7 @@ function readOrder(
     for (const entry of chunk) {
       const state = judge.state(entry.item);
       scope.collect(entry, state);
-      judged?.(state);
+      judged?.(state, entry.item);
       if (!matches || (state !== "planned" && state !== "unverified")) continue;
       const facts = reads.records.record(entry.item);
       if (
@@ -257,6 +258,8 @@ function readOrder(
 
 /** How many of the records another waits for are told by name. */
 const waitsTold = 5;
+/** And of the questions one waits for. */
+const asksTold = 50;
 /** The open version's outstanding work in the order `planBuildOrder` gives
  * it, each with what it waits for: none of it is kept here. */
 export function* openWork(
@@ -290,25 +293,31 @@ export function* openWork(
   for (const on of waits.values())
     for (const item of on.keys())
       awaited.set(item, (awaited.get(item) ?? 0) + 1);
-  // What a record waits for comes before it.
-  const asked = new Map<string, string[]>();
+  const kinds = new Map(
+    sequence.map((item) => [item, plan.records.progressFacts(item)?.kind]),
+  );
+  // Who a question holds up, as the question itself counts them.
+  const heldUp = waitingFor(waits),
+    asked = new Map<string, string[]>();
+  const isQuestion = (item: string) => kinds.get(item) === "question";
+  for (const question of sequence.filter(isQuestion)) {
+    asked.set(question, [question]);
+    for (const item of heldUp([question])) {
+      if (isQuestion(item)) continue;
+      const asks = asked.get(item);
+      if (!asks) asked.set(item, [question]);
+      else if (asks.length < asksTold) asks.push(question);
+    }
+  }
   for (const item of sequence) {
     const on = waits.get(item)!;
-    const { kind } = plan.records.progressFacts(item) ?? {};
-    const asks =
-      kind === "question"
-        ? [item]
-        : [...new Set([...on.keys()].flatMap((one) => asked.get(one) ?? []))]
-            .sort()
-            .slice(0, waitsTold);
-    if (asks.length) asked.set(item, asks);
     yield {
-      asks,
+      asks: asked.get(item) ?? [],
       awaited: awaited.get(item) ?? 0,
       item,
       waitsFor: [...on.keys()].slice(0, waitsTold),
       waits: on.size,
-      work: workFor(kind, order[position.get(item)!]!.state),
+      work: workFor(kinds.get(item), order[position.get(item)!]!.state),
     };
   }
 }

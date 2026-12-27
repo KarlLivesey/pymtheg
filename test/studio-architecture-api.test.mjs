@@ -3421,6 +3421,26 @@ test("a planning record shows its requirement links to code and their state afte
           kind: "function",
           connections: [{ kind: "depends-on", to: "N3" }],
         },
+        // Two that wait for each other, one of them for the answer too.
+        {
+          item: "N5",
+          title: "fifth planned",
+          kind: "function",
+          connections: [{ kind: "depends-on", to: "N6" }],
+        },
+        {
+          item: "N6",
+          title: "sixth planned",
+          kind: "function",
+          connections: ["N5", clock].map((to) => ({ kind: "depends-on", to })),
+        },
+        // Taken back: in the version, and none of its work.
+        {
+          item: "Q9",
+          title: "Which wall?",
+          kind: "question",
+          status: "superseded",
+        },
       ],
     });
     for (const view of ["next", "attention"]) {
@@ -3452,6 +3472,8 @@ test("a planning record shows its requirement links to code and their state afte
     assert.deepEqual(held.map(({ id }) => id).toSorted(), [
       "plan:N3",
       "plan:N4",
+      "plan:N5",
+      "plan:N6",
       "plan:" + clock,
     ]);
     assert.equal(
@@ -3461,6 +3483,10 @@ test("a planning record shows its requirement links to code and their state afte
     assert.equal(
       roof.counts.reduce((sum, { count }) => sum + count, 0),
       version.total,
+    );
+    assert.equal(
+      roof.courses.reduce((sum, { done }) => sum + done, 0),
+      version.done,
     );
     const asked = await ok("questions?limit=1&first=1");
     assert.deepEqual(asked.yours.map((one) => one.question).toSorted(), [
