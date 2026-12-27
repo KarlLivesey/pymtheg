@@ -4,7 +4,7 @@
  * without room and questions that cannot be read are left as they are. */
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { projectRoot } from "../architecture/code-links-store.js";
-import { newsFor, toldThem } from "../architecture/questions-news.js";
+import { newsFor } from "../architecture/questions-news.js";
 import { agentLimits } from "./limits.js";
 import { output } from "./plan-response.js";
 import type { AgentWorkspace } from "./workspace.js";
@@ -21,9 +21,9 @@ export const tellingNews =
       { news } = workspace,
       { signal } = context.mcpReq;
     if (isError || !structuredContent) return result;
-    const { lines, pieces } = await projectRoot(workspace.root)
+    const { lines, markTold } = await projectRoot(workspace.root)
       .then((root) => newsFor(news, { root, signal }))
-      .catch(() => ({ lines: [], pieces: [] }));
+      .catch(() => ({ lines: [], markTold: () => {} }));
     if (!lines.length || signal.aborted) return result;
     const more = output({
       ...structuredContent,
@@ -33,6 +33,6 @@ export const tellingNews =
     // Without room they are told another time.
     if (Buffer.byteLength(JSON.stringify(more)) > agentLimits.linkResponseBytes)
       return result;
-    toldThem(news, pieces);
+    markTold();
     return more;
   };

@@ -22,32 +22,35 @@ import { isBy, noteOf, turnOf } from "./questions-seen.js";
 export interface News {
   /** The agents that have given their name over it (`heardFrom`). */
   readonly names: Set<string>;
-  /** By the name of a question's talk. */
+  /** What it was told of the answers, by the name of a question's talk. */
   readonly told: Map<string, Told>;
+  /** What was said last when it was told that a question waits. */
+  readonly waits: Map<string, string>;
   /** No look before this time. */
   nextLook: number;
   readonly clock: () => number;
 }
-/** How far the agent knows a question. */
-interface Told {
-  /** What stood, and the answer that brought it (`turnOf`): the plan can be
-   * changed without one. */
-  stood?: string;
-  /** Its title, for the line that it stands no more. */
+/** What stood when an agent was told, or looked: which answer brought it
+ * (`turnOf`), its wording and its title, without the last two if none did. */
+interface Known {
+  turn?: string | undefined;
+  answer?: string | undefined;
   title?: string | undefined;
-  /** What it had seen by then: another by now counts more. */
-  seen?: string | undefined;
-  /** What was said last, when it was told that the question waits. */
-  waits?: string;
+}
+interface Told extends Known {
+  /** When its note was written that it had by then: with another one it has
+   * looked since. */
+  noteAt: string | undefined;
 }
 interface Piece {
   line: string;
-  name: string;
-  told: Told;
+  /** Marks it as told. */
+  mark: () => void;
 }
 export const noNews = (clock: () => number = Date.now): News => ({
   names: new Set(),
   told: new Map(),
+  waits: new Map(),
   nextLook: 0,
   clock,
 });
@@ -61,13 +64,13 @@ const atMostEvery = 60_000,
 const newForMs = 14 * days;
 
 /** At most a few lines, once a minute at most; else none. They are news until
- * the caller has passed them on, and says so (`toldThem`). */
+ * the caller has passed them on, and marks them (`markTold`). */
 export async function newsFor(
   news: News,
   input: CodeLinkOptions,
-): Promise<{ lines: string[]; pieces: Piece[] }> {
+): Promise<{ lines: string[]; markTold: () => void }> {
   const start = news.clock();
-  if (start < news.nextLook) return { lines: [], pieces: [] };
+  if (start < news.nextLook) return { lines: [], markTold: () => {} };
   // Before anything is read: another call meanwhile does not look as well.
   news.nextLook = start + atMostEvery;
   // With several names it is not known whose call this is.
@@ -92,11 +95,10 @@ export async function newsFor(
   const lines = pieces.slice(0, shown).map(({ line }) => line),
     more = pieces.length - shown;
   if (more > 0) lines.push(`And ${more} more: list the questions.`);
-  return { lines, pieces };
-}
-/** The lines are in an answer that goes out. */
-export function toldThem({ told }: News, pieces: readonly Piece[]) {
-  for (const piece of pieces) told.set(piece.name, piece.told);
+  const markTold = () => {
+    for (const { mark } of pieces) mark();
+  };
+  return { lines, markTold };
 }
 /** In one line, and without the quotes that would end it: a title is somebody's
  * words, and must not read as another piece of news. */
@@ -106,7 +108,7 @@ const quoted = (title: string) => {
 };
 const named = ({ record }: Question) => `${record.id} ${quoted(record.title)}`;
 
-/** Something else stands, or the same again. */
+/** Something else stands than what the agent goes by. */
 function ofAnswer(
   { told, clock }: News,
   now: Reading,
@@ -117,48 +119,52 @@ function ofAnswer(
     { name } = talk;
   const before = told.get(name),
     note = noteOf(now.root, name, agent);
+  // The later of the two: what it saw, or what it was told.
+  const goesBy: Known | undefined =
+    note && note.at !== before?.noteAt ? note : before;
   const isAwaited =
     !!answer &&
     !question.owner &&
     isBy(asked.by, agent) &&
     clock() - Date.parse(answer.at ?? "") < newForMs;
-  if (before?.stood === undefined && !note && !isAwaited) return undefined;
+  if (!goesBy && !isAwaited) return undefined;
   const turn = turnOf(question),
     wording = answer && wordingOf(answer),
-    stood = JSON.stringify([turn, wording]);
-  if (before?.stood === stood) return undefined;
-  const knows: Told = {
-    ...before,
-    stood,
-    title: answer?.title,
-    seen: note?.turn,
-  };
-  const hasSeen =
-    !!note &&
-    note.answer === wording &&
-    // A note of an earlier release has no turn.
-    (note.turn === turn || (note.turn === undefined && !before?.stood));
+    // A note of an earlier release does not say which.
+    isSameTurn = !!goesBy && (goesBy.turn ?? turn) === turn;
+  if (isSameTurn && goesBy.answer === wording) return undefined;
+  const mark = () =>
+    void told.set(name, {
+      turn,
+      answer: wording,
+      title: answer?.title,
+      noteAt: note?.at,
+    });
   const by = answers.find((one) => idOf(one) === turn)?.by;
-  const isOwnDoing =
-    isBy(by, agent) && wording === (said.settled && wordingOf(said.settled));
-  if (hasSeen || isOwnDoing) {
-    told.set(name, knows);
+  if (
+    !isSameTurn &&
+    isBy(by, agent) &&
+    wording === (said.settled && wordingOf(said.settled))
+  ) {
+    // Its own doing.
+    mark();
     return undefined;
   }
-  const last =
-    before?.stood !== undefined && before.seen === note?.turn
-      ? before.title
-      : note?.title;
-  const line =
-    last !== undefined && last !== answer?.title
-      ? `${named(question)}: ${quoted(last)} stands no more. Read it.`
-      : answer &&
-        `${answer.by ? quoted(answer.by.name).slice(1, -1) : "The plan"} answered ${named(question)}. Read it.`;
-  return line === undefined ? undefined : { line, name, told: knows };
+  const last = goesBy?.title;
+  if (last !== undefined && last !== answer?.title)
+    return {
+      line: `${named(question)}: ${quoted(last)} stands no more. Read it.`,
+      mark,
+    };
+  if (!answer) return undefined;
+  // Without another answer it was the plan that changed.
+  const who =
+    answer.by && !isSameTurn ? quoted(answer.by.name).slice(1, -1) : "The plan";
+  return { line: `${who} answered ${named(question)}. Read it.`, mark };
 }
 /** It waits for this agent, or for any. */
 function ofWaiting(
-  { told }: News,
+  { waits }: News,
   question: Question,
   agent: string | undefined,
 ): Piece | undefined {
@@ -172,15 +178,13 @@ function ofWaiting(
     })
   )
     return undefined;
-  const before = told.get(name),
-    waits = `${answers.length} ${last.at ?? ""}`;
-  if (before?.waits === waits) return undefined;
+  const said = `${answers.length} ${last.at ?? ""}`;
+  if (waits.get(name) === said) return undefined;
   const whom = ["agent", "anyone"].includes(waitsFor)
     ? "an agent"
     : quoted(waitsFor).slice(1, -1);
   return {
     line: `${named(question)} waits for ${whom}. Read it.`,
-    name,
-    told: { ...before, waits },
+    mark: () => void waits.set(name, said),
   };
 }

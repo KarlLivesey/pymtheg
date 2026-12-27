@@ -230,15 +230,16 @@ export async function lookedAt(
     // It was waiting for an answer, or had one, and sees that none stands.
     const saw =
       !answer &&
-      answers.length > 0 &&
-      (!!seen || sawNothing.has(talk.name) || isBy(asked.by, agent));
+      (!!seen ||
+        sawNothing.has(talk.name) ||
+        (answers.length > 0 && isBy(asked.by, agent)));
     if (!seen && !answer && !saw) return;
     const turn = turnOf(question);
-    if (isSame && seen?.turn === turn && !saw) return;
     if (seen && !isSame) {
       if (told.length === toldAtOnce) return;
       told.push(changed(question, seen));
     }
+    // Also where it shows the same again: when it looked last counts.
     const noted = { name: talk.name, question: question.record.id, turn };
     ifPossible(() => note(root, noted, agent, answer, saw));
   };

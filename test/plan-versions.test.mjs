@@ -4707,6 +4707,30 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await flintReads(fee);
         await draftOf({ ...there, question: fee, by: sam, words: "Or tips?" });
         assert.equal(await aMinuteLater(), undefined);
+        // It goes by the later of what it read and what it was told, also where
+        // the plan changes and nobody answers.
+        await take();
+        const item = `${fee}-answer`;
+        const change = (action, fields) =>
+          changePlanVersion({ ...there, action, ...fields });
+        const inPlan = async (does, isRead) => {
+          // Other words are proposed until they are accepted.
+          for (const fields of does.title ? [does, { status: "accepted" }] : [])
+            await change("plan", { items: [{ item, ...fields }] });
+          if (!does.title) await change(does, { item });
+          if (isRead) await flintReads(fee);
+          return aMinuteLater();
+        };
+        const planSays = [`The plan answered ${fee} “Which fee?”. Read it.`];
+        assert.equal(await inPlan({ title: "South" }, true), undefined);
+        assert.deepEqual(await inPlan({ title: "None" }), stood("South"));
+        assert.equal(await inPlan({ title: "South" }, true), undefined);
+        assert.deepEqual(await inPlan("drop"), stood("South"));
+        assert.equal(await inPlan("replan", true), undefined);
+        assert.equal(await inPlan("drop", true), undefined);
+        assert.deepEqual(await inPlan("replan"), planSays);
+        assert.deepEqual(await inPlan({ title: "None" }), stood("South"));
+        await take();
         // With two names it is not known whose call it is: only what waits for
         // any agent is told.
         heardFrom(news, "Reed");
