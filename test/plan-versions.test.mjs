@@ -4814,9 +4814,59 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await take();
         const blue = ["Blue", undefined, "answered"];
         assert.deepEqual(await signs(), [blue, blue]);
+        // What was dropped stays so, with its reason: taken back, the new
+        // answer leaves the question as the plan has it without that.
+        const undo = { ...there, question: sign, by: sam };
+        const first4 = answered4.answer.decision;
+        const states4 = async () => {
+          const { states } = await planShownStates(there);
+          return [first4, `${first4}-2`].map((id) => states.get(id)?.state);
+        };
+        assert.deepEqual(await states4(), ["dropped", "accepted"]);
+        await answerThere(`${sign}@${name}`, sam, { words: "Blue" });
+        await takeBackAnswer({
+          ...inThird,
+          question: `${sign}@${name}`,
+          by: sam,
+        });
+        assert.deepEqual((await signs())[1], open4);
+        await take();
+        assert.deepEqual(await signs(), [open4, open4]);
+        assert.deepEqual(await states4(), ["dropped", "superseded"]);
+        // Nor does it change that to take back what was dropped.
+        const { question: place } = await askQuestion({
+          ...there,
+          by: claude,
+          ask: askSchema.parse({ title: "Which side?" }),
+        });
+        const side = { ...there, question: place, by: sam };
+        await answerQuestion({ ...side, reply: { words: "East" } });
+        const { answer: west } = await answerQuestion({
+          ...side,
+          reply: { words: "West" },
+        });
+        await drop4(west.decision);
+        assert.equal((await takeBackAnswer(side)).answer, undefined);
+        assert.equal(
+          (await planShownStates(there)).states.get(west.decision).state,
+          "dropped",
+        );
+        // Dropped is not withdrawn: it can still be, and then stays away.
         await drop4(sign);
         const away = [undefined, undefined, "set-aside"];
         assert.deepEqual(await signs(), [away, away]);
+        await assert.rejects(
+          answerQuestion({ ...undo, reply: { words: "Red" } }),
+          { message: /dropped from the open version/ },
+        );
+        const { fallen: told4 } = await whyOf({
+          ...inThird,
+          about: `${sign}@${name}`,
+        });
+        assert.deepEqual(
+          told4.map(({ state }) => state),
+          ["set aside"],
+        );
         // Given at once, each is there, with a number of its own; and said
         // again after it was taken, it is known.
         const { question: many } = await askQuestion({
@@ -5334,6 +5384,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           ["D", "accepted", "status"],
         ],
       );
+      // Dropped is not withdrawn: once it is, it does not come back in v2.
+      const gone = { ...at, question: "QGONE" };
+      const sam = { name: "Sam", is: "person" };
+      const { already } = await withdrawQuestion({ ...gone, by: sam });
+      assert.equal(already, false);
       // And what to do next, told from the same reads.
       const held = {};
       const service = studio.createStudioService(reasoned);
@@ -5371,6 +5426,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           rest: "carry",
           reason: "later",
         });
+        assert.equal((await readQuestion(gone)).stands, "set-aside");
         await changePlanVersion({
           ...at,
           action: "plan",

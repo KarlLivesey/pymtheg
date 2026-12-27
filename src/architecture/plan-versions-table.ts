@@ -652,23 +652,6 @@ export function planItemsIn(
   return writeIn(target, plan(items, linksOf));
 }
 
-/** Puts what the open version has put away back into it, inside the caller's
- * transaction; the others of `items` stay as they are. */
-export function planAgainIn(target: VersionTarget, items: readonly string[]) {
-  const away = putAway(target.db),
-    back = items.filter((item) => away.has(item));
-  if (!back.length) return;
-  writeIn(target, (w) => {
-    const open = requireOpen(w.db);
-    for (const item of back) {
-      const entry = versionEntry(w.db, open.id, item)!;
-      entry.state = "planned";
-      delete entry.reason;
-      putEntry(w, open.id, entry);
-    }
-  });
-}
-
 export function setEntryState(
   store: ArchitectureStore,
   item: string,

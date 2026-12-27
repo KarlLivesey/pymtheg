@@ -29,7 +29,7 @@ import {
 import { wordingOf } from "./question-together.js";
 import { talkSince } from "./question-talk-files.js";
 import {
-  decisionOf,
+  decisionsOf,
   questionFrom,
   questions,
   questionsElsewhere,
@@ -480,7 +480,7 @@ function subjectOf(now: Reading, record: PlanItem): Question | PlanItem {
     const question = now.plan.records.record(bare(target));
     if (
       question?.kind === "question" &&
-      (decisionOf(now, question.id) === record.id ||
+      (decisionsOf(now, question.id).at(-1) === record.id ||
         questionFrom(now, question).answer?.decision === record.id)
     )
       return questionFrom(now, question);
@@ -505,9 +505,14 @@ const says = (now: Reading, subject: Question | PlanItem): boolean =>
 /** What is said and does not stand; nothing of a question that is open. */
 function fallen(now: Reading, { subject }: Found): Fallen[] {
   if (isQuestion(subject)) {
-    const { record, asked } = subject;
-    if (subject.stands !== "set-aside") return [];
-    const state = asked.withdrawn ? "withdrawn" : stateOf(now, record);
+    const { record, asked, setAside, owner } = subject;
+    if (!setAside) return [];
+    const state =
+      setAside === "withdrawn" && asked.withdrawn
+        ? "withdrawn"
+        : owner
+          ? "set aside"
+          : stateOf(now, record);
     return [{ id: record.id, title: record.title, state }];
   }
   const state = stateOf(now, subject);
