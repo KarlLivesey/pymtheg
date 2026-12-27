@@ -37,6 +37,8 @@ import {
   type Question,
   type Reading,
 } from "./questions-read.js";
+import { settledStatuses } from "./plan-progress.js";
+import { shownStates } from "./plan-shown-state.js";
 import type { PlanItem } from "./schema.js";
 
 /** One thing that was decided or told. */
@@ -65,12 +67,23 @@ export interface Reason {
   since: { by: string; at: string; words: string }[];
   /** How one gets there from what was asked about, each step in words. */
   way: string[];
+  /** Why it may not be about the code as it is now. */
+  caution?: string;
+}
+/** What was said of it and does not stand. */
+export interface Fallen {
+  id: string;
+  title: string;
+  /** As the plan shows it: proposed, dropped, superseded, … */
+  state: string;
+  supersededBy?: string;
+  /** What it says, or what a question was answered with. */
+  note?: string;
 }
 /** What was asked and is not decided. */
 export interface Undecided {
   id: string;
   title: string;
-  /** Whom it waits for; none for a decision that is proposed. */
   waitsFor?: string;
   askedIn?: string;
   way: string[];
@@ -85,6 +98,8 @@ export interface Why {
   reasons: Reason[];
   reasonsTotal: number;
   undecided: Undecided[];
+  /** Said of it, and no reason: where nothing else is, or it was asked about. */
+  fallen: Fallen[];
   /** Where it fits several: none is taken for it. */
   fits?: { id: string; title: string }[];
   fitsTotal?: number;
@@ -107,8 +122,14 @@ interface Place {
   symbol?: string;
   /** The lines that symbol is in, the first and the last. */
   within?: readonly [number, number];
-  linked: { record: string; how: string }[];
+  linked: Start[];
   notes: string[];
+}
+/** A record from which the way goes on. */
+interface Start {
+  record: string;
+  how: string;
+  caution?: string;
 }
 type Target =
   | { is: "record" }
@@ -154,7 +175,9 @@ async function inCode(
   input: CodeLinkOptions,
   about: string,
 ): Promise<Extract<Target, { is: "code" }> | undefined> {
-  const at = /^(.+?):(\d+)(?::\d+)?$/.exec(about),
+  const at = about.startsWith("symbol:")
+      ? null
+      : /^(.+?):(\d+)(?::\d+)?$/.exec(about),
     path = (at?.[1] ?? about).replace(/^\.\//, ""),
     line = at ? Number(at[2]) : undefined;
   const isInside = !/^\/|\\|(^|\/)\.\.(\/|$)/.test(path),
@@ -195,7 +218,7 @@ async function inCode(
       return {
         is: "code",
         fits: matches.slice(0, fitsShown).map(({ id, identity, file }) => ({
-          id: `symbol:${id}`,
+          id,
           title: `${identity} in ${file}`,
         })),
         fitsTotal: Math.max(matches.length, inputs?.[0]?.totalAtLeast ?? 0),
@@ -230,15 +253,28 @@ async function addLinked(
   const idOf = (one: (typeof touched)[number]) =>
     "graphId" in one.symbol ? one.symbol.graphId : undefined;
   const add = (of: typeof touched, how: (identity: string) => string) => {
-    for (const one of of) {
-      place.linked.push({
-        record: bare(one.record),
-        how: how(one.symbol.identity),
-      });
-      if (one.state !== "ok" && one.state !== "moved")
+    for (const { record, symbol, state } of of) {
+      const id = bare(record);
+      // What is not there any more says nothing of what is there now.
+      if (state === "missing") {
         place.notes.push(
-          `The code linked to ${bare(one.record)} is ${one.state} since it was linked.`,
+          `${symbol.identity}, which was linked to ${id}, is not in ${place.path} any more.`,
         );
+        continue;
+      }
+      const isSure = state === "ok" || state === "moved";
+      place.linked.push({
+        record: id,
+        how: how(symbol.identity),
+        ...(isSure
+          ? {}
+          : {
+              caution:
+                state === "changed"
+                  ? `The code has changed since it was linked to ${id}: this may be about how it was then.`
+                  : `Whether the code is still what was linked to ${id} cannot be told (${state}).`,
+            }),
+      });
     }
   };
   if (isWhole) return add(touched, (identity) => `${identity} is linked to it`);
@@ -275,6 +311,7 @@ interface Found {
   id: string;
   subject: Question | PlanItem;
   way: string[];
+  caution?: string | undefined;
   /** The lower the nearer. */
   rank: number;
 }
@@ -288,6 +325,7 @@ function answer(now: Reading, about: string, target: Target): Why {
     reasons: [],
     reasonsTotal: 0,
     undecided: [],
+    fallen: [],
     nearest: [],
     notes: [],
     revision: now.plan.revision,
@@ -299,7 +337,7 @@ function answer(now: Reading, about: string, target: Target): Why {
     const id = isQuestion(one.subject) ? one.subject.record.id : one.subject.id;
     if (!found.has(id)) found.set(id, { id, ...one });
   };
-  let starts: { record: string; how: string }[] = [];
+  let starts: Start[] = [];
   if (target.is === "words") {
     const fits = findWords(now, about);
     if (fits.length > 1)
@@ -325,7 +363,7 @@ function answer(now: Reading, about: string, target: Target): Why {
     why.notes.push(...new Set(notes));
     const asked = askedAt(now, target.place);
     for (const one of asked.found) add(one);
-    why.notes.push(...asked.lost.slice(0, reasonsShown));
+    why.notes.push(...asked.others.slice(0, reasonsShown));
     starts = linked;
   } else {
     const one = named(now, about)!;
@@ -337,13 +375,18 @@ function answer(now: Reading, about: string, target: Target): Why {
   const passed = climb(now, starts, add);
   const all = [...found.values()].sort((a, b) => a.rank - b.rank);
   const isDirect = target.is === "record" && !starts.length;
-  const said = all.filter((one) => says(now, one, isDirect));
+  const said = all.filter((one) => says(now, one.subject));
   why.reasonsTotal = said.length;
-  why.reasons = said.slice(0, reasonsShown).map((one) => reasonOf(now, one));
+  why.reasons = said.slice(0, reasonsShown).map(reasonOf);
   why.undecided = all
     .filter((one) => !said.includes(one))
     .flatMap((one) => undecided(now, one))
     .slice(0, reasonsShown);
+  if (isDirect || !said.length)
+    why.fallen = all
+      .filter((one) => !said.includes(one))
+      .flatMap((one) => fallen(now, one))
+      .slice(0, reasonsShown);
   if (!said.length)
     why.nearest = passed
       .filter(({ detail }) => detail.trim())
@@ -361,39 +404,49 @@ function answer(now: Reading, about: string, target: Target): Why {
  * passed. */
 function climb(
   now: Reading,
-  starts: readonly { record: string; how: string }[],
+  starts: readonly Start[],
   add: (one: Omit<Found, "id">) => void,
 ): PlanItem[] {
   const { records } = now.plan;
   const passed = new Map<string, PlanItem>();
-  let level = starts.map(({ record, how }) => ({
+  let level = starts.map(({ record, how, caution }) => ({
     record,
+    caution,
     way: how ? [`${record}: ${how}`] : [],
   }));
   for (let rank = 1; level.length; rank++) {
     const next: typeof level = [];
     let isSaid = false;
-    for (const { record: id, way } of level) {
+    for (const { record: id, way, caution } of level) {
       const record = records.record(id);
       if (!record || passed.has(id)) continue;
       passed.set(id, record);
       const outward = records.connectionsNear([id]).get(id) ?? [];
+      // What only waits for this record, or takes its place, is none of its
+      // reasons.
       const beside = [
-        ...outward.map(({ to }) => bare(to)),
-        ...records.connectionsInto(id).map(({ from }) => bare(from)),
+        ...outward
+          .filter(({ kind }) => kind === "depends-on" || kind === "satisfies")
+          .map(({ to }) => bare(to)),
+        ...records
+          .connectionsInto(id)
+          .filter(({ kind }) => kind === "supports" || kind === "satisfies")
+          .map(({ from }) => bare(from)),
       ];
       for (const other of new Set(beside)) {
         const { kind } = records.progressFacts(other) ?? {};
         if (kind !== "question" && kind !== "decision") continue;
         const subject = subjectOf(now, records.record(other)!);
-        const one = { subject, way, rank };
-        add(one);
-        isSaid ||= says(now, one, false);
+        // Nor is what this record itself answers.
+        if (isQuestion(subject) && subject.answer?.decision === id) continue;
+        add({ subject, way, rank, caution });
+        isSaid ||= says(now, subject);
       }
       for (const { to, kind } of outward)
         if (kind === "satisfies" || kind === "part-of")
           next.push({
             record: bare(to),
+            caution,
             way: [
               ...way,
               `${bare(to)}: ${id} ${kind === "satisfies" ? "satisfies it" : "is part of it"}`,
@@ -420,24 +473,75 @@ function subjectOf(now: Reading, record: PlanItem): Question | PlanItem {
   }
   return record;
 }
-function says(
-  now: Reading,
-  { subject }: Pick<Found, "subject">,
-  isDirect: boolean,
-): boolean {
-  if (isQuestion(subject))
-    return !!subject.answer && subject.stands !== "set-aside";
-  // A decision that was given up is told only to whoever asks about it.
-  const state = now.judge.progress(subject.id);
-  return isDirect ? !!subject.detail.trim() : isSettled(state);
+/** The state a record is shown with everywhere: the open version can have
+ * dropped what its own status still accepts. */
+function stateOf(now: Reading, record: PlanItem): string {
+  if (!now.store || !now.code) return record.status;
+  const [shown] = shownStates(now.store.db, now.plan, now.code, [record]);
+  return shown![1].state;
 }
-const isSettled = (state: string) => ["accepted", "built"].includes(state);
+const stands = (now: Reading, record: PlanItem) => {
+  const state = stateOf(now, record);
+  return settledStatuses.has(state) || state === "built";
+};
+/** The states in which the plan has put something away. */
+const putAway = new Set(["dropped", "disabled", "carried", "superseded"]);
+function says(now: Reading, subject: Question | PlanItem): boolean {
+  if (!isQuestion(subject)) return stands(now, subject);
+  const { answer, isInPlan, owner } = subject;
+  if (!answer || subject.stands === "set-aside") return false;
+  // Another worktree's plan says for itself what stands there.
+  if (!isInPlan || owner) return true;
+  const decision = answer.decision && now.plan.records.record(answer.decision);
+  return (
+    !putAway.has(stateOf(now, subject.record)) &&
+    (!decision || stands(now, decision))
+  );
+}
+/** What is said and does not stand; nothing of a question that is open. */
+function fallen(now: Reading, { subject }: Found): Fallen[] {
+  if (isQuestion(subject)) {
+    const { record, answer, isInPlan } = subject;
+    if (subject.stands === "set-aside")
+      return [{ id: record.id, title: record.title, state: "withdrawn" }];
+    if (!answer || !isInPlan) return [];
+    const decision =
+      answer.decision && now.plan.records.record(answer.decision);
+    const own = stateOf(now, record);
+    return [
+      {
+        id: record.id,
+        title: record.title,
+        state: putAway.has(own) || !decision ? own : stateOf(now, decision),
+        note: cut(answer.title, 600),
+      },
+    ];
+  }
+  const [by] = now.plan.records
+    .connectionsInto(subject.id)
+    .filter(({ kind }) => kind === "supersedes");
+  return [
+    {
+      id: subject.id,
+      title: subject.title,
+      state: stateOf(now, subject),
+      ...(by ? { supersededBy: bare(by.from) } : {}),
+      ...(subject.detail.trim()
+        ? { note: cut(subject.detail.trim(), 600) }
+        : {}),
+    },
+  ];
+}
 function undecided(now: Reading, { subject, way }: Found): Undecided[] {
-  if (!isQuestion(subject))
-    return subject.status === "superseded"
-      ? []
-      : [{ id: subject.id, title: subject.title, way }];
-  if (subject.stands === "set-aside") return [];
+  if (
+    !isQuestion(subject) ||
+    subject.stands === "set-aside" ||
+    subject.answer ||
+    (subject.isInPlan &&
+      !subject.owner &&
+      putAway.has(stateOf(now, subject.record)))
+  )
+    return [];
   return [
     {
       id: subject.record.id,
@@ -455,13 +559,14 @@ function* everyQuestion(now: Reading): Iterable<Question> {
     yield questionFrom(now, record);
   yield* questionsElsewhere(now);
 }
-/** The questions asked about a place in a file. A line is known by its words,
- * where they are there once. Else nobody can say where it is now: such a
- * question is only named (`lost`), and is no reason for another line. */
+/** The questions asked about a place in a file: about this line, or in this
+ * symbol, or of a file as a whole anywhere in it. One that was asked about
+ * another place is only named (`others`). A line is known by its words, where
+ * they are there once; else nobody can say where it is now. */
 function askedAt(
   now: Reading,
   place: Place,
-): { found: Omit<Found, "id">[]; lost: string[] } {
+): { found: Omit<Found, "id">[]; others: string[] } {
   const { path, line, symbol, within } = place;
   let lines: string[] | undefined;
   const whereIs = (words: unknown) => {
@@ -474,40 +579,33 @@ function askedAt(
   };
   const isWhole = line === undefined && symbol === undefined;
   const found: Omit<Found, "id">[] = [],
-    lost: string[] = [];
+    others: string[] = [];
   for (const question of everyQuestion(now)) {
-    const near: { rank: number; how: string }[] = [];
-    let wasAt: number | undefined;
+    let how: string | undefined, other: string | undefined;
     for (const { about = [] } of turnsOf(question.asked, question.answers))
       for (const one of about) {
         if (one.of !== "file" || one.path !== path) continue;
         const at = whereIs(one.text);
-        if (typeof one.line !== "number")
-          near.push({
-            rank: isWhole ? 0 : afterRecords,
-            how: "asked about this file",
-          });
-        else if (at === undefined) wasAt ??= one.line;
-        else if (at === line)
-          near.push({ rank: 0, how: "asked about this line" });
-        else if (within && at >= within[0] && at <= within[1])
-          near.push({ rank: 0.5, how: `asked about line ${at}, in ${symbol}` });
-        else if (isWhole) near.push({ rank: 0, how: `asked about line ${at}` });
+        const isInSymbol =
+          !!within && at !== undefined && at >= within[0] && at <= within[1];
+        if (typeof one.line !== "number") {
+          if (isWhole) how ??= "asked about this file";
+          else other ??= "this file as a whole";
+        } else if (at === undefined) {
+          if (isWhole) how ??= `asked about line ${one.line} as it was then`;
+          else
+            other ??= `line ${one.line} of this file as it was then: where that is now is not known`;
+        } else if (at === line) how = "asked about this line";
+        else if (isWhole || (line === undefined && isInSymbol))
+          how ??= `asked about line ${at}`;
+        else if (isInSymbol) other = `line ${at}, also in ${symbol}`;
       }
-    if (isWhole && wasAt !== undefined)
-      near.push({ rank: 0.5, how: `asked about line ${wasAt} as it was then` });
-    const [nearest] = near.sort((a, b) => a.rank - b.rank);
-    if (nearest)
-      found.push({ subject: question, way: [nearest.how], rank: nearest.rank });
-    else if (wasAt !== undefined)
-      lost.push(
-        `${question.record.id} “${question.record.title}” was asked about line ${wasAt} of this file as it was then: where that is now is not known.`,
-      );
+    const { id, title } = question.record;
+    if (how) found.push({ subject: question, way: [how], rank: 0 });
+    else if (other) others.push(`${id} “${title}” was asked about ${other}.`);
   }
-  return { found, lost };
+  return { found, others };
 }
-/** Of the file as a whole, asked about a place in it: after all records. */
-const afterRecords = 1000;
 /** The questions and decisions in which all of the words are. */
 function findWords(now: Reading, about: string): (Question | PlanItem)[] {
   const words = about.toLowerCase().split(/\s+/);
@@ -542,7 +640,7 @@ function findWords(now: Reading, about: string): (Question | PlanItem)[] {
   for (const record of now.plan.records.ofKinds(new Set(["decision"])))
     if (
       !told.has(record.id) &&
-      isSettled(now.judge.progress(record.id)) &&
+      stands(now, record) &&
       hasAll([record.title, record.detail])
     )
       found.push(record);
@@ -555,7 +653,8 @@ function findWords(now: Reading, about: string): (Question | PlanItem)[] {
   return same.length === 1 ? same : found;
 }
 
-function reasonOf(now: Reading, { subject, way }: Found): Reason {
+function reasonOf({ subject, way, caution }: Found): Reason {
+  const how = { way, ...(caution ? { caution } : {}) };
   if (!isQuestion(subject))
     return {
       because: subject.title,
@@ -564,9 +663,7 @@ function reasonOf(now: Reading, { subject, way }: Found): Reason {
       notTaken: [],
       before: [],
       since: [],
-      way: isSettled(now.judge.progress(subject.id))
-        ? way
-        : [...way, `${subject.id} is ${subject.status}`],
+      ...how,
     };
   const { record, asked, answers, owner, overruled, talk } = subject,
     answer = subject.answer!;
@@ -618,7 +715,7 @@ function reasonOf(now: Reading, { subject, way }: Found): Reason {
         at,
         words: cut(words!, 600),
       })),
-    way,
+    ...how,
   };
 }
 /** What was settled earlier and is not any more, the latest first. */

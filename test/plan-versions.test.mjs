@@ -108,6 +108,7 @@ import {
   draftOf,
   shareDraft,
 } from "../dist/architecture/questions-drafts.js";
+import { connect } from "./fixtures/mcp-graph/client.mjs";
 import { whyOf } from "../dist/architecture/questions-why.js";
 import { lookedAt } from "../dist/architecture/questions-seen.js";
 import { loosened, together } from "../dist/architecture/question-together.js";
@@ -4013,11 +4014,94 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           [first.question, first.way],
           [atLine, ["asked about this line"]],
         );
-        await writeFile(file, code.replace("at + 1", "at + 2"));
-        const gone = await why(`ts/why.ts:${line}`);
-        assert.ok(gone.reasons.every((one) => one.question !== atLine));
-        assert.match(gone.notes.join("\n"), /as it was then/);
         await writeFile(file, code);
+        // Asked about another line of the function it is none; about the
+        // function, it is.
+        const beside = await why(`ts/why.ts:${line - 1}`);
+        assert.deepEqual(
+          beside.reasons.map((one) => one.question),
+          [question],
+        );
+        assert.match(beside.notes.join("\n"), /about line 2, also in begins/);
+        assert.deepEqual(
+          (await why("begins")).reasons.map((one) => one.question),
+          [atLine, question],
+        );
+        // The code has changed: the reason says so itself.
+        await writeFile(file, code.replace("at + 1", "at + 2"));
+        const changed = await why(`ts/why.ts:${line}`);
+        assert.deepEqual(
+          changed.reasons.map((one) => one.question),
+          [question],
+        );
+        assert.match(
+          changed.reasons[0].caution,
+          /since it was linked to BEGINS/,
+        );
+        assert.match(changed.notes.join("\n"), /as it was then/);
+        // It is not there any more: no reason for what is there now.
+        await writeFile(file, "export const other = 1;\n");
+        const gone = await why("ts/why.ts");
+        assert.ok(gone.reasons.every((one) => one.question !== question));
+        assert.match(
+          gone.notes.join("\n"),
+          /begins, which was linked to BEGINS/,
+        );
+        await writeFile(file, code);
+        // What stands is what the plan shows to stand, whatever has a note.
+        const plan = (...items) =>
+          changePlanVersion({ ...at, action: "plan", items });
+        const decision = (item, status, more = {}) => ({
+          item,
+          title: `Title of ${item}`,
+          kind: "decision",
+          status,
+          connections: [{ kind: "supports", to: "APART" }],
+          ...more,
+        });
+        await plan(
+          { item: "APART", title: "Something apart", kind: "requirement" },
+          decision("BARE", "accepted"),
+          decision("MAYBE", "proposed", { note: "Perhaps" }),
+          decision("WAITS", "accepted", {
+            connections: [{ kind: "depends-on", to: "APART" }],
+          }),
+        );
+        const stands = async (about) => {
+          const { reasons, fallen } = await why(about);
+          return [
+            reasons.map((one) => one.decision),
+            fallen.map((one) => [one.id, one.state, one.note]),
+          ];
+        };
+        assert.deepEqual(await stands("APART"), [["BARE"], []]);
+        assert.deepEqual(await stands("BARE"), [["BARE"], []]);
+        const maybe = ["MAYBE", "proposed", "Perhaps"];
+        assert.deepEqual(await stands("MAYBE"), [[], [maybe]]);
+        await changePlanVersion({ ...at, action: "drop", item: "BARE" });
+        const dropped = ["BARE", "dropped", undefined];
+        assert.deepEqual(await stands("BARE"), [[], [dropped]]);
+        const [none, fell] = await stands("APART");
+        assert.deepEqual([none, fell.sort()], [[], [dropped, maybe]]);
+        // What fits several is found when it is asked for as it is listed.
+        for (const name of ["one", "two"])
+          await writeFile(
+            join(twice, `ts/${name}.ts`),
+            "export function twin() {\n  return 1;\n}\n",
+          );
+        for (const [about, is, atLeast] of [
+          ["twin", "code", 2],
+          ["starts", "record", 2],
+        ]) {
+          if (is === "record") await ask(claude, { title: "Who starts late?" });
+          const { fits, fitsTotal } = await why(about);
+          assert.ok(fitsTotal >= atLeast, about);
+          for (const { id } of fits) {
+            const one = await why(id);
+            assert.deepEqual([one.is, one.fits], [is, undefined], id);
+            if (is === "code") assert.equal(one.place.symbol, "twin");
+          }
+        }
       }
       // Before anybody asks back it says for whom it would wait then: here
       // not for who asked, but for who decided.
@@ -4271,6 +4355,22 @@ test("plan versions: a decision or risk is done when settled; a requirement when
             ],
           );
           assert.equal(!!here1.notInPlanYet, !taken.length);
+          // Asked over MCP it takes nothing into the plan either.
+          const client = await connect(tree);
+          try {
+            const { revision } = await readQuestion({
+              ...there,
+              question: navy,
+            });
+            const told = await client.call("questions", {
+              action: "why",
+              about: navy,
+            });
+            assert.equal(told.revision, revision);
+            assert.equal(!!told.reasons[0].notInPlanYet, !taken.length);
+          } finally {
+            await client.close();
+          }
           for (const [input, question] of [
             [there, navy],
             [inThird, navy3],

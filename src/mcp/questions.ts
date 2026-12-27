@@ -188,15 +188,19 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
         else if (isWrite)
           await agentWorkspace.trustForFirstWrite(workspace, undefined);
         const root = await projectRoot(workspace.root);
-        const taken = await takeAnswers({
-          root,
-          signal: ctx.mcpReq.signal,
-          source: "Saved over MCP (questions)",
-        }).catch((error: unknown) => {
-          // A checkout that cannot be written to shows them all the same.
-          if (isWrite) throw error;
-          return [];
-        });
+        // What asks why changes nothing.
+        const taken =
+          a.action === "why"
+            ? []
+            : await takeAnswers({
+                root,
+                signal: ctx.mcpReq.signal,
+                source: "Saved over MCP (questions)",
+              }).catch((error: unknown) => {
+                // A checkout that cannot be written to shows them all the same.
+                if (isWrite) throw error;
+                return [];
+              });
         if (!isWrite) await loadDesignTextForRead(root);
         const common = {
           root,

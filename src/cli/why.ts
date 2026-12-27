@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import {
   whyOf,
+  type Fallen,
   type Reason,
   type Undecided,
   type Why,
@@ -58,16 +59,19 @@ function reasonLines(one: Reason): string[] {
     ...one.since.map(
       ({ by, at, words }) => `  Said since: ${by}${day(at)}: ${words}`,
     ),
+    ...(one.caution ? [`  ${one.caution}`] : []),
     ...(one.way.length ? [`  How it leads here: ${one.way.join("; ")}`] : []),
   ];
 }
 const undecidedLine = ({ id, title, waitsFor, askedIn }: Undecided) =>
-  waitsFor === undefined
-    ? `Not accepted yet: ${title} (${id}).`
-    : `Nobody has decided that yet: ${id} asks “${title}”${askedIn ? `, in ${askedIn}` : ""}, and waits for ${person(waitsFor)}.`;
+  `Nobody has decided that yet: ${id} asks “${title}”${askedIn ? `, in ${askedIn}` : ""}${waitsFor === undefined ? "" : `, and waits for ${person(waitsFor)}`}.`;
+const fallenLines = ({ id, title, state, supersededBy, note }: Fallen) => [
+  `No reason, since it is ${state}${supersededBy ? ` by ${supersededBy}` : ""}: ${title} (${id})`,
+  ...(note ? note.split("\n").map((line) => `  ${line}`) : []),
+];
 
 function lines(why: Why): string[] {
-  const { place, reasons, undecided, fits, nearest } = why;
+  const { place, reasons, undecided, fallen, fits, nearest } = why;
   if (fits)
     return [
       `“${why.about}” fits ${why.fitsTotal}. Ask about one of them:`,
@@ -85,6 +89,7 @@ function lines(why: Why): string[] {
     ...reasons.flatMap(reasonLines),
     ...more(why.reasonsTotal - reasons.length, "reasons; ask about a record"),
     ...undecided.map(undecidedLine),
+    ...fallen.flatMap(fallenLines),
     ...(reasons.length || undecided.length
       ? []
       : [`Nothing says why${nearest.length ? "" : ` for ${why.about}`}.`]),
