@@ -129,6 +129,17 @@ export function openVersion(db: Database): PlanVersion | null {
     .get();
   return row ? toVersion(row) : null;
 }
+/** What the open version has put away: it settles nothing meanwhile. */
+export function putAway(db: Database): ReadonlySet<string> {
+  const open = openVersion(db);
+  if (!open) return new Set();
+  const rows = db
+    .prepare(
+      "SELECT item FROM plan_version_entries WHERE version = ? AND state IN ('dropped', 'disabled')",
+    )
+    .all(open.id);
+  return new Set(rows.map(({ item }) => String(item)));
+}
 /** The named version, else the open one, else the latest. */
 export function chooseVersion(db: Database, id?: string): PlanVersion | null {
   if (!hasPlanVersionTables(db)) return null;

@@ -72,6 +72,7 @@ export function decisionAfter(
     });
   const isNews = !!is && !has.has(is.id);
   return {
+    was,
     is,
     isNew: isNews && (!edit || isGivenOver(edit)),
     isTakenBack:

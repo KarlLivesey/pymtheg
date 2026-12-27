@@ -170,6 +170,8 @@ export interface ChangedAnswer {
   isTakenBack?: true;
   /** The question itself was withdrawn. */
   isWithdrawn?: true;
+  /** The version has dropped the question, or switched it off. */
+  isDropped?: true;
 }
 /** Tells `agent` what stands no more of the answers it had seen in this
  * checkout, and notes what it was `shown` now. To be called once that has been
@@ -229,7 +231,7 @@ export async function lookedAt(
   return told;
 }
 function changed(
-  { record, asked, answers, answer, stands }: Question,
+  { record, asked, answers, answer, setAside }: Question,
   { title, answer: seen }: Note,
 ): ChangedAnswer {
   // Taken back is what was settled until the last answer took it back.
@@ -242,8 +244,10 @@ function changed(
     youSaw: title,
     ...(answer ? { now: answer.title } : {}),
     ...(answer?.by ? { by: answer.by.name } : {}),
-    ...(stands === "set-aside"
-      ? { isWithdrawn: true }
+    ...(setAside
+      ? setAside === "withdrawn"
+        ? { isWithdrawn: true }
+        : { isDropped: true }
       : isTakenBack
         ? { isTakenBack }
         : {}),

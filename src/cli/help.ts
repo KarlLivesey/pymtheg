@@ -18,6 +18,10 @@ const commands = [
     "See what waits for you and how much work it holds up; ask and answer, people and agents alike.",
   ],
   [
+    "why RECORD|PATH:LINE|SYMBOL|WORDS [--root DIRECTORY] [--json] [--no-sync]",
+    "Why something is as it is: who decided it, what else was offered and what stood before. Where nothing says why, it says so.",
+  ],
+  [
     "init [DIRECTORY] [--name NAME] [--trust | --source-only] [--import-docs] [--resolutions FILE] [--allow-broken-links] [--format text|json]",
     "Start here: create .pymtheg/ without overwriting existing work; old layouts are unused. Asks once whether you trust the repository (--trust or --source-only answers it).",
   ],

@@ -56,6 +56,8 @@ export interface ViewRequest {
   count: number;
 }
 
+const homeOf = (address: Address): Address =>
+  address.view === "home" ? address : { view: "home" };
 const codeStart = (address: Address): GraphStart =>
   address.view === "code" ? codeLevel(address) : "project";
 
@@ -70,6 +72,7 @@ export function usePlaces() {
   const [design, setDesign] = useState<DesignPosition | null>(() =>
     shown === "map" ? mapPosition(ask.address, ask.more) : null,
   );
+  const [home, setHome] = useState<Address>(() => homeOf(ask.address));
   const [openView, setOpenView] = useState<ViewRequest>();
   // Each request to open a record, even the same one again.
   const [openRecord, setOpenRecord] = useState<RecordRequest>();
@@ -86,6 +89,7 @@ export function usePlaces() {
     setAsked(ask.count);
     const next = shownAt(ask.address);
     setShown(next);
+    if (next === "home") setHome(homeOf(ask.address));
     if (next === "code") setCode(codeStart(ask.address));
     if (next === "map") setDesign(mapPosition(ask.address, ask.more));
   }
@@ -153,8 +157,10 @@ export function usePlaces() {
     // An open form stays: it is left by Cancel or by Back.
     if (place === to) return here.edit ? undefined : open({ view: to });
     const before = last.current[to];
-    if (to === "home") show("home", { view: "home" });
-    else if (to === "designs")
+    if (to === "home") {
+      setHome({ view: "home" });
+      show("home", { view: "home" });
+    } else if (to === "designs")
       show("designs", before ?? last.current.designs ?? { view: "designs" });
     else if (to === "code") openCode();
     else if (to === "documents") openRecords("documents");
@@ -170,10 +176,10 @@ export function usePlaces() {
     noteShown(address);
     report(address, more, how);
   };
-  const atHome = useEffectEvent(() => report({ view: "home" }));
+  const atHome = useEffectEvent(() => report(home));
   useLayoutEffect(() => {
     if (shown === "home") atHome();
-  }, [shown, ask.count]);
+  }, [shown, ask.count, home]);
 
   // The record stays there behind the code. A refresh may have replaced its
   // button, in which case the focus stays where it is.
@@ -205,6 +211,9 @@ export function usePlaces() {
     /** What is shown is the plan's questions. */
     seesQuestions: here.view === "plan" && here.show === "questions",
     visited,
+    /** Home itself, or the days behind it. */
+    home,
+    onHome: setHome,
     chosen,
     code,
     design,

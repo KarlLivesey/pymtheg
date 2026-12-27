@@ -176,6 +176,9 @@ export const answerSchema = z.looseObject({
   takesBack: z.number().int().min(1).optional(),
   /** The decision's record was edited before this answer changed it. */
   afterEdit: z.literal(true).optional(),
+  /** The decision it made or changed, where that is not the question's first:
+   * one that was dropped is left as it is, and the next answer makes another. */
+  decision: z.string().max(200).optional(),
 });
 export type Answer = z.infer<typeof answerSchema>;
 
@@ -549,6 +552,7 @@ export const sameTurn = (a: object, b: object) => {
     delete said.key;
     delete said.id;
     delete said.afterEdit;
+    delete said.decision;
     return said;
   });
   return sameSortedJson(one, other);

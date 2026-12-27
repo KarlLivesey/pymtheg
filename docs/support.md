@@ -778,6 +778,8 @@ repository see each other's questions at once, through ignored files in
 `.pymtheg/shared/talk/`; what stands only in a worktree goes when it is deleted.
 So do drafts (`questions draft`): they stay on this machine until a person shares
 them, and Git removes them with the worktree without a word.
+`pymtheg why` tells from all this why something is as it is, and only from this:
+where nobody said it, it says so.
 Talk under a question
 is one file per message in `.pymtheg/design/talk/`; 0.9.19 keeps these files
 and does not show them. Studio, `plan item`

@@ -74,7 +74,9 @@ import {
   decisionId,
   heldUpBy,
   type Question,
-  decisionOf,
+  decisionOfTurn,
+  standsAgain,
+  whySetAside,
   restingOn,
   questions,
   whyNotTakenBack,
@@ -356,6 +358,7 @@ function publish(
     answers,
     isSetAside: question.stands === "set-aside",
     ...(answer ? { stands: { title: answer.title, text: answer.text } } : {}),
+    ...(question.decisions ? { decisions: question.decisions } : {}),
     isEdited: !!question.edit,
     holdsUp: waitsFor !== null && !answer ? heldUp(record.id).length : 0,
     built: builtUnder(now, question).slice(0, 50),
@@ -468,7 +471,11 @@ function refuseIfBuilt(
 /** What the plan's records of a question say when `answers` are its answers.
  * Its decision is written where another turn settles it now. Where the turn
  * that did is taken back, it says what was decided before, or is set aside; but
- * not where somebody edited it. Else it is left as it is. */
+ * not where somebody edited it. Else it is left as it is.
+ *
+ * What the open version dropped stays dropped, with its reason: the next answer
+ * makes a decision of its own, and its turn says which. Taken back, that one is
+ * set aside, and the plan has the word on the earlier one. */
 function settling(
   now: Reading,
   question: Question,
@@ -478,17 +485,27 @@ function settling(
   fields: Record<string, Partial<PlanItem>>;
 } {
   const { record, asked, edit } = question,
-    own = decisionOf(now, record.id);
-  const { is, isNew, isTakenBack } = decisionAfter(
+    known = questionFields(record).answers,
+    made = (question.decisions ?? []).map(({ id }) => id);
+  const { was, is, isNew, isTakenBack } = decisionAfter(
     asked,
-    questionFields(record).answers,
+    known,
     answers,
     edit,
   );
+  const of = (turn: Answer) =>
+    decisionOfTurn(record.id, question.decisions ?? [], turn)?.id;
+  const before = was ? of(was.given) : made.at(-1);
+  // What is taken back was all that its decision said.
+  const isAllOfIt = isTakenBack && (!is || of(is.given) !== before);
+  const own =
+    before !== undefined && (isTakenBack || !now.isPutAway(before))
+      ? before
+      : undefined;
   const item =
     own ?? freeId(now, (n) => decisionId(record.id) + (n > 1 ? `-${n}` : ""));
   const decision: PlanRecordInput[] =
-    is && (isNew || isTakenBack)
+    is && (isNew || (isTakenBack && !isAllOfIt))
       ? [
           {
             item,
@@ -500,9 +517,17 @@ function settling(
               : { connections: [{ kind: "satisfies", to: record.id }] }),
           },
         ]
-      : isTakenBack && own
+      : isAllOfIt && own
         ? [{ item: own, status: "superseded" }]
         : [];
+  // Several can come at once: each that decided is one of this decision, so
+  // that it is still known when those after it are taken back.
+  const isNamed = item !== decisionId(record.id),
+    has = new Set(known.map(idOf));
+  const decidedAt = (index: number) => {
+    const { settled } = conversation(asked, answers.slice(0, index + 1));
+    return settled?.isDecision && settled.turn === index + 1;
+  };
   return {
     records: [
       {
@@ -514,13 +539,21 @@ function settling(
     fields: {
       [record.id]: {
         answers:
-          isNew && edit
-            ? answers.map((turn) =>
-                idOf(turn) === is?.id ? { ...turn, afterEdit: true } : turn,
-              )
+          isNew && (edit || isNamed)
+            ? answers.map((turn, index) => ({
+                ...turn,
+                ...(edit && idOf(turn) === is?.id
+                  ? { afterEdit: true as const }
+                  : {}),
+                ...(isNamed && !has.has(idOf(turn)) && decidedAt(index)
+                  ? { decision: item }
+                  : {}),
+              }))
             : answers,
       },
-      ...(decision.length && is ? { [item]: { status: "accepted" } } : {}),
+      ...(decision.length && !isAllOfIt
+        ? { [item]: { status: "accepted" } }
+        : {}),
     },
   };
 }
@@ -708,11 +741,11 @@ export function answerQuestion(
       );
     const found = await reading(input, (now) => {
       const question = findQuestion(now, id);
-      const { asked, answers, said, stands, answer } = question;
-      if (stands === "set-aside")
+      const { asked, answers, said, answer } = question;
+      if (question.setAside)
         throw new PlanVersionError(
           "invalid-input",
-          `${id} was set aside. Ask it again to have it answered.`,
+          `${whySetAside(question)} Nothing was saved.`,
           [id],
         );
       if (question.isOther)
@@ -915,13 +948,16 @@ export function takeBackAnswer(
           takesBack: answers.length,
         },
       ];
-      const then = conversation(asked, next);
+      const then = conversation(asked, next),
+        again = then.settled && next[then.settled.turn - 1]!;
       if (isDecided && !input.evenIfBuilt)
         refuseIfBuilt(
           now,
           question,
           answer,
-          builtOn({ asked, answers: next, said: then }),
+          then.settled?.isDecision && !standsAgain(question, again!)
+            ? undefined
+            : builtOn({ asked, answers: next, said: then }),
         );
       if (question.owner) give(now, question, next);
       return {
@@ -991,9 +1027,13 @@ export function withdrawQuestion(
         `${id} was asked in ${question.owner.from.name}: withdraw it there.`,
         [id],
       );
-    if (question.stands === "set-aside")
+    if (question.setAside === "withdrawn")
       return { question: id, already: true, revision };
-    if (question.answer)
+    if (
+      question.answer ||
+      question.settledBy.length ||
+      question.record.status === answeredInWords
+    )
       throw new PlanVersionError(
         "invalid-input",
         `${id} is answered. Change the answer instead; nothing was changed.`,
@@ -1050,12 +1090,12 @@ export async function writeToQuestion(
     );
   const written = await reading(input, (now) => {
     const question = findQuestion(now, id);
-    const { stands, answers, isOther, resolved } = question;
-    if (stands === "set-aside" || isOther)
+    const { setAside, answers, isOther, resolved } = question;
+    if (setAside || isOther)
       throw new PlanVersionError(
         "invalid-input",
-        stands === "set-aside"
-          ? `${id} was set aside. Ask it again to talk about it.`
+        setAside
+          ? `${whySetAside(question)} Nothing was written.`
           : `The record ${id} uses asked or answers for something else.`,
         [id],
       );
