@@ -8,6 +8,7 @@ import type {
   Stuck,
   Waits,
 } from "../architecture/report.js";
+import { askedThere, elsewhereWords, unreadThere } from "./elsewhere-words.js";
 import { otherReports, saidHead, saidSections } from "./said-lines.js";
 import { many } from "../shared/project-sentence.js";
 import { dayName, dayOf, moment } from "../shared/said-time.js";
@@ -97,6 +98,9 @@ function howFarLines({
       canBuild,
       toAnswer,
       answeredElsewhere,
+      builtElsewhere,
+      waitsElsewhere,
+      unreadWorktrees = [],
       codeGone,
       unchecked,
       staleFiles = [],
@@ -127,13 +131,17 @@ function howFarLines({
     canBuild -
     toAnswer -
     answeredElsewhere -
+    (builtElsewhere?.count ?? 0) -
+    (waitsElsewhere?.count ?? 0) -
     codeGone -
     unchecked;
+  const unread = unreadWorktrees.map((one) => `  ${unreadThere(one)}`);
   if (canBuild === left)
     return [
       left === 1
         ? "  1 record is left, and it can be started now."
         : `  ${records(left)} are left, and all can be started now.`,
+      ...unread,
       ...stale,
     ];
   return [
@@ -145,12 +153,17 @@ function howFarLines({
         `${many(answeredElsewhere, "is a question answered", "are questions answered")} in another worktree`,
       waits > 0 &&
         `${waits.toLocaleString("en")} ${waits === 1 ? "waits" : "wait"} for others`,
+      builtElsewhere &&
+        `${builtElsewhere.count.toLocaleString("en")} ${builtElsewhere.count === 1 ? "is" : "are"} built in worktree${builtElsewhere.worktrees.length === 1 ? "" : "s"} ${builtElsewhere.worktrees.join(" and ")} and not here yet`,
+      waitsElsewhere &&
+        `${waitsElsewhere.count.toLocaleString("en")} ${waitsElsewhere.count === 1 ? "waits" : "wait"} for ${askedThere(waitsElsewhere.questions)}`,
       codeGone && `the code of ${codeGone.toLocaleString("en")} is gone`,
       unchecked &&
         `the code of ${unchecked.toLocaleString("en")} could not be checked`,
     ]
       .filter(Boolean)
       .join(", ")}.`,
+    ...unread,
     ...stale,
   ];
 }
@@ -289,7 +302,13 @@ export function reportLines(report: ProjectReport, now: Date): string[] {
       ? []
       : section("Next", [
           ...inColumns(
-            comingNext.items.map(({ record, title }) => [record, title]),
+            comingNext.items.map(({ record, title, elsewhere = [] }) => [
+              record,
+              facts(
+                title,
+                elsewhere.map((one) => elsewhereWords(one, now)),
+              ),
+            ]),
           ),
           ...more(comingNext),
         ])),

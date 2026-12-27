@@ -784,6 +784,7 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
             ...(a.work ? { work: a.work } : {}),
             ...(a.owner ? { owner: a.owner } : {}),
             includeOrderDigest: true,
+            withOthers: true,
           });
           return nextView(order, a, (page) =>
             output({ graphUpdate: update, ...page }),

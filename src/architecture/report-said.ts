@@ -9,7 +9,6 @@ import { randomInt, randomUUID } from "node:crypto";
 import {
   existsSync,
   readdirSync,
-  readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -17,11 +16,8 @@ import {
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import {
-  gitDirectoryOf,
-  otherCheckouts,
-  workTreeRoot,
-} from "../shared/git-folders.js";
+import { branchOf } from "../shared/git-branch.js";
+import { otherCheckouts } from "../shared/git-folders.js";
 import { linkedWorktree } from "../shared/linked-worktree.js";
 import { keepOutOfGit } from "../storage/local.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
@@ -75,22 +71,6 @@ export const saidSchema = z
   );
 export type Said = z.infer<typeof saidSchema>;
 
-/** The branch that is checked out, from Git's own file. */
-function branchOf(root: string): string | undefined {
-  const tree = workTreeRoot(root),
-    git = tree && gitDirectoryOf(tree);
-  try {
-    const [, branch] = git
-      ? (/^ref: refs\/heads\/(.+)$/m.exec(
-          readFileSync(join(git, "HEAD"), "utf8"),
-        ) ?? [])
-      : [];
-    return branch && cleaned(branch).slice(0, 200);
-  } catch (error) {
-    if (isNoPlace(error)) return undefined;
-    throw error;
-  }
-}
 /** What somebody hands in, checked; refused in words. */
 export function saidOf(given: unknown): Said {
   const { data, error } = saidSchema.safeParse(given);
@@ -326,12 +306,13 @@ export async function writeReport(
         .map((place) => ({ place, one: read(place) }))
         .find(({ one }) => one?.by.name === by.name && one.by.is === by.is);
     const worktree = linkedWorktree(root),
-      branch = worktree === undefined ? undefined : branchOf(root);
+      branch =
+        worktree === undefined ? undefined : cleaned(branchOf(root) ?? "");
     const kept: Kept = {
       by,
       at: timeAfter([last?.one?.at], input.now),
       ...(worktree === undefined ? {} : { worktree }),
-      ...(branch === undefined ? {} : { branch }),
+      ...(branch ? { branch } : {}),
       sentence: said.sentence,
       ...lines,
     };

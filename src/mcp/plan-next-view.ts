@@ -31,10 +31,15 @@ function guidance(order: PlanNext, work?: WorkKind) {
       ? instructions[work]
       : "Start with ready rows. Follow work for each record. Accept agreed decisions with plan and link code for implementation work."
     : "No matching record is ready. Inspect waitsFor and restore excluded prerequisites or disconnect obsolete dependencies.";
+  const there =
+    order.heldThere?.built.count || order.heldThere?.waits.count
+      ? " A row whose elsewhere says built is built in another worktree of this machine and not here: do not build it again. If your work needs it, merge that branch or say so to the person. waitsForThere names questions that were asked in another worktree."
+      : "";
   return order.cyclesTotal
     ? hint +
+        there +
         " Check cycles across the version and change a connection or complete one member to break a cycle."
-    : hint;
+    : hint + there;
 }
 
 export function nextView(

@@ -12,6 +12,7 @@ import {
   readdir,
   rename,
   rm,
+  stat,
   symlink,
   truncate,
   writeFile,
@@ -1348,6 +1349,57 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
       assert.deepEqual(await take(), [[door, "Blue"]]);
       for (const input of both)
         assert.deepEqual(await says(input), ["Blue", undefined]);
+    }
+    {
+      // What is to build next. Built in another worktree, it is not to be built
+      // here again: by the plan and the code there as they are now, of which
+      // nothing is changed.
+      const next = async (item, more = {}) =>
+        (await planBuildOrder({ ...at, withOthers: true, ...more })).items.find(
+          (one) => one.item === item,
+        );
+      const stands = async (more) => {
+        const { ready, elsewhere = [] } = await next("N9", more);
+        return [ready, ...elsewhere.map(({ state, why }) => why ?? state)];
+      };
+      assert.deepEqual(await stands(), [true]);
+      await createCodeLink({ ...there, record: "N9", selector: "start" });
+      const storeThere = join(tree, ".pymtheg/shared"),
+        linksThere = join(tree, ".pymtheg/design/links");
+      const lies = async () => [
+        await readdir(storeThere),
+        await readdir(linksThere),
+        (await stat(join(storeThere, "architecture.sqlite"))).mtimeMs,
+      ];
+      const before = await lies();
+      assert.deepEqual(await stands(), [false, "built"]);
+      assert.deepEqual(await lies(), before);
+      assert.equal((await next("N9", { withOthers: false })).ready, true);
+      const told = await projectReport({ ...at, you: sam });
+      assert.deepEqual(told.report.version.builtElsewhere, {
+        count: 1,
+        worktrees: [name],
+      });
+      assert.ok(!told.report.comingNext.items.some((i) => i.record === "N9"));
+      // What cannot be known, or is long ago, holds nothing up, and is said.
+      const inMonths = new Date("2999-01-01T00:00:00.000Z");
+      assert.deepEqual(await stands({ now: inMonths }), [true, "built"]);
+      const app = join(tree, "ts/app.ts"),
+        code = await readFile(app, "utf8");
+      await writeFile(app, `// Another line\n${code}`);
+      assert.deepEqual(await stands(), [true, "changed-since"]);
+      await writeFile(app, code);
+      assert.deepEqual(await stands(), [false, "built"]);
+      await changePlanVersion({
+        ...at,
+        action: "plan",
+        items: [{ item: "N9", note: "And more." }],
+      });
+      assert.deepEqual(await stands(), [true, "other-words"]);
+      await chmod(storeThere, 0o000);
+      const closed = await planBuildOrder({ ...at, withOthers: true });
+      await chmod(storeThere, 0o700);
+      assert.deepEqual(closed.heldThere.unread, [name]);
     }
   } finally {
     await p.clean();

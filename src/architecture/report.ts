@@ -13,6 +13,7 @@ import {
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { happened, type Happened } from "./happened.js";
 import { hasCodeLinks } from "./plan-code.js";
+import type { Elsewhere } from "./other-worktrees.js";
 import { planBuildOrder } from "./plan-next.js";
 import { withPlan } from "./plan-snapshot.js";
 import { PlanVersionError } from "./plan-versions.js";
@@ -28,11 +29,7 @@ import {
   type You,
 } from "./questions-read.js";
 import { bare } from "./plan-records-read.js";
-import {
-  lastSaidAt,
-  saidSince,
-  type SaidSince,
-} from "./report-said.js";
+import { lastSaidAt, saidSince, type SaidSince } from "./report-said.js";
 import { readingPoint, type ReadingPoint } from "./report-point.js";
 
 /** At most so many of a kind; how many there are is always said. */
@@ -103,6 +100,12 @@ export interface ProjectReport {
     /** Those that were answered in another worktree, whose plan has that
      * first. */
     answeredElsewhere: number;
+    /** Built in other worktrees, and not here yet. */
+    builtElsewhere?: { count: number; worktrees: string[] };
+    /** Waiting for questions that were asked in other worktrees (`Q1@work`). */
+    waitsElsewhere?: { count: number; questions: string[] };
+    /** Other worktrees whose plan cannot be read. */
+    unreadWorktrees?: string[];
     /** That were built and whose code is gone. */
     codeGone: number;
     /** Others whose code could not be checked. */
@@ -115,7 +118,12 @@ export interface ProjectReport {
   recordsInPlan: number;
   stuck: Shown<Stuck>;
   /** What can be started, in the plan's order. */
-  comingNext: Shown<{ record: string; title: string }>;
+  comingNext: Shown<{
+    record: string;
+    title: string;
+    /** What other worktrees have of it, that does not hold it up. */
+    elsewhere?: Elsewhere[];
+  }>;
   /** Counted since then; the newest of each kind. */
   happened: Counted;
 }
@@ -425,7 +433,7 @@ export async function projectReport(
         startFirst: true,
         readiness: "ready",
         limit,
-        ...(work ? { work } : {}),
+        ...(work ? { work } : { withOthers: true, now }),
       }),
     );
   // A question is answered, not started: it stands with whom it is for.
@@ -494,6 +502,15 @@ export async function projectReport(
         canBuild,
         toAnswer: questionsReady.length - answeredElsewhere,
         answeredElsewhere,
+        ...(order?.heldThere?.built.count
+          ? { builtElsewhere: order.heldThere.built }
+          : {}),
+        ...(order?.heldThere?.waits.count
+          ? { waitsElsewhere: order.heldThere.waits }
+          : {}),
+        ...(order?.heldThere?.unread.length
+          ? { unreadWorktrees: order.heldThere.unread }
+          : {}),
         codeGone,
         unchecked: chosen.progress.unverified - codeGone,
         ...(staleFiles.length ? { staleFiles } : {}),
@@ -555,10 +572,13 @@ export async function projectReport(
     comingNext: {
       total: canBuild,
       items: (order?.items ?? [])
-        .filter(({ work }) => work !== "answer").slice(0, mostOfAKind).map(({ item, title }) => ({
-        record: item,
-        title,
-      })),
+        .filter(({ work }) => work !== "answer")
+        .slice(0, mostOfAKind)
+        .map(({ item, title, elsewhere }) => ({
+          record: item,
+          title,
+          ...(elsewhere ? { elsewhere } : {}),
+        })),
     },
     happened: found,
   };
