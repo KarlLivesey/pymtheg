@@ -98,7 +98,7 @@ export function QuestionDetail({
     setWants(null);
     onChanged();
   };
-  const save = useQuestionSave(detail, draft?.words ?? "", onChanged),
+  const save = useQuestionSave(detail, draft, onChanged),
     { isSaving, trouble, send } = save;
   const by = detail.you || !you ? {} : { by: you };
   const why = <SaveTrouble trouble={trouble} />;

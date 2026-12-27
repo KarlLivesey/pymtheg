@@ -7,6 +7,7 @@ import type {
   QuestionPage,
 } from "../../../src/studio/questions-protocol";
 import { api } from "../api";
+import type { Draft } from "./answer-drafts";
 
 type Route = "answer" | "take-back" | "write" | "share" | "draft" | "discard";
 export interface Trouble {
@@ -20,8 +21,9 @@ export interface Trouble {
 export function useQuestionSave(
   /** What stands now: a question about something else is no longer one. */
   detail: QuestionPage,
-  /** What stands in the field: what is asked is about these words. */
-  words: string,
+  /** What stands in the field, with the notes it is from: what is asked is
+   * about sending this and nothing else. */
+  draft: Draft | undefined,
   /** Another answer or message was in the way: read again. */
   onStale: () => void,
 ) {
@@ -33,7 +35,8 @@ export function useQuestionSave(
     detail.turnsTotal,
     detail.answer,
     detail.readAs,
-    words,
+    draft?.words,
+    draft?.notes?.of,
   ]);
   async function send<T>(
     route: Route,

@@ -57,12 +57,9 @@ export function AnswerField({
   const begun = own && draft ? draft.as : begunNow(detail, isRemark);
   // Words that were only here: those notes go once these are said.
   const kept = own ? draft?.notes : undefined,
-    here = detail.onlyHere ?? [];
+    here = detail.onlyHereIds ?? detail.onlyHere?.map((note) => note.id);
   // One that was thrown away meanwhile is not named any more.
-  const isAllRead = here.length === (detail.onlyHereTotal ?? 0);
-  const of = (kept?.of ?? []).filter(
-    ({ id: one }) => !isAllRead || here.some((note) => note.id === one),
-  );
+  const of = (kept?.of ?? []).filter((note) => here?.includes(note.id));
   const notes = kept && of.length ? { ...kept, of } : undefined;
   const write = (next: string) => {
     setLeft(false);

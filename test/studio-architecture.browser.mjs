@@ -610,13 +610,23 @@ try {
   await page.reload();
   await page.getByRole("button", { name: "Change the answer" }).click();
   const makePublic = onlyHere.getByRole("button", { name: "Make public…" });
+  await words.fill("Three queues.");
   await makePublic.first().click();
+  await words.fill("Three queues.");
   await page.route("**/api/questions/share", (route) =>
     route.fulfill({
       json: { refused: "answer-is-built", message: "R1 is built already." },
     }),
   );
   const replace = page.getByRole("button", { name: "Put mine in its place" });
+  await replace.click();
+  await expect(anyway).toBeVisible();
+  // Without the note it would be another request, though in the same words.
+  await page.getByRole("button", { name: "Leave it only here" }).click();
+  await expect(words).toHaveValue("Three queues.");
+  await expect(anyway).toHaveCount(0);
+  await words.fill("");
+  await makePublic.first().click();
   await replace.click();
   await expect(anyway).toBeVisible();
   await makePublic.click();

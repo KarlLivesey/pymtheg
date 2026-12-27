@@ -239,9 +239,11 @@
   color: var(--ink-2);
   font-size: var(--text-body);
 }
-.answer-field textarea {
-  /* Clear of the bars above and below it. */
+/* Clear of the bars above and below it. */
+:is(.answer-field, .only-here) textarea {
   scroll-margin: 8rem 0 9rem;
+}
+.answer-field textarea {
   width: 100%;
   field-sizing: content;
   min-height: 60px;
