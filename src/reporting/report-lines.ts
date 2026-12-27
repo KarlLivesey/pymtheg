@@ -123,12 +123,7 @@ function howFarLines({
       ? stale
       : ["  Finish it, and start the next: pymtheg plan finish ID"];
   const waits =
-    left -
-    canBuild -
-    toAnswer -
-    answeredElsewhere -
-    codeGone -
-    unchecked;
+    left - canBuild - toAnswer - answeredElsewhere - codeGone - unchecked;
   if (canBuild === left)
     return [
       left === 1

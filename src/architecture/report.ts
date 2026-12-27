@@ -28,11 +28,7 @@ import {
   type You,
 } from "./questions-read.js";
 import { bare } from "./plan-records-read.js";
-import {
-  lastSaidAt,
-  saidSince,
-  type SaidSince,
-} from "./report-said.js";
+import { lastSaidAt, saidSince, type SaidSince } from "./report-said.js";
 import { readingPoint, type ReadingPoint } from "./report-point.js";
 
 /** At most so many of a kind; how many there are is always said. */
@@ -555,10 +551,12 @@ export async function projectReport(
     comingNext: {
       total: canBuild,
       items: (order?.items ?? [])
-        .filter(({ work }) => work !== "answer").slice(0, mostOfAKind).map(({ item, title }) => ({
-        record: item,
-        title,
-      })),
+        .filter(({ work }) => work !== "answer")
+        .slice(0, mostOfAKind)
+        .map(({ item, title }) => ({
+          record: item,
+          title,
+        })),
     },
     happened: found,
   };
