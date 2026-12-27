@@ -43,10 +43,13 @@ export function useBlockSaveShortcut({
 
 // An applied form edit returns focus to the text editor once the check of
 // the edited source completes; a different file or text drops the request.
+// Where the results are seen instead of the text, it goes to them; the blocks
+// open what was applied once they are seen.
 export function useAppliedFocusReturn({
   appliedFocus,
   setAppliedFocus,
   modalOpen,
+  isTextHidden,
   file,
   path,
   value,
@@ -56,6 +59,7 @@ export function useAppliedFocusReturn({
   appliedFocus: { file: string; text: string } | null;
   setAppliedFocus: (focus: null) => void;
   modalOpen: boolean;
+  isTextHidden: boolean;
   file: string;
   // Absolute path of the open file.
   path: string;
@@ -63,11 +67,18 @@ export function useAppliedFocusReturn({
   editorMode: "text" | "blocks";
   current: StudioRun | null;
 }) {
-  const [textFocusRequests, setTextFocusRequests] = useState(0);
+  const [asked, setAsked] = useState<{ place: string }>();
+  const [led, setLed] = useState(appliedFocus);
   if (appliedFocus && !modalOpen) {
     if (appliedFocus.file !== file || appliedFocus.text !== value)
       setAppliedFocus(null);
-    else if (
+    else if (isTextHidden) {
+      if (led !== appliedFocus) {
+        setLed(appliedFocus);
+        setAsked({ place: "#analysis-content" });
+      }
+      if (editorMode === "text") setAppliedFocus(null);
+    } else if (
       editorMode === "text" &&
       current?.status === "completed" &&
       current.report?.snapshot.files.some(
@@ -75,21 +86,16 @@ export function useAppliedFocusReturn({
       )
     ) {
       setAppliedFocus(null);
-      setTextFocusRequests((n) => n + 1);
+      setAsked({
+        place: ".text-editor-container:not([hidden]) .cm-content",
+      });
     }
   }
   useEffect(() => {
     // Not from where someone has gone meanwhile: only from nowhere, or from
     // the menu the form was opened with.
     const at = document.activeElement;
-    if (
-      textFocusRequests &&
-      (at === document.body || at?.closest(".edit-text"))
-    )
-      document
-        .querySelector<HTMLElement>(
-          ".text-editor-container:not([hidden]) .cm-content",
-        )
-        ?.focus();
-  }, [textFocusRequests]);
+    if (asked && (at === document.body || at?.closest(".edit-text")))
+      document.querySelector<HTMLElement>(asked.place)?.focus();
+  }, [asked]);
 }

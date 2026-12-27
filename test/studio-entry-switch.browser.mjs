@@ -274,7 +274,7 @@ try {
   await page.keyboard.insertText("// One more line above.\n");
   await entry.selectOption("Big");
   await page.getByRole("button", { name: "Verify", exact: true }).click();
-  await expect(head).toContainText(/Exploring.*1 fault.*Before this run/);
+  await expect(head).toContainText(/Exploring.*Before this run: 1 fault/);
   await expect(
     page.getByRole("button", { name: "Findings", exact: true }),
   ).toHaveAccessibleDescription("1 fault");
@@ -282,7 +282,7 @@ try {
   await openView(page, "Structure");
   await page.getByRole("button", { name: /^Open one source/ }).click();
   await expect(head).toContainText("1 fault");
-  await expect(head).toContainText("c.pym · Before this run.");
+  await expect(head).toContainText("c.pym · before this run: ");
   await page.getByRole("button", { name: "Trace", exact: true }).click();
   await expect(page.locator(".analysis-content")).toContainText(
     "Invariant open violated",

@@ -59,6 +59,11 @@ function step(url: string, more?: unknown) {
 /** Where the shown entry was reached from, by a step of its own. */
 export const cameFrom = () => readAddress(entry().from ?? "");
 
+/** "done": what the entry was about is over, and this takes its place, or goes
+ * back over it. "same": one is where one was, only the window is another; it
+ * never goes anywhere. */
+export type How = "done" | "same";
+
 export function useAddress() {
   const [ask, setAsk] = useState<Ask>(() => ({
     address: opened,
@@ -95,59 +100,57 @@ export function useAddress() {
     window.addEventListener("popstate", asked);
     return () => window.removeEventListener("popstate", asked);
   }, []);
-  // With `done`, what the entry was about is over: this takes its place.
   const [report] = useState(
-    () =>
-      (address: Address, more?: unknown, done = false) => {
-        const hash = writeAddress(address);
-        keepLast(hash);
-        setHere(address);
-        const before = readAddress(location.hash);
-        const isNew = !settling.current && isStep(before, address);
-        settling.current = false;
-        const { key, from } = entry();
-        // The editor was closed, not left open behind another place.
-        const closed =
-          done ||
-          (!!before?.edit &&
-            !address.edit &&
-            before.view === address.view &&
-            (from === hash || (before.show || "") === (address.show || "")));
-        if (isNew && closed && from === hash) {
-          closing.current = true;
-          history.back();
-          return;
-        }
-        const url = location.pathname + location.search + hash;
-        try {
-          // A closed editor is no place to come back to: what follows it takes
-          // its entry.
-          if (isNew && !closed) step(url, more);
-          else
-            history.replaceState(
-              { key: key ?? crypto.randomUUID(), from, more },
-              "",
-              url,
-            );
-        } catch {
-          // A browser can refuse history writes that follow each other too fast.
-        }
-      },
+    () => (address: Address, more?: unknown, how?: How) => {
+      const hash = writeAddress(address);
+      keepLast(hash);
+      setHere(address);
+      const before = readAddress(location.hash);
+      const isNew =
+        how !== "same" && !settling.current && isStep(before, address);
+      settling.current = false;
+      const { key, from } = entry();
+      // The editor was closed, not left open behind another place.
+      const closed =
+        how === "done" ||
+        (!!before?.edit &&
+          !address.edit &&
+          before.view === address.view &&
+          (from === hash || (before.show || "") === (address.show || "")));
+      if (isNew && closed && from === hash) {
+        closing.current = true;
+        history.back();
+        return;
+      }
+      const url = location.pathname + location.search + hash;
+      try {
+        // A closed editor is no place to come back to: what follows it takes
+        // its entry.
+        if (isNew && !closed) step(url, more);
+        else
+          history.replaceState(
+            { key: key ?? crypto.randomUUID(), from, more },
+            "",
+            url,
+          );
+      } catch {
+        // A browser can refuse history writes that follow each other too fast.
+      }
+    },
   );
   /** What a view says it shows, in the commit that shows it: what scrolls
    * after that belongs to the entry it has now (useScrollMemory). */
   const [said] = useState(
-    () => (address: Address, more?: unknown, done?: boolean) => {
-      if (!asking.current) report(address, more, done);
+    () => (address: Address, more?: unknown, how?: How) => {
+      if (!asking.current) report(address, more, how);
     },
   );
   /** Says at once where one goes; the view there then settles it. */
   const [announce] = useState(
-    () =>
-      (address: Address, more?: unknown, done = false) => {
-        report(address, more, done);
-        settling.current = true;
-      },
+    () => (address: Address, more?: unknown, how?: How) => {
+      report(address, more, how);
+      settling.current = true;
+    },
   );
   /** Opens what an address names, as if it had been followed: a step of its
    * own, shown by the same way as Back and a typed address. */

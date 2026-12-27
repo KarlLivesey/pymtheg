@@ -14,7 +14,7 @@ import { interceptFirst } from "./browser-intercept.ts";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { openView } from "./studio-places.ts";
+import { openView, showSide } from "./studio-places.ts";
 const engine = process.env.PYM_BROWSER_ENGINE ?? "chromium",
   engines = { chromium, firefox, webkit },
   expect = baseExpect.configure({ timeout: 0 });
@@ -150,6 +150,7 @@ try {
     [390, 844],
   ] as const) {
     await resize(page, { width, height });
+    if (width <= 920) await showSide(page, "Text");
     await page.locator(".cm-content").focus();
     await page.keyboard.press("ControlOrMeta+Home");
     // Clipping ancestors and the viewport matter; a tall off-screen editor
@@ -195,6 +196,12 @@ try {
               .toBeGreaterThanOrEqual(0);
           }
       }
+      // A caret at the end stays in sight when the window gets narrow.
+      await resize(page, { width: 1440, height });
+      await page.keyboard.press("ControlOrMeta+End");
+      await expect(page.locator(".cm-activeLine")).toBeInViewport({ ratio: 1 });
+      await resize(page, { width, height });
+      await expect(page.locator(".cm-activeLine")).toBeInViewport({ ratio: 1 });
       await page.keyboard.press("ControlOrMeta+a");
       await page.keyboard.insertText(text);
       await resize(page, { width, height });
@@ -236,6 +243,7 @@ try {
       }),
     );
     const analysis = page.locator("#analysis-content");
+    if (width <= 920) await showSide(page, "Results");
     await openView(page, "Structure");
     if (width <= 920) {
       await expect(analysis).toBeFocused();
@@ -424,6 +432,7 @@ try {
       [],
       `toolbar controls leave the viewport at ${width}px`,
     );
+    if (width <= 920) await showSide(page, "Text");
     const pane = await page.locator(".source-pane").boundingBox();
     assert.ok(
       pane && pane.height >= 200,

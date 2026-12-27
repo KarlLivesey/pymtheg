@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyseFile } from "../dist/analysis/index.js";
+import { designsLayout, placeAfter } from "../dist/studio/designs-layout.js";
 import { filesAfter, runToShow } from "../dist/studio/state.js";
 import { unsavedBuffers } from "../dist/studio/unsaved-buffers.js";
 
@@ -187,4 +188,41 @@ test("while a run goes on, the last one of the same file that ended is shown", (
     [null, last, false],
   ])
     assert.equal(runToShow(now, before), isLast ? before : now);
+});
+
+// ---- Designs by the width of the window
+test("Designs shows both sides where there is room, and else the one that was asked for", () => {
+  for (const [width, sides, list] of [
+    [320, "one", "behind"],
+    [700, "one", "behind"],
+    [701, "one", "beside"],
+    [920, "one", "beside"],
+    [921, "both", "beside"],
+    [1440, "both", "beside"],
+  ])
+    assert.deepEqual(designsLayout(width), { sides, list }, `${width} px`);
+  const narrowed = (isFindingOpen, hadFocus) => ({
+    narrowed: { isFindingOpen, hadFocus },
+  });
+  // Where one is at the trace, with the blocks in front, on a phone.
+  const now = { side: "text", view: "trace", form: "blocks" };
+  for (const [asked, side, view, form, sides = "one"] of [
+    ["results", "results", "trace", "blocks"],
+    [{ view: "findings" }, "results", "findings", "blocks"],
+    ["line", "text", "trace", "text"],
+    ["line", "text", "trace", "blocks", "both"],
+    ["text", "text", "trace", "text"],
+    ["blocks", "text", "trace", "blocks"],
+    ["new-design", "text", "findings", "blocks"],
+    [{ behind: { view: "findings" } }, "text", "findings", "blocks"],
+    [{ was: { side: "results" } }, "results", "trace", "blocks"],
+    [narrowed(false, null), "results", "trace", "blocks"],
+    [narrowed(false, "text"), "text", "trace", "blocks"],
+    [narrowed(true, "text"), "results", "trace", "blocks"],
+  ])
+    assert.deepEqual(
+      placeAfter(now, asked, sides),
+      { side, view, form },
+      JSON.stringify([asked, sides]),
+    );
 });

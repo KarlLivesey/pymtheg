@@ -18,6 +18,9 @@ import { narrowingSearch } from "./narrowing-search";
 import { Button } from "./ui/Button";
 import { IconButton } from "./ui/IconButton";
 
+/** So many of those that need a look stand before all others. */
+const mostFirst = 8;
+
 const fileOrder = new Intl.Collator("en", { numeric: true });
 
 function comparePaths(a: string, b: string) {
@@ -48,6 +51,7 @@ export function FileExplorer({
   architectureOpen,
   onNewDesign,
   onOpen,
+  onClose,
 }: {
   project: ProjectView | null;
   file: string;
@@ -58,11 +62,22 @@ export function FileExplorer({
   architectureOpen: boolean;
   onNewDesign: () => void;
   onOpen: (path: string) => void;
+  /** It is a screen of its own, to be closed again. */
+  onClose: (() => void) | undefined;
 }) {
   const [fileQuery, setFileQuery] = useState(""),
     [filterPaths, setFilterPaths] = useState<ReadonlySet<string> | null>(null),
     [fileLimit, setFileLimit] = useState(200);
   const list = useRef<HTMLDivElement>(null);
+  const isScreen = !!onClose;
+  // The open design, not the search: that would bring up the keyboard.
+  useEffect(() => {
+    if (!isScreen) return;
+    const row =
+      list.current?.querySelector<HTMLElement>('[aria-current="true"]') ??
+      list.current?.querySelector<HTMLElement>(".file-row, .file-search");
+    row?.focus();
+  }, [isScreen]);
   const focused = useRef(0);
   useEffect(() => {
     if (!focus || focus.count === focused.current || focus.file !== file)
@@ -102,16 +117,27 @@ export function FileExplorer({
         : pathMatches,
     [pathMatches, filterPaths],
   );
+  const known = project?.known;
+  const wordOf = useMemo(() => designWords(known), [known]);
+  // On a screen of its own one looks for what to do next: faults come first.
+  const needed = useMemo(() => {
+    if (!isScreen || query || unsavedOnly) return [];
+    const having = (sign: string) =>
+      matches.filter(({ path }) => wordOf(path).sign === sign);
+    return [...having("fault"), ...having("look")].slice(0, mostFirst);
+  }, [isScreen, query, unsavedOnly, matches, wordOf]);
   const folders = useMemo(
-    () => byFolder(matches.slice(0, fileLimit)),
-    [matches, fileLimit],
+    () =>
+      byFolder(matches.slice(0, fileLimit).filter((f) => !needed.includes(f))),
+    [matches, fileLimit, needed],
   );
   // Keep a matching current file reachable without expanding all prior pages.
   const currentIndex = useMemo(
     () => filePosition(matches, file),
     [matches, file],
   );
-  const pinned = currentIndex >= fileLimit;
+  const pinned =
+    currentIndex >= fileLimit && !needed.some(({ path }) => path === file);
   const nextFile =
     matches[currentIndex === fileLimit ? fileLimit + 1 : fileLimit];
   const enterPath = useMemo(() => {
@@ -129,9 +155,7 @@ export function FileExplorer({
       row.focus();
     }
   }, []);
-  const known = project?.known;
-  const wordOf = useMemo(() => designWords(known), [known]);
-  function fileButton(path: string, label = basename(path)) {
+  function fileButton(path: string, label = basename(path), isSaid = false) {
     const { words, sign } = wordOf(path);
     return (
       <button
@@ -144,6 +168,7 @@ export function FileExplorer({
         aria-description={words}
       >
         <strong>{label}</strong>
+        {isSaid && <span className="file-words">{words}</span>}
         {sign && <i className={`fault-sign ${sign}`} aria-hidden="true" />}
         {draftPaths.has(path) && (
           <i className="dirty-dot" aria-label="Unsaved changes" />
@@ -167,6 +192,7 @@ export function FileExplorer({
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
     const { key, target, currentTarget } = event;
     if (!isPlainKey(event) || !(target instanceof HTMLElement)) return;
+    if (key === "Escape" && onClose && !query) return;
     if (target.matches(".file-search")) {
       if (event.repeat) return;
       if (key === "Enter" && enterPath) {
@@ -197,8 +223,18 @@ export function FileExplorer({
   const workspace = project
     ? (project.workspace?.name ?? basename(project.root))
     : "Your project";
+  // It stands in for the page then.
+  const Frame = isScreen ? "main" : "aside";
   return (
-    <aside className="sidebar" inert={modalOpen} hidden={architectureOpen}>
+    <Frame
+      className={`sidebar ${onClose ? "as-screen" : ""}`}
+      inert={modalOpen}
+      hidden={architectureOpen}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.defaultPrevented) onClose?.();
+      }}
+    >
+      {isScreen && <h1 className="sr-only">Designs</h1>}
       <div className="workspace-name">
         {/* The name takes the room the button leaves, cut short with an
             ellipsis (in full as its title); the button keeps its size. */}
@@ -212,6 +248,11 @@ export function FileExplorer({
         <IconButton label="New design file" onClick={onNewDesign}>
           +
         </IconButton>
+        {onClose && (
+          <Button bar onClick={onClose}>
+            Close
+          </Button>
+        )}
       </div>
       <div
         ref={list}
@@ -256,6 +297,16 @@ export function FileExplorer({
             {fileButton(file, file)}
           </div>
         )}
+        {needed.length > 0 && (
+          <div className="file-folder">
+            <div className="file-folder-name">Look at these first</div>
+            <ul className="file-folder-files" aria-label="Look at these first">
+              {needed.map(({ path }) => (
+                <li key={path}>{fileButton(path, path, true)}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {folders.map(([folder, files]) => (
           <div key={folder} className="file-folder">
             {folder && <div className="file-folder-name">{folder}/</div>}
@@ -281,7 +332,7 @@ export function FileExplorer({
           </Button>
         )}
       </div>
-    </aside>
+    </Frame>
   );
 }
 

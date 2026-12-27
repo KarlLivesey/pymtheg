@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The toolbar above the open design: file name and save state, the behaviour
 // entry point and the check, simulate, verify and cancel controls.
-import { useMemo, useRef, useState } from "react";
+import type { DesignsSides } from "./useDesignsSides";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import type { Scenario } from "../../src/shared/config";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
@@ -91,6 +92,7 @@ export function useRunCancellation(active: StudioRun | undefined) {
 }
 
 export function WorkspaceToolbar({
+  sides,
   file,
   modalOpen,
   saving,
@@ -117,6 +119,7 @@ export function WorkspaceToolbar({
   otherRun,
   cancellation,
 }: {
+  sides: DesignsSides;
   file: string;
   modalOpen: boolean;
   saving: boolean;
@@ -170,6 +173,13 @@ export function WorkspaceToolbar({
     ),
     [entry, entries, selectedEntry, onEntry],
   );
+  // The list gives the focus back to the name it came from.
+  const chooser = useRef<HTMLButtonElement>(null);
+  const wasListOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (wasListOpen.current && !sides.isListOpen) chooser.current?.focus();
+    wasListOpen.current = sides.isListOpen;
+  }, [sides.isListOpen]);
   const canRun = file && selectedEntry && connected && !scopes.needsScope;
   return (
     <>
@@ -186,7 +196,20 @@ export function WorkspaceToolbar({
           title={file}
           aria-label={`Design editor: ${basename(file) || "Open a specification"}`}
         >
-          {basename(file) || "Open a specification"}
+          {sides.isListBehind ? (
+            <button
+              type="button"
+              ref={chooser}
+              className="file-chooser"
+              aria-expanded={sides.isListOpen}
+              onClick={() => sides.setListOpen(!sides.isListOpen)}
+            >
+              <span>{basename(file) || "Open a specification"}</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+          ) : (
+            basename(file) || "Open a specification"
+          )}
         </h2>
         {!frozen && file && (
           <SaveByName

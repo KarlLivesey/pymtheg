@@ -179,6 +179,7 @@ export function Editor(props: {
     view = useRef<EditorView | null>(null),
     latest = useRef(props),
     editable = useRef(new Compartment()),
+    isCaretKept = useRef(false),
     applying = useRef(false),
     lastEdit = useRef<{ doc: Text; value: string } | null>(null),
     positions = useRef(completionPositions.createCompletionPositions());
@@ -350,6 +351,8 @@ export function Editor(props: {
             },
           ],
         }),
+        // The row one comes to is whole, down to its lower edge.
+        EditorView.scrollMargins.of(() => ({ bottom: 4 })),
         EditorView.updateListener.of((update) => {
           if (update.docChanged)
             completionPositions.record(
@@ -358,6 +361,9 @@ export function Editor(props: {
               update.state.doc,
               update.changes,
             );
+          // Who moves it or types has it in sight.
+          if (update.transactions.some((step) => step.scrollIntoView))
+            isCaretKept.current = true;
           if (update.selectionSet || update.docChanged) {
             const { from } = update.state.selection.main;
             const line = update.state.doc.lineAt(from);
@@ -457,6 +463,41 @@ export function Editor(props: {
       "Specification source scroll area",
     );
     view.current = editor;
+    // The keyboard of a phone takes room from below, and a narrower window
+    // breaks other lines: a caret that was in sight stays there. Only a person
+    // puts it out of sight, by scrolling: not a layout, which scrolls too and
+    // comes in steps.
+    const scroller = editor.scrollDOM;
+    let isScrolled = false,
+      size = "";
+    const sizeNow = () => `${scroller.clientWidth} ${scroller.clientHeight}`;
+    const isSeen = () => {
+      const caret = editor.coordsAtPos(editor.state.selection.main.head),
+        view = scroller.getBoundingClientRect();
+      return !!caret && caret.bottom <= view.bottom && caret.top >= view.top;
+    };
+    const keepInSight = () => {
+      if (isCaretKept.current && editor.hasFocus && !isSeen())
+        editor.dispatch({
+          effects: EditorView.scrollIntoView(editor.state.selection.main.head),
+        });
+    };
+    for (const how of ["wheel", "touchmove", "pointerdown", "keydown"])
+      scroller.addEventListener(how, () => (isScrolled = true), {
+        passive: true,
+      });
+    scroller.addEventListener("scroll", () => {
+      if (isScrolled && size === sizeNow()) isCaretKept.current = isSeen();
+    });
+    const room = new ResizeObserver(() => {
+      isScrolled = false;
+      size = sizeNow();
+      if (!scroller.clientHeight) return;
+      keepInSight();
+      // Once more when the lines are broken anew.
+      requestAnimationFrame(keepInSight);
+    });
+    room.observe(scroller);
     latest.current.onActions?.({
       find: () => {
         openSearchPanel(editor);
@@ -473,6 +514,7 @@ export function Editor(props: {
       },
     });
     return () => {
+      room.disconnect();
       latest.current.onActions?.(null);
       historyCache.delete(documentId);
       historyCache.set(

@@ -60,7 +60,15 @@ export function ResultsHead({
   );
   const found = words && [
     ...(words.faults ? [link(words.faults, onFaults, "faults")] : []),
-    ...(words.rest ? [<strong key="rest">{words.rest}</strong>] : []),
+    ...(words.rest
+      ? [
+          <strong key="rest">
+            {active || isBefore
+              ? words.rest[0]!.toLowerCase() + words.rest.slice(1)
+              : words.rest}
+          </strong>,
+        ]
+      : []),
     ...(words.looks ? [link(words.looks, onLooks)] : []),
     ...(words.proven ? [link(words.proven, onProven)] : []),
   ];
@@ -81,27 +89,26 @@ export function ResultsHead({
         {hasFailed ? (
           <strong className="faults">The check did not finish</strong>
         ) : found ? (
-          <Dotted parts={found} />
+          <span className={active || isBefore ? "found before-run" : "found"}>
+            {(active || isBefore) &&
+              (!active && run
+                ? `${run.request.file} · before this run: `
+                : "Before this run: ")}
+            <Dotted parts={found} />
+          </span>
         ) : (
           !active && "Not checked yet"
         )}
-        {active || isBefore
-          ? found && (
-              <span>
-                {!active && run ? `${run.request.file} · ` : ""}Before this run.
-              </span>
-            )
-          : context &&
-            !hasFailed && (
-              <span className="run-scope">
-                {[
-                  context.file !== file && context.file,
-                  context.detail || context.scope,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            )}
+        {!active && !isBefore && context && !hasFailed && (
+          <span className="run-scope">
+            {[
+              context.file !== file && context.file,
+              context.detail || context.scope,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        )}
         {onNewer ? (
           <Button bar onClick={onNewer}>
             Show the newer result

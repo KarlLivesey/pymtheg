@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
-import { finding, editAs } from "./studio-places.ts";
+import { editAs, finding, showSide } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-operation-edit-"));
 const source =
@@ -189,23 +189,27 @@ try {
     })
     .click();
   await expect(dialog).toHaveCount(0);
+  // The form was taken up again beside the results: it leads back to them.
   await expect(finding(page, "C004")).toBeVisible();
   await expect(finding(page, "K002")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Findings analysis" }),
+  ).toBeFocused();
+  assert.equal(await readFile(join(root, "main.pym"), "utf8"), external);
+  await waitForRecovery(app, (r) => r.context.operationDraft, null);
+  await showSide(page, "Blocks");
   await expect(blocks.getByRole("status")).toContainText(
     "Blocks match the current source",
   );
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          !!document.activeElement?.closest(
-            '[aria-label="Visual block editor"]',
-          ),
-      ),
-    )
-    .toBe(true);
-  assert.equal(await readFile(join(root, "main.pym"), "utf8"), external);
-  await waitForRecovery(app, (r) => r.context.operationDraft, null);
+  await expect(
+    blocks.getByRole("article", { name: "reserve", exact: true }),
+  ).toBeVisible();
+  // A line is shown in the text, also where the blocks were seen last.
+  await showSide(page, "Results");
+  await finding(page, "C004").click();
+  await page.getByRole("button", { name: /^Go to line/ }).click();
+  await expect(page.locator(".cm-content")).toBeFocused();
+  await showSide(page, "Blocks");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.locator(".cm-content")).toContainText("n + 2");
   console.log(

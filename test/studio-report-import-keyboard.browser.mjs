@@ -9,7 +9,13 @@ import { startStudio } from "../dist/studio/server.js";
 import { analyseFile } from "../dist/analysis/index.js";
 import { json } from "../dist/shared/identity.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { finding, openView } from "./studio-places.ts";
+import {
+  askBehaviour,
+  finding,
+  openDesignList,
+  openView,
+  showSide,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-keyboard-import-"));
 let app, browser, context;
@@ -52,6 +58,42 @@ try {
   const baseline = await page.locator(".statusbar").getAttribute("data-run-id");
   assert.ok(baseline);
   console.log("Initial source check is ready.");
+  // The list of the designs is behind the name, and gives the focus back.
+  await openDesignList(page);
+  await expect(
+    page.getByRole("button", { name: "main.pym", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /^main\.pym/ })).toBeFocused();
+  // What is tried stands with the results: asked for beside the text, it comes.
+  await showSide(page, "Text");
+  const tries = page.getByRole("button", { name: "Try inputs", exact: true });
+  await tries.press("Enter");
+  const trial = page.getByRole("region", { name: "Try inputs", exact: true });
+  await expect(trial).toBeInViewport();
+  await tries.press("Enter");
+  await expect(trial).toHaveCount(0);
+  // A window that gets wide is no way back: a form that is open stays.
+  await showSide(page, "Text");
+  await askBehaviour(page, "Scenario…");
+  const seed = page.getByLabel("Seed", { exact: true });
+  await seed.fill("731");
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect(page.getByRole("separator")).toBeVisible();
+  await expect(seed).toHaveValue("731");
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.keyboard.press("Escape");
+  await expect(seed).toHaveCount(0);
+  // Behind the list there is nothing the keys could come to.
+  await showSide(page, "Text");
+  await openDesignList(page);
+  await expect(page.getByRole("main")).toHaveCount(1);
+  await page.keyboard.press("End");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".cm-content")).not.toBeFocused();
+  await page.getByRole("button", { name: "Close", exact: true }).press("Enter");
+  await showSide(page, "Results");
   const includeSource = page.getByLabel("Include source text");
   await openView(page, "History");
   await includeSource.check();
@@ -60,7 +102,7 @@ try {
   await page.getByLabel("Search findings").fill("previous design");
   await expect(finding(page, "N002")).toHaveCount(0);
   // The menu opens from the keyboard on its first action that can be used.
-  await page.getByRole("button", { name: "More", exact: true }).focus();
+  await page.getByRole("button", { name: "Actions", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(
     page.getByRole("menuitem", { name: "Read again from disk", exact: true }),
@@ -111,6 +153,7 @@ try {
   );
   await expect(finding(page, "T002")).toContainText("line 2");
   const source = page.getByLabel("Specification source", { exact: true });
+  await showSide(page, "Text");
   await source.press("ControlOrMeta+Home");
   await source.press("F8");
   await expect(page.locator(".source-finding")).toHaveText("3");
@@ -123,6 +166,7 @@ try {
     path: browserEvidence("product-audit/keyboard-report-import.png"),
     fullPage: true,
   });
+  await showSide(page, "Results");
   await openView(page, "History");
   await expect(includeSource).not.toBeChecked();
   const paths = page.getByLabel("Keep original paths");
@@ -199,11 +243,20 @@ try {
   await expect(
     page.getByLabel("Run source snapshot").locator(".source-finding"),
   ).toHaveText("3");
+  await showSide(page, "Results");
   await finding(page, "T002").click();
-  await page.getByRole("button", { name: "Go to line 2" }).press("Enter");
+  const toLine = page.getByRole("button", { name: "Go to line 2" });
+  await toLine.press("Enter");
+  await expect(source).toBeFocused();
+  // Back leads to where one was in the results.
+  await page.goBack();
+  await expect(toLine).toBeFocused();
+  await expect(source).toBeHidden();
+  await toLine.press("Enter");
   await expect(source).toBeFocused();
   await page.keyboard.press("F8");
   await expect(page.locator(".source-finding")).toHaveText("call need(x);");
+  await showSide(page, "Results");
   await page.getByRole("button", { name: "Back to comparison" }).press("Enter");
   await expect(search).toHaveValue("t002");
   await expect(group).toHaveValue("added");

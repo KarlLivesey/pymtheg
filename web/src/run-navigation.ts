@@ -4,6 +4,7 @@ import type { Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
 import { isUnfinished, runToShow } from "../../src/studio/state";
 import type { AnalysisSelection } from "./useAnalysisSelection";
+import type { DesignsSides } from "./useDesignsSides";
 
 // Replies still add to History. Only the latest submission can change the
 // selection, and choosing a run directly takes precedence over pending replies.
@@ -90,6 +91,7 @@ export function runNavigation(
   view: RunView,
   range: SourceRange | null,
   selection: AnalysisSelection,
+  ask: DesignsSides["ask"],
   relative: (path: string) => string,
   show: (view: RunView, range: SourceRange | null) => void,
 ) {
@@ -103,6 +105,8 @@ export function runNavigation(
 
   const onCompareInspect: InspectComparison = (run, target) => {
     const span = "file" in target ? target : null;
+    // To a line of the text, with its findings beside or behind it.
+    if (span) ask({ behind: { view: "findings" } });
     show(
       {
         runId: run.id,
@@ -122,8 +126,7 @@ export function runNavigation(
         },
       },
     );
-    if ("file" in target) selection.setTab("findings");
-    else selection.openTrace(target.traceProperty, run.id);
+    if (!("file" in target)) selection.openTrace(target.traceProperty, run.id);
   };
 
   const comparison = range?.comparison;

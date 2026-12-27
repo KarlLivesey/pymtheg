@@ -21,6 +21,7 @@ export function EditMenu({
   onReferences,
   onEditInterface,
   onFinding,
+  onAdd,
 }: {
   actions: RefObject<EditorActions | null>;
   /** The text of an earlier check: it is only read. */
@@ -37,6 +38,8 @@ export function EditMenu({
   onEditInterface: (() => void) | undefined;
   /** Undefined while there is none to go to. */
   onFinding: ((backwards: boolean) => void) | undefined;
+  /** Where Add has no button of its own. */
+  onAdd: (() => void) | undefined;
 }) {
   const hint = useRef<HTMLDialogElement>(null);
   const component = symbol?.callable ? symbol : undefined;
@@ -47,6 +50,9 @@ export function EditMenu({
         label="Edit"
         className="button secondary in-bar edit-text"
         items={[
+          ...(onAdd
+            ? [{ label: "Add a block…", disabled: frozen, onSelect: onAdd }]
+            : []),
           {
             label: "Find in source",
             keys: withMod("F"),

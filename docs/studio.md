@@ -87,6 +87,11 @@ shows the others.
    Findings in files that use this one are in the last line.
    Drag the line between the text and the results, or move it with the arrow
    keys, to give either more room.
+   In a narrow window the two take turns: choose **Results**, **Text** or
+   **Blocks**. **Go to line** in an open row leads to the text, and the browser's
+   Back to where you were. On a phone, press the name of the design for the list
+   of files; those with something to look at are first. **Add** is in **Edit**
+   there, and the other actions on the file are in **Actions**.
    The line above the findings says how the last check stands: its faults, what
    is worth a look, and what is not proven or not tried. "3 proven" counts
    conditions, invariants and budgets that the design states and the run

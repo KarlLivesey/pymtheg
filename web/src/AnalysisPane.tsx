@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: MIT
 // The analysis pane beside the source: run state and summary, the recipe
 // coach, input trials and the selected analysis view; and the view tabs.
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { standing, type Standing } from "../../src/reporting/standing";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
@@ -50,6 +57,7 @@ import { Menu } from "./ui/Menu";
 import { Tabs, type TabCount } from "./ui/Tabs";
 
 export function AnalysisPane({
+  isAlone,
   project,
   file,
   value,
@@ -69,6 +77,7 @@ export function AnalysisPane({
   onDraftFromRun,
   scenarioOperations,
   tryOpen,
+  triesAsked,
   onTryOpen,
   recipeDraft,
   onRecipeDraft,
@@ -87,6 +96,8 @@ export function AnalysisPane({
   importPreviousButton,
   backToComparison,
 }: {
+  /** The text is not seen beside it. */
+  isAlone: boolean;
   project: ProjectView | null;
   file: string;
   value: string;
@@ -110,6 +121,8 @@ export function AnalysisPane({
   onDraftFromRun: (run: StudioRun) => void;
   scenarioOperations: SymbolView[];
   tryOpen: boolean;
+  /** How often it was asked for by its button. */
+  triesAsked: number;
   onTryOpen: () => void;
   recipeDraft: RecipeDraft | null;
   onRecipeDraft: (draft: RecipeDraft) => void;
@@ -135,7 +148,7 @@ export function AnalysisPane({
   const {
     contentRef,
     tab,
-    setTab,
+    showView,
     filter,
     setFilter,
     query,
@@ -238,6 +251,15 @@ export function AnalysisPane({
       ),
     [shown, symbols],
   );
+  // Where one side has the window it can stand above what one last saw.
+  const pane = useRef<HTMLElement>(null);
+  const isAloneNow = useEffectEvent(() => isAlone);
+  useEffect(() => {
+    if (triesAsked && isAloneNow())
+      pane.current
+        ?.querySelector(".try-inputs")
+        ?.scrollIntoView({ block: "start" });
+  }, [triesAsked]);
   /** To the first fault, or the first of what else is worth a look: in the
    * open file, if it has one. */
   function goTo(what: "error" | "other") {
@@ -246,12 +268,17 @@ export function AnalysisPane({
     );
     const path = absolutePath(project?.root, file);
     const first = all?.find(({ span }) => span.file === path) ?? all?.[0];
-    if (first) onJump(first.span);
     // A broken property that no finding tells of: its steps do.
-    else selection.selectTab("trace", true);
+    if (!first) return selection.selectTab("trace", true);
+    // Its row opens here; to a text that is not beside it one goes from there.
+    if (isAlone && tab !== "findings") {
+      selection.resetFindingFilters();
+      selection.selectTab("findings");
+    }
+    onJump(first.span, isAlone);
   }
   return (
-    <section className="analysis-pane">
+    <section className="analysis-pane" ref={pane}>
       <AnalysisTabs
         selection={selection}
         report={shown}
@@ -325,9 +352,9 @@ export function AnalysisPane({
           onView={(view) => {
             if (view === "try") onTryOpen();
             else if (view === "scaffold") {
-              setTab("code");
+              showView("code");
               void scaffold.exportScaffold(true);
-            } else setTab(view);
+            } else showView(view);
           }}
           onSimulate={() => void runCheck("simulate")}
           onUpdate={async (options, source) => {
@@ -377,6 +404,7 @@ export function AnalysisPane({
             isOlder={isOlder}
             goneTo={goneTo}
             // Older, the text would change to the one that was checked.
+            isAlone={isAlone}
             isFollowed={frozen || !evidence?.warning}
             onLeave={() => contentRef.current?.focus()}
             root={project?.root}

@@ -3,6 +3,7 @@
 // filter and search, compared run, trace property and step, and whether an
 // exported report includes source text. Kept while the views switch. On
 // narrow screens a chosen view is scrolled into sight and focused.
+import { isOneSided, type DesignsSides } from "./useDesignsSides";
 import {
   useLayoutEffect,
   useRef,
@@ -15,10 +16,6 @@ import type { AnalysisResult } from "../../src/reporting/report";
 import { eventTerm, type EventFilter } from "./EventSearch";
 
 export type AnalysisSelection = ReturnType<typeof useAnalysisSelection>;
-
-export function isAnalysisStacked() {
-  return window.matchMedia("(max-width: 920px)").matches;
-}
 
 // Keep the current trace's controls when a different analysis tab is open.
 export function useTraceSettings(runId: string | undefined, property: string) {
@@ -290,6 +287,7 @@ export function useComparisonSettings(
 export function useAnalysisSelection(
   runId: string | undefined,
   editorOpen: boolean,
+  { view: tab, side, ask }: DesignsSides,
 ) {
   const contentRef = useRef<HTMLDivElement>(null);
   const revealAnalysis = useRef(false);
@@ -298,8 +296,7 @@ export function useAnalysisSelection(
     contentRef.current?.focus({ preventScroll: true });
     contentRef.current?.scrollIntoView({ block: "start" });
   }
-  const [tab, setTab] = useState("findings"),
-    [query, setQuery] = useState(""),
+  const [query, setQuery] = useState(""),
     [filter, setFilter] = useState("all"),
     [findingFile, setFindingFile] = useState<string | null>(null),
     [tracedOnly, setTracedOnly] = useState(false),
@@ -338,13 +335,13 @@ export function useAnalysisSelection(
       }
     }
     focusAnalysis();
-  }, [tab, editorOpen]);
+  }, [tab, side, editorOpen]);
   function selectTab(id: string, focusContent = false) {
-    if (focusContent || isAnalysisStacked()) {
-      if (tab === id && editorOpen) focusAnalysis();
+    if (focusContent || isOneSided()) {
+      if (tab === id && editorOpen && side !== "text") focusAnalysis();
       else revealAnalysis.current = true;
     }
-    setTab(id);
+    ask({ view: id });
   }
   function resetFindingFilters() {
     setQuery("");
@@ -362,12 +359,13 @@ export function useAnalysisSelection(
     setBaseline(runId);
     // The History action disappears on navigation, so move focus on desktop too.
     revealAnalysis.current = true;
-    setTab("compare");
+    ask({ view: "compare" });
   }
   return {
     contentRef,
     tab,
-    setTab,
+    /** Shows a view and leaves the focus where it is. */
+    showView: (view: string) => ask({ view }),
     selectTab,
     resetFindingFilters,
     openTrace,

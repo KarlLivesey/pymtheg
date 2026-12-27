@@ -28,3 +28,40 @@
 .results-head:not(.older) .not-proven .text-link {
   color: var(--lichen);
 }
+/* What leads somewhere first, in lines for a finger; of what it is, last. */
+@media (max-width: 700px) {
+  .results-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-3);
+    padding-block: 0 var(--space-2);
+  }
+  .results-head p {
+    display: contents;
+  }
+  .results-head :is(.found, .not-proven > span) {
+    line-height: var(--control-bar);
+  }
+  .results-head p:has(+ .not-proven) > .found::after {
+    content: " ·";
+  }
+  .results-head p:has(+ .not-proven) > .found {
+    margin-right: calc(-1 * var(--space-2));
+  }
+  .results-head :is(.run-now, .before-run) {
+    flex-basis: 100%;
+  }
+  .results-head .run-now {
+    padding-top: var(--space-2);
+  }
+  .results-head .not-proven > * {
+    order: 1;
+  }
+  .results-head p > .button {
+    order: 2;
+  }
+  .results-head .run-scope {
+    order: 3;
+  }
+}

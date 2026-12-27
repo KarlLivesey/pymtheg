@@ -56,6 +56,7 @@ export function FindingsView({
   isOlder,
   goneTo,
   isFollowed,
+  isAlone,
   onLeave,
   filter,
   onFilter,
@@ -81,6 +82,8 @@ export function FindingsView({
   goneTo: SourceRange | null;
   /** Whether the text goes along with the open row. */
   isFollowed: boolean;
+  /** The text is not seen beside it. */
+  isAlone: boolean;
   /** Escape with no row open. */
   onLeave: () => void;
   filter: string;
@@ -184,6 +187,7 @@ export function FindingsView({
         finding={finding}
         isElsewhere={finding.span.file !== openPath}
         explain={explain}
+        text={isAlone ? sourceAt(finding.span)?.text : undefined}
         onJump={onJump}
         actions={
           <>

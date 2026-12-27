@@ -54,6 +54,32 @@ export function lineByNumber(text: string, wanted: number) {
   return { line: wanted, start, end };
 }
 
+/** The line at `offset` with the one before and the one after it, without the
+ * indentation they share. */
+export function linesAround(text: string, offset: number) {
+  const starts = [0];
+  extendLineStarts(text, starts, offset);
+  const line = lineOf(starts, offset),
+    first = Math.max(1, line - 1);
+  const lines: string[] = [];
+  for (let at = lineAt(text, starts[first - 1]!); at; ) {
+    lines.push(text.slice(at.start, at.end));
+    if (first + lines.length > line + 1) break;
+    at = lineAt(text, at.next);
+  }
+  const indents = lines
+    .filter((one) => one.trim())
+    .map((one) => /^\s*/.exec(one)![0]);
+  let shared = indents[0] ?? "";
+  while (!indents.every((one) => one.startsWith(shared)))
+    shared = shared.slice(0, -1);
+  return {
+    first,
+    line,
+    lines: lines.map((one) => one.slice(shared.length)),
+  };
+}
+
 // Compare one line at a time, keeping the original offsets on each side
 // even when one source uses CRLF and the other uses LF.
 export function firstLineDifference(previous: string, current: string) {

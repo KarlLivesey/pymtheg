@@ -11,6 +11,7 @@ import {
   groupFindings,
   sameFinding,
 } from "../dist/reporting/finding-list.js";
+import { linesAround } from "../dist/shared/lines.js";
 import { renderText } from "../dist/reporting/report.js";
 import { parse } from "../dist/language/parser.js";
 import { spawnSync } from "node:child_process";
@@ -454,4 +455,15 @@ test("the same title is said once, faults first, and an open finding is found ag
     firstOf(five, 2, (n) => n === 4),
     [1, 2, 4],
   );
+  // Where the text is not beside it, a row shows its line and those around it.
+  for (const [offset, first, line, lines] of [
+    [1, 1, 1, ["one", "  two"]],
+    [12, 1, 2, ["one", "  two", ""]],
+    [22, 3, 4, ["", "six"]],
+  ])
+    assert.deepEqual(linesAround("  one\r\n    two\r\n\r\n  six", offset), {
+      first,
+      line,
+      lines,
+    });
 });

@@ -10,7 +10,13 @@ import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { startStudio } from "../dist/studio/server.js";
 import { writeFile, mkdir } from "node:fs/promises";
-import { askBehaviour, openSetup, openView } from "./studio-places.ts";
+import {
+  askBehaviour,
+  openDesignList,
+  openSetup,
+  openView,
+  showSide,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-a11y-"));
 let browser, context, app, typedRoot;
@@ -159,6 +165,7 @@ try {
   // opens the new design dialog.
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 480, height: 800 });
+  await openDesignList(page);
   const newDesign = page.getByRole("button", { name: "New design file" });
   await expect(newDesign).toBeInViewport({ ratio: 1 });
   // Not clipped by any container: its own centre is what a click hits.
@@ -182,6 +189,8 @@ try {
     .getByRole("button", { name: "Cancel" })
     .click();
   await expect(recipes).toHaveCount(0);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await showSide(page, "Results");
   // The head counts what is worth a look too, and leads to it.
   const counted = 10,
     places = page.locator(".finding-rows [data-code]");
@@ -205,6 +214,7 @@ try {
   await page.setViewportSize(wide);
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
+    if (width === 390) await showSide(page, "Text");
     await expect(page.locator(".cm-activeLine")).toContainText("Int");
     const audit = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
@@ -214,11 +224,16 @@ try {
       violations: audit.violations,
     });
   }
-  await looks.press("Enter");
-  await expect(page.locator(".source-finding")).toBeVisible();
-  await page.setViewportSize(wide);
-  // Asked for again, a row that was closed opens again.
+  // On a phone it opens in the results; the text is there once both fit.
   const opened = places.and(page.locator("[aria-expanded=true]"));
+  await showSide(page, "Results");
+  await page.getByRole("button", { name: "Trace", exact: true }).click();
+  await looks.press("Enter");
+  await expect(opened).toBeVisible();
+  await expect(page.locator(".source-finding")).toBeHidden();
+  await page.setViewportSize(wide);
+  await expect(page.locator(".source-finding")).toBeVisible();
+  // Asked for again, a row that was closed opens again.
   const first = await opened.getAttribute("data-row");
   await opened.press("Escape");
   await expect(opened).toHaveCount(0);
