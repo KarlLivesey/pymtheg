@@ -3,6 +3,13 @@
  * much work each holds up, or one of them whole. What a question is, is
  * question.ts; asking and answering is questions-change.ts. */
 import type { CodeLinkOptions } from "./code-links-types.js";
+import { afterTalk, type TalkStands } from "./question-talk.js";
+import {
+  talkName,
+  talkPage,
+  talkSince,
+  type TalkPage,
+} from "./question-talk-files.js";
 import type { PlanCode } from "./plan-code.js";
 import { openWaits } from "./plan-next.js";
 import { bare } from "./plan-records-read.js";
@@ -15,6 +22,7 @@ import { waitingFor } from "./plan-waits.js";
 import {
   conversation,
   isFor,
+  lastAnswer,
   sameWho,
   meaningOf,
   questionFields,
@@ -45,6 +53,8 @@ export interface QuestionRow {
   /** person, agent, anyone or a name. */
   waitsFor?: string;
   waitsForYou?: true;
+  /** Who said that the talk is resolved. */
+  resolved?: TalkStands["resolved"];
   /** Records that wait until it is settled, those behind them too. */
   holdsUp: number;
   askedBy?: string;
@@ -78,6 +88,7 @@ export interface QuestionDetail {
   waitsFor?: string;
   /** Given only to a reader who said who they are. */
   waitsForYou?: true;
+  resolved?: TalkStands["resolved"];
   asked: Asked;
   /** The choices that count now, and who offered them. */
   offer?: Pick<Answer, "pick" | "meanwhile"> & {
@@ -94,6 +105,8 @@ export interface QuestionDetail {
   turns: (Answer & { turn: number })[];
   turnsTotal: number;
   nextOffset: number | null;
+  /** What was said beside the answers, the latest first. */
+  talk: TalkPage;
   /** Records that settle it without having been given as an answer. */
   alsoAnsweredBy: string[];
   revision: string;
@@ -108,6 +121,7 @@ export const questions: ReadonlySet<string> = new Set(["question"]);
 /** The plan as its questions are read: code as last indexed, since a
  * question must not wait for an index. */
 export interface Reading {
+  root: string;
   store: ArchitectureStore;
   plan: PlanReading;
   code: PlanCode;
@@ -119,8 +133,14 @@ export async function reading<T>(input: ReadInput, use: (now: Reading) => T) {
     return await withPlan(
       { ...input, noSync: true, storedGraph: true, orEmpty: true },
       false,
-      (store, plan, code) =>
-        use({ store, plan, code, judge: statusJudge(plan.records, code) }),
+      (store, plan, code, root) =>
+        use({
+          root,
+          store,
+          plan,
+          code,
+          judge: statusJudge(plan.records, code),
+        }),
     );
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
@@ -130,7 +150,7 @@ export async function reading<T>(input: ReadInput, use: (now: Reading) => T) {
 }
 
 /** A question with what follows from its turns and from the plan. */
-interface Question {
+export interface Question {
   record: PlanItem;
   asked: Asked;
   answers: Answer[];
@@ -138,7 +158,11 @@ interface Question {
   /** From the turns alone. */
   said: Conversation;
   stands: Stands;
+  /** With what was said since its last answer. */
   waitsFor: string | null;
+  resolved?: TalkStands["resolved"];
+  /** Who waits for them. */
+  speaker: Who | undefined;
   /** The records that settle it. */
   settledBy: string[];
   /** What stands now; none while nothing does. */
@@ -191,13 +215,13 @@ function answerThatStands(
   };
 }
 export function questionFrom(now: Reading, record: PlanItem): Question {
-  const { plan, judge } = now;
+  const { root, plan, judge } = now;
   const fields = questionFields(record),
     said = conversation(fields.asked, fields.answers);
   const status = judge.status(record);
   // The plan has the last word: another record can settle a question, and an
   // edited decision settles none until it is accepted again.
-  const waitsFor =
+  const settledFor =
     status === "superseded"
       ? null
       : status === "answered"
@@ -205,6 +229,21 @@ export function questionFrom(now: Reading, record: PlanItem): Question {
           ? said.waitsFor
           : null
         : (said.waitsFor ?? said.target);
+  const { asked, answers } = fields;
+  const { waitsFor, speaker, resolved }: TalkStands =
+    status === "superseded"
+      ? { waitsFor: null }
+      : afterTalk(
+          asked,
+          answers,
+          said.decider,
+          settledFor,
+          talkSince(
+            root,
+            talkName(record.id, asked),
+            lastAnswer(answers)?.at ?? asked.at ?? "",
+          ),
+        );
   const settledBy = plan.records
     .satisfiersOf(record.id)
     .filter((id) => ["accepted", "built"].includes(judge.progress(id)));
@@ -229,6 +268,8 @@ export function questionFrom(now: Reading, record: PlanItem): Question {
           ? "answered"
           : "waits",
     waitsFor,
+    ...(resolved ? { resolved } : {}),
+    speaker: speaker ?? said.speaker,
     settledBy,
     ...(answer ? { answer } : {}),
   };
@@ -318,6 +359,7 @@ function rowOf(
     title: record.title,
     stands,
     ...(waitsFor === null ? {} : { waitsFor }),
+    ...(question.resolved ? { resolved: question.resolved } : {}),
     ...(isYours ? { waitsForYou: true as const } : {}),
     holdsUp,
     ...(asked.by ? { askedBy: asked.by.name } : {}),
@@ -360,16 +402,14 @@ export async function listQuestions(
     // Who waits for whom is read only if a question is open.
     let heldUp: ReturnType<typeof heldUpBy> | undefined;
     for (const record of now.plan.records.ofKinds(questions)) {
-      const { stands, waitsFor, asked, answers, said, answer } = questionFrom(
-        now,
-        record,
-      );
+      const { stands, waitsFor, asked, answers, speaker, answer } =
+        questionFrom(now, record);
       const group: Group =
         waitsFor === null
           ? stands === "waits"
             ? "others"
             : stands
-          : isYours(waitsFor, said, you)
+          : isYours(waitsFor, speaker, you)
             ? "yours"
             : "others";
       counts[group]++;
@@ -380,7 +420,7 @@ export async function listQuestions(
           waitsFor !== null && !answer
             ? (heldUp ??= heldUpBy(now))(record.id).length
             : 0,
-        at: (stands === "answered" ? answers.at(-1)?.at : asked.at) ?? "",
+        at: (stands === "answered" ? lastAnswer(answers)?.at : asked.at) ?? "",
       });
     }
     places.sort((a, b) => {
@@ -422,7 +462,7 @@ interface You {
  * themselves. */
 const isYours = (
   waitsFor: string,
-  { speaker }: Conversation,
+  speaker: Who | undefined,
   { is, name }: You,
 ) =>
   isFor(waitsFor, { is, name }) &&
@@ -436,11 +476,12 @@ export async function readQuestion(
     /** Whoever looks: then it says whether it waits for them. */
     you?: You;
     offset?: number;
+    talkOffset?: number;
     limit?: number;
   },
 ): Promise<QuestionDetail> {
   const id = bare(input.question),
-    { you, offset = 0, limit = 10 } = input;
+    { you, offset = 0, talkOffset = 0, limit = 10 } = input;
   const detail = await reading(input, (now): QuestionDetail => {
     const question = findQuestion(now, id);
     const {
@@ -471,9 +512,10 @@ export async function readQuestion(
         : {}),
       stands,
       ...(waitsFor === null ? {} : { waitsFor }),
-      ...(you && waitsFor !== null && isYours(waitsFor, said, you)
+      ...(you && waitsFor !== null && isYours(waitsFor, question.speaker, you)
         ? { waitsForYou: true as const }
         : {}),
+      ...(question.resolved ? { resolved: question.resolved } : {}),
       asked,
       ...(offer
         ? {
@@ -491,6 +533,7 @@ export async function readQuestion(
       turns: numbered.slice(offset, offset + limit),
       turnsTotal: answers.length,
       nextOffset: offset + limit < answers.length ? offset + limit : null,
+      talk: talkPage(now.root, talkName(id, asked), talkOffset, limit),
       alsoAnsweredBy: settledBy
         .filter((one) => one !== answer?.decision)
         .slice(0, listed),
