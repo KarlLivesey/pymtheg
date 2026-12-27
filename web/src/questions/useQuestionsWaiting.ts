@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 // What waits for whoever is here, for every place that says so: the rail, the
 // plan's views and Home. It is read once for all of them.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { QuestionsPage } from "../../../src/studio/questions-protocol";
 import { useRead, type Read } from "../home/useRead";
 import { asYou, useYourName } from "./your-name";
 
+/** What another worktree asks changes nothing here that would be noticed. */
+const readEvery = 60_000;
 /** The one that is answered on Home, and those named below it. */
 const shown = 4;
 
@@ -27,6 +29,25 @@ export function useQuestionsWaiting(
   const [again, setAgain] = useState(0);
   const as = asYou(useYourName()),
     round = changes + again;
+  // While the page is seen, and once as it is seen again.
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const read = () => setAgain((n) => n + 1);
+    const look = () => {
+      clearInterval(timer);
+      timer = document.hidden ? undefined : setInterval(read, readEvery);
+    };
+    const changed = () => {
+      look();
+      if (!document.hidden) read();
+    };
+    look();
+    document.addEventListener("visibilitychange", changed);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", changed);
+    };
+  }, []);
   const list = useRead<QuestionsPage>(
     `questions?limit=${shown}${isHome ? "&first=1" : ""}${as}`,
     round,

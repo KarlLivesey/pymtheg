@@ -661,14 +661,26 @@ try {
       });
       document.dispatchEvent(new Event("visibilitychange"));
     }, !seen);
+  // Another worktree's questions are read for once a minute, but not while the
+  // page is hidden, and at once when it is seen again.
+  let lists = 0;
+  const isList = (request) =>
+    new URL(request.url()).pathname === "/api/questions";
+  page.on("request", (request) => (lists += isList(request) ? 1 : 0));
   await isSeen(false);
   await page.clock.runFor(300_000);
+  assert.equal(lists, 0);
+  const again = page.waitForRequest(isList);
   await isSeen(true);
+  await again;
   await page.clock.runFor(12_000);
   await page.getByRole("link", { name: "Documents", exact: true }).click();
   await expect(fresh.getByRole("button", { name: "Later" })).toBeVisible();
   await page.clock.runFor(12_000);
   await expect(fresh.getByRole("button")).toHaveCount(0);
+  const inAMinute = page.waitForRequest(isList);
+  await page.clock.runFor(60_000);
+  await inAMinute;
   await writeToQuestion({
     root,
     question: rope,
