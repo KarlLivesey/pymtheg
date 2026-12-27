@@ -5,7 +5,7 @@
 // its own are awaited, and never when these cannot be read.
 import { useEffect, useRef, useState } from "react";
 import type { PlanList, PlanListView } from "../../../src/shared/plan-list";
-import { api } from "../api";
+import { readUntilAnswered } from "../api";
 
 export interface PlanFilters {
   view: PlanListView;
@@ -117,7 +117,7 @@ export function usePlanList(
     typed.current = filters.query;
     const page = missing;
     const timer = setTimeout(() => {
-      api(path, undefined, request.signal)
+      readUntilAnswered(path, request.signal)
         .then((raw) => {
           if (request.signal.aborted) return;
           const read = raw as PlanList | null;

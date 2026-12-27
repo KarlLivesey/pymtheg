@@ -12,7 +12,7 @@ import {
   type RecordCandidates,
   type RecordCodeLinks as Links,
 } from "../../src/shared/record-code-links";
-import { api, ApiError } from "./api";
+import { api, ApiError, readUntilAnswered } from "./api";
 import { GraphReadError } from "./GraphReadError";
 import { LinkedCodeDifference } from "./LinkedCodeDifference";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
@@ -69,9 +69,8 @@ export function RecordCodeLinks({
   // leaves reads queued behind each other.
   useEffect(() => {
     const request = new AbortController();
-    api(
+    readUntilAnswered(
       "architecture/code-links?record=" + encodeURIComponent(record),
-      undefined,
       request.signal,
     )
       .then(
@@ -97,9 +96,8 @@ export function RecordCodeLinks({
   } | null>(null);
   useEffect(() => {
     const request = new AbortController();
-    api(
+    readUntilAnswered(
       "architecture/code-links/candidates?record=" + encodeURIComponent(record),
-      undefined,
       request.signal,
     )
       .then(
