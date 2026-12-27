@@ -2,7 +2,7 @@
 // A new record in one line: what it is called, and Enter. All else is said on
 // its own page, or by an agent that asks. The line stays for the next one.
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
-import type { NewPlace } from "../../../src/architecture/draft";
+import type { NewPlace } from "./draft-place";
 import { newPlanItem } from "../../../src/architecture/planning";
 import {
   planItemSchema,

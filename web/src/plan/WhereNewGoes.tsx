@@ -2,7 +2,7 @@
 // Where a new record goes, and choosing another place: its group and whether it
 // is in the open version. Nothing is to be chosen where none is open.
 import { useId } from "react";
-import type { NewPlace } from "../../../src/architecture/draft";
+import type { NewPlace } from "./draft-place";
 import { versionName } from "../../../src/shared/project-sentence";
 import type { WhereNew } from "./useWhereNew";
 

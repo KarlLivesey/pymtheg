@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { NewPlace } from "../../src/architecture/draft";
+import { keepDraftPlace, type NewPlace } from "./plan/draft-place";
 import type { OpenCode } from "./CodeLinkActions";
 import { PlanVersionsPanel } from "./PlanVersionsPanel";
 import type { PlanItem } from "../../src/architecture/schema";
@@ -959,18 +959,19 @@ export function ArchitectureView({
             setPlanning(false);
             if (graphRequest) onGraphEditorClosed(graphRequest);
           }}
-          onDraft={(item) =>
+          onDraft={(item) => {
+            keepDraftPlace(item ? planPlace : undefined);
             draft.persist(
               item && {
                 kind: "plan",
                 baseRevision: draftBase,
                 item,
                 ...(planTarget ? { target: planTarget } : {}),
-                ...(planPlace ? { place: planPlace } : {}),
               },
-            )
-          }
+            );
+          }}
           onSaved={(id, title) => {
+            keepDraftPlace();
             // Asked before the map is shown again, which is a move too.
             const left = isLeft();
             if (planTarget)

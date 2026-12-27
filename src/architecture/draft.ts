@@ -10,17 +10,6 @@ export function draftWithinLimit(text: string) {
     new TextEncoder().encode(text).length <= architectureLimits.draftBytes
   );
 }
-/** Where a new record is to go, as it was chosen while it is written. */
-const newPlaceSchema = z
-  .object({
-    /** Into the open version. */
-    isPlanned: z.boolean(),
-    /** Its group there; without one, that of the record `beside` it. */
-    group: z.string().max(120).optional(),
-    beside: z.string().max(8192).optional(),
-  })
-  .strict();
-export type NewPlace = z.infer<typeof newPlaceSchema>;
 const draftKinds = z.discriminatedUnion("kind", [
   z
     .object({
@@ -32,7 +21,6 @@ const draftKinds = z.discriminatedUnion("kind", [
           itemIndex: z.number().int().nonnegative().optional(),
         })
         .optional(),
-      place: newPlaceSchema.optional(),
       baseRevision: z.string(),
       item: planItemSchema.extend({
         // A new record's ID may be empty: it is assigned when it is saved.

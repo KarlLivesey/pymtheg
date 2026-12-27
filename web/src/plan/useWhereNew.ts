@@ -2,7 +2,7 @@
 // Where a new record goes when nobody says otherwise: into the open version,
 // to the group of the record beside it. What was not read yet is not known,
 // which is not the same as none.
-import type { NewPlace } from "../../../src/architecture/draft";
+import type { NewPlace } from "./draft-place";
 import type {
   OpenVersion,
   PlanList,

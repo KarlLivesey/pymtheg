@@ -606,8 +606,24 @@ try {
   // All fields: what was chosen in the line goes along, and can be changed.
   await calledIt.fill("Say it in full");
   await newLine.getByLabel("Group").fill("later");
+  // Its draft holds what an earlier release knows, which refuses any other; the
+  // place is there again all the same.
+  const draftSent = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/architecture/draft") &&
+      r.request().postDataJSON()?.draft?.item?.title === "Say it in full",
+  );
   await newLine.getByRole("button", { name: "All fields" }).click();
   const inFull = page.getByRole("region", { name: "Planning record" });
+  await expect(inFull.getByLabel("Group")).toHaveValue("later");
+  assert.deepEqual(
+    Object.keys((await draftSent).request().postDataJSON().draft).sort(),
+    ["baseRevision", "item", "kind"],
+  );
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Restore architecture draft" })
+    .click();
   await expect(inFull.getByLabel("Group")).toHaveValue("later");
   await expect(inFull.getByLabel("Version")).toHaveValue("open");
   await inFull.getByLabel("Group").fill("last");

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { NewPlace } from "../../src/architecture/draft";
+import type { NewPlace } from "./plan/draft-place";
 import { intoOf, useWhereNew } from "./plan/useWhereNew";
 import { WhereNewGoes } from "./plan/WhereNewGoes";
 import { newPlanItem } from "../../src/architecture/planning";

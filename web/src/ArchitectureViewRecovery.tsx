@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { NewPlace } from "../../src/architecture/draft";
+import { draftPlace, keepDraftPlace, type NewPlace } from "./plan/draft-place";
 import type { revisionSchema, PlanItem } from "../../src/architecture/schema";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
 import type { ArchitectureDraft } from "../../src/architecture/draft";
@@ -162,7 +162,7 @@ export function ArchitectureViewRecovery({
               saved.target,
               true,
               undefined,
-              saved.place,
+              saved.target ? undefined : draftPlace(),
             );
           else
             openDocumentEditor(
@@ -179,7 +179,10 @@ export function ArchitectureViewRecovery({
       </button>
       <button
         className="button secondary"
-        onClick={() => void draft.clear().catch((e) => setError(String(e)))}
+        onClick={() => {
+          keepDraftPlace();
+          void draft.clear().catch((e) => setError(String(e)));
+        }}
       >
         Discard recovered draft
       </button>
