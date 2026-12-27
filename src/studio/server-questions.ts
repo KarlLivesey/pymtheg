@@ -16,12 +16,20 @@ import {
   withdrawQuestion,
   writeToQuestion,
 } from "../architecture/questions-change.js";
+import {
+  discardDrafts,
+  draftOf,
+  shareDraft,
+} from "../architecture/questions-drafts.js";
 import { listQuestions, readQuestion } from "../architecture/questions-read.js";
 import { personInStudio } from "../architecture/recent-saves.js";
 import { nameInGit } from "../project/git-name.js";
 import type {
   AnswerResult,
   AskResult,
+  DiscardResult,
+  DraftResult,
+  ShareResult,
   TakeBackResult,
   WithdrawResult,
   WriteResult,
@@ -49,6 +57,18 @@ const messageSchema = z
     ...own,
     words: wordsSchema.optional(),
     does: z.enum(["asks-back", "resolves"]).optional(),
+  })
+  .strict();
+const draftSchema = z.object({ ...own, words: wordsSchema }).strict();
+const drafts = z.array(z.string().min(1).max(20)).max(100);
+const discardSchema = z.object({ ...own, drafts: drafts.min(1) }).strict();
+const shareSchema = z
+  .object({
+    ...change,
+    words: wordsSchema,
+    as: z.enum(["answer", "remark", "asks-back"]),
+    choice: z.string().max(40).optional(),
+    drafts,
   })
   .strict();
 const pageSchema = z.object({
@@ -104,17 +124,28 @@ export async function questionsRoute({
         ...page,
         you,
         withYours: true,
+        withDrafts: true,
         withNames: true,
       });
       const waits = page.first && list.items.find((one) => one.waitsForYou);
       const first = waits && {
-        ...(await readQuestion({ ...input, question: waits.question, you })),
+        ...(await readQuestion({
+          ...input,
+          question: waits.question,
+          you,
+          withDrafts: true,
+        })),
         ...forYou,
       };
       return send({ ...list, ...(first ? { first } : {}), ...forYou });
     }
     if (page && url.pathname === "/api/questions/one") {
-      const detail = await readQuestion({ ...input, ...page, you });
+      const detail = await readQuestion({
+        ...input,
+        ...page,
+        you,
+        withDrafts: true,
+      });
       return send({ ...detail, ...forYou });
     }
     if (req.method !== "POST") return false;
@@ -161,9 +192,36 @@ export async function questionsRoute({
       };
       return send(result);
     }
+    if (url.pathname === "/api/questions/draft") {
+      const { by, ...draft } = await sent(req, draftSchema);
+      const result: DraftResult = {
+        saved: await draftOf({ ...input, ...draft, by: whoDoes(by) }),
+      };
+      return send(result);
+    }
+    if (url.pathname === "/api/questions/discard") {
+      const { by, ...gone } = await sent(req, discardSchema);
+      const result: DiscardResult = {
+        saved: await discardDrafts({ ...input, ...gone, by: whoDoes(by) }),
+      };
+      return send(result);
+    }
+    if (url.pathname === "/api/questions/share") {
+      const { by, ...shared } = await sent(req, shareSchema);
+      const result: ShareResult = {
+        saved: await shareDraft({ ...changing, ...shared, by: whoDoes(by) }),
+      };
+      return send(result);
+    }
   } catch (error) {
     if (error instanceof PlanVersionError) {
-      const { code, message } = error;
+      const { message } = error;
+      // A note that is gone meanwhile: read again, the others can be shared.
+      const code =
+        error.code === "item-not-found" &&
+        url.pathname === "/api/questions/share"
+          ? "conflict"
+          : error.code;
       if (
         req.method === "POST" &&
         (code === "answer-is-built" ||

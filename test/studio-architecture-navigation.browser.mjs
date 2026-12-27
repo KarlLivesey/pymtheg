@@ -3,16 +3,18 @@ import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import { startStudio } from "../dist/studio/server.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import { initializeWorkspace } from "../dist/project/workspace.js";
 import * as studio from "../dist/studio/service.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { interceptFirst } from "./browser-intercept.ts";
 import { openMap } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
-  root = await mkdtemp(join(tmpdir(), "pym-arch-navigation-"));
+  root = await mkdtemp(join(tmpdir(), "pym-arch-navigation-")),
+  other = await mkdtemp(join(tmpdir(), "pym-arch-navigation-other-"));
 let app, browser, release;
 try {
   app = await startStudio({ path: root });
@@ -585,6 +587,60 @@ try {
     alone.getByText(/^Studio is open under a new address\./),
   ).toBeVisible();
   assert.ok(!alone.url().includes("token"), alone.url());
+  // What was typed is of its project: another one, started at the same address,
+  // sees nothing of it, and the same one has it again.
+  const port = Number(new URL(app.url).port);
+  // Its plan gave the folder an ID meanwhile: Studio knows it from its start.
+  await app.close();
+  app = await startStudio({ path: root, port });
+  const typing = await context.newPage();
+  const words = typing.getByLabel("Your question");
+  const ask = () =>
+    typing.getByRole("button", { name: "Ask", exact: true }).click();
+  await typing.goto(app.url);
+  await ask();
+  await typing.getByLabel("Who are you?").fill("Ivy");
+  await typing.getByRole("button", { name: "That’s me" }).click();
+  await words.fill("Which harbour is it?");
+  await typing.keyboard.press("Escape");
+  const into = async (path, before) => {
+    await app.close();
+    await before?.();
+    app = await startStudio({ path, port });
+    await typing.goto(app.url);
+    await typing.getByRole("button", { name: "Start here again" }).click();
+  };
+  const asksFor = async (typed) => {
+    await ask();
+    await expect(words).toHaveValue(typed);
+    await typing.keyboard.press("Escape");
+  };
+  await typing.goto(
+    new URL("/#view=plan&show=questions&question=Q7", app.url).href,
+  );
+  await typing.getByRole("link", { name: "Home", exact: true }).click();
+  await into(other);
+  await asksFor("");
+  // Nor do its steps lead back into the first one.
+  const strange = [];
+  typing.on("request", (request) => {
+    if (request.url().includes("Q7")) strange.push(request.url());
+  });
+  await typing.getByRole("link", { name: "Documents", exact: true }).click();
+  for (let step = 0; step < 3; step++) {
+    await typing.goBack();
+    await expect(typing).toHaveURL(/#view=home$/);
+  }
+  assert.deepEqual(strange, []);
+  await into(root);
+  await asksFor("Which harbour is it?");
+  // Another project put in the same place is another one.
+  await into(root, async () => {
+    await rm(root, { recursive: true });
+    await mkdir(root);
+    await initializeWorkspace(root);
+  });
+  await asksFor("");
   console.log(
     "Architecture navigation: unfinished form and pending save survive editor/planner switches using a held request handshake; Back, Forward, addresses, filter and keys.",
   );
@@ -593,4 +649,5 @@ try {
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });
+  await rm(other, { recursive: true, force: true });
 }

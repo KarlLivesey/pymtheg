@@ -3,6 +3,7 @@
 // answered, in the order the core gives them.
 import type { QuestionRow } from "../../../src/architecture/questions-read";
 import type { QuestionsPage } from "../../../src/studio/questions-protocol";
+import { counted } from "../app-helpers";
 import { QuestionSign } from "./QuestionSign";
 import { rowWords } from "./question-words";
 
@@ -81,6 +82,12 @@ export function QuestionList({
             </section>
           ),
       )}
+      {list.draftsOnlyIn?.map(({ worktree, drafts }) => (
+        <p key={worktree} className="question-none">
+          {counted(drafts, "note is", "notes are")} only in worktree {worktree}:
+          gone with it when it is removed.
+        </p>
+      ))}
       {list.nextOffset !== null && (
         <button type="button" className="text-link" onClick={onMore}>
           Show more

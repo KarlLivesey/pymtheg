@@ -9,10 +9,10 @@ import {
   type RefObject,
 } from "react";
 import { readAddress } from "./address";
+import { keepInTab, readFromTab } from "./tab-store";
 import { entryKey, type Ask } from "./useAddress";
 import { shownAt } from "./usePlaces";
 
-const storeKey = "pymtheg-places";
 /** Said by a view that has put itself back in its place. */
 export const placed = "pymtheg-placed";
 const leaving = "pymtheg-leaving";
@@ -25,21 +25,10 @@ interface Spot {
   control: string;
 }
 
-function readSpots(): Record<string, Spot> {
-  try {
-    return JSON.parse(sessionStorage.getItem(storeKey) ?? "{}") as Record<
-      string,
-      Spot
-    >;
-  } catch {
-    // Unreadable or refused: the page opens at its start.
-    return {};
-  }
-}
 // The browser would put back what it saw of an entry, at a moment of its own:
 // often the end of a page that had just become shorter.
 history.scrollRestoration = "manual";
-const spots = readSpots();
+const spots = (readFromTab("places") ?? {}) as Record<string, Spot>;
 const maxSpots = 100;
 
 const words = (element: Element | null) =>
@@ -146,11 +135,7 @@ export function useScrollMemory(
       });
     const save = () => {
       keep();
-      try {
-        sessionStorage.setItem(storeKey, JSON.stringify(spots));
-      } catch {
-        // Storage refused: it still works until a reload.
-      }
+      keepInTab("places", spots);
     };
     const stop = new AbortController();
     const { signal } = stop;

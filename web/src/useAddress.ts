@@ -5,28 +5,47 @@
 import { useEffect, useInsertionEffect, useRef, useState } from "react";
 import { isStep, readAddress, writeAddress, type Address } from "./address";
 import { openingHash } from "./session";
+import { keepInTab, project, readFromTab } from "./tab-store";
 
-const lastKey = "pymtheg-view";
 function keepLast(hash: string) {
-  try {
-    sessionStorage.setItem(lastKey, hash);
-  } catch {
-    // Storage refused: the address keeps it.
-  }
+  keepInTab("view", hash);
 }
+/** One entry of the browser's history. */
+interface Entry {
+  /** The project it is of (tab-store.ts): the tab keeps its entries when
+   * Studio is started for another one at the same address. */
+  project?: string | undefined;
+  /** Its name, for where it was scrolled to. */
+  key?: string;
+  /** The address before it, when it was a step from there. */
+  from?: string;
+  more?: unknown;
+}
+const stateNow = () => history.state as Entry | null;
+/** An entry of another project: nothing of it is followed. One without a state
+ * is an address somebody typed, or opened from elsewhere. */
+const isForeign = () => {
+  const state = stateNow();
+  return state !== null && state.project !== project;
+};
+const entry = (): Entry => (isForeign() ? {} : (stateNow() ?? {}));
+/** Puts an address in the place of the entry there is. */
+const putInPlace = (address: Address) =>
+  history.replaceState(
+    { project, key: crypto.randomUUID() },
+    "",
+    location.pathname + location.search + writeAddress(address),
+  );
+
 /** The address the page was opened on, else the last one of this tab. */
 function openingAddress(): Address {
-  const here = readAddress(openingHash);
+  const here = isForeign() ? null : readAddress(openingHash);
   if (here) return here;
-  let last: string | null = null;
-  try {
-    last = sessionStorage.getItem(lastKey);
-  } catch {
-    // Storage refused: the page opens on Home.
-  }
-  return (last && readAddress(last)) || { view: "home" };
+  const last = readFromTab("view");
+  return (typeof last === "string" && readAddress(last)) || { view: "home" };
 }
 const opened = openingAddress();
+if (isForeign()) putInPlace(opened);
 // At once: a reload before anything is shown comes back to the same place.
 keepLast(writeAddress(opened));
 
@@ -42,20 +61,11 @@ export interface Ask {
  * itself, over what was closed, is none of it. */
 export const browsed = "pymtheg-browsed";
 
-/** One entry of the browser's history. */
-interface Entry {
-  /** Its name, for where it was scrolled to. */
-  key?: string;
-  /** The address before it, when it was a step from there. */
-  from?: string;
-  more?: unknown;
-}
-const entry = () => (history.state ?? {}) as Entry;
 export const entryKey = () => entry().key ?? "";
 /** Goes on to an entry of its own. */
 function step(url: string, more?: unknown) {
   history.pushState(
-    { key: crypto.randomUUID(), from: location.hash, more },
+    { project, key: crypto.randomUUID(), from: location.hash, more },
     "",
     url,
   );
@@ -93,6 +103,7 @@ export function useAddress() {
   }, [ask]);
   useEffect(() => {
     const asked = () => {
+      if (isForeign()) putInPlace({ view: "home" });
       const address = readAddress(location.hash) ?? { view: "home" as const },
         { more } = entry();
       setHere(address);
@@ -171,7 +182,7 @@ export function useAddress() {
           if (isNew && !closed) step(url, more);
           else
             history.replaceState(
-              { key: key ?? crypto.randomUUID(), from, more },
+              { project, key: key ?? crypto.randomUUID(), from, more },
               "",
               url,
             );
