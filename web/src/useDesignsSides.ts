@@ -27,6 +27,9 @@ const sideOf = (element: Element | null): Side | null =>
       ? "results"
       : null;
 
+/** What lies over a design on a phone: its actions, or the list of all. */
+export type Over = "actions" | "list";
+
 export function useDesignsSides() {
   const [layout, setLayout] = useState(() => designsLayout(innerWidth));
   const [place, setPlace] = useState<DesignPlace>({
@@ -35,7 +38,7 @@ export function useDesignsSides() {
     form: "text",
   });
   const { side } = place;
-  const [isListOpen, setListOpen] = useState(false);
+  const [over, setOver] = useState<Over | null>(null);
   // The side one worked in last: a menu or a dialog may have the focus now.
   const worked = useRef<Side | null>(null);
   /** Where one was in the results: gone back to, they are at that again. */
@@ -54,7 +57,7 @@ export function useDesignsSides() {
       if (next.sides === before.sides && next.list === before.list) return;
       seen.current = next;
       setLayout(next);
-      if (next.list === "beside") setListOpen(false);
+      if (next.list === "beside") setOver(null);
       if (next.sides === "one" && before.sides === "both") {
         isReturn.current = true;
         setPlace((now) =>
@@ -87,13 +90,17 @@ export function useDesignsSides() {
       row.scrollIntoView({ block: "center" });
     else row.focus();
   }, [isBack]);
+  const closeOver = useCallback(() => setOver(null), []);
   /** The only way from one place in Designs to another. */
   const ask = useCallback((asked: PlaceAsked) => {
     // Asked for one thing in the results, one is not led to what one left.
     isReturn.current =
       asked === "results" || (typeof asked === "object" && "was" in asked);
-    // The list was open to go somewhere: one is there.
-    if (typeof asked !== "object" || !("behind" in asked)) setListOpen(false);
+    // What was open over the design was there to go somewhere: one is there.
+    // What only comes behind it, or as the page loads, leaves it open.
+    const isBehind =
+      typeof asked === "object" && ("behind" in asked || "was" in asked);
+    if (!isBehind) setOver(null);
     setPlace((now) => placeAfter(now, asked, designsLayout(innerWidth).sides));
   }, []);
   return {
@@ -103,8 +110,9 @@ export function useDesignsSides() {
     form: place.form,
     ask,
     isListBehind: layout.list === "behind",
-    isListOpen,
-    setListOpen,
+    over,
+    setOver,
+    closeOver,
   };
 }
 export type DesignsSides = ReturnType<typeof useDesignsSides>;

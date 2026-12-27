@@ -20,6 +20,7 @@ import { InStatusBar } from "./StatusBar";
 import { Slot } from "./Slots";
 import { Segmented } from "./ui/Segmented";
 import { usePhone } from "./useCompactArchitecture";
+import { useTyping } from "./useTyping";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 type Range = SourceRange | null;
@@ -41,6 +42,7 @@ function lineCount(value: string) {
 export function SourcePane({
   side,
   onPlace,
+  onActionDone,
   below,
   file,
   path,
@@ -74,6 +76,8 @@ export function SourcePane({
   hintSymbol,
   onEditInterface,
   rangeDrafts,
+  askedRange,
+  onRangeShown,
   setRangeDrafts,
   onInterface,
   onType,
@@ -86,6 +90,8 @@ export function SourcePane({
   /** What is seen of the design. The tools of the text are there with it. */
   side: Side | "both";
   onPlace: (asked: "results" | Form) => void;
+  /** Closes the sheet of actions. */
+  onActionDone: () => void;
   /** The status bar where it has no place of its own: under the text. */
   below: ReactNode;
   file: string;
@@ -127,6 +133,9 @@ export function SourcePane({
   hintSymbol: () => SymbolView | undefined;
   onEditInterface: (() => void) | undefined;
   rangeDrafts: RangeDraft[];
+  /** The one to go to, by its key. */
+  askedRange: string | undefined;
+  onRangeShown: () => void;
   setRangeDrafts: SetState<RangeDraft[]>;
   onInterface: (symbolId: string) => void;
   onType: (symbolId: string) => void;
@@ -173,11 +182,17 @@ export function SourcePane({
     [range, going],
   );
   const editorActions = useRef<EditorActions | null>(null);
-  const goToFinding = findings?.total
-    ? (backwards: boolean) => editorActions.current?.finding(backwards)
-    : undefined;
   const blockPicker = useRef<HTMLDialogElement>(null);
   const isPhone = usePhone();
+  const isTypingNow = useTyping(frozen) && editorMode === "text";
+  const place =
+    editorMode === "text" && caret?.documentId === documentId
+      ? caret.place
+      : undefined;
+  const goToFinding =
+    findings?.total || place?.hasMark
+      ? (backwards: boolean) => editorActions.current?.finding(backwards)
+      : undefined;
   const pickBlock = () => blockPicker.current?.showModal();
   const [blockInsertion, setBlockInsertion] = useState<{
     serial: number;
@@ -189,8 +204,71 @@ export function SourcePane({
     if (mode === editorMode) return;
     if (mode === "blocks" && (!ownCheck || !checkedCurrent)) onCheck();
   }
+  const editMenu = (
+    <EditMenu
+      actions={editorActions}
+      frozen={frozen}
+      symbol={hintSymbol()}
+      isCurrent={checkedCurrent}
+      auto={auto}
+      onAuto={setAuto}
+      onFormat={onFormat}
+      onDefinition={() => onNavigate(cursor, false)}
+      onReferences={() => onNavigate(cursor, true)}
+      onEditInterface={onEditInterface}
+      onFinding={goToFinding}
+      isGrouped={isPhone}
+      onAdd={pickBlock}
+      onDone={onActionDone}
+      history={place}
+    />
+  );
   return (
     <section className="source-pane">
+      {isPhone && side !== "results" && editorMode === "text" && editMenu}
+      <dialog
+        key={documentId}
+        ref={blockPicker}
+        className="block-picker"
+        aria-labelledby="block-picker-title"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}
+      >
+        <div>
+          <header>
+            <h2 id="block-picker-title">Insert a block</h2>
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => blockPicker.current?.close()}
+            >
+              Cancel
+            </button>
+          </header>
+          <div className="block-options">
+            {blocks.map((block) => (
+              <button
+                key={block.name}
+                type="button"
+                className="block-option"
+                disabled={frozen}
+                onClick={() => {
+                  blockPicker.current?.close();
+                  setBlockInsertion((previous) => ({
+                    serial: (previous?.serial ?? 0) + 1,
+                    template: block.template,
+                    documentId,
+                  }));
+                }}
+              >
+                <strong>{block.title}</strong>
+                <span>{block.detail}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </dialog>
       {side !== "both" && (
         <Slot name="views">
           <Segmented
@@ -229,64 +307,7 @@ export function SourcePane({
                   Add
                 </button>
               )}
-              <dialog
-                key={documentId}
-                ref={blockPicker}
-                className="block-picker"
-                aria-labelledby="block-picker-title"
-                onClick={(event) => {
-                  if (event.target === event.currentTarget)
-                    event.currentTarget.close();
-                }}
-              >
-                <div>
-                  <header>
-                    <h2 id="block-picker-title">Insert a block</h2>
-                    <button
-                      type="button"
-                      className="text-link"
-                      onClick={() => blockPicker.current?.close()}
-                    >
-                      Cancel
-                    </button>
-                  </header>
-                  <div className="block-options">
-                    {blocks.map((block) => (
-                      <button
-                        key={block.name}
-                        type="button"
-                        className="block-option"
-                        disabled={frozen}
-                        onClick={() => {
-                          blockPicker.current?.close();
-                          setBlockInsertion((previous) => ({
-                            serial: (previous?.serial ?? 0) + 1,
-                            template: block.template,
-                            documentId,
-                          }));
-                        }}
-                      >
-                        <strong>{block.title}</strong>
-                        <span>{block.detail}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </dialog>
-              <EditMenu
-                actions={editorActions}
-                frozen={frozen}
-                symbol={hintSymbol()}
-                isCurrent={checkedCurrent}
-                auto={auto}
-                onAuto={setAuto}
-                onFormat={onFormat}
-                onDefinition={() => onNavigate(cursor, false)}
-                onReferences={() => onNavigate(cursor, true)}
-                onEditInterface={onEditInterface}
-                onFinding={goToFinding}
-                onAdd={isPhone ? pickBlock : undefined}
-              />
+              {!isPhone && editMenu}
             </>
           )}
         </Slot>
@@ -365,6 +386,8 @@ export function SourcePane({
           value={value}
           readonly={frozen}
           rangeDrafts={rangeDrafts}
+          askedRange={askedRange}
+          onRangeShown={onRangeShown}
           onRangeDrafts={setRangeDrafts}
           range={range}
           onChange={onChange}
@@ -408,9 +431,15 @@ export function SourcePane({
           path={path}
           isCurrent={checkedCurrent}
           onFinding={goToFinding}
-          place={
-            editorMode === "text" && caret?.documentId === documentId
-              ? caret.place
+          place={place}
+          typing={
+            isTypingNow
+              ? {
+                  onUndo: place?.canUndo
+                    ? () => editorActions.current?.undo()
+                    : undefined,
+                  onCheck: onCheckNow,
+                }
               : undefined
           }
           lines={lines}

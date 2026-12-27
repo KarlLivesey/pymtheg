@@ -46,6 +46,14 @@ export async function showSide(
     .getByRole("button", { name: side, exact: true })
     .click();
 }
+/** One of the actions of a phone's sheet. */
+export async function act(page: Page, action: string) {
+  await press(page, "button", "Actions");
+  await page
+    .getByRole("dialog", { name: "Actions" })
+    .getByRole("button", { name: action, exact: true })
+    .press("Enter");
+}
 /** The list of the designs, where it is behind the name of the open one. */
 export async function openDesignList(page: Page) {
   await page

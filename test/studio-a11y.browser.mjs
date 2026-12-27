@@ -224,6 +224,34 @@ try {
       violations: audit.violations,
     });
   }
+  // While one types with little height, what is done next is in the last line:
+  // the keyboard stays, as the text keeps the focus.
+  await page.setViewportSize({ width: 390, height: 500 });
+  const source = page.locator(".cm-content"),
+    inLine = (name) =>
+      page.locator(".source-line").getByRole("button", { name });
+  await source.focus();
+  await expect(page.getByRole("button", { name: "Actions" })).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("// a wrong touch");
+  await inLine("Next finding").click();
+  await expect(page.locator(".fault-message")).toBeVisible();
+  await expect(source).toBeFocused();
+  results.push({
+    view: "typing",
+    violations: (
+      await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze()
+    ).violations,
+  });
+  await inLine("Undo").click();
+  await expect(source).not.toContainText("a wrong touch");
+  await inLine("Check").click();
+  await expect(source).toBeFocused();
+  await inLine("Done").click();
+  await expect(page.getByRole("button", { name: "Actions" })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
   // On a phone it opens in the results; the text is there once both fit.
   const opened = places.and(page.locator("[aria-expanded=true]"));
   await showSide(page, "Results");

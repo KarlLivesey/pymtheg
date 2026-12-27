@@ -4,6 +4,7 @@
 import { useMemo, useState } from "react";
 import type { Report } from "../../src/reporting/report";
 import { counted } from "./app-helpers";
+import { Button } from "./ui/Button";
 
 /** What a check found in one file; null where it did not read that file. */
 function foundIn(report: Report | null | undefined, path: string) {
@@ -19,6 +20,7 @@ export function SourceLine({
   isCurrent,
   onFinding,
   place,
+  typing,
   lines,
   frozen,
   auto,
@@ -34,6 +36,8 @@ export function SourceLine({
   onFinding: ((backwards: boolean) => void) | undefined;
   /** Of the caret; undefined where there is none. */
   place: { line: number; column: number } | undefined;
+  /** While one types with little room, what is done next is here. */
+  typing: { onUndo: (() => void) | undefined; onCheck: () => void } | undefined;
   lines: number;
   frozen: boolean;
   auto: boolean;
@@ -64,50 +68,83 @@ export function SourceLine({
           }
           onClick={next}
         >
-          {!!(faults + looks) && (
-            <i
-              className={`fault-sign ${faults ? "fault" : "look"} ${isCurrent ? "" : "old"}`}
-              aria-hidden="true"
-            />
+          {typing ? (
+            <Signs faults={faults} looks={looks} isOld={!isCurrent} />
+          ) : (
+            <>
+              {!!(faults + looks) && (
+                <i
+                  className={`fault-sign ${faults ? "fault" : "look"} ${isCurrent ? "" : "old"}`}
+                  aria-hidden="true"
+                />
+              )}
+              {(!!faults || !looks) && (
+                <span className={faults ? "line-faults" : ""}>
+                  {faults
+                    ? counted(faults, "fault", "faults")
+                    : "No faults found"}
+                </span>
+              )}
+              {!!faults && !!looks && " · "}
+              {!!looks && `${looks.toLocaleString("en")} worth a look`}
+            </>
           )}
-          {(!!faults || !looks) && (
-            <span className={faults ? "line-faults" : ""}>
-              {faults ? counted(faults, "fault", "faults") : "No faults found"}
-            </span>
-          )}
-          {!!faults && !!looks && " · "}
-          {!!looks && `${looks.toLocaleString("en")} worth a look`}
           {!isCurrent && (
             <span className="sr-only">, before your last edit</span>
           )}
         </button>
       )}
-      {!!(faults + looks) && (
-        <span className="line-wide line-keys">
-          <button
-            type="button"
-            className="line-step"
-            aria-label="Previous finding"
-            title="Previous finding (Shift F8)"
-            disabled={!next}
-            onClick={() => onFinding?.(true)}
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            className="line-step"
-            aria-label="Next finding"
-            title="Next finding (F8)"
-            disabled={!next}
-            onClick={next}
-          >
+      {typing && <span className="line-gap" />}
+      {typing ? (
+        // They do not take the focus from the text: the keyboard stays.
+        <span
+          className="line-keys"
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          <Button bar disabled={!typing.onUndo} onClick={typing.onUndo}>
+            Undo
+          </Button>
+          <Button bar aria-label="Next finding" disabled={!next} onClick={next}>
             ›
-          </button>
-          <kbd>F8</kbd>
+          </Button>
+          <Button bar look="primary" onClick={typing.onCheck}>
+            Check
+          </Button>
+          <Button
+            bar
+            onClick={() => (document.activeElement as HTMLElement).blur()}
+          >
+            Done
+          </Button>
         </span>
+      ) : (
+        !!(faults + looks) && (
+          <span className="line-keys">
+            <button
+              type="button"
+              className="line-step"
+              aria-label="Previous finding"
+              title="Previous finding (Shift F8)"
+              disabled={!next}
+              onClick={() => onFinding?.(true)}
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              className="line-step"
+              aria-label="Next finding"
+              title="Next finding (F8)"
+              disabled={!next}
+              onClick={next}
+            >
+              ›
+            </button>
+            <kbd>F8</kbd>
+          </span>
+        )
       )}
-      <span className="line-gap" />
+      {!typing && <span className="line-gap" />}
       {frozen ? (
         <button className="text-link" onClick={onUnfreeze}>
           Back to editing ↩
@@ -126,6 +163,38 @@ export function SourceLine({
         {place && `Ln ${place.line}, Col ${place.column} · `}
         {counted(lines, "line", "lines")}
       </span>
+    </>
+  );
+}
+
+/** How many of each, where there is no room for words. */
+function Signs({
+  faults,
+  looks,
+  isOld,
+}: {
+  faults: number;
+  looks: number;
+  isOld: boolean;
+}) {
+  const old = isOld ? "old" : "";
+  return (
+    <>
+      <span className="sr-only">
+        {counted(faults, "fault", "faults")}, {looks} worth a look
+      </span>
+      {(!!faults || !looks) && (
+        <span className={faults ? "line-faults" : ""} aria-hidden="true">
+          {!!faults && <i className={`fault-sign fault ${old}`} />}
+          {faults || "No faults"}
+        </span>
+      )}
+      {!!looks && (
+        <span className="line-looks" aria-hidden="true">
+          <i className={`fault-sign look ${old}`} />
+          {looks}
+        </span>
+      )}
     </>
   );
 }

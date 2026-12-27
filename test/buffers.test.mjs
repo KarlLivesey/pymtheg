@@ -5,7 +5,11 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyseFile } from "../dist/analysis/index.js";
-import { designsLayout, placeAfter } from "../dist/studio/designs-layout.js";
+import {
+  designsLayout,
+  isTyping,
+  placeAfter,
+} from "../dist/studio/designs-layout.js";
 import { filesAfter, runToShow } from "../dist/studio/state.js";
 import { unsavedBuffers } from "../dist/studio/unsaved-buffers.js";
 
@@ -201,6 +205,16 @@ test("Designs shows both sides where there is room, and else the one that was as
     [1440, "both", "beside"],
   ])
     assert.deepEqual(designsLayout(width), { sides, list }, `${width} px`);
+  for (const [what, width, height, hasTextFocus, typing] of [
+    ["a phone and its keyboard", 390, 508, true, true],
+    ["a phone, a real keyboard", 390, 844, true, false],
+    ["a phone, its keyboard for a search", 390, 508, false, false],
+    ["a phone on its side and its keyboard", 844, 190, true, true],
+    ["a phone on its side, a real keyboard", 844, 390, true, true],
+    ["a tablet and its keyboard", 820, 760, true, false],
+    ["a low window with both sides", 1280, 500, true, false],
+  ])
+    assert.equal(isTyping({ width, height, hasTextFocus }), typing, what);
   const narrowed = (isFindingOpen, hadFocus) => ({
     narrowed: { isFindingOpen, hadFocus },
   });

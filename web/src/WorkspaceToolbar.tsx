@@ -9,8 +9,9 @@ import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import { basename, object } from "./app-helpers";
 import { api } from "./api";
 import { Slot } from "./Slots";
-import { RunMenu } from "./RunMenu";
+import { RunGroups, RunMenu, type RunQuestions } from "./RunMenu";
 import { SaveByName } from "./SaveByName";
+import { usePhone } from "./useCompactArchitecture";
 import { withMod } from "./ui/keys";
 
 // Count only explicitly supplied whole input domains. Nested examples
@@ -174,13 +175,50 @@ export function WorkspaceToolbar({
     [entry, entries, selectedEntry, onEntry],
   );
   // The list gives the focus back to the name it came from.
+  const isListOpen = sides.over === "list";
   const chooser = useRef<HTMLButtonElement>(null);
   const wasListOpen = useRef(false);
   useLayoutEffect(() => {
-    if (wasListOpen.current && !sides.isListOpen) chooser.current?.focus();
-    wasListOpen.current = sides.isListOpen;
-  }, [sides.isListOpen]);
+    if (wasListOpen.current && !isListOpen) chooser.current?.focus();
+    wasListOpen.current = isListOpen;
+  }, [isListOpen]);
   const canRun = file && selectedEntry && connected && !scopes.needsScope;
+  const questions: RunQuestions = {
+    entry: selectedEntry,
+    canRun: !!canRun,
+    scopes,
+    scopeName,
+    onScope,
+    tryOpen,
+    onTryToggle,
+    onRun,
+    onCheckDeadlocks,
+    onScenario,
+  };
+  const isPhone = usePhone();
+  // On a phone it takes the place of Check while this design is asked.
+  const ownCancel = !!cancellation && !otherRun;
+  const stop = cancellation && (
+    <button
+      ref={cancelButton}
+      className="button stop"
+      aria-label={
+        otherRun
+          ? `${cancellation.pending ? "Cancelling" : "Cancel"} run for ${otherRun.request.file}`
+          : undefined
+      }
+      onClick={(event) => {
+        // The second tap of two on Check is not meant for it.
+        if (event.detail < 2) cancellation.cancel();
+      }}
+      aria-disabled={cancellation.pending}
+    >
+      <span className="stop-sign">■</span>
+      <span className="stop-word">
+        {cancellation.pending ? "Cancelling…" : " Cancel"}
+      </span>
+    </button>
+  );
   return (
     <>
       <Slot name="where">
@@ -201,8 +239,8 @@ export function WorkspaceToolbar({
               type="button"
               ref={chooser}
               className="file-chooser"
-              aria-expanded={sides.isListOpen}
-              onClick={() => sides.setListOpen(!sides.isListOpen)}
+              aria-expanded={isListOpen}
+              onClick={() => sides.setOver("list")}
             >
               <span>{basename(file) || "Open a specification"}</span>
               <span aria-hidden="true">▾</span>
@@ -237,50 +275,36 @@ export function WorkspaceToolbar({
           aria-label="Design run controls"
           tabIndex={-1}
         >
-          {entryPicker}
-          <RunMenu
-            entry={selectedEntry}
-            canRun={!!canRun}
-            scopes={scopes}
-            scopeName={scopeName}
-            onScope={onScope}
-            tryOpen={tryOpen}
-            onTryToggle={onTryToggle}
-            onRun={onRun}
-            onCheckDeadlocks={onCheckDeadlocks}
-            onScenario={onScenario}
-          />
-          <button
-            className="button primary check-design"
-            aria-label="Check design"
-            title={`Check design (${withMod("Enter")})`}
-            onClick={() => onRun()}
-            disabled={!file || !connected}
-          >
-            Check <kbd aria-hidden="true">{withMod("⏎")}</kbd>
-          </button>
+          {!isPhone && (
+            <>
+              {entryPicker}
+              <RunMenu {...questions} />
+            </>
+          )}
+          {isPhone && ownCancel ? (
+            stop
+          ) : (
+            <button
+              className="button primary check-design"
+              aria-label="Check design"
+              title={`Check design (${withMod("Enter")})`}
+              onClick={() => onRun()}
+              disabled={!file || !connected}
+            >
+              Check <kbd aria-hidden="true">{withMod("⏎")}</kbd>
+            </button>
+          )}
         </div>
       </Slot>
-      <Slot name="run">
-        {cancellation && (
-          <button
-            ref={cancelButton}
-            className="button stop"
-            aria-label={
-              otherRun
-                ? `${cancellation.pending ? "Cancelling" : "Cancel"} run for ${otherRun.request.file}`
-                : undefined
-            }
-            onClick={cancellation.cancel}
-            aria-disabled={cancellation.pending}
-          >
-            <span className="stop-sign">■</span>
-            <span className="stop-word">
-              {cancellation.pending ? "Cancelling…" : " Cancel"}
-            </span>
-          </button>
-        )}
-      </Slot>
+      <Slot name="run">{!(isPhone && ownCancel) && stop}</Slot>
+      {isPhone && (
+        <RunGroups
+          {...questions}
+          picker={entryPicker}
+          isOpen={sides.over === "actions"}
+          onDone={sides.closeOver}
+        />
+      )}
     </>
   );
 }

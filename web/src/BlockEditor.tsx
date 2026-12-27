@@ -20,6 +20,18 @@ import { BlockEditorCard } from "./BlockEditorBlock";
 import { BlockEditorNote } from "./BlockEditorField";
 import { Button } from "./ui/Button";
 
+/** To the unfinished range its notice asks for, once it is drawn. */
+function goToRange(blocks: HTMLElement, key: string) {
+  const form = blocks.querySelector(`[data-range="${CSS.escape(key)}"]`);
+  if (!form) return false;
+  for (let at = form.parentElement; at; at = at.parentElement)
+    if (at instanceof HTMLDetailsElement) at.open = true;
+  if (!form.getClientRects().length) return false;
+  form.scrollIntoView({ block: "center" });
+  form.querySelector("input")?.focus({ preventScroll: true });
+  return true;
+}
+
 export function BlockEditor(props: BlockEditorProps) {
   const [document, setDocument] = useState<BlockDocument | null>(null);
   const docRef = useRef(document);
@@ -148,6 +160,11 @@ export function BlockEditor(props: BlockEditorProps) {
       setVisible((n) => Math.max(n, last + 1));
     }
   }
+  const { askedRange, onRangeShown } = props;
+  useEffect(() => {
+    if (askedRange && root.current && goToRange(root.current, askedRange))
+      onRangeShown();
+  });
   const disclosure = (id: string) => ({
     open: openSections[id] ?? false,
     onToggle: (event: React.SyntheticEvent<HTMLDetailsElement>) => {

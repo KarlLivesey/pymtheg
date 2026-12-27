@@ -35,7 +35,9 @@ import {
   history,
   historyKeymap,
   historyField,
+  redoDepth,
   undo,
+  undoDepth,
   redo,
   isolateHistory,
 } from "@codemirror/commands";
@@ -55,11 +57,13 @@ import {
 } from "@codemirror/autocomplete";
 import type { Finding } from "../../src/shared/identity";
 import {
+  faultFrom,
   faultMarks,
   foundAt,
   hideMessage,
   openMessages,
   showMessage,
+  type Fault,
   type OpenMessage,
 } from "./fault-marks";
 import { useFaults, type Found } from "./useFaults";
@@ -144,6 +148,10 @@ function clearOfPageEdge(view: EditorView, { head }: { head: number }) {
 export interface CaretPlace {
   line: number;
   column: number;
+  canUndo: boolean;
+  canRedo: boolean;
+  /** Something was found in a line that is as it was checked. */
+  hasMark: boolean;
 }
 export function Editor(props: {
   documentId: string;
@@ -194,10 +202,21 @@ export function Editor(props: {
     const doc = value.includes("\r\n")
       ? Text.of(value.split(/\r\n?|\n/))
       : value;
+    // The list is of another text once one has edited it; the marks know where
+    // they are.
+    function goToMark(editor: EditorView, fault: Fault) {
+      editor.dispatch({ selection: { anchor: fault.from } });
+      editor.focus();
+      showMessage(editor, messages, fault);
+    }
     function finding(editor: EditorView, backwards: boolean) {
       const move = latest.current.onFinding;
-      if (!move) return false;
       const { from } = editor.state.selection.main;
+      if (!move) {
+        const fault = faultFrom(editor.state, from, backwards);
+        if (fault) goToMark(editor, fault);
+        return !!fault;
+      }
       move(from, backwards, editor.state.doc.lineAt(from).from);
       return true;
     }
@@ -209,12 +228,7 @@ export function Editor(props: {
       extensions: [
         faultMarks((fault, editor) => {
           if (latest.current.found) latest.current.onGoTo(fault.finding);
-          else {
-            // The list is of another text; the mark knows where it is.
-            editor.dispatch({ selection: { anchor: fault.from } });
-            editor.focus();
-            showMessage(editor, messages, fault);
-          }
+          else goToMark(editor, fault);
         }, messages),
         EditorView.lineWrapping,
         EditorView.scrollHandler.of(clearOfPageEdge),
@@ -361,8 +375,12 @@ export function Editor(props: {
               update.state.doc,
               update.changes,
             );
-          // Who moves it or types has it in sight.
-          if (update.transactions.some((step) => step.scrollIntoView))
+          // Who moves it, types or finds something has it in sight.
+          if (
+            update.transactions.some(
+              (step) => step.scrollIntoView || step.isUserEvent("select"),
+            )
+          )
             isCaretKept.current = true;
           if (update.selectionSet || update.docChanged) {
             const { from } = update.state.selection.main;
@@ -370,6 +388,9 @@ export function Editor(props: {
             latest.current.onCursor(from, {
               line: line.number,
               column: from - line.from + 1,
+              canUndo: undoDepth(update.state) > 0,
+              canRedo: redoDepth(update.state) > 0,
+              hasMark: !!faultFrom(update.state, from, false),
             });
           }
           if (update.docChanged && !applying.current) {

@@ -17,7 +17,7 @@ export function useDesignsAddress({
   places: { ask, shown, onShown },
   file,
   files,
-  sides: { side, view: tab, ask: askPlace },
+  sides: { side, view: tab, ask: askPlace, over, isListBehind, closeOver },
   openFile,
 }: {
   places: Places;
@@ -37,7 +37,9 @@ export function useDesignsAddress({
     const { file: wanted, tab: view } = ask.address;
     const { count } = ask;
     const isView = analysisViews.some(([id]) => id === view);
-    // Back from the text comes to the results one was at.
+    // Back from the text comes to the results one was at, and closes what lies
+    // over the design; that opens by a press alone.
+    if (count) closeOver();
     askPlace({
       was: {
         ...((isView || count) && { view: isView ? view! : "findings" }),
@@ -70,6 +72,7 @@ export function useDesignsAddress({
         file,
         tab: tab === "findings" ? "" : tab,
         side: side === "text" ? side : "",
+        over: (isListBehind && over) || "",
       },
       undefined,
       isResized ? "same" : undefined,
@@ -77,5 +80,5 @@ export function useDesignsAddress({
   });
   useLayoutEffect(() => {
     if (visible && loaded && !due) say();
-  }, [visible, loaded, due, file, tab, side]);
+  }, [visible, loaded, due, file, tab, side, over]);
 }

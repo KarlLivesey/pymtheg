@@ -39,6 +39,7 @@ export function StateRangeEditor(props: {
   return (
     <form
       className="state-range-editor"
+      data-range={props.range.key}
       aria-label={`Range for ${props.range.label}`}
       onSubmit={(event) => {
         event.preventDefault();

@@ -22,6 +22,22 @@ export const designsLayout = (width: number): DesignsLayout => ({
   list: width >= listFrom ? "beside" : "behind",
 });
 
+/** Below this there is no room for the tools beside a text one types in. */
+const lowBelow = 520;
+
+/** One types where there is little height: the keyboard of a phone has the
+ * rest, or the phone lies on its side. The name and Save stay then, and what
+ * one needs next is in the last line. A real keyboard takes no height, and
+ * beside the results nothing gives way. */
+export const isTyping = (seen: {
+  width: number;
+  height: number;
+  hasTextFocus: boolean;
+}): boolean =>
+  seen.hasTextFocus &&
+  designsLayout(seen.width).sides === "one" &&
+  seen.height < lowBelow;
+
 /** The text of a design, or its blocks. */
 export type Form = "text" | "blocks";
 
