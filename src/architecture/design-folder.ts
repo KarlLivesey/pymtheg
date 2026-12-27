@@ -32,6 +32,7 @@ import {
   designFolderFiles,
   designStagingName,
 } from "../storage/layout.js";
+import { formatFile, refuseLaterFormat } from "./design-format.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
 
@@ -63,6 +64,7 @@ export const noManifest = (): Manifest => new Map();
 /** The paths the text form reads and writes. Any other file in the folder
  * is not the design's: it is never read, digested or removed. */
 export const designPath = (path: string) =>
+  path === formatFile ||
   Object.hasOwn(designFolderFiles, path) ||
   /^(documents|versions|links|history)\//.test(path) ||
   /^plan\/(document\.json|order|records\/[^/]+\.json)$/.test(path);
@@ -130,7 +132,8 @@ export function scanDesignFolder(
  * folder. `known` gives the manifest's entry for a path. Only one
  * directory's names are held at a time, so a check of a large folder keeps
  * no entry per file (`streamedDigest`). Use "strict" for a handoff so invalid
- * UTF-8 cannot hide a difference behind replacement characters.
+ * UTF-8 cannot hide a difference behind replacement characters. A folder of a
+ * later release is refused before any other file is read (design-format.ts).
  */
 export function designFiles(
   root: string,
@@ -144,6 +147,9 @@ export function designFiles(
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
+  const format = join(top, formatFile);
+  if (lstatSync(format, { throwIfNoEntry: false }))
+    refuseLaterFormat(readDesignFile(format));
   return walkFolder(root, top, known, withText);
 }
 function* walkFolder(
@@ -177,7 +183,11 @@ function* walkFolder(
         name = prefix + entry.name;
       if (entry.isDirectory()) yield* walk(path, name + "/");
       // Only the writer's own staging files are skipped, never a document.
-      else if (designStagingName.test(entry.name) || !designPath(name))
+      else if (
+        name === formatFile ||
+        designStagingName.test(entry.name) ||
+        !designPath(name)
+      )
         continue;
       else {
         const notRegular = () =>

@@ -14,7 +14,7 @@ export function useLastPlan(
   /** The files can be read again: what is shown is still the older plan. */
   onMended: () => void,
 ) {
-  const { refused, asks, shown } = useSyncExternalStore(
+  const { refused, asks, isLater, shown } = useSyncExternalStore(
     onLastPlan,
     lastPlanSaid,
   );
@@ -41,5 +41,5 @@ export function useLastPlan(
       mended();
     };
   }, [isRefused]);
-  return { refused, asks, noPlan: isRefused && !shown };
+  return { refused, asks, isLater, noPlan: isRefused && !shown };
 }
