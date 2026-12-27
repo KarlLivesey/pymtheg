@@ -4100,6 +4100,68 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await assert.rejects(takeBack(at3, sam), {
           message: /changed in the plan since this answer/,
         });
+        // A decision edited where it was asked stands until another one is
+        // made, for all and at any time, also while an answer is not taken.
+        const { question: navy } = await askQuestion({
+          ...there,
+          by: claude,
+          ask: askSchema.parse({ title: "Which paint?" }),
+        });
+        const navy3 = `${navy}@${name}`;
+        await answerQuestion({
+          ...there,
+          question: navy,
+          by: sam,
+          reply: { words: "Red" },
+        });
+        for (const fields of [
+          { title: "Navy", note: "Navy" },
+          { status: "accepted" },
+        ])
+          await changePlanVersion({
+            ...there,
+            action: "plan",
+            items: [{ item: `${navy}-answer`, ...fields }],
+          });
+        await take();
+        const titles = () =>
+          Promise.all(
+            [
+              { ...there, question: navy },
+              { ...inThird, question: navy3 },
+            ].map(async (input) => (await readQuestion(input)).answer?.title),
+          );
+        const purple = await answerThere(navy3, codex, { words: "Purple" });
+        assert.deepEqual(
+          [purple.isSuggestion, purple.answer.title, purple.replaced],
+          [true, "Navy", undefined],
+        );
+        assert.deepEqual(await titles(), ["Navy", "Navy"]);
+        assert.deepEqual(await take(), [[navy, "Navy"]]);
+        assert.deepEqual(await titles(), ["Navy", "Navy"]);
+        // The one that takes its place cannot be taken back, since what it
+        // took the place of is in no answer: before it is taken and after.
+        const green = await answerThere(navy3, sam, { words: "Green" });
+        assert.equal(green.replaced, "Navy");
+        for (const taken of [[], [[navy, "Green"]]]) {
+          if (taken.length) assert.deepEqual(await take(), taken);
+          assert.deepEqual(await titles(), ["Green", "Green"]);
+          for (const [input, question] of [
+            [there, navy],
+            [inThird, navy3],
+          ]) {
+            const { canTakeBack } = await readQuestion({
+              ...input,
+              question,
+              you: sam,
+            });
+            assert.equal(canTakeBack, undefined);
+            await assert.rejects(
+              takeBackAnswer({ ...input, question, by: sam }),
+              { message: /changed in the plan before this answer/ },
+            );
+          }
+        }
         // Given at once, each is there, with a number of its own; and said
         // again after it was taken, it is known.
         const { question: many } = await askQuestion({

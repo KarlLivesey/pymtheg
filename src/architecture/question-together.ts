@@ -6,6 +6,7 @@
  * answer it speaks of, and which of an offer's choices it takes by place. A
  * list is made of them each time it is read. */
 import {
+  conversation,
   turnsOf,
   withFreeIds,
   type Answer,
@@ -25,6 +26,32 @@ const theQuestion = "question";
 /** An answer's ID; one given before answers had any is told by who and when. */
 export const idOf = ({ id, at, by }: Pick<Answer, "id" | "at" | "by">) =>
   id ?? `${at} ${by.is} ${by.name.trim().toLowerCase()}`;
+
+/** What `answers` change of the decision that `known`, the ones the plan has,
+ * made there: another turn settles it now, or the turn that did is taken back.
+ * Taking back changes nothing where somebody edited the decision (`isEdited`).
+ * With neither, the plan keeps what it says. */
+export function decisionAfter(
+  asked: Asked,
+  known: readonly Answer[],
+  answers: readonly Answer[],
+  isEdited: boolean,
+) {
+  const decided = (list: readonly Answer[]) => {
+    const { settled } = conversation(asked, list);
+    const given = settled?.isDecision ? list[settled.turn - 1]! : undefined;
+    return given && { ...settled!, id: idOf(given), given };
+  };
+  const was = decided(known),
+    is = decided(answers);
+  const isNew = !!is && !known.some((turn) => idOf(turn) === is.id);
+  return {
+    is,
+    isNew,
+    isTakenBack:
+      !isNew && !!was && was.id !== is?.id && !isEdited && !was.given.afterEdit,
+  };
+}
 
 /** An answer of a list on its own. */
 export function loosened(

@@ -5,7 +5,7 @@
  * Every change is one checkpoint, made again on the newer plan when another
  * writer saved first. A repeated question or answer saves nothing. */
 import { projectRoot } from "./code-links-store.js";
-import { idOf, loosened } from "./question-together.js";
+import { decisionAfter, idOf, loosened } from "./question-together.js";
 import {
   betweenCheckouts,
   canTake,
@@ -348,6 +348,7 @@ function publish(
     answers,
     isSetAside: question.stands === "set-aside",
     ...(answer ? { stands: { title: answer.title, text: answer.text } } : {}),
+    isEdited: question.isEdited,
     holdsUp: waitsFor !== null && !answer ? heldUp(record.id).length : 0,
     built: builtUnder(now, question).slice(0, 50),
   });
@@ -426,7 +427,7 @@ const builtOn = ({
   said,
   answer,
 }: Pick<Question, "asked" | "answers" | "said" | "answer">) =>
-  answer?.decision
+  answer && (answer.decision || said.settled?.isDecision)
     ? answer
     : said.settled?.isDecision
       ? said.settled
@@ -469,19 +470,14 @@ function settling(
   fields: Record<string, Partial<PlanItem>>;
 } {
   const { record, asked } = question,
-    known = questionFields(record).answers;
-  const decided = (list: readonly Answer[]) => {
-    const { settled } = conversation(asked, list);
-    const turn = settled?.isDecision ? list[settled.turn - 1]! : undefined;
-    return turn && { ...settled!, id: idOf(turn), given: turn };
-  };
-  const was = decided(known),
-    is = decided(answers),
     own = decisionOf(now, record.id),
     isEdited = !isAsDecided(now, question);
-  const isNew = !!is && !known.some((turn) => idOf(turn) === is.id);
-  const isTakenBack =
-    !isNew && !!was && was.id !== is?.id && !isEdited && !was.given.afterEdit;
+  const { is, isNew, isTakenBack } = decisionAfter(
+    asked,
+    questionFields(record).answers,
+    answers,
+    isEdited,
+  );
   const item =
     own ?? freeId(now, (n) => decisionId(record.id) + (n > 1 ? `-${n}` : ""));
   const decision: PlanRecordInput[] =
@@ -513,7 +509,7 @@ function settling(
         answers:
           isNew && isEdited
             ? answers.map((turn) =>
-                idOf(turn) === is.id ? { ...turn, afterEdit: true } : turn,
+                idOf(turn) === is?.id ? { ...turn, afterEdit: true } : turn,
               )
             : answers,
       },
