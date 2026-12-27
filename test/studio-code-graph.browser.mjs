@@ -47,6 +47,15 @@ try {
       ).join("") +
       "export function last() {\n  base() + base();\n  return base();\n}\n",
   );
+  // More than a page of declarations; the last calls the first.
+  await writeFile(
+    join(root, "steps.ts"),
+    Array.from(
+      { length: 121 },
+      (_, i) =>
+        `export function step${i}() {${i === 120 ? " step0(); " : ""}}\n`,
+    ).join(""),
+  );
   // Under another name, with its own inside a word beside it.
   await writeFile(
     join(root, "renamed.ts"),
@@ -89,6 +98,32 @@ try {
   };
   // The example follows the selection, with missing globals first.
   const hint = graph.getByRole("region", { name: "Missing global types" });
+  // Choosing one never moves a row: a second click hits the same one.
+  const tops = () =>
+    graph
+      .locator(".file-inside [data-row]")
+      .evaluateAll((rows) =>
+        rows.map((row) => row.getBoundingClientRect().top),
+      );
+  const staysWhenChosen = async (id, neighbour) => {
+    await expect(node(neighbour)).toBeVisible();
+    await expect(graph).toContainText("Choose one to see what goes with it.");
+    const before = await tops();
+    await node(id).click();
+    await expect(node(neighbour)).toContainText("uses it");
+    assert.deepEqual(await tops(), before);
+    await page.keyboard.press("Escape");
+  };
+  await staysWhenChosen("sample.ts", "renamed.ts");
+  await node("busy.ts").dblclick();
+  await expect(page.locator(".code-graph-crumbs strong")).toHaveText("busy.ts");
+  const idOf = (name) =>
+    graph
+      .locator(".file-inside [data-row]")
+      .filter({ hasText: new RegExp(`^${name} `) })
+      .getAttribute("data-row");
+  await staysWhenChosen(await idOf("base"), await idOf("last"));
+  await page.goBack();
   await node("sample.ts").press("Space");
   await expect(hint).toContainText("Math.max on line 2");
   const showAffected = hint.getByRole("button", {
@@ -137,6 +172,14 @@ try {
   await graph.getByRole("button", { name: "Go to service" }).click();
   await expect(node("main.go")).toBeVisible();
   for (let i = 0; i < 3; i++) await page.goBack();
+  await expect(page).toHaveURL(here);
+  // What goes with the chosen one on another page is not left unsaid.
+  await page.evaluate(() => {
+    location.hash = "#view=code&graph=file&file=steps.ts";
+  });
+  await inFile.filter({ hasText: /^step0 / }).press("Space");
+  await expect(graph).toContainText("More on other pages uses it.");
+  await page.goBack();
   await expect(page).toHaveURL(here);
   await expect(graph.locator(".code-graph-source")).toContainText(
     "unknownCall",

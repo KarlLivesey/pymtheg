@@ -69,7 +69,7 @@ export function FileColumns({
     ),
     onClick: (event) => follow(event, () => onShow(path, id ?? undefined)),
   });
-  const goes = goingWith(file.edges, chosen);
+  const { how: goes, elsewhere } = goingWith(file.edges, chosen);
   const records = (id: string) => <Records plan={overlay?.byNode.get(id)} />;
   // An address can outlive its file.
   if (!file.exists) return <NotInIndex path={file.path} onFolder={onFolder} />;
@@ -78,6 +78,7 @@ export function FileColumns({
       title={file.path.slice(file.path.lastIndexOf("/") + 1)}
       said={inIt(file) + (ties && !ties.early ? `, ${usedFrom(ties)}` : "")}
       label="In this file"
+      elsewhere={elsewhere}
       read={read}
       isEarly={!!ties?.early}
       selected={selected}
@@ -106,7 +107,10 @@ export function FileColumns({
       }
       uses={
         ties && {
-          folded: usesInWords(ties.uses.total, "file", ties.notKnown),
+          folded: usesInWords(ties.uses.total, "file", {
+            open: ties.notKnown,
+            libraries: ties.libraries,
+          }),
           none:
             ties.uses.total + ties.notKnown.links + ties.libraries.links
               ? undefined
@@ -137,8 +141,9 @@ export function FileColumns({
             selected={selected}
             onSelect={onSelect}
             goes={goes(FILE_ITSELF)}
+            name="The file itself"
+            isFile
           >
-            <span className="inside-file">The file itself</span>
             {records(FILE_ITSELF)}
           </Row>
         )}
@@ -150,13 +155,10 @@ export function FileColumns({
             onSelect={onSelect}
             depth={depthOf(symbol, file.symbols)}
             title={symbol.note ?? undefined}
+            name={symbol.name}
+            note={`${symbol.kind === "function" ? "" : `${symbol.kind}, `}line ${symbol.line.toLocaleString("en")}`}
             goes={goes(symbol.id)}
           >
-            <span className="inside-name">{symbol.name}</span>{" "}
-            <small>
-              {symbol.kind === "function" ? "" : `${symbol.kind}, `}line{" "}
-              {symbol.line.toLocaleString("en")}
-            </small>
             {records(symbol.id)}
           </Row>
         ))}

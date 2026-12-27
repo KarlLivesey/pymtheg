@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { Beside } from "./Columns";
-import { counted } from "./tie-words";
+import { intoLibraries } from "./tie-words";
 
 /** Names out of libraries that are told. */
 const NAMES = 5;
@@ -16,9 +16,8 @@ export function Libraries({
   names?: readonly string[];
 }) {
   if (!links) return null;
-  const all = calls ? counted(calls, "call") : counted(links, "link");
   return (
-    <Beside title={`${all} into libraries`}>
+    <Beside title={intoLibraries({ links, calls })}>
       {names.length > 0 && (
         <small>
           {names.slice(0, NAMES).join(", ")}

@@ -32,6 +32,7 @@ export function Columns({
   title,
   said,
   label,
+  elsewhere,
   read,
   isEarly,
   selected,
@@ -47,6 +48,8 @@ export function Columns({
   said: string;
   /** What the middle holds. */
   label: string;
+  /** What goes with the chosen one on other pages of it. */
+  elsewhere: string | undefined;
   /** The read of both sides. */
   read: { error: string; retry: () => void };
   /** The first index has not finished: no link was followed yet. */
@@ -125,8 +128,13 @@ export function Columns({
         onFocus={keys.onFocus}
       >
         <h3>{label}</h3>
-        {selected === null && !isNarrow && (
-          <p className="inside-hint">Choose one to see what goes with it.</p>
+        {/* Its line stays, whatever is chosen: a row never moves by that. */}
+        {(!isNarrow || elsewhere) && (
+          <p className="inside-hint" title={elsewhere}>
+            {selected === null
+              ? "Choose one to see what goes with it."
+              : elsewhere}
+          </p>
         )}
         {children}
       </section>
@@ -167,6 +175,9 @@ export function Row({
   onEnter,
   depth = 0,
   title,
+  name,
+  note,
+  isFile = false,
   goes,
   children,
   beside,
@@ -179,8 +190,15 @@ export function Row({
   onEnter?: ((id: string) => void) | undefined;
   depth?: number;
   title?: string | undefined;
-  /** How it goes with the chosen one. */
+  name?: string;
+  /** Beside its name: what gives way first where there is no room. */
+  note?: string;
+  /** The file itself, which has no name of its own. */
+  isFile?: boolean;
+  /** How it goes with the chosen one, in the line of its name: a row stays
+   * where it is and as high as it is, whatever is chosen. */
   goes?: string | undefined;
+  /** Below its name. */
   children: ReactNode;
   /** A button of its own at the end of the row. */
   beside?: ReactNode;
@@ -193,7 +211,7 @@ export function Row({
         type="button"
         data-row={id}
         aria-current={id === selected || undefined}
-        title={title}
+        title={title ?? name}
         onClick={isNarrow && enter ? enter : () => onSelect(id)}
         onDoubleClick={enter}
         onKeyDown={
@@ -205,8 +223,16 @@ export function Row({
           })
         }
       >
+        {name && (
+          <span className="inside-line">
+            <span className={isFile ? "inside-file" : "inside-name"}>
+              {name}
+            </span>{" "}
+            <small className="inside-note">{note}</small>{" "}
+            {goes && <small className="inside-goes">{goes}</small>}
+          </span>
+        )}
         {children}
-        {goes && <small className="inside-goes">{goes}</small>}
       </button>
       {beside}
     </li>
@@ -251,6 +277,13 @@ export function PlannedHere({
           );
         })}
       </ul>
+      {overlay.plannedTotal > overlay.planned.length && (
+        <p className="inside-more">
+          and{" "}
+          {(overlay.plannedTotal - overlay.planned.length).toLocaleString("en")}{" "}
+          more planned here
+        </p>
+      )}
     </>
   );
 }

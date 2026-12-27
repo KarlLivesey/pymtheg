@@ -52,7 +52,7 @@ export function FolderColumns({
   const chosen = folder.nodes.some(({ id }) => id === selected)
     ? selected
     : null;
-  const goes = goingWith(folder.edges, chosen);
+  const { how: goes, elsewhere } = goingWith(folder.edges, chosen);
   const go = (level: Level): ReturnType<Link> => ({
     href: writeAddress(codeAddress({ level, selected: null })),
     onClick: (event) => follow(event, () => onGo(level)),
@@ -78,6 +78,7 @@ export function FolderColumns({
       title={folder.dir.slice(folder.dir.lastIndexOf("/") + 1) || "Project"}
       said={inIt(folder) + (users && !ties?.early ? `, ${users}` : "")}
       label="In this folder"
+      elsewhere={elsewhere}
       read={read}
       isEarly={!!ties?.early}
       selected={selected}
@@ -103,7 +104,10 @@ export function FolderColumns({
       }
       uses={
         ties && {
-          folded: usesInWords(ties.uses.total, "place", ties.notKnown),
+          folded: usesInWords(ties.uses.total, "place", {
+            open: ties.notKnown,
+            libraries: ties.libraries,
+          }),
           none:
             ties.uses.total + ties.notKnown.links + ties.libraries.links
               ? undefined
@@ -138,16 +142,13 @@ export function FolderColumns({
               onSelect={onSelect}
               onEnter={onOpen}
               goes={goes(id)}
-            >
-              <span className="inside-name">
-                {label}
-                {type === "dir" && "/"}
-              </span>{" "}
-              <small>
-                {type === "dir"
+              name={type === "dir" ? `${label}/` : label}
+              note={
+                type === "dir"
                   ? counted(files, "file")
-                  : counted(symbols, "declaration")}
-              </small>
+                  : counted(symbols, "declaration")
+              }
+            >
               {!!plan?.items && <HowFar {...plan} />}
             </Row>
           );
