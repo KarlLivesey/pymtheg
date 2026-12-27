@@ -1040,6 +1040,8 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
       [byTwice.worktree, byTwice.done[0].about.map((i) => i.state)],
       [name, ["built", "absent"]],
     );
+    const reported = await projectReport({ ...at, you: sam });
+    assert.equal(reported.report.said.newest.report, said.report);
     // A question is the one that was meant, whatever has its ID here, and not
     // the answer to another.
     const { question: theirs } = await askQuestion({
@@ -1070,10 +1072,8 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
     );
     assert.match(
       saidSections(byTwice).join("\n"),
-      new RegExp(`only-there\\.ts there in worktree ${name} then, not here`),
+      new RegExp(`only-there\\.ts there in worktree ${name}, not here yet`),
     );
-    const reported = await projectReport({ ...at, you: sam });
-    assert.equal(reported.report.said.newest.report, said.report);
     const main = join(twice, ".pymtheg/shared/reports");
     await chmod(main, 0o500);
     const inTree = await says(["N9"], { asItIs: true });
