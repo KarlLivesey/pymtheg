@@ -4,33 +4,37 @@
  * without room and questions that cannot be read are left as they are. */
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { projectRoot } from "../architecture/code-links-store.js";
-import { newsFor } from "../architecture/questions-news.js";
+import { newsFor, toldThem } from "../architecture/questions-news.js";
 import { agentLimits } from "./limits.js";
 import { output } from "./plan-response.js";
 import type { AgentWorkspace } from "./workspace.js";
 
-/** What the lines take at most, in both forms of an answer. */
-const room = 4096;
-
 export const tellingNews =
   <Asked, Context extends { mcpReq: { signal: AbortSignal } }>(
-    { news, root }: AgentWorkspace,
+    /** Read at each call: a server started without a folder opens it later. */
+    workspace: AgentWorkspace,
     answer: (asked: Asked, context: Context) => Promise<CallToolResult>,
   ) =>
   async (asked: Asked, context: Context): Promise<CallToolResult> => {
     const result = await answer(asked, context),
-      { structuredContent, isError } = result;
-    const bytes = Buffer.byteLength(JSON.stringify(result));
+      { structuredContent, isError } = result,
+      { news } = workspace,
+      { signal } = context.mcpReq;
+    if (isError || !structuredContent) return result;
+    const { lines, pieces } = await projectRoot(workspace.root)
+      .then((root) => newsFor(news, { root, signal }))
+      .catch(() => ({ lines: [], pieces: [] }));
+    if (!lines.length || signal.aborted) return result;
+    const more = output({
+      ...structuredContent,
+      news: lines,
+      newsFrom: "questions",
+    });
+    // Without room they are told another time.
     if (
-      isError ||
-      !structuredContent ||
-      bytes > agentLimits.linkResponseBytes - room
+      Buffer.byteLength(JSON.stringify(more)) > agentLimits.linkResponseBytes
     )
       return result;
-    const lines = await projectRoot(root)
-      .then((root) => newsFor(news, { root, signal: context.mcpReq.signal }))
-      .catch(() => []);
-    return lines.length
-      ? output({ ...structuredContent, news: lines, newsFrom: "questions" })
-      : result;
+    toldThem(news, pieces);
+    return more;
   };

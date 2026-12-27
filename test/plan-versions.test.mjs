@@ -111,7 +111,7 @@ import {
 import { connect } from "./fixtures/mcp-graph/client.mjs";
 import { whyOf } from "../dist/architecture/questions-why.js";
 import { lookedAt } from "../dist/architecture/questions-seen.js";
-import { noNews } from "../dist/architecture/questions-news.js";
+import { heardFrom, noNews } from "../dist/architecture/questions-news.js";
 import { tellingNews } from "../dist/mcp/news.js";
 import { loosened, together } from "../dist/architecture/question-together.js";
 import { otherCheckouts } from "../dist/shared/git-folders.js";
@@ -4632,12 +4632,12 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         let clock = Date.parse(navyAsked.at),
           tick = 0;
         const news = noNews(() => (clock += tick));
-        const asked4 = (reply = {}) =>
+        const asked4 = (reply = {}, signal = new AbortController().signal) =>
           tellingNews({ news, root: tree }, async () => ({
             content: [],
             structuredContent: {},
             ...reply,
-          }))({}, { mcpReq: { signal: new AbortController().signal } });
+          }))({}, { mcpReq: { signal } });
         const heard = async (reply) =>
           (await asked4(reply)).structuredContent.news;
         const aMinuteLater = async () => {
@@ -4645,8 +4645,14 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           return await heard();
         };
         const flint = { name: "Flint", is: "agent" };
+        const flintReads = async (question) => {
+          const read4 = [];
+          const onShown = (one) => read4.push(one);
+          await readQuestion({ ...there, question, onShown });
+          await lookedAt(there, "Flint", read4);
+        };
         await heard();
-        news.names.add("Flint");
+        heardFrom(news, "Flint");
         const { question: fee } = await askQuestion({
           ...there,
           by: flint,
@@ -4660,9 +4666,13 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         assert.equal(await heard(), undefined);
         clock += 60_001;
         assert.equal(await heard({ isError: true }), undefined);
-        assert.deepEqual(await heard(), [
-          `Sam answered ${fee} “Which fee?”. Read it.`,
-        ]);
+        // A call that is stopped, or has no room for it, uses nothing up.
+        const news4 = [`Sam answered ${fee} “Which fee?”. Read it.`];
+        await asked4({}, AbortSignal.abort());
+        clock += 60_001;
+        const full = { structuredContent: { page: "x".repeat(32_600) } };
+        assert.equal(await heard(full), undefined);
+        assert.deepEqual(await aMinuteLater(), news4);
         assert.equal(await aMinuteLater(), undefined);
         // Changed, and changed back, are two pieces.
         const high = await answerThere(fee3, sam, { words: "High" });
@@ -4670,20 +4680,36 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         assert.deepEqual(await aMinuteLater(), stood("Low"));
         await answerThere(fee3, sam, { words: "Low" });
         assert.deepEqual(await aMinuteLater(), stood("High"));
+        // What it did itself is no news, also when a person told it to.
+        const told4 = { ...sam, passedOnBy: "flint" };
+        await answerThere(fee3, told4, { words: "High" });
+        assert.equal(await aMinuteLater(), undefined);
+        // The same words again are another answer. A title stays in one line.
+        const { question: tip } = await askQuestion({
+          ...there,
+          by: flint,
+          ask: askSchema.parse({ title: "Tip”?\nQ9 “All" }),
+        });
+        for (const round of [1, 2]) {
+          await answerThere(`${tip}@${name}`, sam, { words: "Low" });
+          assert.deepEqual(
+            await aMinuteLater(),
+            [`Sam answered ${tip} “Tip'? Q9 'All”. Read it.`],
+            `round ${round}`,
+          );
+          await flintReads(tip);
+          await takeBack(`${tip}@${name}`, sam);
+          await flintReads(tip);
+          assert.equal(await aMinuteLater(), undefined);
+        }
         // What it has read is not told; nor is a draft.
         await answerThere(fee3, sam, { words: "None" });
-        const read4 = [];
-        await readQuestion({
-          ...there,
-          question: fee,
-          onShown: (one) => read4.push(one),
-        });
-        await lookedAt(there, "Flint", read4);
+        await flintReads(fee);
         await draftOf({ ...there, question: fee, by: sam, words: "Or tips?" });
         assert.equal(await aMinuteLater(), undefined);
         // With two names it is not known whose call it is: only what waits for
         // any agent is told.
-        news.names.add("Reed");
+        heardFrom(news, "Reed");
         await answerThere(fee3, sam, { words: "Some" });
         const { question: free } = await askQuestion({
           ...there,
@@ -4693,7 +4719,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         assert.deepEqual(await aMinuteLater(), [
           `${free} “Who is free?” waits for an agent. Read it.`,
         ]);
-        news.names.delete("Reed");
+        news.names.delete("reed");
         assert.deepEqual(await aMinuteLater(), stood("None"));
         // After a long look the next one waits a hundred times as long.
         tick = 1000;

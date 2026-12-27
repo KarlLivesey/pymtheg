@@ -185,7 +185,8 @@ test("E: the first MCP planning write initialises the project exactly as pymtheg
           "shared",
         ]);
         // Who works on the plan hears beside it that a question was answered.
-        const working = await connect(root);
+        // Started as an installed server is: in the folder, which is not said.
+        const working = await connect(root, []);
         try {
           await working.call("questions", {
             action: "ask",

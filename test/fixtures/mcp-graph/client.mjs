@@ -1,8 +1,9 @@
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { resolve } from "node:path";
-export async function connect(root) {
-  const transport=new StdioClientTransport({command:process.execPath,args:[resolve("dist/cli/main.js"),"mcp",root],env:{...process.env},stderr:"pipe"});
+/** `given`: the folder as it is told; without it, the server is started in it. */
+export async function connect(root,given=[root]) {
+  const transport=new StdioClientTransport({command:process.execPath,args:[resolve("dist/cli/main.js"),"mcp",...given],cwd:given.length?process.cwd():root,env:{...process.env},stderr:"pipe"});
   let stderr="";transport.stderr?.on("data",b=>{stderr+=b;});
   const client=new Client({name:"r1c-agent",version:"1"});await client.connect(transport);
   const log=[];
