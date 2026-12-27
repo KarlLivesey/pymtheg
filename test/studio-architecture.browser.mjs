@@ -681,25 +681,64 @@ try {
   const inAMinute = page.waitForRequest(isList);
   await page.clock.runFor(60_000);
   await inAMinute;
-  await writeToQuestion({
-    root,
-    question: rope,
-    by: claude,
-    words: "Any will do for now.",
-  });
-  await expect(fresh.getByRole("status")).toHaveText(
-    "Claude writes: Which rope is it?",
-  );
-  await fresh.getByRole("button", { name: "Later" }).click();
+  const later = fresh.getByRole("button", { name: "Later" }),
+    ofRope = (by, words) =>
+      writeToQuestion({ root, question: rope, by, words }),
+    writes = () =>
+      expect(fresh.getByRole("status")).toHaveText(
+        "Claude writes: Which rope is it?",
+      );
+  await ofRope(claude, "Any will do for now.");
+  await writes();
+  // What they reply themselves, wherever, they have seen.
+  await ofRope({ name: "Ivy", is: "person" }, "Hemp, I think.");
+  await expect(fresh.getByRole("button")).toHaveCount(0);
+  await ofRope(claude, "Hemp it is, then?");
+  await writes();
+  await later.click();
   await expect(fresh.getByRole("button")).toHaveCount(0);
   await expect(homeLink).toHaveAccessibleDescription(
     "2 questions wait for you",
   );
-  await asked("Which anchor is it?");
+  // Nothing points at it any more.
+  await page.mouse.move(0, 0);
+  // It stays under the focus while the next is read; gone with the focus in
+  // it, it holds nothing.
+  await ofRope(claude, "Or wire?");
+  await later.focus();
+  const isRead = page.waitForResponse(/questions\/one\?/);
+  await ofRope(claude, "Wire lasts longer.");
+  await isRead;
+  await expect(later).toBeFocused();
+  await answerQuestion({
+    root,
+    source,
+    by: sam,
+    question: rope,
+    reply: { words: "Hemp" },
+  });
+  await expect(page.locator("main")).toBeFocused();
+  const { question: anchor } = await asked("Which anchor is it?");
+  await expect(later).toBeVisible();
+  await page.clock.runFor(21_000);
+  await expect(fresh.getByRole("button")).toHaveCount(0);
+  await writeToQuestion({
+    root,
+    question: anchor,
+    by: claude,
+    words: "The old one is lost.",
+  });
   await fresh.getByRole("button", { name: "Look" }).click();
   await expect(
     page.getByRole("heading", { name: "Which anchor is it?" }),
   ).toBeVisible();
+  // The list there is read with the number.
+  const isOpenList = (request) =>
+    isList(request) &&
+    new URL(request.url()).searchParams.get("limit") === "20";
+  const listAgain = page.waitForRequest(isOpenList);
+  await page.clock.runFor(60_000);
+  await listAgain;
   await homeLink.click();
   // One asks from where one is, about what is there, and stays; a question
   // that was only begun waits for one, and an asked one can be taken back.
@@ -767,7 +806,7 @@ try {
   await expect(waits).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "‹ All questions" }).click();
-  await expect(list).toContainText("Answered 6");
+  await expect(list).toContainText("Answered 7");
   await expect(page.locator(".question-page")).toHaveCount(0);
   console.log(
     "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location, a code connection and requires parts; a value-equal change is no edit; accessibility passed.",

@@ -4,6 +4,7 @@
 import {
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -55,76 +56,95 @@ export function NewWaiting({
       : only && read.error
         ? "A new question"
         : "";
-  const held = one?.holdsUp.total ?? 0;
-  const isShown = !!text;
+  // What is told stays until the next is there: nothing goes from under the
+  // pointer or the focus while it is read.
+  const [told, setTold] = useState<{
+    key: string;
+    question: string;
+    text: string;
+    held: number;
+  } | null>(null);
+  if (!news.length) {
+    if (told) setTold(null);
+  } else if (text && told?.key !== key)
+    setTold({ key, question: only, text, held: one?.holdsUp.total ?? 0 });
+  const isShown = !!told,
+    toldKey = told?.key ?? "";
   // Its time stands still while one aims at it, has the focus in it, or does
   // not see the page at all.
   const [isAimedAt, setAimedAt] = useState(false),
     [hasFocus, setFocus] = useState(false);
+  // What goes is left by neither: no event says so.
+  if (!isShown && isAimedAt) setAimedAt(false);
+  if (!isShown && hasFocus) setFocus(false);
   const isHidden = useSyncExternalStore(onSeen, () => document.hidden);
   const isHeld = isAimedAt || hasFocus || isHidden;
   /** What is left of the time of this piece of news. */
   const left = useRef({ key: "", time: 0 });
   const gone = useEffectEvent(onGone);
-  const line = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!isShown || isHeld) return;
-    if (left.current.key !== key) left.current = { key, time: shownFor };
+    if (left.current.key !== toldKey)
+      left.current = { key: toldKey, time: shownFor };
     const from = performance.now(),
       timer = setTimeout(() => gone(), left.current.time);
     return () => {
       clearTimeout(timer);
       left.current.time -= performance.now() - from;
     };
-  }, [isShown, isHeld, key]);
-  /** It goes with the focus in it: the focus goes back to the work. */
-  const leave = (go: () => void) => {
-    const inside = line.current?.contains(document.activeElement);
-    setAimedAt(false);
-    setFocus(false);
-    go();
-    if (inside) document.querySelector("main")?.focus({ preventScroll: true });
+  }, [isShown, isHeld, toldKey]);
+  // It goes with the focus in it: the focus goes back to the work.
+  const hadFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (isShown || !hadFocus.current) return;
+    hadFocus.current = false;
+    if (document.activeElement === document.body)
+      document.querySelector("main")?.focus({ preventScroll: true });
+  }, [isShown]);
+  const inFocus = (isIn: boolean) => {
+    hadFocus.current = isIn;
+    setFocus(isIn);
   };
   return (
     <section
-      ref={line}
       className="new-waiting"
       aria-label="New for you"
       data-shown={isShown || undefined}
       onPointerEnter={() => setAimedAt(true)}
       onPointerLeave={() => setAimedAt(false)}
-      onFocus={() => setFocus(true)}
-      onBlur={() => setFocus(false)}
+      onFocus={() => inFocus(true)}
+      onBlur={() => inFocus(false)}
     >
       <QuestionSign look="yours" />
       {/* Always in the page, so that what comes into it is read out. */}
       <p role="status">
-        {isShown && (
-          <span key={key}>
-            <strong>{text}</strong>
-            {held > 0 && (
-              <small>Holds up {counted(held, "record", "records")}</small>
+        {told && (
+          <span key={told.key}>
+            <strong>{told.text}</strong>
+            {told.held > 0 && (
+              <small>Holds up {counted(told.held, "record", "records")}</small>
             )}
           </span>
         )}
       </p>
-      {isShown && (
+      {told && (
         <>
           <Button
             bar
             className="new-look"
-            onClick={() =>
-              leave(() => {
-                onLook(only);
-                onGone();
-              })
-            }
+            // Whoever types keeps the focus: else the line would move from
+            // under the finger before the press is one.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              onLook(told.question);
+              onGone();
+            }}
           >
             {/* All there is of the line while one types on a phone. */}
             <QuestionSign look="yours" />
             <span>Look</span>
           </Button>
-          <Button bar className="new-later" onClick={() => leave(onGone)}>
+          <Button bar className="new-later" onClick={onGone}>
             Later
           </Button>
         </>

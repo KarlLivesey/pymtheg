@@ -55,6 +55,7 @@ import { readAddress, type Address } from "./address";
 import type { How } from "./useAddress";
 import type { Ask } from "./useAddress";
 import { PlanViews } from "./PlanViews";
+import type { QuestionsWaiting } from "./questions/useQuestionsWaiting";
 import { QuestionsView } from "./questions/QuestionsView";
 import { Slot } from "./Slots";
 
@@ -75,7 +76,7 @@ export function ArchitectureView({
   openRecord,
   onOpenPlanRecord,
   openView,
-  waits,
+  questions,
   onAsk,
   ask,
   visible,
@@ -107,8 +108,8 @@ export function ArchitectureView({
   openRecord?: RecordRequest | undefined;
   /** A view another screen asked to show, counted per ask. */
   openView?: ViewRequest | undefined;
-  /** How many questions wait for whoever is here. */
-  waits: number;
+  /** What waits for whoever is here, as all of Studio reads it. */
+  questions: QuestionsWaiting;
   onAsk: () => void;
   /** The address still to be shown here, of any place. */
   ask: Ask | undefined;
@@ -988,7 +989,7 @@ export function ArchitectureView({
       )}
       <PlanViews
         current={view}
-        waits={waits}
+        waits={questions.count}
         onChoose={(next) => {
           if (next === "map") return onOpenMap();
           leaveSelection(next);
@@ -1069,7 +1070,8 @@ export function ArchitectureView({
             <QuestionsView
               selected={question}
               onSelect={setQuestion}
-              changes={planningChange.count}
+              round={questions.round}
+              onAgain={questions.readAgain}
               onAsk={onAsk}
               onOpenRecord={onOpenPlanRecord}
             />

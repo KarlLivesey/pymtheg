@@ -39,7 +39,7 @@
   display: none;
 }
 /* Above the line about what was just done, where both have no room. */
-@media (max-width: 1300px) {
+@media (max-width: 1600px) {
   :root:has(.undo-line[data-shown]) .new-waiting {
     bottom: calc(var(--space-6) + var(--bar-below, 0px) + 56px);
   }

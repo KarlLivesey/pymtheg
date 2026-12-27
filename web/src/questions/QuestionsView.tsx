@@ -20,24 +20,24 @@ const pageSize = 20;
 export function QuestionsView({
   selected,
   onSelect,
-  changes,
+  round,
+  onAgain,
   onAsk,
   onOpenRecord,
 }: {
   /** The open question; none is the list. */
   selected: string;
   onSelect: (question: string) => void;
-  /** Another number whenever the plan changed. */
-  changes: number;
+  /** Another number whenever the questions are to be read: the same as for the
+   * number of those that wait, so that both say the same. */
+  round: number;
+  onAgain: () => void;
   onAsk: () => void;
   onOpenRecord: (record: string) => void;
 }) {
   const [limit, setLimit] = useState(pageSize);
   const [turns, setTurns] = useState(pageSize);
-  const [again, setAgain] = useState(0);
   const as = asYou(useYourName());
-  const round = changes + again;
-  const retry = () => setAgain((n) => n + 1);
   const list = useRead<QuestionsPage>(
     `questions?limit=${limit}${as}`,
     round,
@@ -73,7 +73,7 @@ export function QuestionsView({
             onMore={() => setLimit((n) => n + pageSize)}
           />
         ) : (
-          <NotRead error={list.error} rows={6} onRetry={retry} />
+          <NotRead error={list.error} rows={6} onRetry={onAgain} />
         )}
       </div>
       <div className="questions-one">
@@ -90,12 +90,12 @@ export function QuestionsView({
               <QuestionDetail
                 key={selected}
                 detail={one.value}
-                onChanged={retry}
+                onChanged={onAgain}
                 onEarlier={() => setTurns((n) => n + pageSize)}
                 onOpenRecord={onOpenRecord}
               />
             ) : (
-              <NotRead error={one.error} rows={4} onRetry={retry} />
+              <NotRead error={one.error} rows={4} onRetry={onAgain} />
             )}
           </>
         ) : (

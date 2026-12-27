@@ -26,8 +26,12 @@ function after(before: Known | null, page: QuestionsPage): Known {
   // What waited already is no news, nor is it for somebody else.
   if (!before || before.page.readAs !== page.readAs)
     return { page, said, seen: new Set(said.values()), news: [] };
+  // What they have said something to themselves, they have seen.
+  const own = new Set(yours.flatMap((one) => (one.byYou ? one.question : [])));
   const news = [
-    ...before.news.filter((question) => said.has(question)),
+    ...before.news.filter(
+      (question) => said.has(question) && !own.has(question),
+    ),
     ...yours
       .filter(({ said: now, byYou }) => !byYou && !before.seen.has(now))
       .map(({ question }) => question),
