@@ -1,0 +1,1933 @@
+// SPDX-License-Identifier: MIT
+// Questions between people and agents: asking and answering, why something is
+// as it is, and what other worktrees, agents and drafts have to do with it.
+import assert from "node:assert/strict";
+import { describe, test as nodeTest } from "node:test";
+import {
+  chmod,
+  cp,
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { basename, join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { createCodeLink } from "../dist/architecture/code-links.js";
+import {
+  changePlanVersion,
+  planItemDetail,
+} from "../dist/architecture/plan-versions-store.js";
+import { planShownStates } from "../dist/architecture/plan-shown-state.js";
+import {
+  askSchema,
+  conversation,
+  isFor,
+} from "../dist/architecture/question.js";
+import {
+  answerQuestion,
+  askQuestion,
+  takeAnswers,
+  takeBackAnswer,
+  withdrawQuestion,
+  writeToQuestion,
+} from "../dist/architecture/questions-change.js";
+import {
+  listQuestions,
+  readQuestion,
+} from "../dist/architecture/questions-read.js";
+import {
+  discardDrafts,
+  draftOf,
+  shareDraft,
+} from "../dist/architecture/questions-drafts.js";
+import { connect } from "./fixtures/mcp-graph/client.mjs";
+import { whyOf } from "../dist/architecture/questions-why.js";
+import { lookedAt } from "../dist/architecture/questions-seen.js";
+import { heardFrom, noNews } from "../dist/architecture/questions-news.js";
+import { tellingNews } from "../dist/mcp/news.js";
+import { loosened, together } from "../dist/architecture/question-together.js";
+import { otherCheckouts } from "../dist/shared/git-folders.js";
+import { planBuildOrder } from "../dist/architecture/plan-next.js";
+import { happened } from "../dist/architecture/happened.js";
+import {
+  copyOf,
+  planDefinedTwice,
+  project,
+  pym,
+  writer,
+} from "./code-links-fixture.ts";
+
+// Each part works on its own copy of one prepared project, so they run at
+// once and none waits for what another has asked.
+const cases = [];
+const test = (...args) => cases.push(args);
+
+const [sam, pat, claude, codex] = [
+  { name: "Sam", is: "person" },
+  { name: "Pat", is: "person" },
+  { name: "Claude", is: "agent" },
+  { name: "Codex", is: "agent" },
+];
+const offer = {
+  title: "Which way?",
+  choices: [{ title: "Left", means: "l" }, { title: "Right" }],
+  meanwhile: "waits",
+  about: [{ of: "record", id: "N8" }],
+};
+/** A project with a plan to ask about: B is built, N8 and N9 are to do. */
+async function asked() {
+  const twice = await copyOf("asked", async () => {
+    const root = await project(),
+      at = { root, writer };
+    await planDefinedTwice(root);
+    for (const [item, title] of [
+      ["N9", "Later"],
+      ["N8", "Later still"],
+    ])
+      await changePlanVersion({
+        ...at,
+        action: "plan",
+        items: [{ item, title }],
+      });
+    await createCodeLink({ ...at, record: "B", selector: "start" });
+    return root;
+  });
+  const at = { root: twice, writer },
+    saves = { ...at, source: "test" };
+  return {
+    twice,
+    at,
+    saves,
+    ask: (by, ask) => askQuestion({ ...saves, by, ask: askSchema.parse(ask) }),
+    answer: (question, by, reply, more = {}) =>
+      answerQuestion({ ...saves, question, by, reply, ...more }),
+    waits: async () =>
+      Object.fromEntries(
+        (await planBuildOrder(at)).items.map((i) => [
+          i.item,
+          i.waitsFor.map((w) => w.item),
+        ]),
+      ),
+    write: async (question, by, words, does) => {
+      const done = await writeToQuestion({ ...at, question, by, words, does });
+      return done.waitsFor;
+    },
+    takeBack: (question, by) => takeBackAnswer({ ...saves, question, by }),
+    clean: () => rm(twice, { recursive: true, force: true }),
+  };
+}
+/** The project in Git, with a second worktree (`tree`), and a third one once
+ * that is added. */
+function checkouts({ twice, saves }) {
+  const git = (...args) =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=t", "-c", "user.email=t@t", ...args],
+      { cwd: twice, stdio: "pipe" },
+    );
+  const tree = `${twice}-tree`,
+    third = `${twice}-third`;
+  const there = { ...saves, root: tree },
+    inThird = { ...saves, root: third };
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-qm", "all");
+  git("worktree", "add", "-q", tree);
+  return {
+    git,
+    tree,
+    third,
+    name: basename(tree),
+    there,
+    inThird,
+    addThird: () => git("worktree", "add", "-q", third),
+    take: async () =>
+      (await takeAnswers(there)).map((one) => [one.question, one.answer]),
+    answerThere: (question, by, reply) =>
+      answerQuestion({ ...inThird, question, by, reply }),
+    plans: (item) =>
+      changePlanVersion({ ...there, action: "plan", items: [item] }),
+    clean: async () => {
+      for (const path of [third, tree])
+        await rm(path, { recursive: true, force: true });
+    },
+  };
+}
+/** Reads as the callers for an agent do: then what was shown is noted. */
+const lookIn = async (input, question) => {
+  const shown = [],
+    onShown = (one) => shown.push(one);
+  await (question
+    ? readQuestion({ ...input, question, onShown })
+    : listQuestions({ ...input, you: claude, limit: 1, onShown }));
+  return (await lookedAt(input, "Claude", shown)).map((one) => [
+    one.youSaw,
+    one.now,
+    one.isTakenBack ?? one.isWithdrawn,
+  ]);
+};
+
+test("a question is asked, answered, talked about and taken back", async () => {
+  const p = await asked();
+  try {
+    const { twice, at, saves, ask, answer, waits, write, takeBack } = p;
+    // All four ways: who asks and who it is for differ alone.
+    // A person asks. What an agent tells is no decision until they agree.
+    await ask(sam, { title: "How do you plan to store the data?" });
+    const told = await answer("Q1", claude, { words: "I plan XYZ" });
+    assert.deepEqual(
+      [told.waitsFor, told.answer],
+      [undefined, { title: "I plan XYZ" }],
+    );
+    assert.deepEqual((await planItemDetail({ ...at, item: "Q1" })).answeredBy, [
+      "plan:Q1",
+    ]);
+    const agreed = await answer("Q1", sam, { agree: true });
+    assert.deepEqual(agreed.answer, {
+      title: "I plan XYZ",
+      decision: "Q1-answer",
+    });
+    // An agent hands it back with choices: what is still to do waits, what
+    // is built is only connected, and its code asks for no review.
+    await ask(sam, { title: "Where do backups go?" });
+    const offered = await answer("Q2", claude, {
+      words: "XYZ, or one of these?",
+      choices: [{ title: "XYZ" }, { title: "ABC" }, { title: "123" }],
+      pick: { choice: "a" },
+      meanwhile: "waits",
+      about: [
+        { of: "record", id: "N8" },
+        { of: "record", id: "B" },
+      ],
+    });
+    assert.equal(offered.waitsFor, "person");
+    assert.deepEqual((await waits()).N8, ["Q2"]);
+    assert.deepEqual(
+      (await planItemDetail({ ...at, item: "B" })).connections.filter((c) =>
+        c.target.startsWith("plan:Q"),
+      ),
+      [{ direction: "in", kind: "supports", target: "plan:Q2" }],
+    );
+    const suggested = await answer("Q2", codex, { choice: "b" });
+    assert.deepEqual(
+      [suggested.isSuggestion, suggested.waitsFor],
+      [true, "person"],
+    );
+    const mine = await listQuestions({ ...at, you: sam });
+    assert.deepEqual(
+      [mine.waitsForYou, mine.items[0].question, mine.items[0].holdsUp],
+      [1, "Q2", 1],
+    );
+    assert.equal((await listQuestions({ ...at, you: claude })).waitsForYou, 0);
+    await assert.rejects(answer("Q2", sam, { choice: "a" }, { seen: 1 }), {
+      code: "conflict",
+    });
+    const chosen = await answer("Q2", sam, { choice: "b" }, { seen: 2 });
+    assert.equal(chosen.answer.title, "ABC");
+    assert.deepEqual((await waits()).N8, []);
+    const again = await answer("Q2", sam, { choice: "b" }, { seen: 2 });
+    assert.deepEqual([again.already, again.revision], [true, chosen.revision]);
+    // B is built: another answer is new work, which is said before.
+    await assert.rejects(answer("Q2", sam, { choice: "c" }), {
+      code: "answer-is-built",
+      items: ["B"],
+      message: /^B is built already, for “ABC”\. With “123” it may have/,
+    });
+    const changed = await answer(
+      "Q2",
+      sam,
+      { choice: "c" },
+      { evenIfBuilt: true },
+    );
+    assert.equal(changed.replaced, "ABC");
+    // An agent asks unprompted, in one sentence; a person says what to do.
+    const cli = async (...args) => {
+      const r = await pym(twice, "questions", ...args, "--json");
+      return JSON.parse(r.stdout);
+    };
+    const open = ["ask", "How do you want it?", "--agent", "Claude"];
+    assert.equal((await cli(...open, "--about", "N9", "--waits")).holdsUp, 1);
+    const said = ["answer", "Q3", "--words", "do xyz", "--by", "Sam"];
+    assert.deepEqual((await cli(...said)).answer, {
+      title: "do xyz",
+      decision: "Q3-answer",
+    });
+    assert.deepEqual((await waits()).N9, []);
+    // Between agents the other one settles it; a person can change it, and
+    // then no agent can.
+    await ask(claude, { title: "Which port?", for: "Codex" });
+    const own = await answer("Q4", claude, { words: "8080" });
+    assert.equal(own.isSuggestion, true);
+    const other = await answer("Q4", codex, { words: "9090" });
+    assert.equal(other.answer.decision, "Q4-answer");
+    const person = await answer("Q4", sam, { words: "7070" });
+    assert.equal(person.replaced, "9090");
+    await answer("Q4", codex, { words: "9090" });
+    const port = await readQuestion({ ...at, question: "Q4" });
+    assert.deepEqual(
+      [port.stands, port.answer.title, port.turnsTotal],
+      ["answered", "7070", 4],
+    );
+    // A question taken back holds nothing up.
+    const about = [{ of: "record", id: "N8" }];
+    // One about a record holds it up only where it says so.
+    const why = await ask(sam, { title: "Why two calls?", about });
+    assert.deepEqual([why.holdsUp, (await waits()).N8], [0, []]);
+    await ask(claude, { title: "Still needed?", about, meanwhile: "waits" });
+    assert.deepEqual((await waits()).N8, ["Q6"]);
+    await withdrawQuestion({ ...saves, question: "Q6", by: claude });
+    assert.deepEqual((await waits()).N8, []);
+    // What an agent only told is the asker's to agree to, not an agent's.
+    await ask(sam, { title: "Storage?" });
+    await answer("Q7", claude, { words: "Files" });
+    for (const agent of [claude, codex])
+      await assert.rejects(answer("Q7", agent, { agree: true }), {
+        message: /^This is not for \w+ to decide: it needs a person\./,
+      });
+    const byAsker = await answer("Q7", sam, { agree: true });
+    assert.equal(byAsker.answer.decision, "Q7-answer");
+    // A turn is read by those before it: that the one named is an agent,
+    // known only later, does not make a suggestion before it an answer.
+    await ask(claude, { title: "Which host?", for: "Codex" });
+    const byOther = await answer("Q8", sam, { words: "here" });
+    const byNamed = await answer("Q8", codex, { words: "there" });
+    assert.deepEqual(
+      [byOther.isSuggestion, byNamed.isSuggestion, byNamed.answer.title],
+      [true, false, "there"],
+    );
+    // The same call again saves nothing, whatever the order of its fields.
+    await ask(claude, offer);
+    const twiceAsked = await ask(claude, offer);
+    assert.deepEqual([twiceAsked.question, twiceAsked.already], ["Q9", true]);
+    const back = {
+      choices: [{ title: "Up", means: "u" }, { title: "Down" }],
+    };
+    await answer("Q9", sam, back);
+    assert.equal((await answer("Q9", sam, back)).already, true);
+    // Nobody has their own question before them.
+    const theirs = async (you) =>
+      (await listQuestions({ ...at, you })).items
+        .filter((i) => i.waitsForYou)
+        .map((i) => i.question);
+    assert.deepEqual(await theirs(claude), ["Q9", "Q5"]);
+    assert.deepEqual(await theirs(sam), []);
+    // Another second line is another decision, where something is built.
+    const onB = { about: [{ of: "record", id: "B" }] };
+    await ask(claude, { title: "How is it kept?", ...onB });
+    const files = { words: "Keep it\nin files" };
+    await answer("Q10", sam, files);
+    assert.equal((await answer("Q10", sam, files)).already, true);
+    await assert.rejects(answer("Q10", sam, { words: "Keep it\nin rows" }), {
+      code: "answer-is-built",
+      message: /With its new wording it may have to be built again/,
+    });
+    // The accepted record is what stands, also when it was edited by hand;
+    // who said the earlier words did not say these.
+    for (const fields of [
+      { title: "Keep it apart", note: "In a store" },
+      { status: "accepted" },
+    ])
+      await changePlanVersion({
+        ...at,
+        action: "plan",
+        items: [{ item: "Q10-answer", ...fields }],
+      });
+    assert.deepEqual((await readQuestion({ ...at, question: "Q10" })).answer, {
+      title: "Keep it apart",
+      text: "In a store",
+      decision: "Q10-answer",
+    });
+    await assert.rejects(answer("Q10", sam, { agree: true }), {
+      message: /^The plan says “Keep it apart” now/,
+    });
+    // To agree is to say it as well, with what one adds: whoever agrees
+    // next agrees to that. The answer to a write is what a read says.
+    const toldAsRead = async (question, by, reply) => {
+      const { answer: said, replaced } = await answer(question, by, reply);
+      const read = (await readQuestion({ ...at, question })).answer;
+      assert.deepEqual(
+        [said?.title, said?.decision],
+        [read?.title, read?.decision],
+      );
+      return [read?.text, read?.agreedWith, replaced];
+    };
+    await ask(sam, { title: "Which store?" });
+    await toldAsRead("Q11", claude, { words: "Disk" });
+    assert.deepEqual(await toldAsRead("Q11", claude, { words: "Cloud" }), [
+      "Cloud",
+      undefined,
+      "Disk",
+    ]);
+    const inEU = ["Cloud\n\nOnly in the EU", "Claude", undefined];
+    const agreeing = { agree: true, words: "Only in the EU" };
+    assert.deepEqual(await toldAsRead("Q11", sam, agreeing), inEU);
+    assert.equal((await answer("Q11", sam, { agree: true })).already, true);
+    assert.deepEqual(await toldAsRead("Q11", pat, { agree: true }), inEU);
+    // Set back by hand, it stands no more, whatever is suggested.
+    await changePlanVersion({
+      ...at,
+      action: "plan",
+      items: [{ item: "Q11-answer", status: "proposed" }],
+    });
+    assert.deepEqual(await toldAsRead("Q11", codex, { words: "Tape" }), [
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    // Whoever it waits for can settle it, whatever was said before: every
+    // course of three turns, in all four directions and by name.
+    const kinds = [
+      ["words", () => ({ words: "so" })],
+      ["offer", (n) => ({ choices: [{ id: `c${n}`, title: `C${n}` }] })],
+    ];
+    const everyone = [sam, pat, claude, codex];
+    let courses = 0;
+    const check = (asked, turns) => {
+      const now = conversation(asked, turns);
+      for (const by of now.waitsFor === null ? [] : everyone) {
+        if (!isFor(now.waitsFor, by) || by === now.speaker) continue;
+        const reply = now.offer
+          ? { choice: turns[now.offer - 1].choices[0].id }
+          : { words: "this" };
+        const next = conversation(asked, [...turns, { by, at: "", ...reply }]);
+        assert.equal(
+          next.settled?.turn,
+          turns.length + 1,
+          JSON.stringify([asked, turns, by]),
+        );
+        courses++;
+      }
+      if (turns.length === 3) return;
+      for (const by of everyone)
+        for (const [, make] of kinds)
+          check(asked, [...turns, { by, at: "", ...make(turns.length) }]);
+    };
+    for (const by of [sam, claude])
+      for (const whom of ["person", "agent", "Codex", "Pat"])
+        check({ by, for: whom }, []);
+    assert.ok(courses > 1000);
+    // What is typed goes before what the file says.
+    await writeFile(join(twice, "ask.json"), '{"title":"Which one?"}');
+    const typed = await cli(
+      ...["ask", "--file", join(twice, "ask.json"), "--agent", "Claude"],
+      ...["--for", "Codex", "--about", "N9", "--waits"],
+    );
+    assert.deepEqual([typed.waitsFor, typed.holdsUp], ["Codex", 1]);
+    // Talk under a question: it settles nothing and saves no plan, but says
+    // whose turn it is. Its files are none of the design's text.
+    const before = (await planBuildOrder(at)).revision;
+    assert.equal(
+      await write("Q5", claude, "Which two?", "asks-back"),
+      "person",
+    );
+    assert.equal(await write("Q5", sam, "Reserve and pay"), "agent");
+    await assert.rejects(write("Q5", sam, undefined, "resolves"), {
+      code: "invalid-input",
+    });
+    // Under an answer: asking back waits, the decision stands; an agent's
+    // resolution is a claim until a person agrees, and writing opens it.
+    // Sam decided it, so what an agent asks back is for a person.
+    assert.equal(await write("Q4", codex, "TCP?", "asks-back"), "person");
+    assert.ok((await theirs(sam)).includes("Q4"));
+    // An agent's remark is no reply to it.
+    assert.equal(await write("Q4", claude, "I guess so"), "person");
+    assert.equal(await write("Q4", sam, "TCP"), undefined);
+    assert.equal(await write("Q4", claude, undefined, "resolves"), "person");
+    assert.equal(await write("Q4", sam, undefined, "resolves"), undefined);
+    const talked = await readQuestion({ ...at, question: "Q4", limit: 2 });
+    assert.deepEqual(
+      [
+        talked.stands,
+        talked.answer.title,
+        talked.resolved,
+        talked.talk.total,
+        talked.talk.nextOffset,
+        talked.talk.messages.map((m) => m.does),
+      ],
+      [
+        "answered",
+        "7070",
+        { by: sam, isClaim: false },
+        5,
+        2,
+        ["resolves", "resolves"],
+      ],
+    );
+    assert.equal(await write("Q4", codex, "One more thing"), undefined);
+    const key = talked.asked.key,
+      folder = join(twice, ".pymtheg/design/talk", key);
+    const inTalk = await readdir(folder);
+    assert.equal(inTalk.length, 6);
+    // One that cannot be read is said, and hides no other.
+    await writeFile(join(folder, inTalk.sort()[0]), "<<<<<<< ours\n");
+    const damaged = await readQuestion({ ...at, question: "Q4" });
+    assert.deepEqual(
+      [damaged.resolved, damaged.talk.messages.length, damaged.talk.unreadable],
+      [undefined, 5, 1],
+    );
+    assert.equal((await planBuildOrder(at)).revision, before);
+    // A talk folder that is a link leads nowhere.
+    await rm(folder, { recursive: true });
+    await symlink(tmpdir(), folder);
+    await assert.rejects(write("Q4", sam, "Here?"), /must be a real folder/);
+    await rm(folder);
+    // One's own last answer can be taken back while nobody has said anything
+    // since: what waited waits again, and what stood before stands again.
+    const { question: wrong } = await ask(claude, {
+      ...offer,
+      title: "Which?",
+    });
+    await answer(wrong, sam, { choice: "a" });
+    assert.deepEqual((await waits()).N8, ["Q9"]);
+    await assert.rejects(takeBack(wrong, claude), /only Sam can/);
+    const reopened = await takeBack(wrong, sam);
+    assert.deepEqual(
+      [reopened.waitsFor, reopened.answer],
+      ["person", undefined],
+    );
+    assert.deepEqual((await waits()).N8.sort(), [wrong, "Q9"].sort());
+    const right = await answer(wrong, sam, { choice: "b" });
+    assert.equal(right.answer.decision, wrong + "-answer");
+    await answer(wrong, sam, { choice: "a" });
+    assert.equal((await takeBack(wrong, sam)).answer.title, "Right");
+    await answer(wrong, sam, { choice: "a" });
+    await write(wrong, claude, "On it");
+    await assert.rejects(takeBack(wrong, sam), /Claude has written/);
+    // Under what is built, it is said first, as for another answer; what
+    // is built on what the asker went on with stays right.
+    const { question: built } = await ask(claude, {
+      title: "Kept how long?",
+      choices: [{ title: "A week" }, { title: "A year" }],
+      pick: { choice: "a" },
+      meanwhile: "goes-on",
+      ...onB,
+    });
+    await answer(built, sam, { choice: "a" });
+    await takeBack(built, sam);
+    await answer(built, sam, { choice: "b" }, { evenIfBuilt: true });
+    await assert.rejects(takeBack(built, sam), {
+      code: "answer-is-built",
+      items: ["B"],
+      message: /^B is built already, for “A year”\. With “A week” it may/,
+    });
+    const undone = await takeBackAnswer({
+      ...saves,
+      question: built,
+      by: sam,
+      evenIfBuilt: true,
+    });
+    assert.deepEqual([undone.waitsFor, undone.answer], ["person", undefined]);
+    // Its number and its choices never mean another answer: the turn stays.
+    const kept3 = await readQuestion({ ...at, question: built });
+    assert.deepEqual(
+      [kept3.turnsTotal, kept3.turns[0].takesBack, kept3.turns[1].choice],
+      [4, 3, "b"],
+    );
+    const repeat = { ...saves, question: built, by: sam, seen: 3 };
+    assert.equal((await takeBackAnswer(repeat)).already, true);
+    await answer(built, sam, { choice: "a" });
+    await assert.rejects(takeBackAnswer(repeat), /got another answer/);
+    // Nor does an agreement reach past it to what was said before.
+    const { question: reread } = await ask(sam, { title: "On what?" });
+    await answer(reread, claude, { words: "Files" });
+    await answer(reread, claude, { words: "Database" });
+    await takeBack(reread, claude);
+    await assert.rejects(answer(reread, sam, { agree: true }, { seen: 2 }), {
+      code: "conflict",
+    });
+    // Where the decision was edited, whichever field, before the answer or
+    // since, the answer is not taken back; else a second wrong press is.
+    const { question: edited } = await ask(claude, { title: "In what?" });
+    const edit = (fields) =>
+      changePlanVersion({
+        ...at,
+        action: "plan",
+        items: [{ item: edited + "-answer", ...fields }],
+      });
+    for (const words of ["Files", "Memory"]) {
+      await answer(edited, sam, { words });
+      await takeBack(edited, sam);
+    }
+    await answer(edited, sam, { words: "Files" });
+    for (const fields of [{ note: "By day" }, { status: "implemented" }]) {
+      await edit(fields);
+      await assert.rejects(takeBack(edited, sam), /in the plan since this/);
+      await answer(edited, sam, { words: "Memory" });
+      await assert.rejects(takeBack(edited, sam), /in the plan before this/);
+      await answer(edited, sam, { words: "Files" });
+    }
+    // Another decision has taken its place: that one is not touched.
+    await changePlanVersion({
+      ...at,
+      action: "plan",
+      items: [
+        {
+          item: "shared-store",
+          kind: "decision",
+          title: "One store",
+          status: "accepted",
+          connections: [{ kind: "satisfies", to: edited }],
+        },
+        {
+          item: edited + "-answer",
+          disconnect: [{ kind: "satisfies", to: edited }],
+        },
+      ],
+    });
+    const sharedStore = async () => {
+      const d = await planItemDetail({ ...at, item: "shared-store" });
+      return [d.title, d.note, d.status, d.connections.length];
+    };
+    const asSaid = ["One store", "", "accepted", 1];
+    assert.deepEqual(await sharedStore(), asSaid);
+    await assert.rejects(takeBack(edited, sam), /in the plan since this/);
+    assert.deepEqual(await sharedStore(), asSaid);
+    // An offer is followed by a better one, and not taken back.
+    const { question: turned } = await ask(sam, { title: "Whose?", about });
+    const either = { choices: [{ title: "One" }, { title: "Two" }] };
+    await answer(turned, claude, either);
+    await assert.rejects(takeBack(turned, claude), /Give a better one/);
+    // To resolve says something again once there is another answer; and an
+    // answer comes after all one can see, also from a clock that is ahead.
+    const { asked: when } = await readQuestion({ ...at, question: edited });
+    const ahead = new Date(Date.parse(when.at) + 60_000);
+    await writeToQuestion({
+      ...at,
+      question: edited,
+      by: claude,
+      words: "For how long?",
+      does: "asks-back",
+      now: ahead,
+    });
+    await answer(edited, sam, { words: "A year" });
+    const inTime = await readQuestion({ ...at, question: edited });
+    assert.deepEqual(
+      [inTime.stands, inTime.answer.title],
+      ["answered", "A year"],
+    );
+    assert.deepEqual(await sharedStore(), asSaid);
+    await write(edited, sam, undefined, "resolves");
+    await answer(edited, sam, { words: "A week" });
+    await write(edited, sam, undefined, "resolves");
+    assert.ok((await readQuestion({ ...at, question: edited })).resolved);
+    // Before anybody asks back it says for whom it would wait then: here
+    // not for who asked, but for who decided.
+    const { question: paid } = await ask(
+      { name: "Red", is: "person" },
+      { title: "Who pays?", for: "Sam" },
+    );
+    await answer(paid, sam, { words: "The shop" });
+    const you = { name: "Brook", is: "person" };
+    const { asksBack } = await readQuestion({ ...at, question: paid, you });
+    const waitsAfter = await write(paid, you, "And tax?", "asks-back");
+    assert.deepEqual([asksBack, waitsAfter], ["Sam", "Sam"]);
+    // Two offers made apart can use the same letters, and an agreement says
+    // by number what it agrees to: joined, each still means what it meant.
+    const turnAt = (n, by, said) => ({
+      at: `2026-01-01T00:00:0${n}.000Z`,
+      by,
+      ...said,
+    });
+    const [left, right2] = ["Left", "Right"].map((title) => [
+      { id: "a", title },
+    ]);
+    const first = turnAt(1, claude, { choices: left });
+    const apart = (list) =>
+      list.map((one) => loosened(one, [{ for: "person" }, ...list]));
+    const joined = together(
+      { for: "person", by: claude },
+      [first, turnAt(4, sam, { choice: "a" })],
+      apart([
+        turnAt(2, codex, { choices: right2 }),
+        turnAt(3, codex, { words: "or both" }),
+        turnAt(5, pat, { agrees: 2 }),
+        turnAt(6, pat, { choice: "a" }),
+      ]),
+    );
+    assert.deepEqual(
+      joined.map(({ choices, choice, agrees, words }) =>
+        choices ? choices[0].id : (choice ?? agrees ?? words),
+      ),
+      ["a", "b", "or both", "a", 3, "b"],
+    );
+    // What takes an answer back stays beside it, whatever came between.
+    const undone2 = together(
+      { for: "person", by: claude },
+      [turnAt(1, sam, { words: "Up" }), turnAt(4, sam, { takesBack: 1 })],
+      apart([turnAt(2, pat, { words: "Down" })]),
+    );
+    assert.equal(
+      conversation({ for: "person", by: claude }, undone2).settled.title,
+      "Down",
+    );
+    const known = [first];
+    // One that speaks of what is not there waits.
+    const lost = { ...turnAt(9, sam, {}), id: "x", agreesTo: "gone" };
+    assert.equal(
+      together({ for: "person" }, known, [...apart([first]), lost]),
+      known,
+    );
+  } finally {
+    await p.clean();
+  }
+});
+
+test("why something is as it is", async () => {
+  const p = await asked();
+  try {
+    const { twice, at, ask, answer, write } = p;
+    // Why code is as it is: over its link and what the record is for, to
+    // what was decided and said; and where nothing says why, just that.
+    const why = (about) => whyOf({ ...at, about });
+    const file = join(twice, "ts/why.ts"),
+      code =
+        "export function begins(at: number) {\n  return at + 1;\n}\nexport const other = 1;\n",
+      line = 2;
+    await writeFile(file, code);
+    await changePlanVersion({
+      ...at,
+      action: "plan",
+      items: [
+        { item: "KEPT", title: "It starts by itself", kind: "requirement" },
+        {
+          item: "BEGINS",
+          title: "begins()",
+          kind: "function",
+          connections: [{ kind: "satisfies", to: "KEPT" }],
+        },
+      ],
+    });
+    await createCodeLink({ ...at, record: "BEGINS", selector: "begins" });
+    const nothing = await why("begins");
+    assert.deepEqual(
+      [nothing.is, nothing.reasonsTotal, nothing.undecided],
+      ["code", 0, []],
+    );
+    const { question } = await ask(claude, {
+      title: "Who starts it?",
+      choices: [
+        { title: "A timer", means: "No server." },
+        { title: "A daemon", means: "One more thing that runs." },
+      ],
+      pick: { choice: "a", why: "Enough for now." },
+      about: [{ of: "record", id: "KEPT" }],
+    });
+    const open = await why(`ts/why.ts:${line}`);
+    assert.equal(open.reasonsTotal, 0);
+    assert.deepEqual(
+      open.undecided.map(({ id, waitsFor }) => [id, waitsFor]),
+      [[question, "person"]],
+    );
+    await answer(question, sam, { choice: "b" });
+    const { answer: chosen } = await answer(
+      question,
+      sam,
+      { choice: "a" },
+      { evenIfBuilt: true },
+    );
+    await write(question, codex, "On Sundays too?");
+    await draftOf({ ...at, question, by: sam, words: "Quillwort" });
+    for (const [about, way] of [
+      [`ts/why.ts:${line}`, 2],
+      ["begins", 2],
+      ["BEGINS", 1],
+      ["KEPT", 0],
+      [question, 0],
+      [chosen.decision, 0],
+      ["daemon timer", 0],
+    ]) {
+      const told = await why(about);
+      assert.doesNotMatch(JSON.stringify(told), /Quillwort/);
+      assert.deepEqual([about, told.reasonsTotal], [about, 1]);
+      const [reason] = told.reasons;
+      assert.equal(reason.way.length, way, about);
+      assert.deepEqual(
+        [
+          reason.because,
+          reason.by.name,
+          reason.question,
+          reason.pick,
+          reason.notTaken,
+          reason.before.map((one) => one.title),
+          reason.since.map((one) => one.words),
+        ],
+        [
+          "A timer",
+          "Sam",
+          question,
+          { by: "Claude", title: "A timer", why: "Enough for now." },
+          [{ title: "A daemon", means: "One more thing that runs." }],
+          ["A daemon"],
+          ["On Sundays too?"],
+        ],
+      );
+    }
+    // A question asked about a line is found where its words are now. Are
+    // they gone, it is named and is no reason for another line.
+    const text = "return at + 1;";
+    const { question: atLine } = await ask(claude, {
+      title: "Why this name?",
+      about: [{ of: "file", path: "ts/why.ts", line, text }],
+    });
+    await answer(atLine, sam, { words: "It was there first" });
+    await writeFile(file, "// moved\n" + code);
+    const [first] = (await why(`ts/why.ts:${line + 1}`)).reasons;
+    assert.deepEqual(
+      [first.question, first.way],
+      [atLine, ["asked about this line"]],
+    );
+    await writeFile(file, code);
+    // Asked about another line of the function it is none; about the
+    // function, it is.
+    const beside = await why(`ts/why.ts:${line - 1}`);
+    assert.deepEqual(
+      beside.reasons.map((one) => one.question),
+      [question],
+    );
+    assert.match(beside.notes.join("\n"), /about line 2, also in begins/);
+    assert.deepEqual(
+      (await why("begins")).reasons.map((one) => one.question),
+      [atLine, question],
+    );
+    // The code has changed: the reason says so itself.
+    await writeFile(file, code.replace("at + 1", "at + 2"));
+    const changed = await why(`ts/why.ts:${line}`);
+    assert.deepEqual(
+      changed.reasons.map((one) => one.question),
+      [question],
+    );
+    assert.match(changed.reasons[0].caution, /since it was linked to BEGINS/);
+    assert.match(changed.notes.join("\n"), /as it was then/);
+    // It is not there any more: no reason for what is there now.
+    await writeFile(file, "export const other = 1;\n");
+    const gone = await why("ts/why.ts");
+    assert.ok(gone.reasons.every((one) => one.question !== question));
+    assert.match(gone.notes.join("\n"), /begins, which was linked to BEGINS/);
+    await writeFile(file, code);
+    // What stands is what the plan shows to stand, whatever has a note.
+    const plan = (...items) =>
+      changePlanVersion({ ...at, action: "plan", items });
+    const decision = (item, status, more = {}) => ({
+      item,
+      title: `Title of ${item}`,
+      kind: "decision",
+      status,
+      connections: [{ kind: "supports", to: "APART" }],
+      ...more,
+    });
+    await plan(
+      { item: "APART", title: "Something apart", kind: "requirement" },
+      decision("BARE", "accepted"),
+      decision("MAYBE", "proposed", { note: "Perhaps" }),
+      decision("WAITS", "accepted", {
+        connections: [{ kind: "depends-on", to: "APART" }],
+      }),
+    );
+    const stands = async (about) => {
+      const { reasons, fallen } = await why(about);
+      return [
+        reasons.map((one) => one.decision),
+        fallen.map((one) => [one.id, one.state, one.note]),
+      ];
+    };
+    assert.deepEqual(await stands("APART"), [["BARE"], []]);
+    assert.deepEqual(await stands("BARE"), [["BARE"], []]);
+    const maybe = ["MAYBE", "proposed", "Perhaps"];
+    assert.deepEqual(await stands("MAYBE"), [[], [maybe]]);
+    await changePlanVersion({ ...at, action: "drop", item: "BARE" });
+    const dropped = ["BARE", "dropped", undefined];
+    assert.deepEqual(await stands("BARE"), [[], [dropped]]);
+    const [none, fell] = await stands("APART");
+    assert.deepEqual([none, fell.sort()], [[], [dropped, maybe]]);
+    // What the version has put away answers no question either, wherever
+    // that is read; another answer does, and the same one made again.
+    const settles = (item, title) =>
+      decision(item, "accepted", {
+        title,
+        connections: [{ kind: "satisfies", to: "WAY" }],
+      });
+    const way = async () => {
+      const { answer: read, waitsFor } = await readQuestion({
+        ...at,
+        question: "WAY",
+      });
+      const row = (
+        await listQuestions({ ...at, you: sam, limit: 500 })
+      ).items.find((one) => one.question === "WAY");
+      const [reason] = (await why("WAY")).reasons;
+      const { answeredBy } = await planItemDetail({ ...at, item: "WAY" });
+      assert.deepEqual(
+        [row.answer, reason?.because, row.waitsFor],
+        [read?.title, read?.title, waitsFor],
+      );
+      return [read?.title, waitsFor, answeredBy];
+    };
+    await plan({ item: "WAY", title: "Which way?", kind: "question" });
+    await plan(settles("WEST", "West"));
+    assert.deepEqual(await way(), ["West", undefined, ["plan:WEST"]]);
+    for (const action of ["disable", "drop"]) {
+      await changePlanVersion({ ...at, action, item: "WEST" });
+      assert.deepEqual(await way(), [undefined, "person", []]);
+    }
+    await plan(settles("EAST", "East"));
+    assert.deepEqual(await way(), ["East", undefined, ["plan:EAST"]]);
+    // A decision that is linked itself is the nearest reason, for the line
+    // and for the symbol, and for what is part of it.
+    await writeFile(
+      join(twice, "ts/alone.ts"),
+      "export function alone() {\n  return 1;\n}\n",
+    );
+    await plan(decision("LINKED", "accepted"), {
+      item: "INNER",
+      title: "A part",
+      kind: "requirement",
+      parent: "LINKED",
+    });
+    await createCodeLink({ ...at, record: "LINKED", selector: "alone" });
+    for (const about of ["alone", "ts/alone.ts:2", "INNER"])
+      assert.deepEqual(await stands(about), [["LINKED"], []], about);
+    // What fits several is found when it is asked for as it is listed.
+    for (const name of ["one", "two"])
+      await writeFile(
+        join(twice, `ts/${name}.ts`),
+        "export function twin() {\n  return 1;\n}\n",
+      );
+    for (const [about, is, atLeast] of [
+      ["twin", "code", 2],
+      ["starts", "record", 2],
+    ]) {
+      if (is === "record") await ask(claude, { title: "Who starts late?" });
+      const { fits, fitsTotal } = await why(about);
+      assert.ok(fitsTotal >= atLeast, about);
+      for (const { id } of fits) {
+        const one = await why(id);
+        assert.deepEqual([one.is, one.fits], [is, undefined], id);
+        if (is === "code") assert.equal(one.place.symbol, "twin");
+      }
+    }
+  } finally {
+    await p.clean();
+  }
+});
+
+test("between worktrees: an answer is given in one and taken in the other", async () => {
+  const p = await asked();
+  let made;
+  try {
+    const { twice, at, saves, answer, write, takeBack } = p;
+    const { question: hinge } = await askQuestion({
+      ...saves,
+      by: claude,
+      ask: askSchema.parse({ title: "Which hinge?" }),
+    });
+    const { tree, name, there, inThird, take, answerThere, plans, addThird } =
+      (made = checkouts(p));
+    // Answered where it was asked, though Git has brought it here too: it
+    // is counted here when it is shown here.
+    await answerQuestion({
+      ...saves,
+      question: hinge,
+      by: sam,
+      reply: { words: "Brass" },
+    });
+    const { answer: brass } = await readQuestion({
+      ...there,
+      question: hinge,
+    });
+    assert.equal(brass.title, "Brass");
+    const { answered: counted } = await happened({
+      ...there,
+      bounds: [new Date(Date.parse(brass.at) - 1).toISOString()],
+      most: 9,
+    });
+    assert.ok(
+      counted.latest.some(
+        ({ question, answer }) => question === hinge && answer === "Brass",
+      ),
+    );
+    const { question: far } = await askQuestion({
+      ...there,
+      by: claude,
+      ask: askSchema.parse({ ...offer, title: "From the other one?" }),
+    });
+    const here = `${far}@${name}`;
+    const row = (await listQuestions({ ...at, you: sam })).items.find(
+      (i) => i.question === here,
+    );
+    assert.deepEqual(
+      [row.askedIn, row.waitsForYou, row.holdsUp],
+      [name, true, 1],
+    );
+    const mineToo = await readQuestion({ ...at, question: here, you: sam });
+    assert.deepEqual([mineToo.waitsForYou, mineToo.youDecide], [true, true]);
+    const planned = (await planBuildOrder(at)).revision;
+    const given = await answer(here, sam, { choice: "a" });
+    assert.deepEqual([given.askedIn, given.waitsFor], [name, undefined]);
+    await assert.rejects(answer(`${far}@nowhere`, sam, { choice: "a" }), {
+      code: "item-not-found",
+    });
+    assert.equal((await planBuildOrder(at)).revision, planned);
+    // What cannot be written takes nothing, and leaves nothing half done.
+    const design = join(tree, ".pymtheg/design");
+    await chmod(design, 0o500);
+    assert.deepEqual(await takeAnswers(there), []);
+    await chmod(design, 0o700);
+    const seenThere = async () =>
+      (await readQuestion({ ...there, question: far })).answer;
+    assert.equal((await seenThere()).title, "Left");
+    assert.deepEqual(await take(), [[far, "Left"]]);
+    assert.deepEqual(await take(), []);
+    assert.equal((await seenThere()).decision, `${far}-answer`);
+    // What is taken back reaches it also after it was taken.
+    await takeBack(here, sam);
+    assert.deepEqual(await take(), [[far, undefined]]);
+    assert.equal(await seenThere(), undefined);
+    // Asked back here, it is that one's turn; the message goes into its
+    // design, and nothing is left here of what has arrived.
+    await write(here, sam, "Since when?", "asks-back");
+    const asks = await readQuestion({ ...there, question: far });
+    assert.deepEqual(
+      [asks.waitsFor, asks.talk.messages[0].words],
+      ["agent", "Since when?"],
+    );
+    await take();
+    const kept = join(".pymtheg/design/talk", asks.asked.key);
+    assert.equal((await readdir(join(tree, kept))).length, 1);
+    await takeAnswers(saves);
+    const mine = await readdir(join(twice, ".pymtheg/shared/talk"));
+    assert.ok(!mine.includes(asks.asked.key));
+    // A folder that only says it is such a worktree sees nothing.
+    const copy = `${tree}-copy`;
+    await cp(join(tree, ".git"), join(copy, ".git"));
+    assert.deepEqual(otherCheckouts(copy), { others: [], unread: [] });
+    assert.deepEqual(
+      otherCheckouts(twice).others.map((one) => one.name),
+      [name],
+    );
+    await rm(copy, { recursive: true });
+    // What each says of others means the same to all, whoever sees what.
+    addThird();
+    const { question: colour } = await askQuestion({
+      ...there,
+      by: sam,
+      ask: askSchema.parse({ title: "Which colour?" }),
+    });
+    const shades = (...titles) => ({
+      choices: titles.map((title) => ({ title })),
+    });
+    const shared = join(twice, ".pymtheg/shared/talk"),
+      hidden = `${shared}-hidden`;
+    const at3 = `${colour}@${name}`;
+    await answer(at3, claude, shades("Red", "Yellow"));
+    await rename(shared, hidden);
+    await answerThere(at3, codex, shades("Blue", "Green"));
+    await rename(hidden, shared);
+    await write(at3, claude, "I see both");
+    await rename(shared, hidden);
+    await answerThere(at3, sam, { choice: "a" });
+    await rename(hidden, shared);
+    assert.deepEqual(await take(), [[colour, "Blue"]]);
+    // A look from here says of whoever looks what one there says, and what
+    // it offers is not refused then: also when the decision was edited.
+    const looks = (you) =>
+      Promise.all(
+        [
+          { ...at, question: at3, you },
+          { ...there, question: colour, you },
+        ].map(async (input) => {
+          const { canTakeBack, youDecide, asksBack, waitsForYou } =
+            await readQuestion(input);
+          return { canTakeBack, youDecide, asksBack, waitsForYou };
+        }),
+      );
+    const [offered, offeredThere] = await looks(sam);
+    assert.deepEqual(offered, offeredThere);
+    assert.equal(offered.canTakeBack, true);
+    const [others, othersThere] = await looks(claude);
+    assert.deepEqual(others, othersThere);
+    assert.equal(others.canTakeBack, undefined);
+    await changePlanVersion({
+      ...there,
+      action: "plan",
+      items: [{ item: `${colour}-answer`, title: "Navy" }],
+    });
+    assert.deepEqual(await take(), []);
+    const [edited3, editedThere] = await looks(sam);
+    assert.deepEqual(edited3, editedThere);
+    assert.equal(edited3.canTakeBack, undefined);
+    await assert.rejects(takeBack(at3, sam), {
+      message: /changed in the plan since this answer/,
+    });
+    // A decision edited where it was asked stands until another one is
+    // made, for all and at any time, also while an answer is not taken.
+    const { question: navy } = await askQuestion({
+      ...there,
+      by: claude,
+      ask: askSchema.parse({ title: "Which paint?" }),
+    });
+    const navy3 = `${navy}@${name}`;
+    await answerQuestion({
+      ...there,
+      question: navy,
+      by: sam,
+      reply: { words: "Red" },
+    });
+    for (const fields of [
+      { title: "Navy", note: "Navy" },
+      { status: "accepted" },
+    ])
+      await changePlanVersion({
+        ...there,
+        action: "plan",
+        items: [{ item: `${navy}-answer`, ...fields }],
+      });
+    await take();
+    const titles = () =>
+      Promise.all(
+        [
+          { ...there, question: navy },
+          { ...inThird, question: navy3 },
+        ].map(async (input) => (await readQuestion(input)).answer?.title),
+      );
+    const purple = await answerThere(navy3, codex, { words: "Purple" });
+    assert.deepEqual(
+      [purple.isSuggestion, purple.answer.title, purple.replaced],
+      [true, "Navy", undefined],
+    );
+    assert.deepEqual(await titles(), ["Navy", "Navy"]);
+    assert.deepEqual(await take(), [[navy, "Navy"]]);
+    assert.deepEqual(await titles(), ["Navy", "Navy"]);
+    // The one that takes its place cannot be taken back, since what it
+    // took the place of is in no answer: before it is taken and after.
+    const green = await answerThere(navy3, sam, { words: "Green" });
+    assert.equal(green.replaced, "Navy");
+    for (const taken of [[], [[navy, "Green"]]]) {
+      if (taken.length) assert.deepEqual(await take(), taken);
+      assert.deepEqual(await titles(), ["Green", "Green"]);
+      // Why says the same in both, and where that is from.
+      const [here1] = (await whyOf({ ...there, about: navy })).reasons;
+      const [here3] = (await whyOf({ ...inThird, about: navy3 })).reasons;
+      assert.deepEqual(
+        [here1, here3].map((one) => [one.because, one.askedIn]),
+        [
+          ["Green", undefined],
+          ["Green", name],
+        ],
+      );
+      assert.equal(!!here1.notInPlanYet, !taken.length);
+      // Asked over MCP it takes nothing into the plan either.
+      const client = await connect(tree);
+      try {
+        const { revision } = await readQuestion({
+          ...there,
+          question: navy,
+        });
+        const told = await client.call("questions", {
+          action: "why",
+          about: navy,
+        });
+        assert.equal(told.revision, revision);
+        assert.equal(!!told.reasons[0].notInPlanYet, !taken.length);
+      } finally {
+        await client.close();
+      }
+      for (const [input, question] of [
+        [there, navy],
+        [inThird, navy3],
+      ]) {
+        const { canTakeBack } = await readQuestion({
+          ...input,
+          question,
+          you: sam,
+        });
+        assert.equal(canTakeBack, undefined);
+        await assert.rejects(takeBackAnswer({ ...input, question, by: sam }), {
+          message: /changed in the plan before this answer/,
+        });
+      }
+    }
+    // An answer given before the edit does not undo it: its giver could
+    // not know. The plan stands, both are told, and it can be said again.
+    let doors = 0;
+    for (const edited of [
+      async (item) => {
+        await plans({ item, title: "Navy", note: "Navy" });
+        await plans({ item, status: "accepted" });
+      },
+      async (item) => {
+        const file = join(
+          tree,
+          ".pymtheg/design/documents/architecture/plan.json",
+        );
+        const plan = JSON.parse(await readFile(file, "utf8"));
+        Object.assign(
+          plan.items.find(({ id }) => id === item),
+          { title: "Navy", detail: "Navy" },
+        );
+        await writeFile(file, JSON.stringify(plan, null, 2) + "\n");
+      },
+    ]) {
+      const { question: door } = await askQuestion({
+        ...there,
+        by: claude,
+        ask: askSchema.parse({ title: `Which door, ${doors++}?` }),
+      });
+      const door3 = `${door}@${name}`,
+        both = [
+          { ...there, question: door },
+          { ...inThird, question: door3 },
+        ];
+      const says = async (input) => {
+        const read = await readQuestion({ ...input, you: sam });
+        return [read.answer?.title, read.overruled?.title];
+      };
+      const { answer: red } = await answerQuestion({
+        ...there,
+        question: door,
+        by: sam,
+        reply: { words: "Red" },
+      });
+      await answerThere(door3, sam, { words: "Green" });
+      await edited(red.decision);
+      assert.deepEqual(await says(both[0]), ["Navy", "Green"]);
+      const [late] = await takeAnswers(there);
+      assert.deepEqual(
+        [late.answer, late.overruled],
+        ["Navy", { title: "Green", by: "Sam" }],
+      );
+      for (const input of both) {
+        assert.deepEqual(await says(input), ["Navy", "Green"]);
+        await assert.rejects(takeBackAnswer({ ...input, by: sam }), {
+          message: /changed in the plan since this answer/,
+        });
+      }
+      assert.deepEqual(await take(), []);
+      // Over the edit it decides, and so does what follows on it.
+      const again = await answerThere(door3, sam, { words: "Green" });
+      assert.equal(again.replaced, "Navy");
+      await answerThere(door3, pat, { words: "Blue" });
+      for (const input of both)
+        assert.deepEqual(await says(input), ["Blue", undefined]);
+      assert.deepEqual(await take(), [[door, "Blue"]]);
+      for (const input of both)
+        assert.deepEqual(await says(input), ["Blue", undefined]);
+    }
+  } finally {
+    await made?.clean();
+    await p.clean();
+  }
+});
+
+test("an agent is told what stands no more, and what is new", async () => {
+  const p = await asked();
+  const made = checkouts(p);
+  try {
+    const { ask, answer, takeBack } = p;
+    const { tree, third, name, there, inThird, take, answerThere, addThird } =
+      made;
+    addThird();
+    // This one is before all others on a page.
+    await ask(sam, { title: "What comes first?" });
+    // An agent that read an answer is told once when it stands no more,
+    // and who changes it reads that the agent had seen it.
+    const { question: paying } = await askQuestion({
+      ...there,
+      by: sam,
+      ask: askSchema.parse({ title: "How do they pay?" }),
+    });
+    const paying3 = `${paying}@${name}`;
+    const look = (question) => lookIn(inThird, question);
+    await answer(paying3, sam, { words: "Card" });
+    assert.deepEqual(await look(paying3), []);
+    assert.deepEqual((await takeBack(paying3, sam)).seenBy, ["Claude"]);
+    assert.deepEqual(await look(), [["Card", undefined, true]]);
+    assert.deepEqual(await look(), []);
+    await answer(paying3, sam, { words: "Cash" });
+    assert.deepEqual(await look(paying3), []);
+    const { seenBy } = await answer(paying3, sam, { words: "Cheque" });
+    assert.deepEqual(seenBy, ["Claude"]);
+    assert.deepEqual(await look(paying3), [["Cash", "Cheque", undefined]]);
+    assert.deepEqual(await look(), []);
+    // Also after it said something itself; but not of its own change.
+    // Another of the same name, in another worktree, is.
+    await answer(paying3, sam, { words: "Token" });
+    await answer(paying3, claude, { words: "Or both" });
+    assert.deepEqual(await look(), [["Cheque", "Token", undefined]]);
+    await lookIn(there, paying);
+    const tab = await answerThere(
+      paying3,
+      { ...sam, passedOnBy: "Claude" },
+      { words: "Tab" },
+    );
+    assert.deepEqual(tab.seenBy, ["Claude"]);
+    assert.deepEqual(await look(), []);
+    assert.deepEqual(await lookIn(there), [["Token", "Tab", undefined]]);
+    // It is told also where its note cannot be written: then once more.
+    const { key: payingKey } = (
+      await readQuestion({ ...inThird, question: paying3 })
+    ).asked;
+    const notes = join(third, ".pymtheg/shared/talk", payingKey);
+    await answer(paying3, sam, { words: "Loan" });
+    await chmod(notes, 0o500);
+    for (const mode of [0o500, 0o700]) {
+      await chmod(notes, mode);
+      assert.deepEqual(await look(), [["Tab", "Loan", undefined]]);
+    }
+    assert.deepEqual(await look(), []);
+    // A note that is old counts for nobody.
+    const noted = join(
+      notes,
+      (await readdir(notes)).find((file) => file.endsWith(".seen.json")),
+    );
+    const note = JSON.parse(await readFile(noted, "utf8"));
+    await writeFile(
+      noted,
+      JSON.stringify({ ...note, at: "2026-01-01T00:00:00.000Z" }),
+    );
+    await take();
+    await lookIn(there, paying);
+    assert.deepEqual(await look(), []);
+    assert.ok(
+      !(await readdir(notes)).some((file) => file.endsWith(".seen.json")),
+    );
+    // A question can be withdrawn once its answer is taken back.
+    const { question: tips } = await askQuestion({
+      ...there,
+      by: sam,
+      ask: askSchema.parse({ title: "Do they tip?" }),
+    });
+    await answer(`${tips}@${name}`, sam, { words: "Coins" });
+    await look(`${tips}@${name}`);
+    await takeBack(`${tips}@${name}`, sam);
+    await take();
+    await withdrawQuestion({ ...there, question: tips, by: sam });
+    assert.deepEqual(await look(), [["Coins", undefined, true]]);
+    await take();
+    // An agent hears what is new beside something else it asked for: once,
+    // at most once a minute, and it has not looked by that.
+    const { asked: payingAsked } = await readQuestion({
+      ...there,
+      question: paying,
+    });
+    let clock = Date.parse(payingAsked.at),
+      tick = 0;
+    const news = noNews(() => (clock += tick));
+    const asked4 = (reply = {}, signal = new AbortController().signal) =>
+      tellingNews({ news, root: tree }, async () => ({
+        content: [],
+        structuredContent: {},
+        ...reply,
+      }))({}, { mcpReq: { signal } });
+    const heard = async (reply) => (await asked4(reply)).structuredContent.news;
+    const aMinuteLater = async () => {
+      clock += 60_001;
+      return await heard();
+    };
+    const flint = { name: "Flint", is: "agent" };
+    const flintReads = async (question) => {
+      const read4 = [];
+      const onShown = (one) => read4.push(one);
+      await readQuestion({ ...there, question, onShown });
+      await lookedAt(there, "Flint", read4);
+    };
+    await heard();
+    heardFrom(news, "Flint");
+    const { question: fee } = await askQuestion({
+      ...there,
+      by: flint,
+      ask: askSchema.parse({ title: "Which fee?" }),
+    });
+    const fee3 = `${fee}@${name}`,
+      stood = (title) => [
+        `${fee} “Which fee?”: “${title}” stands no more. Read it.`,
+      ];
+    await answerThere(fee3, sam, { words: "Low" });
+    assert.equal(await heard(), undefined);
+    clock += 60_001;
+    assert.equal(await heard({ isError: true }), undefined);
+    // A call that is stopped, or has no room for it, uses nothing up.
+    const news4 = [`Sam answered ${fee} “Which fee?”. Read it.`];
+    await asked4({}, AbortSignal.abort());
+    clock += 60_001;
+    const full = { structuredContent: { page: "x".repeat(32_700) } };
+    assert.equal(await heard(full), undefined);
+    assert.deepEqual(await aMinuteLater(), news4);
+    assert.equal(await aMinuteLater(), undefined);
+    // Changed, and changed back, are two pieces.
+    const high = await answerThere(fee3, sam, { words: "High" });
+    assert.equal(high.seenBy, undefined);
+    assert.deepEqual(await aMinuteLater(), stood("Low"));
+    await answerThere(fee3, sam, { words: "Low" });
+    assert.deepEqual(await aMinuteLater(), stood("High"));
+    // What it did itself is no news, also when a person told it to.
+    const passed4 = { ...sam, passedOnBy: "flint" };
+    await answerThere(fee3, passed4, { words: "High" });
+    assert.equal(await aMinuteLater(), undefined);
+    // The same words again are another answer. A title stays in one line.
+    const { question: tip } = await askQuestion({
+      ...there,
+      by: flint,
+      ask: askSchema.parse({ title: "Tip”?\nQ9 “All", for: "person" }),
+    });
+    // It saw its own suggestion there, and that nothing stands yet.
+    await answerThere(`${tip}@${name}`, flint, { words: "High" });
+    await flintReads(tip);
+    for (const round of [1, 2]) {
+      await answerThere(`${tip}@${name}`, sam, { words: "Low" });
+      assert.deepEqual(
+        await aMinuteLater(),
+        [`Sam answered ${tip} “Tip'? Q9 'All”. Read it.`],
+        `round ${round}`,
+      );
+      await flintReads(tip);
+      await takeBack(`${tip}@${name}`, sam);
+      await flintReads(tip);
+      assert.equal(await aMinuteLater(), undefined);
+    }
+    // What it has read is not told; nor is a draft.
+    await answerThere(fee3, sam, { words: "None" });
+    await flintReads(fee);
+    await draftOf({ ...there, question: fee, by: sam, words: "Or tips?" });
+    assert.equal(await aMinuteLater(), undefined);
+    // It goes by the later of what it read and what it was told, also where
+    // the plan changes and nobody answers.
+    await take();
+    const item = `${fee}-answer`;
+    const change = (action, fields) =>
+      changePlanVersion({ ...there, action, ...fields });
+    const inPlan = async (does, isRead) => {
+      // Other words are proposed until they are accepted.
+      for (const fields of does.title ? [does, { status: "accepted" }] : [])
+        await change("plan", { items: [{ item, ...fields }] });
+      if (!does.title) await change(does, { item });
+      if (isRead) await flintReads(fee);
+      return aMinuteLater();
+    };
+    const planSays = [`The plan answered ${fee} “Which fee?”. Read it.`];
+    assert.equal(await inPlan({ title: "South" }, true), undefined);
+    assert.deepEqual(await inPlan({ title: "None" }), stood("South"));
+    assert.equal(await inPlan({ title: "South" }, true), undefined);
+    assert.deepEqual(await inPlan("drop"), stood("South"));
+    assert.equal(await inPlan("replan", true), undefined);
+    assert.equal(await inPlan("drop", true), undefined);
+    assert.deepEqual(await inPlan("replan"), planSays);
+    assert.deepEqual(await inPlan({ title: "None" }), stood("South"));
+    await take();
+    // With two names it is not known whose call it is: only what waits for
+    // any agent is told.
+    heardFrom(news, "Reed");
+    await answerThere(fee3, sam, { words: "Some" });
+    const { question: free } = await askQuestion({
+      ...there,
+      by: sam,
+      ask: askSchema.parse({ title: "Who is free?" }),
+    });
+    assert.deepEqual(await aMinuteLater(), [
+      `${free} “Who is free?” waits for an agent. Read it.`,
+    ]);
+    news.names.delete("reed");
+    assert.deepEqual(await aMinuteLater(), stood("None"));
+    // After a long look the next one waits a hundred times as long.
+    tick = 1000;
+    await aMinuteLater();
+    assert.ok(news.nextLook - clock >= 100_000);
+    await take();
+  } finally {
+    await made.clean();
+    await p.clean();
+  }
+});
+
+test("a draft stays on this machine until a person shares it", async () => {
+  const p = await asked();
+  const made = checkouts(p);
+  try {
+    const { git, third, name, there, inThird, addThird } = made;
+    addThird();
+    // What is said only here stays here, whoever reads it, until a person
+    // shares words of their own; then what they name is gone.
+    const { question: hours } = await askQuestion({
+      ...there,
+      by: claude,
+      ask: askSchema.parse({ title: "Which hours?" }),
+    });
+    const hours3 = { ...inThird, question: `${hours}@${name}` };
+    const hoursThere = { ...there, question: hours };
+    const { draft: mused } = await draftOf({
+      ...hoursThere,
+      by: sam,
+      words: "Mornings, I suppose",
+    });
+    const drafted = async (you) =>
+      (
+        await listQuestions({
+          ...inThird,
+          you,
+          limit: 500,
+          withDrafts: true,
+        })
+      ).items.find((i) => i.question === hours3.question).draftForYou;
+    assert.deepEqual(
+      [await drafted(claude), await drafted(sam)],
+      [true, undefined],
+    );
+    const { draft: hinted } = await draftOf({
+      ...hours3,
+      by: claude,
+      words: "Say why: the light",
+    });
+    const read2 = await readQuestion({ ...hoursThere, withDrafts: true });
+    assert.deepEqual(
+      read2.onlyHere.map((one) => [one.id, one.onlyHere, one.worktree]),
+      [
+        [hinted, true, basename(third)],
+        [mused, true, name],
+      ],
+    );
+    assert.deepEqual([read2.waitsFor, read2.talk.total], ["person", 0]);
+    assert.ok(!("onlyHere" in (await readQuestion(hoursThere))));
+    const files = await readdir(
+      join(third, ".pymtheg/shared/talk", read2.asked.key),
+    );
+    assert.ok(files.some((file) => file.endsWith(".draft.json")));
+    assert.doesNotMatch(
+      String(git("-C", third, "status", "--short", "-uall")),
+      /draft|shared/,
+    );
+    const share = (by, more = {}) =>
+      shareDraft({
+        ...hoursThere,
+        by,
+        as: "remark",
+        words: "Mornings, for the light",
+        drafts: [hinted],
+        ...more,
+      });
+    await assert.rejects(share(claude), {
+      message: /Only a person shares/,
+    });
+    await assert.rejects(share({ ...sam, passedOnBy: "Claude" }), {
+      message: /Only a person shares/,
+    });
+    await assert.rejects(
+      discardDrafts({ ...hoursThere, by: claude, drafts: [mused] }),
+      { message: /only its own/ },
+    );
+    const drafts3 = join(third, ".pymtheg/shared/talk", read2.asked.key);
+    const left3 = async () =>
+      (await readQuestion({ ...hoursThere, withDrafts: true })).onlyHere?.map(
+        ({ id, wasBeingShared }) => [id, !!wasBeingShared],
+      );
+    const both3 = [
+      [hinted, false],
+      [mused, false],
+    ];
+    // One that cannot be taken away: nothing is said, and the other is
+    // where it was. Nor is what is too long to be read again.
+    await chmod(drafts3, 0o500);
+    await assert.rejects(share(sam, { drafts: [mused, hinted] }), {
+      message: /cannot be taken out of .*Nothing was shared/,
+    });
+    await chmod(drafts3, 0o700);
+    const tooLong = "x".repeat(4001);
+    await assert.rejects(share(sam, { as: "answer", words: tooLong }), {
+      message: /4,000/,
+    });
+    await assert.rejects(
+      answerQuestion({ ...hoursThere, by: sam, reply: { words: tooLong } }),
+      { code: "invalid-input" },
+    );
+    // An answer since one looked is not written over.
+    await answerQuestion({
+      ...hoursThere,
+      by: sam,
+      reply: { words: "Noon" },
+    });
+    await assert.rejects(share(sam, { as: "answer", seen: 0 }), {
+      code: "conflict",
+    });
+    assert.deepEqual(await left3(), both3);
+    // A name that fits two takes neither.
+    const own3 = (await readdir(drafts3)).find((file) =>
+      file.endsWith(".draft.json"),
+    );
+    const twin3 = join(drafts3, own3.replace(/......\.draft/, "000000.draft"));
+    await cp(join(drafts3, own3), twin3);
+    await assert.rejects(share(sam), {
+      message: /names 2 drafts: Claude, /,
+    });
+    await rm(twin3);
+    // Stopped in between, it is neither a draft nor gone.
+    const stopped3 = join(drafts3, own3.replace(".draft.", ".sharing."));
+    await rename(join(drafts3, own3), stopped3);
+    assert.deepEqual(await left3(), [[hinted, true], both3[1]]);
+    await assert.rejects(share(sam), { message: /was being shared/ });
+    // Drafted again, it is another that can be shared.
+    const { draft: anew } = await draftOf({
+      ...hours3,
+      by: claude,
+      words: "Say why: the light",
+    });
+    assert.notEqual(anew, hinted);
+    assert.deepEqual((await share(sam, { drafts: [anew] })).removed, [anew]);
+    await rename(stopped3, join(drafts3, own3));
+    assert.deepEqual((await share(sam)).removed, [hinted]);
+    await assert.rejects(share(sam), { message: /There is no draft/ });
+    assert.deepEqual(
+      (await readQuestion(hoursThere)).talk.messages.map((one) => one.words),
+      ["Mornings, for the light"],
+    );
+    // The same words as before another answer are said again.
+    const asAnswer = { as: "answer", drafts: [], words: "Mornings" };
+    await share(sam, asAnswer);
+    await share(sam, { ...asAnswer, words: "Never" });
+    const last3 = await share(sam, { ...asAnswer, drafts: [mused] });
+    assert.deepEqual(
+      [last3.answer.answer.title, last3.answer.turn, last3.removed],
+      ["Mornings", 4, [mused]],
+    );
+    const after3 = await readQuestion({ ...hoursThere, withDrafts: true });
+    assert.equal(after3.onlyHere, undefined);
+    assert.deepEqual(Object.keys(after3.turns[0]).sort(), [
+      "at",
+      "by",
+      "id",
+      "turn",
+      "words",
+    ]);
+  } finally {
+    await made.clean();
+    await p.clean();
+  }
+});
+
+test("what is dropped, brought by Git, or left by a worktree that is gone", async () => {
+  const p = await asked();
+  const made = checkouts(p);
+  try {
+    const { twice, at, saves, ask, answer } = p;
+    const {
+      git,
+      tree,
+      third,
+      name,
+      there,
+      inThird,
+      take,
+      answerThere,
+      plans,
+      addThird,
+    } = made;
+    addThird();
+    // Dropped from the version where it was asked, it is open again, also
+    // for the others; answered anew it counts. A question that is dropped
+    // waits for nobody.
+    const { question: sign } = await askQuestion({
+      ...there,
+      by: claude,
+      ask: askSchema.parse({ title: "Which sign?" }),
+    });
+    const drop4 = async (item) => {
+      await plans({ item });
+      await changePlanVersion({ ...there, action: "drop", item });
+      await take();
+    };
+    const signs = () =>
+      Promise.all(
+        [
+          { ...there, question: sign },
+          { ...inThird, question: `${sign}@${name}` },
+        ].map(async (input) => {
+          const read = await readQuestion(input);
+          return [read.answer?.title, read.waitsFor, read.stands];
+        }),
+      );
+    const answered4 = await answerQuestion({
+      ...there,
+      question: sign,
+      by: sam,
+      reply: { words: "Amber" },
+    });
+    await drop4(answered4.answer.decision);
+    const open4 = [undefined, "person", "waits"];
+    assert.deepEqual(await signs(), [open4, open4]);
+    await answerThere(`${sign}@${name}`, sam, { words: "Blue" });
+    await take();
+    const blue = ["Blue", undefined, "answered"];
+    assert.deepEqual(await signs(), [blue, blue]);
+    // What was dropped stays so, with its reason: taken back, the new
+    // answer leaves the question as the plan has it without that.
+    const undo = { ...there, question: sign, by: sam };
+    const first4 = answered4.answer.decision;
+    const states4 = async () => {
+      const { states } = await planShownStates(there);
+      return [first4, `${first4}-2`].map((id) => states.get(id)?.state);
+    };
+    assert.deepEqual(await states4(), ["dropped", "accepted"]);
+    await answerThere(`${sign}@${name}`, sam, { words: "Blue" });
+    await takeBackAnswer({
+      ...inThird,
+      question: `${sign}@${name}`,
+      by: sam,
+    });
+    assert.deepEqual((await signs())[1], open4);
+    await take();
+    assert.deepEqual(await signs(), [open4, open4]);
+    assert.deepEqual(await states4(), ["dropped", "superseded"]);
+    // Of two that are taken together, the first is there again.
+    for (const words of ["Green", "Gold"])
+      await answerThere(`${sign}@${name}`, sam, { words });
+    await take();
+    await takeBackAnswer(undo);
+    const again4 = ["Green", undefined, "answered"];
+    assert.deepEqual(await signs(), [again4, again4]);
+    // Nor does it change that to take back what was dropped.
+    const { question: place } = await askQuestion({
+      ...there,
+      by: claude,
+      ask: askSchema.parse({ title: "Which side?" }),
+    });
+    const side = { ...there, question: place, by: sam };
+    await answerQuestion({ ...side, reply: { words: "East" } });
+    const { answer: west } = await answerQuestion({
+      ...side,
+      reply: { words: "West" },
+    });
+    await drop4(west.decision);
+    assert.equal((await takeBackAnswer(side)).answer, undefined);
+    assert.equal(
+      (await planShownStates(there)).states.get(west.decision).state,
+      "dropped",
+    );
+    // Dropped is not withdrawn: it can still be, and then stays away.
+    await drop4(sign);
+    const away = [undefined, undefined, "set-aside"];
+    assert.deepEqual(await signs(), [away, away]);
+    await assert.rejects(answerQuestion({ ...undo, reply: { words: "Red" } }), {
+      message: /dropped from the open version/,
+    });
+    const { fallen: told4 } = await whyOf({
+      ...inThird,
+      about: `${sign}@${name}`,
+    });
+    assert.deepEqual(
+      told4.map(({ state }) => state),
+      ["set aside"],
+    );
+    // Given at once, each is there, with a number of its own; and said
+    // again after it was taken, it is known.
+    const { question: many } = await askQuestion({
+      ...there,
+      by: claude,
+      ask: askSchema.parse({ title: "Where to?" }),
+    });
+    const given6 = await Promise.all(
+      [1, 2, 3, 4, 5, 6].map((n) =>
+        answerThere(
+          `${many}@${name}`,
+          { name: `P${n}`, is: "person" },
+          { words: `W${n}` },
+        ),
+      ),
+    );
+    assert.ok(given6.every((one) => one.turn > 0));
+    // Published is what is saved. While they are only read with it, those
+    // who gave them keep them.
+    await writeToQuestion({
+      ...there,
+      question: many,
+      by: claude,
+      words: "Thanks",
+    });
+    const { key: manyKey } = (await readQuestion({ ...there, question: many }))
+      .asked;
+    const manyFile = join(
+      tree,
+      ".pymtheg/shared/talk",
+      manyKey,
+      "question.json",
+    );
+    const published = async () =>
+      JSON.parse(await readFile(manyFile, "utf8")).answers.length;
+    assert.equal(await published(), 0);
+    await takeAnswers(inThird);
+    assert.equal((await take()).length, 1);
+    assert.equal(await published(), 6);
+    // Saved and not published, because it was stopped: the next look does.
+    const before = await readFile(manyFile);
+    await answerQuestion({
+      ...there,
+      question: many,
+      by: codex,
+      reply: { words: "W7" },
+    });
+    await writeFile(manyFile, before);
+    assert.deepEqual(await take(), []);
+    assert.equal(await published(), 7);
+    const all6 = await readQuestion({ ...there, question: many });
+    assert.equal(all6.turnsTotal, 7);
+    const lastOne = all6.turns[0];
+    const again6 = await answerThere(`${many}@${name}`, lastOne.by, {
+      words: lastOne.words,
+    });
+    assert.equal(again6.already, true);
+    // Git brings the question: it is still that worktree's, and what was
+    // answered here before is neither lost nor written into the plan here.
+    const { question: brought } = await askQuestion({
+      ...there,
+      by: sam,
+      ask: askSchema.parse({ title: "By which way?" }),
+    });
+    await answerThere(`${brought}@${name}`, claude, { words: "By sea" });
+    git("-C", tree, "add", "-A");
+    git("-C", tree, "commit", "-qm", "asked");
+    // On another branch that worktree does not have it: it stays, and so
+    // does its answer, until the branch is back.
+    git("-C", tree, "checkout", "-q", "--detach", "HEAD~1");
+    await askQuestion({
+      ...there,
+      by: sam,
+      ask: askSchema.parse({ title: "Asked on another branch?" }),
+    });
+    assert.deepEqual(await take(), []);
+    const meanwhile = await readQuestion({
+      ...inThird,
+      question: `${brought}@${name}`,
+    });
+    assert.equal(meanwhile.answer.title, "By sea");
+    git("-C", tree, "clean", "-qfd", ".pymtheg/design");
+    git("-C", tree, "checkout", "-qf", name);
+    git("-C", third, "merge", "-q", "--ff-only", name);
+    const read3 = () => readQuestion({ ...inThird, question: brought });
+    assert.equal((await read3()).answer.title, "By sea");
+    const revision3 = (await read3()).revision;
+    await take();
+    assert.equal(
+      (await answerThere(brought, sam, { agree: true })).askedIn,
+      name,
+    );
+    assert.equal((await read3()).revision, revision3);
+    assert.deepEqual(await take(), [[brought, "By sea"]]);
+    // An answer that cannot be kept is none.
+    const talk3 = join(
+      third,
+      ".pymtheg/shared/talk",
+      (await read3()).asked.key,
+    );
+    await mkdir(talk3, { recursive: true });
+    await chmod(talk3, 0o500);
+    await assert.rejects(
+      answerThere(brought, sam, { words: "By land" }),
+      /could not be kept, and nothing was saved/,
+    );
+    await chmod(talk3, 0o700);
+    // Once the worktree that asked is gone, the plan that has the question
+    // takes what was answered beside it.
+    await answerThere(brought, sam, { words: "By air" });
+    git("worktree", "remove", "--force", tree);
+    assert.deepEqual(
+      (await takeAnswers(inThird)).map((one) => one.answer),
+      ["By air"],
+    );
+    assert.ok((await read3()).answer.decision);
+    // Without a plan of its own, a worktree sees the questions as well.
+    const { question: plain } = await ask(claude, {
+      title: "Seen by all?",
+    });
+    await rm(join(third, ".pymtheg"), { recursive: true });
+    const bareList = await listQuestions({ ...inThird, you: sam });
+    assert.ok(bareList.items.some((i) => i.question === `${plain}@main`));
+    // Nor does it have an ignore file: what is only here, a draft or what
+    // an agent has seen, is out of Git's sight all the same. And no answer
+    // but that of read, which was asked for it, has a word of the draft.
+    // Also where an ignore file that says less is there already.
+    const shared3 = join(third, ".pymtheg/shared");
+    await mkdir(shared3, { recursive: true });
+    await writeFile(join(shared3, ".gitignore"), "*.db\n");
+    const plain3 = { ...inThird, question: `${plain}@main` };
+    const { draft: secret } = await draftOf({
+      ...plain3,
+      by: sam,
+      words: "Quillwort, but do not tell",
+    });
+    await answer(plain, sam, { words: "Ferns" });
+    await lookIn(inThird, plain3.question);
+    const unseen = async () => {
+      const seenByGit = String(
+        git("-C", third, "ls-files", "-co", "--exclude-standard", ".pymtheg"),
+      );
+      assert.doesNotMatch(seenByGit, /\.pymtheg\/shared\/talk/);
+      for (const [at, ...args] of [
+        [twice, "questions", "--json"],
+        [twice, "questions", "--agent", "Claude", "--json"],
+        [twice, "plan", "status", "--all", "--json"],
+        [twice, "plan", "item", plain, "--json"],
+        [twice, "plan", "checkpoints", "--json"],
+        [third, "questions", "--json"],
+      ]) {
+        const said = await pym(at, ...args);
+        assert.equal(said.code, 0, said.stderr);
+        assert.doesNotMatch(said.stdout + said.stderr, /Quillwort/);
+      }
+      assert.throws(() => git("grep", "-q", "--untracked", "Quillwort"), {
+        status: 1,
+      });
+    };
+    await unseen();
+    const readHere = await pym(twice, "questions", "read", plain);
+    assert.match(readHere.stdout, /Only here[^]*Quillwort/);
+    await shareDraft({
+      ...saves,
+      question: plain,
+      by: sam,
+      as: "remark",
+      words: "Shade will do",
+      drafts: [secret],
+    });
+    await unseen();
+    const readAfter = await pym(twice, "questions", "read", plain);
+    assert.doesNotMatch(readAfter.stdout, /Quillwort|Only here/);
+    // The first look sets nothing up. What it prints does what it shows,
+    // run as it is by a shell, where Git may have another name.
+    const pine = "Pine & Sons' own";
+    const { draft: signed } = await draftOf({
+      ...plain3,
+      by: sam,
+      words: "It's shady",
+    });
+    const look3 = await pym(
+      third,
+      ...["questions", "share", plain3.question, signed, "--answer"],
+      ...["--even-if-built", "--by", pine, "--root", third],
+    );
+    assert.match(look3.stdout, /as Pine & Sons' own, for all/);
+    assert.deepEqual(await readdir(join(third, ".pymtheg")), ["shared"]);
+    const printed = look3.stdout
+      .split("\n")
+      .find((one) => one.endsWith(" --yes"));
+    assert.match(printed, /--even-if-built/);
+    execFileSync("sh", ["-c", printed.replace("pymtheg", '"$NODE" "$CLI"')], {
+      cwd: tmpdir(),
+      env: {
+        ...process.env,
+        NODE: process.execPath,
+        CLI: join(process.cwd(), "dist/cli/main.js"),
+      },
+      stdio: "pipe",
+    });
+    const signedBy = (await readQuestion({ ...at, question: plain })).answer;
+    assert.deepEqual([signedBy.title, signedBy.by.name], ["It's shady", pine]);
+  } finally {
+    await made.clean();
+    await p.clean();
+  }
+});
+
+describe("questions", { concurrency: true }, () => {
+  for (const args of cases) nodeTest(...args);
+});

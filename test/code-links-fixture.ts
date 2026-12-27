@@ -10,6 +10,16 @@ import { after } from "node:test";
 import { promisify } from "node:util";
 import { writeLocalTrust } from "../dist/project/local-trust.js";
 import { executeGraph } from "../dist/graph/commands.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import {
+  closeArchitectureStore,
+  openArchitectureStore,
+  readStoreDocument,
+  saveStoreCheckpoint,
+  storeActiveRevisionId,
+  storeDocumentPaths,
+} from "../dist/architecture/store.js";
 
 export const run = promisify(execFile);
 export const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");
@@ -104,6 +114,46 @@ export const project = () =>
     assert.equal(index.sync.complete, true);
     return root;
   });
+/** Starts v1 with A and B, in a plan of one document that defines A twice. */
+export async function planDefinedTwice(root: string) {
+  const at = { root, writer };
+  await changePlanVersion({
+    ...at,
+    source: "test",
+    action: "start",
+    id: "v1",
+    items: [
+      { item: "A", title: "A" },
+      { item: "B", title: "B" },
+    ],
+  });
+  const store = await openArchitectureStore(root, { writer });
+  try {
+    const head = storeActiveRevisionId(store)!;
+    await saveStoreCheckpoint(store, "Repeated A", "test", [
+      ...storeDocumentPaths(store, head)
+        .filter((path) => !path.startsWith("architecture/plan"))
+        .map((path) => readStoreDocument(store, head, path)),
+      {
+        path: "architecture/plan.json",
+        text: JSON.stringify({
+          schema: "pymtheg.plan/v1",
+          items: [
+            { ...newPlanItem("A"), title: "A" },
+            { ...newPlanItem("B"), title: "B" },
+            {
+              ...newPlanItem("A"),
+              title: "A again",
+              links: [{ kind: "depends-on", target: "plan:B" }],
+            },
+          ],
+        }),
+      },
+    ]);
+  } finally {
+    closeArchitectureStore(store);
+  }
+}
 export const byIdentity = <
   Row extends { link: { symbol: { identity: string } } },
 >(

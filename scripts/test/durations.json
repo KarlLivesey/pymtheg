@@ -1,9 +1,95 @@
 {
- "note": "test:full in CI (12 shards, 4 files at once, GitHub ubuntu-latest), main 0acc4173d, 2026-12-07",
+ "note": "test:full in CI (12 shards, 4 files at once, GitHub ubuntu-latest), main 0acc4173d, 2026-12-07; the plan-versions files, questions and plan-shown-states: side by side on a 32-core server, 2026-12-27",
  "listFloorMs": 1000,
- "units": 1262,
- "totalMs": 1549778,
+ "units": 1271,
+ "totalMs": 2037344,
  "files": [
+  {
+   "file": "test/questions.test.mjs",
+   "units": 6,
+   "ms": 214208,
+   "listed": [
+    {
+     "name": "questions a question is asked, answered, talked about and taken back",
+     "suites": [
+      "questions"
+     ],
+     "ms": 44487
+    },
+    {
+     "name": "questions what is dropped, brought by Git, or left by a worktree that is gone",
+     "suites": [
+      "questions"
+     ],
+     "ms": 43035
+    },
+    {
+     "name": "questions why something is as it is",
+     "suites": [
+      "questions"
+     ],
+     "ms": 39317
+    },
+    {
+     "name": "questions an agent is told what stands no more, and what is new",
+     "suites": [
+      "questions"
+     ],
+     "ms": 37177
+    },
+    {
+     "name": "questions between worktrees: an answer is given in one and taken in the other",
+     "suites": [
+      "questions"
+     ],
+     "ms": 36830
+    },
+    {
+     "name": "questions a draft stays on this machine until a person shares it",
+     "suites": [
+      "questions"
+     ],
+     "ms": 13362
+    }
+   ],
+   "wallMs": 44489
+  },
+  {
+   "file": "test/plan-versions.test.mjs",
+   "units": 4,
+   "ms": 210460,
+   "listed": [
+    {
+     "name": "plan versions plan versions: a decision or risk is done when settled; a requirement when what satisfies it is built",
+     "suites": [
+      "plan versions"
+     ],
+     "ms": 102663
+    },
+    {
+     "name": "plan versions plan versions: built comes from code links; finish needs every item built, dropped or carried",
+     "suites": [
+      "plan versions"
+     ],
+     "ms": 74196
+    },
+    {
+     "name": "plan versions planning records are rows that follow the active revision, filled for an older store on its next write",
+     "suites": [
+      "plan versions"
+     ],
+     "ms": 23749
+    },
+    {
+     "name": "plan versions drift compares planned connections by kind, and a record's parent with the code's containment",
+     "suites": [
+      "plan versions"
+     ],
+     "ms": 9852
+    }
+   ],
+   "wallMs": 102669
+  },
   {
    "file": "test/graph-rust-toolchain.test.mjs",
    "units": 11,
@@ -167,6 +253,19 @@
     }
    ],
    "wallMs": 29485
+  },
+  {
+   "file": "test/plan-versions-large.test.mjs",
+   "units": 1,
+   "ms": 60428,
+   "listed": [
+    {
+     "name": "plan versions have no entry limit: 10,001 items page from the store",
+     "suites": [],
+     "ms": 60428
+    }
+   ],
+   "wallMs": 60428
   },
   {
    "file": "test/graph-index-ownership.test.mjs",
@@ -416,6 +515,29 @@
    "wallMs": 31978
   },
   {
+   "file": "test/plan-shown-states.test.mjs",
+   "units": 3,
+   "ms": 30898,
+   "listed": [
+    {
+     "name": "the states are kept between calls while nothing they read changes",
+     "suites": [],
+     "ms": 12576
+    },
+    {
+     "name": "a record has one state for whoever finished, pulled or cloned its version",
+     "suites": [],
+     "ms": 12213
+    },
+    {
+     "name": "each state says what it comes from, and what to do next",
+     "suites": [],
+     "ms": 6109
+    }
+   ],
+   "wallMs": 30898
+  },
+  {
    "file": "test/graph-rust-selected-manifest.test.mjs",
    "units": 1,
    "ms": 29155,
@@ -427,49 +549,6 @@
     }
    ],
    "wallMs": 29155
-  },
-  {
-   "file": "test/plan-versions.test.mjs",
-   "units": 5,
-   "ms": 28428,
-   "listed": [
-    {
-     "name": "plan versions plan versions: built comes from code links; finish needs every item built, dropped or carried",
-     "suites": [
-      "plan versions"
-     ],
-     "ms": 15283
-    },
-    {
-     "name": "plan versions planning records are rows that follow the active revision, filled for an older store on its next write",
-     "suites": [
-      "plan versions"
-     ],
-     "ms": 4022
-    },
-    {
-     "name": "plan versions plan versions: a decision or risk is done when settled; a requirement when what satisfies it is built",
-     "suites": [
-      "plan versions"
-     ],
-     "ms": 3359
-    },
-    {
-     "name": "plan versions drift compares planned connections by kind, and a record's parent with the code's containment",
-     "suites": [
-      "plan versions"
-     ],
-     "ms": 3248
-    },
-    {
-     "name": "plan versions plan versions have no entry limit: 10,001 items page from the store",
-     "suites": [
-      "plan versions"
-     ],
-     "ms": 2516
-    }
-   ],
-   "wallMs": 15284
   },
   {
    "file": "test/graph-rust-toolchain-integrity.test.mjs",
