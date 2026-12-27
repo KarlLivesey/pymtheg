@@ -203,6 +203,10 @@ async function ownDirectory(path: string, what: string, mode?: number) {
 }
 async function protectLocalStorage(root: string): Promise<string[]> {
   const filesCreated: string[] = [];
+  const { refuseLaterDesign } = await import(
+    "../architecture/design-folder.js"
+  );
+  refuseLaterDesign(root);
   const storage = storageDirectory(root, "marker", true);
   await ownDirectory(storage, "Local architecture storage", 0o700);
   // The committed design folder (written on every design change) starts

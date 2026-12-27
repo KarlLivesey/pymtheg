@@ -7,6 +7,7 @@ import { readLastPlan, type SaidLastPlan } from "../../src/shared/last-plan";
 let said: SaidLastPlan = {
   refused: null,
   asks: false,
+  isLater: false,
   shown: true,
   count: 0,
 };

@@ -629,12 +629,14 @@ function App() {
     checkAsIEdit.turnOn();
     await runCheck("check", path);
   }
-  const { refused, asks, noPlan } = useLastPlan(planningChange.count, () =>
-    setPlanningChange((old) => ({
-      ...old,
-      count: old.count + 1,
-      at: performance.now(),
-    })),
+  const { refused, asks, isLater, noPlan } = useLastPlan(
+    planningChange.count,
+    () =>
+      setPlanningChange((old) => ({
+        ...old,
+        count: old.count + 1,
+        at: performance.now(),
+      })),
   );
   const waitingQuestions = useQuestionsWaiting(
     planningChange.count,
@@ -829,7 +831,7 @@ function App() {
     <SavingWaits
       value={
         refused
-          ? `The plan cannot be saved until ${asks ? "you have chosen which of two texts goes on" : "the design files are mended"}. ${refused}`
+          ? `The plan cannot be saved${isLater ? "" : ` until ${asks ? "you have chosen which of two texts goes on" : "the design files are mended"}`}. ${refused}`
           : undefined
       }
     >
@@ -1019,6 +1021,7 @@ function App() {
         {refused && !noPlan && (
           <LastPlanNotice
             refused={refused}
+            isLater={isLater}
             questions={waiting?.questions.length ?? 0}
             onLook={() => setVersionsOpen(true)}
           />
@@ -1056,7 +1059,7 @@ function App() {
           </details>
         )}
         {refused && noPlan && ["home", "map", "records"].includes(shown) && (
-          <NoPlanToShow refused={refused} />
+          <NoPlanToShow refused={refused} isLater={isLater} />
         )}
         {shown === "home" && !noPlan && (
           <Home

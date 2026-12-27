@@ -1519,6 +1519,36 @@ test("plan versions: built comes from code links; finish needs every item built,
       );
       assert.equal(await titleOf(), "Pulled title");
       await writeFile(r2, merged);
+      // A plan of a later release says what is needed, and finds no fault in
+      // what it does not know. This release writes no format; a wrong one is a
+      // fault like any other, and named.
+      const format = join(clone, ".pymtheg/design/format.json"),
+        version = join(clone, ".pymtheg/design/versions/v1/version.json"),
+        ours = await readFile(version, "utf8");
+      await assert.rejects(readFile(format), { code: "ENOENT" });
+      await writeFile(version, ours.replace("{", '{ "project": "shop",'));
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /Unrecognized key: "project"/,
+      );
+      for (const [text, says] of [
+        [
+          '{ "format": 2, "writtenBy": "0.12.0" }',
+          /^This plan needs a later Pymtheg \(it was written by 0\.12\.0\)\. Upgrade with pymtheg upgrade; nothing was changed\.$/,
+        ],
+        [
+          '{ "format": 2, "writtenBy": "\\u001b[31m" }',
+          /^This plan needs a later Pymtheg\. Upgrade with pymtheg upgrade; nothing was changed\.$/,
+        ],
+        ['{ "format": "2" }', /design\/format\.json is not valid: "format"/],
+        ['{ "format": 2', /design\/format\.json is not valid JSON at line 1/],
+      ]) {
+        await writeFile(format, text);
+        await assert.rejects(() => codeLinkHistory(cloned), { message: says });
+      }
+      await rm(format);
+      await writeFile(version, ours);
+      assert.equal(await titleOf(), "Pulled title");
       // A merge resolved by dropping R2's line from plan/order: refused
       // naming the file, and R2.json is kept.
       const order = join(clone, ".pymtheg/design/plan/order");

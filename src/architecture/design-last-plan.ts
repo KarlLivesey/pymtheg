@@ -17,6 +17,8 @@ import {
   stateDigest,
 } from "./design-folder.js";
 import { holdsDesignLock } from "./design-lock.js";
+import type { SaidLastPlan } from "../shared/last-plan.js";
+import { LaterDesign } from "./design-format.js";
 import { AskAPerson, questionsDigest } from "./design-question.js";
 import {
   heldDigest,
@@ -27,23 +29,11 @@ import {
 import { ArchitectureConflict } from "./import-merge.js";
 import { activeRevisionId } from "./store-records.js";
 
-export interface LastPlan {
-  /** Why the design files cannot be loaded; null when they are. */
-  refused: string | null;
-  /** They could be, and a person has to choose which of two texts goes on. */
-  asks: boolean;
-  /** Whether there is an earlier plan, which is then shown. */
-  shown: boolean;
-  /** Counts what is said here: a higher one is newer. 0 while the files were
-   * never refused. */
-  count: number;
-}
-
 /** Checkouts shown on a screen: while the folder cannot be loaded (a merge
  * with conflicts, a file that is no JSON), the plan is shown as the store has
  * it, with why beside it. Anyone else's read is refused: nobody acts on an
  * older plan without knowing. Saving is refused for all. */
-interface Screen extends LastPlan {
+interface Screen extends SaidLastPlan {
   /** What waits for a person's choice (design-question.ts). */
   questions: readonly DesignQuestion[];
   users: number;
@@ -67,6 +57,7 @@ export function readWhileRefused(root: string): () => void {
   const screen = screens.get(root) ?? {
     refused: null,
     asks: false,
+    isLater: false,
     shown: true,
     count: 0,
     questions: [],
@@ -83,14 +74,15 @@ export function readWhileRefused(root: string): () => void {
 }
 
 /** Whether the plan that is read is an older one, as the last read found it. */
-export function lastPlanRead(root: string): LastPlan {
-  const { refused, asks, shown, count } = screens.get(root) ?? {
+export function lastPlanRead(root: string): SaidLastPlan {
+  const { refused, asks, isLater, shown, count } = screens.get(root) ?? {
     refused: null,
     asks: false,
+    isLater: false,
     shown: true,
     count: 0,
   };
-  return { refused, asks, shown, count };
+  return { refused, asks, isLater, shown, count };
 }
 
 /** What waits for a person's choice, as the last read found it. */
@@ -104,9 +96,10 @@ function sayLastPlan(
   refused: string | null,
   shown: boolean,
   asks = false,
+  isLater = false,
 ) {
   if (screen.refused !== refused || screen.shown !== shown) screen.count++;
-  Object.assign(screen, { refused, asks, shown });
+  Object.assign(screen, { refused, asks, isLater, shown });
 }
 
 /** The folder as it is, by its files' stat keys where they are known. */
@@ -186,7 +179,13 @@ export async function orLastPlan<T>(
   } catch (error) {
     if (!(error instanceof ArchitectureConflict)) throw error;
     const shown = await hasPlan(root);
-    sayLastPlan(screen, error.message, shown, error instanceof AskAPerson);
+    sayLastPlan(
+      screen,
+      error.message,
+      shown,
+      error instanceof AskAPerson,
+      error instanceof LaterDesign,
+    );
     const questions = error instanceof AskAPerson ? error.questions : [];
     Object.assign(screen, { folder, questions, at: vouchClock(), notices });
     if (!shown) throw error;

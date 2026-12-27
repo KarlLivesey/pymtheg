@@ -9,7 +9,8 @@
  * folder another process is writing look like an outside change. Holding
  * this lock across the whole sequence keeps them apart. A checkout with
  * no `.pymtheg/` yet has no design data to keep apart, and gets no lock
- * file: the first write's initialisation makes the folder.
+ * file: the first write's initialisation makes the folder. Nobody gets it on
+ * a design that a later release wrote.
  *
  * The lock is a write transaction on a database file of its own, so a
  * process that stops releases it. It is re-entrant along one call chain (a
@@ -17,6 +18,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import { refuseLaterDesign } from "./design-folder.js";
 import { openDatabase, storageDirectory } from "../storage/local.js";
 import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
 
@@ -102,6 +104,7 @@ export async function withDesignLock<T>(
         count(root, "polling", -1);
       }
       try {
+        refuseLaterDesign(root);
         return await held.run(new Set([...(holding ?? []), root]), use);
       } finally {
         releaseWriteLock(db);
