@@ -120,7 +120,7 @@ export function Home({
             />
             <NextToBuild
               list={next}
-              onQuestions={() => onQuestion("")}
+              onQuestions={() => onPlan("next", { kind: "question" })}
               acceptance={
                 record.value
                   ? typeof acceptance === "string"

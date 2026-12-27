@@ -3,10 +3,10 @@ import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import { startStudio } from "../dist/studio/server.js";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
+import { withDesignLock } from "../dist/architecture/design-lock.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
@@ -125,22 +125,24 @@ try {
     ]),
     { code: "EACCES" },
   );
-  // While the folder is closed: Studio would finish the write once it can.
   const inFile = async (id, from, to) => {
     const path = join(folder, id + ".json"),
       text = await readFile(path, "utf8");
     assert.ok(text.includes(from), text);
-    await writeFile(path, text.replace(from, to));
+    const edited = text.replace(from, to);
+    await writeFile(path, edited);
+    return edited;
   };
-  await inFile("R1", "a password", "a key");
-  await inFile("R2", "Daily.", "Weekly.");
-  const another = await readFile(join(folder, "R1.json"), "utf8");
-  // At once, before Studio can finish its write in the open folder.
-  chmodSync(folder, 0o700);
-  writeFileSync(
-    join(folder, "R3.json"),
-    another.replace('"id": "R1"', '"id": "R3"'),
-  );
+  // Studio tries again and again to finish that write: not in between.
+  await withDesignLock(root, async () => {
+    const another = await inFile("R1", "a password", "a key");
+    await inFile("R2", "Daily.", "Weekly.");
+    await chmod(folder, 0o700);
+    await writeFile(
+      join(folder, "R3.json"),
+      another.replace('"id": "R1"', '"id": "R3"'),
+    );
+  });
   await third.goto(app.url + "&view=home");
   await third.reload();
   await third.getByRole("button", { name: "Look at both" }).click();
