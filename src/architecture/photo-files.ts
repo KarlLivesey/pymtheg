@@ -61,8 +61,15 @@ const nameOf = ({ bytes, kind }: Photo) =>
 export const isPhoto = (file: string) =>
   /^[0-9a-f]{32}\.(png|jpg|webp)$/.test(file);
 
+function refuseIfLarge(bytes: number, called: string) {
+  if (bytes > mostBytes)
+    throw refusePhoto(
+      `${called} has ${weight(bytes)}; a photo has at most ${weight(mostBytes)}.`,
+    );
+}
 /** The photo in these bytes, clean; refused under the name it was `called`. */
 export function newPhoto(bytes: Buffer, called: string): NewPhoto {
+  refuseIfLarge(bytes.length, called);
   let photo: Photo | undefined;
   try {
     photo = photoIn(bytes);
@@ -85,10 +92,7 @@ export function photoAt(path: string, called = path): NewPhoto {
     file = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
     const info = fstatSync(file);
     if (!info.isFile()) throw refusePhoto(`${called} is no file.`);
-    if (info.size > mostBytes)
-      throw refusePhoto(
-        `${called} has ${weight(info.size)}; a photo has at most ${weight(mostBytes)}.`,
-      );
+    refuseIfLarge(info.size, called);
     return newPhoto(readFileSync(file), called);
   } catch (error) {
     if (isFileError(error))

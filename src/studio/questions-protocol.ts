@@ -24,6 +24,7 @@ import type {
   QuestionList,
   QuestionRow,
 } from "../architecture/questions-list.js";
+import type { PhotoGoes, removePhoto } from "../architecture/photos.js";
 import type { QuestionDetail } from "../architecture/questions-read.js";
 import type { Why } from "../architecture/questions-why.js";
 
@@ -34,7 +35,9 @@ interface ForYou {
    * says of them holds for this one. */
   readAs: string | null;
 }
-export type QuestionPage = QuestionDetail & ForYou;
+export type QuestionPage = QuestionDetail & ForYou & Partial<InDesign>;
+/** What goes with the design already, for the words before one photo more. */
+type InDesign = Pick<FeedbackDetail, "photosInDesign">;
 export type FeedbackPage = FeedbackDetail & ForYou;
 /** Of questions alone, unless the page asks for feedback too (`feedback=1`). */
 export type QuestionsPage<Row = QuestionRow> = Omit<QuestionList, "items"> &
@@ -63,6 +66,10 @@ export type ShareResult = Outcome<Shared>;
 export type AskResult = Outcome<AskedQuestion>;
 export type WithdrawResult = Outcome<
   Awaited<ReturnType<typeof withdrawQuestion>>
+>;
+export type PhotoGoesResult = Outcome<PhotoGoes>;
+export type PhotoRemovedResult = Outcome<
+  Awaited<ReturnType<typeof removePhoto>>
 >;
 export type SayResult = Outcome<FeedbackChanged>;
 export type WriteResult = Outcome<WrittenMessage | FeedbackChanged>;

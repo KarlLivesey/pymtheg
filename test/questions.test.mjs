@@ -2630,6 +2630,69 @@ test("a photo stays on this machine until a person takes it into the design", as
     assert.deepEqual([await lies(tree), await lies(inThird.root)], [0, 0]);
     const { left } = await removePhoto({ ...third, photo });
     assert.deepEqual([left.length, (await inDesignOf(tree)).length], [1, 1]);
+    // Studio's page sends photos with the words, and gets one back as what it
+    // is and nothing that runs.
+    const app = await startStudio({ path: twice });
+    try {
+      const studio = (path, data) =>
+        fetch(new URL("/api/questions" + path, app.url), {
+          method: data ? "POST" : "GET",
+          headers: {
+            Authorization: "Bearer " + app.token,
+            ...(data ? { "Content-Type": "application/json" } : {}),
+          },
+          ...(data ? { body: JSON.stringify({ by: "Sam", ...data }) } : {}),
+        });
+      const sent = async (path, data) => (await studio(path, data)).json();
+      const drawn = (bytes) => ({
+        words: "Look",
+        photos: [{ data: bytes.toString("base64") }],
+      });
+      const { refused } = await sent("/say", drawn(Buffer.from("<svg/>")));
+      assert.equal(refused, "invalid-input");
+      const heavy = await sent("/say", drawn(Buffer.alloc(21 * 1024 * 1024)));
+      assert.match(heavy.message, /Photo 1 has 21 MB; a photo has at most 20/);
+      // One that is too large is refused, and what is sent after it arrives.
+      const large = { words: "x".repeat(9 * 1024 * 1024) };
+      for (let i = 0; i < 3; i++) {
+        const { status } = await studio("/draft", large);
+        assert.equal(status, 413);
+        await sent("?limit=1");
+        assert.equal((await studio("/say", {})).status, 400);
+      }
+      const { saved } = await sent("/say", drawn(noted));
+      const { question } = saved,
+        [{ file: name }] = saved.photos;
+      const got = await studio(`/photo?question=${question}&photo=${name}`);
+      assert.deepEqual(Buffer.from(await got.arrayBuffer()), clean);
+      assert.deepEqual(
+        [
+          "content-type",
+          "content-security-policy",
+          "x-content-type-options",
+        ].map((one) => got.headers.get(one)),
+        ["image/png", "default-src 'none'; sandbox", "nosniff"],
+      );
+      const meant = { question, photo: name };
+      const { saved: went } = await sent("/photo/with-design", meant);
+      assert.deepEqual([went.photo.where, went.inDesign.count], ["design", 1]);
+      const page = await sent(`/one?question=${question}`);
+      assert.deepEqual(
+        [page.photos[0].where, page.photosInDesign.count],
+        ["design", 1],
+      );
+      const { saved: gone } = await sent("/photo/remove", meant);
+      assert.deepEqual(
+        [gone.wasInDesign, gone.photo.where],
+        [true, "not-here"],
+      );
+      assert.equal(
+        (await studio(`/photo?question=${question}&photo=${name}`)).status,
+        404,
+      );
+    } finally {
+      await app.close();
+    }
     // An agent hands over what is in the project or the temporary folder, and
     // no other picture of this machine, whatever its name says.
     const client = await connect(twice);
