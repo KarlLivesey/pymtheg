@@ -427,6 +427,7 @@ function nextList(reading: Reading): Listed {
         (n
           ? {
               brief: `waits for ${String(waits_for)}`,
+              waitsOn: String(waits_for),
               more: Number(n) - 1,
               waits: true,
             }

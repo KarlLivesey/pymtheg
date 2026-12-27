@@ -12,9 +12,50 @@
 .home-unread {
   padding: var(--space-6) var(--space-4);
 }
-.home-next {
+.home-main {
   min-width: 0;
+}
+:is(.home-next, .home-waits) {
   padding: var(--space-4) var(--space-6) var(--space-6) var(--space-4);
+}
+.home-first-awaited {
+  padding: var(--space-4);
+}
+.home-waits + .home-next {
+  padding-top: 0;
+}
+.home-question {
+  margin-bottom: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--corner-panel);
+  background: var(--canvas);
+}
+.home-waits > .button {
+  margin: var(--space-1) 0 var(--space-3);
+}
+.home-asked {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--corner);
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.home-asked:hover {
+  background: var(--canvas);
+}
+.home-asked :is(strong, small) {
+  display: block;
+}
+.home-asked small {
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.home-waits > .text-link {
+  min-height: 24px;
+  margin: var(--space-2) var(--space-4);
 }
 .home-beside {
   display: grid;
@@ -24,7 +65,7 @@
   padding: var(--space-4) var(--space-6) var(--space-6);
   border-left: 1px solid var(--line);
 }
-.home header {
+.home section > header {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -32,7 +73,7 @@
   min-height: 28px;
   margin-bottom: var(--space-2);
 }
-.home h2 {
+.home section > header > h2 {
   margin: 0;
   font-size: var(--text-lead);
   line-height: 28px;
@@ -200,6 +241,10 @@
   background: var(--canvas);
 }
 @media (max-width: 920px) {
+  /* What is below comes into sight only where it stays. */
+  .home-first-awaited {
+    min-height: 100vh;
+  }
   .home {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -207,7 +252,7 @@
     border-top: 1px solid var(--line);
     border-left: 0;
   }
-  :is(.home-next, .home-beside) {
+  :is(.home-next, .home-waits, .home-beside) {
     padding-inline: var(--space-3);
   }
 }
@@ -218,6 +263,9 @@
   }
   .home-next .version-progress {
     margin-left: 0;
+  }
+  .home-question {
+    padding: var(--space-3);
   }
   .home-first {
     grid-template-columns: 14px minmax(28px, max-content) minmax(0, 1fr);

@@ -90,10 +90,10 @@ export interface QuestionDetail {
   waitsFor?: string;
   /** Given only to a reader who said who they are. */
   waitsForYou?: true;
-  /** Their answer would settle it. */
-  youDecide?: true;
   /** What it waits for is a reply: somebody only asked back. */
   askedBack?: true;
+  /** Their answer would settle it. */
+  youDecide?: true;
   /** For whom it would wait if they asked back. */
   asksBack?: string;
   /** The last answer is theirs, and can be taken back. */

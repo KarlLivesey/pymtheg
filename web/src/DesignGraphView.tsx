@@ -142,6 +142,7 @@ export function DesignGraphView({
   ask,
   onShown,
   onOpenView,
+  waits,
   recordChanges,
   planningChanges,
   symbols,
@@ -156,6 +157,8 @@ export function DesignGraphView({
   onShown: (address: Address, position: DesignPosition) => void;
   /** Another view of the plan. */
   onOpenView: (view: string) => void;
+  /** How many questions wait for whoever is here. */
+  waits: number;
   recordChanges: number;
   /** A plan or code-link change refreshes the graph and record card. */
   planningChanges: number;
@@ -440,6 +443,7 @@ export function DesignGraphView({
   const views = (
     <PlanViews
       current="map"
+      waits={waits}
       onChoose={(view) => {
         if (view !== "map") return onOpenView(view);
         // Pressed again, it is the way back to the whole map.

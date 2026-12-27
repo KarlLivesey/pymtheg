@@ -74,6 +74,8 @@ export interface RowTrouble {
   drift?: true;
   /** Only waiting, or waited for: nothing is wrong with it. */
   waits?: true;
+  /** The first record it waits for. */
+  waitsOn?: string;
 }
 export interface PlanListRow {
   id: string;

@@ -595,9 +595,59 @@ try {
   await words.fill("The old one");
   await page.getByRole("button", { name: "Decide", exact: true }).click();
   await expect(said).toHaveText("Decided: The old one");
+  // Home asks the first that waits, with its number there and in the plan; it
+  // is answered in place, stays to be undone, and the next comes by a press.
+  await answerQuestion({
+    root,
+    source,
+    by: { name: "Robin", is: "person" },
+    question: road,
+    reply: { choice: "a" },
+  });
+  await asked("Which sail is it?", { choices: [{ title: "The red one" }] });
+  await asked("Which knot is it?");
+  const homeLink = page.getByRole("link", { name: "Home", exact: true });
+  await expect(homeLink).toHaveAccessibleDescription(
+    "2 questions wait for you",
+  );
+  await expect(
+    page.getByRole("button", { name: "Questions", exact: true }),
+  ).toHaveAccessibleDescription("2 wait for you");
+  await homeLink.click();
+  const waits = page.getByRole("region", { name: "Waits for you" });
+  const saidThere = waits.getByRole("status");
+  // A more urgent one does not take its place under somebody's hands.
+  await askQuestion({
+    root,
+    source,
+    by: claude,
+    ask: {
+      title: "Which flag is it?",
+      situation: "",
+      about: [{ of: "record", id: "R1" }],
+      meanwhile: "waits",
+    },
+  });
+  await expect(waits.getByRole("link", { name: /Which flag/ })).toBeVisible();
+  await waits.getByRole("button", { name: /^The red one/ }).click();
+  await expect(saidThere).toHaveText("Decided: The red one");
+  await expect(waits.getByRole("button", { name: "Undo" })).toBeVisible();
+  await waits.getByRole("button", { name: "Next question" }).click();
+  await expect(
+    waits.getByRole("heading", { name: "Which flag is it?" }),
+  ).toBeVisible();
+  await words.fill("The old flag");
+  await words.press("ControlOrMeta+Enter");
+  await expect(saidThere).toHaveText("Decided: The old flag");
+  await expect(homeLink).toHaveAccessibleDescription(
+    "1 question waits for you",
+  );
+  await page.goBack();
+  await expect(list).toBeVisible();
+  await expect(waits).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "‹ All questions" }).click();
-  await expect(list).toContainText("Answered 3");
+  await expect(list).toContainText("Answered 6");
   await expect(page.locator(".question-page")).toHaveCount(0);
   console.log(
     "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location, a code connection and requires parts; a value-equal change is no edit; accessibility passed.",

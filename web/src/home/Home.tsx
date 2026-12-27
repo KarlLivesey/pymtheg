@@ -11,8 +11,10 @@ import { FirstSteps } from "./FirstSteps";
 import { NeedsAttention } from "./NeedsAttention";
 import { EmptyVersion, NextToBuild } from "./NextToBuild";
 import { NotRead } from "./NotRead";
+import type { QuestionsWaiting } from "../questions/useQuestionsWaiting";
 import { Since } from "./Since";
 import { useRead } from "./useRead";
+import { useOpenQuestion, WaitsForYou, withoutAsked } from "./WaitsForYou";
 import "./home.css";
 
 /** The first, and as many after it as are taken in at once. */
@@ -21,6 +23,8 @@ const wrongShown = 3;
 
 export function Home({
   changes,
+  waiting,
+  onQuestion,
   designs,
   onDesign,
   onDesigns,
@@ -33,6 +37,10 @@ export function Home({
 }: {
   /** Another number whenever the plan or its code changed. */
   changes: number;
+  /** The questions that wait for whoever is here. */
+  waiting: QuestionsWaiting;
+  /** Opens one in the plan; none is all of them. */
+  onQuestion: (question: string) => void;
   /** What the last checks found in the designs. */
   designs: readonly DesignKnown[];
   onDesign: (design: DesignKnown) => void;
@@ -51,15 +59,18 @@ export function Home({
   const data = overview.value;
   // Asked for once it is known that there is a plan.
   const planned = data?.available || overview.error ? true : null;
-  const next = useRead<PlanList>(
+  const nextRead = useRead<PlanList>(
     planned && `architecture/plan-list?view=next&offset=0&limit=${nextShown}`,
     round,
   );
-  const wrong = useRead<PlanList>(
+  const wrongRead = useRead<PlanList>(
     planned &&
       `architecture/plan-list?view=attention&offset=0&limit=${wrongShown}`,
     round,
   );
+  const question = useOpenQuestion(waiting);
+  const next = withoutAsked(nextRead, waiting),
+    wrong = withoutAsked(wrongRead, waiting);
   const first = next.value?.items[0];
   const record = useRead<{ data?: { acceptance?: unknown } }>(
     next.value && first
@@ -102,24 +113,42 @@ export function Home({
   return (
     <section className="home" aria-label="Home" tabIndex={-1}>
       {failed && <NotRead error={failed} rows={0} onRetry={retry} />}
-      <NextToBuild
-        list={next}
-        acceptance={
-          record.value
-            ? typeof acceptance === "string"
-              ? acceptance.trim()
-              : ""
-            : undefined
-        }
-        onOpen={onRecord}
-        onAll={() => onPlan("next")}
-        noRecords={data?.records === false}
-        onVersion={(inForm) =>
-          onPlan("versions", undefined, inForm ? "form" : undefined)
-        }
-        onDocuments={() => onPlan("documents")}
-        onRetry={retry}
-      />
+      <div className="home-main">
+        {waiting.list.value || waiting.list.error ? (
+          <>
+            <WaitsForYou
+              waiting={waiting}
+              open={question}
+              onQuestion={onQuestion}
+              onRecord={onRecord}
+            />
+            <NextToBuild
+              list={next}
+              isAsked={!!nextRead.value?.items.length}
+              acceptance={
+                record.value
+                  ? typeof acceptance === "string"
+                    ? acceptance.trim()
+                    : ""
+                  : undefined
+              }
+              onOpen={onRecord}
+              onAll={() => onPlan("next")}
+              noRecords={data?.records === false}
+              onVersion={(inForm) =>
+                onPlan("versions", undefined, inForm ? "form" : undefined)
+              }
+              onDocuments={() => onPlan("documents")}
+              onRetry={retry}
+            />
+          </>
+        ) : (
+          // What stands first is not known yet: what is drawn does not move.
+          <div className="home-first-awaited">
+            <NotRead error="" rows={5} onRetry={retry} />
+          </div>
+        )}
+      </div>
       <div className="home-beside">
         <NeedsAttention
           list={wrong}

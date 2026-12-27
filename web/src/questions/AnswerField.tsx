@@ -51,10 +51,12 @@ export function AnswerField({
   const draft = useAnswerDraft(question);
   const words = draft?.words ?? "",
     own = words.trim();
+  // Nothing but blanks is not begun yet.
+  const begun = own && draft ? draft.as : begunNow(detail, isRemark);
   const write = (next: string) => {
     keepAnswerDraft(question, {
-      as: draft?.as ?? begunNow(detail, isRemark),
-      seen: draft?.seen ?? turnsTotal,
+      as: begun,
+      seen: own && draft ? draft.seen : turnsTotal,
       words: next,
     });
     unask();
@@ -104,16 +106,13 @@ export function AnswerField({
     else if (does === "answer") answer({ words: own });
     else say(does === "asks-back");
   };
-  const [first, beside] = waysOf(
-    detail,
-    draft?.as ?? begunNow(detail, isRemark),
-  );
+  const [first, beside] = waysOf(detail, begun);
   const latest = turns[0];
   const saving = isSaving ? "Saving…" : undefined;
   const reason = saving ?? (own ? undefined : "Write first");
   return (
     <div className="answer-field" aria-busy={isSaving}>
-      {draft && turnsTotal > draft.seen && latest && (
+      {own && draft && turnsTotal > draft.seen && latest && (
         <p className="answer-news" role="status">
           {latest.by.name}{" "}
           {latest.takesBack ? "took an answer back" : "answered"} while you were

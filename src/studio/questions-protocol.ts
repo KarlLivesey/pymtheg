@@ -17,8 +17,12 @@ interface ForYou {
    * says of them holds for this one. */
   readAs: string | null;
 }
-export type QuestionsPage = QuestionList & ForYou;
 export type QuestionPage = QuestionDetail & ForYou;
+export type QuestionsPage = QuestionList &
+  ForYou & {
+    /** The first that waits for them, whole, where the page asked for it. */
+    first?: QuestionPage;
+  };
 
 /** What became of what somebody did to a question. Refused, nothing was saved:
  * something is built on the answer before, somebody else answered meanwhile,

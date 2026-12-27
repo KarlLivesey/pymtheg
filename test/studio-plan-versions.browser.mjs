@@ -103,7 +103,9 @@ try {
     await expect(
       page.getByRole("heading", { level: 1, name: "Home" }),
     ).toBeVisible();
-    await expect(next.getByRole("status")).toBeVisible();
+    // Until it is known whether a question comes first, only its place is there.
+    await expect(home.getByRole("status").first()).toBeVisible();
+    await expect(next).toHaveCount(0);
   } finally {
     lock.exec("ROLLBACK");
     lock.close();

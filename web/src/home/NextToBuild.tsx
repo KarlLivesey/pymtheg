@@ -35,6 +35,7 @@ export function NextToBuild({
   list,
   acceptance,
   noRecords,
+  isAsked,
   onOpen,
   onAll,
   onVersion,
@@ -47,6 +48,8 @@ export function NextToBuild({
   acceptance: string | undefined;
   /** The plan holds documents only. */
   noRecords: boolean;
+  /** Something is next, if only what is asked above. */
+  isAsked: boolean;
   onOpen: (record: string) => void;
   onAll: () => void;
   onVersion: (inForm: boolean) => void;
@@ -97,6 +100,8 @@ export function NextToBuild({
               : "All in build order"}
           </button>
         </>
+      ) : isAsked ? (
+        <p className="home-quiet">What comes next is settled by your answer.</p>
       ) : (
         <NoneLeft
           version={version}

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 // One question: waiting, it is answered here; answered, the answer is the
 // heading, and below it what else was offered and what became of it.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { WrittenMessage } from "../../../src/architecture/questions-change";
-import type { Resting } from "../../../src/architecture/questions-read";
 import type {
   QuestionPage,
   TakeBackResult,
@@ -11,10 +10,10 @@ import type {
 import { counted } from "../app-helpers";
 import { moment } from "../home/since-sentence";
 import { Button } from "../ui/Button";
-import { shownState } from "../ui/state";
-import { StateMark } from "../ui/StateMark";
 import { AnswerField } from "./AnswerField";
 import { restoreAnswerDraft, useAnswerDraft } from "./answer-drafts";
+import { Choices } from "./Choices";
+import { QuestionAround } from "./QuestionAround";
 import { QuestionSign } from "./QuestionSign";
 import { QuestionTurns } from "./QuestionTurns";
 import { forWhom, stillSaid, whoAsks, type Said } from "./question-words";
@@ -27,11 +26,14 @@ type TakenBack = Extract<TakeBackResult, { saved: unknown }>["saved"];
 
 export function QuestionDetail({
   detail,
+  isBrief = false,
   onChanged,
   onEarlier,
   onOpenRecord,
 }: {
   detail: QuestionPage;
+  /** Only what one answers with, in a place that shows other things too. */
+  isBrief?: boolean;
   onChanged: () => void;
   onEarlier: () => void;
   onOpenRecord: (record: string) => void;
@@ -39,6 +41,8 @@ export function QuestionDetail({
   const { question, title, asked, answer, waitsFor, waitsForYou, stands } =
       detail,
     { turnsTotal, talk } = detail;
+  // Home can have one open while the plan behind it has one too.
+  const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const [wants, setWants] = useState<"answer" | "remark" | null>(null);
   const draft = useAnswerDraft(question);
@@ -74,8 +78,8 @@ export function QuestionDetail({
   }, [last]);
   // Chosen far down in the list, it is in sight.
   useEffect(() => {
-    heading.current?.scrollIntoView({ block: "nearest" });
-  }, []);
+    if (!isBrief) heading.current?.scrollIntoView({ block: "nearest" });
+  }, [isBrief]);
   const done = (next: Said) => {
     setLast(next);
     setWants(null);
@@ -137,27 +141,9 @@ export function QuestionDetail({
     </Button>
   );
   const isUndoAbove = !!said || !isSettled;
-  const others =
-    isSettled && open !== "answer"
-      ? (detail.offer?.choices ?? []).filter((one) => one.id !== answer.choice)
-      : [];
   const held = detail.holdsUp.total;
-  const files = [asked, ...detail.turns].flatMap((one) =>
-    (one.about ?? []).flatMap((about) =>
-      about.of === "file" && typeof about.path === "string"
-        ? [
-            about.path +
-              (typeof about.line === "number" ? `, line ${about.line}` : ""),
-          ]
-        : [],
-    ),
-  );
   return (
-    <article
-      ref={page}
-      className="question-page"
-      aria-labelledby="question-title"
-    >
+    <article ref={page} className="question-page" aria-labelledby={titleId}>
       <header>
         <p className="question-meta">
           <QuestionSign
@@ -200,7 +186,7 @@ export function QuestionDetail({
             <strong> · holds up {counted(held, "record", "records")}</strong>
           )}
         </p>
-        <h2 id="question-title" ref={heading} tabIndex={-1}>
+        <h2 id={titleId} ref={heading} tabIndex={-1}>
           {isSettled ? answer.title : title}
         </h2>
         {isSettled && <p className="question-meta">{title}</p>}
@@ -230,6 +216,9 @@ export function QuestionDetail({
       )}
       {!isSettled && turnsTotal + talk.total > 0 && (
         <QuestionTurns detail={detail} onEarlier={onEarlier} />
+      )}
+      {isAsked && !isSettled && detail.offer && (
+        <Choices title="The choices" choices={detail.offer.choices} />
       )}
       {stands !== "set-aside" &&
         (isAsked ? (
@@ -286,76 +275,15 @@ export function QuestionDetail({
           </button>
         </p>
       )}
-      {others.length > 0 && (
-        <section>
-          <h3>What else was offered</h3>
-          <dl className="question-others">
-            {others.map((one) => (
-              <div key={one.id}>
-                <dt>{one.title}</dt>
-                {one.means && <dd>{one.means}</dd>}
-              </div>
-            ))}
-          </dl>
-        </section>
-      )}
-      <Records
-        title={isSettled ? "What rests on it" : "It is about"}
-        {...detail.rests}
-        onOpen={onOpenRecord}
-      />
-      {files.length > 0 && (
-        <p className="question-meta">In {[...new Set(files)].join("; ")}</p>
-      )}
-      {isSettled && (
-        <details
-          className="question-before"
-          // What was said since the answer is not to be looked for.
-          open={(talk.messages[0]?.at ?? "") > (answer.at ?? "")}
-        >
-          <summary>
-            How it was settled:{" "}
-            {counted(turnsTotal + talk.total, "message", "messages")}
-          </summary>
-          {detail.situation && (
-            <p className="question-text">{detail.situation}</p>
-          )}
-          <QuestionTurns detail={detail} onEarlier={onEarlier} />
-        </details>
+      {!isBrief && (
+        <QuestionAround
+          detail={detail}
+          isSettled={isSettled}
+          isChanging={open === "answer"}
+          onEarlier={onEarlier}
+          onOpenRecord={onOpenRecord}
+        />
       )}
     </article>
-  );
-}
-
-function Records({
-  title,
-  total,
-  records,
-  onOpen,
-}: {
-  title: string;
-  total: number;
-  records: Resting[];
-  onOpen: (record: string) => void;
-}) {
-  if (!total) return null;
-  return (
-    <section>
-      <h3>{title}</h3>
-      <ul className="question-records">
-        {records.map(({ record, title: name, state }) => (
-          <li key={record}>
-            <button type="button" onClick={() => onOpen(record)}>
-              <code>{record}</code>
-              <span>{name}</span>
-              <StateMark state={shownState(state)} />
-            </button>
-          </li>
-        ))}
-      </ul>
-      {total > records.length && (
-        <p className="question-meta">and {total - records.length} more</p>
-      )}
-    </section>
   );
 }
