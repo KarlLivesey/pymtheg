@@ -1273,7 +1273,8 @@ gone. `discard` throws away an agent's own.
 
 `why` says why something is as it is: `about` a record, a place or symbol in the
 code, or words. It gives what somebody decided and said, what else was offered
-and what stood before, at most five `reasons`, the nearest first. An open
+and what stood before, at most five `reasons`, the nearest first. What a choice
+`means`, in the words of whoever offered it, stands apart from what each `said`. An open
 question is in `undecided`, and what was proposed, dropped or superseded in
 `fallen`: neither is a reason. A reason with a `caution` may be about the code as
 it was. Where nothing says why, `reasons`

@@ -44,8 +44,13 @@ import type { PlanItem } from "./schema.js";
 
 /** One thing that was decided or told. */
 export interface Reason {
-  /** What stands, in one line, and all of it where that is more. */
+  /** What stands, in one line. */
   because: string;
+  /** What the choice means, in the words of whoever offered it. */
+  means?: string;
+  /** What each said who decided it, in order: also whose words were agreed to. */
+  said: { by?: string; words: string }[];
+  /** All of it as the plan has it, where nobody said it in an answer. */
   text?: string;
   by?: Who;
   agreedWith?: string;
@@ -650,6 +655,7 @@ function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
   if (!isQuestion(subject))
     return {
       because: subject.title,
+      said: [],
       ...(subject.detail.trim() ? { text: cut(subject.detail.trim()) } : {}),
       decision: subject.id,
       notTaken: [],
@@ -673,9 +679,7 @@ function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
   );
   return {
     because: answer.title,
-    ...(answer.text && answer.text !== answer.title
-      ? { text: cut(answer.text) }
-      : {}),
+    ...whoseWords(turns, answer),
     ...(answer.by ? { by: answer.by } : {}),
     ...(answer.agreedWith ? { agreedWith: answer.agreedWith } : {}),
     ...(answer.at ? { at: answer.at } : {}),
@@ -714,6 +718,26 @@ function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
       })),
     ...how,
   };
+}
+/** What was said, each by whom, and apart from that what the choice means. */
+function whoseWords(
+  turns: ReturnType<typeof turnsOf>,
+  { title, text, turn, choice }: NonNullable<Question["answer"]>,
+): Pick<Reason, "means" | "said" | "text"> {
+  if (turn === undefined)
+    return { said: [], ...(text && text !== title ? { text: cut(text) } : {}) };
+  const said: Reason["said"] = [];
+  for (let at: number | undefined = turn; at !== undefined; ) {
+    const { by, words, choices, agrees }: Partial<Answer> = turns[at]!;
+    // An offer's words lead to its choices, and the title says short ones whole.
+    if (words && !choices && words !== title)
+      said.unshift({ ...(by ? { by: by.name } : {}), words: cut(words) });
+    at = agrees !== undefined && agrees < at ? agrees : undefined;
+  }
+  const means = turns
+    .flatMap(({ choices }) => choices ?? [])
+    .find(({ id }) => id === choice)?.means;
+  return { ...(means ? { means: cut(means, 600) } : {}), said };
 }
 /** What was settled earlier and is not any more, the latest first. */
 function stoodBefore(

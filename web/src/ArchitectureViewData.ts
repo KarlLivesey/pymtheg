@@ -410,7 +410,8 @@ export function useArchitectureOverview({
       setOpening(null);
     } catch (e) {
       if (signal.aborted) return;
-      underWay.current = null;
+      // It stays wanted: the list can have a record already that comes to
+      // this view with the next reading, which then opens it.
       setOpening({
         ...pending,
         error: e instanceof Error ? e.message : String(e),

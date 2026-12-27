@@ -3440,6 +3440,42 @@ test("a planning record shows its requirement links to code and their state afte
       "Q8",
       clock,
     ]);
+    // Why it is so: what is open, and what was decided in whose words.
+    const { saved } = await ok("questions/ask", {
+      by: "Robin",
+      ask: {
+        title: "How often does it read?",
+        for: "person",
+        choices: [
+          { title: "Weekly", means: "Little to read." },
+          { title: "Daily" },
+        ],
+        about: [{ of: "record", id: "N3" }],
+      },
+    });
+    await ok("questions/answer", {
+      by: "Sam",
+      question: saved.question,
+      seen: 0,
+      reply: { choice: "a", words: "Nobody looks sooner." },
+    });
+    const why = await ok("questions/why?about=N3");
+    assert.deepEqual(
+      [
+        why.reasons.map(({ because, means, said }) => [because, means, said]),
+        why.undecided.map((one) => one.id),
+      ],
+      [
+        [
+          [
+            "Weekly",
+            "Little to read.",
+            [{ by: "Sam", words: "Nobody looks sooner." }],
+          ],
+        ],
+        [clock],
+      ],
+    );
     // Drift is read one page at a time (100 of a kind, a hang backstop):
     // the gaps it lists say how many there are in all. D0 supports 101
     // records, each with its own code, and no code connects them.
