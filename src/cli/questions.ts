@@ -39,6 +39,7 @@ import {
 import { errorMessage } from "../shared/error-message.js";
 import { commandLine, optionWords } from "./command-line.js";
 import { feedbackCommand } from "./feedback.js";
+import { addedLines, photoCommand, photoLines, photosAt } from "./photos.js";
 import {
   doing,
   indented,
@@ -75,11 +76,14 @@ export const questionsUsage = `pymtheg questions [SUBCOMMAND] [--root DIRECTORY]
   take-back QUESTION [--seen N] [--even-if-built]
                                          undo your own last answer, while nobody has said anything
                                          since; what waited waits again
-  write QUESTION TEXT                    say something about it; it settles nothing
+  write QUESTION TEXT [--photo FILE]...  say something about it; it settles nothing
   ask-back QUESTION TEXT                 ask the other side; it is their turn then
   resolve QUESTION [TEXT]                no more to say about an answered question; what an
                                          agent says so waits for a person to agree
   reopen QUESTION [TEXT]                 it is not resolved
+  photo QUESTION PHOTO [--with-design | --remove]
+                                         where a photo is. It stays on this machine until a person
+                                         takes it into the design; Git then keeps it for good
   withdraw QUESTION [--reason TEXT]      set it aside; nothing waits for it any more
   draft QUESTION TEXT                    say something only here, on this machine: to think it
                                          over, with an agent too. read shows it
@@ -212,9 +216,10 @@ function detailLines(detail: QuestionDetail, again: Again): string[] {
         : []),
     ]),
     ...(detail.talk.messages.length ? ["Talk, the latest first:"] : []),
-    ...detail.talk.messages.flatMap(({ by, at, words, does }) => [
+    ...detail.talk.messages.flatMap(({ by, at, words, does, photos }) => [
       `  ${spoken(by)} · ${at}${doing[does ?? ""] ?? ""}`,
       ...(words ? indented(words, "     ") : []),
+      ...photoLines(photos, "     "),
     ]),
     ...(detail.onlyHere
       ? [
@@ -274,6 +279,9 @@ const options = {
   "even-if-built": { type: "boolean" },
   answer: { type: "boolean" },
   yes: { type: "boolean" },
+  photo: { type: "string", multiple: true },
+  "with-design": { type: "boolean" },
+  remove: { type: "boolean" },
   reason: { type: "string" },
   "talk-offset": { type: "string" },
   limit: { type: "string" },
@@ -288,8 +296,9 @@ const takes: Record<string, readonly Option[]> = {
   answer: ["file", "words", "title", "agree", "seen", "even-if-built"],
   "take-back": ["seen", "even-if-built"],
   withdraw: ["reason"],
-  write: [],
-  "ask-back": [],
+  write: ["photo"],
+  "ask-back": ["photo"],
+  photo: ["with-design", "remove", "yes"],
   resolve: [],
   reopen: [],
   draft: [],
@@ -345,7 +354,12 @@ const goneLines = ({ removed, stillThere, left }: DraftsGone) => [
     ? [`${drafts(left - stillThere.length)} of it left, only here.`]
     : []),
 ];
-const alsoOfFeedback = new Set(["read", "take-back", ...Object.keys(talk)]);
+const alsoOfFeedback = new Set([
+  "read",
+  "take-back",
+  "photo",
+  ...Object.keys(talk),
+]);
 const always: readonly Option[] = ["root", "json", "by", "agent"];
 
 export async function questionsCommand(
@@ -381,7 +395,7 @@ export async function questionsCommand(
       !takesDrafts &&
       (rest.length ||
         (second !== undefined &&
-          !["answer", "draft"].includes(sub) &&
+          !["answer", "draft", "photo"].includes(sub) &&
           !(sub in talk)))
     )
       throw usage(`Too many words after ${sub}. Put a text in quotes.`);
@@ -427,6 +441,8 @@ export async function questionsCommand(
             "ask",
           )
         : undefined;
+    // Looked at before anything is set up or written.
+    const photos = photosAt(values.photo);
     const { root, is, name, who } = await speaker(
       values,
       signal,
@@ -580,6 +596,18 @@ export async function questionsCommand(
           ...goneLines(done),
         ];
       }
+    } else if (sub === "photo") {
+      ({ data, lines } = await photoCommand(
+        { ...common, question: question() },
+        second,
+        {
+          withDesign: !!values["with-design"],
+          yes: !!values.yes,
+          remove: !!values.remove,
+        },
+        who,
+        () => again({}),
+      ));
     } else if (sub in talk) {
       const does = talk[sub];
       const done = await writeToQuestion({
@@ -588,12 +616,14 @@ export async function questionsCommand(
         by: who(),
         ...(second !== undefined ? { words: second } : {}),
         ...(does ? { does } : {}),
+        photos,
       });
       data = done;
       lines = [
         done.already
           ? `${done.question} says that already.`
           : `Written under ${done.question}${done.waitsFor ? `. It waits for ${target(done.waitsFor)}` : ""}. It goes ${done.askedIn ? `to ${done.askedIn}, and from there ` : ""}with the design into Git.`,
+        ...addedLines(done.already ? {} : done),
       ];
     } else if (sub === "read") {
       const { "talk-offset": from } = number("talk-offset");

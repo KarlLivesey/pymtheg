@@ -20,6 +20,7 @@ import type { Does } from "../architecture/question-talk.js";
 import { errorMessage } from "../shared/error-message.js";
 import { commandLine, optionWords } from "./command-line.js";
 import { becameWords, listLines, placeWords } from "./questions-list.js";
+import { addedLines, photoCommand, photoLines, photosAt } from "./photos.js";
 import {
   doing,
   indented,
@@ -36,16 +37,21 @@ import { designWaits } from "./waiting.js";
 export const feedbackUsage = `pymtheg feedback [SUBCOMMAND] [--root DIRECTORY] [--json]
   [list] [--limit N] [--offset N]        what waits for you, then for others; then what is
                                          resolved. "pymtheg questions" has it with the questions
-  say TEXT [--about PLACE]...            say what you notice. PLACE is a record (R1), a file or a
+  say TEXT [--about PLACE]... [--photo FILE]...
+                                         say what you notice. PLACE is a record (R1), a file or a
                                          line (src/store.ts:40); without one it is about the
                                          project. A line is found again when it has moved
   read FEEDBACK [--limit N] [--offset N] what was said, where that is now, and all under it
-  write FEEDBACK TEXT [--became RECORD]  say something under it, or which record came of it
+  write FEEDBACK [TEXT] [--became RECORD] [--photo FILE]...
+                                         say something under it, or which record came of it
   ask-back FEEDBACK TEXT                 ask the other side; it is their turn then
   resolve FEEDBACK [TEXT]                it is done; what an agent says so waits for a person to
                                          agree
   reopen FEEDBACK [TEXT]                 it is not resolved
   take-back FEEDBACK                     remove your own, while nobody else has written under it
+  photo FEEDBACK PHOTO [--with-design | --remove]
+                                         where a photo is. It stays on this machine until a person
+                                         takes it into the design; Git then keeps it for good
 It waits for an agent, and for a person where an agent began it or asks back.
 You are a person, called as in Git's user.name if you trust this project, or --by NAME.
 An agent says so: --agent NAME.
@@ -58,6 +64,10 @@ const options = {
   agent: { type: "string" },
   about: { type: "string", multiple: true },
   became: { type: "string" },
+  photo: { type: "string", multiple: true },
+  "with-design": { type: "boolean" },
+  remove: { type: "boolean" },
+  yes: { type: "boolean" },
   limit: { type: "string" },
   offset: { type: "string" },
 } as const;
@@ -67,12 +77,13 @@ const always: readonly Option[] = ["root", "json", "by", "agent"];
 const takes: Record<string, { options: readonly Option[]; words: number }> = {
   list: { options: ["limit", "offset"], words: 0 },
   read: { options: ["limit", "offset"], words: 1 },
-  say: { options: ["about"], words: 1 },
-  write: { options: ["became"], words: 2 },
-  "ask-back": { options: [], words: 2 },
+  say: { options: ["about", "photo"], words: 1 },
+  write: { options: ["became", "photo"], words: 2 },
+  "ask-back": { options: ["photo"], words: 2 },
   resolve: { options: ["became"], words: 2 },
   reopen: { options: [], words: 2 },
   "take-back": { options: [], words: 1 },
+  photo: { options: ["with-design", "remove", "yes"], words: 2 },
 };
 const writes: Record<string, Does | undefined> = {
   write: undefined,
@@ -119,10 +130,12 @@ function detailLines(detail: FeedbackDetail, again: Again): string[] {
     ].join(" · "),
     ...(words.trim() === title ? [] : indented(words)),
     ...detail.about.flatMap(placeLines),
+    ...photoLines(detail.photos),
     ...(talk.messages.length ? ["Under it, the latest first:"] : []),
-    ...talk.messages.flatMap(({ by, at, words, does, became }) => [
+    ...talk.messages.flatMap(({ by, at, words, does, became, photos }) => [
       `  ${spoken(by)} · ${at}${doing[does ?? ""] ?? ""}${became === undefined ? "" : ` · became ${became}`}`,
       ...(words ? indented(words, "     ") : []),
+      ...photoLines(photos, "     "),
     ]),
     ...(talk.unreadable
       ? [
@@ -195,12 +208,15 @@ export async function feedbackCommand(
         ...optionWords(values, Object.keys(more)),
         ...optionWords(more),
       ]);
-    const say = { words: first ?? "", about: values.about ?? [] };
+    // Looked at before anything is set up or written.
+    const photos = photosAt(values.photo),
+      say = { words: first ?? "", about: values.about ?? [], photos };
     const { root, is, name, who } = await speaker(
       values,
       signal,
       sub !== "list" &&
-        sub !== "read" && {
+        sub !== "read" &&
+        !(sub === "photo" && !values["with-design"] && !values.remove) && {
           check:
             sub === "say"
               ? (root) => void wordsAndPlaces(root, () => false, say)
@@ -244,6 +260,25 @@ export async function feedbackCommand(
       });
       data = done;
       lines = [`Took ${done.question} back: ${done.title}`];
+    } else if (sub === "photo") {
+      ({ data, lines } = await photoCommand(
+        { ...common, question: feedback() },
+        second,
+        {
+          withDesign: !!values["with-design"],
+          yes: !!values.yes,
+          remove: !!values.remove,
+        },
+        who,
+        () =>
+          commandLine([
+            "pymtheg",
+            "feedback",
+            sub,
+            ...positionals,
+            ...optionWords(values),
+          ]),
+      ));
     } else {
       const done =
         sub === "say"
@@ -255,9 +290,10 @@ export async function feedbackCommand(
               words: second,
               does: writes[sub],
               became: values.became,
+              photos,
             });
       data = done;
-      lines = [changedLine(sub, done)];
+      lines = [changedLine(sub, done), ...addedLines(done.already ? {} : done)];
     }
     process.stdout.write(
       json

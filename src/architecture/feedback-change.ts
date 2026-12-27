@@ -19,6 +19,15 @@ import {
 } from "./feedback-read.js";
 import { lineCount, projectText, wordsAt } from "./line-by-words.js";
 import { projectRoot } from "./code-links-store.js";
+import {
+  bringPhotos,
+  dropPhotos,
+  notesOf,
+  photosNow,
+  withPhotosKept,
+  type NewPhoto,
+  type PhotoNow,
+} from "./photo-files.js";
 import { bare } from "./plan-records-read.js";
 import { PlanVersionError } from "./plan-versions.js";
 import {
@@ -40,7 +49,7 @@ import {
   timeAfter,
   writeTalkFile,
 } from "./question-talk-files.js";
-import type { Does } from "./question-talk.js";
+import type { Does, Message } from "./question-talk.js";
 import { reading } from "./questions-read.js";
 
 type Input = CodeLinkOptions & { by: Who; now?: Date };
@@ -142,6 +151,8 @@ export interface FeedbackChanged {
   resolved?: Feedback["resolved"];
   /** It was said before: nothing was written. */
   already: boolean;
+  /** Those that came with it, and where they are. */
+  photos?: PhotoNow[];
 }
 const changed = (one: Feedback, already: boolean): FeedbackChanged => ({
   question: one.id,
@@ -151,19 +162,34 @@ const changed = (one: Feedback, already: boolean): FeedbackChanged => ({
   ...(one.resolved ? { resolved: one.resolved } : {}),
   already,
 });
+const changedWith = (
+  root: string,
+  one: Feedback,
+  already: boolean,
+  said: Pick<Message, "by" | "photos">,
+): FeedbackChanged => ({
+  ...changed(one, already),
+  ...(said.photos ? { photos: photosNow(root, one.id, one.folder, said) } : {}),
+});
 const again = (root: string, folder: string) =>
   allFeedback(root).find((one) => one.folder === folder)!;
 
 /** Begins a feedback. The same from the same one, while it is open, is said
  * once. */
 export const sayFeedback = (
-  input: Input & { words: string; about?: readonly Place[] },
+  input: Input & {
+    words: string;
+    about?: readonly Place[];
+    photos?: readonly NewPhoto[];
+  },
 ): Promise<FeedbackChanged> =>
   reading(input, (now) => {
+    const { photos = [] } = input;
     const start: Start = {
       by: input.by,
       at: (input.now ?? new Date()).toISOString(),
       ...wordsAndPlaces(now.root, (id) => !!now.plan.records.record(id), input),
+      ...notesOf(photos),
     };
     const before = allFeedback(now.root).find(
       (one) => one.waitsFor !== null && sameTurn(one.start, start),
@@ -174,8 +200,15 @@ export const sayFeedback = (
       () => alphabet[randomInt(alphabet.length)]!,
     );
     const folder = `f-${letters.join("")}`;
-    writeTalkFile({ root: now.root, base: inDesign }, folder, startFile, start);
-    return changed(again(now.root, folder), false);
+    withPhotosKept(now.root, folder, photos, () =>
+      writeTalkFile(
+        { root: now.root, base: inDesign },
+        folder,
+        startFile,
+        start,
+      ),
+    );
+    return changedWith(now.root, again(now.root, folder), false, start);
   });
 
 /** Writes under it: a remark, asking back, that it is resolved, or that it is
@@ -187,10 +220,11 @@ export const writeToFeedback = (
     does?: Does | undefined;
     /** The record that came of it. */
     became?: string | undefined;
+    photos?: readonly NewPhoto[];
   },
 ): Promise<FeedbackChanged> =>
   reading(input, (now) => {
-    const { by, does } = input,
+    const { by, does, photos = [] } = input,
       nothing = "Nothing was written.",
       one = feedbackNamed(now.root, input.question);
     const became = input.became === undefined ? undefined : bare(input.became);
@@ -202,29 +236,38 @@ export const writeToFeedback = (
       );
     const words =
       input.words === undefined &&
-      (does === "resolves" || does === "opens" || became !== undefined)
+      (does === "resolves" ||
+        does === "opens" ||
+        became !== undefined ||
+        photos.length > 0)
         ? undefined
         : wordsIn(input.words, nothing);
     if (does === "opens" && !one.resolved)
       throw refuse(`${one.id} is not resolved. ${nothing}`, [one.id]);
     const last = one.said.at(-1);
-    const already = !addNext(
-      {
-        root: now.root,
-        // Else it is for a worktree that has its beginning to take.
-        base: one.startedIn.includes(now.root) ? inDesign : onThisMachine,
-      },
-      one.folder,
-      {
-        by,
-        at: timeAfter([one.start.at, last?.at], input.now),
-        ...(words === undefined ? {} : { words }),
-        ...(does ? { does } : {}),
-        ...(became === undefined ? {} : { became }),
-      },
-      last,
+    const already = !withPhotosKept(now.root, one.folder, photos, () =>
+      addNext(
+        {
+          root: now.root,
+          // Else it is for a worktree that has its beginning to take.
+          base: one.startedIn.includes(now.root) ? inDesign : onThisMachine,
+        },
+        one.folder,
+        {
+          by,
+          at: timeAfter([one.start.at, last?.at], input.now),
+          ...(words === undefined ? {} : { words }),
+          ...(does ? { does } : {}),
+          ...(became === undefined ? {} : { became }),
+          ...notesOf(photos),
+        },
+        last,
+      ),
     );
-    return changed(again(now.root, one.folder), already);
+    return changedWith(now.root, again(now.root, one.folder), already, {
+      by,
+      ...notesOf(photos),
+    });
   });
 
 /** Takes one's own feedback back, while nobody else has written under it: its
@@ -243,6 +286,7 @@ export const takeBackFeedback = (
       false,
     );
     if (path !== null) rmSync(path, { recursive: true });
+    dropPhotos(now.root, one.folder);
     return { question: one.id, kind: "feedback", title: one.title };
   });
 
@@ -257,11 +301,18 @@ export async function takeFeedback(input: { root?: string | undefined }) {
   for (const [folder, places] of foldersIn(root)) {
     const waiting = places.filter(({ base }) => base === onThisMachine);
     if (!waiting.length) continue;
-    const startedIn = startsOf(folder, places).map((one) => one.root);
+    const startedIn = startsOf(folder, places).map((one) => one.root),
+      isHere = startedIn.includes(root);
+    // One that has its beginning keeps what it has: photos would go to and fro
+    // between two of them, and be gone with the one that is removed.
+    const visitors = waiting.filter((place) => !startedIn.includes(place.root));
     try {
-      if (startedIn.includes(root)) bringTalk(root, waiting, folder);
+      if (isHere) {
+        bringTalk(root, waiting, folder);
+        bringPhotos(root, visitors, folder);
+      }
       if (waiting.some((place) => place.root === root))
-        for (const taker of startedIn)
+        for (const taker of isHere ? [root] : startedIn)
           removeTaken(root, folder, { root: taker, answers: [] });
     } catch (error) {
       if (!isClosed(error)) throw error;

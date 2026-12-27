@@ -22,6 +22,7 @@ import {
 } from "./question-together.js";
 import { linkedWorktree } from "../shared/linked-worktree.js";
 import { draftsIn, type Draft } from "./question-drafts.js";
+import { withPhotos, type TalkShown } from "./photo-files.js";
 import { newPlanItem } from "./planning.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { afterTalk, type TalkStands } from "./question-talk.js";
@@ -31,7 +32,6 @@ import {
   feedbackName,
   talkPage,
   talkSince,
-  type TalkPage,
   type TalkPlace,
 } from "./question-talk-files.js";
 import type { PlanCode } from "./plan-code.js";
@@ -113,7 +113,7 @@ export interface QuestionDetail {
   turnsTotal: number;
   nextOffset: number | null;
   /** What was said beside the answers, the latest first. */
-  talk: TalkPage;
+  talk: TalkShown;
   /** What was said only on this machine, the latest first. */
   onlyHere?: (Draft & { worktree?: string })[];
   onlyHereTotal?: number;
@@ -851,11 +851,11 @@ export async function readQuestion(
       turns: numbered.slice(offset, offset + limit),
       turnsTotal: answers.length,
       nextOffset: offset + limit < answers.length ? offset + limit : null,
-      talk: talkPage(
-        question.talk.places,
+      talk: withPhotos(
+        now.root,
+        id,
         question.talk.name,
-        talkOffset,
-        limit,
+        talkPage(question.talk.places, question.talk.name, talkOffset, limit),
       ),
       ...(input.withDrafts ? onlyHere(now, question, limit) : {}),
       alsoAnsweredBy: settledBy

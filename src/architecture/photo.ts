@@ -6,6 +6,11 @@
  * loses nothing that one sees, but its colour profile. */
 
 export type PhotoKind = "png" | "jpg" | "webp";
+export const photoType: Record<PhotoKind, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  webp: "image/webp",
+};
 export interface Photo {
   kind: PhotoKind;
   width: number;

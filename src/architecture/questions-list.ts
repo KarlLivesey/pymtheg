@@ -100,18 +100,47 @@ export interface QuestionList {
   unread?: readonly string[];
   /** Drafts that are only in a linked worktree, and go with it. */
   draftsOnlyIn?: { worktree: string; drafts: number }[];
+  /** And photos. */
+  photosOnlyIn?: { worktree: string; photos: number }[];
 }
 /** How many drafts are in linked worktrees, which take them along when they
  * are removed: Git says nothing of it then. */
 function goingWith(now: Reading) {
-  const counts = new Map<string, number>();
-  for (const { drafts } of now.checkouts().all.values())
-    for (const { root, count } of drafts)
-      counts.set(root, (counts.get(root) ?? 0) + count);
-  return [...counts].flatMap(([root, drafts]) => {
+  const going = new Map<string, { drafts: number; photos: number }>();
+  for (const one of now.checkouts().all.values())
+    for (const kind of ["drafts", "photos"] as const)
+      for (const { root, count } of one[kind]) {
+        const own = going.get(root) ?? { drafts: 0, photos: 0 };
+        own[kind] += count;
+        going.set(root, own);
+      }
+  return [...going].flatMap(([root, own]) => {
     const worktree = linkedWorktree(root);
-    return worktree === undefined ? [] : [{ worktree, drafts }];
+    return worktree === undefined ? [] : [{ worktree, ...own }];
   });
+}
+
+function onlyIn(going: ReturnType<typeof goingWith>) {
+  const drafts = going.filter((one) => one.drafts),
+    photos = going.filter((one) => one.photos);
+  return {
+    ...(drafts.length
+      ? {
+          draftsOnlyIn: drafts.map(({ worktree, drafts }) => ({
+            worktree,
+            drafts,
+          })),
+        }
+      : {}),
+    ...(photos.length
+      ? {
+          photosOnlyIn: photos.map(({ worktree, photos }) => ({
+            worktree,
+            photos,
+          })),
+        }
+      : {}),
+  };
 }
 
 function rowOf(
@@ -333,7 +362,7 @@ export async function listQuestions(
     nextOffset: page.nextOffset,
     ...(page.unreadable.length ? { unreadable: page.unreadable } : {}),
     ...(page.unread.length ? { unread: page.unread } : {}),
-    ...(page.goingWith.length ? { draftsOnlyIn: page.goingWith } : {}),
+    ...onlyIn(page.goingWith),
   };
 }
 
