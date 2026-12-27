@@ -8,6 +8,13 @@ import { z } from "zod";
 import { otherCheckouts } from "../shared/git-folders.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { isCut, linesAround, linesWith, projectText } from "./line-by-words.js";
+import {
+  photosInDesign,
+  photosNow,
+  withPhotos,
+  type PhotoNow,
+  type TalkShown,
+} from "./photo-files.js";
 import { bare } from "./plan-records-read.js";
 import { PlanVersionError } from "./plan-versions.js";
 import { answerSchema, sameWho, type Who } from "./question.js";
@@ -21,7 +28,6 @@ import {
   talkNames,
   talkPage,
   talkSince,
-  type TalkPage,
   type TalkPlace,
 } from "./question-talk-files.js";
 import {
@@ -297,6 +303,8 @@ type Standing = ReturnType<typeof standing>;
 export interface FeedbackRow extends Standing {
   /** What was said last, unless that is its beginning. */
   last?: Message;
+  /** How many it has, wherever they are. */
+  photos?: number;
 }
 export function feedbackRow(
   now: Reading,
@@ -304,7 +312,15 @@ export function feedbackRow(
   you: You,
 ): FeedbackRow {
   const last = one.said.at(-1);
-  return { ...standing(now, one, you), ...(last ? { last } : {}) };
+  const photos = [one.start, ...one.said].reduce(
+    (count, message) => count + (message.photos?.length ?? 0),
+    0,
+  );
+  return {
+    ...standing(now, one, you),
+    ...(last ? { last } : {}),
+    ...(photos ? { photos } : {}),
+  };
 }
 
 /** Why `by` cannot take it back: it is for a slip, so nobody else may have
@@ -328,7 +344,11 @@ export function whyItStays(
 export interface FeedbackDetail extends Standing {
   words: string;
   canTakeBack?: true;
-  talk: TalkPage;
+  /** Those it began with. */
+  photos?: PhotoNow[];
+  /** What goes with the design already, for the words before one more does. */
+  photosInDesign: { count: number; bytes: number };
+  talk: TalkShown;
 }
 export const readFeedback = (
   input: CodeLinkOptions & {
@@ -348,6 +368,15 @@ export const readFeedback = (
       ...standing(now, one, you),
       words: one.start.words,
       ...(canTakeBack ? { canTakeBack } : {}),
-      talk: talkPage(one.places, one.folder, talkOffset, limit),
+      ...(one.start.photos?.length
+        ? { photos: photosNow(now.root, one.id, one.folder, one.start) }
+        : {}),
+      photosInDesign: photosInDesign(now.root),
+      talk: withPhotos(
+        now.root,
+        one.id,
+        one.folder,
+        talkPage(one.places, one.folder, talkOffset, limit),
+      ),
     };
   });

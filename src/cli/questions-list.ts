@@ -96,6 +96,9 @@ function feedbackLines({
     ...(resolved && !last?.does ? resolvedWords(resolved) : []),
     ...(became ? [becameWords(became)] : []),
     ...about.slice(0, 3).map(placeWords),
+    ...(row.photos
+      ? [`${row.photos} photo${row.photos === 1 ? "" : "s"}`]
+      : []),
   ];
   return [`  ${question}  ${title}`, `      ${facts.join(" · ")}`];
 }
@@ -138,6 +141,10 @@ export function listLines(
     ...(list.draftsOnlyIn ?? []).map(
       ({ worktree, drafts: count }) =>
         `${drafts(count)} only in worktree ${worktree}: gone with it when it is removed.`,
+    ),
+    ...(list.photosOnlyIn ?? []).map(
+      ({ worktree, photos }) =>
+        `${photos} photo${photos === 1 ? "" : "s"} only in worktree ${worktree}: gone with it when it is removed.`,
     ),
     ...(list.nextOffset === null
       ? []

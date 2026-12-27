@@ -784,7 +784,11 @@ where nobody said it, it says so.
 project. It changes no plan and stays open until a person says that it is
 resolved. A line is found again by its words, and never guessed. It goes into
 Git in `.pymtheg/design/talk/f-…/`, which 0.9.22 keeps and does not show. `pymtheg
-questions` and MCP `questions` list it with the questions. Not yet: in Studio.
+questions` and MCP `questions` list it with the questions. Photos (`--photo`: PNG,
+JPEG, WebP) are kept without place and device, and without their colour profile.
+They stay on this machine, and go with a linked worktree that is removed, until a
+person takes them into the design; 0.9.24 keeps them there and does not show
+them. Not yet: in Studio.
 Talk under a question
 is one file per message in `.pymtheg/design/talk/`; 0.9.19 keeps these files
 and does not show them. Studio, `plan item`
