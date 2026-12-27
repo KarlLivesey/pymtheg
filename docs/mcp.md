@@ -1264,6 +1264,11 @@ agree, and writing again opens it. The talk goes with the design into Git, one
 file per message in `.pymtheg/design/talk/`, so two people never collide. For
 older messages send `nextTalk`.
 
+`plan_versions` and `requirement_links` tell what is new among the questions in
+`news`, a few lines, at most once a minute and each once: somebody answered you,
+an answer you had read stands no more, or a question waits for an agent. Then
+read the question it names.
+
 `draft` says something only on this machine, for a person to think it over with
 an agent. `read` gives drafts in `onlyHere`, apart from the talk, and `list` says
 `draftForYou`. Whose turn it is does not change. An agent never quotes or

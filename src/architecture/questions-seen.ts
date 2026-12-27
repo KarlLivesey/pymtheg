@@ -26,7 +26,7 @@ import {
   writeTalkFile,
 } from "./question-talk-files.js";
 import type { PlanItem } from "./schema.js";
-import { wordingOf } from "./question-together.js";
+import { idOf, wordingOf } from "./question-together.js";
 import {
   questionFrom,
   questions,
@@ -41,11 +41,18 @@ const noteSchema = z.object({
   /** The question's ID there, to find it by. */
   question: z.string(),
   /** The answer's title, and what tells it from another. */
-  title: z.string(),
-  answer: z.string(),
+  title: z.string().optional(),
+  /** None where it saw that nothing stands any more. An earlier release does
+   * not read such a note. */
+  answer: z.string().optional(),
+  /** Which answer brought that (`turnOf`). */
+  turn: z.string().optional(),
   at: z.iso.datetime(),
 });
 type Note = z.infer<typeof noteSchema>;
+type Seen = Note & { title: string; answer: string };
+const isAnswer = (note: Note): note is Seen =>
+  note.answer !== undefined && note.title !== undefined;
 type Wording = Parameters<typeof wordingOf>[0];
 /** An agent that has not looked for so long is not told any more. */
 const keptForMs = 60 * days;
@@ -77,25 +84,42 @@ function notesIn(root: string, name: string): Map<string, Note> {
   }
   return notes;
 }
-/** A question, by its talk's name and by its ID here. */
+/** A question, by its talk's name and by its ID here, and what brought it to
+ * where it stands. */
 interface Noted {
   name: string;
   question: string;
+  turn?: string | undefined;
 }
-/** Notes what `agent` goes by now, or that it goes by nothing. */
+/** The answer that last changed what the answers settle: words can come again,
+ * what happened does not. None while nothing was settled. */
+export function turnOf({
+  asked,
+  answers,
+}: Pick<Question, "asked" | "answers">): string | undefined {
+  const settledBy = (count: number) =>
+    conversation(asked, answers.slice(0, count)).settled?.turn;
+  let count = answers.length;
+  const last = settledBy(count);
+  while (count && settledBy(count - 1) === last) count--;
+  return count ? idOf(answers[count - 1]!) : undefined;
+}
+/** Notes what `agent` goes by now, or that it goes by nothing: then there is
+ * no note, unless it `saw` that. */
 function note(
   root: string,
-  { name, question }: Noted,
+  { name, question, turn }: Noted,
   agent: string,
   answer: Wording | undefined,
+  saw = false,
 ) {
   const file = fileOf(agent);
-  if (answer)
+  if (answer || saw)
     return writeTalkFile(here(root), name, file, {
       agent,
       question,
-      title: answer.title,
-      answer: wordingOf(answer),
+      ...(answer ? { title: answer.title, answer: wordingOf(answer) } : {}),
+      ...(turn === undefined ? {} : { turn }),
       at: new Date().toISOString(),
     });
   const folder = talkFolder(here(root), name, false);
@@ -105,9 +129,20 @@ function note(
   if (!readdirSync(folder).length) rmdirSync(folder);
 }
 
+/** What an agent has seen of a question in this checkout. */
+export function noteOf(root: string, name: string, agent: string) {
+  const folder = talkFolder(here(root), name, false);
+  const { data } = noteSchema.safeParse(
+    folder === null ? undefined : readTalkFile(folder, fileOf(agent)),
+  );
+  return data && !isOld(data) ? data : undefined;
+}
 /** The agent that says something: itself, or what a person told it. */
 export const agentOf = ({ is, name, passedOnBy }: Who) =>
   is === "agent" ? name : passedOnBy;
+/** Whether that was `agent`'s own doing, also for a person. */
+export const isBy = (who: Who | undefined, agent: string) =>
+  !!who && agentOf(who)?.trim().toLowerCase() === agent.trim().toLowerCase();
 /** The agents, in any checkout, that go by the answer that stands. The one
  * that changes it here (`by`) is not among them; another of the same name
  * elsewhere is. */
@@ -175,24 +210,38 @@ export async function lookedAt(
 ): Promise<ChangedAnswer[]> {
   const root = await projectRoot(input.root),
     file = fileOf(agent),
-    known = new Map<string, Note>(),
+    known = new Map<string, Seen>(),
+    sawNothing = new Set<string>(),
     told: ChangedAnswer[] = [];
   for (const name of talkNames(here(root)))
     ifPossible(() => {
       const own = notesIn(root, name).get(file);
       if (own && isOld(own))
         note(root, { name, question: own.question }, agent, undefined);
-      else if (own) known.set(name, own);
+      else if (own && isAnswer(own)) known.set(name, own);
+      else if (own) sawNothing.add(name);
     });
   const look = (question: Question, isShown: boolean) => {
-    const { answer, talk } = question,
+    const { answer, answers, asked, talk } = question,
       seen = known.get(talk.name);
-    if ((!seen && !isShown) || seen?.answer === (answer && wordingOf(answer)))
-      return;
-    if (seen && told.length === toldAtOnce) return;
-    if (seen) told.push(changed(question, seen));
-    const noted = { name: talk.name, question: question.record.id };
-    ifPossible(() => note(root, noted, agent, answer));
+    if (!seen && !isShown) return;
+    const isSame = seen?.answer === (answer && wordingOf(answer));
+    if (isSame && !isShown) return;
+    // It was waiting for an answer, or had one, and sees that none stands.
+    const saw =
+      !answer &&
+      (!!seen ||
+        sawNothing.has(talk.name) ||
+        (answers.length > 0 && isBy(asked.by, agent)));
+    if (!seen && !answer && !saw) return;
+    const turn = turnOf(question);
+    if (seen && !isSame) {
+      if (told.length === toldAtOnce) return;
+      told.push(changed(question, seen));
+    }
+    // Also where it shows the same again: when it looked last counts.
+    const noted = { name: talk.name, question: question.record.id, turn };
+    ifPossible(() => note(root, noted, agent, answer, saw));
   };
   for (const question of shown) {
     look(question, true);
@@ -224,7 +273,7 @@ export async function lookedAt(
 }
 function changed(
   { record, asked, answers, answer, setAside }: Question,
-  { title, answer: seen }: Note,
+  { title, answer: seen }: Seen,
 ): ChangedAnswer {
   // Taken back is what was settled until the last answer took it back.
   const { settled } = conversation(asked, answers.slice(0, -1));

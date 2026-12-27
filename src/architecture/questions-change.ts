@@ -5,7 +5,7 @@
  * Every change is one checkpoint, made again on the newer plan when another
  * writer saved first. A repeated question or answer saves nothing. */
 import { projectRoot } from "./code-links-store.js";
-import { saidSomething, whoSaw } from "./questions-seen.js";
+import { saidSomething, whoSaw, turnOf } from "./questions-seen.js";
 import {
   decisionAfter,
   idOf,
@@ -377,6 +377,8 @@ async function afterwards(
   askedIn?: string;
   holdsUp: number;
   answers: readonly Answer[];
+  /** The answer that brought what stands (`turnOf`). */
+  turn?: string | undefined;
 }> {
   return reading(input, (now) => {
     const question = findQuestion(now, id);
@@ -402,6 +404,7 @@ async function afterwards(
       ...(owner ? { askedIn: owner.from.name } : {}),
       holdsUp,
       answers,
+      turn: turnOf(question),
     };
   });
 }
@@ -866,7 +869,7 @@ export function answerQuestion(
         : {}),
       ...(await hadSeen(
         input,
-        { name: question.talk.name, question: id },
+        { name: question.talk.name, question: id, turn: after.turn },
         answer,
         after.answer,
         seenBy,
@@ -993,7 +996,7 @@ export function takeBackAnswer(
       ...standing(after),
       ...(await hadSeen(
         input,
-        { name: talk, question: id },
+        { name: talk, question: id, turn: after.turn },
         answer,
         after.answer,
         seenBy,

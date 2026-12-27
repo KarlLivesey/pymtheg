@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { noNews, type News } from "../architecture/questions-news.js";
 import { designFilesReport } from "../architecture/design-report.js";
 import { vouchForReads } from "../architecture/design-vouch.js";
 import {
@@ -131,6 +132,8 @@ export interface AgentWorkspace {
   busy: boolean;
   readonly root: string;
   analyse: typeof analyseInWorker;
+  /** What this connection was told of the questions. */
+  readonly news: News;
   /** Pre-started analysis, lowering and exploration workers. */
   readonly spares: SparePool;
   readonly outputs: OutputRegistry;
@@ -169,6 +172,7 @@ export function createAgentWorkspace(
     active: null,
     activeSignal: null,
     busy: false,
+    news: noNews(),
     root,
     analyse,
     spares: createSparePool(),

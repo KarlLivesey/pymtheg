@@ -6,6 +6,7 @@ import {
 } from "./graph-sync.js";
 import { operationError } from "./operation-errors.js";
 import { agentLimits } from "./limits.js";
+import { tellingNews } from "./news.js";
 import { linkActionInputs, linkWriteActions } from "./links-actions.js";
 import { z } from "zod";
 import type {
@@ -307,7 +308,7 @@ export function registerLinkTools(
         })
         .strict(),
     },
-    async (a, ctx) => {
+    tellingNews(workspace, async (a, ctx) => {
       // Writes take their place in the connection's planning-write order at
       // once, and run after every earlier planning write has finished.
       const slot = writeActions.has(a.action)
@@ -450,7 +451,7 @@ export function registerLinkTools(
         if (!job) slot?.release();
         return failure(e, linkJobs.activeId(workspace.links) ?? undefined);
       }
-    },
+    }),
   );
   server.registerTool(
     "link_result",
