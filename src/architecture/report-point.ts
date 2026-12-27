@@ -32,7 +32,8 @@ const pointSchema = z.object({
 });
 export type ReadingPoint = z.infer<typeof pointSchema>;
 
-const place = { root: "", base: ".pymtheg/shared/reports" };
+/** Where reports and the places of their readers are kept. */
+export const reports = ".pymtheg/shared/reports";
 const fileOf = (person: string) =>
   `${hash(person.trim().toLowerCase()).slice(0, 12)}.read.json`;
 
@@ -41,7 +42,7 @@ export function readingPoint(
   person: string,
 ): ReadingPoint | undefined {
   try {
-    const folder = talkFolder({ ...place, root }, undefined, false);
+    const folder = talkFolder({ root, base: reports }, undefined, false);
     return folder === null
       ? undefined
       : pointSchema.safeParse(readTalkFile(folder, fileOf(person))).data;
@@ -60,7 +61,7 @@ export function keepReadingPoint(
   if (!existsSync(join(root, ".pymtheg"))) return;
   let staged: string | undefined;
   try {
-    const folder = talkFolder({ ...place, root }, undefined, true)!;
+    const folder = talkFolder({ root, base: reports }, undefined, true)!;
     keepOutOfGit(folder);
     staged = join(folder, `.${randomUUID()}.tmp`);
     writeFileSync(staged, JSON.stringify(point) + "\n", { flag: "wx" });
@@ -71,5 +72,5 @@ export function keepReadingPoint(
   }
 }
 /** It cannot be read or written, or a link leads elsewhere on the way. */
-const isNoPlace = (error: unknown) =>
+export const isNoPlace = (error: unknown) =>
   isFileError(error) || error instanceof ArchitectureConflict;

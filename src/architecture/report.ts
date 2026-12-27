@@ -20,6 +20,7 @@ import { howFar, planVersionStatus } from "./plan-version-status.js";
 import { listQuestions, type QuestionList } from "./questions-list.js";
 import { heldUpBy, reading, type Reading, type You } from "./questions-read.js";
 import { isFeedback } from "./question-talk-files.js";
+import { lastSaidAt, saidSince, type SaidSince } from "./report-said.js";
 import { readingPoint, type ReadingPoint } from "./report-point.js";
 
 /** At most so many of a kind; how many there are is always said. */
@@ -68,6 +69,8 @@ export type Counted = {
 export interface ProjectReport {
   sentence: string;
   since: Since;
+  /** What agents wrote of their work since then. */
+  said?: SaidSince;
   forYou: Shown<Waits>;
   /** The open version, or the last one. */
   version?: {
@@ -255,7 +258,10 @@ async function sinceLastRead(
       Math.max(0, count(kind, last.base, last.read) - (last.known[kind] ?? 0)),
     ),
   );
-  const isNew = total(last.read) > 0 || cameLate > 0,
+  const isNew =
+      total(last.read) > 0 ||
+      cameLate > 0 ||
+      (lastSaidAt(root) ?? "") >= last.read,
     at = isNew ? last.read : last.from,
     wasRead = isNew || last.wasRead,
     late = isNew ? cameLate : last.late;
@@ -388,6 +394,11 @@ export async function projectReport(
         )
       : undefined,
   }));
+  const said = await saidSince({
+    ...common,
+    since: since.at,
+    most: mostOfAKind,
+  });
   const canBuild = (order?.ready ?? 0) - toAnswer;
   const feedback = (mine.yours ?? []).filter(({ said }) =>
       isFeedback(said.split(" ")[0]!),
@@ -453,6 +464,7 @@ export async function projectReport(
       ...(facts.held ? { held: facts.held } : {}),
     }).join(" "),
     since,
+    ...(said ? { said } : {}),
     forYou: {
       total: mine.waitsForYou,
       items: waitsOf(mine, Math.min(mine.waitsForYou, mostOfAKind)),

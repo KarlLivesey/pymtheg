@@ -1,0 +1,376 @@
+// SPDX-License-Identifier: MIT
+/** What agents say of their work: a sentence and some lines, each report a file
+ * that is written once and never changed. They stay on this machine, out of
+ * Git, together in the main checkout: an agent often works in a worktree that
+ * is removed afterwards. Beside a line is kept what stood behind each thing it
+ * names when it was written; what stands behind it now is looked up
+ * (report-held.ts). */
+import { randomInt, randomUUID } from "node:crypto";
+import {
+  existsSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
+import { otherCheckouts } from "../shared/git-folders.js";
+import { linkedWorktree } from "../shared/linked-worktree.js";
+import { keepOutOfGit } from "../storage/local.js";
+import type { CodeLinkOptions } from "./code-links-types.js";
+import { shortNames } from "./feedback-read.js";
+import { PlanVersionError } from "./plan-versions.js";
+import { whoSchema, type Who } from "./question.js";
+import {
+  alphabet,
+  readTalkFile,
+  stamp,
+  talkFolder,
+  timeAfter,
+} from "./question-talk-files.js";
+import { reading, type Reading } from "./questions-read.js";
+import { heldNow, isDone, type Held } from "./report-held.js";
+import { isNoPlace, reports } from "./report-point.js";
+
+/** The kinds of lines, in the order they are read. */
+export const lineKinds = ["done", "inWork", "stuck", "next"] as const;
+export type LineKind = (typeof lineKinds)[number];
+export const mostLines = 12;
+
+const words = z
+  .string()
+  .transform((text) => text.replace(/[\s\p{Cc}]+/gu, " ").trim())
+  .pipe(z.string().min(1).max(200));
+const names = z.array(z.string().trim().min(1).max(300)).max(10);
+export const lineSchema = z.object({ words, about: names.optional() }).strict();
+/** What somebody hands in. */
+export const saidSchema = z
+  .object({
+    sentence: words,
+    done: z.array(lineSchema).optional(),
+    inWork: z.array(lineSchema).optional(),
+    stuck: z.array(lineSchema).optional(),
+    next: z.array(lineSchema).optional(),
+  })
+  .strict()
+  .refine(
+    (said) =>
+      lineKinds.reduce((n, kind) => n + (said[kind]?.length ?? 0), 0) <=
+      mostLines,
+    `A report has at most ${mostLines} lines.`,
+  );
+export type Said = z.infer<typeof saidSchema>;
+
+/** What somebody hands in, checked; refused in words. */
+export function saidOf(given: unknown): Said {
+  const { data, error } = saidSchema.safeParse(given);
+  if (data) return data;
+  const first = error.issues[0]!,
+    where = first.path
+      .map((step) =>
+        typeof step === "number" ? `line ${step + 1}` : String(step),
+      )
+      .join(", ");
+  throw new PlanVersionError(
+    "invalid-input",
+    `${where ? `${where}: ` : ""}${first.code === "too_big" ? `at most ${String(first.maximum)}${first.origin === "string" ? " characters" : ""}` : first.message}. A report has a sentence and lists of lines (done, inWork, stuck, next), each {"words","about"}. Nothing was kept.`,
+  );
+}
+
+const keptLine = z.object({
+  words: z.string(),
+  about: z.array(
+    z.object({
+      name: z.string(),
+      was: z.looseObject({ state: z.string() }),
+    }),
+  ),
+});
+const keptSchema = z.object({
+  by: whoSchema,
+  at: z.iso.datetime(),
+  /** The linked worktree it was written in. */
+  worktree: z.string().optional(),
+  sentence: z.string(),
+  done: z.array(keptLine),
+  inWork: z.array(keptLine),
+  stuck: z.array(keptLine),
+  next: z.array(keptLine),
+});
+type Kept = z.infer<typeof keptSchema>;
+
+/** A thing a line names, as it stood when that was written and stands now. */
+export interface Named extends Held {
+  name: string;
+  /** How it stood then, where that was otherwise. */
+  was?: Held;
+}
+export interface SaidLine {
+  words: string;
+  about: Named[];
+}
+export interface SaidHead {
+  report: string;
+  by: Who;
+  at: string;
+  /** The other worktree it was written in. */
+  worktree?: string;
+  sentence: string;
+}
+export type SaidReport = SaidHead & Record<LineKind, SaidLine[]>;
+
+const fileName = new RegExp(`^\\d{8}T\\d{9}Z-(p-[${alphabet}]{16})\\.json$`);
+interface Place {
+  /** Its short name. */
+  report: string;
+  file: string;
+  folder: string;
+}
+/** Every report of the project, the newest first. Only their names are read. */
+function places(root: string): Place[] {
+  const found = new Map<string, string>();
+  for (const one of [root, ...otherCheckouts(root).others.map((o) => o.root)])
+    try {
+      const folder = talkFolder({ root: one, base: reports }, undefined, false);
+      for (const file of folder === null ? [] : readdirSync(folder))
+        if (fileName.test(file) && !found.has(file)) found.set(file, folder!);
+    } catch (error) {
+      if (!isNoPlace(error)) throw error;
+    }
+  const called = (file: string) => fileName.exec(file)![1]!,
+    names = shortNames([...found.keys()].map(called));
+  return [...found]
+    .sort(([a], [b]) => (a < b ? 1 : -1))
+    .map(([file, folder]) => ({
+      report: names.get(called(file))!,
+      file,
+      folder,
+    }));
+}
+const read = ({ folder, file }: Place): Kept | undefined =>
+  keptSchema.safeParse(readTalkFile(folder, file)).data;
+const headOf = (root: string, { report }: Place, one: Kept): SaidHead => ({
+  report,
+  by: one.by,
+  at: one.at,
+  ...(one.worktree === undefined || one.worktree === linkedWorktree(root)
+    ? {}
+    : { worktree: one.worktree }),
+  sentence: one.sentence,
+});
+
+/** A report with what stands behind each thing it names, then and now. */
+function heldAll(now: Reading, place: Place, one: Kept): SaidReport {
+  const line = ({ words, about }: Kept["done"][number]): SaidLine => ({
+    words,
+    about: about.map(({ name, was }) => {
+      const held = heldNow(now, name),
+        then = was as unknown as Held;
+      return {
+        name,
+        ...held,
+        ...(then.state === held.state && then.status === held.status
+          ? {}
+          : { was: then }),
+      };
+    }),
+  });
+  return {
+    ...headOf(now.root, place, one),
+    done: one.done.map(line),
+    inWork: one.inWork.map(line),
+    stuck: one.stuck.map(line),
+    next: one.next.map(line),
+  };
+}
+
+export interface NotFitting {
+  line: string;
+  name: string;
+  held: Held;
+}
+export type Written =
+  | { kept: false; doNotFit: NotFitting[] }
+  | {
+      kept: true;
+      /** It is what this one said last: nothing was written. */
+      already: boolean;
+      said: SaidReport;
+    };
+/** Keeps what somebody says. If something under `done` does not stand so, or a
+ * name leads nowhere, nothing is kept unless that was read before (`asItIs`). */
+export const writeReport = (
+  input: CodeLinkOptions & {
+    by: Who;
+    said: Said;
+    asItIs?: boolean;
+    now?: Date;
+  },
+): Promise<Written> =>
+  reading(input, (now) => {
+    const { by, said } = input,
+      { root } = now;
+    if (!existsSync(join(root, ".pymtheg")))
+      throw new PlanVersionError(
+        "invalid-input",
+        "This project was never set up, so there is nothing to hold a report against. Nothing was kept.",
+      );
+    const doNotFit: NotFitting[] = [];
+    const held = (kind: LineKind) =>
+      (said[kind] ?? []).map(({ words, about = [] }) => ({
+        words,
+        about: [...new Set(about)].map((name) => {
+          const was = heldNow(now, name);
+          if (was.state === "absent" || (kind === "done" && !isDone(was)))
+            doNotFit.push({ line: words, name, held: was });
+          return { name, was: { ...was } };
+        }),
+      }));
+    const lines = {
+      done: held("done"),
+      inWork: held("inWork"),
+      stuck: held("stuck"),
+      next: held("next"),
+    };
+    if (doNotFit.length && !input.asItIs) return { kept: false, doNotFit };
+    const all = places(root),
+      last = all
+        .map((place) => ({ place, one: read(place) }))
+        .find(({ one }) => one?.by.name === by.name && one.by.is === by.is);
+    const worktree = linkedWorktree(root);
+    const kept: Kept = {
+      by,
+      at: timeAfter([last?.one?.at], input.now),
+      ...(worktree === undefined ? {} : { worktree }),
+      sentence: said.sentence,
+      ...lines,
+    };
+    if (
+      last?.one &&
+      isDeepStrictEqual({ ...last.one, at: "" }, { ...kept, at: "" })
+    )
+      return {
+        kept: true,
+        already: true,
+        said: heldAll(now, last.place, last.one),
+      };
+    const file = keep(root, kept),
+      place = places(root).find((one) => one.file === file)!;
+    return { kept: true, already: false, said: heldAll(now, place, kept) };
+  });
+
+/** Writes it into the main checkout, or here where that cannot be. */
+function keep(root: string, kept: Kept): string {
+  const letters = Array.from(
+      { length: 16 },
+      () => alphabet[randomInt(alphabet.length)]!,
+    ).join(""),
+    file = `${stamp(kept.at)}-p-${letters}.json`;
+  const main =
+    kept.worktree === undefined
+      ? undefined
+      : otherCheckouts(root).others.find(({ name }) => name === "main")?.root;
+  const write = (into: string) => {
+    const folder = talkFolder({ root: into, base: reports }, undefined, true)!,
+      staged = join(folder, `.${randomUUID()}.tmp`);
+    keepOutOfGit(folder);
+    try {
+      writeFileSync(staged, JSON.stringify(kept, null, 2) + "\n", {
+        flag: "wx",
+      });
+      renameSync(staged, join(folder, file));
+    } catch (error) {
+      rmSync(staged, { force: true });
+      throw error;
+    }
+  };
+  if (main !== undefined && existsSync(join(main, ".pymtheg")))
+    try {
+      write(main);
+      return file;
+    } catch (error) {
+      if (!isNoPlace(error)) throw error;
+    }
+  write(root);
+  return file;
+}
+
+/** The one that is meant, by four letters of its name or more. */
+export const readReport = (
+  input: CodeLinkOptions & { report: string },
+): Promise<SaidReport> =>
+  reading(input, (now) => {
+    const letters = input.report.trim().toLowerCase().replace(/^p-/, ""),
+      called = `P-${letters.toUpperCase()}`,
+      fits =
+        letters.length < 4
+          ? []
+          : places(now.root).filter(({ file }) =>
+              fileName.exec(file)![1]!.startsWith(`p-${letters}`),
+            ),
+      one = fits.length === 1 ? read(fits[0]!) : undefined;
+    if (one) return heldAll(now, fits[0]!, one);
+    throw new PlanVersionError(
+      "item-not-found",
+      fits.length > 1
+        ? `${called} fits ${fits.length}: ${fits.map(({ report }) => report).join(", ")}.`
+        : fits.length
+          ? `${called} cannot be read.`
+          : `There is no report ${called} on this machine.`,
+      [called],
+    );
+  });
+
+export interface ReportList {
+  items: SaidHead[];
+  total: number;
+  nextOffset: number | null;
+  /** So many of this page cannot be read. */
+  unreadable: number;
+}
+export function listReports(
+  root: string,
+  { offset = 0, limit = 20 }: { offset?: number; limit?: number } = {},
+): ReportList {
+  const all = places(root),
+    page = all.slice(offset, offset + limit),
+    items = page.flatMap((place) => {
+      const one = read(place);
+      return one ? [headOf(root, place, one)] : [];
+    });
+  return {
+    items,
+    total: all.length,
+    nextOffset: offset + limit < all.length ? offset + limit : null,
+    unreadable: page.length - items.length,
+  };
+}
+
+/** What was said since a time: the newest whole, of the others who and what. */
+export interface SaidSince {
+  newest: SaidReport;
+  others: SaidHead[];
+  othersTotal: number;
+}
+export const saidSince = (
+  input: CodeLinkOptions & { since: string; most: number },
+): Promise<SaidSince | undefined> =>
+  reading(input, (now) => {
+    const from = stamp(input.since),
+      [first, ...rest] = places(now.root).filter(({ file }) => file >= from),
+      one = first && read(first);
+    if (!one) return undefined;
+    return {
+      newest: heldAll(now, first, one),
+      others: rest.slice(0, input.most).flatMap((place) => {
+        const other = read(place);
+        return other ? [headOf(now.root, place, other)] : [];
+      }),
+      othersTotal: rest.length,
+    };
+  });
+/** When the newest was written. */
+export const lastSaidAt = (root: string): string | undefined =>
+  listReports(root, { limit: 1 }).items[0]?.at;

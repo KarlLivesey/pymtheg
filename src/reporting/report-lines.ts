@@ -8,6 +8,7 @@ import type {
   Stuck,
   Waits,
 } from "../architecture/report.js";
+import { otherReports, saidHead, saidSections } from "./said-lines.js";
 import { many } from "../shared/project-sentence.js";
 import { dayOf, moment } from "../shared/said-time.js";
 
@@ -202,6 +203,7 @@ export function reportLines(report: ProjectReport, now: Date): string[] {
   const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1);
   return [
     sentence,
+    ...(report.said ? ["", ...saidHead(report.said.newest, now)] : []),
     // The sentence says it where nothing does.
     ...section("For you", [
       ...inColumns(forYou.items.map(waitsRow)),
@@ -213,6 +215,8 @@ export function reportLines(report: ProjectReport, now: Date): string[] {
         : []),
     ]),
     ...section("How far", howFarLines(report)),
+    ...(report.said ? saidSections(report.said.newest) : []),
+    ...(report.said ? otherReports(report.said, now) : []),
     ...section("Stuck", [
       ...inColumns(stuck.items.map(stuckRow)),
       ...more(stuck),
