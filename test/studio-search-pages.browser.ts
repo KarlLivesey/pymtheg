@@ -283,7 +283,7 @@ try {
     "ArrowDown",
   );
   await expect(rows.first().getByRole("button")).toBeFocused();
-  await expect(rows.first()).toContainText(/B1.*Receive/);
+  await expect(rows.first()).toContainText(/Receive.*B1/);
   await rows.first().getByRole("button").click();
   await expect(page.locator(".architecture-detail h2").first()).toHaveText(
     "Receive",
