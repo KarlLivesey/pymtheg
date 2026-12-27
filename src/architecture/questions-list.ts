@@ -9,7 +9,9 @@ import {
   type Feedback,
   type FeedbackRow,
 } from "./feedback-read.js";
+import { photoPlaces, placesWith } from "./photo-files.js";
 import { draftsIn } from "./question-drafts.js";
+import { isFeedback } from "./question-talk-files.js";
 import type { TalkStands } from "./question-talk.js";
 import {
   lastAnswer,
@@ -102,18 +104,56 @@ export interface QuestionList {
   unread?: readonly string[];
   /** Drafts that are only in a linked worktree, and go with it. */
   draftsOnlyIn?: { worktree: string; drafts: number }[];
+  /** And photos that are in no other worktree and in no design. */
+  photosOnlyIn?: { worktree: string; photos: number }[];
 }
-/** How many drafts are in linked worktrees, which take them along when they
- * are removed: Git says nothing of it then. */
-function goingWith(now: Reading) {
-  const counts = new Map<string, number>();
-  for (const { drafts } of now.checkouts().all.values())
-    for (const { root, count } of drafts)
-      counts.set(root, (counts.get(root) ?? 0) + count);
-  return [...counts].flatMap(([root, drafts]) => {
+/** How many drafts and photos are in linked worktrees alone, which take them
+ * along when they are removed: Git says nothing of it then. */
+function goingWith(now: Reading, only?: "questions" | "feedback") {
+  const going = new Map<string, { drafts: number; photos: number }>();
+  const add = (root: string, kind: "drafts" | "photos", count: number) => {
+    const own = going.get(root) ?? { drafts: 0, photos: 0 };
+    own[kind] += count;
+    going.set(root, own);
+  };
+  let places: ReturnType<typeof photoPlaces> | undefined;
+  for (const [folder, { drafts, photos }] of now.checkouts().all) {
+    if (only && (only === "feedback") !== isFeedback(folder)) continue;
+    for (const { root, count } of drafts) add(root, "drafts", count);
+    for (const { root, file } of photos)
+      if (
+        placesWith((places ??= photoPlaces(now.root)), folder, file).length ===
+        1
+      )
+        add(root, "photos", 1);
+  }
+  return [...going].flatMap(([root, own]) => {
     const worktree = linkedWorktree(root);
-    return worktree === undefined ? [] : [{ worktree, drafts }];
+    return worktree === undefined ? [] : [{ worktree, ...own }];
   });
+}
+
+function onlyIn(going: ReturnType<typeof goingWith>) {
+  const drafts = going.filter((one) => one.drafts),
+    photos = going.filter((one) => one.photos);
+  return {
+    ...(drafts.length
+      ? {
+          draftsOnlyIn: drafts.map(({ worktree, drafts }) => ({
+            worktree,
+            drafts,
+          })),
+        }
+      : {}),
+    ...(photos.length
+      ? {
+          photosOnlyIn: photos.map(({ worktree, photos }) => ({
+            worktree,
+            photos,
+          })),
+        }
+      : {}),
+  };
 }
 
 function rowOf(
@@ -321,7 +361,7 @@ export async function listQuestions(
         }),
       unreadable,
       unread: now.checkouts().unread,
-      goingWith: input.withDrafts ? goingWith(now) : [],
+      goingWith: input.withDrafts ? goingWith(now, input.only) : [],
       nextOffset: offset + limit < places.length ? offset + limit : null,
     };
   });
@@ -341,7 +381,7 @@ export async function listQuestions(
     nextOffset: page.nextOffset,
     ...(page.unreadable.length ? { unreadable: page.unreadable } : {}),
     ...(page.unread.length ? { unread: page.unread } : {}),
-    ...(page.goingWith.length ? { draftsOnlyIn: page.goingWith } : {}),
+    ...onlyIn(page.goingWith),
   };
 }
 
