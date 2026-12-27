@@ -74,7 +74,7 @@ export interface Feedback {
 }
 
 /** For each, its first four letters, or as many more as tell it apart. */
-function shortNames(folders: Iterable<string>): Map<string, string> {
+export function shortNames(folders: Iterable<string>): Map<string, string> {
   const sorted = [...folders].sort();
   const shared = (a: string, b = "") => {
     let count = 0;
@@ -124,6 +124,41 @@ export const startsOf = (folder: string, places: readonly TalkPlace[]) =>
     return start ? [{ root: place.root, start }] : [];
   });
 
+/** One feedback, called `id`; none where its beginning cannot be read. */
+export function feedbackIn(
+  folder: string,
+  places: TalkPlace[],
+  id: string,
+): Feedback | undefined {
+  const starts = startsOf(folder, places),
+    start = starts[0]?.start;
+  if (!start) return undefined;
+  const said = talkSince(places, folder, "");
+  // An agent's beginning is for a person, as when it asks back.
+  const first: Message =
+    start.by.is === "agent" ? { ...start, does: "asks-back" } : start;
+  const { waitsFor, speaker, resolved } = afterTalk(
+    { for: "person" },
+    [],
+    undefined,
+    "agent",
+    [first, ...said],
+  );
+  return {
+    id,
+    folder,
+    places,
+    startedIn: starts.map((one) => one.root),
+    start,
+    title: start.words.trim().split("\n")[0]!.slice(0, 240),
+    waitsFor: resolved && !resolved.isClaim ? null : waitsFor,
+    ...(speaker ? { speaker } : {}),
+    ...(resolved ? { resolved } : {}),
+    said,
+    last: said.at(-1) ?? start,
+  };
+}
+
 /** Every feedback of the project, also from other worktrees. */
 export function allFeedback(
   root: string,
@@ -133,39 +168,11 @@ export function allFeedback(
   const folders = foldersIn(root),
     names = shortNames(folders.keys());
   return [...folders].flatMap(([folder, places]) => {
-    const starts = startsOf(folder, places),
-      start = starts[0]?.start;
-    if (!start) {
-      if (places.some(({ base }) => base === inDesign))
-        onUnreadable(names.get(folder)!, folder);
-      return [];
-    }
-    const said = talkSince(places, folder, "");
-    // An agent's beginning is for a person, as when it asks back.
-    const first: Message =
-      start.by.is === "agent" ? { ...start, does: "asks-back" } : start;
-    const { waitsFor, speaker, resolved } = afterTalk(
-      { for: "person" },
-      [],
-      undefined,
-      "agent",
-      [first, ...said],
-    );
-    return [
-      {
-        id: names.get(folder)!,
-        folder,
-        places,
-        startedIn: starts.map((one) => one.root),
-        start,
-        title: start.words.trim().split("\n")[0]!.slice(0, 240),
-        waitsFor: resolved && !resolved.isClaim ? null : waitsFor,
-        ...(speaker ? { speaker } : {}),
-        ...(resolved ? { resolved } : {}),
-        said,
-        last: said.at(-1) ?? start,
-      },
-    ];
+    const id = names.get(folder)!,
+      one = feedbackIn(folder, places, id);
+    if (one) return [one];
+    if (places.some(({ base }) => base === inDesign)) onUnreadable(id, folder);
+    return [];
   });
 }
 
@@ -264,17 +271,18 @@ export interface Became {
   title?: string;
   state?: string;
 }
-function becameNow(now: Reading, { said }: Feedback): Became | undefined {
-  const record = said.findLast((one) => one.became !== undefined)?.became;
-  return record === undefined
-    ? undefined
-    : (resting(now, [record])[0] ?? { record });
-}
+export const recordOf = ({ said }: Feedback) =>
+  said.findLast((one) => one.became !== undefined)?.became;
+export const becameNow = (
+  now: Reading,
+  record: string | undefined,
+): Became | undefined =>
+  record === undefined ? undefined : (resting(now, [record])[0] ?? { record });
 /** What a feedback is called, where it stands and whose turn it is, for
  * whoever looks. */
 function standing(now: Reading, one: Feedback, you?: You) {
   const { waitsFor, speaker, resolved, start } = one,
-    became = becameNow(now, one);
+    became = becameNow(now, recordOf(one));
   return {
     kind: "feedback" as const,
     question: one.id,
