@@ -166,13 +166,13 @@ export function PlanMap({
           said =
             isFiles || plan.builtUnknown
               ? all
-              : `${course.done.toLocaleString("en")} of ${all}`;
+              : `${course.done.toLocaleString("en")} of ${all} done`;
         return (
           <div
             key={course.id}
             role="group"
             className="map-course"
-            aria-label={`${name}, ${said}${said === all ? "" : " done"}`}
+            aria-label={`${name}, ${said}`}
             data-quiet={around && !named.length ? "" : undefined}
           >
             <h2>

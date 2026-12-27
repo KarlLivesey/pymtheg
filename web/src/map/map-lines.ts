@@ -41,8 +41,6 @@ export function lineTo(
   from: Box,
   to: { id: string; box: Box },
   side: Side,
-  /** Where the side's lines go up and down. */
-  lane: number,
 ): Line {
   const rowOf = (box: Box) =>
     rows.findIndex(({ top, bottom }) => {
@@ -69,8 +67,18 @@ export function lineTo(
     [x, isBelow ? from.bottom : from.top],
     [x, gapY(leaves)],
   ];
-  if (leaves !== arrives)
+  if (leaves !== arrives) {
+    // Up and down beside all the rows by the left, where they begin together;
+    // by the right no farther out than the rows it passes.
+    const passed = rows.slice(
+      Math.min(leaves, arrives) + 1,
+      Math.max(leaves, arrives) + 1,
+    );
+    const lane = isLeft
+      ? Math.min(...rows.map(({ left }) => left)) - 9
+      : Math.max(...passed.map(({ right }) => right)) + 9;
     points.push([lane, gapY(leaves)], [lane, gapY(arrives)]);
+  }
   points.push([endX, gapY(arrives)], [endX, endY]);
   return { id: to.id, path: rounded(points), end: { x: endX, y: endY } };
 }

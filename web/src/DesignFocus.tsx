@@ -327,7 +327,7 @@ export function DesignFocusView({
           </>
         )}
       </article>
-      {(["incoming", "outgoing"] as const).map((side) => (
+      {(["outgoing", "incoming"] as const).map((side) => (
         <Connections
           key={side}
           side={side}

@@ -34,6 +34,7 @@ import type { ViewRequest } from "../usePlaces";
 import { usePanelRead } from "../usePanelRead";
 import { courseOfFiles, tiesOfFile } from "./design-files";
 import { FileRecord } from "./FileRecord";
+import { LinesKey, LooksKey } from "./MapKey";
 import { PlanMap, slateOf, stateOf } from "./PlanMap";
 import { StateMark } from "../ui/StateMark";
 import "../design-graph.css";
@@ -181,26 +182,38 @@ export function MapView({
 
   const shownTies = ties?.id === chosen ? ties : undefined;
   const own = goesWith.last?.own;
-  const tiesError = symbol ? "" : goesWith.error;
-  const place = chosen !== undefined && (
-    <div className="map-about">
-      {shownTies && <About ties={shownTies} />}
-      {tiesError ? (
-        <span role="alert">
-          What goes with it could not be read{shownTies && " again"}:{" "}
-          {tiesError}{" "}
-          <button type="button" className="text-link" onClick={goesWith.retry}>
-            Try again
-          </button>
-        </span>
-      ) : (
-        !shownTies && <span role="status">Reading what goes with it…</span>
-      )}
-      <button type="button" className="text-link" onClick={showWhole}>
-        {phone ? "← Map" : "Whole plan"}
-      </button>
-    </div>
+  const whole = (
+    <button type="button" className="text-link" onClick={showWhole}>
+      {phone ? "← Map" : "Whole plan"}
+    </button>
   );
+  const tiesError = symbol ? "" : goesWith.error;
+  const place =
+    chosen === undefined ? (
+      plan && <LooksKey plan={plan} isYours={isYours} />
+    ) : (
+      <div className="map-about">
+        {phone && whole}
+        {/* What the lines say: on a phone the map with them is not seen. */}
+        {shownTies && !phone && <LinesKey ties={shownTies} />}
+        {tiesError ? (
+          <span role="alert">
+            What goes with it could not be read{shownTies && " again"}:{" "}
+            {tiesError}{" "}
+            <button
+              type="button"
+              className="text-link"
+              onClick={goesWith.retry}
+            >
+              Try again
+            </button>
+          </span>
+        ) : (
+          !shownTies && <span role="status">Reading what goes with it…</span>
+        )}
+        {!phone && whole}
+      </div>
+    );
   return (
     <section
       ref={view}
@@ -281,39 +294,5 @@ export function MapView({
         )}
       </div>
     </section>
-  );
-}
-
-/** What the lines say, and how many there are of each kind. */
-function About({ ties: { title, counts, ties } }: { ties: MapTies }) {
-  const kinds = (
-    [
-      ["needs", "needs"],
-      ["neededBy", "needed by"],
-      ["linked", "connected with"],
-    ] as const
-  ).filter(([how]) => counts[how] > 0);
-  return (
-    <>
-      <span>
-        {kinds.length ? "What goes with" : "Nothing is connected with"}{" "}
-        <strong>{title}</strong>
-      </span>
-      {kinds.map(([how, word]) => {
-        const drawn = ties.filter((tie) => tie.how === how).length;
-        return (
-          <span key={how} className="map-key">
-            <svg className="map-lines" width="22" height="6" aria-hidden="true">
-              <g className={how}>
-                <path d="M0 3H18" />
-                <circle cx="18" cy="3" r="3" />
-              </g>
-            </svg>
-            {word} {counts[how].toLocaleString("en")}
-            {drawn < counts[how] && `, ${drawn} of them shown`}
-          </span>
-        );
-      })}
-    </>
   );
 }

@@ -632,6 +632,9 @@ try {
   const incoming = design.getByRole("region", { name: "What needs it" });
   const outgoing = design.getByRole("region", { name: "What it needs" });
   await expect(lines).toHaveCount(0);
+  await expect(
+    page.getByRole("list", { name: "How they stand" }),
+  ).toContainText("to build");
   await slate("Check the refund").click();
   await expect(slate("Check the refund")).toBeFocused();
   await expect(incoming).toContainText("Called by");
@@ -643,7 +646,7 @@ try {
   await expect(record).toHaveCount(0);
   await expect(slate("Check the refund")).toBeFocused();
   await expect(
-    map.getByRole("group", { name: /^Pricing, . of 2/ }),
+    map.getByRole("group", { name: /^Pricing, . of 2 done$/ }),
   ).toContainText("Compute the total");
   // What cannot be read is not "nothing goes with it".
   await interceptFirst(page, "**/api/architecture/plan-map?*", (route) =>

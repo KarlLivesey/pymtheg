@@ -69,17 +69,11 @@ function drawnOn(map: HTMLElement, ties: MapTies): Drawn {
   }
   const rows = rowsOf(boxes.values()),
     from = boxes.get(ties.id);
-  const lanes = {
-    left: Math.min(...rows.map(({ left }) => left)) - 9,
-    right: Math.max(...rows.map(({ right }) => right)) + 9,
-  };
   const lines = (how: TieKind, side: "left" | "right") =>
     from
       ? ties.ties.flatMap((tie) => {
           const box = tie.how === how && boxes.get(tie.id);
-          return box
-            ? lineTo(rows, from, { id: tie.id, box }, side, lanes[side])
-            : [];
+          return box ? lineTo(rows, from, { id: tie.id, box }, side) : [];
         })
       : [];
   return {

@@ -190,7 +190,9 @@
   gap: var(--space-1) var(--space-4);
   align-items: center;
   margin: 0;
+  padding: 0;
   color: var(--ink-2);
+  list-style: none;
 }
 .map-about strong {
   color: var(--ink);
@@ -259,6 +261,10 @@
   .map-course h2 small {
     display: inline;
   }
+  /* No line runs here: the slates of a group lie as one piece. */
+  .map-slates {
+    row-gap: 4px;
+  }
   /* Where the two have no room beside each other the record takes the map's
    * place, and names what goes with it. */
   .map-and-record:has(> .design-focus) {
@@ -272,5 +278,16 @@
   }
   .map-about {
     padding: var(--space-2) var(--space-4);
+  }
+}
+@media (max-width: 700px) {
+  /* What finds a record and what adds one, in one line. */
+  .app-shell:has(.map-view) :is(.tools, .tools > div) {
+    flex-wrap: nowrap;
+  }
+  .app-shell:has(.map-view) .tools-filter,
+  .app-shell:has(.map-view) .design-search {
+    flex: 1 1 0;
+    min-width: 0;
   }
 }
