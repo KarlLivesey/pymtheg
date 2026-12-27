@@ -7,7 +7,7 @@
 
 /** Which project the page is of. The page comes with it (server.ts), so it is
  * known before anything is read; without it nothing is kept. */
-const { project } = document.documentElement.dataset;
+export const { project } = document.documentElement.dataset;
 const keyOf = (name: string) => `pymtheg-${name} ${project}`;
 
 /** What was kept by that name, as it was then; null where there is nothing. */
