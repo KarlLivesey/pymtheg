@@ -149,7 +149,7 @@ export interface PlanNextInput extends CodeLinkOptions {
 
 export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
   const others = input.withOthers
-    ? othersWithPlan(await projectRoot(input.root))
+    ? await othersWithPlan(await projectRoot(input.root))
     : [];
   if (!others.length) return orderHere(input);
   // The first read syncs and checks this plan; the one after it need not.

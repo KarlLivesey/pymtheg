@@ -8,6 +8,16 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
 import type { PlanCode } from "../architecture/plan-code.js";
+import {
+  askedAbout,
+  askedElsewhere,
+  looksBuilt,
+  type OthersHave,
+  type OwnPlan,
+} from "../architecture/other-worktrees.js";
+import { readingOf } from "../architecture/questions-read.js";
+import type { Remarks } from "../shared/elsewhere.js";
+import type { OtherCheckout } from "../shared/git-folders.js";
 import { openWork } from "../architecture/plan-next.js";
 import type { PlanItem } from "../architecture/schema.js";
 import { shownStates } from "../architecture/plan-shown-state.js";
@@ -442,6 +452,49 @@ export async function orderStanding(
   });
   standing.ordered = standing.basis;
 }
+
+/** What the other worktrees are looked at with. The order is up to date. */
+export const ownStanding = (
+  standing: PlanStanding,
+  others: readonly OtherCheckout[],
+  signal: AbortSignal,
+): Promise<OwnPlan> =>
+  read(standing, signal, (plan, code) => {
+    const { root, store } = standing;
+    return {
+      outstanding: new Set(
+        store.db
+          .prepare("SELECT substr(id, 6) AS id FROM temp.ordered")
+          .all()
+          .map(({ id }) => String(id)),
+      ),
+      asked: askedElsewhere(readingOf(root, plan, { store, code }, others)),
+    };
+  });
+/** What is said beside the records that are left to build here. */
+export const remarksOf = (
+  standing: PlanStanding,
+  have: OthersHave,
+  signal: AbortSignal,
+): Promise<Remarks> =>
+  read(standing, signal, (plan, code) => {
+    const left = standing.store.db.prepare(
+        "SELECT 1 FROM temp.ordered WHERE id = ?",
+      ),
+      remarks: Remarks = {};
+    for (const id of new Set([...have.built.keys(), ...have.asked.keys()])) {
+      const record = left.get("plan:" + id) && plan.records.record(id);
+      if (!record) continue;
+      const elsewhere = looksBuilt(have, record, code),
+        askedThere = askedAbout(have, record);
+      if (elsewhere.length || askedThere.length)
+        remarks[id] = {
+          ...(elsewhere.length ? { elsewhere } : {}),
+          ...(askedThere.length ? { askedThere } : {}),
+        };
+    }
+    return remarks;
+  });
 
 /** Tells whether nobody has saved anything since. */
 function unsaved(db: Database): () => boolean {

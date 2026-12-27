@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { useRef, useState } from "react";
 import type { PlanNext } from "../../src/architecture/plan-next";
+import { askedThereWords, looksBuiltBriefly } from "../../src/shared/elsewhere";
 import { GraphReadError } from "./GraphReadError";
 import { usePanelRead } from "./usePanelRead";
 import { Button } from "./ui/Button";
 import { shownItemState, waitsForYou, type ShownState } from "./ui/state";
 import type { IsYours } from "./plan/slates";
 import { StateMark } from "./ui/StateMark";
+import { useElsewhere } from "./plan/useElsewhere";
 
 const filters = ["all", "ready", "waiting"] as const;
 
@@ -41,6 +43,7 @@ export function NextToBuild({
   const initial = usePanelRead<PlanNext>("plan-versions/next", reads);
   // While it is read anew the last one stays: nothing below it moves.
   const first = initial.data ?? (initial.error ? undefined : initial.last);
+  const elsewhere = useElsewhere(reads, !!first);
   const heading = useRef<HTMLHeadingElement>(null);
   const [start, setStart] = useState(0);
   const [filter, setFilter] = useState<(typeof filters)[number]>("all");
@@ -201,6 +204,14 @@ export function NextToBuild({
                         ))}
                       </>
                     )}
+                    {[
+                      ...(elsewhere[n.item]?.elsewhere
+                        ? [looksBuiltBriefly(elsewhere[n.item]!.elsewhere!)]
+                        : []),
+                      ...(elsewhere[n.item]?.askedThere ?? []).map(
+                        askedThereWords,
+                      ),
+                    ].map((words) => ` · ${words}`)}
                     {n.location?.symbol || n.location?.path
                       ? ` · planned as ${[n.location.symbol, n.location.path && `in ${n.location.path}`].filter(Boolean).join(" ")}`
                       : ""}

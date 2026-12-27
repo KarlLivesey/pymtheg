@@ -20,6 +20,7 @@ import { periodOf, periodsOf, useToday } from "./periods";
 import { Standing } from "./Standing";
 import { linesShown, WhatHappened } from "./WhatHappened";
 import { usePhone } from "../useCompactArchitecture";
+import { builtLast, useElsewhere } from "../plan/useElsewhere";
 import { useRead } from "./useRead";
 import { useOpenQuestion, WaitsForYou, withAnswers } from "./WaitsForYou";
 import "./home.css";
@@ -85,6 +86,10 @@ export function Home({
     round,
   );
   const wrong = useRead<PlanList>(planOf("attention", wrongShown), round);
+  const elsewhere = useElsewhere(
+    round + waiting.round,
+    !!(nextRead.value && (wrong.value || wrong.error)),
+  );
   const question = useOpenQuestion(waiting);
   const isPhone = usePhone(),
     feedback =
@@ -100,7 +105,13 @@ export function Home({
     "happened",
   );
   const yours = new Set(waiting.list.value?.yours?.map((one) => one.question));
-  const next = withAnswers(nextRead, waiting);
+  const most = question.id ? nextBelow : nextShown;
+  const next = withAnswers(
+    nextRead.value
+      ? { ...nextRead, value: builtLast(nextRead.value, elsewhere, most) }
+      : nextRead,
+    waiting,
+  );
   const first = next.value?.items[0];
   const record = useRead<{ data?: { acceptance?: unknown } }>(
     next.value && first
@@ -196,7 +207,8 @@ export function Home({
             {begins ?? (
               <NextToBuild
                 list={next}
-                most={question.id ? nextBelow : nextShown}
+                elsewhere={elsewhere}
+                most={most}
                 onQuestions={() => onPlan("next", { kind: "question" })}
                 acceptance={
                   typeof acceptance === "string" ? acceptance.trim() : ""
