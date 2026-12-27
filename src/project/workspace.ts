@@ -36,6 +36,8 @@ export interface InitOptions {
   trust?: ProjectTrust;
   /** The answer nobody gave (a command-line init with no terminal): source only. */
   defaulted?: boolean;
+  /** The folder was named: it gets a project of its own, also inside another. */
+  own?: boolean;
 }
 /** The settings file a new project starts with. It never holds a trust answer. */
 const initialSettings = () => json({ version: 1, scenarios: {} });
@@ -274,10 +276,10 @@ async function initialize(
   await mkdir(resolve(input), { recursive: true });
   const root = await realpath(input);
   const ancestor = await findWorkspace(root);
-  if (ancestor && ancestor.root !== root) {
+  if (ancestor && ancestor.root !== root && !options.own) {
     if (requested && requested !== ancestor.workspace.name)
       throw Error(
-        `This folder belongs to “${ancestor.workspace.name}” at ${ancestor.root}. Initialize outside that project to create a separate workspace.`,
+        `This folder belongs to “${ancestor.workspace.name}” at ${ancestor.root}. For a plan of its own, name it from the folder above: ${identity.cli} init ${JSON.stringify(basename(root))}`,
       );
     // A nested folder uses its project's answer (D22), and answers it for
     // the project when it has none on this machine.

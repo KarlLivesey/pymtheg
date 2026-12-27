@@ -25,6 +25,9 @@ Sharing uses explicit history archives. It is not live team synchronization.
   Re-running initialization preserves identity, configuration and design content.
   Studio and MCP discover the nearest ancestor marker from a nested working
   directory. Explicitly opening a different project still selects that project.
+- A folder that is named gets a project of its own, also inside another one:
+  `pymtheg init apps/admin` at the top of a repository. `pymtheg init` and
+  `pymtheg init .` open the project around the folder one stands in.
 - Reads validate metadata and write nothing. Initialization never follows a
   marker-directory symlink outside the chosen root. Existing malformed metadata
   is an actionable error, not an excuse to replace project identity.
@@ -87,7 +90,8 @@ How each path asks:
   question (or takes a flag) and changes nothing else. Over MCP, `code_graph`
   takes `trust` to record the answer, and the first planning write's `trust`
   records it too. Studio setup asks when the checkout has no answer.
-- **Nested folders.** A folder inside a project uses that project's answer.
+- **Nested folders.** A folder inside a project uses that project's answer; one
+  that gets a project of its own starts with it.
 
 Trust is for the folder. A different repository later cloned at a trusted
 path with the same committed project id keeps the answer, and so does
@@ -184,18 +188,18 @@ Initialization creates
 ignore file excludes `.pymtheg/shared/` and `.pymtheg/rebuildable/`. No database
 is created by initialization or a document preview.
 
-| Path                                          | Holds                                                                                                                  | Kind                                                                                           |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `.pymtheg/project.json`                       | Stable workspace identity                                                                                              | Commit                                                                                         |
-| `.pymtheg/settings.json`                      | Project configuration and scenarios                                                                                    | Commit                                                                                         |
-| `.pymtheg/shared/architecture.sqlite`         | Requirements, links, decisions, retained observations, checkpoint history, recorded-change ledger, architecture drafts | Shared data, local database; share it by exported history                                      |
-| `.pymtheg/shared/drafts.sqlite`               | Unsaved Studio buffers and form/context drafts                                                                         | Authored, local                                                                                |
-| `.pymtheg/shared/verification.sqlite`         | The newest 1,000 MCP check, simulation and verification runs, readable by run ID                                       | Local results; kept, not rebuildable                                                           |
-| `.pymtheg/local/writer.json`                  | This installation's writer identity and author label                                                                   | Local only; ignores itself; never copy to another machine                                      |
-| `.pymtheg/rebuildable/code-graph.sqlite` | Code graph cache                                                                                                       | Rebuildable; ignores itself                                                                    |
+| Path                                               | Holds                                                                                                                  | Kind                                                                                           |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `.pymtheg/project.json`                            | Stable workspace identity                                                                                              | Commit                                                                                         |
+| `.pymtheg/settings.json`                           | Project configuration and scenarios                                                                                    | Commit                                                                                         |
+| `.pymtheg/shared/architecture.sqlite`              | Requirements, links, decisions, retained observations, checkpoint history, recorded-change ledger, architecture drafts | Shared data, local database; share it by exported history                                      |
+| `.pymtheg/shared/drafts.sqlite`                    | Unsaved Studio buffers and form/context drafts                                                                         | Authored, local                                                                                |
+| `.pymtheg/shared/verification.sqlite`              | The newest 1,000 MCP check, simulation and verification runs, readable by run ID                                       | Local results; kept, not rebuildable                                                           |
+| `.pymtheg/local/writer.json`                       | This installation's writer identity and author label                                                                   | Local only; ignores itself; never copy to another machine                                      |
+| `.pymtheg/rebuildable/code-graph.sqlite`           | Code graph cache                                                                                                       | Rebuildable; ignores itself                                                                    |
 | `.pymtheg/rebuildable/code-graph.sqlite-turnstile` | Empty lock file: writers of the graph take turns through it (C-37)                                                     | Rebuildable; never written, only locked; present only where the store uses the write-ahead log |
-| `.pymtheg/rebuildable/code-graph.sqlite-indexing` | Empty lock file: held by whoever indexes the project | Rebuildable; never written, only locked |
-| `.pymtheg/rebuildable/runs.sqlite`            | The three most recent Studio runs                                                                                      | Rebuildable; ignores itself                                                                    |
+| `.pymtheg/rebuildable/code-graph.sqlite-indexing`  | Empty lock file: held by whoever indexes the project                                                                   | Rebuildable; never written, only locked                                                        |
+| `.pymtheg/rebuildable/runs.sqlite`                 | The three most recent Studio runs                                                                                      | Rebuildable; ignores itself                                                                    |
 
 Keep `.pymtheg/rebuildable/import-locations.json` when
 [rebuilding the graph](support.md#code-graph). It locates attachments for

@@ -13,6 +13,7 @@ export async function setupProject(
   {
     trust,
     defaulted,
+    own,
     ...options
   }: DocumentationPreviewOptions & InitOptions = {},
 ) {
@@ -20,6 +21,7 @@ export async function setupProject(
   const initialized = await initializeWorkspace(root, name, {
     ...(trust ? { trust } : {}),
     ...(defaulted ? { defaulted } : {}),
+    ...(own ? { own } : {}),
   });
   try {
     const documentation = await previewProjectDocumentation(
