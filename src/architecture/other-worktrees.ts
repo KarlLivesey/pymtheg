@@ -46,13 +46,18 @@ interface There extends Elsewhere {
   /** The code it is built by, with that of the records it rests on. */
   code: readonly Coded[];
 }
+interface AskedThere {
+  called: string;
+  /** What the record says there. */
+  words: string;
+}
 type Coded = Pick<ItemLink, "identity" | "fingerprint"> & { record: string };
 export interface OthersHave {
   /** By record. */
   built: ReadonlyMap<string, There[]>;
   /** By record, the open questions that wait and were asked there about it, as
    * they are named here: `Q1@work`. */
-  asked: ReadonlyMap<string, string[]>;
+  asked: ReadonlyMap<string, AskedThere[]>;
   /** Worktrees with a store that cannot be read. */
   unread: string[];
 }
@@ -157,8 +162,8 @@ interface Found {
   resting: ReadonlyMap<string, ReadonlySet<string>> | undefined;
   /** None for those that are not built there. */
   judged: Map<string, Judged | undefined>;
-  /** By question: the records that wait for it. */
-  held: Map<string, string[]>;
+  /** By question: the records that wait for it, each with its words. */
+  held: Map<string, [record: string, words: string][]>;
 }
 const kept = new Map<string, Found>();
 const mostKept = 64;
@@ -258,6 +263,15 @@ function judge(
   return judged;
 }
 
+const waitingThere = (
+  { plan }: Reading,
+  question: string,
+): [record: string, words: string][] =>
+  dependents(plan, question).flatMap((id): [string, string][] => {
+    const record = plan.records.record(id);
+    return record ? [[id, wordsOf(record)]] : [];
+  });
+
 /** An open question of another worktree that something waits for there. */
 interface Asked {
   /** As it is named here: `Q1@work`. */
@@ -270,7 +284,7 @@ async function haveThere(
   { name, root }: OtherCheckout,
   questions: readonly Asked[],
   outstanding: OwnPlan["outstanding"],
-): Promise<{ built: [string, There][]; asked: [string, string][] }> {
+): Promise<{ built: [string, There][]; asked: [string, AskedThere][] }> {
   const { mark, last } = stateOf(root),
     found = foundIn(root, mark),
     { judged, held } = found;
@@ -284,7 +298,7 @@ async function haveThere(
       const resting = (found.resting ??= restingIn(there));
       for (const [id, one] of judge(there, unjudged(), resting))
         judged.set(id, one);
-      for (const { id } of unheld) held.set(id, dependents(there.plan, id));
+      for (const { id } of unheld) held.set(id, waitingThere(there, id));
     });
   // Another branch can be checked out there since: it says so itself, or
   // nothing is said of it.
@@ -306,7 +320,12 @@ async function haveThere(
         : [],
     ),
     asked: questions.flatMap(({ called, id }) =>
-      held.get(id)!.map((record): [string, string] => [record, called]),
+      held
+        .get(id)!
+        .map(([record, words]): [string, AskedThere] => [
+          record,
+          { called, words },
+        ]),
     ),
   };
 }
@@ -331,7 +350,7 @@ export async function othersHave(
   signal?: AbortSignal,
 ): Promise<OthersHave> {
   const built = new Map<string, There[]>(),
-    asked = new Map<string, string[]>(),
+    asked = new Map<string, AskedThere[]>(),
     unread: string[] = [];
   if (outstanding.size)
     for (const other of others) {
@@ -355,6 +374,12 @@ export async function othersHave(
   return { built, asked, unread };
 }
 
+/** The questions that were asked there about a record of this plan. One of its
+ * ID that says something else is another record. */
+export const askedAbout = ({ asked }: OthersHave, record: PlanItem): string[] =>
+  (asked.get(record.id) ?? []).flatMap(({ called, words }) =>
+    words === wordsOf(record) ? [called] : [],
+  );
 /** Where a record of this plan looks built: the same words are, by code that
  * is not linked to it here as well. */
 export const looksBuilt = (

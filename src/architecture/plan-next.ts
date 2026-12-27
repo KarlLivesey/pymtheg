@@ -40,6 +40,7 @@ import type { OtherCheckout } from "../shared/git-folders.js";
 import { hashParts } from "../shared/identity.js";
 import {
   askedElsewhere,
+  askedAbout,
   looksBuilt,
   othersHave,
   othersWithPlan,
@@ -448,31 +449,24 @@ function emptyPage(
   };
 }
 
-/** The build order with those `after` behind all others that can be started,
- * but still before what waits for them. */
-function later(
+/** The build order with the `marked` that can be started, and all that waits
+ * for them, behind the rest: each part in its order, so that nothing comes
+ * before what it waits for. */
+function markedLast(
   sequence: readonly string[],
   waits: ReadonlyMap<string, ReadonlyMap<string, string>>,
-  canStart: (item: string) => boolean,
-  after: ReadonlyMap<string, unknown>,
+  isMarked: (item: string) => boolean,
 ): readonly string[] {
-  if (!after.size) return sequence;
-  const last = sequence.findLast((item) => canStart(item) && !after.has(item));
-  const order: string[] = [],
-    kept = new Set<string>();
-  const put = (items: Iterable<string>) => {
-    for (const item of [...items]) if (kept.delete(item)) order.push(item);
-  };
-  for (const item of sequence) {
-    if (canStart(item) && after.has(item)) kept.add(item);
-    else {
-      put(waits.get(item)!.keys());
-      order.push(item);
-    }
-    if (item === last || last === undefined) put(kept);
-  }
-  put(kept);
-  return order;
+  const behind = new Set<string>();
+  for (const item of sequence)
+    if (
+      isMarked(item) ||
+      [...waits.get(item)!.keys()].some((on) => behind.has(on))
+    )
+      behind.add(item);
+  return behind.size
+    ? [...sequence.filter((item) => !behind.has(item)), ...behind]
+    : sequence;
 }
 
 // Read only the visible rows and their prerequisites from this snapshot.
@@ -531,7 +525,11 @@ function workPage(
       ? ready
       : startFirst
         ? [...ready, ...sequence.filter((item) => !canStart(item))]
-        : later(sequence, waits, canStart, elsewhere);
+        : markedLast(
+            sequence,
+            waits,
+            (item) => canStart(item) && elsewhere.has(item),
+          );
   // A ready record can follow a long chain of earlier work. Keep the
   // order, but select across the whole queue before taking a page.
   const visible =
@@ -556,6 +554,7 @@ function workPage(
       };
     });
     const cycle = cycleOf.get(item);
+    const askedThere = there && record ? askedAbout(there.have, record) : [];
     const state = order[position.get(item)!]!.state;
     const row: NextItem = {
       item,
@@ -568,9 +567,7 @@ function workPage(
       ready: canStart(item),
       waitsFor,
       ...(elsewhere.has(item) ? { elsewhere: elsewhere.get(item)! } : {}),
-      ...(there?.have.asked.has(item)
-        ? { askedThere: there.have.asked.get(item)! }
-        : {}),
+      ...(askedThere.length ? { askedThere } : {}),
       ...(record?.location ? { location: record.location } : {}),
       ...(record?.parent ? { parent: bare(record.parent) } : {}),
       connections: (record?.links ?? [])
