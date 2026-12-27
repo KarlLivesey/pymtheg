@@ -7,6 +7,7 @@ import {
   chmod,
   cp,
   mkdir,
+  mkdtemp,
   readFile,
   readdir,
   rename,
@@ -48,6 +49,16 @@ import {
 import { connect } from "./fixtures/mcp-graph/client.mjs";
 import { whyOf } from "../dist/architecture/questions-why.js";
 import { lookedAt } from "../dist/architecture/questions-seen.js";
+import {
+  sayFeedback,
+  takeBackFeedback,
+  takeFeedback,
+  writeToFeedback,
+} from "../dist/architecture/feedback-change.js";
+import {
+  listFeedback,
+  readFeedback,
+} from "../dist/architecture/feedback-read.js";
 import { heardFrom, noNews } from "../dist/architecture/questions-news.js";
 import { tellingNews } from "../dist/mcp/news.js";
 import { loosened, together } from "../dist/architecture/question-together.js";
@@ -118,7 +129,11 @@ async function asked() {
       return done.waitsFor;
     },
     takeBack: (question, by) => takeBackAnswer({ ...saves, question, by }),
-    clean: () => rm(twice, { recursive: true, force: true }),
+    // With the worktrees it may have by then (`checkouts`).
+    clean: async () => {
+      for (const path of [`${twice}-third`, `${twice}-tree`, twice])
+        await rm(path, { recursive: true, force: true });
+    },
   };
 }
 /** The project in Git, with a second worktree (`tree`), and a third one once
@@ -152,10 +167,6 @@ function checkouts({ twice, saves }) {
       answerQuestion({ ...inThird, question, by, reply }),
     plans: (item) =>
       changePlanVersion({ ...there, action: "plan", items: [item] }),
-    clean: async () => {
-      for (const path of [third, tree])
-        await rm(path, { recursive: true, force: true });
-    },
   };
 }
 /** Reads as the callers for an agent do: then what was shown is noted. */
@@ -458,17 +469,23 @@ test("a question is asked, answered, talked about and taken back", async () => {
         ["resolves", "resolves"],
       ],
     );
+    // What a person resolved, an agent's remark leaves so; a person's opens it.
+    const isResolved = async () =>
+      !!(await readQuestion({ ...at, question: "Q4" })).resolved;
     assert.equal(await write("Q4", codex, "One more thing"), undefined);
+    assert.equal(await isResolved(), true);
+    assert.equal(await write("Q4", sam, "Which?"), undefined);
+    assert.equal(await isResolved(), false);
     const key = talked.asked.key,
       folder = join(twice, ".pymtheg/design/talk", key);
     const inTalk = await readdir(folder);
-    assert.equal(inTalk.length, 6);
+    assert.equal(inTalk.length, 7);
     // One that cannot be read is said, and hides no other.
     await writeFile(join(folder, inTalk.sort()[0]), "<<<<<<< ours\n");
     const damaged = await readQuestion({ ...at, question: "Q4" });
     assert.deepEqual(
       [damaged.resolved, damaged.talk.messages.length, damaged.talk.unreadable],
-      [undefined, 5, 1],
+      [undefined, 6, 1],
     );
     assert.equal((await planBuildOrder(at)).revision, before);
     // A talk folder that is a link leads nowhere.
@@ -767,6 +784,19 @@ test("why something is as it is", async () => {
         ],
       );
     }
+    // Printed, what a choice means and what was said with it are two things.
+    const { question: day } = await ask(claude, {
+      title: "Which day?",
+      choices: [
+        { title: "Monday", means: "Before the shop opens." },
+        { title: "Friday" },
+      ],
+    });
+    await answer(day, sam, { choice: "a", words: "But not in May" });
+    assert.match(
+      (await pym(twice, "why", day)).stdout,
+      /^ {2}That means: Before the shop opens\.\n {2}Sam: But not in May$/m,
+    );
     // A question asked about a line is found where its words are now. Are
     // they gone, it is named and is no reason for another line.
     const text = "return at + 1;";
@@ -917,7 +947,6 @@ test("why something is as it is", async () => {
 
 test("between worktrees: an answer is given in one and taken in the other", async () => {
   const p = await asked();
-  let made;
   try {
     const { twice, at, saves, answer, write, takeBack } = p;
     const { question: hinge } = await askQuestion({
@@ -926,7 +955,7 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
       ask: askSchema.parse({ title: "Which hinge?" }),
     });
     const { tree, name, there, inThird, take, answerThere, plans, addThird } =
-      (made = checkouts(p));
+      checkouts(p);
     // Answered where it was asked, though Git has brought it here too: it
     // is counted here when it is shown here.
     await answerQuestion({
@@ -1218,15 +1247,14 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
         assert.deepEqual(await says(input), ["Blue", undefined]);
     }
   } finally {
-    await made?.clean();
     await p.clean();
   }
 });
 
 test("an agent is told what stands no more, and what is new", async () => {
   const p = await asked();
-  const made = checkouts(p);
   try {
+    const made = checkouts(p);
     const { ask, answer, takeBack } = p;
     const { tree, third, name, there, inThird, take, answerThere, addThird } =
       made;
@@ -1438,15 +1466,14 @@ test("an agent is told what stands no more, and what is new", async () => {
     assert.ok(news.nextLook - clock >= 100_000);
     await take();
   } finally {
-    await made.clean();
     await p.clean();
   }
 });
 
 test("a draft stays on this machine until a person shares it", async () => {
   const p = await asked();
-  const made = checkouts(p);
   try {
+    const made = checkouts(p);
     const { git, third, name, there, inThird, addThird } = made;
     addThird();
     // What is said only here stays here, whoever reads it, until a person
@@ -1601,15 +1628,14 @@ test("a draft stays on this machine until a person shares it", async () => {
       "words",
     ]);
   } finally {
-    await made.clean();
     await p.clean();
   }
 });
 
 test("what is dropped, brought by Git, or left by a worktree that is gone", async () => {
   const p = await asked();
-  const made = checkouts(p);
   try {
+    const made = checkouts(p);
     const { twice, at, saves, ask, answer } = p;
     const {
       git,
@@ -1923,7 +1949,253 @@ test("what is dropped, brought by Git, or left by a worktree that is gone", asyn
     const signedBy = (await readQuestion({ ...at, question: plain })).answer;
     assert.deepEqual([signedBy.title, signedBy.by.name], ["It's shady", pine]);
   } finally {
-    await made.clean();
+    await p.clean();
+  }
+});
+
+test("feedback is open until a person says that it is resolved", async () => {
+  const p = await asked();
+  try {
+    const made = checkouts(p);
+    const { at } = p;
+    const { tree, addThird, inThird, there } = made;
+    addThird();
+    const robin = { name: "Robin", is: "person" };
+    const say = (by, words, more = {}) =>
+      sayFeedback({ ...there, by, words, ...more });
+    const write = (feedback, by, words, does) =>
+      writeToFeedback({ ...there, feedback, by, words, does });
+    // Whose turn it is, whoever began: [who, what it does], then for whom it
+    // waits, where Sam began it and where Claude did.
+    const agent = ["agent", "agent"],
+      person = ["person", "person"],
+      done = [undefined, undefined];
+    const claims = [[claude, "resolves"], person];
+    const resolves = [[sam, "resolves"], done];
+    for (const [index, course] of [
+      [[[claude], ["agent", "person"]]],
+      [
+        [[claude, "asks-back"], person],
+        [[codex], person],
+        [[sam], agent],
+      ],
+      [
+        [[claude, "asks-back"], person],
+        [[robin], agent],
+      ],
+      [claims, [[robin, "resolves"], done]],
+      [claims, [[sam], agent]],
+      [claims, [[codex], agent]],
+      [resolves, [[robin, "opens"], agent]],
+      [resolves, [[robin], agent]],
+      // What a person resolved, an agent opens only by saying so.
+      [resolves, [[claude], done], [[claude, "resolves"], done]],
+      [resolves, [[claude, "opens"], person]],
+      [resolves, [[claude, "asks-back"], person]],
+      [resolves, [[{ ...sam, passedOnBy: "Claude" }], agent]],
+      [[[robin], ["agent", "agent"]]],
+    ].entries())
+      for (const [which, by] of [sam, claude].entries()) {
+        const begun = await say(by, `Course ${index}`);
+        assert.equal(begun.waitsFor, ["agent", "person"][which]);
+        for (const [step, [[who, does], waits]] of course.entries()) {
+          const told = await write(begun.question, who, `${step}`, does);
+          const where = `course ${index}, step ${step}, begun by ${by.name}`;
+          assert.equal(told.waitsFor, waits[which], where);
+        }
+      }
+    // A line is found by its words, and never guessed.
+    const file = join(tree, "ts/form.ts"),
+      form = "export const a = 1;\n\nexport const wide = 120;\n";
+    await writeFile(file, form);
+    const about = [{ of: "file", path: "ts/form.ts", line: 3 }];
+    const { question: wide } = await say(sam, "Too wide\nOn a phone", {
+      about,
+    });
+    assert.match(wide, /^F-[2-9A-HJKMNP-Z]{4,}$/);
+    const lineNow = async () => {
+      const [{ line, nowAt }] = (
+        await readFeedback({ ...there, feedback: wide.toLowerCase() })
+      ).about;
+      return line ?? nowAt;
+    };
+    assert.equal(await lineNow(), 3);
+    await writeFile(file, "// moved\n" + form);
+    assert.equal(await lineNow(), 4);
+    await writeFile(file, form + form);
+    assert.deepEqual(await lineNow(), [3, 6]);
+    await writeFile(file, "export const a = 1;\n");
+    assert.deepEqual(await lineNow(), []);
+    for (const [place, message] of [
+      [{ of: "record", id: "R99" }, /^There is no record R99\. Nothing was/],
+      [{ of: "file", path: "ts/gone.ts" }, /is not in this project/],
+      [{ of: "file", path: "../form.ts" }, /is not in this project/],
+      [{ of: "file", path: "ts/form.ts", line: 9 }, /has 2 lines/],
+      [{ of: "file", path: "ts/form.ts", line: 2 }, /is empty/],
+    ])
+      await assert.rejects(say(sam, "Where?", { about: [place] }), { message });
+    // Two long lines that begin alike are not told apart by that.
+    const long = "word ".repeat(120);
+    await writeFile(file, `${long}one\n${long}two\n`);
+    const { question: paragraph } = await say(sam, "Too long", {
+      about: [{ of: "file", path: "ts/form.ts", line: 1 }],
+    });
+    await writeFile(file, `${long}two\n`);
+    const [cut] = (await readFeedback({ ...there, feedback: paragraph })).about;
+    assert.deepEqual([cut.line, cut.nowAt, cut.isCut], [undefined, [1], true]);
+    // The plan says what a word names, and not how it looks.
+    await made.plans({ item: "R1.1", title: "With a dot" });
+    await writeFile(join(tree, "R2.1"), "a file\n");
+    const named = async (word) => {
+      const { question } = await say(sam, `About ${word}`, { about: [word] });
+      const [one] = (await readFeedback({ ...there, feedback: question }))
+        .about;
+      return [one.of, one.id ?? one.path, one.wasLine];
+    };
+    assert.deepEqual(await named("R1.1"), ["record", "R1.1", undefined]);
+    assert.deepEqual(await named("plan:R1.1"), ["record", "R1.1", undefined]);
+    assert.deepEqual(await named("R2.1:1"), ["file", "R2.1", 1]);
+    await assert.rejects(named("plan:R2.1"), { message: /no record R2\.1\./ });
+    await assert.rejects(say(sam, "All", { about: Array(51).fill("B") }), {
+      message: /50 places at most\. Nothing was said/,
+    });
+    // From another worktree it is answered there; the one that has it takes
+    // that into its design, and nothing is left behind.
+    const reply = { ...inThird, feedback: wide, by: claude, words: "On it" };
+    assert.equal((await writeToFeedback(reply)).waitsFor, "agent");
+    assert.equal((await writeToFeedback(reply)).already, true);
+    const under = async (input) =>
+      (await readFeedback({ ...input, feedback: wide })).talk.messages.map(
+        (one) => one.words,
+      );
+    assert.deepEqual(await under(there), ["On it"]);
+    // What is refused brings nothing home.
+    const inDesign = async () =>
+      (await readdir(join(tree, ".pymtheg/design/talk"), { recursive: true }))
+        .length;
+    const files = await inDesign();
+    const refusal = await pym(
+      tree,
+      "feedback",
+      "take-back",
+      wide,
+      "--by",
+      "Sam",
+    );
+    assert.match(refusal.stderr, /Claude has written .* Nothing was changed/);
+    assert.equal(await inDesign(), files);
+    await takeFeedback(there);
+    await takeFeedback(inThird);
+    for (const input of [there, inThird, at])
+      assert.deepEqual(await under(input), ["On it"]);
+    const waiting = await readdir(join(inThird.root, ".pymtheg/shared/talk"));
+    assert.ok(!waiting.some((one) => one.startsWith("f-")));
+    // One's own is taken back while nobody else has written under it.
+    await assert.rejects(
+      takeBackFeedback({ ...there, feedback: wide, by: sam }),
+      { message: /^Claude has written under .* Nothing was changed\.$/ },
+    );
+    const { question: slip } = await say(sam, "A slip");
+    assert.equal((await say(sam, "A slip")).already, true);
+    await takeBackFeedback({ ...there, feedback: slip, by: sam });
+    await assert.rejects(readFeedback({ ...there, feedback: slip }), {
+      code: "item-not-found",
+    });
+    // A beginning that Git left conflicted is named.
+    const talk = join(tree, ".pymtheg/design/talk"),
+      [broken] = await readdir(talk),
+      begins = join(talk, broken, "start.json"),
+      whole = await readFile(begins, "utf8");
+    await writeFile(begins, "<<<<<<< ours\n");
+    const { unreadable } = await listFeedback({ ...there, you: sam });
+    assert.deepEqual(unreadable, [broken]);
+    await writeFile(begins, whole);
+    // One that cannot be read can be the one that is meant.
+    const short = broken.slice(2, 6),
+      twin = join(talk, `f-${short}${"2".repeat(12)}`);
+    await mkdir(twin);
+    await writeFile(join(twin, "start.json"), "<<<<<<< ours\n");
+    await assert.rejects(readFeedback({ ...there, feedback: `F-${short}` }), {
+      message: /^F-.* fits 2: .*its start\.json cannot be read/,
+    });
+    await rm(twin, { recursive: true });
+    await askQuestion({
+      ...at,
+      source: "test",
+      by: claude,
+      ask: askSchema.parse({ title: "Which clone?" }),
+    });
+    // In a repository that was never set up, a refusal leaves nothing.
+    const fresh = await mkdtemp(join(tmpdir(), "pym-fresh-"));
+    try {
+      execFileSync("git", ["init", "-q"], { cwd: fresh });
+      const by = ["--by", "Sam"];
+      for (const args of [
+        ["feedback", "say", "note", "--about", "missing.ts", ...by],
+        ["feedback", "say", "", ...by],
+        ["feedback", "write", "F-2345", "note", ...by],
+        ["feedback", "take-back", "F-2345", ...by],
+        ["questions", "ask", "Which?", ...by, "--agent", "Bot"],
+        ["questions", "ask", "Which?", "--by", "x".repeat(121)],
+        ["questions", "ask", "Which?", "--about", "R1", ...by],
+        ["questions", "answer", "Q1", "--words", "So", ...by],
+        ["questions", "withdraw", "Q1", ...by],
+      ]) {
+        assert.equal((await pym(fresh, ...args)).code, 3, args.join(" "));
+        assert.deepEqual(await readdir(fresh), [".git"], args.join(" "));
+      }
+      assert.equal((await pym(fresh, "feedback", "say", "So", ...by)).code, 0);
+      // A clone that has only the design is a project: its records are known,
+      // and what is kept beside the design stays out of Git.
+      const git = (...args) =>
+        String(execFileSync("git", args, { cwd: fresh, stdio: "pipe" }));
+      for (const [index, args] of [
+        ["feedback", "say", "Here", "--about", "B", ...by],
+        ["questions", "ask", "Which?", "--about", "B", ...by],
+        ["questions", "write", "Q1", "So", ...by],
+        ["questions", "answer", "Q1", "--words", "So", ...by],
+        ["questions", "draft", "Q1", "So", ...by],
+      ].entries()) {
+        await rm(join(fresh, ".pymtheg"), { recursive: true, force: true });
+        await cp(
+          join(at.root, ".pymtheg/design"),
+          join(fresh, ".pymtheg/design"),
+          {
+            recursive: true,
+          },
+        );
+        const { code, stderr } = await pym(fresh, ...args);
+        assert.equal(code, 0, stderr);
+        assert.doesNotMatch(git("add", "-n", "-A"), /shared|local|lock/, index);
+      }
+    } finally {
+      await rm(fresh, { recursive: true, force: true });
+    }
+    // The commands say it in words, and the plan is the same as before.
+    const before = (await planBuildOrder(there)).revision;
+    const typed = async (...args) => {
+      const { code, stdout, stderr } = await pym(tree, "feedback", ...args);
+      return [code, stdout + (stderr ?? "")];
+    };
+    const [, told] = await typed(
+      ...["say", "It jumps", "--about", "B", "--agent", "Claude"],
+    );
+    const [, jumps] = /^Said: (F-\w+)\. It waits for a person\./.exec(told);
+    assert.match(
+      (await typed("--by", "Sam"))[1],
+      new RegExp(`^\\d+ for you\n(.*\n)*  ${jumps}  It jumps\n.* · B B\n`),
+    );
+    assert.deepEqual(await typed("resolve", jumps, "--by", "Sam"), [
+      0,
+      `${jumps} is resolved.\n`,
+    ]);
+    assert.deepEqual(await typed("reopen", slip, "--by", "Sam"), [
+      3,
+      `There is no feedback ${slip}.\n`,
+    ]);
+    assert.equal((await planBuildOrder(there)).revision, before);
+    assert.ok((await listFeedback({ ...at, you: sam })).resolved > 0);
+  } finally {
     await p.clean();
   }
 });

@@ -1260,7 +1260,8 @@ what waited waits again. It takes `seen`, the answer's `turn`, so that a repeate
 call never takes another one back. An offer is not taken back; give a better one. `write` says something under a question and settles nothing. `ask-back` makes
 it the other side's turn; a decision stands meanwhile. `resolve` says that an
 answered question needs no more talk: an agent's word waits for a person to
-agree, and writing again opens it. The talk goes with the design into Git, one
+agree. A person's words open it again, or `reopen`; an agent's remark does not,
+once a person has resolved it. The talk goes with the design into Git, one
 file per message in `.pymtheg/design/talk/`, so two people never collide. For
 older messages send `nextTalk`.
 

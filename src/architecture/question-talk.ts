@@ -49,6 +49,15 @@ export function afterTalk(
   const { otherSide } = sidesOf(asked, answers);
   let now: TalkStands = { waitsFor };
   for (const { by, does } of messages) {
+    // What a person has resolved, an agent opens only by saying so: neither a
+    // remark of its own nor its word that it is resolved changes that.
+    if (
+      now.resolved?.isClaim === false &&
+      by.is === "agent" &&
+      does !== "asks-back" &&
+      does !== "opens"
+    )
+      continue;
     if (does === "resolves") {
       const isClaim = by.is === "agent";
       now = {
