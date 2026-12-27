@@ -130,6 +130,8 @@ export interface PlanCourse {
 }
 export interface PlanRoof {
   courses: PlanCourse[];
+  /** How many are done is not known then. */
+  builtUnknown?: true;
   /** Groups beside these, with less to do. */
   others: number;
   /** Of the whole version, those groups too. */
@@ -152,6 +154,8 @@ export interface PlanList {
   groups: [string, number][];
   /** Why what the code says of the records is not known. */
   unread?: string;
+  /** What is built is not known (`isBuiltKnown`). */
+  builtUnknown?: true;
   /** Whether the code was never read: what it says is not known. */
   noCode?: true;
   /** How many questions are among them otherwise, where they are left out. */

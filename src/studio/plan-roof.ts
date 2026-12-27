@@ -10,6 +10,7 @@ import type {
   SlateCount,
   SlateKind,
 } from "../shared/plan-list.js";
+import { isBuiltKnown } from "../architecture/plan-code.js";
 import { countedAs } from "../architecture/plan-version-status.js";
 import type { PlanStanding } from "./plan-standing.js";
 
@@ -41,6 +42,7 @@ const kindOf = (row: Record<string, unknown>): SlateKind => ({
 
 export function planRoof({
   store: { db },
+  codeRead,
 }: PlanStanding): PlanRoof | undefined {
   const version = openVersion(db)?.id;
   if (version === undefined) return undefined;
@@ -100,6 +102,7 @@ export function planRoof({
       counts,
       ...(isNamed ? { slates } : {}),
     })),
+    ...(isBuiltKnown(db, codeRead) ? {} : { builtUnknown: true }),
     others: all.size - shown.length,
     counts: [...whole.values()],
   };

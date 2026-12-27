@@ -53,9 +53,7 @@ export function Standing({
                   isOpen: version.open,
                   total: version.total,
                   done: version.done,
-                  ...((list.noCode || list.unread) && version.unchecked
-                    ? { code: "not-read" as const }
-                    : {}),
+                  ...(list.builtUnknown ? { code: "not-read" as const } : {}),
                 },
               }
             : {}),

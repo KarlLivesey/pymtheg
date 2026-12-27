@@ -135,14 +135,22 @@ function remember<T>(kept: Map<string, T>, key: string, link: T) {
 /** Runs `use` with code links readable a record at a time. The graph is
  * synced once (unless `noSync`) and read in one snapshot for the whole call;
  * a project with no code links never touches the graph. */
+/** Whether anything in the project is linked to code. */
+export const hasCodeLinks = (db: Database): boolean =>
+  hasTable(db) &&
+  !!db.prepare("SELECT 1 FROM code_links WHERE removed = 0 LIMIT 1").get();
+/** Whether it is known what is built. That rests on the code of links alone:
+ * while it was never read, it is not known, and without a link anywhere it is
+ * known that nothing is. The one answer for whoever says what is built, or that
+ * it is not known. */
+export const isBuiltKnown = (db: Database, isCodeRead: boolean): boolean =>
+  isCodeRead || !hasCodeLinks(db);
+
 /** Whether a plan reads the code graph: it has a code link, or a planned
  * location, which proposes links read from the graph (code-links-planned.ts). */
 export function readsCode(db: Database): boolean {
   return (
-    (hasTable(db) &&
-      !!db
-        .prepare("SELECT 1 FROM code_links WHERE removed = 0 LIMIT 1")
-        .get()) ||
+    hasCodeLinks(db) ||
     (!!db
       .prepare("SELECT 1 FROM sqlite_master WHERE name='plan_records'")
       .get() &&

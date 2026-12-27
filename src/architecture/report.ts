@@ -12,6 +12,7 @@ import {
 } from "../shared/project-sentence.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { happened, type Happened } from "./happened.js";
+import { hasCodeLinks } from "./plan-code.js";
 import { planBuildOrder } from "./plan-next.js";
 import { withPlan } from "./plan-snapshot.js";
 import { PlanVersionError } from "./plan-versions.js";
@@ -358,11 +359,9 @@ function codeGoneIn(now: Reading): number {
 /** What is not known of what is built. */
 const codeOf = (
   { built }: Counted,
-  /** Records whose code could not be checked: without any, all is known. */
-  unchecked: number,
   staleFiles: readonly string[],
 ): Pick<NonNullable<Standing["version"]>, "code"> =>
-  "unknown" in built && unchecked
+  "unknown" in built
     ? { code: "not-read" }
     : staleFiles.length
       ? { code: "stale" }
@@ -438,6 +437,8 @@ export async function projectReport(
         )
       : undefined,
     codeGone: codeGoneIn(now),
+    restsOnReadCode:
+      !!now.code?.graph && !!now.store && hasCodeLinks(now.store.db),
     // Only what another checkout says: one that is settled here and planned
     // again is still to answer.
     answeredElsewhere: questionsReady.filter((id) => {
@@ -468,7 +469,8 @@ export async function projectReport(
   const chosen = status?.version;
   const { answeredElsewhere } = facts,
     codeGone = chosen?.status === "open" ? facts.codeGone : 0,
-    staleFiles = status?.graph?.staleFiles ?? [];
+    // Changed since it was read is only what was read.
+    staleFiles = (facts.restsOnReadCode && status?.graph?.staleFiles) || [];
   const version = chosen
     ? {
         id: chosen.id,
@@ -507,7 +509,7 @@ export async function projectReport(
               isOpen: version.open,
               total: version.total,
               done: version.done,
-              ...codeOf(found, version.unchecked, staleFiles),
+              ...codeOf(found, staleFiles),
             },
           }
         : {}),
