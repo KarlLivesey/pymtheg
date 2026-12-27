@@ -18,6 +18,10 @@ const commands = [
     "See what waits for you and how much work it holds up; ask and answer, people and agents alike.",
   ],
   [
+    "feedback [list]|say TEXT [--about RECORD|PATH[:LINE]]|read FEEDBACK|write|ask-back|resolve|reopen|take-back FEEDBACK [TEXT] [--by NAME | --agent NAME] [--root DIRECTORY] [--json]",
+    "Say what you notice, of a line or a record or the whole project; it stays open until a person says that it is resolved.",
+  ],
+  [
     "why RECORD|PATH:LINE|SYMBOL|WORDS [--root DIRECTORY] [--json] [--no-sync]",
     "Why something is as it is: who decided it, what else was offered and what stood before. Where nothing says why, it says so.",
   ],

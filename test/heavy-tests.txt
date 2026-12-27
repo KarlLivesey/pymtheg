@@ -279,12 +279,19 @@
 # test/package-contents.test.mjs
 /^no shipped file carries a private network address or host name$/
 
+# test/plan-shown-states.test.mjs
+/^the states are kept between calls while nothing they read changes$/
+/^a record has one state for whoever finished, pulled or cloned its version$/
+/^each state says what it comes from, and what to do next$/
+
+# test/plan-versions-large.test.mjs
+/^plan versions have no entry limit: 10,001 items page from the store$/
+
 # test/plan-versions.test.mjs
+/^plan versions plan versions: a decision or risk is done when settled; a requirement when what satisfies it is built$/
 /^plan versions plan versions: built comes from code links; finish needs every item built, dropped or carried$/
 /^plan versions planning records are rows that follow the active revision, filled for an older store on its next write$/
-/^plan versions plan versions: a decision or risk is done when settled; a requirement when what satisfies it is built$/
 /^plan versions drift compares planned connections by kind, and a record's parent with the code's containment$/
-/^plan versions plan versions have no entry limit: 10,001 items page from the store$/
 
 # test/project-dependencies.test.mjs
 /^MCP: the index summary lists what isn't downloaded, and download on index applies and keeps an answer$/
@@ -305,6 +312,15 @@
 # test/project-trust.test.mjs
 /^pymtheg trust lists answers and --revoke removes one, also for a deleted checkout$/
 /^command-line init: flags answer, no terminal records source only and says so, a clone is asked once$/
+
+# test/questions.test.mjs
+/^questions a question is asked, answered, talked about and taken back$/
+/^questions what is dropped, brought by Git, or left by a worktree that is gone$/
+/^questions why something is as it is$/
+/^questions an agent is told what stands no more, and what is new$/
+/^questions between worktrees: an answer is given in one and taken in the other$/
+/^questions a draft stays on this machine until a person shares it$/
+/^questions feedback is open until a person says that it is resolved$/
 
 # test/r1a-builtin-only.test.mjs
 /^only a completed verify is exhaustive; sampled or stopped searches say they are not$/
