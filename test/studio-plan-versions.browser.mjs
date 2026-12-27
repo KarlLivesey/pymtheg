@@ -728,7 +728,16 @@ try {
     days.getByRole("button", { name: /1 question answered/, pressed: true }),
   ).toBeVisible();
   await expect(days.getByRole("listitem").getByRole("link")).toHaveCount(1);
-  await page.goBack();
+  // What the address asks for is kept where it is not known: this project has
+  // no Git, and nothing else stands in its place.
+  const ofAnswers = page.url();
+  await page.goto(ofAnswers.replace("kind=answered", "kind=changes"));
+  await expect(days).toContainText("this project has no Git");
+  await expect(days.locator(".day-lines").getByRole("listitem")).toHaveCount(0);
+  await days.getByRole("button", { name: "Today", exact: true }).click();
+  await expect(page).toHaveURL(/time=today&kind=changes$/);
+  await page.goto(ofAnswers);
+  await page.getByRole("link", { name: "‹ Home" }).click();
   await expect(page).toHaveURL(/#view=home$/);
   await past
     .getByRole("button", { name: "Who saved what in the plan" })

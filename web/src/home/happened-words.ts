@@ -5,7 +5,8 @@ import type { PlanList } from "../../../src/shared/plan-list";
 import { dayName } from "./moment";
 import type { Period } from "./periods";
 
-export type Kind = "built" | "changes" | "answered";
+export const kinds = ["built", "changes", "answered"] as const;
+export type Kind = (typeof kinds)[number];
 export interface Count {
   kind: Kind;
   /** In the period, and in the time before it, where that is known. */

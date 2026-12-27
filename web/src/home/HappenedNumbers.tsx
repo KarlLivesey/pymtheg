@@ -38,7 +38,14 @@ export function Counts({
 }
 
 /** What is not known is said, and does not stand there as none. */
-export function Unknown({ found: { built, changes } }: { found: Happened }) {
+export function Unknown({
+  found: { built, changes },
+  only,
+}: {
+  found: Happened;
+  /** What was asked for alone: then of that it is said in any case. */
+  only?: Kind | undefined;
+}) {
   const says = [
     "unknown" in built &&
       "Which records got their code is not known: the code has not been read.",
@@ -51,6 +58,10 @@ export function Unknown({ found: { built, changes } }: { found: Happened }) {
     "unknown" in changes &&
       changes.unknown === "not-read" &&
       "What reached the main branch is not known: Git gave no answer.",
+    "unknown" in changes &&
+      changes.unknown === "no-git" &&
+      only === "changes" &&
+      "What reached the main branch is not known: this project has no Git.",
   ].filter((one) => typeof one === "string");
   return says.map((one) => (
     <p key={one} className="home-quiet">
