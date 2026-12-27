@@ -100,6 +100,9 @@ export interface QuestionList {
   waitsForOthers: number;
   answered: number;
   setAside: number;
+  /** Who has asked, answered or been asked, by name, where that was asked
+   * for. */
+  names?: string[];
   /** The IDs of all that wait for you, where they were asked for. */
   yours?: string[];
   items: QuestionRow[];
@@ -154,6 +157,9 @@ export interface QuestionDetail {
 }
 
 type ReadInput = CodeLinkOptions;
+/** Whom a question can be for, beside a name. */
+const kindsOfWho = new Set(["person", "agent", "anyone"]);
+const namesShown = 50;
 /** Most records one question is read with. */
 const listed = 20;
 const situationShown = 6000;
@@ -686,10 +692,12 @@ export async function listQuestions(
     offset?: number;
     limit?: number;
     withYours?: boolean;
+    withNames?: boolean;
   },
 ): Promise<QuestionList> {
   const { you, offset = 0, limit = 20 } = input;
   const counts = { yours: 0, others: 0, answered: 0, "set-aside": 0 };
+  const names = new Set<string>();
   type Group = keyof typeof counts;
   const order = Object.keys(counts) as Group[];
   const page = await reading(input, (now) => {
@@ -715,6 +723,12 @@ export async function listQuestions(
             ? "yours"
             : "others";
       counts[group]++;
+      for (const name of [
+        asked.by?.name,
+        asked.for,
+        ...answers.map((a) => a.by.name),
+      ])
+        if (name && !kindsOfWho.has(name)) names.add(name);
       places.push({
         id: question.record.id,
         ...(isInPlan ? {} : { question }),
@@ -762,6 +776,9 @@ export async function listQuestions(
     waitsForOthers: counts.others,
     answered: counts.answered,
     setAside: counts["set-aside"],
+    ...(input.withNames
+      ? { names: [...names].sort().slice(0, namesShown) }
+      : {}),
     ...(input.withYours ? { yours: page.yours } : {}),
     items: page.items,
     offset,

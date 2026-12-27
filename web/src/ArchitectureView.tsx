@@ -76,6 +76,7 @@ export function ArchitectureView({
   onOpenPlanRecord,
   openView,
   waits,
+  onAsk,
   ask,
   visible,
   onShown,
@@ -108,6 +109,7 @@ export function ArchitectureView({
   openView?: ViewRequest | undefined;
   /** How many questions wait for whoever is here. */
   waits: number;
+  onAsk: () => void;
   /** The address still to be shown here, of any place. */
   ask: Ask | undefined;
   /** This view is the one on the screen. */
@@ -663,6 +665,8 @@ export function ArchitectureView({
       {!graphForm && (
         <ArchitectureViewHeader
           index={index}
+          onAsk={onAsk}
+          isQuestionOpen={!!question}
           empty={!index && !overviewPending}
           activeRevision={activeRevision}
           draft={draft}
@@ -1066,6 +1070,7 @@ export function ArchitectureView({
               selected={question}
               onSelect={setQuestion}
               changes={planningChange.count}
+              onAsk={onAsk}
               onOpenRecord={onOpenPlanRecord}
             />
           )}
