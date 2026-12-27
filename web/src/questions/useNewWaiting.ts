@@ -14,6 +14,8 @@ interface Known {
   page: QuestionsPage;
   /** What was last said to each that waited. */
   said: ReadonlyMap<string, string>;
+  /** All of it that was here before: nothing is told twice. */
+  seen: ReadonlySet<string>;
   /** Those that are to be told. */
   news: readonly string[];
 }
@@ -23,17 +25,15 @@ function after(before: Known | null, page: QuestionsPage): Known {
   const said = new Map(yours.map((one) => [one.question, one.said]));
   // What waited already is no news, nor is it for somebody else.
   if (!before || before.page.readAs !== page.readAs)
-    return { page, said, news: [] };
+    return { page, said, seen: new Set(said.values()), news: [] };
   const news = [
     ...before.news.filter((question) => said.has(question)),
     ...yours
-      .filter(
-        ({ question, said: now, byYou }) =>
-          !byYou && before.said.get(question) !== now,
-      )
+      .filter(({ said: now, byYou }) => !byYou && !before.seen.has(now))
       .map(({ question }) => question),
   ];
-  return { page, said, news: [...new Set(news)] };
+  const seen = new Set([...before.seen, ...said.values()]);
+  return { page, said, seen, news: [...new Set(news)] };
 }
 
 export function useNewWaiting(

@@ -2,9 +2,14 @@
 // Which project files the graph reads: Git's ignore rules, read from files
 // as Git reads them (no program is run), plus the project's own
 // `graph.exclude` patterns. A file Git tracks is never ignored.
-import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
+import {
+  commonDirectory,
+  gitDirectoryOf,
+  workTreeRoot,
+} from "../shared/git-folders.js";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 interface Rule {
   /** Folder the pattern is relative to, from the Git work tree root ("" for the root). */
@@ -372,36 +377,6 @@ function glob(text: string): RegExp {
 }
 
 const escape = (c: string) => c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-
-/** The nearest folder at or above `start` holding `.git` (a folder or a file). */
-function workTreeRoot(start: string): string | null {
-  for (let at = resolve(start); ; at = dirname(at)) {
-    if (existsSync(join(at, ".git"))) return at;
-    if (dirname(at) === at) return null;
-  }
-}
-
-/** The work tree's Git folder: `.git`, or the folder a `.git` file names. */
-function gitDirectoryOf(root: string): string | null {
-  const dotGit = join(root, ".git");
-  try {
-    if (statSync(dotGit).isDirectory()) return dotGit;
-    const named = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(dotGit, "utf8"));
-    return named ? resolve(root, named[1]!) : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Where shared files such as `info/exclude` live (a linked worktree's main Git folder). */
-function commonDirectory(gitDirectory: string): string {
-  try {
-    const named = readFileSync(join(gitDirectory, "commondir"), "utf8").trim();
-    return resolve(gitDirectory, named);
-  } catch {
-    return gitDirectory;
-  }
-}
 
 /** `core.excludesFile` from the system, global and repository configuration, else Git's default. */
 function globalExcludesFile(common: string | null): string | null {

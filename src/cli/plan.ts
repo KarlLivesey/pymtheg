@@ -28,6 +28,8 @@ import {
   type PlanVersionStatus,
 } from "../architecture/plan-versions-store.js";
 import { runGraphInWorker } from "./graph-runner.js";
+import { takenLines } from "./questions.js";
+import { takeAnswers } from "../architecture/questions-change.js";
 import { initialiseForCliWrite } from "./main-trust.js";
 import { leftOpenAtFinish, leftOpenText } from "../architecture/plan-finish.js";
 import type { PlanRecordInput } from "../architecture/plan-records.js";
@@ -553,10 +555,13 @@ export async function planCommand(
       } else throw usage(`Unknown plan subcommand "${sub}".\n${planUsage}`);
       // D22: a first change to a project never set up gets its trust answer.
       await initialiseForCliWrite(values.get("--root"), signal);
+      // What other worktrees answered to questions asked here.
+      const source = "Saved by pymtheg plan";
+      const taken = await takeAnswers({ ...common, source });
       const s = await changePlanVersion({
         ...common,
         ...change,
-        source: "Saved by pymtheg plan",
+        source,
       });
       // A finish says what it left open between the plan and the code.
       const left =
@@ -564,8 +569,13 @@ export async function planCommand(
           ? await leftOpenAtFinish({ ...common, noSync: true })
           : null;
       const notice = left && leftOpenText(left);
-      data = left ? { ...s, leftOpen: left } : s;
+      data = {
+        ...s,
+        ...(left ? { leftOpen: left } : {}),
+        ...(taken.length ? { taken } : {}),
+      };
       lines = [
+        ...takenLines(taken),
         s.checkpoint
           ? `Saved; plan checkpoint ${s.checkpoint.slice(0, 12)}.`
           : "Saved.",
