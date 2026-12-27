@@ -3,10 +3,10 @@
  * Arguments and wording only; the rest is architecture/feedback-*.ts. */
 import { parseArgs } from "node:util";
 import {
-  beginning,
   sayFeedback,
   takeBackFeedback,
   takeFeedback,
+  wordsAndPlaces,
   writeToFeedback,
   type FeedbackChanged,
 } from "../architecture/feedback-change.js";
@@ -253,10 +253,13 @@ export async function feedbackCommand(
     const { root, is, name, who } = await speaker(
       values,
       signal,
-      sub === "say"
-        ? (root, who) =>
-            void beginning(root, () => false, { ...say, by: who() })
-        : undefined,
+      sub !== "list" &&
+        sub !== "read" && {
+          check:
+            sub === "say"
+              ? (root) => void wordsAndPlaces(root, () => false, say)
+              : undefined,
+        },
     );
     const you = { is, ...(name ? { name } : {}) },
       common = { root, signal };

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: MIT
 /** What the commands share with which people and agents talk to each other:
  * who speaks, how they are named, and how a refusal is told. */
-import { resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { projectRoot } from "../architecture/code-links-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import type { Who } from "../architecture/question.js";
 import type { TalkStands } from "../architecture/question-talk.js";
 import { nameInGit } from "../project/git-name.js";
 import { errorMessage } from "../shared/error-message.js";
-import { canAskTrust, initialiseForCliWrite, isSetUp } from "./main-trust.js";
+import { designFolder } from "../storage/layout.js";
+import { initialiseForCliWrite, isSetUp } from "./main-trust.js";
 
 export const usage = (message: string) =>
   new PlanVersionError("invalid-input", message);
@@ -19,19 +21,53 @@ interface Speaker {
   name: string | undefined;
   who: () => Who;
 }
-async function speaks(
-  { by, agent }: { by?: string | undefined; agent?: string | undefined },
-  root: string,
-  signal: AbortSignal,
-): Promise<Speaker> {
+interface Names {
+  by?: string | undefined;
+  agent?: string | undefined;
+}
+/** What is typed of a name. */
+function typedName({ by, agent }: Names) {
   if (by !== undefined && agent !== undefined)
     throw usage("Give --by for a person or --agent for an agent, not both.");
-  const is = agent === undefined ? "person" : "agent";
-  const name =
-    (agent ?? by)?.trim() || (await nameInGit(root, signal)) || undefined;
-  if (name !== undefined && name.length > 120)
+  const name = (agent ?? by)?.trim();
+  if (name && name.length > 120)
     throw usage("A name has at most 120 characters.");
+  return name || undefined;
+}
+/** Sets a project up before a command writes. One with a design is a project,
+ * whatever this checkout has of it yet: it is set up first. Where there is
+ * nothing, `check` first refuses what it can, so that a slip leaves nothing
+ * behind; without it, what is written is for another worktree, in a folder that
+ * Git ignores, and sets nothing up. */
+async function setUpToWrite(
+  start: string,
+  signal: AbortSignal,
+  check: ((root: string) => void) | undefined,
+) {
+  if (await isSetUp(start)) return;
+  const root = await projectRoot(start).catch(() => start);
+  if (existsSync(join(root, designFolder)))
+    return initialiseForCliWrite(root, signal);
+  if (!check) return;
+  check(start);
+  await initialiseForCliWrite(start, signal);
+}
+/** Where a command works and who types it: a person, as they are called in Git
+ * unless they say so, or an agent. */
+export async function speaker(
+  values: Names & { root?: string | undefined },
+  signal: AbortSignal,
+  /** For a command that writes: `check` is for one that begins something. */
+  writes?: { check?: ((root: string) => void) | undefined } | false,
+): Promise<Speaker & { root: string }> {
+  const typed = typedName(values),
+    start = resolve(values.root ?? ".");
+  if (writes) await setUpToWrite(start, signal, writes.check);
+  const root = await projectRoot(start),
+    is = values.agent === undefined ? "person" : "agent",
+    name = typed ?? ((await nameInGit(root, signal)) || undefined);
   return {
+    root,
     is,
     name,
     who: () => {
@@ -39,30 +75,6 @@ async function speaks(
       return { name, is };
     },
   };
-}
-/** Where a command works and who types it: a person, as they are called in Git
- * unless they say so, or an agent. What begins something in a project that was
- * never set up sets it up, once `begins` has refused nothing: a refusal leaves
- * nothing behind. Whatever else is written there is for another worktree, and
- * goes into a folder that Git ignores. */
-export async function speaker(
-  values: {
-    root?: string | undefined;
-    by?: string | undefined;
-    agent?: string | undefined;
-  },
-  signal: AbortSignal,
-  begins?: (root: string, who: () => Who) => void,
-): Promise<Speaker & { root: string }> {
-  const start = resolve(values.root ?? ".");
-  if (begins && !(await isSetUp(start))) {
-    const { name, who } = await speaks(values, start, signal);
-    // Git's name counts in a trusted project: whoever can be asked may say so.
-    if (name || !canAskTrust()) begins(start, who);
-    await initialiseForCliWrite(start, signal);
-  }
-  const root = await projectRoot(start);
-  return { root, ...(await speaks(values, root, signal)) };
 }
 /** The whole number an option gives, under the option's name. */
 export function wholeNumber<Name extends string>(

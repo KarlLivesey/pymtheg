@@ -448,7 +448,10 @@ export function withFreeIds(
 type OfferInput = Pick<Ask, "choices" | "pick" | "meanwhile" | "about">;
 /** An offer as it is kept. Its choices get IDs that no turn before has, so a
  * choice names the offer it is from. */
-function offerFrom(input: OfferInput, before: readonly Partial<Answer>[]) {
+export function offerFrom(
+  input: OfferInput,
+  before: readonly Partial<Answer>[],
+) {
   const taken = idsIn(before);
   for (const { id } of input.choices ?? [])
     if (id !== undefined) {
