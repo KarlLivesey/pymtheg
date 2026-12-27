@@ -17,3 +17,24 @@ export const ticketsOf = (item: Record<string, unknown>): string[] =>
   item.tickets === undefined
     ? []
     : (ticketsSchema.safeParse(item.tickets).data ?? []);
+
+export const sameTicket = (a: string, b: string) =>
+  a.toLowerCase() === b.toLowerCase();
+/** The names in what somebody typed, with a space or a comma between two; one
+ * that is there twice counts once. */
+export function namesTyped(words: string): string[] {
+  const names: string[] = [];
+  for (const typed of words.split(/\s+/)) {
+    const name = typed.replace(/[,;]+$/, "");
+    if (name && !names.some((one) => sameTicket(one, name))) names.push(name);
+  }
+  return names;
+}
+/** Why they cannot be the tickets of a record; none if they can. */
+export function wrongTickets(names: readonly string[]): string | undefined {
+  if (names.length > mostTickets)
+    return `A record names at most ${mostTickets} tickets.`;
+  return names.every((name) => ticketSchema.safeParse(name).success)
+    ? undefined
+    : "The name of a ticket has at most 100 characters.";
+}

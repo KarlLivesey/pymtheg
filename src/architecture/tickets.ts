@@ -2,14 +2,13 @@
 /** Tickets put on a record and taken off it, and the record one leads to. */
 import {
   mostTickets,
+  sameTicket as same,
   ticketSchema,
   ticketsOf,
 } from "../shared/ticket-names.js";
 import { PlanVersionError } from "./plan-versions.js";
 import type { PlanRecords } from "./plan-records-read.js";
 import type { PlanItem } from "./schema.js";
-
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** Takes tickets off a record and puts others on; one it has stays as it is
  * written there. */

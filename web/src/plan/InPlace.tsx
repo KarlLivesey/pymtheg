@@ -24,6 +24,7 @@ export function InPlace({
   needed = false,
   most,
   offers,
+  hint,
   blocked: busy,
   of,
 }: {
@@ -41,6 +42,8 @@ export function InPlace({
   most: number;
   /** What others have here. */
   offers?: readonly string[] | undefined;
+  /** What to know while one writes. */
+  hint?: string;
   blocked: boolean;
   /** Whose words these are, among those of the tab. */
   of: string;
@@ -54,7 +57,8 @@ export function InPlace({
   const root = useRef<HTMLDivElement>(null);
   /** Closed by a key: what follows is not one's leaving. */
   const closed = useRef(false);
-  const list = useId();
+  const list = useId(),
+    told = useId();
   // The browser asks before what is written here is lost.
   useEffect(() => {
     if (text === null) return;
@@ -96,6 +100,7 @@ export function InPlace({
     const field = {
       className: "text-input",
       "aria-label": label,
+      "aria-describedby": told,
       autoFocus: !!edit?.isAsked,
       value: text,
       maxLength: most,
@@ -139,11 +144,14 @@ export function InPlace({
             ))}
           </datalist>
         )}
-        <small className="for-keys">
-          Enter keeps it{long && ", Shift Enter begins a line"}, Escape puts it
-          back
+        <small id={told}>
+          {hint && <span>{hint} </span>}
+          <span className="for-keys">
+            Enter keeps it{long && ", Shift Enter begins a line"}, Escape puts
+            it back
+          </span>
+          <span className="for-touch">Enter or a tap beside it keeps it</span>
         </small>
-        <small className="for-touch">Enter or a tap beside it keeps it</small>
       </div>
     );
   }

@@ -46,7 +46,7 @@ import type { IsYours } from "./slates";
 import { InPlace } from "./InPlace";
 import { beginEdit, editOf, useEdit, type Edit } from "./edit-drafts";
 import { Tickets } from "./Tickets";
-import { ticketsOf } from "../../../src/shared/ticket-names";
+import { mostTickets, ticketsOf } from "../../../src/shared/ticket-names";
 import { useRecordEdit, type Base, type EditedField } from "./useRecordEdit";
 import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
@@ -188,6 +188,7 @@ export function Inspector({
     status: text("status"),
     owner: text("owner"),
     acceptance: text("acceptance"),
+    tickets: ticketsOf(data).join(" "),
     group: place?.group ?? "",
   };
   /** What a field shows, and keeps. */
@@ -202,6 +203,7 @@ export function Inspector({
   const editable = !entity.conflictOf;
   const acceptance = valueOf("acceptance", own.acceptance);
   const note = valueOf("detail", own.detail);
+  const tickets = valueOf("tickets", own.tickets);
   const owner = valueOf("owner", entity.owner).replace(/^unassigned$/, "");
   const ownStatus = valueOf("status", entity.status);
   // What was kept a moment ago shows in the state too, where that was it.
@@ -217,7 +219,7 @@ export function Inspector({
   );
   const shownWord = state.word;
   const setWord = shownState(ownStatus).word;
-  type Added = "detail" | "owner" | "acceptance";
+  type Added = "detail" | "owner" | "acceptance" | "tickets";
   // Something is written there, though nothing is said there yet.
   const isWritten = (edit: Edit | undefined) =>
     !!edit && !(edit.isSent && !edit.words);
@@ -225,6 +227,7 @@ export function Inspector({
     detail: isWritten(useEdit(editOf(entity.id, "detail"))),
     owner: isWritten(useEdit(editOf(entity.id, "owner"))),
     acceptance: isWritten(useEdit(editOf(entity.id, "acceptance"))),
+    tickets: isWritten(useEdit(editOf(entity.id, "tickets"))),
   };
   /** Nothing is said there yet: one can, in its place. */
   const add = (name: Added, words: string) => {
@@ -591,7 +594,31 @@ export function Inspector({
           ))}
         </Few>
       )}
-      <Tickets names={ticketsOf(data)} patterns={stands?.ticketPatterns} />
+      {(!question || tickets || written.tickets) && (
+        <section
+          className="inspector-links"
+          aria-label="Tickets"
+          data-field="tickets"
+        >
+          {!tickets && !written.tickets ? (
+            add("tickets", "Add a ticket")
+          ) : (
+            <>
+              <h3>Tickets</h3>
+              <InPlace
+                label="tickets"
+                most={mostTickets * 101}
+                hint="A space between two. The names go into Git with the plan."
+                {...field("tickets")}
+              >
+                {tickets && (
+                  <Tickets names={tickets} patterns={stands?.ticketPatterns} />
+                )}
+              </InPlace>
+            </>
+          )}
+        </section>
+      )}
       {code}
       <History key={`history ${entity.id}`} item={id} changes={changes} />
       <details>
