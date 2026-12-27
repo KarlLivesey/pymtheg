@@ -40,3 +40,9 @@ export function keepAnswerDraft(question: string, words: string) {
 export function dropAnswerDraft(question: string, sent: string) {
   if (answerDraft(question) === sent) keepAnswerDraft(question, "");
 }
+/** Gives words back that were sent, unless others were written since. */
+export function restoreAnswerDraft(question: string, words: string) {
+  if (!answerDraft(question)) keepAnswerDraft(question, words);
+}
+/** What is to be added to a question has a draft of its own. */
+export const remarkOn = (question: string) => `${question} remark`;

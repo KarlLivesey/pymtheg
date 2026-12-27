@@ -2,19 +2,27 @@
 // One question: waiting, it is answered here; answered, the answer is the
 // heading, and below it what else was offered and what became of it.
 import { useEffect, useRef, useState } from "react";
-import type { AnsweredQuestion } from "../../../src/architecture/questions-change";
+import type { WrittenMessage } from "../../../src/architecture/questions-change";
 import type { Resting } from "../../../src/architecture/questions-read";
-import type { QuestionPage } from "../../../src/studio/questions-protocol";
+import type {
+  QuestionPage,
+  TakeBackResult,
+} from "../../../src/studio/questions-protocol";
 import { counted } from "../app-helpers";
 import { moment } from "../home/since-sentence";
 import { Button } from "../ui/Button";
 import { shownState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { AnswerField } from "./AnswerField";
-import { useAnswerDraft } from "./answer-drafts";
+import { remarkOn, restoreAnswerDraft, useAnswerDraft } from "./answer-drafts";
 import { QuestionSign } from "./QuestionSign";
 import { QuestionTurns } from "./QuestionTurns";
-import { forWhom, savedWords, whoAsks } from "./question-words";
+import { forWhom, stillSaid, whoAsks, type Said } from "./question-words";
+import { SaveTrouble } from "./SaveTrouble";
+import { useQuestionSave } from "./useQuestionSave";
+import { yourName } from "./your-name";
+
+type TakenBack = Extract<TakeBackResult, { saved: unknown }>["saved"];
 
 export function QuestionDetail({
   detail,
@@ -28,25 +36,92 @@ export function QuestionDetail({
   onOpenRecord: (record: string) => void;
 }) {
   const { question, title, asked, answer, waitsFor, waitsForYou, stands } =
-    detail;
+      detail,
+    { turnsTotal, talk } = detail;
   const heading = useRef<HTMLHeadingElement>(null);
-  const [wantsChange, setChanging] = useState(false);
-  // Words that are not sent keep their field, whoever answers meanwhile.
-  const isChanging = !!useAnswerDraft(question) || wantsChange;
-  const [save, setSave] = useState<AnsweredQuestion>();
-  const said = save && savedWords(save, detail);
-  const isSettled = !!answer && !waitsFor;
-  const isOwn = !!detail.you && asked.by?.name === detail.you;
+  const [wants, setWants] = useState<"answer" | "remark" | null>(null);
+  const answerDraft = useAnswerDraft(question),
+    remarkDraft = useAnswerDraft(remarkOn(question));
+  /** Which field is open; words that are not sent keep theirs, whoever says
+   * something meanwhile. */
+  const open =
+    wants ?? (answerDraft ? "answer" : remarkDraft ? "remark" : null);
+  const [last, setLast] = useState<Said>();
+  const said = last && stillSaid(last, detail);
+  // An agent's word that it is resolved leaves the answer standing, and waits
+  // for a person to say the same.
+  const claim = answer && waitsFor && detail.resolved?.isClaim;
+  const isSettled = !!answer && (!waitsFor || !!claim);
+  const claimWords = claim && talk.messages[0]?.words;
+  const isRemark = open === "remark";
+  const you = detail.you ?? yourName();
+  const isOwn = !!you && asked.by?.name === you;
   // What was answered is read from its heading on: the field is gone.
   useEffect(() => {
-    if (save) heading.current?.focus();
-  }, [save]);
+    if (last) heading.current?.focus();
+  }, [last]);
   // Chosen far down in the list, it is in sight.
   useEffect(() => {
     heading.current?.scrollIntoView({ block: "nearest" });
   }, []);
+  const done = (next: Said) => {
+    setLast(next);
+    setWants(null);
+    onChanged();
+  };
+  const { isSaving, trouble, send } = useQuestionSave(detail, onChanged);
+  const by = detail.you ? {} : { by: you };
+  const undo = () =>
+    void send<TakenBack>(
+      "take-back",
+      { question, seen: turnsTotal, ...by },
+      ({ answer: again, waitsFor: next }) => {
+        // What was written with a wrong press is there to be sent anew.
+        const words = detail.turns[0]?.words;
+        if (words) restoreAnswerDraft(question, words);
+        done({
+          ...(again
+            ? {
+                words: `Taken back. “${again.title}” stands again.`,
+                stood: again.title,
+              }
+            : { words: "Taken back. It waits for an answer again." }),
+          waitsFor: next,
+          turns: turnsTotal + 1,
+          messages: talk.total,
+        });
+      },
+    );
+  const agree = () => {
+    // Who says so is asked for in the field.
+    if (!you) return setWants("remark");
+    void send<WrittenMessage>(
+      "write",
+      { question, does: "resolves", ...by },
+      ({ already, waitsFor: next }) =>
+        done({
+          words: "Resolved.",
+          waitsFor: next,
+          turns: turnsTotal,
+          messages: talk.total + (already ? 0 : 1),
+        }),
+    );
+  };
+  // Beside what was just said; later it is one of what can be done.
+  const isRead = !last || turnsTotal >= last.turns;
+  const undoing = isRead && detail.canTakeBack && (
+    <Button
+      bar={!!said}
+      aria-disabled={isSaving || undefined}
+      title="Takes your last answer back"
+      onClick={undo}
+    >
+      {said ? "Undo" : "Undo my answer"}
+    </Button>
+  );
+  const isUndoAbove = !!said || !isSettled;
   const others =
-    isSettled && !isChanging
+    isSettled && open !== "answer"
       ? (detail.offer?.choices ?? []).filter((one) => one.id !== answer.choice)
       : [];
   const held = detail.holdsUp.total;
@@ -82,7 +157,7 @@ export function QuestionDetail({
             </>
           ) : (
             <>
-              {whoAsks(asked.by?.name, detail.you, asked.for)}
+              {whoAsks(asked.by?.name, you, asked.for)}
               {waitsForYou
                 ? isOwn
                   ? ", and it waits for you"
@@ -99,6 +174,7 @@ export function QuestionDetail({
               {stands === "set-aside" && " · set aside"}
             </>
           )}
+          {isSettled && detail.resolved && !claim && " · resolved"}
           {held > 0 && (
             <strong> · holds up {counted(held, "record", "records")}</strong>
           )}
@@ -117,30 +193,48 @@ export function QuestionDetail({
           </p>
         )}
       </header>
-      <p className="question-said" role="status">
-        {said}
-      </p>
-      {!isSettled && detail.turnsTotal > 0 && (
+      <div className="question-said">
+        <p role="status">{said}</p>
+        {isUndoAbove && undoing}
+      </div>
+      <SaveTrouble trouble={trouble} anyway="Take it back all the same" />
+      {answer && !isSettled && (
+        <p className="question-meta">Until then “{answer.title}” stands.</p>
+      )}
+      {claim && (
+        <div>
+          <p>{detail.resolved?.by.name} says it is resolved.</p>
+          {claimWords && <p className="question-text">{claimWords}</p>}
+        </div>
+      )}
+      {!isSettled && turnsTotal + talk.total > 0 && (
         <QuestionTurns detail={detail} onEarlier={onEarlier} />
       )}
       {stands !== "set-aside" &&
-        (isSettled && !isChanging ? (
-          <Button className="question-change" onClick={() => setChanging(true)}>
-            Change the answer
-          </Button>
+        (isSettled && !open ? (
+          <div className="question-actions">
+            {claim && (
+              <Button look="primary" onClick={agree}>
+                Yes, resolved
+              </Button>
+            )}
+            <Button onClick={() => setWants("remark")}>
+              {claim ? "Write back" : "Add something"}
+            </Button>
+            <Button onClick={() => setWants("answer")}>
+              Change the answer
+            </Button>
+            {!isUndoAbove && undoing}
+          </div>
         ) : (
           <AnswerField
-            key={question}
+            key={`${question} ${isRemark}`}
             detail={detail}
-            onKeep={isSettled ? () => setChanging(false) : undefined}
-            onWrite={() => setChanging(true)}
-            onSaved={(saved) => {
-              if (saved) {
-                setSave(saved);
-                setChanging(false);
-              }
-              onChanged();
-            }}
+            isRemark={isRemark}
+            onKeep={isSettled || isRemark ? () => setWants(null) : undefined}
+            onWrite={() => setWants(isRemark ? "remark" : "answer")}
+            onSaved={done}
+            onStale={onChanged}
           />
         ))}
       {others.length > 0 && (
@@ -165,10 +259,14 @@ export function QuestionDetail({
         <p className="question-meta">In {[...new Set(files)].join("; ")}</p>
       )}
       {isSettled && (
-        <details className="question-before">
+        <details
+          className="question-before"
+          // What was said since the answer is not to be looked for.
+          open={(talk.messages[0]?.at ?? "") > (answer.at ?? "")}
+        >
           <summary>
             How it was settled:{" "}
-            {counted(detail.turnsTotal, "answer", "answers")}
+            {counted(turnsTotal + talk.total, "message", "messages")}
           </summary>
           {detail.situation && (
             <p className="question-text">{detail.situation}</p>

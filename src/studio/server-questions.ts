@@ -1,30 +1,50 @@
 // SPDX-License-Identifier: MIT
-/** The plan's questions in Studio: the list, one of them, and an answer. What
+/** The plan's questions in Studio: the list, one of them, and what a person
+ * does to it: answers, takes that back, or writes something. What
  * a question is and whose turn it is, is architecture/question*.ts. */
 import { z } from "zod";
 import { PlanVersionError } from "../architecture/plan-versions.js";
-import { replySchema } from "../architecture/question.js";
-import { answerQuestion } from "../architecture/questions-change.js";
+import { replySchema, wordsSchema } from "../architecture/question.js";
+import {
+  answerQuestion,
+  takeBackAnswer,
+  writeToQuestion,
+} from "../architecture/questions-change.js";
 import { listQuestions, readQuestion } from "../architecture/questions-read.js";
 import { personInStudio } from "../architecture/recent-saves.js";
 import { nameInGit } from "../project/git-name.js";
-import type { AnswerResult } from "./questions-protocol.js";
+import type {
+  AnswerResult,
+  TakeBackResult,
+  WriteResult,
+} from "./questions-protocol.js";
 import { abortOnClose, body, type StudioRoute } from "./server-http.js";
 import { planVersionStudioError } from "./server-plan-versions.js";
 import { StudioError } from "./service.js";
 
-const answerSchema = z
+const own = {
+  question: z.string().min(1).max(120),
+  /** Asked for where Git has no name for whoever is here. */
+  by: z.string().trim().min(1).max(120).optional(),
+};
+const change = {
+  ...own,
+  seen: z.number().int().min(0),
+  evenIfBuilt: z.boolean().default(false),
+};
+const answerSchema = z.object({ ...change, reply: replySchema }).strict();
+const takeBackSchema = z.object(change).strict();
+const messageSchema = z
   .object({
-    question: z.string().min(1).max(120),
-    reply: replySchema,
-    seen: z.number().int().min(0),
-    evenIfBuilt: z.boolean().optional(),
-    /** Asked for where Git has no name for whoever is here. */
-    by: z.string().trim().min(1).max(120).optional(),
+    ...own,
+    words: wordsSchema.optional(),
+    does: z.enum(["asks-back", "resolves"]).optional(),
   })
   .strict();
 const pageSchema = z.object({
   question: z.string().max(120).default(""),
+  /** Who looks, as they said, where Git has no name for them. */
+  by: z.string().trim().max(120).default(""),
   offset: z.coerce.number().int().min(0).default(0),
   limit: z.coerce.number().int().min(1).max(500).default(20),
 });
@@ -32,6 +52,12 @@ function pageOf(url: URL) {
   const page = pageSchema.safeParse(Object.fromEntries(url.searchParams));
   if (!page.success) throw new StudioError(400, "Choose a page of questions.");
   return page.data;
+}
+
+async function sent<T>(req: StudioRoute["req"], schema: z.ZodType<T>) {
+  const parsed = schema.safeParse(await body(req));
+  if (parsed.success) return parsed.data;
+  throw new StudioError(400, "This cannot be done to a question.");
 }
 
 export async function questionsRoute({
@@ -46,43 +72,63 @@ export async function questionsRoute({
   const { root } = service;
   const input = { root, signal };
   const name = await nameInGit(root, signal);
-  const you = { is: "person" as const, ...(name ? { name } : {}) };
+  const page = req.method === "GET" ? pageOf(url) : undefined;
+  const youAre = name ?? page?.by;
+  const you = { is: "person" as const, ...(youAre ? { name: youAre } : {}) };
+  const whoDoes = (by = name) => {
+    if (!by) throw new StudioError(400, "Say who you are first.");
+    return { name: by, is: "person" as const };
+  };
+  const changing = {
+    ...input,
+    access: service.architecture,
+    source: personInStudio,
+  };
   try {
-    if (req.method === "GET" && url.pathname === "/api/questions")
+    if (page && url.pathname === "/api/questions")
       return send({
-        ...(await listQuestions({ ...input, you, ...pageOf(url) })),
+        ...(await listQuestions({ ...input, ...page, you })),
         you: name ?? null,
       });
-    if (req.method === "GET" && url.pathname === "/api/questions/one") {
-      const detail = await readQuestion({
-        ...input,
-        ...pageOf(url),
-        you,
-      });
+    if (page && url.pathname === "/api/questions/one") {
+      const detail = await readQuestion({ ...input, ...page, you });
       return send({ ...detail, you: name ?? null });
     }
-    if (req.method === "POST" && url.pathname === "/api/questions/answer") {
-      const parsed = answerSchema.safeParse(await body(req));
-      if (!parsed.success)
-        throw new StudioError(400, "This is no answer to a question.");
-      const { by = name, evenIfBuilt = false, ...answer } = parsed.data;
-      if (!by) throw new StudioError(400, "Say who you are first.");
+    if (req.method !== "POST") return false;
+    if (url.pathname === "/api/questions/answer") {
+      const { by, ...answer } = await sent(req, answerSchema);
       const result: AnswerResult = {
         saved: await answerQuestion({
-          ...input,
+          ...changing,
           ...answer,
-          evenIfBuilt,
-          by: { name: by, is: "person" },
-          access: service.architecture,
-          source: personInStudio,
+          by: whoDoes(by),
         }),
+      };
+      return send(result);
+    }
+    if (url.pathname === "/api/questions/take-back") {
+      const { by, ...taken } = await sent(req, takeBackSchema);
+      const result: TakeBackResult = {
+        saved: await takeBackAnswer({ ...changing, ...taken, by: whoDoes(by) }),
+      };
+      return send(result);
+    }
+    if (url.pathname === "/api/questions/write") {
+      const { by, ...message } = await sent(req, messageSchema);
+      const result: WriteResult = {
+        saved: await writeToQuestion({ ...input, ...message, by: whoDoes(by) }),
       };
       return send(result);
     }
   } catch (error) {
     if (error instanceof PlanVersionError) {
       const { code, message } = error;
-      if (code === "answer-is-built" || code === "conflict") {
+      if (
+        req.method === "POST" &&
+        (code === "answer-is-built" ||
+          code === "conflict" ||
+          code === "invalid-input")
+      ) {
         const result: AnswerResult = { refused: code, message };
         return send(result);
       }

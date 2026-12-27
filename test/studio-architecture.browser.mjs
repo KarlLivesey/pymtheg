@@ -430,7 +430,7 @@ try {
   // answers or the words are others.
   const saysSam = (reply) =>
     answerQuestion({ root, source, by: sam, question: refund, reply });
-  const said = page.locator(".question-said"),
+  const said = page.locator(".question-said [role=status]"),
     anyway = page.getByRole("button", { name: "Change it all the same" });
   await expect(said).toHaveText("Decided: To the card");
   await saysSam({ choice: "b" });
@@ -488,6 +488,48 @@ try {
   await expect(
     page.getByRole("heading", { name: "in the database" }),
   ).toBeFocused();
+  // A wrong press is undone, and its words are there again; then it asks back,
+  // and hears the reply, which is no change of the plan.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(said).toHaveText("Taken back. “In files” stands again.");
+  await expect(words).toHaveValue("in the database");
+  await expect(page.getByRole("heading", { name: "In files" })).toBeVisible();
+  await expect(page.locator(".answer-news")).toHaveCount(0);
+  await page.getByRole("button", { name: "Keep the answer" }).click();
+  await page.getByRole("button", { name: "Add something" }).click();
+  const more = page.getByRole("textbox", { name: "What you want to add" });
+  await more.fill("What would a file cost?");
+  await page.getByRole("button", { name: "Ask Claude back" }).click();
+  await expect(said).toHaveText("Asked back. Now it waits for an agent.");
+  await writeToQuestion({
+    root,
+    question: store,
+    by: claude,
+    words: "Nothing, but only one can write.",
+  });
+  await expect(page.getByRole("region", { name: "What was said" })).toHaveText(
+    /in the database.*took the answer back.*What would a file cost.*only one can write/s,
+  );
+  await page.getByRole("button", { name: "Change the answer" }).click();
+  await words.fill("then the database");
+  await words.press("ControlOrMeta+Enter");
+  await expect(said).toHaveText("Decided: then the database");
+  // An agent's word that it is resolved waits for a person.
+  await writeToQuestion({
+    root,
+    question: store,
+    by: claude,
+    does: "resolves",
+  });
+  await page.getByRole("button", { name: "Yes, resolved" }).click();
+  await expect(said).toHaveText("Resolved.");
+  await page.getByRole("button", { name: "Add something" }).click();
+  await more.fill("Baskets of guests too.");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(said).toHaveText("Added.");
+  await expect(page.locator(".question-before")).toContainText(
+    "Baskets of guests too.",
+  );
   // Asked back, one has the word, and still nothing of theirs would decide it.
   const pip = { name: "Pip", is: "agent" };
   const { question: road } = await askQuestion({
@@ -514,10 +556,26 @@ try {
     page.locator(".question-page .question-sign.yours"),
   ).toBeVisible();
   await expect(said).toHaveText("");
+  await expect(answers).toHaveCount(0);
+  await words.fill("Rain, from noon");
+  await page.getByRole("button", { name: "Reply", exact: true }).click();
+  await expect(said).toHaveText("Added. Now it waits for Pip.");
+  // A name given by hand counts like Git's: it waits for them, who decide it.
+  await askQuestion({
+    root,
+    source,
+    by: claude,
+    ask: { title: "Which harbour is it?", situation: "", for: "Ivy" },
+  });
+  await list.getByRole("button", { name: /Which harbour/ }).click();
   await expect(answers).toBeVisible();
+  await page.getByLabel("Your name").fill("Ivy");
+  await words.fill("The old one");
+  await page.getByRole("button", { name: "Decide", exact: true }).click();
+  await expect(said).toHaveText("Decided: The old one");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "‹ All questions" }).click();
-  await expect(list).toContainText("Answered 2");
+  await expect(list).toContainText("Answered 3");
   await expect(page.locator(".question-page")).toHaveCount(0);
   console.log(
     "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location, a code connection and requires parts; a value-equal change is no edit; accessibility passed.",

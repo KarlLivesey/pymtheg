@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
 // How the parts of a question are said.
 import type { AnsweredQuestion } from "../../../src/architecture/questions-change";
-import type {
-  QuestionDetail,
-  QuestionRow,
-} from "../../../src/architecture/questions-read";
+import type { QuestionRow } from "../../../src/architecture/questions-read";
+import type { QuestionPage } from "../../../src/studio/questions-protocol";
 import { counted } from "../app-helpers";
 import { shownState } from "../ui/state";
 
@@ -31,29 +29,63 @@ export function whoAsks(
   return `${asker ?? "Somebody"} asks`;
 }
 
-/** What became of an answer, while it is the last word: nothing once somebody
- * else has answered, it waits for another side, or the plan says something
- * else. */
-export function savedWords(
-  { turn, isSuggestion, waitsFor, answer }: AnsweredQuestion,
-  now: QuestionDetail,
-) {
-  if (
-    now.turnsTotal > turn ||
-    (now.turnsTotal === turn && now.waitsFor !== waitsFor)
-  )
-    return "";
-  if (isSuggestion)
-    return `Added as a suggestion.${waitsFor ? ` It still waits for ${forWhom(waitsFor)}.` : ""}`;
-  if (!answer) return "Answered.";
-  return now.turnsTotal === turn && now.answer?.turn !== turn
+/** By name, who is on the other side for whoever looks: who asked, or who
+ * offered or answered something where they asked themselves. */
+export const otherOne = (
+  { asked, offer, answer, talk }: QuestionPage,
+  you: string,
+) =>
+  [asked.by?.name, offer?.by, answer?.by?.name, talk.messages[0]?.by.name].find(
+    (name) => name !== undefined && name !== you,
+  );
+
+/** What was just done to a question, in a sentence, and what it left behind. */
+export interface Said {
+  words: string;
+  /** How many answers and messages there were then. */
+  turns: number;
+  messages: number;
+  /** What stood then, where the sentence says so. */
+  stood?: string;
+  /** For whom it waited then. */
+  waitsFor: string | undefined;
+}
+/** The sentence while it is the last word: nothing once somebody has said
+ * something since, it waits for another side, or the plan says something
+ * else. Until it is read again nothing speaks against it. */
+export const stillSaid = (
+  { words, turns, messages, stood, waitsFor }: Said,
+  now: QuestionPage,
+) => {
+  const { turnsTotal, talk, answer } = now;
+  if (turnsTotal > turns || talk.total > messages) return "";
+  const isRead = turnsTotal === turns && talk.total === messages;
+  return isRead &&
+    (now.waitsFor !== waitsFor ||
+      (stood !== undefined && answer?.title !== stood))
     ? ""
-    : `Decided: ${answer.title}`;
+    : words;
+};
+
+/** What became of an answer. */
+export function answerWords({
+  isSuggestion,
+  waitsFor,
+  answer,
+}: AnsweredQuestion): Pick<Said, "words" | "stood" | "waitsFor"> {
+  if (isSuggestion)
+    return {
+      waitsFor,
+      words: `Added as a suggestion.${waitsFor ? ` It still waits for ${forWhom(waitsFor)}.` : ""}`,
+    };
+  return answer
+    ? { waitsFor, words: `Decided: ${answer.title}`, stood: answer.title }
+    : { waitsFor, words: "Answered." };
 }
 
 /** The line below a question in the list. */
 export function rowWords(row: QuestionRow, you: string | null) {
-  const { stands, waitsForYou, waitsFor, askedBy, holdsUp } = row;
+  const { stands, waitsForYou, waitsFor, askedBy, holdsUp, resolved } = row;
   const held =
     holdsUp > 0 && `holds up ${counted(holdsUp, "record", "records")}`;
   const parts =
@@ -68,7 +100,9 @@ export function rowWords(row: QuestionRow, you: string | null) {
       : stands === "set-aside"
         ? [askedBy, "set aside"]
         : [
-            whoAsks(askedBy, you),
+            resolved?.isClaim
+              ? `${resolved.by.name} says it is resolved`
+              : whoAsks(askedBy, you),
             !waitsForYou && waitsFor && `waits for ${forWhom(waitsFor)}`,
             held,
           ];
