@@ -1356,8 +1356,8 @@ test("plan versions: built comes from code links; finish needs every item built,
     // A clone has the folder but no database: its first command loads it,
     // with the same versions, links and link history.
     const clone = await mkdtemp(join(tmpdir(), "pym-code-links-clone-"));
-    const local = [".pymtheg/shared", ".pymtheg/rebuildable"].map((p) =>
-      join(root, p),
+    const local = ["shared", "rebuildable", ".gitignore"].map((p) =>
+      join(root, ".pymtheg", p),
     );
     await cp(root, clone, {
       recursive: true,
@@ -1378,6 +1378,12 @@ test("plan versions: built comes from code links; finish needs every item built,
         (await codeLinkHistory(options)).entries,
       );
       assert.deepEqual(await designAt(clone), await designAt(root));
+      // Nobody set it up, and what it keeps of its own stays out of Git.
+      const inClone = (...args) =>
+        String(execFileSync("git", args, { cwd: clone, stdio: "pipe" }));
+      inClone("init", "-q");
+      assert.doesNotMatch(inClone("add", "-n", "-A"), /pymtheg\/shared/);
+      await rm(join(clone, ".git"), { recursive: true });
       // The design's changes are read without the index commits: the same
       // as every recorded change filtered.
       const held = await openArchitectureStore(root, { readOnly: true });
