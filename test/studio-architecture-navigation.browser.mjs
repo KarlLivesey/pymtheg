@@ -2,6 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import { startStudio } from "../dist/studio/server.js";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import * as studio from "../dist/studio/service.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -452,6 +453,12 @@ try {
     page.getByRole("region", { name: "Design graph", exact: true }),
   ).toHaveCount(0);
   // Back drops a record that waits for an open form to close.
+  await changePlanVersion({
+    root,
+    action: "start",
+    id: "v1",
+    items: [{ item: "R2" }],
+  });
   await row("First record").click();
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })
@@ -460,9 +467,8 @@ try {
   await expect(page).toHaveURL(/#view=plan&record=plan:R1&edit=1$/);
   await link("Home").click();
   await page
-    .getByRole("region", { name: "Last changes" })
-    .getByRole("link", { name: "Second record" })
-    .first()
+    .getByRole("region", { name: "Next to build" })
+    .getByRole("link", { name: /Second record/ })
     .click();
   await expect(form).toHaveValue("First record");
   await expect(page).toHaveURL(/#view=plan&record=plan:R2$/);

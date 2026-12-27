@@ -112,6 +112,8 @@ import { lookedAt } from "../dist/architecture/questions-seen.js";
 import { loosened, together } from "../dist/architecture/question-together.js";
 import { otherCheckouts } from "../dist/shared/git-folders.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
+import { happened } from "../dist/architecture/happened.js";
+import { writeLocalTrust } from "../dist/project/local-trust.js";
 import {
   startVersion as startVersionRows,
   versionEntry,
@@ -3979,12 +3981,40 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       const tree = `${twice}-tree`,
         third = `${twice}-third`;
       const there = { ...saves, root: tree };
+      const { question: hinge } = await askQuestion({
+        ...saves,
+        by: claude,
+        ask: askSchema.parse({ title: "Which hinge?" }),
+      });
       try {
         git("init", "-q");
         git("add", "-A");
         git("commit", "-qm", "all");
         git("worktree", "add", "-q", tree);
         const name = basename(tree);
+        // Answered where it was asked, though Git has brought it here too: it
+        // is counted here when it is shown here.
+        await answerQuestion({
+          ...saves,
+          question: hinge,
+          by: sam,
+          reply: { words: "Brass" },
+        });
+        const { answer: brass } = await readQuestion({
+          ...there,
+          question: hinge,
+        });
+        assert.equal(brass.title, "Brass");
+        const { answered: counted } = await happened({
+          ...there,
+          bounds: [new Date(Date.parse(brass.at) - 1).toISOString()],
+          most: 9,
+        });
+        assert.ok(
+          counted.latest.some(
+            ({ question, answer }) => question === hinge && answer === "Brass",
+          ),
+        );
         const { question: far } = await askQuestion({
           ...there,
           by: claude,
@@ -4824,6 +4854,92 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         ["planned", "open", []],
       ],
     );
+    // What was built in a time: F1 only from a link made after it came into
+    // v3 with its old code, on that link's day, and never by the old one.
+    const day = (n) => `2026-11-${n}T00:00:00.000Z`;
+    const since = () =>
+      happened({ ...options, bounds: [day(14), day(15), day(16)], most: 9 });
+    const builtAt = async (item) =>
+      (await since()).built.latest.find(({ record }) => record === item)?.at;
+    assert.equal(await builtAt("F1"), undefined);
+    assert.equal((await since()).built.hasUndated, true);
+    assert.ok(await builtAt("F2"));
+    const { link: newer } = await createCodeLink({
+      ...options,
+      record: "F1",
+      selector: "inner",
+    });
+    assert.equal(await builtAt("F1"), newer.created);
+    const { counts, latest } = (await since()).built;
+    assert.deepEqual(counts, [0, latest.length, 0]);
+    // What reached the main branch: a merge is one change, called by what it
+    // brings, and so is a commit on it. Git is asked where the folder is
+    // trusted; what is not known is said, and is not none.
+    const changed = async () => (await since()).changes;
+    assert.deepEqual(await changed(), { unknown: "no-git" });
+    const git = (at, ...args) =>
+      execFileSync(
+        "git",
+        ["-c", "user.name=t", "-c", "user.email=t@t", ...args],
+        {
+          cwd: root,
+          stdio: "pipe",
+          env: { ...process.env, GIT_COMMITTER_DATE: at, GIT_AUTHOR_DATE: at },
+        },
+      );
+    const commit = (at, ...said) =>
+      git(
+        at,
+        "commit",
+        "-q",
+        "--allow-empty",
+        ...said.flatMap((m) => ["-m", m]),
+      );
+    git(day(10), "init", "-q", "-b", "main");
+    await writeLocalTrust(root, "source-only");
+    assert.deepEqual(await changed(), { unknown: "not-trusted" });
+    await writeLocalTrust(root, "trusted");
+    assert.deepEqual(await changed(), {
+      branch: "main",
+      counts: [0, 0, 0],
+      latest: [],
+    });
+    commit(day(10), "Begin");
+    git(day(14), "checkout", "-q", "-b", "side");
+    commit(day(14), "One");
+    commit(day(14), "Two");
+    git(day(14), "checkout", "-q", "main");
+    const merge = ["Merge pull request #7 from side", "-m", "Count from one"];
+    git(day(15), "merge", "-q", "--no-ff", "side", "-m", ...merge);
+    commit(day(16), "Count faster (#8)");
+    commit(day(17), "Correct a word");
+    // Made anew with its old time, it hides none of those below it.
+    commit(day(12), "Begin the next");
+    const reached = await changed();
+    assert.deepEqual(
+      [reached.branch, reached.counts, reached.knownFrom],
+      ["main", [0, 1, 2], undefined],
+    );
+    assert.deepEqual(reached.latest, [
+      { at: day(17), title: "Correct a word", isMerge: false },
+      { at: day(16), title: "Count faster", isMerge: false, number: "#8" },
+      { at: day(15), title: "Count from one", isMerge: true, number: "#7" },
+      { at: day(12), title: "Begin the next", isMerge: false },
+      { at: day(10), title: "Begin", isMerge: false },
+    ]);
+    // What is counted and what is listed are of one list.
+    const { changes: one } = await happened({
+      ...options,
+      bounds: [day(14)],
+      most: 1,
+    });
+    assert.deepEqual([one.counts, one.latest], [[3], [reached.latest[0]]]);
+    // Cut off by a shallow clone, it is known only from there.
+    const cutAt = execFileSync("git", ["rev-parse", "main~2"], { cwd: root });
+    await writeFile(join(root, ".git/shallow"), cutAt);
+    const cut = await changed();
+    assert.deepEqual([cut.counts, cut.knownFrom], [[0, 0, 2], day(16)]);
+    await rm(join(root, ".git"), { recursive: true });
     // Every status, judged a chunk of records at a time in one pass (as
     // Studio and MCP records pages read them), is the one each record's
     // detail shows when it is judged alone.

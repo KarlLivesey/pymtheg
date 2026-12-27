@@ -1050,6 +1050,7 @@ function App() {
             onRecord={(id) => places.requestRecord({ id })}
             onPlan={places.openRecords}
             designs={project?.known.designs ?? []}
+            cleanDesigns={project?.known.clean.length ?? 0}
             onDesign={({ file, run }) => {
               const kept = runs.find(({ id }) => id === run);
               if (kept) inspectRun(kept, "findings");
