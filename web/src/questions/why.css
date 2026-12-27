@@ -4,12 +4,12 @@
   gap: var(--space-3);
   overflow-wrap: anywhere;
 }
-.why :is(h3, h4, p, ul, blockquote) {
+.why :is(h3, p, ul, blockquote) {
   margin: 0;
 }
-.why h4 {
+.why-title {
   color: var(--ink-2);
-  font-size: var(--text-body);
+  font-weight: 600;
 }
 .why ul {
   padding: 0;

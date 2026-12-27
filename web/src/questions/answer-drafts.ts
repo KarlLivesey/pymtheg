@@ -24,28 +24,44 @@ export interface Notes {
   before: string;
 }
 
-const drafts = (readFromTab("answers") ?? {}) as Record<string, Draft>;
-const readers = new Set<() => void>();
-function follow(reader: () => void) {
-  readers.add(reader);
-  return () => void readers.delete(reader);
+/** What is written and not sent, by what it belongs to. */
+function draftsIn<T extends { words: string }>(name: string) {
+  const drafts = (readFromTab(name) ?? {}) as Record<string, T>;
+  const readers = new Set<() => void>();
+  function follow(reader: () => void) {
+    readers.add(reader);
+    return () => void readers.delete(reader);
+  }
+  const keep = (of: string, draft: T) => {
+    if (draft.words) drafts[of] = draft;
+    else delete drafts[of];
+    keepInTab(name, drafts);
+    for (const reader of readers) reader();
+  };
+  return {
+    useDraft: (of: string) => useSyncExternalStore(follow, () => drafts[of]),
+    keep,
+    /** Clears what was sent, and nothing that was written since. */
+    drop: (of: string, sent: T | undefined) => {
+      if (sent && drafts[of] === sent) keep(of, { ...sent, words: "" });
+    },
+    /** Gives words back that were sent, unless others were written since. */
+    restore: (of: string, draft: T) => {
+      if (!drafts[of]) keep(of, draft);
+    },
+  };
 }
 
-export const useAnswerDraft = (question: string) =>
-  useSyncExternalStore(follow, () => drafts[question]);
+export const {
+  useDraft: useAnswerDraft,
+  keep: keepAnswerDraft,
+  drop: dropAnswerDraft,
+  restore: restoreAnswerDraft,
+} = draftsIn<Draft>("answers");
 
-export function keepAnswerDraft(question: string, draft: Draft) {
-  if (draft.words) drafts[question] = draft;
-  else delete drafts[question];
-  keepInTab("answers", drafts);
-  for (const reader of readers) reader();
-}
-/** Clears what was sent, and nothing that was written since. */
-export function dropAnswerDraft(question: string, sent: Draft | undefined) {
-  if (sent && drafts[question] === sent)
-    keepAnswerDraft(question, { ...sent, words: "" });
-}
-/** Gives words back that were sent, unless others were written since. */
-export function restoreAnswerDraft(question: string, draft: Draft) {
-  if (!drafts[question]) keepAnswerDraft(question, draft);
-}
+/** A question why, by what it is about, and whom it is for. */
+export const {
+  useDraft: useWhyDraft,
+  keep: keepWhyDraft,
+  drop: dropWhyDraft,
+} = draftsIn<{ words: string; target: string }>("why");
