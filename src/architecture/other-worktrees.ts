@@ -152,10 +152,15 @@ function stateOf(root: string) {
   return { mark: marks.join(), last: new Date(last).toISOString() };
 }
 
-/** A file as it is, by its stat; empty where that cannot vouch for it. */
+/** A file as it is, by its stat; empty where that cannot vouch for it, as
+ * where it may not be looked at. */
 function keyOf(path: string): string {
-  const file = statSync(path, { bigint: true, throwIfNoEntry: false });
-  return file ? settledKey(statKey(file), file.mtimeNs) : "none";
+  try {
+    const file = statSync(path, { bigint: true, throwIfNoEntry: false });
+    return file ? settledKey(statKey(file), file.mtimeNs) : "none";
+  } catch {
+    return "";
+  }
 }
 /** Whether the design files it rests on are as they were read. */
 export const restsAsBefore = (rests: OthersHave["rests"]): boolean =>
