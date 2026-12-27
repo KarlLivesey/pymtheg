@@ -20,6 +20,8 @@ export function Button({
 }) {
   return (
     <button
+      // One that sends a form says so: Enter in a field presses no other.
+      type="button"
       {...button}
       {...(reason && {
         "aria-disabled": true,

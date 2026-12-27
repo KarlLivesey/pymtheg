@@ -158,6 +158,7 @@ try {
   );
   const inFolder = async () =>
     existsSync(gateFile) ? JSON.parse(await readFile(gateFile, "utf8")) : null;
+  await panel.locator("summary").filter({ hasText: "Review gates" }).click();
   await panel.getByRole("button", { name: "New review gate" }).click();
   const adding = panel.getByRole("form", { name: "Add review gate" });
   await adding.getByLabel("Gate name").fill("design");

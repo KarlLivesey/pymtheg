@@ -60,12 +60,15 @@ export function Roof({
     ...courses.map(({ total }) => Math.min(perLine, Math.ceil(total / each))),
   );
   return (
-    <div className="roof" data-narrow={perLine > 40 || undefined}>
+    <div
+      className="roof"
+      data-narrow={perLine > 40 || undefined}
+      style={{ "--longest": Math.max(longest, 1) } as React.CSSProperties}
+    >
       <div
         className="roof-courses"
         role="group"
         aria-label={`${name}, by its groups`}
-        style={{ "--longest": Math.max(longest, 1) } as React.CSSProperties}
         onKeyDown={goBetween}
       >
         {courses.map((course) => (

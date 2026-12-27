@@ -110,7 +110,7 @@ export function ArchitectureViewHeader({
         {view !== "documents" && view !== "questions" && (
           <SaveButton
             bar
-            look="primary"
+            look={view === "versions" ? "secondary" : "primary"}
             disabled={!!planningActionHelp}
             aria-describedby={
               planningActionHelp ? "planning-action-help" : undefined

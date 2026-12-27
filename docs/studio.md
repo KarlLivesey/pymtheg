@@ -743,26 +743,32 @@ record** and **Compare decision wording**. Review the changed fields, choose
 **Set status to accepted**, then **Save planning record** to confirm.
 Save any further wording edits before accepting them.
 
+In **Plan**, **Versions** shows the open version by its groups, what comes next in
+the order it can be built, and under **Before it is finished** what still stands in
+the way: questions for you, code that changed or could not be checked, and reviews
+that are not accepted. **Finish this version** asks for the name of the next one.
+At the foot of the page are its records (add, drop, carry to the next version or
+leave out), the review gates, and the plan and the code compared; open what you
+need.
+
 In **Plan**, under **Versions**, use **Older versions** and **Newer versions** to browse
 long histories. Choose a **Version** to see its records and progress.
-**Show only records to build** lists planned and unverified records across
+In **Its records**, **Show only records to build** lists planned and unverified records across
 all pages. Progress still covers the whole version.
-In the open version, **Next to build** shows the remaining work directly
-below version progress. When some records are ready and others are waiting,
-choose **Ready**, **Waiting** or **All** to filter the whole list. Use
+When some records can begin and others are waiting, choose **Can begin**,
+**Waiting** or **All** to filter all of what comes next. Use
 **Next** and **Previous** to browse the selected records.
 Choose a record's title to open it in the **List**. You can also
-open a record named after **waits for**, even if it appears on another page.
+open a record that one comes **after**, even if it appears on another page.
 Return to **Versions** to resume at the same build-order page with
 your filter and unfinished forms. A new open version starts with empty
-version forms. **Jump to planned records** takes you to the table and
-its filter in any version. In the open version, choose an ID or title in
-the table to open the record. Use **Actions** on a record still to build
-to carry it forward, drop it or make it optional and disable it.
+version forms. In **Its records** of the open version, choose an ID or title to
+open the record. Use **Actions** on a record still to build to carry it forward,
+drop it or make it optional and disable it.
 Use **Next records** and **Previous records** to page through the table.
 Returning from a record reloads the same page and focuses that record
 if it is still there.
-In **Review gates**, enter target IDs or search by ID or title and choose a
+Under **Review gates**, enter target IDs or search by ID or title and choose a
 record to add it to the list. Put double quotes around IDs or document
 paths containing commas, such as `"notes,extra.md"`.
 Use **Individual thresholds** to set how many points
@@ -774,7 +780,7 @@ the **List**. Return to **Versions** to continue scoring.
 If a review document is missing, the gate lists its path. Restore the
 original content to count the scores again, or restore changed content
 and freeze a new round.
-**Drift** compares the plan with the code. Use **Show drift** to see only
+**Plan and code compared** shows where the two differ. Use **Show drift** to see only
 connections missing from the plan, missing from the code or unconfirmed.
 Changing the filter returns to the first page and keeps the overall counts.
 Choose **Pause drift** to hide results and stop automatic comparisons while
