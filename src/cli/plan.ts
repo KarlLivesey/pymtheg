@@ -11,6 +11,8 @@ import { useGraphRunner } from "../architecture/code-links.js";
 import { plannedItemSchema } from "../architecture/plan-item-input.js";
 import { projectRoot } from "../architecture/code-links-store.js";
 import { otherPlansLine } from "../architecture/other-plans.js";
+import { ticketPatterns } from "../project/ticket-addresses.js";
+import { ticketAddress } from "../shared/ticket-address.js";
 import { keepDesign, keptAside } from "../architecture/design-load.js";
 import { chosenIn } from "../architecture/design-question.js";
 import { planDrift } from "../architecture/plan-drift.js";
@@ -51,7 +53,7 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
       [--all]                            stream all matching items in one read instead of paging
 ${nextUsage}
   versions                               every version, newest first, with its item count
-  item RECORD [VERSION]                  one record's note, connections, code links and versions;
+  item RECORD|TICKET [VERSION]           one record's note, connections, code links and versions;
                                          VERSION reads the record as that version shaped it
   drift                                  code connections the plan lacks, and planned ones the code lacks
   start ID [--title TEXT] [--note TEXT] [--from-document PATH]
@@ -66,15 +68,17 @@ ${nextUsage}
       [--status STATUS] [--acceptance TEXT] [--owner NAME] [--parent RECORD|none]
       [--requires parts|none] [--path PATH] [--symbol NAME] [--signature TEXT]
       [--connect KIND:RECORD]... [--disconnect KIND:RECORD]...
+      [--ticket NAME]... [--no-ticket NAME]...
                                          create or change one record and plan it;
                                          --path, --symbol and --signature replace its location;
                                          --status accepted settles a decision or risk;
                                          --requires parts: only all its live parts build it,
-                                         not its own code links
+                                         not its own code links;
+                                         --ticket names a ticket in your tracker
   add --file FILE                        plan several records in one step: a JSON list of
                                          {item, expectedHash?, group?, title?, kind?, note?, status?, acceptance?,
                                          owner?, parent?, requires?, location?, functionDesign?, connections?,
-                                         disconnect?}
+                                         disconnect?, tickets?, dropTickets?}
                                          (MCP plan_versions items); connections may name
                                          records the same file creates
   drop|carry|replan RECORD [--reason TEXT]
@@ -138,7 +142,7 @@ const recordOptions = [
   "--symbol",
   "--signature",
 ];
-const listOptions = ["--connect", "--disconnect"];
+const listOptions = ["--connect", "--disconnect", "--ticket", "--no-ticket"];
 
 /** `plan add` options that write the record itself. */
 function recordFields(
@@ -185,6 +189,8 @@ function recordFields(
     location: Object.keys(location).length ? location : undefined,
     connections: connections("--connect"),
     disconnect: connections("--disconnect"),
+    tickets: lists.get("--ticket"),
+    dropTickets: lists.get("--no-ticket"),
   };
   return Object.fromEntries(
     Object.entries(fields).filter(([, v]) => v !== undefined),
@@ -224,6 +230,15 @@ const plansBeside = (args: readonly string[]) => {
     .then((root) => otherPlansLine(root).replace(/^(?=.)/, "\n"))
     .catch(() => "");
 };
+
+/** The tickets of a record, with their addresses where there are some. */
+async function ticketLines(root: string, tickets: readonly string[]) {
+  const patterns = await ticketPatterns(root);
+  return tickets.map((ticket) => {
+    const found = ticketAddress(ticket, patterns);
+    return `  ticket: ${ticket}${found ? ` ${found.address}${found.from === "project" ? " (address from the project)" : ""}` : ""}`;
+  });
+}
 
 export async function planCommand(
   args: string[],
@@ -342,6 +357,9 @@ export async function planCommand(
             ]
           : []),
         `  owner: ${d.owner} · status: ${d.status}`,
+        ...(d.tickets
+          ? await ticketLines(await projectRoot(common.root), d.tickets)
+          : []),
         ...(d.previousDecision
           ? [
               `  Wording changed since ${d.previousDecision.status} at ${d.previousDecision.revision} (plan:${d.previousDecision.id}). Review it before accepting again.`,
@@ -588,6 +606,9 @@ export async function planCommand(
         s.checkpoint
           ? `Saved; plan checkpoint ${s.checkpoint.slice(0, 12)}.`
           : "Saved.",
+        ...(lists.has("--ticket") && s.checkpoint
+          ? ["The ticket's name goes into Git with the plan."]
+          : []),
         ...(notice ? [notice] : []),
         ...(s.privateConflicts ?? []).map((c) => "Conflict: " + c),
         ...(s.fromDocument ? [documentText(s.fromDocument)] : []),

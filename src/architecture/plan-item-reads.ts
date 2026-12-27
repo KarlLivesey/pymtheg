@@ -26,6 +26,8 @@ import {
 } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
 import type { PlanItem } from "./schema.js";
+import { ticketsOf } from "../shared/ticket-names.js";
+import { recordOfTicket } from "./tickets.js";
 import type { ArchitectureStore } from "./store.js";
 
 export interface PlanItemDetail {
@@ -41,6 +43,8 @@ export interface PlanItemDetail {
   /** What the item is for (the record's detail text). */
   note: string;
   acceptance: string;
+  /** The tickets it names; absent without any. */
+  tickets?: string[];
   previousDecision?: PlanItem["previousDecision"];
   functionDesign?: FunctionDesign;
   /** Where the item is meant to live in code, when the plan says. */
@@ -86,7 +90,7 @@ export interface PlanItemDetail {
   graph: GraphSummary | null;
 }
 export interface PlanItemDetailInput extends CodeLinkOptions {
-  /** Record ID: `R1` or `plan:R1`. */
+  /** Record ID: `R1` or `plan:R1`; else a ticket that one record names. */
   item: string;
   /** Read the record as this version shaped it (default: the current plan). */
   version?: string;
@@ -169,7 +173,7 @@ export async function planItemDetail(
   input: PlanItemDetailInput,
 ): Promise<PlanItemDetail> {
   return withPlan(input, false, (store, current, code) => {
-    const id = bare(input.item);
+    const asked = bare(input.item);
     const shaped = input.version
       ? versionShape(store, current, input.version)
       : { version: null, plan: current };
@@ -179,6 +183,9 @@ export async function planItemDetail(
         `No plan version ${input.version}.`,
       );
     const snapshot = shaped.plan;
+    const record =
+      snapshot.records.record(asked) ?? recordOfTicket(snapshot.records, asked);
+    const id = record?.id ?? asked;
     // Read in a named version, the item's status and answers use that
     // version's entries and baselines, as its status rows do.
     const versionId = shaped.version?.id;
@@ -189,7 +196,6 @@ export async function planItemDetail(
       (open && table.versionEntry(store.db, open, id) ? open : undefined);
     const entryOf = (item: string) =>
       readIn ? table.versionEntry(store.db, readIn, item) : undefined;
-    const record = snapshot.records.record(id);
     if (!record)
       throw new PlanVersionError(
         "item-not-found",
@@ -218,7 +224,8 @@ export async function planItemDetail(
       pageArgument(input.offset, 0, Number.MAX_SAFE_INTEGER),
       Math.max(1, pageArgument(input.limit, 100, 1000)),
     );
-    const functionDesign = functionDesignOf(record);
+    const functionDesign = functionDesignOf(record),
+      tickets = ticketsOf(record);
     return {
       schema: planVersionsSchema,
       revision: snapshot.revision,
@@ -239,6 +246,7 @@ export async function planItemDetail(
         : [...shownStates(store.db, snapshot, code, [record])][0]![1].state,
       note: record.detail,
       acceptance: record.acceptance,
+      ...(tickets.length ? { tickets } : {}),
       ...(record.previousDecision
         ? { previousDecision: record.previousDecision }
         : {}),
