@@ -4670,7 +4670,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         const news4 = [`Sam answered ${fee} “Which fee?”. Read it.`];
         await asked4({}, AbortSignal.abort());
         clock += 60_001;
-        const full = { structuredContent: { page: "x".repeat(32_600) } };
+        const full = { structuredContent: { page: "x".repeat(32_700) } };
         assert.equal(await heard(full), undefined);
         assert.deepEqual(await aMinuteLater(), news4);
         assert.equal(await aMinuteLater(), undefined);
@@ -4681,8 +4681,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await answerThere(fee3, sam, { words: "Low" });
         assert.deepEqual(await aMinuteLater(), stood("High"));
         // What it did itself is no news, also when a person told it to.
-        const told4 = { ...sam, passedOnBy: "flint" };
-        await answerThere(fee3, told4, { words: "High" });
+        const passed4 = { ...sam, passedOnBy: "flint" };
+        await answerThere(fee3, passed4, { words: "High" });
         assert.equal(await aMinuteLater(), undefined);
         // The same words again are another answer. A title stays in one line.
         const { question: tip } = await askQuestion({

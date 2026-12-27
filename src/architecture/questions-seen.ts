@@ -142,8 +142,7 @@ export const agentOf = ({ is, name, passedOnBy }: Who) =>
   is === "agent" ? name : passedOnBy;
 /** Whether that was `agent`'s own doing, also for a person. */
 export const isBy = (who: Who | undefined, agent: string) =>
-  !!who &&
-  agentOf(who)?.trim().toLowerCase() === agent.trim().toLowerCase();
+  !!who && agentOf(who)?.trim().toLowerCase() === agent.trim().toLowerCase();
 /** The agents, in any checkout, that go by the answer that stands. The one
  * that changes it here (`by`) is not among them; another of the same name
  * elsewhere is. */

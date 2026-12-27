@@ -31,9 +31,7 @@ export const tellingNews =
       newsFrom: "questions",
     });
     // Without room they are told another time.
-    if (
-      Buffer.byteLength(JSON.stringify(more)) > agentLimits.linkResponseBytes
-    )
+    if (Buffer.byteLength(JSON.stringify(more)) > agentLimits.linkResponseBytes)
       return result;
     toldThem(news, pieces);
     return more;
