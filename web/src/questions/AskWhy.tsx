@@ -9,12 +9,7 @@ import { Button } from "../ui/Button";
 import { withMod } from "../ui/keys";
 import { tellDone } from "../ui/undo";
 import { withdrawAsked } from "./AskDialog";
-import {
-  dropWhyDraft,
-  keepWhyDraft,
-  useWhyDraft,
-  useWhyKey,
-} from "./answer-drafts";
+import { dropWhyDraft, keepWhyDraft, useWhyDraft } from "./answer-drafts";
 import type { AskedAbout } from "./asked-about";
 import { forWhom } from "./question-words";
 import { WhoAreYou } from "./WhoAreYou";
@@ -32,21 +27,22 @@ function shortened(name: string) {
   return `${end > 0 ? start.slice(0, end) : start}…`;
 }
 
-/** What a draft belongs to. A place is its line and that line's words. */
-const keyOf = (about: AskedAbout | null, title: string) =>
+/** What a draft belongs to: a symbol by its name in the graph, which stays when
+ * its lines change; a line that was typed by its number and its words. */
+const keyOf = (
+  about: AskedAbout | null,
+  title: string,
+  symbol: string | undefined,
+) =>
   JSON.stringify(
-    !about
-      ? ["words", title]
-      : about.of === "record"
-        ? ["record", about.id]
-        : ["file", about.path, about.text ?? "", about.line ?? 0],
+    symbol
+      ? ["symbol", symbol, about?.of === "record" ? about.id : ""]
+      : !about
+        ? ["words", title]
+        : about.of === "record"
+          ? ["record", about.id]
+          : ["file", about.path, about.text ?? "", about.line ?? 0],
   );
-/** Whether a draft was begun at the same line, wherever that was then. */
-const isAt = (about: AskedAbout | null) => (key: string) => {
-  if (about?.of !== "file" || !about.text) return false;
-  const [of, path, text] = JSON.parse(key) as unknown[];
-  return of === "file" && path === about.path && text === about.text;
-};
 
 export interface Asked {
   question: string;
@@ -56,7 +52,7 @@ export interface Asked {
 export function AskWhy({
   title,
   about,
-  isOnce,
+  symbol,
   you: inGit,
   isOpen,
   isSaid,
@@ -67,9 +63,8 @@ export function AskWhy({
   title: string;
   /** Null: a question about nothing in the project. */
   about: AskedAbout | null;
-  /** The words of its line are nowhere else in the file: they find what was
-   * begun there when the line has moved. */
-  isOnce: boolean;
+  /** The symbol it is about, as the graph calls it. */
+  symbol: string | undefined;
   /** Git's name for whoever is here. */
   you: string | null;
   isOpen: boolean;
@@ -93,7 +88,7 @@ export function AskWhy({
   const form = useRef<HTMLFormElement>(null);
   // What one writes stays in this tab until it is asked.
   const subject = isOpen && begun ? begun.about : about,
-    now = useWhyKey(keyOf(about, title), isOnce ? isAt(about) : () => false),
+    now = keyOf(about, title, symbol),
     key = isOpen && begun ? begun.key : now,
     draft = useWhyDraft(key);
   const [chosen, setTarget] = useState("anyone"),

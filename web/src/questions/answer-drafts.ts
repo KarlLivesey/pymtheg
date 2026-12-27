@@ -39,13 +39,6 @@ function draftsIn<T extends { words: string }>(name: string) {
     for (const reader of readers) reader();
   };
   return {
-    /** The one that `isOf` finds, where it finds just one; else `of`. */
-    useKey: (of: string, isOf: (key: string) => boolean) =>
-      useSyncExternalStore(follow, () => {
-        if (drafts[of]) return of;
-        const found = Object.keys(drafts).filter(isOf);
-        return found.length === 1 ? found[0]! : of;
-      }),
     useDraft: (of: string) => useSyncExternalStore(follow, () => drafts[of]),
     keep,
     /** Clears what was sent, and nothing that was written since. */
@@ -68,7 +61,6 @@ export const {
 
 /** A question why, by what it is about, and whom it is for. */
 export const {
-  useKey: useWhyKey,
   useDraft: useWhyDraft,
   keep: keepWhyDraft,
   drop: dropWhyDraft,

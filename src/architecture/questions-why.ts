@@ -107,10 +107,11 @@ export interface Why {
     path: string;
     line?: number;
     symbol?: string;
-    /** The line to ask about as it is now, with the words it is found by later,
-     * and whether they are in the file only there. None where that cannot be
-     * told for certain. */
-    asks?: { line: number; text: string; isOnce?: true };
+    /** What the graph calls that symbol: it stays when its lines change. */
+    symbolId?: string;
+    /** The line to ask about as it is now, with the words it is found by later.
+     * None where that cannot be told for certain. */
+    asks?: { line: number; text: string };
   };
   /** The nearest first. */
   reasons: Reason[];
@@ -138,6 +139,7 @@ interface Place {
   path: string;
   line?: number;
   symbol?: string;
+  symbolId?: string;
   /** The lines that symbol is in, the first and the last. */
   within?: readonly [number, number];
   linked: Start[];
@@ -275,6 +277,7 @@ async function inCode(
     )
       return { is: "code", place };
     place.symbol = symbol.identity;
+    place.symbolId = symbol.id;
     if (within) place.within = within;
   }
   await addLinked(root, input, place, symbol, isFile && line === undefined);
@@ -396,25 +399,18 @@ function answer(now: Reading, about: string, target: Target): Why {
       };
     if (fits[0]) add({ subject: fits[0], way: [], rank: 0 });
   } else if (target.is === "code") {
-    const { path, line, symbol, linked, notes } = target.place;
+    const { path, line, symbol, symbolId, linked, notes } = target.place;
     why.place = {
       path,
       ...(line === undefined ? {} : { line }),
       ...(symbol === undefined ? {} : { symbol }),
+      ...(symbolId === undefined ? {} : { symbolId }),
     };
     const asks = line ?? target.place.within?.[0],
-      lines = asks
-        ? (textOf(now.root, path) ?? "").split("\n").map((one) => one.trim())
-        : [],
-      text = asks && lines[asks - 1];
-    if (text) {
-      const isOnce = lines.indexOf(text) === lines.lastIndexOf(text);
-      why.place.asks = {
-        line: asks,
-        text: text.slice(0, 500),
-        ...(isOnce ? { isOnce } : {}),
-      };
-    }
+      text =
+        asks &&
+        textOf(now.root, path)?.split("\n")[asks - 1]?.trim().slice(0, 500);
+    if (text) why.place.asks = { line: asks, text };
     why.notes.push(...new Set(notes));
     const asked = askedAt(now, target.place);
     for (const one of asked.found) add(one);

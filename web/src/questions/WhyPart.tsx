@@ -89,7 +89,11 @@ export function WhyPart({
           isOpen={asking === "writes"}
           isSaid={isSaid}
           onOpen={(isOpen) => setAsking(isOpen ? "writes" : "no")}
-          isOnce={!!value?.place?.asks?.isOnce}
+          symbol={
+            value?.place?.line === undefined
+              ? value?.place?.symbolId
+              : undefined
+          }
           onAsked={(now) => {
             setAsking(now);
             onAgain();
