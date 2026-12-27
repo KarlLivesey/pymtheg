@@ -37,6 +37,7 @@ export interface EvidenceSnapshot {
     name?: string;
     document?: string;
     relationshipHash?: string;
+    linkHash?: string;
     /** What the target's own relationships resolved to then. */
     resolution?: string;
   })[];
@@ -59,18 +60,24 @@ const resolutionOf = (
  * text (by its relationship hash when both record one, which leaves review
  * bookkeeping out, else its content), or what its own relationships
  * resolve to, when the snapshot recorded that (a callee removed). The one
- * comparison a link review and evidence staleness read. */
+ * comparison a link review and evidence staleness read; only for evidence
+ * is an answer a change of the question. */
 function targetChanged(
+  comparedFor: "link" | "evidence",
   was: EvidenceSnapshot["entities"][number],
   now: Pick<
     ArchitectureEntity,
-    "contentHash" | "relationshipHash" | "document"
+    "contentHash" | "relationshipHash" | "linkHash" | "document"
   >,
   outgoingNow: readonly FrozenEdge[],
 ) {
+  const [before, after] = [was, now].map(
+    ({ linkHash, relationshipHash }) =>
+      (comparedFor === "link" ? linkHash : undefined) ?? relationshipHash,
+  );
   return (
-    (was.relationshipHash && now.relationshipHash
-      ? was.relationshipHash !== now.relationshipHash
+    (before && after
+      ? before !== after
       : was.contentHash !== now.contentHash) ||
     (was.resolution !== undefined &&
       was.resolution !== resolutionOf(outgoingNow, now.document))
@@ -121,15 +128,19 @@ export function projectEvidenceSnapshot(
   // edges from a chunk of them read together.
   for (const chunk of chunks(view.entitiesWithIds(targets))) {
     const from = view.edgesFromMany(chunk.map((e) => e.id));
-    for (const { id, contentHash, name, document, relationshipHash } of chunk)
+    for (const one of chunk) {
+      const { id, contentHash, name, document, relationshipHash, linkHash } =
+        one;
       entities.push({
         id,
         contentHash,
         name,
         document,
         ...(relationshipHash ? { relationshipHash } : {}),
+        ...(linkHash ? { linkHash } : {}),
         resolution: resolutionOf(from.get(id)!, document),
       });
+    }
   }
   return { id: view.id, entities };
 }
@@ -543,7 +554,7 @@ export function* workIssues(
         !plan.hasEvidence &&
         before &&
         after &&
-        targetChanged(before, after, outgoing.get(link.to) ?? [])
+        targetChanged("link", before, after, outgoing.get(link.to) ?? [])
       )
         addLink(
           "changed-target",
@@ -573,7 +584,7 @@ export function* workIssues(
         now = current.get(target);
       return !was || !now
         ? was !== now
-        : targetChanged(was, now, outgoing.get(target) ?? []);
+        : targetChanged("evidence", was, now, outgoing.get(target) ?? []);
     };
     for (const target of new Set(links.map((link) => link.to)))
       if (changed(target))

@@ -40,23 +40,38 @@ export const reviewHash = (item: PlanItem): string => {
   return hash(JSON.stringify(said));
 };
 
-/** What a question says of its answers, which is no change of the question:
- * what is linked to it needs no review because somebody answered. */
-const answerFields = new Set(["asked", "answers", "status"]);
-
 /** A record's hash as link change detection reads it: without its review
- * and baseline bookkeeping, and for a question that was asked (`asked`)
- * without its answers. With none of those fields of its own, that is the
- * same text as the whole record's, so its `content` hash is it. */
+ * and baseline bookkeeping. With none of those fields of its own, that is
+ * the same text as the whole record's, so its `content` hash is it. */
 function relationshipHash(item: PlanItem, content: string): string {
-  const wasAsked = item.kind === "question" && Object.hasOwn(item, "asked");
-  const isLeftOut = (key: string) =>
-    reviewBookkeeping.has(key) || (wasAsked && answerFields.has(key));
-  const fields = Object.entries(item),
-    kept = fields.filter(([key]) => !isLeftOut(key));
-  return kept.length === fields.length
-    ? content
-    : hash(JSON.stringify(Object.fromEntries(kept)));
+  let bookkeeping = false;
+  for (const key of reviewBookkeeping)
+    if (Object.hasOwn(item, key)) {
+      bookkeeping = true;
+      break;
+    }
+  if (!bookkeeping) return content;
+  return hash(
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(item).filter(([key]) => !reviewBookkeeping.has(key)),
+      ),
+    ),
+  );
+}
+
+/** What a question that was asked (`asked`) says of its answers. */
+const answerFields = new Set(["asked", "answers", "status"]);
+/** For such a question, its relationship hash without its answers: somebody
+ * answered, and that is no change of what is linked to it. Evidence reads the
+ * whole: what was tried can have been tried for another answer. */
+function linkHash(item: PlanItem): string | undefined {
+  if (item.kind !== "question" || !Object.hasOwn(item, "asked"))
+    return undefined;
+  const said = Object.entries(item).filter(
+    ([key]) => !reviewBookkeeping.has(key) && !answerFields.has(key),
+  );
+  return hash(JSON.stringify(Object.fromEntries(said)));
 }
 
 /** The earlier revisions a planning record names: its evidence's (when it
@@ -94,7 +109,7 @@ export const reviewStillHolds = (
  * only these (a record picker) need not make the rest. */
 export type PlanListing = Omit<
   ArchitectureEntity,
-  "contentHash" | "reviewHash" | "relationshipHash" | "searchText"
+  "contentHash" | "reviewHash" | "relationshipHash" | "linkHash" | "searchText"
 >;
 
 /** `planEntity`'s fields read off the record (`PlanListing`). */
@@ -177,7 +192,7 @@ export function planEntity(
   // fields added after the spread in a store of their own.
   const listing = planListing(item, path, position);
   const content = contentHash(item);
-  return {
+  const entity: ArchitectureEntity = {
     id: listing.id,
     key: listing.key,
     name: listing.name,
@@ -194,4 +209,7 @@ export function planEntity(
     pointer: listing.pointer,
     identity: listing.identity,
   };
+  const compared = linkHash(item);
+  if (compared) entity.linkHash = compared;
+  return entity;
 }

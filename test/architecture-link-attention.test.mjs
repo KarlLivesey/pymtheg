@@ -160,8 +160,18 @@ test("reviewed and newly added links are tracked separately, and any real change
       by: { name: "Claude", is: "agent" },
       ask: askSchema.parse({ title: "Where?" }),
     }));
-    await save(rev, item("w", "Waits", ["plan:Q1"]));
+    // Evidence is another matter: what was tried can have been tried for the
+    // answer before, or before there was one.
+    const tried = (id, evidenceRevision) =>
+      item(id, "Tried", ["plan:Q1"], {
+        evidence: "It works",
+        evidenceRevision,
+      });
+    rev = await save(rev, item("w", "Waits", ["plan:Q1"]));
+    await save(rev, tried("early", rev));
     rev = await answer("Files");
+    rev = await save(rev, tried("late", rev));
+    assert.deepEqual(await issues(rev, "late"), []);
     const decided = await record(rev, "Q1-answer");
     await save(
       rev,
@@ -177,6 +187,12 @@ test("reviewed and newly added links are tracked separately, and any real change
       assert.ok(linkBaselines["plan:Q1"], id);
       assert.deepEqual(summary(await issues(rev, id)), [], id);
     }
+    for (const id of ["early", "late"])
+      assert.deepEqual(
+        summary(await issues(rev, id)),
+        [["stale-evidence", undefined, "plan:Q1"]],
+        id,
+      );
     // What else the decision is linked to is told, and so is a question that
     // asks something else now.
     for (const id of ["c", "Q1"])
