@@ -16,6 +16,13 @@ export {
 } from "./numbered/index-run.js";
 export { linkSites, type LinkSite } from "./numbered/link-sites.js";
 export {
+  linksOutOfSight,
+  namedTies,
+  tiedFiles,
+  type NamedTie,
+  type TieDirection,
+} from "./numbered/read-ties.js";
+export {
   forgetOldMessages,
   holdsOldMessages,
 } from "./numbered/old-messages.js";

@@ -119,6 +119,10 @@ function request(url: URL): CodeGraphRequest | null {
         anchor,
       };
     }
+    case "/api/code-graph/file-ties":
+      return { op: "file-ties", path: parameter(url, "path") };
+    case "/api/code-graph/folder-ties":
+      return { op: "folder-ties", path: parameter(url, "dir") };
     case "/api/code-graph/source":
       return { op: "source", id: parameter(url, "id") };
     case "/api/code-graph/uses":

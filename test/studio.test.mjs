@@ -13,7 +13,7 @@ import {
   symlink,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
 import { DatabaseSync } from "node:sqlite";
 import { mergeRun } from "../dist/studio/state.js";
@@ -585,6 +585,16 @@ test("the code graph shows a folder's children with their links counted, a file'
     // The module and its file have identical ranges without a final newline.
     await mkdir(join(dir, "📦"));
     await writeFile(join(dir, "📦", "lib.rs"), "mod child { pub fn run() {} }");
+    for (const [path, text] of Object.entries({
+      "ui/parts/box.ts":
+        "export function box(n: number) {\n  return n;\n}\nexport const go = (x: any) => x.start();\n",
+      "ui/page.ts":
+        'import { box } from "./parts/box";\nexport function page() {\n  return box(1) + box(2);\n}\n',
+      "ui/test/box.test.ts": 'import { box } from "../parts/box";\nbox(3);\n',
+    })) {
+      await mkdir(dirname(join(dir, path)), { recursive: true });
+      await writeFile(join(dir, path), text);
+    }
     await executeGraph({ command: "index", root: dir });
     app = await startStudio({ path: dir });
     const get = async (path) => {
@@ -662,6 +672,52 @@ test("the code graph shows a folder's children with their links counted, a file'
       file.edges.some(
         (e) => e.from === main.id && e.to.startsWith("file:service/pricing/"),
       ),
+    );
+    // The columns beside a file: names at both ends, tests apart, and what is
+    // not known with its line and why.
+    const beside = await get("file-ties?path=service/main.go");
+    const used = beside.uses.files.find(
+      ({ path }) => path === "service/pricing/total.go",
+    );
+    assert.deepEqual(
+      used.names.map(({ name, with: joined }) => [name, joined]),
+      [["ComputeTotal", [{ id: main.id, kind: "calls", links: 1 }]]],
+    );
+    assert.ok(beside.libraries.calls >= 1);
+    const [box, go] = (await get("file?path=ui/parts/box.ts")).symbols;
+    const boxTies = await get("file-ties?path=ui/parts/box.ts");
+    assert.deepEqual(
+      boxTies.usedBy.files.map(({ path, names }) => [
+        path,
+        names.flatMap(({ name, with: joined }) =>
+          joined
+            .filter(({ kind }) => kind === "calls")
+            .map(({ id, links }) => [name, id, links]),
+        ),
+      ]),
+      [["ui/page.ts", [["page", box.id, 2]]]],
+    );
+    assert.deepEqual(
+      [boxTies.tests.total, boxTies.tests.files],
+      [1, ["ui/test/box.test.ts"]],
+    );
+    const [open] = boxTies.notKnown.first;
+    assert.deepEqual(
+      [open.id, open.kind, open.line, open.reasons.length],
+      [go.id, "calls", 4, 1],
+    );
+    // A folder's: by the place outside it that a person would name.
+    const parts = await get("folder-ties?dir=ui/parts");
+    assert.deepEqual(
+      parts.usedBy.places.map((place) => [place.path, place.with]),
+      [["ui/page.ts", ["box.ts"]]],
+    );
+    assert.deepEqual(parts.tests.files, ["ui/test/box.test.ts"]);
+    assert.deepEqual(
+      (await get("folder-ties?dir=service/pricing")).usedBy.places.map(
+        ({ path }) => path,
+      ),
+      ["service/main.go"],
     );
     const focus = `focus?id=${encodeURIComponent(main.id)}&direction=out&depth=1`;
     const touches = await get(focus);
