@@ -102,6 +102,20 @@ export function UndoLine({
           </span>
         )}
       </span>
+      {last?.look && (
+        <button
+          type="button"
+          className="undo-button"
+          onClick={() =>
+            leave(last, () => {
+              forgetDone(last.id);
+              last.look!();
+            })
+          }
+        >
+          Look
+        </button>
+      )}
       {last?.undo && (
         <button
           type="button"

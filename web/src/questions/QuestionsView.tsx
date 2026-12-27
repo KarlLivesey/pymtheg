@@ -8,6 +8,7 @@ import type {
 } from "../../../src/studio/questions-protocol";
 import { NotRead } from "../home/NotRead";
 import { useRead } from "../home/useRead";
+import { Button } from "../ui/Button";
 import { Empty } from "../ui/Empty";
 import { QuestionDetail } from "./QuestionDetail";
 import { QuestionList } from "./QuestionList";
@@ -20,6 +21,7 @@ export function QuestionsView({
   selected,
   onSelect,
   changes,
+  onAsk,
   onOpenRecord,
 }: {
   /** The open question; none is the list. */
@@ -27,6 +29,7 @@ export function QuestionsView({
   onSelect: (question: string) => void;
   /** Another number whenever the plan changed. */
   changes: number;
+  onAsk: () => void;
   onOpenRecord: (record: string) => void;
 }) {
   const [limit, setLimit] = useState(pageSize);
@@ -53,8 +56,10 @@ export function QuestionsView({
       <Empty title="No questions yet">
         <p>
           When an agent has to know something only you can say, it asks here. An
-          answer is kept in the plan, with what else was offered.
+          answer is kept in the plan, with what else was offered. You can ask
+          too: an agent reads it when it works here.
         </p>
+        <Button onClick={onAsk}>Ask</Button>
       </Empty>
     );
   return (

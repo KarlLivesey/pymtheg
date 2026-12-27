@@ -72,6 +72,9 @@ import { footSigns, placeNames } from "./Rail";
 import { KeysDialog, SettingsDialog } from "./StudioDialogs";
 import { HistorySpaceDialog } from "./HistorySpaceDialog";
 import { browsed } from "./useAddress";
+import { AskDialog, withdrawAsked } from "./questions/AskDialog";
+import { aboutHere, type AskedAbout } from "./questions/asked-about";
+import { useYourName } from "./questions/your-name";
 import { useQuestionsWaiting } from "./questions/useQuestionsWaiting";
 import { usePlaces } from "./usePlaces";
 import { designFileRow } from "./search/found-rows";
@@ -111,6 +114,7 @@ import { Notice } from "./ui/Notice";
 import { ActionGroup } from "./ui/Sheet";
 import { session } from "./session";
 import { NoSession } from "./NoSession";
+import { tellDone } from "./ui/undo";
 import { UndoLine } from "./ui/UndoLine";
 import { useCheckAsIEdit } from "./useCheckAsIEdit";
 
@@ -630,6 +634,15 @@ function App() {
   const waiting = useDesignWaiting(refused, planningChange.count);
   const [versionsOpen, setVersionsOpen] = useState(false);
   if (versionsOpen && !waiting) setVersionsOpen(false);
+  /** What a question that is being asked is about, as far as one sees it. */
+  const [asking, setAsking] = useState<{ about: AskedAbout | null } | null>(
+    null,
+  );
+  const yourName = useYourName();
+  const startAsking = () =>
+    setAsking({
+      about: aboutHere(relativePath(project?.root, file), value, cursor),
+    });
   const openDialogs = {
     setupOpen,
     help,
@@ -648,6 +661,7 @@ function App() {
     keysOpen,
     preferencesOpen,
     versionsOpen,
+    askOpen: asking && (yourName || true),
   };
   const modalOpen = Object.values(openDialogs).some(Boolean);
   const editDifference = useCallback(
@@ -676,6 +690,7 @@ function App() {
     setKeysOpen(false);
     setPreferencesOpen(false);
     setVersionsOpen(false);
+    setAsking(null);
   };
   const goOnFromDialog = useDialogFocus(openDialogs, closeDialogs);
   // Back and Forward leave a dialog as Escape does: its form is kept. In Designs
@@ -805,7 +820,14 @@ function App() {
         main={main}
         onGo={places.go}
         onKeys={() => setKeysOpen(true)}
+        onAsk={startAsking}
         foot={[
+          {
+            label: "Ask",
+            key: "A",
+            icon: footSigns.ask,
+            onSelect: startAsking,
+          },
           // On a phone the header has no room for it.
           ...(asksTrust && phone
             ? [
@@ -1100,6 +1122,7 @@ function App() {
                 }
                 openView={places.openView}
                 waits={waitingQuestions.count}
+                onAsk={startAsking}
                 onOpenSource={(file) => {
                   askPlace("line");
                   void openFile(file);
@@ -1368,6 +1391,23 @@ function App() {
         )}
       </Shell>
       <UndoLine blocked={modalOpen} />
+      {asking && (
+        <AskDialog
+          about={asking.about}
+          list={waitingQuestions.list.value}
+          onClose={() => setAsking(null)}
+          onAsked={({ said, question, by }) => {
+            const from = places.moves();
+            tellDone({
+              text: said,
+              look: () =>
+                places.open({ view: "plan", show: "questions", question }),
+              undo: () => withdrawAsked(question, by),
+              here: () => places.moves() === from,
+            });
+          }}
+        />
+      )}
       {versionsOpen && waiting && (
         <TwoVersions
           waiting={waiting}
