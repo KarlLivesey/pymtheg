@@ -8,8 +8,8 @@ export const mostTickets = 20;
 export const ticketSchema = z
   .string()
   .regex(
-    /^[^\s\p{C}]{1,100}$/u,
-    "A ticket is a name of 1–100 characters without spaces, such as SHOP-142",
+    /^[^\s,\p{C}]{1,100}$/u,
+    "A ticket is a name of 1–100 characters without spaces or commas, such as SHOP-142",
   );
 const ticketsSchema = z.array(ticketSchema).min(1).max(mostTickets);
 /** A plan can use the field for something else: then it names none. */
@@ -20,14 +20,12 @@ export const ticketsOf = (item: Record<string, unknown>): string[] =>
 
 export const sameTicket = (a: string, b: string) =>
   a.toLowerCase() === b.toLowerCase();
-/** The names in what somebody typed, with a space or a comma between two; one
+/** The names in what somebody typed, parted by spaces or commas; one
  * that is there twice counts once. */
 export function namesTyped(words: string): string[] {
   const names: string[] = [];
-  for (const typed of words.split(/\s+/)) {
-    const name = typed.replace(/[,;]+$/, "");
+  for (const name of words.split(/[\s,]+/))
     if (name && !names.some((one) => sameTicket(one, name))) names.push(name);
-  }
   return names;
 }
 /** Why they cannot be the tickets of a record; none if they can. */

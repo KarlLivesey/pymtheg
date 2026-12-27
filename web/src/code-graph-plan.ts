@@ -19,6 +19,9 @@ export const plannedNode = (item: PlanVersionItem) => "plan:" + item.item;
 
 export interface PlanOverlay {
   byNode: Map<string, NodePlan>;
+  /** Of a file: what declarations hold that this page does not list, by their
+   * names. */
+  unlisted: Map<string, NodePlan>;
   planned: PlanVersionItem[];
   parts: Map<string, number>;
   connections: { from: string; to: string; kinds: Record<string, number> }[];
@@ -82,12 +85,19 @@ export function planOverlay(
     : data && "focus" in data
       ? nodeLookup(data.nodes, focusKey)
       : null;
-  const id = (key: string) => {
-    if (!lookup || key.startsWith("plan:") || key === "@file") return key;
-    return lookup(key) ?? (file ? "@file" : key);
-  };
+  const isNode = (key: string) =>
+    !lookup || key.startsWith("plan:") || key === "@file";
+  const id = (key: string) =>
+    isNode(key) ? key : (lookup!(key) ?? (file ? "@file" : key));
+  // What belongs to a declaration that is not listed here, as it is on another
+  // page or within another one, is told by its name: never as the file's own.
+  const unlisted = new Map<string, NodePlan>();
   const byNode = new Map<string, NodePlan>();
   for (const [key, entry] of Object.entries(plan.nodes)) {
+    if (file && !isNode(key) && lookup!(key) === undefined) {
+      unlisted.set(key, entry);
+      continue;
+    }
     const node = id(key);
     const seen = byNode.get(node);
     byNode.set(
@@ -103,6 +113,7 @@ export function planOverlay(
   }
   return {
     byNode,
+    unlisted,
     planned: plan.planned,
     parts: new Map(Object.entries(plan.parts).map(([k, n]) => [id(k), n])),
     connections: plan.connections.map((c) => ({

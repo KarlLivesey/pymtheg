@@ -11,6 +11,8 @@ import type { Ask } from "./useAddress";
 export interface GraphPlace {
   level: Level;
   selected: string | null;
+  /** A file is drawn, not listed. */
+  isDrawn?: boolean;
   /** How much of a list of users is shown, where it is not the usual. */
   listed?: Listed;
 }
@@ -48,6 +50,7 @@ export function codeLevel(address: Address): GraphPlace {
     return {
       level: { type: "file", path: file, ...page, ...anchor },
       selected,
+      ...(address.drawn ? { isDrawn: true } : {}),
     };
   if (graph === "focus" && id)
     return {
@@ -83,7 +86,12 @@ export function codeLevel(address: Address): GraphPlace {
   };
 }
 
-export function codeAddress({ level, selected, listed }: GraphPlace): Address {
+export function codeAddress({
+  level,
+  selected,
+  listed,
+  isDrawn,
+}: GraphPlace): Address {
   const small = {
     ...(selected ? { selected } : {}),
     ...("page" in level && level.page ? { page: String(level.page) } : {}),
@@ -102,6 +110,7 @@ export function codeAddress({ level, selected, listed }: GraphPlace): Address {
         graph: "file",
         file: level.path,
         ...(level.anchor ? { at: level.anchor } : {}),
+        ...(isDrawn ? { drawn: "1" } : {}),
         ...small,
       };
     case "focus":
@@ -188,6 +197,7 @@ export function useGraphPlace(
   return {
     ...current,
     setSelected,
+    setDrawn: (isDrawn: boolean) => setCurrent((old) => ({ ...old, isDrawn })),
     setListed: (listed: Listed) => setCurrent((old) => ({ ...old, listed })),
     setLevel,
     /** Before going in from a node: Back comes back to it. */

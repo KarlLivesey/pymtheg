@@ -690,6 +690,15 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         (await raw("plan_versions", asked)).structuredContent.error.message,
         says,
       );
+    // A comma parts two names wherever they are typed.
+    const twoInOne = await raw("plan_versions", {
+      action: "plan",
+      items: [{ item: "R10", tickets: ["A-1,A-2"] }],
+    });
+    assert.match(
+      twoInOne.content[0].text,
+      /without spaces or commas, such as SHOP-142/,
+    );
     const refusedCode = await raw("plan_versions", {
       action: "plan",
       items: [{ item: "R12", title: "Nowhere", code: ["NoSuchSymbol"] }],
