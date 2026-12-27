@@ -75,6 +75,7 @@ export function ArchitectureView({
   openRecord,
   onOpenPlanRecord,
   openView,
+  waits,
   ask,
   visible,
   onShown,
@@ -105,6 +106,8 @@ export function ArchitectureView({
   openRecord?: RecordRequest | undefined;
   /** A view another screen asked to show, counted per ask. */
   openView?: ViewRequest | undefined;
+  /** How many questions wait for whoever is here. */
+  waits: number;
   /** The address still to be shown here, of any place. */
   ask: Ask | undefined;
   /** This view is the one on the screen. */
@@ -981,6 +984,7 @@ export function ArchitectureView({
       )}
       <PlanViews
         current={view}
+        waits={waits}
         onChoose={(next) => {
           if (next === "map") return onOpenMap();
           leaveSelection(next);

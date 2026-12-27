@@ -3383,6 +3383,43 @@ test("a planning record shows its requirement links to code and their state afte
         outOfScope: "dropped",
       },
     ]);
+    // Home asks for the list without questions, by whatever ID: what is left
+    // out is told and not counted, and the list it leads to is the same.
+    const clock = "which-clock-does-the-first-one-read";
+    await changePlanVersion({
+      root,
+      action: "plan",
+      items: [
+        { item: clock, title: "Which clock?", kind: "question" },
+        { item: "Q8", title: "Which zone?", kind: "question" },
+        {
+          item: "N3",
+          title: "third planned",
+          kind: "function",
+          connections: [{ kind: "depends-on", to: clock }],
+        },
+      ],
+    });
+    for (const view of ["next", "attention"]) {
+      const whole = await ok(`architecture/plan-list?view=${view}`),
+        short = await ok(
+          `architecture/plan-list?view=${view}&withoutQuestions=1&limit=1`,
+        );
+      const others = whole.items.filter((r) => r.kind !== "question");
+      assert.deepEqual(
+        [short.questions, short.total, short.items.map((r) => r.id)],
+        [2, others.length, others.slice(0, 1).map((r) => r.id)],
+      );
+      assert.equal(whole.questions, undefined);
+    }
+    assert.equal(
+      (
+        await ok("architecture/plan-list?view=next&withoutQuestions=1")
+      ).items.find((r) => r.id === "plan:N3").trouble.waitsForAnswer,
+      clock,
+    );
+    const asked = await ok("questions?limit=1&first=1");
+    assert.deepEqual(asked.yours.toSorted(), ["Q8", clock]);
     // Drift is read one page at a time (100 of a kind, a hang backstop):
     // the gaps it lists say how many there are in all. D0 supports 101
     // records, each with its own code, and no code connects them.

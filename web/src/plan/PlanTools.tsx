@@ -76,7 +76,13 @@ export function PlanTools({
                   ? "What can start comes first, in the version’s order; then the rest, each after what it waits for."
                   : undefined
             }
-            onClick={() => onFilter({ view: id, withoutCheck: false })}
+            onClick={() =>
+              onFilter({
+                view: id,
+                withoutCheck: false,
+                withoutQuestions: false,
+              })
+            }
           >
             {title}
           </button>

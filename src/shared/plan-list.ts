@@ -14,11 +14,16 @@ export type PlanListView = (typeof planListViews)[number];
  * owner and the group. */
 export const viewFilters: Record<
   PlanListView,
-  { state?: true; conflicts?: true; withoutCheck?: true }
+  {
+    state?: true;
+    conflicts?: true;
+    withoutCheck?: true;
+    withoutQuestions?: true;
+  }
 > = {
   all: { state: true, conflicts: true },
-  next: {},
-  attention: { state: true, withoutCheck: true },
+  next: { withoutQuestions: true },
+  attention: { state: true, withoutCheck: true, withoutQuestions: true },
   built: { state: true, conflicts: true },
 };
 /** What an earlier version of the plan can be asked for: what was built or
@@ -74,6 +79,8 @@ export interface RowTrouble {
   drift?: true;
   /** Only waiting, or waited for: nothing is wrong with it. */
   waits?: true;
+  /** The question it waits for first, by its ID. */
+  waitsForAnswer?: string;
 }
 export interface PlanListRow {
   id: string;
@@ -112,6 +119,8 @@ export interface PlanList {
   unread?: string;
   /** Whether the code was never read: what it says is not known. */
   noCode?: true;
+  /** How many questions are among them otherwise, where they are left out. */
+  questions?: number;
   /** Next: how many of them wait for nothing. */
   ready?: number;
   /** Next: the version they are of; none before the first. */

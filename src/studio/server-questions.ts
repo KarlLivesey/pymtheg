@@ -45,6 +45,8 @@ const pageSchema = z.object({
   question: z.string().max(120).default(""),
   /** Who looks, as they said, where Git has no name for them. */
   by: z.string().trim().max(120).default(""),
+  /** With the first that waits for them, whole. */
+  first: z.literal("1").optional(),
   offset: z.coerce.number().int().min(0).default(0),
   limit: z.coerce.number().int().min(1).max(500).default(20),
 });
@@ -86,11 +88,20 @@ export async function questionsRoute({
     source: personInStudio,
   };
   try {
-    if (page && url.pathname === "/api/questions")
-      return send({
-        ...(await listQuestions({ ...input, ...page, you })),
-        ...forYou,
+    if (page && url.pathname === "/api/questions") {
+      const list = await listQuestions({
+        ...input,
+        ...page,
+        you,
+        withYours: !!page.first,
       });
+      const waits = page.first && list.items.find((one) => one.waitsForYou);
+      const first = waits && {
+        ...(await readQuestion({ ...input, question: waits.question, you })),
+        ...forYou,
+      };
+      return send({ ...list, ...(first ? { first } : {}), ...forYou });
+    }
     if (page && url.pathname === "/api/questions/one") {
       const detail = await readQuestion({ ...input, ...page, you });
       return send({ ...detail, ...forYou });

@@ -97,6 +97,8 @@ export interface QuestionList {
   waitsForOthers: number;
   answered: number;
   setAside: number;
+  /** The IDs of all that wait for you, where they were asked for. */
+  yours?: string[];
   items: QuestionRow[];
   offset: number;
   nextOffset: number | null;
@@ -113,10 +115,10 @@ export interface QuestionDetail {
   waitsFor?: string;
   /** Given only to a reader who said who they are. */
   waitsForYou?: true;
-  /** Their answer would settle it. */
-  youDecide?: true;
   /** What it waits for is a reply: somebody only asked back. */
   askedBack?: true;
+  /** Their answer would settle it. */
+  youDecide?: true;
   /** For whom it would wait if they asked back. */
   asksBack?: string;
   /** The last answer is theirs, and can be taken back. */
@@ -658,6 +660,7 @@ export async function listQuestions(
     you: You;
     offset?: number;
     limit?: number;
+    withYours?: boolean;
   },
 ): Promise<QuestionList> {
   const { you, offset = 0, limit = 20 } = input;
@@ -713,6 +716,7 @@ export async function listQuestions(
     });
     return {
       revision: now.plan.revision,
+      yours: places.flatMap(({ id, group }) => (group === "yours" ? id : [])),
       items: places
         .slice(offset, offset + limit)
         .map(({ id, question, holdsUp, group }) =>
@@ -733,6 +737,7 @@ export async function listQuestions(
     waitsForOthers: counts.others,
     answered: counts.answered,
     setAside: counts["set-aside"],
+    ...(input.withYours ? { yours: page.yours } : {}),
     items: page.items,
     offset,
     nextOffset: page.nextOffset,

@@ -31,12 +31,15 @@ export function Shell({
   sheet,
   side,
   children,
+  waits,
   onGo,
   onKeys,
 }: {
   project: string;
   projectTitle: string | undefined;
   place: Place;
+  /** How many questions wait for whoever is here. */
+  waits: number;
   connected: boolean;
   /** A dialog is open above all of this. */
   blocked: boolean;
@@ -99,6 +102,7 @@ export function Shell({
         project={project}
         title={projectTitle}
         current={place}
+        waits={waits}
         inert={blocked}
         onGo={onGo}
         foot={foot}

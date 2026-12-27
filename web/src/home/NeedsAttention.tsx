@@ -99,7 +99,9 @@ export function NeedsAttention({
               <ReindexCode first onIndexed={onCodeRead} focusTarget={part} />
             </div>
           ) : (
-            !value.total && <p>{compared(value.compared ?? 0)}</p>
+            !value.total && (
+              <p>{compared(value.compared ?? 0, !!value.questions)}</p>
+            )
           )}
         </>
       )}
@@ -152,8 +154,8 @@ export function NeedsAttention({
 }
 
 /** Nothing was found: among what. */
-const compared = (records: number) =>
-  "Nothing found in the plan. " +
+const compared = (records: number, hasQuestions: boolean) =>
+  `Nothing found in the plan${hasQuestions ? " but its questions" : ""}. ` +
   (records === 0
     ? "No record has code yet, so there was nothing to compare."
     : records === 1

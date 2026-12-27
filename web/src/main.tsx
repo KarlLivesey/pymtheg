@@ -72,6 +72,7 @@ import { footSigns, placeNames } from "./Rail";
 import { KeysDialog, SettingsDialog } from "./StudioDialogs";
 import { HistorySpaceDialog } from "./HistorySpaceDialog";
 import { browsed } from "./useAddress";
+import { useQuestionsWaiting } from "./questions/useQuestionsWaiting";
 import { usePlaces } from "./usePlaces";
 import { designFileRow } from "./search/found-rows";
 import { SearchEverywhere } from "./search/SearchEverywhere";
@@ -622,6 +623,10 @@ function App() {
       at: performance.now(),
     })),
   );
+  const waitingQuestions = useQuestionsWaiting(
+    planningChange.count,
+    shown === "home",
+  );
   const waiting = useDesignWaiting(refused, planningChange.count);
   const [versionsOpen, setVersionsOpen] = useState(false);
   if (versionsOpen && !waiting) setVersionsOpen(false);
@@ -793,6 +798,7 @@ function App() {
         project={projectName}
         projectTitle={project?.root}
         place={places.place}
+        waits={waitingQuestions.count}
         connected={connected}
         blocked={modalOpen}
         isCovered={editorOpen && sides.isListBehind && sides.over === "list"}
@@ -998,6 +1004,10 @@ function App() {
         {shown === "home" && !noPlan && (
           <Home
             changes={planningChange.count}
+            waiting={waitingQuestions}
+            onQuestion={(question) =>
+              places.open({ view: "plan", show: "questions", question })
+            }
             onSetup={
               project && !project.workspace
                 ? () => setSetupOpen(true)
@@ -1047,6 +1057,7 @@ function App() {
             ask={ask}
             onShown={places.onShown}
             onOpenView={places.openRecords}
+            waits={waitingQuestions.count}
             recordChanges={recordChanges}
             planningChanges={planningChange.count}
             symbols={symbols}
@@ -1088,6 +1099,7 @@ function App() {
                   places.requestRecord({ id: "plan:" + item })
                 }
                 openView={places.openView}
+                waits={waitingQuestions.count}
                 onOpenSource={(file) => {
                   askPlace("line");
                   void openFile(file);
