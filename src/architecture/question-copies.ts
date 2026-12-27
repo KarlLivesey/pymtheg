@@ -19,6 +19,7 @@ import { answerSchema, askedSchema, type Answer } from "./question.js";
 import { idOf, type Loose } from "./question-together.js";
 import {
   inDesign,
+  isMessage,
   onThisMachine,
   readTalkFile,
   stamp,
@@ -120,7 +121,8 @@ export function giveAnswer(
 function readBoth(root: string, name: string) {
   const folder = talkFolder(here(root), name, false),
     loose: Loose[] = [];
-  let copy: Copy | undefined;
+  let copy: Copy | undefined,
+    hasTalk = false;
   for (const file of folder === null ? [] : readdirSync(folder)) {
     const id = looseFile.exec(file)?.[1];
     if (id) {
@@ -128,8 +130,9 @@ function readBoth(root: string, name: string) {
       if (data) loose.push({ ...data, id });
     } else if (file === copyFile)
       copy = copySchema.safeParse(readTalkFile(folder!, file)).data;
+    else hasTalk ||= isMessage(file);
   }
-  return { copy, loose };
+  return { copy, loose, hasTalk };
 }
 
 /** Whether a checkout can take answers: into its plan and the design folder
@@ -159,8 +162,10 @@ export interface Between {
   isOwn: boolean;
   /** Answers given in checkouts that did not ask, this one too. */
   loose: Loose[];
-  /** Where something is said of it. */
+  /** Where there is something of it. */
   roots: string[];
+  /** Those of them with messages that are not in a design yet. */
+  withTalk: string[];
 }
 export interface Checkouts {
   of: (name: string) => Between;
@@ -168,7 +173,12 @@ export interface Checkouts {
   /** Checkouts that are there and cannot be read. */
   unread: readonly string[];
 }
-export const nothing = (): Between => ({ isOwn: false, loose: [], roots: [] });
+export const nothing = (): Between => ({
+  isOwn: false,
+  loose: [],
+  roots: [],
+  withTalk: [],
+});
 /** Of all questions, or of those alone that this checkout has something of. */
 export function betweenCheckouts(
   root: string,
@@ -185,11 +195,12 @@ export function betweenCheckouts(
       for (const name of talkNames(here(at))) {
         if (which === "mine" && !mine.has(name)) continue;
         const one = all.get(name) ?? nothing();
-        const { copy, loose } = readBoth(at, name);
+        const { copy, loose, hasTalk } = readBoth(at, name);
         if (copy && from) one.owner ??= { from, copy };
         else if (copy) one.isOwn = true;
         one.loose.push(...loose);
         one.roots.push(at);
+        if (hasTalk) one.withTalk.push(at);
         all.set(name, one);
       }
     } catch (error) {
@@ -199,12 +210,18 @@ export function betweenCheckouts(
   return { of: (name) => all.get(name) ?? nothing(), all, unread };
 }
 
-/** Where a question's talk is: here, and in the checkouts that know of it. */
-export const talkPlaces = (root: string, { roots }: Between): TalkPlace[] =>
-  [...new Set([root, ...roots])].flatMap((one) => [
-    { root: one, base: inDesign },
-    here(one),
-  ]);
+/** Where a question has talk: here, or in the checkouts that know of it. */
+export const talkPlaces = (
+  root: string,
+  name: string,
+  { roots, withTalk }: Between,
+  isInDesign: (root: string, name: string) => boolean,
+): TalkPlace[] => [
+  ...[...new Set([root, ...roots])]
+    .filter((one) => isInDesign(one, name))
+    .map((one) => ({ root: one, base: inDesign })),
+  ...withTalk.map(here),
+];
 
 /** Removes what was said here of a question, once `taken` has it: the answers
  * with their IDs, and the messages in that checkout's design. */
