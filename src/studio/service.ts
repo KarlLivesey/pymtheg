@@ -17,6 +17,7 @@ import * as queries from "./service-architecture-queries.js";
 import type { ArchitectureImports } from "../architecture/imports.js";
 import {
   type PlanEditTarget,
+  type PlanItemSave,
   savePlanItem as savePlanItemRecord,
 } from "../architecture/plan-item.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
@@ -242,6 +243,8 @@ export async function savePlanItem(
   target: PlanEditTarget | undefined,
   /** Who saves (`personInStudio` for a person at Studio's page). */
   source: string,
+  /** Where a new record goes in the open version. */
+  into?: PlanItemSave["into"],
 ) {
   return savePlanItemRecord(
     service.architecture,
@@ -251,6 +254,7 @@ export async function savePlanItem(
       label,
       source,
       target,
+      into,
       sources: {
         shown: (id) => sourceCatalogues.get(service.sources, id),
         capture: (owned, targets) =>

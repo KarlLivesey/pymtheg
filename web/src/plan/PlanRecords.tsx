@@ -52,6 +52,7 @@ export function PlanRecords({
   onClose,
   onReturnToMap,
   isYours,
+  above,
   children,
 }: {
   revision: string;
@@ -70,6 +71,8 @@ export function PlanRecords({
   onReturnToMap: (() => void) | undefined;
   /** Whether a question is one that whoever is here answers. */
   isYours: IsYours;
+  /** What stands above the list. */
+  above: ReactNode;
   /** The open record, given its line. */
   children: (
     row: PlanListRow | undefined,
@@ -204,6 +207,7 @@ export function PlanRecords({
           />
         }
       />
+      {above}
       <PlanList
         // Another filter begins at its top.
         key={JSON.stringify(filters)}

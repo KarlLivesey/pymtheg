@@ -64,6 +64,7 @@ try {
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("button", { name: "New record", exact: true }).click();
+  await page.getByRole("button", { name: "All fields" }).click();
   const form = page.getByRole("region", { name: "Planning record" });
   await form.getByLabel("Short title").fill("Keep one customer record");
   await form

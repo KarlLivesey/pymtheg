@@ -278,6 +278,7 @@ try {
   }
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("button", { name: "New record", exact: true }).click();
+  await page.getByRole("button", { name: "All fields" }).click();
   await expect(
     page.getByRole("region", { name: "Planning record" }),
   ).toBeVisible();

@@ -22,6 +22,7 @@ try {
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("button", { name: "New record", exact: true }).click();
+  await page.getByRole("button", { name: "All fields" }).click();
   const form = page.getByRole("region", { name: "Planning record" });
   await expect(form).toBeVisible();
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -40,6 +41,7 @@ try {
     }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "New record", exact: true }).click();
+  await page.getByRole("button", { name: "All fields" }).click();
   const stored = page.waitForResponse(
     (r) =>
       r.url().endsWith("/api/architecture/draft") &&
@@ -111,6 +113,7 @@ try {
   // A draft is kept per tab: a new tab is not blocked by this one's, and
   // may take it over as its own recovered draft.
   await page.getByRole("button", { name: "New record", exact: true }).click();
+  await page.getByRole("button", { name: "All fields" }).click();
   const left = page.waitForResponse(
     (r) =>
       r.url().endsWith("/api/architecture/draft") &&

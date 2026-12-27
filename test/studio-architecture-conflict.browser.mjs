@@ -35,6 +35,7 @@ try {
   // block each other, and the server keeps both drafts.
   const draft = async (page, title) => {
     await page.getByRole("button", { name: "New record", exact: true }).click();
+    await page.getByRole("button", { name: "All fields" }).click();
     const saved = page.waitForResponse(
       (r) =>
         r.url().endsWith("/api/architecture/draft") &&

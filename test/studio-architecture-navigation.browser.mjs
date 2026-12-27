@@ -32,6 +32,7 @@ try {
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("button", { name: "New record", exact: true }).click();
+  await page.getByRole("button", { name: "All fields" }).click();
   let started;
   const ready = new Promise((r) => (started = r)),
     gate = new Promise((r) => (release = r));
@@ -332,6 +333,10 @@ try {
   await everything.fill("Nowhere yet");
   await expect(chosen).toHaveText(/New record “Nowhere yet”/);
   await page.keyboard.press("Enter");
+  // It stands in the line for a new one; what more there is to say, the form
+  // takes over from there.
+  await expect(page.getByLabel("What it is called")).toHaveValue("Nowhere yet");
+  await page.getByRole("button", { name: "All fields" }).click();
   await expect(page.getByLabel("Short title")).toHaveValue("Nowhere yet");
   await expect(page).toHaveURL(/#view=plan&.*edit=1/);
   await page.getByLabel("Short title").fill("Nowhere yet, but soon");
@@ -390,6 +395,7 @@ try {
   };
   const newRecord = async (title) => {
     await page.getByRole("button", { name: "New record", exact: true }).click();
+    await page.getByRole("button", { name: "All fields" }).click();
     await form.fill(title);
   };
   const save = page.getByRole("button", { name: /^Save (planning|module)/ });

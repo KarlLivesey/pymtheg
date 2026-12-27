@@ -40,6 +40,7 @@ import {
 } from "./schema.js";
 import { newRecordDocument, pageText } from "./plan-pages.js";
 import { RequestError } from "../shared/request-error.js";
+import { planItemsIn, requireExpectedOpen } from "./plan-versions-table.js";
 import type { ArchitectureAccess } from "./access.js";
 import * as architectureAccess from "./access.js";
 import {
@@ -164,6 +165,9 @@ export interface PlanItemSave {
   /** The record edited; without it, a new one is added. */
   target?: PlanEditTarget | undefined;
   sources?: DesignSources;
+  /** The open version, as it was shown, that a new record goes into: in the
+   * same save, or nothing is saved. */
+  into?: { version: string; group?: string | undefined } | undefined;
 }
 
 export async function savePlanItem(
@@ -175,6 +179,7 @@ export async function savePlanItem(
     source,
     target,
     sources = noSources,
+    into,
   }: PlanItemSave,
   signal: AbortSignal,
 ) {
@@ -614,7 +619,18 @@ export async function savePlanItem(
       prepared.documents,
       prepared.save,
       headId,
-      {},
+      into
+        ? {
+            inTransaction: (db, recorded) => {
+              requireExpectedOpen(db, into.version);
+              planItemsIn(
+                { db, recorded },
+                [{ item: item.id, group: into.group, expectedEntry: null }],
+                () => [],
+              );
+            },
+          }
+        : {},
       owned,
     );
     // The saved record's ID, assigned here when the record came without one,

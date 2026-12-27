@@ -512,6 +512,47 @@ try {
   await panel.getByRole("radio", { name: "Can begin (2)" }).press("ArrowRight");
   await expect(queue.getByRole("listitem")).toHaveText([/Refund.*after Start/]);
   await page.getByRole("button", { name: "List", exact: true }).click();
+  // A new record is one line: what is like it is told, Enter puts it into the
+  // open version and leaves the line for the next, and it can be taken back.
+  await page.getByRole("button", { name: "New record", exact: true }).click();
+  const newLine = page.getByRole("region", { name: "New record" }),
+    calledIt = newLine.getByLabel("What it is called");
+  await calledIt.fill("Send a refund at once");
+  await expect(newLine.getByRole("list", { name: "Looks like" })).toHaveText(
+    /Refund.*R3/,
+  );
+  const added = page
+    .locator(".plan-row")
+    .filter({ hasText: "Send a refund at once" });
+  // Refused by its version nothing of it is saved, and a second Enter does
+  // not add it twice.
+  await interceptFirst(page, "**/api/architecture/plan", (route) => {
+    const sent = route.request().postDataJSON();
+    return route.continue({
+      postData: { ...sent, into: { ...sent.into, version: "gone" } },
+    });
+  });
+  await calledIt.press("Enter");
+  await expect(newLine.getByRole("alert")).toContainText(
+    "Not added: Version gone is no longer the open version",
+  );
+  await expect(calledIt).toHaveValue("Send a refund at once");
+  await expect(added).toHaveCount(0);
+  await calledIt.press("Enter");
+  await expect(added).toHaveCount(1);
+  await expect(added).toContainText("planned");
+  await expect(calledIt).toHaveValue("");
+  await expect(calledIt).toBeFocused();
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(added).toHaveCount(0);
+  // What is only begun is there again.
+  await calledIt.fill("Half a thought");
+  await calledIt.press("Escape");
+  await expect(newLine).toHaveCount(0);
+  await page.getByRole("button", { name: "New record", exact: true }).click();
+  await expect(calledIt).toHaveValue("Half a thought");
+  await calledIt.fill("");
+  await calledIt.press("Escape");
   await page.locator(".plan-row").filter({ hasText: "Total" }).first().click();
   const linked = page.getByRole("region", { name: "Linked code" });
   /** Its line, by the name that shows its source. */

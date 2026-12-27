@@ -37,6 +37,7 @@ try {
   const page = await context.newPage();
   await page.goto(app.url + "&view=editor");
   await page.getByRole("button", { name: "New record", exact: true }).click();
+  await page.getByRole("button", { name: "All fields" }).click();
   const form = page.getByRole("region", { name: "Planning record" });
   await expect(form).toBeVisible();
   const audit = await new AxeBuilder({ page }).analyze();

@@ -14,6 +14,7 @@ import {
 import { restoreCodeLink } from "../architecture/code-links-edit.js";
 import type { StoredCodeLink } from "../architecture/code-links-types.js";
 import { StudioError } from "./service.js";
+import { planVersionStudioError } from "./server-plan-versions.js";
 import { z } from "zod";
 import { draftKeySchema } from "../architecture/draft.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
@@ -21,6 +22,13 @@ import * as studio from "./service.js";
 import * as queries from "./service-architecture-queries.js";
 import * as edits from "../architecture/edits.js";
 import * as imports from "../architecture/imports.js";
+const intoVersion = z
+  .object({
+    version: z.string().min(1).max(60),
+    group: z.string().max(120).optional(),
+  })
+  .strict()
+  .optional();
 /** Reload the links if the one Studio showed has changed or disappeared. */
 function linkChanged(error: unknown): never {
   if (error instanceof CodeLinkError) {
@@ -392,15 +400,23 @@ export async function architectureWriteRoutes({
             backTo?: string;
           }
         | undefined;
-      const saved = await studio.savePlanItem(
-        service,
-        data.revision,
-        data.item,
-        data.label,
-        cancel.signal,
-        target,
-        personInStudio,
-      );
+      const into = intoVersion.safeParse(data.into);
+      if (!into.success || (into.data && target))
+        throw new StudioError(400, "Choose the version for the new record");
+      const saved = await studio
+        .savePlanItem(
+          service,
+          data.revision,
+          data.item,
+          data.label,
+          cancel.signal,
+          target,
+          personInStudio,
+          into.data,
+        )
+        .catch((error: unknown) => {
+          throw planVersionStudioError(error);
+        });
       // `answer: "saved"`: only the new revision and the saved record's ID,
       // not the whole index (megabytes for a large plan); Studio reloads
       // what it shows.

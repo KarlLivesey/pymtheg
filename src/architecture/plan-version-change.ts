@@ -34,7 +34,6 @@ import { decisionText } from "./decision-text.js";
 import { progressContext, settledStatuses } from "./plan-progress.js";
 import { endingKind } from "./plan-status.js";
 import { bare } from "./plan-records-read.js";
-import type { DatabaseSync as Database } from "node:sqlite";
 import { prepareRecordCode } from "./code-links.js";
 import { contentHash, planEntity, reviewHash } from "./plan-entity.js";
 import { renameCodeLinksIn, writeCodeLinksIn } from "./store-records.js";
@@ -290,18 +289,6 @@ async function recordsLabel(
   return `Plan version ${name}: ${count} record${count === 1 ? "" : "s"}`;
 }
 
-/** Refuses a change made for `expected` when it is no longer the open
- * version (another client finished it, say); read inside the change's write. */
-function requireExpectedOpen(db: Database, expected: string | undefined) {
-  if (expected === undefined) return;
-  const open = table.openVersion(db)?.id;
-  if (open !== expected)
-    throw new PlanVersionError(
-      "version-changed",
-      `Version ${expected} is no longer the open version${open ? ` (${open} is)` : ""}; nothing was changed. Read the versions again and retry.`,
-    );
-}
-
 /** Most code selectors one plan change links. */
 const codeLimit = 200;
 
@@ -469,7 +456,7 @@ export async function applyPlanVersionChange(
                 "The plan changed while preparing the edit.",
               );
             if (action.action === "plan")
-              requireExpectedOpen(db, input.expectedVersion);
+              table.requireExpectedOpen(db, input.expectedVersion);
             const target = { db, recorded };
             // A record renamed (plan-from-document.ts) keeps its version
             // entries and code links, under its new ID.
@@ -564,7 +551,7 @@ export async function applyPlanVersionChange(
         unknown,
       );
     if (input.action !== "start")
-      requireExpectedOpen(store.db, input.expectedVersion);
+      table.requireExpectedOpen(store.db, input.expectedVersion);
     const entries = items.map(entryInput);
     let changed: PlanVersion;
     switch (input.action) {

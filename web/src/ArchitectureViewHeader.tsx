@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: MIT
-import type {
-  ArchitectureIndex,
-  PlanItem,
-} from "../../src/architecture/schema";
+import type { ArchitectureIndex } from "../../src/architecture/schema";
 import { useState } from "react";
 import { HistorySpaceDialog } from "./HistorySpaceDialog";
 import { ArchitectureExportDialog } from "./ArchitectureExportDialog";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
-import type { PlanTarget } from "./ArchitectureViewData";
 import { Menu, type MenuAction } from "./ui/Menu";
 import { Slot } from "./Slots";
 import { usePhone } from "./useCompactArchitecture";
@@ -24,7 +20,6 @@ export function ArchitectureViewHeader({
   naming,
   busy,
   planningActionHelp,
-  startPlanning,
   editDocument,
   setImporting,
   setNaming,
@@ -33,8 +28,14 @@ export function ArchitectureViewHeader({
   view,
   setView,
   onAsk,
+  isNew,
+  onNew,
 }: {
   index: ArchitectureIndex | null;
+  /** Begins a new record, in a line. */
+  onNew: () => void;
+  /** It is being written: that is what one does now. */
+  isNew: boolean;
   /** Nothing is stored yet: both ways to begin are offered. */
   empty: boolean;
   activeRevision: string;
@@ -44,10 +45,6 @@ export function ArchitectureViewHeader({
   naming: boolean;
   busy: boolean;
   planningActionHelp: string;
-  startPlanning: (
-    initial: PlanItem | undefined,
-    target: PlanTarget | undefined,
-  ) => void;
   editDocument: (
     path: string,
     text: string,
@@ -110,13 +107,13 @@ export function ArchitectureViewHeader({
         {view !== "documents" && view !== "questions" && (
           <SaveButton
             bar
-            look={view === "versions" ? "secondary" : "primary"}
+            look={view === "versions" || isNew ? "secondary" : "primary"}
             disabled={!!planningActionHelp}
             aria-describedby={
               planningActionHelp ? "planning-action-help" : undefined
             }
             title={planningActionHelp || undefined}
-            onClick={() => startPlanning(undefined, undefined)}
+            onClick={onNew}
           >
             New record
           </SaveButton>

@@ -50,6 +50,8 @@ import { ArchitectureViewDetail } from "./ArchitectureViewDetail";
 import { Button } from "./ui/Button";
 import { Notice } from "./ui/Notice";
 import { useArchitectureAddress } from "./useArchitectureAddress";
+import { NewLine } from "./plan/NewLine";
+import { keepNewDraft } from "./plan/new-draft";
 import { showOf, viewOf, type ViewRequest } from "./usePlaces";
 import { readAddress, type Address } from "./address";
 import type { How } from "./useAddress";
@@ -118,6 +120,10 @@ export function ArchitectureView({
   onShown: (address: Address, more?: unknown, how?: How) => void;
   onOpenMap: () => void;
 }) {
+  /** A new record is written, in a line above the list. */
+  const [isNew, setIsNew] = useState<{ beside: string | undefined } | null>(
+    null,
+  );
   const isYours = (one: string) =>
     !!questions.list.value?.yours?.some(({ question }) => question === one);
   const draft = useArchitectureDraft();
@@ -277,6 +283,16 @@ export function ArchitectureView({
   ) {
     setDocumentConflict(false);
     openDocumentEditor(path, text, label, index?.id ?? "", createOnly);
+  }
+  /** Begins a new record, in the line above the list. */
+  function begin() {
+    // A document that is open stays with the documents.
+    const isElsewhere = view === "documents";
+    if (isElsewhere) closeSelection();
+    setIsNew({ beside: isElsewhere ? undefined : detail?.entity.id });
+    // Where a record lies over the list it would lie over the line.
+    leaveSelection("records");
+    setView("records");
   }
   function openPlanEditor(
     base: string,
@@ -471,7 +487,18 @@ export function ArchitectureView({
     (request, revision, item, target) => {
       setNotice("");
       // A record belongs to the plan, wherever it was asked for.
-      if (request.action === "add") setView("records");
+      if (request.action === "add") {
+        setGraphAsk(request.count);
+        if (item?.title)
+          keepNewDraft({
+            words: item.title,
+            kind: item.kind,
+            group: "",
+            isPlanned: true,
+          });
+        begin();
+        return;
+      }
       openPlanEditor(revision, item, target, false, request);
     },
     setError,
@@ -658,6 +685,33 @@ export function ArchitectureView({
   const graphFocus =
     graphRequest?.action === "edit" ? graphRequest.focus : undefined;
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
+  const newLine = isNew &&
+    view === "records" &&
+    !editOpen &&
+    (atHead || !index) && (
+      <NewLine
+        revision={index?.id ?? ""}
+        beside={isNew.beside}
+        round={planningChange.count}
+        onAdded={(id) => {
+          void load()
+            .then((loaded) => {
+              // Beside the list it opens; in its place it would take the
+              // line away from whoever writes the next.
+              if (!window.matchMedia("(max-width: 1100px)").matches)
+                return inspect(id, loaded.index);
+            })
+            .catch(failed);
+        }}
+        onOpen={(id) => void inspect(id)}
+        onForm={(item) => {
+          setIsNew(null);
+          // What was typed is not saved yet, as in a draft that came back.
+          openPlanEditor(index?.id ?? "", item, undefined, !!item.title);
+        }}
+        onClose={() => setIsNew(null)}
+      />
+    );
   return (
     <section
       ref={workspace}
@@ -677,7 +731,8 @@ export function ArchitectureView({
           naming={naming}
           busy={busy}
           planningActionHelp={planningActionHelp}
-          startPlanning={startPlanning}
+          isNew={!!newLine}
+          onNew={begin}
           editDocument={editDocument}
           setImporting={setImporting}
           setNaming={setNaming}
@@ -997,6 +1052,8 @@ export function ArchitectureView({
           setView(next);
         }}
       />
+      {/* Without a plan there is no list yet to stand above. */}
+      {!index && newLine}
       {!index &&
         overviewPending &&
         (view === "records" || view === "documents") && (
@@ -1126,6 +1183,7 @@ export function ArchitectureView({
                   },
                   onReturnToMap: fromMap ? onReturnToDesign : undefined,
                   isYours,
+                  above: newLine,
                 }
               }
               documents={{
