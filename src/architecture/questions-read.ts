@@ -347,12 +347,17 @@ function fromOwner(
     isSetAside,
   );
 }
-export function questionFrom(now: Reading, record: PlanItem): Question {
+export function questionFrom(
+  now: Reading,
+  record: PlanItem,
+  /** What other checkouts say of it: looked for, unless it is given. */
+  given?: Between,
+): Question {
   const { root, plan, judge } = now;
   const fields = questionFields(record),
     { asked } = fields,
     name = talkName(record.id, asked),
-    between = now.checkouts().of(name);
+    between = given ?? now.checkouts().of(name);
   const settledBy = plan.records
     .satisfiersOf(record.id)
     .filter((id) => ["accepted", "built"].includes(judge.progress(id)));

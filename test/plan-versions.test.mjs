@@ -4075,9 +4075,42 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           ),
         );
         assert.ok(given6.every((one) => one.turn > 0));
-        await take();
+        // Published is what is saved. While they are only read with it, those
+        // who gave them keep them.
+        await writeToQuestion({
+          ...there,
+          question: many,
+          by: claude,
+          words: "Thanks",
+        });
+        const { key: manyKey } = (
+          await readQuestion({ ...there, question: many })
+        ).asked;
+        const manyFile = join(
+          tree,
+          ".pymtheg/shared/talk",
+          manyKey,
+          "question.json",
+        );
+        const published = async () =>
+          JSON.parse(await readFile(manyFile, "utf8")).answers.length;
+        assert.equal(await published(), 0);
+        await takeAnswers(inThird);
+        assert.equal((await take()).length, 1);
+        assert.equal(await published(), 6);
+        // Saved and not published, because it was stopped: the next look does.
+        const before = await readFile(manyFile);
+        await answerQuestion({
+          ...there,
+          question: many,
+          by: codex,
+          reply: { words: "W7" },
+        });
+        await writeFile(manyFile, before);
+        assert.deepEqual(await take(), []);
+        assert.equal(await published(), 7);
         const all6 = await readQuestion({ ...there, question: many });
-        assert.equal(all6.turnsTotal, 6);
+        assert.equal(all6.turnsTotal, 7);
         const lastOne = all6.turns[0];
         const again6 = await answerThere(`${many}@${name}`, lastOne.by, {
           words: lastOne.words,
@@ -4093,6 +4126,22 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await answerThere(`${brought}@${name}`, claude, { words: "By sea" });
         git("-C", tree, "add", "-A");
         git("-C", tree, "commit", "-qm", "asked");
+        // On another branch that worktree does not have it: it stays, and so
+        // does its answer, until the branch is back.
+        git("-C", tree, "checkout", "-q", "--detach", "HEAD~1");
+        await askQuestion({
+          ...there,
+          by: sam,
+          ask: askSchema.parse({ title: "Asked on another branch?" }),
+        });
+        assert.deepEqual(await take(), []);
+        const meanwhile = await readQuestion({
+          ...inThird,
+          question: `${brought}@${name}`,
+        });
+        assert.equal(meanwhile.answer.title, "By sea");
+        git("-C", tree, "clean", "-qfd", ".pymtheg/design");
+        git("-C", tree, "checkout", "-qf", name);
         git("-C", third, "merge", "-q", "--ff-only", name);
         const read3 = () => readQuestion({ ...inThird, question: brought });
         assert.equal((await read3()).answer.title, "By sea");

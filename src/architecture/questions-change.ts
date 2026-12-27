@@ -12,9 +12,11 @@ import {
   giveAnswer,
   keepCopy,
   newAnswerId,
+  nothing,
   readCopy,
   removeOld,
   removeTaken,
+  type Between,
 } from "./question-copies.js";
 import { randomUUID } from "node:crypto";
 import { StaleRevision, staleAttempts } from "./import-merge.js";
@@ -326,8 +328,31 @@ export interface AnsweredQuestion {
   already: boolean;
   revision: string;
 }
+/** Publishes a question asked here for the other checkouts of the repository:
+ * what the plan has of it, and nothing that is only read with it. They remove
+ * the answers they gave once these are in it. */
+function publish(
+  now: Reading,
+  record: PlanItem,
+  heldUp: ReturnType<typeof heldUpBy>,
+) {
+  const question = questionFrom(now, record, nothing()),
+    { asked, answers, answer, waitsFor, talk } = question;
+  keepCopy(now.root, talk.name, {
+    question: record.id,
+    title: record.title,
+    situation: record.detail.slice(0, 6000),
+    asked,
+    answers,
+    isSetAside: question.stands === "set-aside",
+    ...(answer ? { stands: { title: answer.title, text: answer.text } } : {}),
+    holdsUp: waitsFor !== null && !answer ? heldUp(record.id).length : 0,
+    built: builtUnder(now, question).slice(0, 50),
+  });
+}
+
 /** Reads a question as everybody does after a change of it, and publishes one
- * asked here for the other checkouts of the repository. */
+ * asked here. */
 async function afterwards(
   input: CodeLinkOptions,
   id: string,
@@ -341,26 +366,15 @@ async function afterwards(
 }> {
   return reading(input, (now) => {
     const question = findQuestion(now, id);
-    const { record, asked, answers, answer, waitsFor, talk, owner } = question;
+    const { record, answers, answer, waitsFor, talk, owner } = question;
+    const heldUp = once(() => heldUpBy(now));
     const holdsUp = !question.isInPlan
       ? owner!.copy.holdsUp
       : waitsFor !== null && !answer
-        ? heldUpBy(now)(id).length
+        ? heldUp(id).length
         : 0;
     if (!owner && (isAsked || readCopy(now.root, talk.name))) {
-      keepCopy(now.root, talk.name, {
-        question: id,
-        title: record.title,
-        situation: record.detail.slice(0, 6000),
-        asked,
-        answers,
-        isSetAside: question.stands === "set-aside",
-        ...(answer
-          ? { stands: { title: answer.title, text: answer.text } }
-          : {}),
-        holdsUp,
-        built: builtUnder(now, question).slice(0, 50),
-      });
+      publish(now, record, heldUp);
       removeOld(now.root, (name, question) => {
         const held = now.plan.records.record(question);
         return (
@@ -377,6 +391,11 @@ async function afterwards(
     };
   });
 }
+/** What a question holds up, made ready when the first is looked up. */
+const once = (make: () => ReturnType<typeof heldUpBy>) => {
+  let made: ReturnType<typeof heldUpBy> | undefined;
+  return (id: string) => (made ??= make())(id);
+};
 const builtUnder = (now: Reading, question: Question): string[] =>
   question.owner?.copy.built ??
   restingOn(now, question).filter((one) =>
@@ -544,7 +563,9 @@ export async function takeAnswers(input: WriteInput): Promise<TakenAnswer[]> {
   const root = await projectRoot(input.root),
     taken: TakenAnswer[] = [];
   const { all } = betweenCheckouts(root, "mine");
-  if (!all.size || !canTake(root)) return taken;
+  if (!all.size) return taken;
+  const isHere = await publishAgain(input, all);
+  if (!canTake(root)) return taken;
   for (const [name, { owner, isOwn, loose, roots }] of all) {
     if (owner && !isOwn) {
       removeTaken(root, name, {
@@ -553,6 +574,8 @@ export async function takeAnswers(input: WriteInput): Promise<TakenAnswer[]> {
       });
       continue;
     }
+    // On another branch, perhaps: what is new waits until it is here again.
+    if (!isHere.has(name)) continue;
     const known = new Set(readCopy(root, name)?.answers.map(idOf));
     if (loose.some(({ id }) => !known.has(id))) {
       const one = await takeOne(input, name);
@@ -567,6 +590,25 @@ export async function takeAnswers(input: WriteInput): Promise<TakenAnswer[]> {
   }
   return taken;
 }
+/** Publishes again what was asked here and says something else in the plan now:
+ * a save was not published, or the branch is another. Returns which of `all`
+ * the plan has. */
+const publishAgain = (
+  input: WriteInput,
+  all: ReadonlyMap<string, Between>,
+): Promise<ReadonlySet<string>> =>
+  reading(input, (now) => {
+    const isHere = new Set<string>(),
+      heldUp = once(() => heldUpBy(now));
+    for (const record of now.plan.records.ofKinds(questions)) {
+      const name = talkName(record.id, questionFields(record).asked),
+        between = all.get(name);
+      if (!between) continue;
+      isHere.add(name);
+      if (between.isOwn) publish(now, record, heldUp);
+    }
+    return isHere;
+  });
 function takeOne(
   input: WriteInput,
   name: string,

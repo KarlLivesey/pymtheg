@@ -3,13 +3,15 @@
  * brings them. Each checkout writes only its own ignored folder,
  * `.pymtheg/shared/talk/<question's key>/`, and reads those of the others.
  *
- * `question.json` is the question as its owner has it, the checkout that
- * asked: nobody else writes one. An answer given in another checkout is a file
- * of its own there, written once; so is what is said (question-talk-files.ts).
- * The owner takes both, and then they are removed. */
+ * `question.json` is the question as the plan of its owner has it, the checkout
+ * that asked: nobody else writes one, and an answer in it is saved. An answer
+ * given in another checkout is a file of its own there, written once; so is
+ * what is said (question-talk-files.ts). The owner takes both, and then they
+ * are removed. */
 import { randomBytes } from "node:crypto";
 import { accessSync, constants, readdirSync, rmdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { designFolder } from "../storage/layout.js";
 import { otherCheckouts, type OtherCheckout } from "../shared/git-folders.js";
@@ -76,9 +78,13 @@ export function readCopy(root: string, name: string): Copy | undefined {
     ? undefined
     : copySchema.safeParse(readTalkFile(folder, copyFile)).data;
 }
-/** Publishes a question asked here. A checkout that cannot be written to has
- * it in its plan all the same, and Git carries it. */
+/** Publishes a question asked here, where that says something else than what is
+ * there. A checkout that cannot be written to has it in its plan all the same,
+ * and Git carries it. */
 export function keepCopy(root: string, name: string, copy: Copy) {
+  const folder = talkFolder(here(root), name, false),
+    before = folder === null ? undefined : readTalkFile(folder, copyFile);
+  if (isDeepStrictEqual(before, JSON.parse(JSON.stringify(copy)))) return;
   try {
     writeTalkFile(here(root), name, copyFile, copy);
   } catch (error) {
@@ -156,7 +162,7 @@ export interface Checkouts {
   /** Checkouts that are there and cannot be read. */
   unread: readonly string[];
 }
-const nothing = (): Between => ({ isOwn: false, loose: [], roots: [] });
+export const nothing = (): Between => ({ isOwn: false, loose: [], roots: [] });
 /** Of all questions, or of those alone that this checkout has something of. */
 export function betweenCheckouts(
   root: string,
@@ -215,11 +221,15 @@ export function removeTaken(
     if (!isClosed(error) && codeOf(error) !== "ENOTEMPTY") throw error;
   }
 }
+const days = 24 * 60 * 60 * 1000;
 /** How long a settled question is kept for the other checkouts: Git has
  * brought it by then. */
-const keptForMs = 14 * 24 * 60 * 60 * 1000;
-/** Removes questions asked here that the plan has no more (`isThere`), or that
- * were settled long ago. */
+const settledKeptForMs = 14 * days;
+/** How long one is that the plan here does not have: it can be on another
+ * branch, and is there again when the checkout is back on it. */
+const missingKeptForMs = 60 * days;
+/** Removes questions asked here that were settled long ago, or that the plan
+ * has no more (`isThere`) and nobody answered for long. */
 export function removeOld(
   root: string,
   isThere: (name: string, question: string) => boolean,
@@ -227,11 +237,13 @@ export function removeOld(
   for (const name of talkNames(here(root))) {
     const copy = readCopy(root, name);
     if (!copy) continue;
-    const last = copy.answers.at(-1)?.at ?? copy.asked.at ?? "";
-    const isOld =
-      (copy.isSetAside || copy.stands !== undefined) &&
-      Date.now() - Date.parse(last) > keptForMs;
-    if (isOld || !isThere(name, copy.question))
+    const last = copy.answers.at(-1)?.at ?? copy.asked.at ?? "",
+      age = Date.now() - Date.parse(last);
+    if (
+      ((copy.isSetAside || copy.stands !== undefined) &&
+        age > settledKeptForMs) ||
+      (age > missingKeptForMs && !isThere(name, copy.question))
+    )
       rmSync(join(talkFolder(here(root), name, false)!, copyFile), {
         force: true,
       });
