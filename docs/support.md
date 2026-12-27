@@ -939,7 +939,9 @@ keeps the existing unconditional write behaviour.
 
 Fields: `item`, `group`, `title`,
 `kind`, `note`, `status`, `acceptance`, `owner`, `parent`, `location`,
-`functionDesign`, `connections`. For a function or method, `functionDesign`
+`functionDesign`, `connections`, `tickets` (names of tickets in your tracker, such as
+`SHOP-142`; `plan add R1 --ticket SHOP-142`, and `plan item SHOP-142` finds the
+record. Names only: nothing is fetched). For a function or method, `functionDesign`
 holds optional text fields `why`, `inputs`, `outputs`, `failures` and `recovery`.
 Supply at least one. Sending the object replaces it, omitting it keeps it,
 and `null` clears it. Read it with `plan item` or MCP `item`.

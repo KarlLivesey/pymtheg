@@ -61,6 +61,10 @@ description says when and how; here is the same:
   this one belongs to. Use `location` for path, symbol and signature.
   Add links in `connections` and remove existing ones in `disconnect`.
   Each link takes `kind` and `to`. Use the schema for the allowed kinds.
+- When a record comes from a ticket of a tracker, name it in `tickets`
+  (`SHOP-142`) and take it off with `dropTickets`. `item` takes a ticket's
+  name too: look there first, so that no ticket gets two records. The names
+  go into Git with the plan.
 - To link known code in the same change, include `code` with up to 50
   selectors per item, as for `requirement_links` add. If any fails, nothing
   is saved. Set `linkIds` to true on status to get IDs for refresh or removal.
