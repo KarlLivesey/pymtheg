@@ -525,6 +525,7 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     );
     for (const [pattern, wrong] of [
       ["A-*", "javascript:alert('{name}')"],
+      ["A-*", "https://a.example/{name}\n"],
       ["A-*", "https://{*}.example/"],
       ["A-*", "https://a@b.example/{name}"],
       ["A-*", "https://b.example/"],

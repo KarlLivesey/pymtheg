@@ -14,6 +14,9 @@ const filled = (address: string, name: string, star: string) =>
 export function wrongAddress(address: string): string | undefined {
   if (!/\{(name|\*)\}/.test(address))
     return "has to say where the ticket goes: {name} for the whole name, {*} for what the star stands for";
+  // Printed as it stands, none of these may break the line or hide a part.
+  if (/[\s\p{C}]/u.test(address))
+    return "must have no spaces or hidden characters";
   try {
     const one = filled(address, "a", "a"),
       other = filled(address, "b", "b");
