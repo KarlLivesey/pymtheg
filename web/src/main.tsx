@@ -1036,6 +1036,8 @@ function App() {
         )}
         {shown === "home" && !noPlan && (
           <Home
+            address={places.home}
+            onAddress={places.onHome}
             changes={planningChange.count}
             waiting={waitingQuestions}
             onQuestion={(question) =>
