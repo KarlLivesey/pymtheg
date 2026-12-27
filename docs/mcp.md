@@ -11,7 +11,7 @@ the client's first root when it offers roots, else its working folder.
 `pymtheg mcp /absolute/project` fixes the project. To launch a built checkout,
 use `node /absolute/checkout/dist/cli/main.js mcp` from the project directory.
 For checkout builds use `npm ci --ignore-scripts` then `npm run build:core`;
-contributors run these through `pymtheg-dev`, as AGENTS.md requires.
+contributors run these through `pymtheg-run`, as AGENTS.md requires.
 
 Configure that executable/arguments in your MCP client. Stdout is MCP only;
 stderr carries errors. The connection owns its workers, jobs and retained results.

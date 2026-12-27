@@ -4,26 +4,16 @@
 # (scripts/release/installer-smoke.ts).
 name: Installers
 
+# Started by hand before a release that changes what an installer does.
 on:
-  pull_request:
-    paths:
-      - install.sh
-      - install.ps1
-      - scripts/release/**
-      - readers/**/*.wasm
-      - src/graph/usable-memory.ts
-      - src/cli/upgrade.ts
-      - src/cli/version-in-use.ts
-      - .github/workflows/installers.yml
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: installers-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   smoke:

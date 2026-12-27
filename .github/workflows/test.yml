@@ -1,22 +1,21 @@
-# The full test tier (npm run test:full) on every pull request and every push
-# to main, as parallel shards balanced by measured duration
-# (scripts/test/shard.ts), beside a build and format job, a lint job and the
-# Studio browser journeys. The release workflow calls it and publishes only
-# when it passes.
+# The full test tier (npm run test:full) as parallel shards balanced by
+# measured duration (scripts/test/shard.ts), beside a build and format job, a
+# lint job and the Studio browser journeys. The release workflow calls it and
+# publishes only when it passes. Before a merge the same checks run in the
+# project's own job runner on the exact commit (AGENTS.md), so no pull request
+# and no push starts them here a second time.
 name: Tests
 
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: tests-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 env:
   # The toolchains the tests run (the dev server's pins).
