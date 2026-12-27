@@ -10,7 +10,8 @@ import {
   statistics,
 } from "./module-claims.js";
 
-const extension = /(?:\.d)?\.[cm]?[jt]sx?$/;
+/** A source's or an output's; what is caught is its module format. */
+export const extension = /(?:\.d)?\.([cm]?)[jt]sx?$/;
 /**
  * The paths of a package's file by which its output and its source are one:
  * the whole one, and the one below its first folder, without the extension.

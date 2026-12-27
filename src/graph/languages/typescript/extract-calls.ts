@@ -152,11 +152,12 @@ export function callLinks(state: ExtractionState) {
       }
     }
     ex.link(owner, "calls", name, detached ? callee : at, found, extra);
+    const entry = !!found.reason && ENTRY_REASONS.has(found.reason);
     if (
       found.reason &&
       !found.targets.length &&
       call &&
-      (ENTRY_REASONS.has(found.reason)
+      (entry
         ? ts.isIdentifier(expression)
         : ts.isCallExpression(call) && SETTLED_REASONS.has(found.reason))
     )
@@ -166,7 +167,7 @@ export function callLinks(state: ExtractionState) {
           ? { value: expression.expression, member: expression.name.text }
           : { value: expression, member: null }),
         untyped: found.reason === "any-receiver",
-        entry: ENTRY_REASONS.has(found.reason),
+        entry,
       });
   }
 

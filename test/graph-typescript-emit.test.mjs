@@ -631,11 +631,13 @@ test("a build config that states an entry's file and its source leads to it", as
       ],
       [
         "make.ts",
-        'import { Made } from "placed"; import { two } from "two-alike"; new Made(); two();\nimport { way } from "branches"; import { both, sure } from "stars"; import { later } from "types-first"; import { inner } from "folder-of-it"; way(); both(); sure(); later(); inner();\nimport type { later as typed } from "types-first"; typed(); function own() {} (later ?? own)(); later()();',
+        'import { Made } from "placed"; import { two } from "two-alike"; new Made(); two();\nimport { way } from "branches"; import { both, sure } from "stars"; import { later } from "types-first"; import { inner } from "folder-of-it"; import { sided } from "sides"; import { mid, brought } from "passed"; import { rival } from "rivals"; import { deep } from "above"; sided(); mid(); brought(); rival(); deep(); way(); both(); sure(); later(); inner();\nimport type { later as typed } from "types-first"; typed(); function own() {} (later ?? own)(); later()();',
       ],
       // The output folder before the source's whole path; two sources that it can be; the branch of an import, not that
       // of a `require`; two `export *` with one name; declarations whose
-      // name no source has; and a source that is a folder's index.
+      // name no source has; and a source that is a folder's index. Then a
+      // source of another condition; a name passed on from two; a folder's
+      // index beside a test of the same path; and a source named above.
       ...[
         ["placed", "./dist/src/made.js", "src/made.ts", "export class Made {}"],
         [
@@ -675,6 +677,56 @@ test("a build config that states an entry's file and its source leads to it", as
         [`packages/${name}/package.json`, JSON.stringify({ name, exports })],
         [`packages/${name}/${file}`, text],
       ]),
+      ...[
+        [
+          "sides",
+          {
+            browser: "./src/browser/index.ts",
+            node: {
+              development: "./src/server.ts",
+              default: "./dist/node/index.js",
+            },
+          },
+          ["src/browser/index.ts", "src/server.ts"],
+          "export function sided() {}",
+        ],
+        [
+          "passed",
+          "./dist/index.js",
+          ["src/index.ts"],
+          'import { brought } from "./mid.js"; export { mid } from "./mid.js"; export { brought };',
+        ],
+        [
+          "rivals",
+          "./dist/diff.js",
+          ["src/diff/index.ts", "test/diff.ts"],
+          "export function rival() {}",
+        ],
+        [
+          "above",
+          {
+            source: "./src/public/index.ts",
+            import: { types: "./dist/index.d.ts", default: "./dist/index.js" },
+          },
+          ["src/public/index.ts"],
+          "export function deep() {}",
+        ],
+      ].flatMap(([name, exports, files, text]) => [
+        [`packages/${name}/package.json`, JSON.stringify({ name, exports })],
+        ...files.map((file) => [`packages/${name}/${file}`, text]),
+      ]),
+      [
+        "packages/passed/src/mid.ts",
+        'export * from "./a.js"; export * from "./b.js";',
+      ],
+      [
+        "packages/passed/src/a.ts",
+        "export function mid() {} export function brought() {}",
+      ],
+      [
+        "packages/passed/src/b.ts",
+        "export function mid() {} export function brought() {}",
+      ],
       ["packages/two-alike/lib/two.ts", "export function two() {}"],
       ["packages/branches/src/cjs.cts", "export function way() {}"],
       ["packages/branches/test/esm.ts", "export function way() {}"],
@@ -726,6 +778,7 @@ test("a build config that states an entry's file and its source leads to it", as
         // Only the name itself, called: not what it gives, nor a choice.
         [
           ["Made", "packages/placed/src/made.ts"],
+          ["deep", "packages/above/src/public/index.ts"],
           ["way", "packages/branches/src/esm.ts"],
           ["sure", "packages/stars/src/b.ts"],
           ["later", "packages/types-first/src/main.ts"],

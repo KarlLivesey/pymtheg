@@ -4,22 +4,40 @@
  * not there: no proof of what the file is made of, but whose names it can have.
  */
 import { posix } from "node:path";
-import { pathsWithin, toVirtual } from "./project-paths.js";
+import { extension, pathsWithin, toVirtual } from "./project-paths.js";
 import type { Manifest } from "./workspace.js";
 
-const extension = /(?:\.d)?\.([cm]?)[jt]sx?$/;
 const typed = /(?<!\.d)\.[cm]?tsx?$/;
 /** A file by whichever extension it is looked for: `main.js` and `main.d.ts`
  * are one, `main.cjs` is another. */
 const module = (file: string) => file.replace(extension, "\0$1");
 const formatOf = (file: string) => extension.exec(file)?.[1];
-/** What a file is called: `diff/index.ts` is `diff` too. */
-const namesOf = (file: string) => {
-  const name = posix.basename(file).replace(extension, "");
-  return name === "index"
-    ? [name, posix.basename(posix.dirname(file))]
-    : [name];
+/** The paths of a source by which an output can be of it (`pathsWithin`):
+ * `src/diff/index.ts` is `diff` too. */
+const sourcePaths = (root: string, source: string) => {
+  const folder = posix.dirname(source);
+  return [
+    ...pathsWithin(root, source),
+    ...(/^index\./.test(posix.basename(source)) && folder !== root
+      ? pathsWithin(root, folder)
+      : []),
+  ];
 };
+/** Whether a source named in an entry can be that of its `output`: the whole
+ * path of the output, below its folder, is the end of the source's
+ * (`dist/index.js`, `src/public/index.ts`). One whose path says for which
+ * condition it is, is for that one only: `browser: "./src/browser/index.ts"`. */
+function canBeOf(
+  root: string,
+  output: string,
+  [condition, source]: readonly [string, string],
+): boolean {
+  const [, path] = pathsWithin(root, output);
+  return (
+    !pathsWithin(root, source)[0]!.split("/").includes(condition) &&
+    sourcePaths(root, source).some((each) => `/${each}`.endsWith(`/${path}`))
+  );
+}
 
 /** An entry's file that is not there, and the sources that it can mean. */
 interface Stated {
@@ -35,7 +53,7 @@ export function entrySources(
     manifests.map(({ path, json }) => [posix.dirname(toVirtual(path)), json]),
   );
   const has = (file: string) => originals.has(file.slice(1));
-  /** The sources of each package by `pathsWithin`. */
+  /** The sources of each package by `sourcePaths`. */
   let byPath: Map<string, Map<string, string[]>> | undefined;
   function sourcesOf(root: string): ReadonlyMap<string, readonly string[]> {
     if (!byPath) {
@@ -46,7 +64,7 @@ export function entrySources(
         let own = posix.dirname(path);
         while (own !== "/" && !packages.has(own)) own = posix.dirname(own);
         const found = byPath.get(own);
-        for (const within of new Set(found && pathsWithin(own, path)))
+        for (const within of new Set(found && sourcePaths(own, path)))
           found!.set(within, [...(found!.get(within) ?? []), path]);
       }
     }
@@ -57,18 +75,20 @@ export function entrySources(
   function statedBy(root: string): Stated[] {
     const { exports, types, typings, module: esm, main } = packages.get(root)!;
     const stated: Stated[] = [];
-    /** `beside`: the sources named in the same entry, on the way to `value`. */
-    const visit = (value: unknown, beside: readonly string[]): void => {
+    /** `beside`: the sources named in the same entry, each by its condition,
+     * on the way to `value`. */
+    const visit = (
+      value: unknown,
+      beside: readonly (readonly [string, string])[],
+    ): void => {
       if (typeof value === "string") {
         const file = posix.resolve(root, value);
         if (!extension.test(file) || has(file)) return;
         const fits = (source: string) =>
           ["", formatOf(file)].includes(formatOf(source));
-        const named = beside.filter(
-          (source) =>
-            fits(source) &&
-            namesOf(source).some((name) => namesOf(file).includes(name)),
-        );
+        const named = beside
+          .filter((each) => fits(each[1]) && canBeOf(root, file, each))
+          .map(([, source]) => source);
         const alike = pathsWithin(root, file)
           .flatMap((within) => sourcesOf(root).get(within) ?? [])
           .filter(fits);
@@ -77,10 +97,13 @@ export function entrySources(
         const sources = both.length ? both : [...named, ...alike];
         stated.push({ module: module(file), sources });
       } else if (value !== null && typeof value === "object") {
-        const named = Object.values(value)
-          .filter((each): each is string => typeof each === "string")
-          .map((each) => posix.resolve(root, each))
-          .filter((file) => typed.test(file) && has(file));
+        const named = Object.entries(value).flatMap(([condition, each]) => {
+          if (typeof each !== "string") return [];
+          const file = posix.resolve(root, each);
+          return typed.test(file) && has(file)
+            ? [[condition, file] as const]
+            : [];
+        });
         for (const each of Object.values(value))
           visit(each, [...beside, ...named]);
       }
