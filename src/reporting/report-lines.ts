@@ -106,7 +106,7 @@ function howFarLines({
     return [
       `  ${inPlan}, ${all === 1 ? "and it is not" : "none of them"} in this version. Add ${all === 1 ? "it" : "one"}: pymtheg plan add RECORD`,
     ];
-  if ("unknown" in happened.built && unchecked)
+  if ("unknown" in happened.built)
     return [
       "  What is built is not known: the code has not been read.",
       "  Read it: pymtheg graph index",
@@ -279,12 +279,15 @@ export function reportLines(report: ProjectReport, now: Date): string[] {
       ...inColumns(stuck.items.map(stuckRow)),
       ...more(stuck),
     ]),
-    ...section("Next", [
-      ...inColumns(
-        comingNext.items.map(({ record, title }) => [record, title]),
-      ),
-      ...more(comingNext),
-    ]),
+    // What is built already may stand among it, where that is not known.
+    ...("unknown" in report.happened.built
+      ? []
+      : section("Next", [
+          ...inColumns(
+            comingNext.items.map(({ record, title }) => [record, title]),
+          ),
+          ...more(comingNext),
+        ])),
     ...section(
       since.nothingSince
         ? `Nothing new since you read this ${readAt(since.nothingSince, now)}. It said then:`

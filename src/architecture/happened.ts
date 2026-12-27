@@ -18,6 +18,7 @@ import {
   feedbackStanding,
   type FeedbackStanding,
 } from "./feedback-resolved.js";
+import { isBuiltKnown } from "./plan-code.js";
 import { bare } from "./plan-records-read.js";
 import { statusJudge } from "./plan-status.js";
 import type { PlanVersionEntry } from "./plan-versions.js";
@@ -160,8 +161,7 @@ function builtIn(
   if (!store || !code)
     return { counts: countsOf([], bounds), latest: [], hasUndated: false };
   const { db } = store;
-  // Whether a record is built is told by its code, once that was read.
-  if (code.readsCode && !code.graph) return { unknown: "code-not-read" };
+  if (!isBuiltKnown(db, !!code.graph)) return { unknown: "code-not-read" };
   const open = table.openVersion(db)?.id;
   let entries: ReadonlyMap<string, PlanVersionEntry> = new Map();
   const entryOf = (item: string) =>
