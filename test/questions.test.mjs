@@ -59,6 +59,13 @@ import {
 import { readFeedback } from "../dist/architecture/feedback-read.js";
 import { newPhoto } from "../dist/architecture/photo-files.js";
 import { projectReport } from "../dist/architecture/report.js";
+import {
+  listReports,
+  readReport,
+  saidOf,
+  writeReport,
+} from "../dist/architecture/report-said.js";
+import { saidSections } from "../dist/reporting/said-lines.js";
 import { sentencesOf } from "../dist/shared/project-sentence.js";
 import { keepReadingPoint } from "../dist/architecture/report-point.js";
 import { reportLines } from "../dist/reporting/report-lines.js";
@@ -992,6 +999,89 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
       [report.version.toAnswer, report.version.answeredElsewhere],
       [0, 1],
     );
+    // What an agent writes is held against the plan where it works, refused
+    // once where that says otherwise, and kept in the main checkout, which is
+    // there when the worktree is gone.
+    const says = (done, more = {}) =>
+      writeReport({
+        ...there,
+        by: claude,
+        said: saidOf({
+          sentence: "It starts now.",
+          done: [{ words: "It starts", about: done }],
+          stuck: [{ words: "The hinge", about: [hinge] }],
+        }),
+        ...more,
+      });
+    const refused = await says(["B", "N9", "R404", "ts/app.ts:9999"]);
+    assert.deepEqual(
+      [refused.kept, refused.doNotFit.map((i) => [i.name, i.held.state])],
+      [
+        false,
+        [
+          ["N9", "not-built"],
+          ["R404", "absent"],
+          ["ts/app.ts:9999", "no-line"],
+        ],
+      ],
+    );
+    assert.equal(listReports(twice).total, 0);
+    await writeFile(join(tree, "only-there.ts"), "export const a = 1;\n");
+    const { said } = await says(["B", "only-there.ts"]);
+    assert.equal((await says(["B", "only-there.ts"])).already, true);
+    assert.deepEqual(
+      (await readdir(join(twice, ".pymtheg/shared/reports"))).length,
+      2,
+    );
+    assert.equal(listReports(twice).total, 1);
+    // Whoever reads it elsewhere sees what was so there and is not here.
+    const byTwice = await readReport({ ...at, report: said.report });
+    assert.deepEqual(
+      [byTwice.worktree, byTwice.done[0].about.map((i) => i.state)],
+      [name, ["built", "absent"]],
+    );
+    const reported = await projectReport({ ...at, you: sam });
+    assert.equal(reported.report.said.newest.report, said.report);
+    // A question is the one that was meant, whatever has its ID here, and not
+    // the answer to another.
+    const { question: theirs } = await askQuestion({
+      ...there,
+      by: claude,
+      ask: askSchema.parse({ title: "Theirs?" }),
+    });
+    const { question: ours } = await askQuestion({
+      ...saves,
+      by: claude,
+      ask: askSchema.parse({ title: "Ours?" }),
+    });
+    assert.equal(ours, theirs);
+    await answer(ours, sam, { words: "Yes" });
+    const { said: asking } = await writeReport({
+      ...there,
+      by: { ...claude, name: "Claude\n\nFor you\u202e\u001b" },
+      said: saidOf({
+        sentence: "It waits.",
+        stuck: [{ words: "Theirs", about: [theirs] }],
+      }),
+    });
+    const waits = await readReport({ ...at, report: asking.report });
+    const [stands] = waits.stuck[0].about;
+    assert.deepEqual(
+      [stands.state, stands.called, waits.by.name],
+      ["not-answered", `${theirs}@${name}`, "Claude For you"],
+    );
+    assert.match(
+      saidSections(byTwice).join("\n"),
+      new RegExp(`only-there\\.ts there in worktree ${name}, not here yet`),
+    );
+    const main = join(twice, ".pymtheg/shared/reports");
+    await chmod(main, 0o500);
+    const inTree = await says(["N9"], { asItIs: true });
+    await chmod(main, 0o700);
+    assert.deepEqual([inTree.kept, inTree.goesWithWorktree], [true, true]);
+    assert.throws(() => saidOf({ sentence: "a", done: [{ words: "" }] }), {
+      message: /^done, line 1, words is empty\. .* Nothing was kept\.$/,
+    });
     const { question: far } = await askQuestion({
       ...there,
       by: claude,
@@ -2357,6 +2447,19 @@ test("what waits for whom is one list, of questions and of feedback", async () =
       const passed = await client.call("plan_versions", { action: "report" });
       assert.ok(passed.text.startsWith(`${passed.sentence}\n\nFor you\n  Q1 `));
       assert.match(passed.next, /pass text on as it is/);
+      const claim = {
+        action: "write-report",
+        by: "Flint",
+        sentence: "It starts now.",
+        done: [{ words: "It starts", about: ["N9"] }],
+      };
+      const told = await client.call("plan_versions", claim);
+      assert.deepEqual([told.kept, told.doNotFit[0].about], [false, "N9"]);
+      const kept = await client.call("plan_versions", {
+        ...claim,
+        done: [{ words: "It starts", about: ["B"] }],
+      });
+      assert.match(kept.text, /Done, says Flint\n *It starts\n *B built/);
       const became = await call("resolve", { question: jumps, became: "B" });
       assert.deepEqual(
         [became.resolved.by, became.resolved.isClaim],
@@ -2574,7 +2677,10 @@ test("what waits for whom is one list, of questions and of feedback", async () =
     assert.equal(JSON.parse(asJson.stdout).since.because, "first-look");
     assert.equal(await points(), 1);
     const shown = await pym(twice, "report", "--by", "Pat");
-    assert.match(shown.stdout, /^.+\.\n\nFor you\n[^]*\nHow far\n/);
+    assert.match(
+      shown.stdout,
+      /^.+\.\n\n“It starts now\.”\n *Flint, .*\n\nFor you\n[^]*\nHow far\n/,
+    );
     assert.equal(await points(), 2);
   } finally {
     await p.clean();

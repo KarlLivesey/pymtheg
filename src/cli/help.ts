@@ -22,7 +22,7 @@ const commands = [
     "Say what you notice, of a line or a record or the whole project; it stays open until a person says that it is resolved.",
   ],
   [
-    "report [--since DAY|VERSION] [--by NAME] [--root DIRECTORY] [--json] [--no-sync]",
+    "report [--since DAY|VERSION]|read REPORT|list|write --file FILE --agent NAME [--by NAME] [--root DIRECTORY] [--json] [--no-sync]",
     "What is happening with this project: what waits for you, how far it is, what is stuck, what comes next, and what happened since you last read it.",
   ],
   [

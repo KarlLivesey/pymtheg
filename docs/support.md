@@ -783,7 +783,10 @@ where nobody said it, it says so.
 `pymtheg report` tells somebody who was away what is happening: what waits for
 them, how far the open version is, what is stuck, what comes next, and what
 happened since they last read it. It is counted from the plan, the code and Git;
-"built" says that a record's code is there, not that it works.
+"built" says that a record's code is there, not that it works. An agent's own
+words (`report write`, MCP `write-report`) stand among it, each thing they name
+held against the plan. They stay on this machine; `report list` and `report read`
+show older ones.
 `pymtheg feedback` says what one notices, about a line, a file, a record or the
 project. It changes no plan and stays open until a person says that it is
 resolved. A line is found again by its words, and never guessed. It goes into
