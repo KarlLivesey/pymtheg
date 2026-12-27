@@ -67,17 +67,32 @@ export function request(value: unknown): RunRequest {
 }
 export async function body(
   req: IncomingMessage,
-  { maxBytes = 8 * 1024 * 1024, integersOnly = false } = {},
+  {
+    maxBytes = 8 * 1024 * 1024,
+    integersOnly = false,
+    tooLarge,
+  }: {
+    maxBytes?: number;
+    integersOnly?: boolean;
+    /** What a person reads when it is more. */
+    tooLarge?: string;
+  } = {},
 ): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer | string>) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += buffer.length;
-    if (size > maxBytes)
-      throw new StudioError(413, `Request exceeds ${maxBytes / 2 ** 20} MiB`);
-    chunks.push(buffer);
+    // It is read to its end all the same, and not kept: left in between, the
+    // answer may not arrive, and the next request on the connection is lost.
+    if (size > maxBytes) chunks.length = 0;
+    else chunks.push(buffer);
   }
+  if (size > maxBytes)
+    throw new StudioError(
+      413,
+      tooLarge ?? `Request exceeds ${maxBytes / 2 ** 20} MiB`,
+    );
   try {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(
       Buffer.concat(chunks),

@@ -2,6 +2,7 @@
 /** The plan's questions in Studio: the list, one of them, and what a person
  * does to it: asks, answers, takes that back, or writes something. What
  * a question is and whose turn it is, is architecture/question*.ts. */
+import type { ServerResponse } from "node:http";
 import { z } from "zod";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import {
@@ -32,6 +33,18 @@ import {
   takeBackFeedback,
   takeFeedback,
 } from "../architecture/feedback-change.js";
+import {
+  mostPhotos,
+  newPhoto,
+  photosInDesign,
+  type NewPhoto,
+} from "../architecture/photo-files.js";
+import { photoType } from "../architecture/photo.js";
+import {
+  lookAtPhoto,
+  removePhoto,
+  takePhotoIntoDesign,
+} from "../architecture/photos.js";
 import { readQuestion } from "../architecture/questions-read.js";
 import { whyOf } from "../architecture/questions-why.js";
 import { personInStudio } from "../architecture/recent-saves.js";
@@ -41,6 +54,8 @@ import type {
   AskResult,
   DiscardResult,
   DraftResult,
+  PhotoGoesResult,
+  PhotoRemovedResult,
   SayResult,
   ShareResult,
   TakeBackFeedbackResult,
@@ -66,11 +81,18 @@ const answerSchema = z.object({ ...change, reply: replySchema }).strict();
 const takeBackSchema = z
   .object({ ...change, seen: change.seen.optional() })
   .strict();
+/** Photos travel with the words they belong to: none is left behind when
+ * somebody changes their mind. */
+const photosSchema = z
+  .array(z.object({ data: z.base64().min(1) }).strict())
+  .max(mostPhotos)
+  .default([]);
 const saySchema = z
   .object({
     by: own.by,
     words: wordsSchema,
     about: z.array(placeSchema).max(50).default([]),
+    photos: photosSchema,
   })
   .strict();
 const questionSchema = z.object({ ask: askSchema, by: own.by }).strict();
@@ -81,9 +103,13 @@ const messageSchema = z
     words: wordsSchema.optional(),
     does: z.enum(["asks-back", "resolves", "opens"]).optional(),
     became: z.string().max(120).optional(),
+    photos: photosSchema,
   })
   .strict();
 const draftSchema = z.object({ ...own, words: wordsSchema }).strict();
+const photoSchema = z
+  .object({ ...own, photo: z.string().min(4).max(60) })
+  .strict();
 const drafts = z.array(z.string().min(1).max(20)).max(100);
 const discardSchema = z.object({ ...own, drafts: drafts.min(1) }).strict();
 const shareSchema = z
@@ -105,6 +131,7 @@ const pageSchema = z.object({
   first: z.literal("1").optional(),
   /** With the feedback among the questions. */
   feedback: z.literal("1").optional(),
+  photo: z.string().max(60).default(""),
   offset: z.coerce.number().int().min(0).default(0),
   /** Where the page of its talk begins. */
   talkOffset: z.coerce.number().int().min(0).default(0),
@@ -116,8 +143,34 @@ function pageOf(url: URL) {
   return page.data;
 }
 
-async function sent<T>(req: StudioRoute["req"], schema: z.ZodType<T>) {
-  const parsed = schema.safeParse(await body(req));
+/** The photos that came with a message, as they are kept. */
+const photosOf = (photos: z.infer<typeof photosSchema>) =>
+  photos.map(({ data }, index) =>
+    newPhoto(Buffer.from(data, "base64"), `Photo ${index + 1}`),
+  );
+/** A photo's bytes. It is one of three kinds, known by its content, and it can
+ * have come by Git from anybody: no page is made of it, whatever is in it. */
+function sendPhoto(res: ServerResponse, { bytes, kind }: NewPhoto): true {
+  res.setHeader("Content-Type", photoType[kind]);
+  res.setHeader("Content-Length", bytes.length);
+  res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+  res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+  res.end(bytes);
+  return true;
+}
+
+/** Words with photos: some of a phone's, as base64. */
+const withPhotos = {
+  maxBytes: 54 * 1024 * 1024,
+  tooLarge:
+    "These photos are too large together: 40 MB at most with one message. Nothing was sent.",
+};
+async function sent<T>(
+  req: StudioRoute["req"],
+  schema: z.ZodType<T>,
+  limits?: typeof withPhotos,
+) {
+  const parsed = schema.safeParse(await body(req, limits));
   if (parsed.success) return parsed.data;
   throw new StudioError(400, "This cannot be done to a question.");
 }
@@ -180,7 +233,17 @@ export async function questionsRoute({
         you,
         withDrafts: true,
       });
-      return send({ ...detail, ...forYou });
+      return send({
+        ...detail,
+        photosInDesign: photosInDesign(root),
+        ...forYou,
+      });
+    }
+    if (page && url.pathname === "/api/questions/photo") {
+      const { photo, shown } = await lookAtPhoto({ ...input, ...page });
+      if (!shown)
+        throw new StudioError(404, `This photo is not here. ${photo.told}`);
+      return sendPhoto(res, shown);
     }
     if (page && url.pathname === "/api/questions/why") {
       const told = await whyOf({ ...input, about: page.about, noSync: true });
@@ -206,9 +269,14 @@ export async function questionsRoute({
       return send(result);
     }
     if (url.pathname === "/api/questions/say") {
-      const { by, ...said } = await sent(req, saySchema);
+      const { by, photos, ...said } = await sent(req, saySchema, withPhotos);
       const result: SayResult = {
-        saved: await sayFeedback({ ...input, ...said, by: whoDoes(by) }),
+        saved: await sayFeedback({
+          ...input,
+          ...said,
+          photos: photosOf(photos),
+          by: whoDoes(by),
+        }),
       };
       return send(result);
     }
@@ -249,9 +317,38 @@ export async function questionsRoute({
       return send(result);
     }
     if (url.pathname === "/api/questions/write") {
-      const { by, ...message } = await sent(req, messageSchema);
+      const { by, photos, ...message } = await sent(
+        req,
+        messageSchema,
+        withPhotos,
+      );
       const result: WriteResult = {
-        saved: await writeUnder({ ...input, ...message, by: whoDoes(by) }),
+        saved: await writeUnder({
+          ...input,
+          ...message,
+          photos: photosOf(photos),
+          by: whoDoes(by),
+        }),
+      };
+      return send(result);
+    }
+    if (url.pathname === "/api/questions/photo/with-design") {
+      const { by, ...photo } = await sent(req, photoSchema);
+      // The page has said before what it weighs, and that Git keeps it.
+      const result: PhotoGoesResult = {
+        saved: await takePhotoIntoDesign({
+          ...input,
+          ...photo,
+          by: whoDoes(by),
+          isSure: true,
+        }),
+      };
+      return send(result);
+    }
+    if (url.pathname === "/api/questions/photo/remove") {
+      const { by, ...photo } = await sent(req, photoSchema);
+      const result: PhotoRemovedResult = {
+        saved: await removePhoto({ ...input, ...photo, by: whoDoes(by) }),
       };
       return send(result);
     }
