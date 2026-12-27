@@ -91,7 +91,8 @@ export function sentenceOf(
   list: PlanList | null,
   found: Happened | null,
   period: Period,
-  waiting: number,
+  /** What waits for whoever is here. */
+  waiting: { questions: number; feedback: number; isShort: boolean },
 ): string {
   const version = list?.version;
   const parts: string[] = [];
@@ -114,8 +115,21 @@ export function sentenceOf(
         `${reached.isPart ? "at least " : ""}${many(reached.now, "change", "changes")} reached ${changes.branch} ${period.said}`,
       );
   }
-  if (waiting)
-    parts.push(`${many(waiting, "question waits", "questions wait")} for you`);
+  const { questions, feedback, isShort } = waiting;
+  if (questions && feedback)
+    parts.push(
+      isShort
+        ? `${questions + feedback} things wait for you`
+        : `${many(questions, "question", "questions")} and ${many(feedback, "piece", "pieces")} of feedback wait for you`,
+    );
+  else if (questions)
+    parts.push(
+      `${many(questions, "question waits", "questions wait")} for you`,
+    );
+  else if (feedback)
+    parts.push(
+      `${many(feedback, "piece of feedback waits", "pieces of feedback wait")} for you`,
+    );
   if (!parts.length)
     return version?.open
       ? `${version.title || version.id} has no records yet.`

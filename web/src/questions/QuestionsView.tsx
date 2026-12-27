@@ -3,13 +3,15 @@
 // is no room for both, one after the other. The open one is in the address.
 import { useState } from "react";
 import type {
+  FeedbackPage,
   QuestionPage,
-  QuestionsPage,
+  TalkPage,
 } from "../../../src/studio/questions-protocol";
 import { NotRead } from "../home/NotRead";
 import { useRead } from "../home/useRead";
 import { Button } from "../ui/Button";
 import { Empty } from "../ui/Empty";
+import { FeedbackDetail } from "./FeedbackDetail";
 import { QuestionDetail } from "./QuestionDetail";
 import { QuestionList } from "./QuestionList";
 import { asYou, useYourName } from "./your-name";
@@ -38,12 +40,12 @@ export function QuestionsView({
   const [limit, setLimit] = useState(pageSize);
   const [turns, setTurns] = useState(pageSize);
   const as = asYou(useYourName());
-  const list = useRead<QuestionsPage>(
-    `questions?limit=${limit}${as}`,
+  const list = useRead<TalkPage>(
+    `questions?feedback=1&limit=${limit}${as}`,
     round,
     "questions",
   );
-  const one = useRead<QuestionPage>(
+  const one = useRead<({ kind: "question" } & QuestionPage) | FeedbackPage>(
     selected
       ? `questions/one?question=${encodeURIComponent(selected)}&limit=${turns}${as}`
       : null,
@@ -53,13 +55,13 @@ export function QuestionsView({
   const isEmpty = list.value?.items.length === 0;
   if (isEmpty && !selected)
     return (
-      <Empty title="No questions yet">
+      <Empty title="Nothing said yet">
         <p>
-          When an agent has to know something only you can say, it asks here. An
-          answer is kept in the plan, with what else was offered. You can ask
-          too: an agent reads it when it works here.
+          Say what you notice, wherever you are in Studio: an agent reads it
+          when it works here, and what became of it stands here. When an agent
+          has to know something only you can say, it asks here too.
         </p>
-        <Button onClick={onAsk}>Ask</Button>
+        <Button onClick={onAsk}>Say something</Button>
       </Empty>
     );
   return (
@@ -84,9 +86,21 @@ export function QuestionsView({
               className="text-link questions-back"
               onClick={() => onSelect("")}
             >
-              ‹ All questions
+              ‹ All talk
             </button>
-            {one.value ? (
+            {one.value?.kind === "feedback" ? (
+              <FeedbackDetail
+                key={selected}
+                detail={one.value}
+                onChanged={onAgain}
+                onEarlier={() => setTurns((n) => n + pageSize)}
+                onOpenRecord={onOpenRecord}
+                onGone={() => {
+                  onSelect("");
+                  onAgain();
+                }}
+              />
+            ) : one.value ? (
               <QuestionDetail
                 key={selected}
                 detail={one.value}
@@ -100,7 +114,7 @@ export function QuestionsView({
           </>
         ) : (
           <p className="question-meta">
-            Choose a question to read or answer it.
+            Choose one to read it, or to say something to it.
           </p>
         )}
       </div>

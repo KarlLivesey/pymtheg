@@ -7,7 +7,7 @@ import type { QuestionPage } from "../../../src/studio/questions-protocol";
 import { writeAddress } from "../address";
 import { QuestionDetail } from "../questions/QuestionDetail";
 import { QuestionSign } from "../questions/QuestionSign";
-import { rowWords } from "../questions/question-words";
+import { feedbackWords, rowWords } from "../questions/question-words";
 import type { QuestionsWaiting } from "../questions/useQuestionsWaiting";
 import { follow } from "../Rail";
 import { Button } from "../ui/Button";
@@ -81,13 +81,13 @@ export function WaitsForYou({
   const { list, count, readAgain } = waiting,
     { id, detail, next } = open;
   const part = useRef<HTMLElement>(null);
-  if (!list.error && !id) return null;
   const rows = (list.value?.items ?? []).filter(
     (one) => one.waitsForYou && one.question !== id,
   );
   const isWaiting = !!detail.value?.waitsForYou;
   const more = count - rows.length - (isWaiting ? 1 : 0);
   const you = list.value?.readAs ?? null;
+  if (!list.error && !id && !rows.length) return null;
   return (
     <section
       ref={part}
@@ -98,11 +98,7 @@ export function WaitsForYou({
       <header>
         <h2 id="home-waits-title">Waits for you</h2>
         {count > 0 ? (
-          <span className="home-number">
-            {count === 1
-              ? "1 question"
-              : `${count.toLocaleString("en")} questions`}
-          </span>
+          <span className="home-number">{count.toLocaleString("en")}</span>
         ) : (
           list.value && <span className="home-quiet">nothing more</span>
         )}
@@ -141,10 +137,17 @@ export function WaitsForYou({
           {rows.map((row) => (
             <li key={row.question}>
               <QuestionLink question={row.question} onOpen={onQuestion}>
-                <QuestionSign look="yours" />
+                <QuestionSign
+                  look="yours"
+                  isFeedback={row.kind === "feedback"}
+                />
                 <span>
                   <strong>{row.title}</strong>
-                  <small>{rowWords(row, you)}</small>
+                  <small>
+                    {row.kind === "feedback"
+                      ? feedbackWords(row, you)
+                      : rowWords(row, you)}
+                  </small>
                 </span>
               </QuestionLink>
             </li>

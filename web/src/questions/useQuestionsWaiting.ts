@@ -2,7 +2,7 @@
 // What waits for whoever is here, for every place that says so: the rail, the
 // plan's views and Home. It is read once for all of them.
 import { useEffect, useState } from "react";
-import type { QuestionsPage } from "../../../src/studio/questions-protocol";
+import type { TalkPage } from "../../../src/studio/questions-protocol";
 import { useRead, type Read } from "../home/useRead";
 import { asYou, useYourName } from "./your-name";
 
@@ -12,7 +12,7 @@ const readEvery = 60_000;
 const shown = 4;
 
 export interface QuestionsWaiting {
-  list: Read<QuestionsPage>;
+  list: Read<TalkPage>;
   count: number;
   /** The part of a request that says who looks. */
   as: string;
@@ -48,8 +48,8 @@ export function useQuestionsWaiting(
       document.removeEventListener("visibilitychange", changed);
     };
   }, []);
-  const list = useRead<QuestionsPage>(
-    `questions?limit=${shown}${isHome ? "&first=1" : ""}${as}`,
+  const list = useRead<TalkPage>(
+    `questions?feedback=1&limit=${shown}${isHome ? "&first=1" : ""}${as}`,
     round,
     "questions",
   );

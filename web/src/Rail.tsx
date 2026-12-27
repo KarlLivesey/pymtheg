@@ -111,8 +111,8 @@ export function Rail({
             aria-description={
               place === "home" && waits
                 ? waits === 1
-                  ? "1 question waits for you"
-                  : `${waits} questions wait for you`
+                  ? "1 waits for you"
+                  : `${waits} wait for you`
                 : undefined
             }
             onClick={(event) => follow(event, () => onGo(place))}
@@ -177,7 +177,7 @@ export function follow(event: React.MouseEvent, go: () => void) {
 }
 
 export const footSigns = {
-  ask: sign(<path d="M2 2.8h12v8H7.4L4.2 13.6v-2.8H2z" />),
+  say: sign(<path d="M3.5 14.2V2.8h9.2l-2 3.1 2 3.1H3.5" />),
   agent: sign(<path d="M6 2v3M10 2v3M4 5h8v3.5a4 4 0 0 1-8 0zM8 12.5V15" />),
   settings: sign(
     <>

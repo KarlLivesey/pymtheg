@@ -1,0 +1,86 @@
+/* SPDX-License-Identifier: MIT */
+.say:focus {
+  outline: none;
+}
+/* Above the page and covering little of it: one sees what one talks about. */
+.say {
+  position: fixed;
+  right: var(--space-4);
+  bottom: calc(var(--space-4) + 28px);
+  z-index: 30;
+  display: grid;
+  gap: var(--space-3);
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 120px);
+  overflow: auto;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-control);
+  border-radius: var(--corner-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+.say > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.say form {
+  display: grid;
+  gap: var(--space-3);
+}
+.say form > p {
+  margin: 0;
+}
+.say textarea {
+  width: 100%;
+  field-sizing: content;
+  min-height: 60px;
+  max-height: 30vh;
+  resize: vertical;
+}
+.say-with {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  color: var(--ink-2);
+}
+.said-of {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--line-control);
+  background: var(--canvas);
+}
+.said-of figcaption {
+  color: var(--ink-2);
+}
+.said-of > code {
+  white-space: pre-wrap;
+}
+@media (max-width: 700px) {
+  .say {
+    inset: auto 0 var(--places, 0);
+    width: auto;
+    max-height: calc(100dvh - 160px);
+    border-width: 1px 0 0;
+    border-radius: var(--corner-panel) var(--corner-panel) 0 0;
+  }
+}
+.where-say {
+  display: none;
+}
+@media (max-width: 700px) {
+  .where-say {
+    display: inline-grid;
+    flex: none;
+    width: 44px;
+    height: 44px;
+  }
+  .where-say svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+  }
+}

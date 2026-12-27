@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 // The plan's questions: what waits for you, then for others, then what is
 // answered, in the order the core gives them.
-import type { QuestionRow } from "../../../src/architecture/questions-list";
-import type { QuestionsPage } from "../../../src/studio/questions-protocol";
+import type { TalkPage } from "../../../src/studio/questions-protocol";
 import { counted } from "../app-helpers";
 import { QuestionSign } from "./QuestionSign";
-import { rowWords } from "./question-words";
+import { feedbackWords, rowWords } from "./question-words";
 
 export function QuestionList({
   list,
@@ -13,7 +12,7 @@ export function QuestionList({
   onSelect,
   onMore,
 }: {
-  list: QuestionsPage;
+  list: TalkPage;
   selected: string;
   onSelect: (question: string) => void;
   onMore: () => void;
@@ -22,7 +21,7 @@ export function QuestionList({
     string,
     number,
     "yours" | "others" | "answered",
-    QuestionRow[],
+    TalkPage["items"],
   ][] = [
     [
       "Wait for you",
@@ -43,6 +42,12 @@ export function QuestionList({
       list.items.filter((one) => one.stands === "answered" && !one.waitsForYou),
     ],
     [
+      "Resolved",
+      list.resolved,
+      "answered",
+      list.items.filter((one) => one.stands === "resolved"),
+    ],
+    [
       "Set aside",
       list.setAside,
       "others",
@@ -50,9 +55,9 @@ export function QuestionList({
     ],
   ];
   return (
-    <nav className="question-list" aria-label="Questions">
+    <nav className="question-list" aria-label="Talk">
       {!list.waitsForYou && (
-        <p className="question-none">None waits for you.</p>
+        <p className="question-none">Nothing waits for you.</p>
       )}
       {groups.map(
         ([name, count, look, rows]) =>
@@ -70,10 +75,17 @@ export function QuestionList({
                       aria-current={row.question === selected || undefined}
                       onClick={() => onSelect(row.question)}
                     >
-                      <QuestionSign look={look} />
+                      <QuestionSign
+                        look={look}
+                        isFeedback={row.kind === "feedback"}
+                      />
                       <span>
                         <strong>{row.title}</strong>
-                        <small>{rowWords(row, list.readAs)}</small>
+                        <small>
+                          {row.kind === "feedback"
+                            ? feedbackWords(row, list.readAs)
+                            : rowWords(row, list.readAs)}
+                        </small>
                       </span>
                     </button>
                   </li>
