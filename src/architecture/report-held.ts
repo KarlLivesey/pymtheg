@@ -7,7 +7,7 @@ import { lineCount, projectText } from "./line-by-words.js";
 import { isBuiltKnown } from "./plan-code.js";
 import { settledStatuses, statusSettled } from "./plan-progress.js";
 import { bare } from "./plan-records-read.js";
-import { shownStates } from "./plan-shown-state.js";
+import { shownStates, type ShownState } from "./plan-shown-state.js";
 import { PlanVersionError } from "./plan-versions.js";
 import { questionFields } from "./question.js";
 import { feedbackName, talkName } from "./question-talk-files.js";
@@ -125,15 +125,34 @@ function feedbackHeld(now: Reading, id: string): Held | undefined {
       }
     : { state: "open", title };
 }
-function recordHeld(now: Reading, record: PlanItem): Held {
-  const { store, plan, code, judge } = now,
-    { id, title, kind } = record;
-  if (!store || !code) return { state: "not-built", title };
-  const [found] = [
-    ...shownStates(store.db, plan, code, [record], undefined, true),
-  ];
-  let { state } = found![1],
-    { because } = found![1];
+/** Each record as the plan judges it, read together. */
+export function* recordsHeld(
+  now: Reading,
+  records: Iterable<PlanItem>,
+): Generator<[PlanItem, Held]> {
+  const { store, plan, code } = now;
+  if (!store || !code)
+    for (const record of records)
+      yield [record, { state: "not-built", title: record.title }];
+  else
+    for (const [record, shown] of shownStates(
+      store.db,
+      plan,
+      code,
+      records,
+      undefined,
+      true,
+    ))
+      yield [record, shownHeld(now, record, shown, store, code)];
+}
+function shownHeld(
+  { judge }: Reading,
+  { id, title, kind }: PlanItem,
+  shown: ShownState,
+  store: NonNullable<Reading["store"]>,
+  code: NonNullable<Reading["code"]>,
+): Held {
+  let { state, because } = shown;
   // How a finished version ended is its history. The code is asked as it is.
   if (because === "ended" && state === "built") {
     state = judge.progress(id);
@@ -184,7 +203,10 @@ export function heldNow(now: Reading, given: string, was?: Held): Held {
   if (was?.talk !== undefined) return questionOf(now, was.talk, given);
   const id = bare(given),
     record = now.plan.records.record(id);
-  if (record && record.kind !== "question") return recordHeld(now, record);
+  if (record && record.kind !== "question") {
+    const [[, held]] = [...recordsHeld(now, [record])] as [[PlanItem, Held]];
+    return held;
+  }
   if (!record && feedbackName.test(id)) {
     const feedback = feedbackHeld(now, id);
     if (feedback) return feedback;

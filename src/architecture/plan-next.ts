@@ -35,16 +35,18 @@ import { waitingFor } from "./plan-waits.js";
 import { codeLinkMark } from "./code-link-changes.js";
 import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
 import { projectRoot } from "./code-links-store.js";
+import type { OtherCheckout } from "../shared/git-folders.js";
 import { hashParts } from "../shared/identity.js";
 import {
   askedElsewhere,
+  heldElsewhere,
   isBuiltThere,
   othersHave,
   othersWithPlan,
-  wordsOf,
   type Elsewhere,
+  type HeldElsewhere,
   type OthersHave,
-  type PlannedHere,
+  type OwnPlan,
 } from "./other-worktrees.js";
 export { readyOrder } from "./plan-order.js";
 export { buildScope };
@@ -157,7 +159,7 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
     : [];
   if (!others.length) return orderHere(input);
   // The first read syncs and checks this plan; the one after it need not.
-  const have = await othersHave(others, (ids) => planHere(input, ids), {
+  const have = await othersHave(others, await planHere(input, others), {
     now: input.now ?? new Date(),
     signal: input.signal,
   });
@@ -171,33 +173,23 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
     have,
   );
 }
-/** Which of these records are to build in the open version and what is planned
- * of them, and what is asked in other worktrees. */
-const planHere = (input: PlanNextInput, ids: readonly string[]) =>
-  withPlan({ ...input, orEmpty: true }, false, (store, plan, code, root) => {
-    const open = table.openVersion(store.db),
-      outstanding = new Map<string, PlannedHere>();
-    if (open && ids.length) {
-      const { position } = keptOrder(store, plan, code, root, open.id, input);
-      for (const chunk of chunks(ids.filter((id) => position.has(id))))
-        for (const [id, { baseline }] of table.entriesOf(
-          store.db,
-          open.id,
-          chunk,
-        )) {
-          const record = plan.records.record(id);
-          if (record)
-            outstanding.set(id, {
-              words: wordsOf(record),
-              ...(baseline ? { baseline } : {}),
-            });
-        }
-    }
-    return {
-      outstanding,
-      asked: askedElsewhere(readingOf(root, plan, { store, code })),
-    };
-  });
+/** Which records are to build in the open version, and what is asked in other
+ * worktrees. */
+const planHere = (input: PlanNextInput, others: readonly OtherCheckout[]) =>
+  withPlan(
+    { ...input, orEmpty: true },
+    false,
+    (store, plan, code, root): OwnPlan => {
+      const open = table.openVersion(store.db)?.id;
+      return {
+        outstanding:
+          open === undefined
+            ? new Set<string>()
+            : keptOrder(store, plan, code, root, open, input).position,
+        asked: askedElsewhere(readingOf(root, plan, { store, code }, others)),
+      };
+    },
+  );
 
 async function orderHere(
   input: PlanNextInput,
@@ -213,7 +205,14 @@ async function orderHere(
       const open = table.openVersion(db);
       if (!open) return emptyPage(plan, null, offset);
       const work = keptOrder(store, plan, code, root, open.id, input);
-      return workPage(plan, open.id, work, offset, limit, input, others);
+      const there =
+        others &&
+        heldElsewhere(others, {
+          code,
+          record: (id) =>
+            work.position.has(id) ? plan.records.record(id) : undefined,
+        });
+      return workPage(plan, open.id, work, offset, limit, input, there);
     },
   );
 }
@@ -466,7 +465,7 @@ function workPage(
   offset: number,
   limit: number,
   { readiness, startFirst }: Pick<PlanNextInput, "readiness" | "startFirst">,
-  others?: OthersHave,
+  there?: HeldElsewhere,
 ): PlanNext {
   const {
     order,
@@ -489,26 +488,12 @@ function workPage(
     titles.set(item, name);
     return name;
   }
-  /** The questions asked elsewhere that it waits for, if the record that waits
-   * there is this one. */
-  const asksThere = new Map<string, string[]>();
-  for (const [item, asked] of others?.asked ?? []) {
-    if (!position.has(item)) continue;
-    const record = plan.records.record(item),
-      words = record && wordsOf(record),
-      same = asked.filter((one) => one.words === words);
-    if (same.length)
-      asksThere.set(
-        item,
-        same.map(({ called }) => called),
-      );
-  }
-  const askedThere = (item: string) => asksThere.get(item) ?? [];
+  const askedThere = (item: string) => there?.asks.get(item) ?? [];
   const isFree = (item: string) =>
     !waits.get(item)!.size &&
     !(startFirst && order[position.get(item)!]!.state === "unverified");
   const builtIn = (item: string) =>
-    others?.linked.get(item)?.filter(isBuiltThere) ?? [];
+    there?.elsewhere.get(item)?.filter(isBuiltThere) ?? [];
   const canStart = (item: string) =>
     isFree(item) && !askedThere(item).length && !builtIn(item).length;
   const inOrder = startFirst
@@ -529,17 +514,23 @@ function workPage(
       : inOrder;
   const heldThere = ({
     unread,
-  }: OthersHave): NonNullable<PlanNext["heldThere"]> => {
+  }: HeldElsewhere): NonNullable<PlanNext["heldThere"]> => {
     const free = sequence.filter(isFree),
-      built = free.flatMap((item) => {
-        const [first] = builtIn(item);
-        return first ? [first.worktree] : [];
-      }),
+      built = free.filter((item) => builtIn(item).length),
       waiting = free.filter(
         (item) => !builtIn(item).length && askedThere(item).length > 0,
       );
     return {
-      built: { count: built.length, worktrees: [...new Set(built)].sort() },
+      built: {
+        count: built.length,
+        worktrees: [
+          ...new Set(
+            built.flatMap((item) =>
+              builtIn(item).map(({ worktree }) => worktree),
+            ),
+          ),
+        ].sort(),
+      },
       waits: {
         count: waiting.length,
         questions: [...new Set(waiting.flatMap(askedThere))].sort(),
@@ -572,8 +563,8 @@ function workPage(
       work: workFor(record?.kind, state),
       ready: canStart(item),
       waitsFor,
-      ...(others?.linked.has(item)
-        ? { elsewhere: others.linked.get(item)! }
+      ...(there?.elsewhere.has(item)
+        ? { elsewhere: there.elsewhere.get(item)! }
         : {}),
       ...(askedThere(item).length ? { waitsForThere: askedThere(item) } : {}),
       ...(record?.location ? { location: record.location } : {}),
@@ -594,15 +585,15 @@ function workPage(
     ...(orderDigest
       ? {
           // A later page is of the same list only with the same of these.
-          orderDigest: others
+          orderDigest: there
             ? hashParts(
                 orderDigest,
-                JSON.stringify([[...others.linked], [...others.asked]]),
+                JSON.stringify([[...there.elsewhere], [...there.asks]]),
               )
             : orderDigest,
         }
       : {}),
-    ...(others ? { heldThere: heldThere(others) } : {}),
+    ...(there ? { heldThere: heldThere(there) } : {}),
     total: visible.length,
     ready: ready(visible),
     ...(matches || readiness

@@ -2,6 +2,7 @@
 /** The plan's questions as they are read, and one of them whole. What a
  * question is, is question.ts; asking and answering is questions-change.ts;
  * the list of them is questions-list.ts. */
+import type { OtherCheckout } from "../shared/git-folders.js";
 import {
   betweenCheckouts,
   talkPlaces,
@@ -153,12 +154,14 @@ export function readingOf(
   root: string,
   plan: PlanReading,
   { store, code }: Pick<Reading, "store" | "code">,
+  /** The other checkouts, where they are known already. */
+  among?: readonly OtherCheckout[],
 ): Reading {
   let checkouts: Checkouts | undefined,
     putAway: ReadonlySet<string> | undefined;
   return {
     root,
-    checkouts: () => (checkouts ??= betweenCheckouts(root)),
+    checkouts: () => (checkouts ??= betweenCheckouts(root, "all", among)),
     hasTalk: designsWithTalk(),
     store,
     code,

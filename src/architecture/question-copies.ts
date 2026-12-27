@@ -198,11 +198,15 @@ export const nothing = (): Between => ({
 export function betweenCheckouts(
   root: string,
   which: "all" | "mine" = "all",
+  /** Those looked at, where they are known already. */
+  among?: readonly OtherCheckout[],
 ): Checkouts {
   const mine = new Set(which === "mine" ? talkNames(here(root)) : []);
   if (which === "mine" && !mine.size)
     return { of: nothing, all: new Map(), unread: [] };
-  const { others, unread } = otherCheckouts(root);
+  const looked = among ? undefined : otherCheckouts(root),
+    others = among ?? looked!.others,
+    unread = looked?.unread ?? [];
   const all = new Map<string, Between>();
   for (const from of [undefined, ...others])
     try {

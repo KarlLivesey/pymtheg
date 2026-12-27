@@ -283,7 +283,7 @@ const busy = 5;
  * waits for connections to leave its write-ahead log; then the open fails
  * with SQLite's own "database is locked".
  */
-async function walFormat(
+export async function walFormat(
   file: string,
   timeout = leaveLogWaitMs,
 ): Promise<boolean> {
