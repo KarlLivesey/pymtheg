@@ -702,9 +702,26 @@ try {
   );
   // Nothing points at it any more.
   await page.mouse.move(0, 0);
+  // The time of one runs out while the next is read: that is still told.
+  await ofRope(claude, "Or wire?");
+  await expect(later).toBeVisible();
+  let readOn;
+  const isHeldBack = new Promise((done) => (readOn = done)),
+    next = page.waitForRequest(/questions\/one\?/);
+  await page.route(/questions\/one\?/, async (route) => {
+    await isHeldBack;
+    await route.continue();
+  });
+  await ofRope(claude, "Or chain?");
+  await next;
+  await page.clock.runFor(21_000);
+  await expect(later).toHaveCount(0);
+  readOn();
+  await writes();
+  await expect(later).toBeVisible();
+  await page.unroute(/questions\/one\?/);
   // It stays under the focus while the next is read; gone with the focus in
   // it, it holds nothing.
-  await ofRope(claude, "Or wire?");
   await later.focus();
   const isRead = page.waitForResponse(/questions\/one\?/);
   await ofRope(claude, "Wire lasts longer.");

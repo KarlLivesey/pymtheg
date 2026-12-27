@@ -98,7 +98,7 @@ export function ArchitectureViewHeader({
     <>
       <Slot name="actions">
         {!phone &&
-          (view === "documents" || empty) &&
+          (view === "documents" || (empty && view !== "questions")) &&
           documentActions.map(({ label, disabled, onSelect }) => (
             <SaveButton key={label} bar disabled={disabled} onClick={onSelect}>
               {label}

@@ -1004,12 +1004,25 @@ export function ArchitectureView({
             <span className="filter-place" />
           </Slot>
         )}
-      {!index ? (
-        <ArchitectureViewEmpty
-          overviewPending={overviewPending}
-          error={error}
-          restored={!!draft.restored}
+      {/* They need no plan here: another worktree may have asked them. */}
+      {view === "questions" && (
+        <QuestionsView
+          selected={question}
+          onSelect={setQuestion}
+          round={questions.round}
+          onAgain={questions.readAgain}
+          onAsk={onAsk}
+          onOpenRecord={onOpenPlanRecord}
         />
+      )}
+      {!index ? (
+        view !== "questions" && (
+          <ArchitectureViewEmpty
+            overviewPending={overviewPending}
+            error={error}
+            restored={!!draft.restored}
+          />
+        )
       ) : (
         <>
           {/* The planning overview belongs to the record and document views,
@@ -1066,16 +1079,6 @@ export function ArchitectureView({
               }}
             />
           </Activity>
-          {view === "questions" && (
-            <QuestionsView
-              selected={question}
-              onSelect={setQuestion}
-              round={questions.round}
-              onAgain={questions.readAgain}
-              onAsk={onAsk}
-              onOpenRecord={onOpenPlanRecord}
-            />
-          )}
           {view === "versions" || view === "questions" ? null : view ===
             "changes" ? (
             <ArchitectureViewChanges

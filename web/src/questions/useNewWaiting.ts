@@ -44,7 +44,11 @@ export function useNewWaiting(
   page: QuestionsPage | null,
   /** What waits is on the screen: it is seen there. */
   isSeen: boolean,
-): { news: readonly News[]; forget: () => void } {
+): {
+  news: readonly News[];
+  /** Those were told, as they were then: what was said since is still to be. */
+  forget: (told: readonly News[]) => void;
+} {
   const [known, setKnown] = useState<Known | null>(null);
   if (page && page !== known?.page) setKnown(after(known, page));
   else if (known?.news.length && isSeen) setKnown({ ...known, news: [] });
@@ -53,6 +57,15 @@ export function useNewWaiting(
       question,
       said: known!.said.get(question)!,
     })),
-    forget: () => setKnown((now) => now && { ...now, news: [] }),
+    forget: (told) =>
+      setKnown((now) => {
+        if (!now) return now;
+        const isTold = (question: string) =>
+          told.some(
+            (one) =>
+              one.question === question && one.said === now.said.get(question),
+          );
+        return { ...now, news: now.news.filter((one) => !isTold(one)) };
+      }),
   };
 }

@@ -5,13 +5,16 @@ import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { startStudio } from "../dist/studio/server.js";
+import { askQuestion } from "../dist/architecture/questions-change.js";
+import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { finding, openMap } from "./studio-places.ts";
 import { editText } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
-  root = await mkdtemp(join(tmpdir(), "pym-first-journey-"));
+  root = await mkdtemp(join(tmpdir(), "pym-first-journey-")),
+  tree = `${root}-tree`;
 let app, browser;
 try {
   app = await startStudio({ path: root });
@@ -123,6 +126,38 @@ try {
   // With a design file and no plan yet, Home leads to where a plan starts:
   // the first record.
   await page.getByRole("link", { name: /^Pymtheg, .*: Home$/ }).click();
+  // What is asked in another worktree is answered here without a plan, and
+  // stands beside the first steps.
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: root, stdio: "pipe" });
+  git("init", "-q");
+  git("add", "work-budget.pym");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "Begin");
+  git("worktree", "add", "-q", tree);
+  await askQuestion({
+    root: tree,
+    source: "test",
+    by: { name: "Claude", is: "agent" },
+    ask: { title: "Which way round?", situation: "" },
+  });
+  await page.reload();
+  const waits = page.getByRole("region", { name: "Waits for you" });
+  await expect(waits).toContainText("Which way round?");
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: /^Questions/ }).click();
+  await page.getByRole("button", { name: /Which way round/ }).click();
+  await page.reload();
+  const question = page.locator(".question-page");
+  await question.getByLabel("Who are you?").fill("Ivy");
+  await question.getByRole("button", { name: "That’s me" }).click();
+  await question.getByRole("textbox").fill("By the left");
+  await question.getByRole("button", { name: "Decide" }).click();
+  await expect(question).toContainText("Decided: By the left");
+  await expect(
+    page.getByRole("button", { name: "Ask", exact: true }).first(),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(waits).toHaveCount(0);
   await page
     .getByRole("region", { name: "First steps" })
     .getByRole("button", { name: "Write the first record" })
@@ -170,5 +205,6 @@ try {
 } finally {
   await browser?.close();
   await app?.close();
+  await rm(tree, { recursive: true, force: true });
   await rm(root, { recursive: true, force: true });
 }

@@ -35,7 +35,7 @@ export function NewWaiting({
   news: readonly News[];
   /** Opens one; none is all of them. */
   onLook: (question: string) => void;
-  onGone: () => void;
+  onGone: (told: readonly News[]) => void;
 }) {
   const only = news.length === 1 ? news[0]!.question : "";
   const as = asYou(useYourName());
@@ -60,14 +60,14 @@ export function NewWaiting({
   // pointer or the focus while it is read.
   const [told, setTold] = useState<{
     key: string;
-    question: string;
+    news: readonly News[];
     text: string;
     held: number;
   } | null>(null);
   if (!news.length) {
     if (told) setTold(null);
   } else if (text && told?.key !== key)
-    setTold({ key, question: only, text, held: one?.holdsUp.total ?? 0 });
+    setTold({ key, news, text, held: one?.holdsUp.total ?? 0 });
   const isShown = !!told,
     toldKey = told?.key ?? "";
   // Its time stands still while one aims at it, has the focus in it, or does
@@ -81,7 +81,12 @@ export function NewWaiting({
   const isHeld = isAimedAt || hasFocus || isHidden;
   /** What is left of the time of this piece of news. */
   const left = useRef({ key: "", time: 0 });
-  const gone = useEffectEvent(onGone);
+  const go = () => {
+    if (!told) return;
+    setTold(null);
+    onGone(told.news);
+  };
+  const gone = useEffectEvent(go);
   useEffect(() => {
     if (!isShown || isHeld) return;
     if (left.current.key !== toldKey)
@@ -136,15 +141,15 @@ export function NewWaiting({
             // under the finger before the press is one.
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
-              onLook(told.question);
-              onGone();
+              onLook(told.news.length === 1 ? told.news[0]!.question : "");
+              go();
             }}
           >
             {/* All there is of the line while one types on a phone. */}
             <QuestionSign look="yours" />
             <span>Look</span>
           </Button>
-          <Button bar className="new-later" onClick={onGone}>
+          <Button bar className="new-later" onClick={go}>
             Later
           </Button>
         </>
