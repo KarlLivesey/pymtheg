@@ -18,6 +18,9 @@ export interface Photo {
   bytes: Buffer;
 }
 const damaged = () => Error("The picture is damaged.");
+/** The parts a file is made of. A picture has some thousand at most; one of
+ * millions, each empty, only takes time and memory. */
+const mostParts = 100_000;
 const ascii = (bytes: Buffer, at: number, length: number) =>
   bytes.toString("latin1", at, at + length);
 
@@ -42,7 +45,8 @@ const pngShown =
   /^(IHDR|PLTE|IDAT|IEND|tRNS|gAMA|sRGB|sBIT|bKGD|pHYs|acTL|fcTL|fdAT)$/;
 function png(bytes: Buffer): Photo {
   const kept = [bytes.subarray(0, 8)];
-  for (let at = 8; ; ) {
+  for (let at = 8, parts = 0; ; ) {
+    if (++parts > mostParts) throw damaged();
     const end = at + 12 + bytes.readUInt32BE(at),
       name = ascii(bytes, at + 4, 4);
     if (end > bytes.length) throw damaged();
@@ -90,7 +94,8 @@ function jpeg(bytes: Buffer): Photo {
   let width = 0,
     height = 0,
     turned = 1;
-  for (let at = 2; ; ) {
+  for (let at = 2, parts = 0; ; ) {
+    if (++parts > mostParts) throw damaged();
     if (bytes[at] !== 0xff) throw damaged();
     while (bytes[at + 1] === 0xff) at++;
     const marker = bytes.readUInt8(at + 1);
@@ -119,8 +124,17 @@ function jpeg(bytes: Buffer): Photo {
       )
         if (++next >= bytes.length) throw damaged();
     // Of the segments that programs add, only the one that says how the colours
-    // are kept (Adobe's) changes what one sees.
-    if (marker < 0xe0 || marker === 0xee) kept.push(bytes.subarray(at, next));
+    // are kept changes what one sees: Adobe's, which has 12 bytes.
+    if (marker < 0xe0) kept.push(bytes.subarray(at, next));
+    else if (
+      marker === 0xee &&
+      end >= at + 16 &&
+      ascii(bytes, at + 4, 5) === "Adobe"
+    )
+      kept.push(
+        Buffer.from("ffee000e", "hex"),
+        bytes.subarray(at + 4, at + 16),
+      );
     at = next;
   }
   if (!width || !height) throw damaged();
@@ -143,7 +157,8 @@ function webp(bytes: Buffer): Photo {
     end = 8 + bytes.readUInt32LE(4);
   if (end > bytes.length) throw damaged();
   let size: [number, number] | undefined;
-  for (let at = 12; at < end; ) {
+  for (let at = 12, parts = 0; at < end; ) {
+    if (++parts > mostParts) throw damaged();
     const name = ascii(bytes, at, 4),
       length = bytes.readUInt32LE(at + 4),
       next = at + 8 + length + (length % 2);

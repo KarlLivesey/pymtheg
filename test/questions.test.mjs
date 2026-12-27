@@ -58,7 +58,10 @@ import {
 } from "../dist/architecture/feedback-change.js";
 import { readFeedback } from "../dist/architecture/feedback-read.js";
 import { newPhoto } from "../dist/architecture/photo-files.js";
-import { takePhotoIntoDesign } from "../dist/architecture/photos.js";
+import {
+  removePhoto,
+  takePhotoIntoDesign,
+} from "../dist/architecture/photos.js";
 import {
   heardFrom,
   newsFor,
@@ -2428,6 +2431,9 @@ function pictures() {
         "latin1",
       ),
     ),
+    segment(0xee, Buffer.from("Secret and more")),
+    segment(0xee, Buffer.from("Adobe\0d\0\0\0\0\0Secret", "latin1")),
+    segment(0xfe, Buffer.from("Secret")),
     segment(0xc0, Buffer.from([8, 0, 3, 0, 4, 1, 1, 17, 0])),
     segment(0xda, Buffer.from([1, 1, 0, 0, 63, 0])),
     Buffer.from([1, 2, 0xff, 0, 3, 0xff, 0xd9]),
@@ -2438,6 +2444,11 @@ function pictures() {
     noted: png(9, [chunk("tEXt", Buffer.from("Author\0Secret"))]),
     other: png(90),
     phone,
+    manyParts: Buffer.concat([
+      phone.subarray(0, 2),
+      Buffer.alloc(400_004, Buffer.from([0xff, 0xdb, 0, 2])),
+      phone.subarray(2),
+    ]),
   };
 }
 test("a photo stays on this machine until a person takes it into the design", async () => {
@@ -2445,9 +2456,9 @@ test("a photo stays on this machine until a person takes it into the design", as
   const elsewhere = await mkdtemp(join(process.cwd(), ".pym-photo-"));
   try {
     const { twice, at } = p;
-    const { tree, addThird, inThird, there, git } = checkouts(p);
+    const { tree, name, addThird, inThird, there, git } = checkouts(p);
     addThird();
-    const { clean, noted, other, phone } = pictures();
+    const { clean, noted, other, phone, manyParts } = pictures();
     // Kept is the picture, and which way up it is.
     assert.deepEqual(newPhoto(noted, "it").bytes, clean);
     const turned = newPhoto(phone, "it");
@@ -2457,6 +2468,8 @@ test("a photo stays on this machine until a person takes it into the design", as
       turned.bytes.includes(Buffer.from("0112000300000001000600", "hex")),
     );
     assert.deepEqual(newPhoto(turned.bytes, "it").bytes, turned.bytes);
+    for (const bytes of [phone.subarray(0, 60), manyParts])
+      assert.throws(() => newPhoto(bytes, "it"), /it is damaged/);
     const shots = join(tree, "shots");
     await mkdir(shots);
     const file = async (name, bytes) => {
@@ -2545,6 +2558,32 @@ test("a photo stays on this machine until a person takes it into the design", as
     await cp(talkOf(tree), talkOf(inThird.root), { recursive: true });
     for (const input of [inThird, there, inThird]) await takeFeedback(input);
     assert.equal(await lies(tree), 1);
+    // In the design is in the one here; another's can be taken in.
+    const third = { ...inThird, question: id, by: sam };
+    const inDesignOf = async (root) =>
+      (await readdir(talkOf(root))).filter((one) => one.endsWith(".png"));
+    await rm(join(talkOf(inThird.root), (await inDesignOf(tree))[0]));
+    const seen = await photoOf(inThird);
+    assert.deepEqual([seen.where, seen.designOf], ["this-machine", name]);
+    await takePhotoIntoDesign({ ...third, photo, isSure: true });
+    assert.equal((await inDesignOf(inThird.root)).length, 1);
+    // One in a linked worktree alone goes with it: the list says so.
+    const [, listed] = await typed("list", ...sam4);
+    assert.match(listed, /1 photo only in worktree .*: gone with it/);
+    // Removed is gone from every worktree of this machine, also when they are
+    // read again.
+    const [reply] = (await readFeedback({ ...there, question: id })).talk
+      .messages;
+    await cp(
+      join(tree, ".pymtheg/shared/talk", folder),
+      join(inThird.root, ".pymtheg/shared/talk", folder),
+      { recursive: true },
+    );
+    await removePhoto({ ...third, photo: reply.photos[0].photo });
+    for (const input of [there, inThird, there]) await takeFeedback(input);
+    assert.deepEqual([await lies(tree), await lies(inThird.root)], [0, 0]);
+    const { left } = await removePhoto({ ...third, photo });
+    assert.deepEqual([left.length, (await inDesignOf(tree)).length], [1, 1]);
     // Studio's page sends photos with the words, and gets one back as what it
     // is and nothing that runs.
     const app = await startStudio({ path: twice });
@@ -2618,6 +2657,12 @@ test("a photo stays on this machine until a person takes it into the design", as
           (await call({ photos: [path] })).body.error.message,
           /neither in this project nor in the temporary folder/,
         );
+      const answered = { action: "answer", question: "Q1", reply: {} };
+      assert.match(
+        (await call({ ...answered, words: undefined, photos: [second] })).body
+          .error.message,
+        /answer takes no photos, and nothing was saved/,
+      );
       const { body } = await call({ photos: [second] });
       const { result } = await client.raw("questions", {
         action: "photo",

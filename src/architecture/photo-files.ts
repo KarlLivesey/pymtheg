@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MIT
 /** The photos of a talk, each a file in its folder. Where it stands is where
  * that lies and nothing else: on this machine alone, which Git ignores, or in
- * the design. A message only names it, by its content. */
+ * the design. A message only names it, by its content.
+ *
+ * There can be several worktrees. "This machine" is one thing, however many of
+ * them have a copy: what is removed from it is removed from all. "The design"
+ * is that of the worktree one stands in: a photo that another's has can be
+ * looked at from here, and is not in this design until somebody takes it in. */
 import { createHash } from "node:crypto";
 import {
   closeSync,
@@ -17,6 +22,7 @@ import {
 import { join } from "node:path";
 import { isFileError } from "../shared/file-errors.js";
 import { otherCheckouts } from "../shared/git-folders.js";
+import { ArchitectureConflict } from "./import-merge.js";
 import { photoIn, type Photo } from "./photo.js";
 import { PlanVersionError } from "./plan-versions.js";
 import {
@@ -148,8 +154,8 @@ export function withPhotosKept<T>(
     throw error;
   }
 }
-/** Removes photos that are only on this machine, and the folder with the last
- * of what was in it. */
+/** Removes photos outside the design in one worktree, and the folder with the
+ * last of what was in it. */
 export function dropPhotos(
   root: string,
   folder: string,
@@ -182,6 +188,51 @@ export function bringPhotos(
             readFileSync(pathIn(place, folder, file)!),
           );
 }
+/** Something of a talk that is still in another worktree. */
+export interface Left {
+  worktree: string;
+  /** It is in the design there; else that it could not be removed, and why. */
+  why: string;
+}
+/** Does something in every worktree of this machine but this one; says where
+ * it could not. */
+export function inOthers(
+  root: string,
+  /** Returns why something is left there. */
+  does: (other: string) => string | undefined | void,
+): Left[] {
+  const { others, unread } = otherCheckouts(root);
+  return [
+    ...others.flatMap(({ name, root: other }) => {
+      let why;
+      try {
+        why = does(other);
+      } catch (error) {
+        if (!isFileError(error) && !(error instanceof ArchitectureConflict))
+          throw error;
+        why = `it cannot be removed there (${isFileError(error) ? error.code : error.message})`;
+      }
+      return why ? [{ worktree: name, why }] : [];
+    }),
+    ...unread.map((folder) => ({
+      worktree: folder,
+      why: "that cannot be read from here, and may have it",
+    })),
+  ];
+}
+/** Removes a photo from this machine and from the design here. */
+export function removePhotoFrom(root: string, folder: string, file: string) {
+  const isIt = (one: string) => one === file,
+    own = pathIn({ root, base: inDesign }, folder, file);
+  if (own !== undefined) rmSync(own, { force: true });
+  dropPhotos(root, folder, isIt);
+  return inOthers(root, (other) => {
+    dropPhotos(other, folder, isIt);
+    return has({ root: other, base: inDesign }, folder, file)
+      ? "it goes with the design there"
+      : undefined;
+  });
+}
 /** Removes photos here that the checkout which took their messages has. */
 export const dropTakenPhotos = (
   root: string,
@@ -199,35 +250,57 @@ export interface PhotoNow extends PhotoNote {
   /** What it is called in talk: the first letters of its file's name. */
   photo: string;
   where: "this-machine" | "design" | "not-here";
+  /** On this machine, not in the design here, but in that of this worktree. */
+  designOf?: string;
   path?: string;
   /** Not here: who added it, and how it gets here. */
   told?: string;
 }
-/** Where photos of a talk can lie: the design first, then this machine. */
-export function photoPlaces(root: string): TalkPlace[] {
-  const roots = [root, ...otherCheckouts(root).others.map((one) => one.root)];
-  return [inDesign, onThisMachine].flatMap((base) =>
-    roots.map((one) => ({ root: one, base })),
-  );
+/** Where photos of a talk can lie, this worktree first. */
+export function photoPlaces(root: string): (TalkPlace & { name?: string })[] {
+  return [
+    ...placesOf(root),
+    ...otherCheckouts(root).others.flatMap(({ name, root: other }) =>
+      placesOf(other).map((place) => ({ ...place, name })),
+    ),
+  ];
 }
 const called = ({ file }: PhotoNote) => file.slice(0, 4);
+/** Those of them that have it. Another worktree that cannot be read has none. */
+export const placesWith = (
+  places: ReturnType<typeof photoPlaces>,
+  folder: string,
+  file: string,
+) =>
+  places.filter((one) => {
+    try {
+      return isPhoto(file) && has(one, folder, file);
+    } catch (error) {
+      if (one.name === undefined) throw error;
+      return false;
+    }
+  });
 export function photoNow(
-  places: readonly TalkPlace[],
+  places: ReturnType<typeof photoPlaces>,
   folder: string,
   note: PhotoNote,
   /** Who added it, and the command that takes it into the design. */
   { by, command }: { by: string; command: string },
 ): PhotoNow {
-  const place = isPhoto(note.file)
-      ? places.find((one) => has(one, folder, note.file))
-      : undefined,
+  const lies = placesWith(places, folder, note.file),
+    [place] = lies,
+    designOf = lies.find((one) => one.base === inDesign)?.name,
     photo = called(note);
   return {
     ...note,
     photo,
     ...(place
       ? {
-          where: place.base === inDesign ? "design" : "this-machine",
+          where:
+            place.name === undefined && place.base === inDesign
+              ? "design"
+              : "this-machine",
+          ...(designOf === undefined ? {} : { designOf }),
           path: pathIn(place, folder, note.file)!,
         }
       : {

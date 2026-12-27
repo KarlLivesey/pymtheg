@@ -4,6 +4,7 @@ import {
   notesOf,
   photoAt,
   weight,
+  type Left,
   type NewPhoto,
   type PhotoNow,
 } from "../architecture/photo-files.js";
@@ -26,13 +27,22 @@ export function photosAt(paths: readonly string[] = []): NewPhoto[] {
 
 const size = ({ width, height, bytes }: PhotoNote) =>
   `${width} × ${height}, ${weight(bytes)}`;
+/** Where one is that lies here. */
+const stands = ({ where, designOf }: PhotoNow) =>
+  where === "design"
+    ? "goes with the design"
+    : designOf === undefined
+      ? "is only on this machine"
+      : `is in the design of worktree ${designOf}, not in the one here`;
+export const leftLines = (left: readonly Left[] = []) =>
+  left.map(({ worktree, why }) => `Not in worktree ${worktree}: ${why}.`);
 /** Under what was said: where they are now. */
 export const addedLines = ({ photos = [] }: { photos?: PhotoNow[] }) =>
   photos.length
     ? [
         ...photos.map(
           (one) =>
-            `Photo ${one.photo} (${size(one)}) ${one.where === "design" ? "goes with the design already." : "is only on this machine; others read that there is one."}`,
+            `Photo ${one.photo} (${size(one)}) ${stands(one)}${one.where === "design" ? " already" : one.designOf === undefined ? "; others read that there is one" : ""}.`,
         ),
         "Where, when and with what it was taken is left out, if its file said so.",
       ]
@@ -45,7 +55,7 @@ export const photoLines = (photos: readonly PhotoNow[] = [], by = "  ") =>
           `${by}  ${one.told}`,
         ]
       : [
-          `${by}Photo ${one.photo} (${size(one)}) ${one.where === "design" ? "goes with the design" : "is only on this machine"}:`,
+          `${by}Photo ${one.photo} (${size(one)}) ${stands(one)}:`,
           `${by}  ${one.path}`,
         ],
   );
@@ -69,7 +79,8 @@ export async function photoCommand(
     return {
       data: done,
       lines: [
-        `Photo ${done.photo.photo} is removed here.${done.wasInDesign ? " If it was committed, Git still has it in its history." : ""}`,
+        `Photo ${done.photo.photo} is removed.${done.wasInDesign ? " If it was committed, Git still has it in its history." : ""}`,
+        ...leftLines(done.left),
       ],
     };
   }
@@ -84,14 +95,14 @@ export async function photoCommand(
   });
   const { photo, inDesign, isDone } = done;
   return {
-    data: done,
+    data: isDone ? done : { ...done, doIt: `${again()} --yes` },
     lines: isDone
       ? [
           `Photo ${photo.photo} goes with the design now. That has ${count(inDesign.count)}, ${weight(inDesign.bytes)}.`,
         ]
       : [
-          `Photo ${photo.photo}, ${weight(photo.bytes)}, would go with the design: everybody with the repository gets it, and`,
-          `Git keeps it for good, also after it is removed. The design would have ${count(inDesign.count)}, ${weight(inDesign.bytes)}.`,
+          `Photo ${photo.photo}, ${weight(photo.bytes)}, would go with the design, which would have ${count(inDesign.count)}, ${weight(inDesign.bytes)}.`,
+          done.means!,
           "Nothing was changed. Do it:",
           `  ${again()} --yes`,
         ],

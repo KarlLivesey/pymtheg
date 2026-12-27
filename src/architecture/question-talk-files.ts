@@ -234,11 +234,13 @@ export function bringTalk(
   root: string,
   from: readonly TalkPlace[],
   name: string,
+  isMeant: (message: Message) => boolean | undefined = () => true,
 ) {
   const here = talkFiles([{ root, base: inDesign }], name);
   for (const [file, folder] of talkFiles(from, name)) {
     if (here.has(file)) continue;
     const message = messageSchema.safeParse(readTalkFile(folder, file)).data;
-    if (message) writeTalkFile({ root, base: inDesign }, name, file, message);
+    if (message && isMeant(message))
+      writeTalkFile({ root, base: inDesign }, name, file, message);
   }
 }
