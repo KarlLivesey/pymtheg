@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: MIT
+// What a file and a folder of the code have in common as a page: in the middle
+// what is in it, on the left who uses it, on the right what it uses. The keys
+// go along the middle. On a narrow page the two sides are folded below it.
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import type { PlanVersionItem } from "../../../src/architecture/plan-versions-store";
+import { plannedNode, type PlanOverlay } from "../code-graph-plan";
+import { GraphReadError } from "../GraphReadError";
+import { Button } from "../ui/Button";
+import { shownItemState } from "../ui/state";
+import { StateMark } from "../ui/StateMark";
+import { useRowKeys } from "../ui/useRowKeys";
+import { useNarrow } from "../useCompactArchitecture";
+import { counted } from "./tie-words";
+import "./file-columns.css";
+
+export interface SideOf {
+  /** Folded, this says what is in it. */
+  folded: string;
+  /** Nothing is in it: said in place of a list. */
+  none?: string | undefined;
+  list: ReactNode;
+}
+
+export function Columns({
+  title,
+  said,
+  label,
+  read,
+  isEarly,
+  selected,
+  takesPlace,
+  onSelect,
+  onDraw,
+  usedBy,
+  uses,
+  children,
+}: {
+  title: string;
+  /** What is in it, in a few words. */
+  said: string;
+  /** What the middle holds. */
+  label: string;
+  /** The read of both sides. */
+  read: { error: string; retry: () => void };
+  /** The first index has not finished: no link was followed yet. */
+  isEarly: boolean;
+  selected: string | null;
+  /** On a narrow page what is chosen stands in the place of all this. */
+  takesPlace: boolean;
+  onSelect: (id: string | null) => void;
+  onDraw: () => void;
+  /** Both once they are read. */
+  usedBy: SideOf | undefined;
+  uses: SideOf | undefined;
+  /** The lists of the middle. */
+  children: ReactNode;
+}) {
+  const inside = useRef<HTMLElement>(null);
+  const keys = useRowKeys(inside, {
+    open: selected,
+    onSelect,
+    onLeave: () => {},
+    follows: true,
+  });
+  // One comes to a row by the search or a link: it is in sight.
+  const isRead = !!usedBy;
+  useEffect(() => {
+    inside.current
+      ?.querySelector("[aria-current]")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [selected, isRead]);
+  // The way back from what was chosen went with it: the focus goes to its row.
+  const last = useRef(selected);
+  useLayoutEffect(() => {
+    const was = last.current;
+    last.current = selected;
+    if (selected === null && was && document.activeElement === document.body)
+      inside.current
+        ?.querySelector<HTMLElement>(`[data-row="${CSS.escape(was)}"]`)
+        ?.focus();
+  }, [selected]);
+  const isKnown = isRead && !isEarly;
+  const isNarrow = useNarrow();
+  return (
+    <div className="file-columns" data-chosen={takesPlace ? "" : undefined}>
+      <header>
+        <h2>{title}</h2>
+        <p>{said}</p>
+        <Button bar onClick={onDraw}>
+          Draw it
+        </Button>
+      </header>
+      {(read.error || !isKnown) && (
+        <div className="file-columns-state">
+          <GraphReadError
+            error={read.error}
+            label="Read again what goes with it"
+            retry={read.retry}
+          />
+          {!isRead && !read.error && (
+            <p role="status" className="muted">
+              Reading what goes with it…
+            </p>
+          )}
+          {isEarly && (
+            <p className="muted">
+              The code was not read whole yet, so no link was followed.
+            </p>
+          )}
+        </div>
+      )}
+      <Side label="Uses this" side={isKnown ? usedBy : undefined} />
+      <section
+        ref={inside}
+        className="file-inside"
+        aria-label={label}
+        onKeyDown={keys.onKeyDown}
+        onFocus={keys.onFocus}
+      >
+        <h3>{label}</h3>
+        {selected === null && !isNarrow && (
+          <p className="inside-hint">Choose one to see what goes with it.</p>
+        )}
+        {children}
+      </section>
+      <Side label="It uses" side={isKnown ? uses : undefined} />
+    </div>
+  );
+}
+
+function Side({ label, side }: { label: string; side: SideOf | undefined }) {
+  const isNarrow = useNarrow();
+  return (
+    <section className="file-ties" aria-label={label}>
+      {!isNarrow || !side ? (
+        <>
+          <h3>{label}</h3>
+          {side?.list}
+          {side?.none && <p className="muted">{side.none}</p>}
+        </>
+      ) : side.none ? (
+        <p className="muted">{side.none}</p>
+      ) : (
+        <details>
+          <summary>
+            <h3>{side.folded}</h3>
+          </summary>
+          {side.list}
+        </details>
+      )}
+    </section>
+  );
+}
+
+/** One thing in the middle. */
+export function Row({
+  id,
+  selected,
+  onSelect,
+  onEnter,
+  depth = 0,
+  title,
+  goes,
+  children,
+  beside,
+}: {
+  id: string;
+  selected: string | null;
+  onSelect: (id: string) => void;
+  /** Goes into it: Enter, a double click, or a tap where there is no room to
+   * show it beside the list. */
+  onEnter?: ((id: string) => void) | undefined;
+  depth?: number;
+  title?: string | undefined;
+  /** How it goes with the chosen one. */
+  goes?: string | undefined;
+  children: ReactNode;
+  /** A button of its own at the end of the row. */
+  beside?: ReactNode;
+}) {
+  const isNarrow = useNarrow();
+  const enter = onEnter && (() => onEnter(id));
+  return (
+    <li style={{ "--depth": depth } as React.CSSProperties}>
+      <button
+        type="button"
+        data-row={id}
+        aria-current={id === selected || undefined}
+        title={title}
+        onClick={isNarrow && enter ? enter : () => onSelect(id)}
+        onDoubleClick={enter}
+        onKeyDown={
+          enter &&
+          ((event: KeyboardEvent) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            enter();
+          })
+        }
+      >
+        {children}
+        {goes && <small className="inside-goes">{goes}</small>}
+      </button>
+      {beside}
+    </li>
+  );
+}
+
+/** What is planned here and has no code yet. */
+export function PlannedHere({
+  overlay,
+  selected,
+  onSelect,
+  onOpen,
+}: {
+  overlay: PlanOverlay | null;
+  selected: string | null;
+  onSelect: (id: string) => void;
+  /** Goes into a record, to its parts. */
+  onOpen: (id: string) => void;
+}) {
+  if (!overlay?.planned.length) return null;
+  return (
+    <>
+      <h3>Planned here</h3>
+      <ul role="list">
+        {overlay.planned.map((item) => {
+          const id = plannedNode(item),
+            parts = overlay.parts.get(id);
+          return (
+            <Row
+              key={id}
+              id={id}
+              selected={selected}
+              onSelect={onSelect}
+              beside={
+                <Button look="quiet" bar onClick={() => onOpen(id)}>
+                  {parts ? counted(parts, "part") : "Parts"}
+                </Button>
+              }
+            >
+              <RecordName item={item} />
+            </Row>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+/** A record with the mark of how far it is; the mark's word is read aloud. */
+export function RecordName({ item }: { item: PlanVersionItem }) {
+  const state = shownItemState(item.state, item.kind);
+  return (
+    <span className="inside-record">
+      <StateMark state={state}>
+        <span className="inside-title">{item.title || item.item}</span>
+        <span className="sr-only">, {state.word}</span>
+      </StateMark>
+    </span>
+  );
+}
+
+/** What stands in a side without a file of its own. */
+export function Beside({
+  title,
+  children,
+}: {
+  title: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="tie-file tie-beside">
+      <h4>{title}</h4>
+      {children}
+    </div>
+  );
+}

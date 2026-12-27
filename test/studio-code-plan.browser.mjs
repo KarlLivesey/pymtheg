@@ -41,7 +41,19 @@ try {
   await page.getByRole("link", { name: "Code", exact: true }).click();
   // The view with its rows of tools.
   const graph = page.locator(".stage");
-  const node = (id) => graph.locator(`.code-graph-node[data-node="${id}"]`);
+  // What is in a folder is a list; inside a planned record it is drawn.
+  const node = (id) =>
+    graph.locator(`[data-row="${id}"], .code-graph-node[data-node="${id}"]`);
+  const intoParts = (name) =>
+    graph
+      .getByRole("listitem")
+      .filter({ hasText: name })
+      .getByRole("button", { name: /^(\d+ p|P)arts?$/ })
+      .press("Enter");
+  const plannedNode = (name) =>
+    graph
+      .locator('[data-row^="plan:"], .code-graph-node.type-planned')
+      .filter({ hasText: name });
   const open = async (id) => {
     await node(id).focus();
     await page.keyboard.press("Enter");
@@ -59,9 +71,7 @@ try {
   await form.getByLabel("Note: what it is for").fill("Refund once, in full.");
   await form.getByLabel("Done when").fill("The balance is restored.");
   await form.getByRole("button", { name: "Add to the plan" }).click();
-  await expect(
-    graph.locator(".code-graph-node.type-planned", { hasText: "Refunds" }),
-  ).toBeVisible();
+  await expect(plannedNode("Refunds")).toBeVisible();
   await expect(panel).toContainText("component · proposed");
   await expect(panel).toContainText("Refund once, in full.");
   await expect(panel).toContainText("Done when: The balance is restored.");
@@ -76,24 +86,18 @@ try {
     const here = page.locator(".code-graph-plan-form form").first();
     await here.getByLabel("Name").fill(name);
     await here.getByRole("button", { name: "Add to the plan" }).click();
-    await expect(
-      graph.locator(".code-graph-node.type-planned", { hasText: name }),
-    ).toBeVisible();
+    await expect(plannedNode(name)).toBeVisible();
   };
   await open("service");
   await planHere("Refund handler");
   // Inside a planned item, what is planned becomes one of its parts.
-  await open("plan:R2");
+  await intoParts("Refund handler");
   await expect(crumbs).toContainText("inside planned Refund handler");
   await planHere("Check the refund");
   // At the project, both are planned work inside service, not nodes there.
   await crumbs.getByRole("button", { name: "Project" }).click();
-  await expect(node("service")).toContainText("plan 0/2");
-  await expect(
-    graph.locator(".code-graph-node.type-planned", {
-      hasText: "Refund handler",
-    }),
-  ).toHaveCount(0);
+  await expect(node("service")).toContainText("0 of 2 built");
+  await expect(plannedNode("Refund handler")).toHaveCount(0);
   // An untouched edit field follows the note saved outside Studio.
   await node("plan:R1").press("Space");
   const refundNote = panel.getByLabel("Note: what it is for");
@@ -149,10 +153,8 @@ try {
     selector: "ComputeTotal",
   });
   // Written outside Studio: the open graph follows without a reload.
-  await expect(
-    graph.locator(".code-graph-node.type-planned", { hasText: "Pricing" }),
-  ).toBeVisible();
-  await open("plan:PRICING");
+  await expect(plannedNode("Pricing")).toBeVisible();
+  await intoParts("Pricing");
   await expect(crumbs).toContainText("inside planned Pricing");
   // The map has a course for Pricing with its part in it. A record opens
   // beside it, with a line to each that goes with it.
@@ -723,6 +725,13 @@ try {
   {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByRole("link", { name: "Code", exact: true }).click();
+    // With so much planned beside the folder it draws what one chose.
+    const drawIt = graph.getByRole("button", { name: "Draw it" });
+    await drawIt.click();
+    await expect(graph).toContainText("too much in here for one drawing");
+    await graph.getByRole("button", { name: "As a list" }).click();
+    await node("service").press("Space");
+    await drawIt.click();
     const canvas = page.locator(".code-graph-canvas");
     await canvas.getByRole("button", { name: "Fit", exact: true }).click();
     for (const width of [360, 390, 425, 460]) {

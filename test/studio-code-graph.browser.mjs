@@ -74,7 +74,9 @@ try {
   await page.getByRole("link", { name: "Code", exact: true }).click();
   // The view with its rows of tools.
   const graph = page.locator(".stage");
-  const node = (id) => graph.locator(`.code-graph-node[data-node="${id}"]`);
+  // What is in a folder is a list; inside a planned record it is drawn.
+  const node = (id) =>
+    graph.locator(`[data-row="${id}"], .code-graph-node[data-node="${id}"]`);
   const open = async (id) => {
     await node(id).focus();
     await page.keyboard.press("Enter");
@@ -107,6 +109,7 @@ try {
   await expect(
     uses.getByRole("listitem").filter({ hasText: "renamed" }),
   ).toHaveAttribute("data-goes", "true");
+  await expect(inFile.filter({ hasText: "twice" })).toContainText("uses it");
   // On a phone what one chooses takes the file's place, and the focus goes
   // there and back again.
   await page.keyboard.press("Escape");
@@ -124,14 +127,16 @@ try {
   await inFile.filter({ hasText: "other" }).press("Space");
   // An address can outlive its file: that is said, with the way on.
   const here = page.url();
-  await page.evaluate(() => {
-    location.hash = "#view=code&graph=file&file=service/gone.go";
-  });
-  await expect(graph).toContainText("service/gone.go is not in the index");
+  for (const drawn of ["", "&drawn=1"]) {
+    await page.evaluate((drawn) => {
+      location.hash = `#view=code&graph=file&file=service/gone.go${drawn}`;
+    }, drawn);
+    await expect(page).toHaveURL(new RegExp(`gone\\.go${drawn}$`));
+    await expect(graph).toContainText("service/gone.go is not in the index");
+  }
   await graph.getByRole("button", { name: "Go to service" }).click();
   await expect(node("main.go")).toBeVisible();
-  await page.goBack();
-  await page.goBack();
+  for (let i = 0; i < 3; i++) await page.goBack();
   await expect(page).toHaveURL(here);
   await expect(graph.locator(".code-graph-source")).toContainText(
     "unknownCall",
@@ -404,7 +409,10 @@ try {
   await back.click();
   // Levels: the project, a folder, a file; the path above goes back out.
   await open("service");
-  await expect(node("main.go")).toBeVisible();
+  // What goes with the chosen one inside the folder says so in its own line.
+  await expect(graph).toContainText("Choose one to see what goes with it.");
+  await node("main.go").press("Space");
+  await expect(node("pricing")).toContainText("it uses this");
   await open("pricing");
   await expect(
     page.getByRole("navigation", { name: "Graph level" }),
@@ -414,7 +422,7 @@ try {
   // Enter remembers the file for Back. Open it again from the panel.
   await expect(total).toBeVisible();
   await back.click();
-  await expect(node("total.go")).toHaveAttribute("aria-pressed", "true");
+  await expect(node("total.go")).toHaveAttribute("aria-current", "true");
   await graph.getByRole("button", { name: "Open inside" }).click();
   await total.focus();
   await page.keyboard.press(" ");

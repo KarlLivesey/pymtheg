@@ -99,3 +99,43 @@ export function goesWith(
   if (joined.some(({ id }) => id === chosen)) return true;
   return joined.length < withTotal ? undefined : false;
 }
+
+export const sentence = (words: string) =>
+  words[0]!.toUpperCase() + words.slice(1);
+
+type Open = { links: number; calls: number };
+/** `3 calls not known`. */
+export function notKnownInWords({ links, calls }: Open): string {
+  if (calls === links) return `${counted(calls, "call")} not known`;
+  const all = `${counted(links, "link")} not known`;
+  return calls ? `${all}, ${calls.toLocaleString("en")} of them calls` : all;
+}
+/** `Uses 3 files, 3 calls not known`. */
+export function usesInWords(n: number, one: string, open: Open): string {
+  const all = n
+    ? `Uses ${counted(n, one)}`
+    : `Uses ${one === "file" ? "no other file" : "nothing outside"}, as far as is known`;
+  return open.links ? `${all}, ${notKnownInWords(open)}` : all;
+}
+
+/** How the others in the same list go with the chosen one, by their IDs. */
+export function goingWith(
+  edges: readonly { from: string; to: string }[],
+  chosen: string | null,
+): (id: string) => string | undefined {
+  const uses = new Set<string>(),
+    used = new Set<string>();
+  for (const { from, to } of edges) {
+    if (from === to) continue;
+    if (to === chosen) uses.add(from);
+    if (from === chosen) used.add(to);
+  }
+  return (id) =>
+    uses.has(id)
+      ? used.has(id)
+        ? "uses it, and it uses this"
+        : "uses it"
+      : used.has(id)
+        ? "it uses this"
+        : undefined;
+}
