@@ -99,6 +99,15 @@ export interface QuestionRow {
   /** Somebody of the other side wrote the last draft of it, only here. */
   draftForYou?: true;
 }
+/** One that waits, as it is told apart from what it was before. */
+export interface Waiting {
+  question: string;
+  /** Another text whenever somebody has said something, and the same when Git
+   * brings it here under another ID. */
+  said: string;
+  /** You were the last who did. */
+  byYou?: true;
+}
 export interface QuestionList {
   revision: string;
   waitsForYou: number;
@@ -108,8 +117,8 @@ export interface QuestionList {
   /** Who has asked, answered or been asked, by name, where that was asked
    * for. */
   names?: string[];
-  /** The IDs of all that wait for you, where they were asked for. */
-  yours?: string[];
+  /** All that wait for you, where that was asked for. */
+  yours?: Waiting[];
   items: QuestionRow[];
   offset: number;
   nextOffset: number | null;
@@ -245,6 +254,8 @@ export interface Question {
   askedBack?: true;
   /** Who waits for them. */
   speaker: Who | undefined;
+  /** The last that was said to it. */
+  last: { at?: string | undefined; by?: Who | undefined };
   /** The records that settle it. */
   settledBy: string[];
   /** What stands now; none while nothing does. */
@@ -361,29 +372,30 @@ function answerOfTurn(
     ...(at === undefined ? {} : { at }),
   };
 }
+/** The latest of them; what has no time is before all that has. */
+const latest = (said: readonly (Question["last"] | undefined)[]) =>
+  said.reduce<Question["last"]>(
+    (a, b) => (b && (b.at ?? "") >= (a.at ?? "") ? b : a),
+    {},
+  );
 /** What was said of a question since its last answer, on top of the rest. */
 function withTalk(
   question: Omit<
     Question,
-    "stands" | "waitsFor" | "resolved" | "askedBack" | "speaker"
+    "stands" | "waitsFor" | "resolved" | "askedBack" | "speaker" | "last"
   >,
   settledFor: string | null,
   isSetAside: boolean,
 ): Question {
   const { asked, answers, said, talk } = question;
+  const since = talkSince(
+    talk.places,
+    talk.name,
+    lastAnswer(answers)?.at ?? asked.at ?? "",
+  );
   const { waitsFor, speaker, resolved }: TalkStands = isSetAside
     ? { waitsFor: null }
-    : afterTalk(
-        asked,
-        answers,
-        said.decider,
-        settledFor,
-        talkSince(
-          talk.places,
-          talk.name,
-          lastAnswer(answers)?.at ?? asked.at ?? "",
-        ),
-      );
+    : afterTalk(asked, answers, said.decider, settledFor, since);
   return {
     ...question,
     stands: isSetAside ? "set-aside" : waitsFor === null ? "answered" : "waits",
@@ -391,6 +403,7 @@ function withTalk(
     ...(resolved ? { resolved } : {}),
     ...(speaker && !resolved ? { askedBack: true as const } : {}),
     speaker: speaker ?? said.speaker,
+    last: latest([asked, answers.at(-1), since.at(-1)]),
   };
 }
 /** Another checkout's question, with all that was answered. */
@@ -746,11 +759,20 @@ export async function listQuestions(
       holdsUp: number;
       at: string;
     }[] = [];
+    const yours: Waiting[] = [];
     // Who waits for whom is read only if a question is open.
     let heldUp: ReturnType<typeof heldUpBy> | undefined;
     const add = (question: Question) => {
-      const { stands, waitsFor, asked, answers, speaker, answer, isInPlan } =
-        question;
+      const {
+        stands,
+        waitsFor,
+        asked,
+        answers,
+        speaker,
+        answer,
+        isInPlan,
+        last,
+      } = question;
       const group: Group =
         waitsFor === null
           ? stands === "waits"
@@ -760,6 +782,15 @@ export async function listQuestions(
             ? "yours"
             : "others";
       counts[group]++;
+      if (group === "yours")
+        yours.push({
+          question: question.record.id,
+          said: `${question.talk.name} ${answers.length} ${last.at ?? ""}`,
+          ...(you.name !== undefined &&
+          sameWho(last.by, { is: you.is, name: you.name })
+            ? { byYou: true as const }
+            : {}),
+        });
       for (const name of [
         asked.by?.name,
         asked.for,
@@ -792,7 +823,7 @@ export async function listQuestions(
     });
     return {
       revision: now.plan.revision,
-      yours: places.flatMap(({ id, group }) => (group === "yours" ? id : [])),
+      yours,
       items: places
         .slice(offset, offset + limit)
         .map(({ id, question, holdsUp, group }) => {

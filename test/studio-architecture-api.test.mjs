@@ -3419,7 +3419,10 @@ test("a planning record shows its requirement links to code and their state afte
       clock,
     );
     const asked = await ok("questions?limit=1&first=1");
-    assert.deepEqual(asked.yours.toSorted(), ["Q8", clock]);
+    assert.deepEqual(asked.yours.map((one) => one.question).toSorted(), [
+      "Q8",
+      clock,
+    ]);
     // Drift is read one page at a time (100 of a kind, a hang backstop):
     // the gaps it lists say how many there are in all. D0 supports 101
     // records, each with its own code, and no code connects them.

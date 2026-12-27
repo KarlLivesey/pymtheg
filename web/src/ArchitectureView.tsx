@@ -55,6 +55,7 @@ import { readAddress, type Address } from "./address";
 import type { How } from "./useAddress";
 import type { Ask } from "./useAddress";
 import { PlanViews } from "./PlanViews";
+import type { QuestionsWaiting } from "./questions/useQuestionsWaiting";
 import { QuestionsView } from "./questions/QuestionsView";
 import { Slot } from "./Slots";
 
@@ -75,7 +76,7 @@ export function ArchitectureView({
   openRecord,
   onOpenPlanRecord,
   openView,
-  waits,
+  questions,
   onAsk,
   ask,
   visible,
@@ -107,8 +108,8 @@ export function ArchitectureView({
   openRecord?: RecordRequest | undefined;
   /** A view another screen asked to show, counted per ask. */
   openView?: ViewRequest | undefined;
-  /** How many questions wait for whoever is here. */
-  waits: number;
+  /** What waits for whoever is here, as all of Studio reads it. */
+  questions: QuestionsWaiting;
   onAsk: () => void;
   /** The address still to be shown here, of any place. */
   ask: Ask | undefined;
@@ -988,7 +989,7 @@ export function ArchitectureView({
       )}
       <PlanViews
         current={view}
-        waits={waits}
+        waits={questions.count}
         onChoose={(next) => {
           if (next === "map") return onOpenMap();
           leaveSelection(next);
@@ -1003,12 +1004,25 @@ export function ArchitectureView({
             <span className="filter-place" />
           </Slot>
         )}
-      {!index ? (
-        <ArchitectureViewEmpty
-          overviewPending={overviewPending}
-          error={error}
-          restored={!!draft.restored}
+      {/* They need no plan here: another worktree may have asked them. */}
+      {view === "questions" && (
+        <QuestionsView
+          selected={question}
+          onSelect={setQuestion}
+          round={questions.round}
+          onAgain={questions.readAgain}
+          onAsk={onAsk}
+          onOpenRecord={onOpenPlanRecord}
         />
+      )}
+      {!index ? (
+        view !== "questions" && (
+          <ArchitectureViewEmpty
+            overviewPending={overviewPending}
+            error={error}
+            restored={!!draft.restored}
+          />
+        )
       ) : (
         <>
           {/* The planning overview belongs to the record and document views,
@@ -1065,15 +1079,6 @@ export function ArchitectureView({
               }}
             />
           </Activity>
-          {view === "questions" && (
-            <QuestionsView
-              selected={question}
-              onSelect={setQuestion}
-              changes={planningChange.count}
-              onAsk={onAsk}
-              onOpenRecord={onOpenPlanRecord}
-            />
-          )}
           {view === "versions" || view === "questions" ? null : view ===
             "changes" ? (
             <ArchitectureViewChanges

@@ -103,7 +103,7 @@ export async function questionsRoute({
         ...input,
         ...page,
         you,
-        withYours: !!page.first,
+        withYours: true,
         withNames: true,
       });
       const waits = page.first && list.items.find((one) => one.waitsForYou);

@@ -41,6 +41,23 @@ export function askBackWords({ asksBack, asked, turns, talk }: QuestionPage) {
   return name ? `Ask ${name} back` : "Ask back";
 }
 
+/** The last that was said to a question, as news of it. */
+export function lastWords({ title, asked, turns, talk }: QuestionPage) {
+  const message = talk.messages[0],
+    turn = turns[0];
+  if (message && message.at > (turn?.at ?? ""))
+    return `${message.by.name} ${
+      message.does === "resolves"
+        ? "says it is resolved"
+        : message.does === "asks-back"
+          ? "asks back"
+          : "writes"
+    }: ${title}`;
+  return turn
+    ? `${turn.by.name} answers: ${title}`
+    : `${asked.by?.name ?? "Somebody"} asks: ${title}`;
+}
+
 /** What was just done to a question, in a sentence, and what it left behind. */
 export interface Said {
   words: string;

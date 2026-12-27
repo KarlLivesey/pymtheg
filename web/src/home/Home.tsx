@@ -82,17 +82,15 @@ export function Home({
   const retry = () => setAgain((n) => n + 1);
   const failed =
     overview.error || data?.errors.design || data?.errors.architecture;
-  if (data && !data.available && !failed && data.emptyVersion)
-    return (
-      <section className="home" aria-label="Home" tabIndex={-1}>
-        <EmptyVersion
-          version={data.emptyVersion}
-          onPlan={() => onPlan("versions", undefined, "form")}
-        />
-      </section>
-    );
-  if (data && !data.available && !failed)
-    return (
+  // Nothing is planned here yet; a question may wait all the same, from
+  // another worktree.
+  const begins =
+    !data || data.available || failed ? null : data.emptyVersion ? (
+      <EmptyVersion
+        version={data.emptyVersion}
+        onPlan={() => onPlan("versions", undefined, "form")}
+      />
+    ) : (
       <FirstSteps
         onSetup={onSetup}
         onConnect={onConnect}
@@ -118,25 +116,27 @@ export function Home({
               onQuestion={onQuestion}
               onRecord={onRecord}
             />
-            <NextToBuild
-              list={next}
-              onQuestions={() => onPlan("next", { kind: "question" })}
-              acceptance={
-                record.value
-                  ? typeof acceptance === "string"
-                    ? acceptance.trim()
-                    : ""
-                  : undefined
-              }
-              onOpen={onRecord}
-              onAll={() => onPlan("next", { withoutQuestions: true })}
-              noRecords={data?.records === false}
-              onVersion={(inForm) =>
-                onPlan("versions", undefined, inForm ? "form" : undefined)
-              }
-              onDocuments={() => onPlan("documents")}
-              onRetry={retry}
-            />
+            {begins ?? (
+              <NextToBuild
+                list={next}
+                onQuestions={() => onPlan("next", { kind: "question" })}
+                acceptance={
+                  record.value
+                    ? typeof acceptance === "string"
+                      ? acceptance.trim()
+                      : ""
+                    : undefined
+                }
+                onOpen={onRecord}
+                onAll={() => onPlan("next", { withoutQuestions: true })}
+                noRecords={data?.records === false}
+                onVersion={(inForm) =>
+                  onPlan("versions", undefined, inForm ? "form" : undefined)
+                }
+                onDocuments={() => onPlan("documents")}
+                onRetry={retry}
+              />
+            )}
           </>
         ) : (
           // What stands first is not known yet: what is drawn does not move.
@@ -145,34 +145,36 @@ export function Home({
           </div>
         )}
       </div>
-      <div className="home-beside">
-        <NeedsAttention
-          list={wrong}
-          designs={designs}
-          onDesign={onDesign}
-          onDesigns={onDesigns}
-          openReviews={
-            reviews.value?.gates.filter((g) => g.accepted < g.targets).length ??
-            0
-          }
-          reviewsError={reviews.error}
-          onReviews={() => onPlan("versions", undefined, "reviews")}
-          onCodeRead={onCodeRead}
-          onOpen={onRecord}
-          onAll={() => onPlan("attention", { withoutQuestions: true })}
-          onWithoutCheck={() => onPlan("attention", { withoutCheck: true })}
-          onRetry={retry}
-        />
-        {data?.history ? (
-          <Since
-            history={data.history}
+      {!begins && (
+        <div className="home-beside">
+          <NeedsAttention
+            list={wrong}
+            designs={designs}
+            onDesign={onDesign}
+            onDesigns={onDesigns}
+            openReviews={
+              reviews.value?.gates.filter((g) => g.accepted < g.targets)
+                .length ?? 0
+            }
+            reviewsError={reviews.error}
+            onReviews={() => onPlan("versions", undefined, "reviews")}
+            onCodeRead={onCodeRead}
             onOpen={onRecord}
-            onHistory={() => onPlan("changes")}
+            onAll={() => onPlan("attention", { withoutQuestions: true })}
+            onWithoutCheck={() => onPlan("attention", { withoutCheck: true })}
+            onRetry={retry}
           />
-        ) : (
-          <NotRead error={data?.errors.history} rows={3} onRetry={retry} />
-        )}
-      </div>
+          {data?.history ? (
+            <Since
+              history={data.history}
+              onOpen={onRecord}
+              onHistory={() => onPlan("changes")}
+            />
+          ) : (
+            <NotRead error={data?.errors.history} rows={3} onRetry={retry} />
+          )}
+        </div>
+      )}
     </section>
   );
 }
