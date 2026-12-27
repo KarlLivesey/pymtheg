@@ -2604,6 +2604,8 @@ test("a photo stays on this machine until a person takes it into the design", as
       });
       const { refused } = await sent("/say", drawn(Buffer.from("<svg/>")));
       assert.equal(refused, "invalid-input");
+      const heavy = await sent("/say", drawn(Buffer.alloc(21 * 1024 * 1024)));
+      assert.match(heavy.message, /Photo 1 has 21 MB; a photo has at most 20/);
       // One that is too large is refused, and what is sent after it arrives.
       const large = { words: "x".repeat(9 * 1024 * 1024) };
       for (let i = 0; i < 3; i++) {

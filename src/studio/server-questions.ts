@@ -161,7 +161,7 @@ function sendPhoto(res: ServerResponse, { bytes, kind }: NewPhoto): true {
 
 /** Words with photos: some of a phone's, as base64. */
 const withPhotos = {
-  maxBytes: 56 * 1024 * 1024,
+  maxBytes: 54 * 1024 * 1024,
   tooLarge:
     "These photos are too large together: 40 MB at most with one message. Nothing was sent.",
 };
