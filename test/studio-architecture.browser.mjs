@@ -17,6 +17,9 @@ import {
   askQuestion,
   writeToQuestion,
 } from "../dist/architecture/questions-change.js";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import { readQuestion } from "../dist/architecture/questions-read.js";
+import { lookedAt } from "../dist/architecture/questions-seen.js";
 import { openHistory } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-architecture-ui-"));
@@ -515,10 +518,19 @@ try {
   await expect(page.getByRole("region", { name: "What was said" })).toHaveText(
     /in the database.*took the answer back.*What would a file cost.*only one can write/s,
   );
+  const shown = [];
+  await readQuestion({
+    root,
+    question: store,
+    onShown: (one) => shown.push(one),
+  });
+  await lookedAt({ root }, "Claude", shown);
   await page.getByRole("button", { name: "Change the answer" }).click();
   await words.fill("then the database");
   await words.press("ControlOrMeta+Enter");
-  await expect(said).toHaveText("Decided: then the database");
+  await expect(said).toHaveText(
+    "Decided: then the database. Claude had seen the old answer and will be told.",
+  );
   // An agent's word that it is resolved waits for a person.
   await writeToQuestion({
     root,
@@ -534,6 +546,23 @@ try {
   await expect(said).toHaveText("Added.");
   await expect(page.locator(".question-before")).toContainText(
     "Baskets of guests too.",
+  );
+  // The decision changed in the plan stands over the answer, and says so.
+  for (const { change, ...fields } of [
+    {
+      change: { action: "start", id: "v1" },
+      title: "A queue",
+      note: "A queue",
+    },
+    { change: { action: "plan" }, status: "accepted" },
+  ])
+    await changePlanVersion({
+      root,
+      ...change,
+      items: [{ item: `${store}-answer`, ...fields }],
+    });
+  await expect(page.locator(".question-page > header")).toContainText(
+    "You answered “then the database” before the decision was changed in the plan. “A queue” stands",
   );
   // Asked back, one has the word, and still nothing of theirs would decide it.
   const pip = { name: "Pip", is: "agent" };

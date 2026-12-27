@@ -86,20 +86,46 @@ export const stillSaid = (
     : words;
 };
 
+/** The agents that go by what stood before: one need not go and tell them. */
+export function seenWords(seenBy: readonly string[] = []) {
+  if (!seenBy.length) return "";
+  const names = new Intl.ListFormat("en").format(seenBy);
+  return ` ${names} had seen the old answer and will be told.`;
+}
+
+/** An answer that the plan does not follow: its giver could not know that the
+ * decision was changed there. */
+export const overruledWords = (
+  { title, by }: NonNullable<QuestionPage["overruled"]>,
+  stands: string | undefined,
+  you: string | null,
+) =>
+  `${by === undefined ? "Somebody" : by === you ? "You" : by} answered “${title}” before the decision was changed in the plan. ${
+    stands === undefined
+      ? "What the plan says is not accepted yet."
+      : `“${stands}” stands; change the answer if it should not.`
+  }`;
+
 /** What became of an answer. */
 export function answerWords({
   isSuggestion,
   waitsFor,
   answer,
+  seenBy,
 }: AnsweredQuestion): Pick<Said, "words" | "stood" | "waitsFor"> {
   if (isSuggestion)
     return {
       waitsFor,
       words: `Added as a suggestion.${waitsFor ? ` It still waits for ${forWhom(waitsFor)}.` : ""}`,
     };
+  const seen = seenWords(seenBy);
   return answer
-    ? { waitsFor, words: `Decided: ${answer.title}`, stood: answer.title }
-    : { waitsFor, words: "Answered." };
+    ? {
+        waitsFor,
+        words: `Decided: ${answer.title}${seen && `.${seen}`}`,
+        stood: answer.title,
+      }
+    : { waitsFor, words: `Answered.${seen}` };
 }
 
 /** The line below a question in the list. */
