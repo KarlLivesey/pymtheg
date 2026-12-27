@@ -8,6 +8,8 @@ import { StudioError } from "./service.js";
 
 /** Two times thirty days, and the time before a period. */
 const most = 62;
+/** Of each kind: the days behind Home show more of them step by step. */
+const linesMost = 1000;
 const askedSchema = z.object({
   /** In order, with a comma between them. */
   bounds: z
@@ -15,7 +17,7 @@ const askedSchema = z.object({
     .transform((text) => text.split(","))
     .pipe(z.array(z.iso.datetime()).min(1).max(most))
     .refine((times) => times.every((at, i) => !i || times[i - 1]! < at)),
-  lines: z.coerce.number().int().min(1).max(50),
+  lines: z.coerce.number().int().min(1).max(linesMost),
 });
 
 export async function happenedRoute({

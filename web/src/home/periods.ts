@@ -70,6 +70,12 @@ export function periodsOf(today: number, since: string | null): Period[] {
   ];
 }
 
+/** The one an address names, else the first that says most: the time since one
+ * was here, or the last days. */
+export const periodOf = (periods: readonly Period[], id = "visit"): Period =>
+  periods.find((one) => one.id === id) ??
+  periods.find((one) => one.id === "week")!;
+
 const startOfToday = () => midnight(Date.now(), 0).getTime();
 /** When today began; another once it is tomorrow. */
 export function useToday(): number {
