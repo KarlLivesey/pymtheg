@@ -128,7 +128,11 @@ async function asked() {
       return done.waitsFor;
     },
     takeBack: (question, by) => takeBackAnswer({ ...saves, question, by }),
-    clean: () => rm(twice, { recursive: true, force: true }),
+    // With the worktrees it may have by then (`checkouts`).
+    clean: async () => {
+      for (const path of [`${twice}-third`, `${twice}-tree`, twice])
+        await rm(path, { recursive: true, force: true });
+    },
   };
 }
 /** The project in Git, with a second worktree (`tree`), and a third one once
@@ -162,10 +166,6 @@ function checkouts({ twice, saves }) {
       answerQuestion({ ...inThird, question, by, reply }),
     plans: (item) =>
       changePlanVersion({ ...there, action: "plan", items: [item] }),
-    clean: async () => {
-      for (const path of [third, tree])
-        await rm(path, { recursive: true, force: true });
-    },
   };
 }
 /** Reads as the callers for an agent do: then what was shown is noted. */
@@ -783,6 +783,19 @@ test("why something is as it is", async () => {
         ],
       );
     }
+    // Printed, what a choice means and what was said with it are two things.
+    const { question: day } = await ask(claude, {
+      title: "Which day?",
+      choices: [
+        { title: "Monday", means: "Before the shop opens." },
+        { title: "Friday" },
+      ],
+    });
+    await answer(day, sam, { choice: "a", words: "But not in May" });
+    assert.match(
+      (await pym(twice, "why", day)).stdout,
+      /^ {2}That means: Before the shop opens\.\n {2}Sam: But not in May$/m,
+    );
     // A question asked about a line is found where its words are now. Are
     // they gone, it is named and is no reason for another line.
     const text = "return at + 1;";
@@ -933,7 +946,6 @@ test("why something is as it is", async () => {
 
 test("between worktrees: an answer is given in one and taken in the other", async () => {
   const p = await asked();
-  let made;
   try {
     const { twice, at, saves, answer, write, takeBack } = p;
     const { question: hinge } = await askQuestion({
@@ -942,7 +954,7 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
       ask: askSchema.parse({ title: "Which hinge?" }),
     });
     const { tree, name, there, inThird, take, answerThere, plans, addThird } =
-      (made = checkouts(p));
+      checkouts(p);
     // Answered where it was asked, though Git has brought it here too: it
     // is counted here when it is shown here.
     await answerQuestion({
@@ -1234,15 +1246,14 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
         assert.deepEqual(await says(input), ["Blue", undefined]);
     }
   } finally {
-    await made?.clean();
     await p.clean();
   }
 });
 
 test("an agent is told what stands no more, and what is new", async () => {
   const p = await asked();
-  const made = checkouts(p);
   try {
+    const made = checkouts(p);
     const { ask, answer, takeBack } = p;
     const { tree, third, name, there, inThird, take, answerThere, addThird } =
       made;
@@ -1454,15 +1465,14 @@ test("an agent is told what stands no more, and what is new", async () => {
     assert.ok(news.nextLook - clock >= 100_000);
     await take();
   } finally {
-    await made.clean();
     await p.clean();
   }
 });
 
 test("a draft stays on this machine until a person shares it", async () => {
   const p = await asked();
-  const made = checkouts(p);
   try {
+    const made = checkouts(p);
     const { git, third, name, there, inThird, addThird } = made;
     addThird();
     // What is said only here stays here, whoever reads it, until a person
@@ -1617,15 +1627,14 @@ test("a draft stays on this machine until a person shares it", async () => {
       "words",
     ]);
   } finally {
-    await made.clean();
     await p.clean();
   }
 });
 
 test("what is dropped, brought by Git, or left by a worktree that is gone", async () => {
   const p = await asked();
-  const made = checkouts(p);
   try {
+    const made = checkouts(p);
     const { twice, at, saves, ask, answer } = p;
     const {
       git,
@@ -1939,15 +1948,14 @@ test("what is dropped, brought by Git, or left by a worktree that is gone", asyn
     const signedBy = (await readQuestion({ ...at, question: plain })).answer;
     assert.deepEqual([signedBy.title, signedBy.by.name], ["It's shady", pine]);
   } finally {
-    await made.clean();
     await p.clean();
   }
 });
 
 test("feedback is open until a person says that it is resolved", async () => {
   const p = await asked();
-  const made = checkouts(p);
   try {
+    const made = checkouts(p);
     const { at } = p;
     const { tree, addThird, inThird, there } = made;
     addThird();
@@ -2086,7 +2094,6 @@ test("feedback is open until a person says that it is resolved", async () => {
     assert.equal((await planBuildOrder(there)).revision, before);
     assert.ok((await listFeedback({ ...at, you: sam })).resolved > 0);
   } finally {
-    await made.clean();
     await p.clean();
   }
 });
