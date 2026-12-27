@@ -12,6 +12,7 @@ export function RecipeCoach({
   draft,
   report,
   current,
+  canRun,
   editable,
   onUpdate,
   onView,
@@ -20,6 +21,9 @@ export function RecipeCoach({
   draft: RecipeDraft;
   report: Report | null;
   current: boolean;
+  /** What is to be run is known: a check tells that a little after what it
+   * found. */
+  canRun: boolean;
   editable: boolean;
   onUpdate: (options: RecipeOptions, source: string) => void | Promise<void>;
   onView: (view: string) => void;
@@ -120,7 +124,7 @@ export function RecipeCoach({
           </p>
           <button
             className="button primary"
-            disabled={!current}
+            disabled={!current || !canRun}
             onClick={onSimulate}
           >
             Explore retry behaviour
