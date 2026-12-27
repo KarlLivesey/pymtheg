@@ -23,7 +23,7 @@ import { keepOutOfGit } from "../storage/local.js";
 import { fileName } from "./design-text.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { messageSchema, type Message } from "./question-talk.js";
-import type { Asked } from "./question.js";
+import { sameTurn, type Asked } from "./question.js";
 
 /** The folder of a question's talk. A question made by hand has no key, and
  * goes by its record's ID. The key comes from a file anybody can write: it
@@ -192,13 +192,30 @@ export function talkSince(
   );
 }
 
-export const addMessage = (place: TalkPlace, name: string, message: Message) =>
-  writeTalkFile(
-    place,
-    name,
-    `${stamp(message.at)}-${randomBytes(6).toString("hex")}.json`,
-    message,
+/** The time of what is said now: after everything one can see, however the
+ * clocks differ. The order of time is the order of the talk. */
+export function timeAfter(
+  seen: readonly (string | undefined)[],
+  now = new Date(),
+): string {
+  const last = Math.max(
+    ...seen.map((at) => (at === undefined ? 0 : Date.parse(at)) || 0),
   );
+  return new Date(Math.max(now.getTime(), last + 1)).toISOString();
+}
+/** Adds a message after `last`; said again, it says nothing, and `false`
+ * tells so. */
+export function addNext(
+  place: TalkPlace,
+  name: string,
+  message: Message,
+  last: Message | undefined,
+): boolean {
+  if (last && sameTurn(last, message)) return false;
+  const file = `${stamp(message.at)}-${randomBytes(6).toString("hex")}.json`;
+  writeTalkFile(place, name, file, message);
+  return true;
+}
 /** Brings messages that other places have into the design, under their own
  * names: if Git brings them too, they are the same files. */
 export function bringTalk(

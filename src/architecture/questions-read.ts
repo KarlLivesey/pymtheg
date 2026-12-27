@@ -971,7 +971,7 @@ function isDraftFor(now: Reading, { talk }: Question, { is }: You): boolean {
 }
 
 /** Whoever looks. */
-interface You {
+export interface You {
   is: Who["is"];
   name?: string;
 }

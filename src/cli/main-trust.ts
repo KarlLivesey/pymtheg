@@ -85,6 +85,11 @@ export async function trustCommand(run: CliRun): Promise<void> {
     );
 }
 
+/** Whether a project was set up here or above. */
+export async function isSetUp(directory: string | undefined) {
+  const { findWorkspace } = await import("../project/workspace.js");
+  return !!(await findWorkspace(resolve(directory ?? ".")).catch(() => null));
+}
 /**
  * D22: before a CLI write initialises a project that was never set up
  * (`plan`, `link requirement`), its trust answer, got as `pymtheg init` gets
@@ -94,11 +99,9 @@ export async function initialiseForCliWrite(
   directory: string | undefined,
   signal: AbortSignal,
 ): Promise<void> {
-  const { findWorkspace, initializeWorkspace } = await import(
-    "../project/workspace.js"
-  );
+  if (await isSetUp(directory)) return;
+  const { initializeWorkspace } = await import("../project/workspace.js");
   const start = resolve(directory ?? ".");
-  if (await findWorkspace(start).catch(() => null)) return;
   const { askTrust } = await import("../project/trust.js");
   const asked = process.stdin.isTTY && process.stderr.isTTY;
   const trust = asked
