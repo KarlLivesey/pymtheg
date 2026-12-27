@@ -226,6 +226,9 @@ export type Written =
       kept: true;
       /** It is what this one said last: nothing was written. */
       already: boolean;
+      /** It could not be kept in the main checkout, and is gone with this
+       * worktree. */
+      goesWithWorktree?: true;
       said: SaidReport;
     };
 /** Keeps what somebody says. If something under `done` does not stand so, or a
@@ -286,18 +289,22 @@ export async function writeReport(
         already: true,
         said: withStale(heldAll(now, last.place, last.one), staleFiles),
       };
-    const file = keep(root, kept),
+    const { file, goesWithWorktree } = keep(root, kept),
       place = places(root).find((one) => one.file === file)!;
     return {
       kept: true,
       already: false,
+      ...(goesWithWorktree ? { goesWithWorktree } : {}),
       said: withStale(heldAll(now, place, kept), staleFiles),
     };
   });
 }
 
 /** Writes it into the main checkout, or here where that cannot be. */
-function keep(root: string, kept: Kept): string {
+function keep(
+  root: string,
+  kept: Kept,
+): { file: string; goesWithWorktree?: true } {
   const letters = Array.from(
       { length: 16 },
       () => alphabet[randomInt(alphabet.length)]!,
@@ -324,12 +331,15 @@ function keep(root: string, kept: Kept): string {
   if (main !== undefined && existsSync(join(main, ".pymtheg")))
     try {
       write(main);
-      return file;
+      return { file };
     } catch (error) {
       if (!isNoPlace(error)) throw error;
     }
   write(root);
-  return file;
+  return {
+    file,
+    ...(kept.worktree === undefined ? {} : { goesWithWorktree: true as const }),
+  };
 }
 
 /** The one that is meant, by four letters of its name or more. */

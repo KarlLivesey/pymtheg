@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // What happened, in numbers and in words, from what was counted.
 import type { Happened } from "../../../src/architecture/happened";
-import type { PlanList } from "../../../src/shared/plan-list";
 import { dayName } from "./moment";
 import type { Period } from "./periods";
 
@@ -21,8 +20,6 @@ export interface Count {
   isPart: boolean;
 }
 
-const many = (n: number, one: string, more: string) =>
-  `${n.toLocaleString("en")} ${n === 1 ? one : more}`;
 const sum = (counts: readonly number[]) => counts.reduce((a, b) => a + b, 0);
 
 /** What is known of each; what is not known is not among them. */
@@ -83,60 +80,3 @@ export const beforeWords = (
     : before === undefined
       ? ""
       : `${before.toLocaleString("en")} ${period.before}`;
-
-/** All of it in one sentence. What is said to have happened is the same number
- * that stands in the column, of the same time. */
-export function sentenceOf(
-  /** None while the plan is not read, or cannot be. */
-  list: PlanList | null,
-  found: Happened | null,
-  period: Period,
-  /** What waits for whoever is here. */
-  waiting: { questions: number; feedback: number; isShort: boolean },
-): string {
-  const version = list?.version;
-  const parts: string[] = [];
-  if (version?.open && version.total > 0)
-    parts.push(
-      `${version.title || version.id} is ${version.done.toLocaleString("en")} of ${version.total.toLocaleString("en")} done`,
-    );
-  if (found) {
-    const { changes } = found;
-    const counts = countsOf(found, period),
-      of = (kind: Kind) => counts.find((one) => one.kind === kind);
-    const built = of("built"),
-      reached = of("changes");
-    if (built?.now)
-      parts.push(
-        `${many(built.now, "record got its", "records got their")} code ${period.said}`,
-      );
-    else if (reached?.now && "branch" in changes)
-      parts.push(
-        `${reached.isPart ? "at least " : ""}${many(reached.now, "change", "changes")} reached ${changes.branch} ${period.said}`,
-      );
-  }
-  const { questions, feedback, isShort } = waiting;
-  if (questions && feedback)
-    parts.push(
-      isShort
-        ? `${questions + feedback} things wait for you`
-        : `${many(questions, "question", "questions")} and ${many(feedback, "piece", "pieces")} of feedback wait for you`,
-    );
-  else if (questions)
-    parts.push(
-      `${many(questions, "question waits", "questions wait")} for you`,
-    );
-  else if (feedback)
-    parts.push(
-      `${many(feedback, "piece of feedback waits", "pieces of feedback wait")} for you`,
-    );
-  if (!parts.length)
-    return version?.open
-      ? `${version.title || version.id} has no records yet.`
-      : list
-        ? "No version is open."
-        : "";
-  const last = parts.length > 1 ? parts.pop()! : undefined;
-  const all = parts.join("; ") + (last ? `, and ${last}` : "");
-  return `${all.charAt(0).toUpperCase()}${all.slice(1)}.`;
-}

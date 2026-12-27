@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // What is wrong, the worst first: the plan's own list of it, with its number,
-// then the designs and the reviews that are open.
+// then the designs and the reviews that are open. Nothing is: nothing is said.
 import { useRef } from "react";
 import type { PlanList } from "../../../src/shared/plan-list";
 import type { DesignKnown } from "../../../src/studio/protocol";
@@ -21,7 +21,6 @@ export function NeedsAttention({
   reviewsError,
   onOpen,
   onAll,
-  onWithoutCheck,
   onDesign,
   onDesigns,
   onReviews,
@@ -34,7 +33,6 @@ export function NeedsAttention({
   reviewsError: string;
   onOpen: (record: string) => void;
   onAll: () => void;
-  onWithoutCheck: () => void;
   onDesign: (design: DesignKnown) => void;
   onDesigns: (first: DesignKnown) => void;
   onReviews: () => void;
@@ -44,7 +42,12 @@ export function NeedsAttention({
   const { value } = list;
   const part = useRef<HTMLElement>(null);
   const moreDesigns = designs.length - designsShown;
-  const unsaid = value?.withoutCheck ?? 0;
+  if (
+    value &&
+    !(value.total || value.unread || value.noCode) &&
+    !(designs.length || openReviews || reviewsError)
+  )
+    return null;
   return (
     <section
       ref={part}
@@ -98,11 +101,7 @@ export function NeedsAttention({
               </p>
               <ReindexCode first onIndexed={onCodeRead} focusTarget={part} />
             </div>
-          ) : (
-            !value.total && (
-              <p>{compared(value.compared ?? 0, !!value.questions)}</p>
-            )
-          )}
+          ) : null}
         </>
       )}
       {designs.slice(0, designsShown).map((design) => (
@@ -142,22 +141,6 @@ export function NeedsAttention({
           onRetry={onRetry}
         />
       )}
-      {unsaid > 0 && (
-        <button type="button" className="text-link" onClick={onWithoutCheck}>
-          {unsaid === 1
-            ? "1 record does not say when it is done"
-            : `${unsaid.toLocaleString("en")} records do not say when they are done`}
-        </button>
-      )}
     </section>
   );
 }
-
-/** Nothing was found: among what. */
-const compared = (records: number, hasQuestions: boolean) =>
-  `Nothing found in the plan${hasQuestions ? " but its questions" : ""}. ` +
-  (records === 0
-    ? "No record has code yet, so there was nothing to compare."
-    : records === 1
-      ? "1 record was compared with its code."
-      : `${records.toLocaleString("en")} records were compared with their code.`);

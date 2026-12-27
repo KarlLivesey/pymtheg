@@ -736,7 +736,8 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
                     ...saidHead(written.said, new Date()),
                     ...saidSections(written.said),
                   ].join("\n"),
-                  next: "That is how the person reads it, with what the plan says beside your lines. It stays on this machine. Say in the chat only what they need now.",
+                  ...(written.goesWithWorktree ? { goesWithWorktree: true } : {}),
+                  next: `That is how the person reads it, with what the plan says beside your lines. It stays on this machine${written.goesWithWorktree ? ", but only in this worktree, and is gone with it: tell them in the chat too" : ""}. Say in the chat only what they need now.`,
                 }
               : {
                   kept: false,

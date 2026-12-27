@@ -363,9 +363,11 @@ function codeGoneIn(now: Reading): number {
 /** What is not known of what is built. */
 const codeOf = (
   { built }: Counted,
+  /** Records whose code could not be checked: without any, all is known. */
+  unchecked: number,
   staleFiles: readonly string[],
 ): Pick<NonNullable<Standing["version"]>, "code"> =>
-  "unknown" in built
+  "unknown" in built && unchecked
     ? { code: "not-read" }
     : staleFiles.length
       ? { code: "stale" }
@@ -441,10 +443,15 @@ export async function projectReport(
         )
       : undefined,
     codeGone: codeGoneIn(now),
-    answeredElsewhere: questionsReady.filter(
-      (id) =>
-        questionFrom(now, now.plan.records.record(id)!).stands === "answered",
-    ).length,
+    // Only what another checkout says: one that is settled here and planned
+    // again is still to answer.
+    answeredElsewhere: questionsReady.filter((id) => {
+      const { stands, isNews, owner } = questionFrom(
+        now,
+        now.plan.records.record(id)!,
+      );
+      return stands === "answered" && (isNews || !!owner);
+    }).length,
   }));
   const said = await saidSince({
     ...common,
@@ -510,11 +517,15 @@ export async function projectReport(
               isOpen: version.open,
               total: version.total,
               done: version.done,
-              ...codeOf(found, staleFiles),
+              ...codeOf(found, version.unchecked, staleFiles),
             },
           }
         : {}),
-      waits: { questions, feedback, unreadable },
+      waits: {
+        questions,
+        feedback,
+        ...(unreadable || worktrees.length ? { isPartly: true } : {}),
+      },
       ...(facts.held ? { held: facts.held } : {}),
     }).join(" "),
     since,

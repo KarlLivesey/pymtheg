@@ -35,12 +35,31 @@ export interface ProgressCounts {
   /** Optional entries switched off: shown, never in `total`. */
   disabled: number;
 }
-/** Of a version's records those that are in it still, and those that are done:
- * built, or settled with no code. */
-export const howFar = (progress: ProgressCounts) => ({
-  total: progress.total - progress.dropped - progress.carried,
-  done: progress.built + progress.accepted,
-});
+/** What a version counts a record as: done is built, or settled with no code;
+ * gone is what is in it no longer, or was left out of it. */
+export const countedAs: Record<EntryProgressState, "done" | "to-do" | "gone"> =
+  {
+    built: "done",
+    accepted: "done",
+    planned: "to-do",
+    unverified: "to-do",
+    dropped: "gone",
+    carried: "gone",
+    disabled: "gone",
+  };
+/** How many are in it still, and how many of them are done. */
+export function howFar(progress: ProgressCounts) {
+  const states = Object.entries(countedAs) as [
+    EntryProgressState,
+    (typeof countedAs)[EntryProgressState],
+  ][];
+  const count = (...as: string[]) =>
+    states.reduce(
+      (n, [state, one]) => n + (as.includes(one) ? progress[state] : 0),
+      0,
+    );
+  return { total: count("done", "to-do"), done: count("done") };
+}
 export interface PlanVersionItem {
   /** Record ID as stored in the plan, e.g. `R1`. */
   item: string;

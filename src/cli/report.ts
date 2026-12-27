@@ -119,7 +119,7 @@ export async function reportCommand(
       if (written.kept) {
         data = written;
         lines = [
-          `${written.already ? "Said before" : "Kept"}: ${written.said.report}. It stays on this machine. It reads:`,
+          `${written.already ? "Said before" : "Kept"}: ${written.said.report}. It stays on this machine${written.goesWithWorktree ? ", in this worktree, and is gone with it: the main checkout could not be written" : ""}. It reads:`,
           "",
           ...saidHead(written.said, now),
           ...saidSections(written.said),

@@ -866,7 +866,9 @@ try {
   await listAgain;
   await homeLink.click();
   // So is what happened: another worktree can have answered one.
-  await expect(page.getByLabel("Shown by the day")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "All, day by day" }),
+  ).toBeVisible();
   const happenedAgain = page.waitForRequest(/\/api\/happened\?/);
   await page.clock.runFor(60_000);
   await happenedAgain;
@@ -1185,7 +1187,7 @@ try {
   });
   await page.clock.runFor(60_000);
   await list.getByText("Where do copies go?").click();
-  const inWords = page.getByPlaceholder("Something else, in your own words…"),
+  const inWords = page.getByPlaceholder("Or say it in your own words…"),
     decide = page.getByRole("button", { name: "Decide" });
   await inWords.focus();
   await inWords.fill("Into the cellar.\n".repeat(5));

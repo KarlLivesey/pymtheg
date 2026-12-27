@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
-// Studio's first screen: what to build next, what is wrong, and what changed
-// since one was last here. Each part is read by itself and stands when it is
-// there; one that cannot be read says why, and the others stay.
+// Studio's first screen: how the project stands, what waits for whoever is
+// here, what to build next, what is wrong and what happened. Each part is read
+// by itself; one that cannot be read says why, and the others stay.
 import { useState } from "react";
 import type { PlanList } from "../../../src/shared/plan-list";
 import type { DesignKnown } from "../../../src/studio/protocol";
 import type { StudioOverview } from "../../../src/studio/overview-protocol";
 import type { ViewPart, ViewRequest } from "../usePlaces";
 import type { Address } from "../address";
+import { counted } from "../app-helpers";
 import { DayByDay } from "./DayByDay";
 import { FirstSteps } from "./FirstSteps";
 import { NeedsAttention } from "./NeedsAttention";
@@ -15,17 +16,18 @@ import { EmptyVersion, NextToBuild } from "./NextToBuild";
 import { NotRead } from "./NotRead";
 import type { QuestionsWaiting } from "../questions/useQuestionsWaiting";
 import type { Happened } from "../../../src/architecture/happened";
-import { sentenceOf } from "./happened-words";
-import { HappenedNow } from "./HappenedNow";
-import { periodOf, periodsOf, useToday, type PeriodId } from "./periods";
-import { WhatHappened } from "./WhatHappened";
+import { periodOf, periodsOf, useToday } from "./periods";
+import { Standing } from "./Standing";
+import { linesShown, WhatHappened } from "./WhatHappened";
 import { usePhone } from "../useCompactArchitecture";
 import { useRead } from "./useRead";
 import { useOpenQuestion, WaitsForYou, withAnswers } from "./WaitsForYou";
 import "./home.css";
 
-/** The first, and as many after it as are taken in at once. */
-const nextShown = 8;
+/** The first, and as many after it as are taken in at once; fewer below a
+ * question. */
+const nextShown = 6;
+const nextBelow = 4;
 const wrongShown = 3;
 
 export function Home({
@@ -78,30 +80,26 @@ export function Home({
   const planOf = (view: string, limit: number) =>
     planned &&
     `architecture/plan-list?view=${view}&withoutQuestions=1&offset=0&limit=${limit}`;
-  const nextRead = useRead<PlanList>(planOf("next", nextShown), round);
+  const nextRead = useRead<PlanList>(
+    planned && `${planOf("next", nextShown)}&withRoof=1`,
+    round,
+  );
   const wrong = useRead<PlanList>(planOf("attention", wrongShown), round);
   const question = useOpenQuestion(waiting);
   const isPhone = usePhone(),
     feedback =
       waiting.list.value?.yours?.filter((one) => one.isFeedback).length ?? 0;
   const isDays = address.show === "days";
-  const today = useToday();
-  const periods = periodsOf(today, data?.history?.since ?? null);
-  const [chosen, setPeriod] = useState<PeriodId>();
-  // Coming back, one is told what happened since; else the last days.
-  const period = periodOf(periods, chosen);
+  const week = periodOf(periodsOf(useToday(), null), "week");
   const happened = useRead<Happened>(
     planned && !isDays
-      ? `happened?lines=6&bounds=${period.bounds.join()}`
+      ? `happened?lines=${linesShown}&bounds=${week.bounds.join()}`
       : null,
     // Also when the questions are: another worktree can have answered one.
     round + waiting.round,
     "happened",
   );
-  // Until those of another time are read, what stands there is of the one
-  // before, and says so.
-  const told =
-    periods.find(({ bounds }) => bounds[0] === happened.value?.since) ?? period;
+  const yours = new Set(waiting.list.value?.yours?.map((one) => one.question));
   const next = withAnswers(nextRead, waiting);
   const first = next.value?.items[0];
   const record = useRead<{ data?: { acceptance?: unknown } }>(
@@ -119,6 +117,8 @@ export function Home({
     (data || overview.error) &&
     (waiting.list.value || waiting.list.error)
   );
+  // What stands on top is there before what is below it: nothing moves.
+  const isTopKnown = !!(nextRead.value || nextRead.error);
   const retry = () => setAgain((n) => n + 1);
   const failed =
     overview.error || data?.errors.design || data?.errors.architecture;
@@ -162,24 +162,30 @@ export function Home({
       {!begins && (
         <div className="home-top">
           {failed && <NotRead error={failed} rows={0} onRetry={retry} />}
-          <HappenedNow
-            sentence={sentenceOf(nextRead.value, happened.value, told, {
-              questions: waiting.count - feedback,
-              feedback,
-              isShort: isPhone,
-            })}
-            isAwaited={
-              !isFirstKnown ||
-              !(nextRead.value || nextRead.error) ||
-              !(happened.value || happened.error)
+          <Standing
+            list={nextRead.value}
+            isAwaited={!isFirstKnown || !isTopKnown}
+            waits={
+              waiting.list.value
+                ? {
+                    questions: waiting.count - feedback,
+                    feedback,
+                    ...(waiting.list.value.unreadable?.length ||
+                    waiting.list.value.unread?.length
+                      ? { isPartly: true }
+                      : {}),
+                  }
+                : undefined
             }
-            found={happened.value}
-            cleanDesigns={designs.length ? 0 : cleanDesigns}
+            isYours={(one) => yours.has(one)}
+            isPhone={isPhone}
+            onOpen={onRecord}
+            onGroup={(group) => onPlan("all", { group })}
           />
         </div>
       )}
       <div className="home-main">
-        {isFirstKnown ? (
+        {isFirstKnown && (isTopKnown || begins) ? (
           <>
             <WaitsForYou
               waiting={waiting}
@@ -190,20 +196,19 @@ export function Home({
             {begins ?? (
               <NextToBuild
                 list={next}
+                most={question.id ? nextBelow : nextShown}
                 onQuestions={() => onPlan("next", { kind: "question" })}
                 acceptance={
-                  record.value
-                    ? typeof acceptance === "string"
-                      ? acceptance.trim()
-                      : ""
-                    : undefined
+                  typeof acceptance === "string" ? acceptance.trim() : ""
+                }
+                unsaid={wrong.value?.withoutCheck ?? 0}
+                onWithoutCheck={() =>
+                  onPlan("attention", { withoutCheck: true })
                 }
                 onOpen={onRecord}
                 onAll={() => onPlan("next", { withoutQuestions: true })}
                 noRecords={data?.records === false}
-                onVersion={(inForm) =>
-                  onPlan("versions", undefined, inForm ? "form" : undefined)
-                }
+                onVersion={() => onPlan("versions", undefined, "form")}
                 onDocuments={() => onPlan("documents")}
                 onRetry={retry}
               />
@@ -218,37 +223,49 @@ export function Home({
       </div>
       {!begins && (
         <div className="home-beside">
-          {/* What is wrong comes first, and waits for nothing else. */}
-          <NeedsAttention
-            list={wrong}
-            designs={designs}
-            onDesign={onDesign}
-            onDesigns={onDesigns}
-            openReviews={
-              reviews.value?.gates.filter((g) => g.accepted < g.targets)
-                .length ?? 0
-            }
-            reviewsError={reviews.error}
-            onReviews={() => onPlan("versions", undefined, "reviews")}
-            onCodeRead={onCodeRead}
-            onOpen={onRecord}
-            onAll={() => onPlan("attention", { withoutQuestions: true })}
-            onWithoutCheck={() => onPlan("attention", { withoutCheck: true })}
-            onRetry={retry}
-          />
-          <WhatHappened
-            read={happened}
-            periods={periods}
-            period={period}
-            told={told}
-            onPeriod={setPeriod}
-            you={waiting.list.value?.readAs ?? null}
-            onRecord={onRecord}
-            onQuestion={onQuestion}
-            onDays={onAddress}
-            onHistory={() => onPlan("changes")}
-            onRetry={retry}
-          />
+          {/* What is wrong comes first, where something is. */}
+          {isTopKnown && isFirstKnown && (wrong.value || wrong.error) ? (
+            <>
+              <NeedsAttention
+                list={wrong}
+                designs={designs}
+                onDesign={onDesign}
+                onDesigns={onDesigns}
+                openReviews={
+                  reviews.value?.gates.filter((g) => g.accepted < g.targets)
+                    .length ?? 0
+                }
+                reviewsError={reviews.error}
+                onReviews={() => onPlan("versions", undefined, "reviews")}
+                onCodeRead={onCodeRead}
+                onOpen={onRecord}
+                onAll={() => onPlan("attention", { withoutQuestions: true })}
+                onRetry={retry}
+              />
+              <WhatHappened
+                read={happened}
+                period={week}
+                you={waiting.list.value?.readAs ?? null}
+                onRecord={onRecord}
+                onQuestion={onQuestion}
+                onDays={onAddress}
+                onHistory={() => onPlan("changes")}
+                onRetry={retry}
+              />
+              {!designs.length && cleanDesigns > 0 && (
+                <p className="home-quiet">
+                  {counted(
+                    cleanDesigns,
+                    "design passes its",
+                    "designs pass their",
+                  )}{" "}
+                  last check.
+                </p>
+              )}
+            </>
+          ) : (
+            <NotRead error="" rows={10} onRetry={retry} />
+          )}
         </div>
       )}
     </section>

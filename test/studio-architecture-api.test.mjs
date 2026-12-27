@@ -3415,6 +3415,32 @@ test("a planning record shows its requirement links to code and their state afte
           kind: "function",
           connections: [{ kind: "depends-on", to: clock }],
         },
+        {
+          item: "N4",
+          title: "fourth planned",
+          kind: "function",
+          connections: [{ kind: "depends-on", to: "N3" }],
+        },
+        // Two that wait for each other, one of them for the answer too.
+        {
+          item: "N5",
+          title: "fifth planned",
+          kind: "function",
+          connections: [{ kind: "depends-on", to: "N6" }],
+        },
+        {
+          item: "N6",
+          title: "sixth planned",
+          kind: "function",
+          connections: ["N5", clock].map((to) => ({ kind: "depends-on", to })),
+        },
+        // Taken back: in the version, and none of its work.
+        {
+          item: "Q9",
+          title: "Which wall?",
+          kind: "question",
+          status: "superseded",
+        },
       ],
     });
     for (const view of ["next", "attention"]) {
@@ -3434,6 +3460,33 @@ test("a planning record shows its requirement links to code and their state afte
         await ok("architecture/plan-list?view=next&withoutQuestions=1")
       ).items.find((r) => r.id === "plan:N3").trouble.waitsForAnswer,
       clock,
+    );
+    // Its roof knows who waits for an answer, also behind another record, as
+    // the question itself counts them.
+    const { roof, version } = await ok(
+      "architecture/plan-list?view=next&withRoof=1",
+    );
+    const held = roof.courses
+      .flatMap(({ slates }) => slates)
+      .filter((one) => one.waitsForAnswers?.includes(clock));
+    assert.deepEqual(held.map(({ id }) => id).toSorted(), [
+      "plan:N3",
+      "plan:N4",
+      "plan:N5",
+      "plan:N6",
+      "plan:" + clock,
+    ]);
+    assert.equal(
+      (await ok("questions/one?question=" + clock)).holdsUp.total,
+      held.length - 1,
+    );
+    assert.equal(
+      roof.counts.reduce((sum, { count }) => sum + count, 0),
+      version.total,
+    );
+    assert.equal(
+      roof.courses.reduce((sum, { done }) => sum + done, 0),
+      version.done,
     );
     const asked = await ok("questions?limit=1&first=1");
     assert.deepEqual(asked.yours.map((one) => one.question).toSorted(), [
@@ -3676,7 +3729,10 @@ test("a planning record shows its requirement links to code and their state afte
     const folderPlan = await ok("code-graph/plan-level", {
       level: { type: "folder", dir: "", nodes: ["drift.ts", "total.ts"] },
     });
-    assert.equal(folderPlan.connections[0].kinds.supports, 101);
+    assert.deepEqual(
+      folderPlan.connections.flatMap(({ kinds }) => kinds.supports ?? []),
+      [101],
+    );
     // Linked records are ordered by ID, including the final short page.
     const lastLinks = await ok(
       "code-graph/planned-for?path=drift.ts&offset=100",
