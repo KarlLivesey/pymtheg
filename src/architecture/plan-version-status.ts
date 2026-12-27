@@ -35,6 +35,12 @@ export interface ProgressCounts {
   /** Optional entries switched off: shown, never in `total`. */
   disabled: number;
 }
+/** Of a version's records those that are in it still, and those that are done:
+ * built, or settled with no code. */
+export const howFar = (progress: ProgressCounts) => ({
+  total: progress.total - progress.dropped - progress.carried,
+  done: progress.built + progress.accepted,
+});
 export interface PlanVersionItem {
   /** Record ID as stored in the plan, e.g. `R1`. */
   item: string;

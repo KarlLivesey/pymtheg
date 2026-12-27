@@ -80,6 +80,8 @@ import { planShownStates } from "../dist/architecture/plan-shown-state.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { whyOf } from "../dist/architecture/questions-why.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
+import { projectReport } from "../dist/architecture/report.js";
+import { reportLines } from "../dist/reporting/report-lines.js";
 import { happened } from "../dist/architecture/happened.js";
 import { changesToMain } from "../dist/shared/git-changes.js";
 import { writeLocalTrust } from "../dist/project/local-trust.js";
@@ -1378,6 +1380,11 @@ test("plan versions: built comes from code links; finish needs every item built,
         (await codeLinkHistory(options)).entries,
       );
       assert.deepEqual(await designAt(clone), await designAt(root));
+      // A version was started when it was, and not when it was cloned.
+      const startOf = async (at) =>
+        (await projectReport({ ...at, you: { is: "person" }, since: "v1" }))
+          .report.since.at;
+      assert.equal(await startOf(cloned), await startOf(options));
       // Nobody set it up, and what it keeps of its own stays out of Git.
       const inClone = (...args) =>
         String(execFileSync("git", args, { cwd: clone, stdio: "pipe" }));
@@ -2716,15 +2723,25 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     // What it was answered with is still why the code is so.
     const [stillWhy] = (await whyOf({ ...options, about: "Q1" })).reasons;
     assert.equal(stillWhy.askedAgainIn, "v3");
+    // It is to answer again, and no other worktree has said anything.
+    const { report: plannedAgain } = await projectReport({
+      ...options,
+      you: { is: "person" },
+    });
+    assert.deepEqual(
+      [plannedAgain.version.toAnswer, plannedAgain.version.answeredElsewhere],
+      [1, 0],
+    );
     // What was built in a time: F1 only from a link made after it came into
     // v3 with its old code, on that link's day, and never by the old one.
-    const day = (n) => `2026-11-${n}T00:00:00.000Z`;
-    const since = () =>
+    // The link's day is that of the writer's clock, in UTC.
+    const utc = (n) => `2026-11-${n}T00:00:00.000Z`;
+    const since = (day) =>
       happened({ ...options, bounds: [day(14), day(15), day(16)], most: 9 });
     const builtAt = async (item) =>
-      (await since()).built.latest.find(({ record }) => record === item)?.at;
+      (await since(utc)).built.latest.find(({ record }) => record === item)?.at;
     assert.equal(await builtAt("F1"), undefined);
-    assert.equal((await since()).built.hasUndated, true);
+    assert.equal((await since(utc)).built.hasUndated, true);
     assert.ok(await builtAt("F2"));
     const { link: newer } = await createCodeLink({
       ...options,
@@ -2732,12 +2749,14 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       selector: "inner",
     });
     assert.equal(await builtAt("F1"), newer.created);
-    const { counts, latest } = (await since()).built;
+    const { counts, latest } = (await since(utc)).built;
     assert.deepEqual(counts, [0, latest.length, 0]);
     // What reached the main branch: a merge is one change, called by what it
     // brings, and so is a commit on it. Git is asked where the folder is
     // trusted; what is not known is said, and is not none.
-    const changed = async () => (await since()).changes;
+    // Days are the reader's own, wherever this runs.
+    const day = (n) => new Date(2026, 10, n).toISOString();
+    const changed = async () => (await since(day)).changes;
     assert.deepEqual(await changed(), { unknown: "no-git" });
     const git = (at, ...args) =>
       execFileSync(
@@ -2805,6 +2824,16 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     await writeFile(join(root, ".git/shallow"), cutAt);
     const cut = await changed();
     assert.deepEqual([cut.counts, cut.knownFrom], [[0, 0, 2], day(16)]);
+    const now = new Date(day(18));
+    const { report } = await projectReport({
+      ...options,
+      you: { is: "person" },
+      since: "2026-11-12",
+      now,
+    });
+    const told = reportLines(report, now).join("\n");
+    assert.match(told, /^ *At least 3 changes reached main:$/m);
+    assert.match(told, /before 16 November is not known: Git here goes back/);
     await rm(join(root, ".git"), { recursive: true });
     // Every status, judged a chunk of records at a time in one pass (as
     // Studio and MCP records pages read them), is the one each record's

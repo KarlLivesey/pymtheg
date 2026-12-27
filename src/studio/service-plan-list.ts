@@ -19,6 +19,7 @@ import {
   versionEntry,
 } from "../architecture/plan-versions-table.js";
 import { entryDigest } from "../architecture/plan-versions.js";
+import { howFar } from "../architecture/plan-version-status.js";
 import { planningRecordsFor } from "../architecture/plan-entities.js";
 import { inGroup } from "../architecture/plan-search-rows.js";
 import { planRowsFresh } from "../architecture/plan-rows.js";
@@ -511,15 +512,13 @@ function versionOf({
   if (!hasPlanVersionTables(db)) return {};
   const open = openVersion(db);
   if (open) {
-    const { total, dropped, carried, disabled, built, accepted, unverified } =
-      progress;
+    const { dropped, carried, disabled, unverified } = progress;
     return {
       version: {
         id: open.id,
         title: open.title,
         open: true,
-        total: total - dropped - carried,
-        done: built + accepted,
+        ...howFar(progress),
         unchecked: unverified,
         dropped,
         carried,

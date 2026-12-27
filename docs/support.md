@@ -780,6 +780,10 @@ So do drafts (`questions draft`): they stay on this machine until a person share
 them, and Git removes them with the worktree without a word.
 `pymtheg why` tells from all this why something is as it is, and only from this:
 where nobody said it, it says so.
+`pymtheg report` tells somebody who was away what is happening: what waits for
+them, how far the open version is, what is stuck, what comes next, and what
+happened since they last read it. It is counted from the plan, the code and Git;
+"built" says that a record's code is there, not that it works.
 `pymtheg feedback` says what one notices, about a line, a file, a record or the
 project. It changes no plan and stays open until a person says that it is
 resolved. A line is found again by its words, and never guessed. It goes into

@@ -26,6 +26,9 @@ import { loadDesignTextForRead } from "../architecture/design-read.js";
 import { takeAnswers } from "../architecture/questions-change.js";
 import { projectRoot } from "../architecture/code-links-store.js";
 import { planDrift } from "../architecture/plan-drift.js";
+import { projectReport } from "../architecture/report.js";
+import { reportLines } from "../reporting/report-lines.js";
+import { nameInGit } from "../project/git-name.js";
 import { planBuildOrder, workKinds } from "../architecture/plan-next.js";
 import { nextView } from "./plan-next-view.js";
 import { driftTitles } from "../architecture/drift-titles.js";
@@ -53,6 +56,7 @@ import {
 
 const actions = [
   "status",
+  "report",
   "receipt",
   "item",
   "drift",
@@ -85,7 +89,14 @@ const changing = new Set([
   "restore",
 ]);
 /** Actions whose answer depends on built-ness, so they sync the graph first. */
-const syncing = new Set(["status", "item", "drift", "next", "finish"]);
+const syncing = new Set([
+  "status",
+  "report",
+  "item",
+  "drift",
+  "next",
+  "finish",
+]);
 
 interface GraphUpdate {
   /** `current` and `pending`: auto-sync keeps the index (its noticed
@@ -320,6 +331,7 @@ export function registerPlanVersionTools(
       description: `Plan work and track progress. Replace example IDs and titles with your own.
 Read progress {}
 Find work in dependency order {"action":"next"}
+What is happening, for a person who asks how it goes {"action":"report"}
 Read a record {"action":"item","item":"R1"}
 Open a version {"action":"start","id":"v1"}
 Add a record {"action":"plan","items":[{"item":"R1","title":"Export orders"}]}
@@ -348,6 +360,13 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
             .optional()
             .describe(
               "next: suggested action. Decisions use decide, unverified links use review.",
+            ),
+          since: z
+            .string()
+            .max(60)
+            .optional()
+            .describe(
+              "report: look back from yesterday, a day (2026-12-20) or the start of a version, instead of when the person last read one",
             ),
           owner: id
             .optional()
@@ -633,6 +652,27 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
             },
             () => oversizedRead("status"),
           );
+        } else if (a.action === "report") {
+          const now = new Date(),
+            name = await nameInGit(root, ctx.mcpReq.signal);
+          // As the person reads it, for whom it is passed on. They have not
+          // read it by that: from when it looks back stays as it is.
+          const { report } = await projectReport({
+            ...options,
+            now,
+            you: { is: "person", ...(name ? { name } : {}) },
+            ...(a.since === undefined ? {} : { since: a.since }),
+          });
+          body = {
+            graphUpdate: update,
+            text: reportLines(report, now).join("\n"),
+            ...report,
+            next:
+              (update && !["updated", "current"].includes(update.state)
+                ? "The code was still being read or could not be: what is built may be out of date. Wait for graphUpdate.jobId with graph_result, where there is one, and ask again. "
+                : "") +
+              "This is counted, for the person you work with. Asked how it goes, pass text on as it is, and what you add as yours. You and your in it are that person. It looks back to when they last read one themselves; your asking does not move that.",
+          };
         } else if (a.action === "next") {
           const order = await planBuildOrder({
             ...options,
