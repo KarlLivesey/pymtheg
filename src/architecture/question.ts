@@ -217,6 +217,8 @@ export interface Settled {
 export interface Conversation {
   /** For whom it waits: person, agent, anyone or a name; null for nobody. */
   waitsFor: string | null;
+  /** Who may settle it, or change what is settled. */
+  target: string;
   /** Who may agree to the proposal. */
   agreeing: string;
   /** Who waits for the answer: it is never theirs to give. */
@@ -241,21 +243,29 @@ const inOneLine = (text: string) => {
   const first = text.trim().split("\n", 1)[0]!.trim();
   return first.length > 240 ? first.slice(0, 239) + "…" : first;
 };
-/** What a turn says how it could be: its choice, its pick or its words. */
-export function meaningOf(turns: readonly Partial<Answer>[], index: number) {
-  const turn = turns[index]!;
-  const choice = choiceIn(turns, turn.choice ?? turn.pick?.choice);
-  if (choice)
-    return {
-      title: choice.title,
-      text: [choice.means, turn.choice !== undefined ? turn.words : undefined]
-        .filter(Boolean)
-        .join("\n\n"),
-    };
+/** What a turn says how it could be: its words, its choice or its pick, or what
+ * it agrees to with what it adds; and whose words they were first. */
+export function meaningOf(
+  turns: readonly Partial<Answer>[],
+  index: number,
+): { title: string; text: string; saidBy: string | undefined } | undefined {
+  const { agrees, by, choice, choices, pick, ...turn } = turns[index]!;
+  // An offer's words lead to its choices. They are none of the answer.
+  const words = choices ? undefined : turn.words;
+  const agreed =
+    agrees !== undefined && agrees < index
+      ? meaningOf(turns, agrees)
+      : undefined;
+  const chosen = choiceIn(turns, choice ?? pick?.choice);
+  const base = agreed ?? (chosen && { ...chosen, text: chosen.means });
   // An offer without a pick says nothing yet, and neither does a question.
-  return turn.words && !turn.choices
-    ? { title: turn.title ?? inOneLine(turn.words), text: turn.words }
-    : undefined;
+  if (!base && (!words || agrees !== undefined)) return undefined;
+  return {
+    title:
+      (choices ? undefined : turn.title) ?? base?.title ?? inOneLine(words!),
+    text: [base?.text, words].filter(Boolean).join("\n\n"),
+    saidBy: agreed ? agreed.saidBy : by?.name,
+  };
 }
 
 /** Whose turn it is and what is settled, from the turns alone.
@@ -263,9 +273,10 @@ export function meaningOf(turns: readonly Partial<Answer>[], index: number) {
  * A question waits for whom it is for, and an offer of choices for the other
  * side. Who it waits for settles it, by choosing, by agreeing or in their own
  * words; what anybody else says is a suggestion. A person may speak for an
- * agent. An agent does not settle what it asked or offered itself, nor what a
- * person decided. An offer after a decision waits for an answer, and the
- * decision stands until then. */
+ * agent. An agent does not settle what it asked or offered itself. What a
+ * person decided is a person's to change, until a person offers it to others.
+ * An offer after a decision waits for an answer, and the decision stands until
+ * then. */
 export function conversation(
   asked: Asked,
   answers: readonly Answer[],
@@ -287,43 +298,46 @@ export function conversation(
       (whom === "agent" || (whom === asked.for && isAgentNamed)));
   // What was only told is for the asker to agree to.
   const agreeing = () => (settled && !settled.isDecision ? asker : target);
+  /** Who may change what a person decided, while it stands. */
+  const deciders = () => {
+    const by = settled?.isDecision ? turns[settled.turn]?.by : undefined;
+    if (by?.is !== "person") return undefined;
+    return sameName(asked.for, by.name) ? asked.for : "person";
+  };
   const read = (turn: Answer, index: number) => {
     const { by, agrees } = turn;
     if (turn.choices) {
-      const isAsker =
-        sameWho(by, asked.by) || (!mayAnswer(asked.for, by) && by.is === asker);
       offer = index;
       proposal = turn.pick ? index : undefined;
       speaker = by;
-      waiting = target = isAsker ? asked.for : asker;
+      // To the other side; from who could not have answered, to who can.
+      const others =
+        sameWho(by, asked.by) || !mayAnswer(asked.for, by) ? asked.for : asker;
+      waiting = target = (by.is === "agent" && deciders()) || others;
       // What an agent only told is no longer the last word.
       if (!settled?.isDecision) settled = undefined;
       return;
     }
-    const isBound =
-      by.is === "agent" &&
-      (sameWho(by, speaker) ||
-        (settled?.isDecision && turns[settled.turn]?.by?.is === "person"));
-    const meaning = meaningOf(turns, agrees ?? index);
-    proposal = agrees ?? index;
+    const isOwn = by.is === "agent" && sameWho(by, speaker);
+    const meaning = meaningOf(turns, index);
+    proposal = index;
     if (
       !meaning ||
-      isBound ||
+      isOwn ||
       !mayAnswer(agrees === undefined ? target : agreeing(), by)
     )
       return;
     settled = {
       turn: index,
-      title: turn.title ?? meaning.title,
-      text: [meaning.text, agrees === undefined ? "" : turn.words]
-        .filter(Boolean)
-        .join("\n\n"),
+      title: meaning.title,
+      text: meaning.text,
       // An agent asked by a person tells them how it is, until there is
       // something to choose.
       isDecision:
         by.is === "person" || asker === "agent" || offer !== undefined,
     };
     waiting = null;
+    target = deciders() ?? target;
   };
   // Each turn is read by those before it alone: a later one never changes
   // what it meant.
@@ -334,6 +348,7 @@ export function conversation(
   });
   return {
     waitsFor: waiting,
+    target,
     agreeing: agreeing(),
     ...(speaker ? { speaker } : {}),
     ...(offer !== undefined ? { offer } : {}),

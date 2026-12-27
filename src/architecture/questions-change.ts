@@ -22,6 +22,7 @@ import {
   goingOnWith,
   recordsAbout,
   sameTurn,
+  sameWho,
   turnFrom,
   turnsOf,
   type Answer,
@@ -299,6 +300,24 @@ export interface AnsweredQuestion {
   already: boolean;
   revision: string;
 }
+/** What is told of a question after a change of it. */
+const standing = ({
+  waitsFor,
+  answer,
+}: {
+  waitsFor?: string | null;
+  answer?: { title: string; decision?: string };
+}): Pick<AnsweredQuestion, "waitsFor" | "answer"> => ({
+  ...(waitsFor ? { waitsFor } : {}),
+  ...(answer
+    ? {
+        answer: {
+          title: answer.title,
+          ...(answer.decision ? { decision: answer.decision } : {}),
+        },
+      }
+    : {}),
+});
 /** Adds an answer: words, a choice, an agreement, or choices for the other
  * side. What it settles as a decision becomes a decision of the plan. Refused
  * as `answer-is-built` where that takes the place of something that is built
@@ -348,13 +367,33 @@ export function answerQuestion(
         const stillStands =
           said.settled?.turn !== answers.length ||
           answer?.turn === answers.length;
-        if (again && sameTurn(again, last) && stillStands)
+        // Nor does it say more to agree again to one's own decision.
+        const { agree, words, title } = input.reply;
+        const isAgreed =
+          agree &&
+          !words &&
+          !title &&
+          answer?.decision !== undefined &&
+          answer.turn === said.proposal &&
+          sameWho(answer.by, input.by);
+        if (isAgreed || (again && sameTurn(again, last) && stillStands))
           return { question, already: true, revision: now.plan.revision };
       }
       if ((seen ??= answers.length) !== answers.length)
         throw new PlanVersionError(
           "conflict",
           `${id} got another answer meanwhile. Read it again before you answer; nothing was saved.`,
+          [id],
+        );
+      if (
+        input.reply.agree &&
+        answer &&
+        answer.turn === undefined &&
+        said.settled?.turn === said.proposal
+      )
+        throw new PlanVersionError(
+          "invalid-input",
+          `The plan says “${shortened(answer.title)}” now: it was changed there. Answer in words if it is to be something else; nothing was saved.`,
           [id],
         );
       const turn = turnFrom(input.reply, { by: input.by, at }, asked, answers);
@@ -416,15 +455,7 @@ export function answerQuestion(
       return {
         question: id,
         turn: answers.length,
-        ...(question.waitsFor === null ? {} : { waitsFor: question.waitsFor }),
-        ...(answer
-          ? {
-              answer: {
-                title: answer.title,
-                ...(answer.decision ? { decision: answer.decision } : {}),
-              },
-            }
-          : {}),
+        ...standing(question),
         isSuggestion:
           !answers.at(-1)?.choices && said.settled?.turn !== answers.length,
         already: true,
@@ -466,25 +497,16 @@ export function answerQuestion(
       `Answered ${id}: ${shortened(record.title)}`,
       held.length ? inOpenVersion(id) : undefined,
     );
-    const { settled } = next;
+    // What stands is read as everybody reads it, after the save.
+    const after = await readQuestion({ ...input, question: id });
     return {
       question: id,
       turn: answers.length + 1,
-      ...(next.waitsFor === null ? {} : { waitsFor: next.waitsFor }),
-      ...(settled
-        ? {
-            answer: {
-              title: decision
-                ? settled.title
-                : (answer?.title ?? settled.title),
-              ...(decision ? { decision: decision.id } : {}),
-            },
-          }
-        : {}),
-      ...(answer && settled && answer.title !== settled.title
+      ...standing(after),
+      ...(answer && after.answer && answer.title !== after.answer.title
         ? { replaced: answer.title }
         : {}),
-      isSuggestion: !turn.choices && settled?.turn !== answers.length + 1,
+      isSuggestion: !turn.choices && next.settled?.turn !== answers.length + 1,
       already: false,
       revision: checkpoint,
     };

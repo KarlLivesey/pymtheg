@@ -85,7 +85,11 @@ import { planShownStates } from "../dist/architecture/plan-shown-state.js";
 import { answerPlan, closePlan } from "../dist/studio/plan-reader.js";
 import { codeAttentionHooks } from "../dist/studio/code-attention.js";
 import { executeGraph } from "../dist/graph/commands.js";
-import { askSchema } from "../dist/architecture/question.js";
+import {
+  askSchema,
+  conversation,
+  isFor,
+} from "../dist/architecture/question.js";
 import {
   answerQuestion,
   askQuestion,
@@ -3602,6 +3606,79 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         (await readQuestion({ ...at, question: "Q10" })).answer,
         { title: "Keep it apart", text: "In a store", decision: "Q10-answer" },
       );
+      await assert.rejects(answer("Q10", sam, { agree: true }), {
+        message: /^The plan says “Keep it apart” now/,
+      });
+      // To agree is to say it as well, with what one adds: whoever agrees
+      // next agrees to that. The answer to a write is what a read says.
+      const toldAsRead = async (question, by, reply) => {
+        const { answer: said, replaced } = await answer(question, by, reply);
+        const read = (await readQuestion({ ...at, question })).answer;
+        assert.deepEqual(
+          [said?.title, said?.decision],
+          [read?.title, read?.decision],
+        );
+        return [read?.text, read?.agreedWith, replaced];
+      };
+      await ask(sam, { title: "Which store?" });
+      await toldAsRead("Q11", claude, { words: "Disk" });
+      assert.deepEqual(await toldAsRead("Q11", claude, { words: "Cloud" }), [
+        "Cloud",
+        undefined,
+        "Disk",
+      ]);
+      const inEU = ["Cloud\n\nOnly in the EU", "Claude", undefined];
+      const agreeing = { agree: true, words: "Only in the EU" };
+      assert.deepEqual(await toldAsRead("Q11", sam, agreeing), inEU);
+      assert.equal((await answer("Q11", sam, { agree: true })).already, true);
+      const pat = { name: "Pat", is: "person" };
+      assert.deepEqual(await toldAsRead("Q11", pat, { agree: true }), inEU);
+      // Set back by hand, it stands no more, whatever is suggested.
+      await changePlanVersion({
+        ...at,
+        action: "plan",
+        items: [{ item: "Q11-answer", status: "proposed" }],
+      });
+      assert.deepEqual(await toldAsRead("Q11", codex, { words: "Tape" }), [
+        undefined,
+        undefined,
+        undefined,
+      ]);
+      // Whoever it waits for can settle it, whatever was said before: every
+      // course of three turns, in all four directions and by name.
+      const kinds = [
+        ["words", () => ({ words: "so" })],
+        ["offer", (n) => ({ choices: [{ id: `c${n}`, title: `C${n}` }] })],
+      ];
+      const everyone = [sam, pat, claude, codex];
+      let courses = 0;
+      const check = (asked, turns) => {
+        const now = conversation(asked, turns);
+        for (const by of now.waitsFor === null ? [] : everyone) {
+          if (!isFor(now.waitsFor, by) || by === now.speaker) continue;
+          const reply = now.offer
+            ? { choice: turns[now.offer - 1].choices[0].id }
+            : { words: "this" };
+          const next = conversation(asked, [
+            ...turns,
+            { by, at: "", ...reply },
+          ]);
+          assert.equal(
+            next.settled?.turn,
+            turns.length + 1,
+            JSON.stringify([asked, turns, by]),
+          );
+          courses++;
+        }
+        if (turns.length === 3) return;
+        for (const by of everyone)
+          for (const [, make] of kinds)
+            check(asked, [...turns, { by, at: "", ...make(turns.length) }]);
+      };
+      for (const by of [sam, claude])
+        for (const whom of ["person", "agent", "Codex", "Pat"])
+          check({ by, for: whom }, []);
+      assert.ok(courses > 1000);
       // What is typed goes before what the file says.
       await writeFile(join(twice, "ask.json"), '{"title":"Which one?"}');
       const typed = await cli(

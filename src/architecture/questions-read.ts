@@ -175,7 +175,8 @@ function answerThatStands(
   )
     return stands;
   const { by, at, agrees } = turns[settled.turn]!;
-  const agreedWith = agrees === undefined ? undefined : turns[agrees]?.by?.name;
+  const agreedWith =
+    agrees === undefined ? undefined : meaningOf(turns, settled.turn)?.saidBy;
   return {
     ...stands,
     turn: settled.turn,
@@ -198,7 +199,7 @@ export function questionFrom(now: Reading, record: PlanItem): Question {
         ? said.settled
           ? said.waitsFor
           : null
-        : (said.waitsFor ?? fields.asked.for);
+        : (said.waitsFor ?? said.target);
   const settledBy = plan.records
     .satisfiersOf(record.id)
     .filter((id) => ["accepted", "built"].includes(judge.progress(id)));
