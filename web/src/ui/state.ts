@@ -68,6 +68,9 @@ export function shownState(state: string): ShownState {
 export const drifted = (state: ShownState): ShownState =>
   state.tone === "good" ? { ...state, mark: "drifted", tone: "look" } : state;
 
+/** It cannot be built before an answer of whoever looks. */
+export const waitsForYou: ShownState = shown("waits", "waits for you", "look");
+
 /** A record's state in a version: a question is open until it is answered. */
 export const shownItemState = (state: string, kind?: string): ShownState =>
   shownState(

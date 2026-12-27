@@ -3488,6 +3488,24 @@ test("a planning record shows its requirement links to code and their state afte
       roof.courses.reduce((sum, { done }) => sum + done, 0),
       version.done,
     );
+    // All records are listed by the version's groups, a page like the whole,
+    // those that are not in it last, and each says what it waits for.
+    const every = await ok("architecture/plan-list?view=all&limit=1000"),
+      later = await ok("architecture/plan-list?view=all&offset=2&limit=3");
+    assert.deepEqual(
+      later.items.map(({ id }) => id),
+      every.items.slice(2, 5).map(({ id }) => id),
+    );
+    let row = 0;
+    for (const { name, rows } of every.sections)
+      for (const end = row + rows; row < end; row++)
+        assert.equal(every.items[row].group, name ?? "");
+    assert.equal(row, every.total);
+    assert.equal(every.sections.at(-1).name, null);
+    assert.deepEqual(
+      every.items.find(({ id }) => id === "plan:N4").waitsForAnswers,
+      [clock],
+    );
     const asked = await ok("questions?limit=1&first=1");
     assert.deepEqual(asked.yours.map((one) => one.question).toSorted(), [
       "Q8",

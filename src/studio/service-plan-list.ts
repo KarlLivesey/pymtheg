@@ -9,6 +9,7 @@ import type {
   PlanList,
   PlanListRow,
   PlanListView,
+  PlanSection,
   RowTrouble,
   RecordInVersion,
 } from "../shared/plan-list.js";
@@ -32,6 +33,7 @@ import {
   type WorkIssue,
   type WorkItem,
 } from "../architecture/work.js";
+import { recordLinks } from "../architecture/code-links-store.js";
 import { listCodeLinks } from "../architecture/code-links-list.js";
 import { planItemDetail } from "../architecture/plan-item-reads.js";
 import { planShownStates } from "../architecture/plan-shown-state.js";
@@ -44,7 +46,8 @@ import {
   standingOf,
   type PlanStanding,
 } from "./plan-standing.js";
-import { planRoof } from "./plan-roof.js";
+import { groupStanding } from "./plan-list-groups.js";
+import { counting, planRoof } from "./plan-roof.js";
 import { architectureWorkIssues } from "./service-architecture-queries.js";
 import { architectureRecordsPage } from "./service-architecture-records.js";
 import type { ArchitectureAccess } from "../architecture/access.js";
@@ -162,7 +165,7 @@ export async function planList(
       withoutCheck: standing.wrong!.withoutCheck,
       ...(current ? { compared: standing.checked?.compared ?? 0 } : {}),
     };
-  } else listed = await recordList(source, reading);
+  } else listed = await recordList(source, reading, signal);
   const { failed, found } = standing.checked ?? {};
   return {
     ...listed,
@@ -179,9 +182,14 @@ export async function planList(
 }
 
 async function recordList(
-  { architecture }: PlanListSource,
-  { ask, store, current, stateOf, group }: Reading,
+  { architecture, standing }: PlanListSource,
+  reading: Reading,
+  signal: AbortSignal,
 ): Promise<Listed> {
+  const { ask, store, current, stateOf, group } = reading;
+  // Who waits for whom, and what the version counts.
+  if (current) await orderStanding(standing, signal);
+  const states = ask.view === "built" ? doneStatuses : undefined;
   const page = (await architectureRecordsPage(
     architecture,
     ask.revision,
@@ -191,24 +199,80 @@ async function recordList(
       group,
       sections: false,
       ...(current ? { kept: { table: "temp.standing", of: stateOf } } : {}),
-      ...(ask.view === "built" ? { states: doneStatuses } : {}),
+      ...(states ? { states } : {}),
     },
   ))!;
-  const wrong = current
-    ? troublesOf(store.db, page.items)
-    : new Map<string, RowTrouble>();
-  return {
+  const listed: Listed = grouped(standing, reading, page.total, states) ?? {
     total: page.total,
     offset: page.offset,
     nextOffset: page.nextOffset,
-    owners: page.owners.toSorted(([a], [b]) => a.localeCompare(b)),
-    statuses: page.statuses,
+    owners: [],
+    statuses: [],
     items: page.items.map(({ exact, ...record }) => ({
       ...rowOf(record, record.status),
-      ...(wrong.has(record.id) ? { trouble: wrong.get(record.id)! } : {}),
       ...(exact ? { exact } : {}),
     })),
   };
+  const wrong = current
+    ? troublesOf(store.db, listed.items)
+    : new Map<string, RowTrouble>();
+  const asks = store.db.prepare(
+    "SELECT asks FROM temp.ordered WHERE id = ? AND asks <> '[]'",
+  );
+  return {
+    ...listed,
+    owners: page.owners.toSorted(([a], [b]) => a.localeCompare(b)),
+    statuses: page.statuses,
+    items: listed.items.map((row) => {
+      const trouble = wrong.get(row.id),
+        code = current ? codeOf(store, row.id) : undefined,
+        waits = current ? asks.get(row.id) : undefined,
+        // One that is in no version waits for its answer all the same.
+        isOpen = current && row.kind === "question" && row.status === "planned";
+      return {
+        ...row,
+        ...(trouble ? { trouble } : {}),
+        ...(code ? { code } : {}),
+        ...(waits
+          ? { waitsForAnswers: JSON.parse(String(waits.asks)) as string[] }
+          : isOpen
+            ? { waitsForAnswers: [row.id.slice(5)] }
+            : {}),
+      };
+    }),
+  };
+}
+
+/** The same records by the groups of the open version. None where some are of
+ * another catalogue, which no version has, nor where words were asked for:
+ * then what fits best comes first. */
+function grouped(
+  standing: PlanStanding,
+  reading: Reading,
+  total: number,
+  states: readonly string[] | undefined,
+): Listed | undefined {
+  const { ask, current, store } = reading;
+  if (!current || ask.query || ask.conflicts || !planRowsFresh(store.db))
+    return undefined;
+  const version = groupStanding(standing);
+  if (!version) return undefined;
+  const found = kept(reading, "temp.grouped", "w.place", "0", {
+    states,
+    bySection: true,
+  });
+  return found.total === total
+    ? {
+        ...rowsOf(reading, found),
+        sections: found.sections!,
+        sectionsOf: { id: version.id, title: version.title },
+      }
+    : undefined;
+}
+
+function codeOf(store: ArchitectureStore, id: string): PlanListRow["code"] {
+  const [link] = recordLinks(store, id);
+  return link && { path: link.symbol.path, line: link.hint.line };
 }
 
 function rowOf(
@@ -320,7 +384,22 @@ function kept(
   from: string,
   order: string,
   ready: string,
-): { total: number; ready: number; ids: string[]; questions?: number } {
+  {
+    states,
+    bySection,
+  }: {
+    /** Only those that stand so. */
+    states?: readonly string[] | undefined;
+    /** How many there are in each `grp` of the table, in its order. */
+    bySection?: boolean;
+  } = {},
+): {
+  total: number;
+  ready: number;
+  ids: string[];
+  questions?: number;
+  sections?: PlanSection[];
+} {
   const { db } = store;
   const words = (ask.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   // The plan's own rows, where they are those of what is shown.
@@ -330,6 +409,11 @@ function kept(
     if (ask.owner)
       conditions.push(["IFNULL(CAST(r.owner AS TEXT), 'null') = ?", ask.owner]);
     if (ask.state) conditions.push(["s.state = ?", ask.state]);
+    if (states)
+      conditions.push([
+        "s.state IN (SELECT value FROM json_each(?))",
+        JSON.stringify(states),
+      ]);
     if (group) conditions.push(inGroup(group));
     for (const word of words)
       conditions.push([
@@ -350,12 +434,28 @@ function kept(
         ? " LEFT JOIN plan_records AS r ON r.rowid = (SELECT o.rowid FROM plan_records AS o WHERE o.id = substr(w.id, 6) LIMIT 1) WHERE " +
           conditions.map(([sql]) => sql).join(" AND ")
         : "");
+    const sections =
+      bySection &&
+      db
+        .prepare(
+          // Of the version as it counts them (plan-roof.ts), what was dropped
+          // from a group is still a row of it.
+          `SELECT w.grp AS name, COUNT(*) AS n, SUM(p.state NOT IN (${counting("gone")})) AS counted, SUM(p.state IN (${counting("done")})) AS done ${rows.replace(" AS w", " AS w LEFT JOIN temp.progressed AS p ON p.item = substr(w.id, 6)")} GROUP BY w.grp ORDER BY MIN(w.place)`,
+        )
+        .all(...args)
+        .map((row) => ({
+          name: row.name === null ? null : String(row.name),
+          rows: Number(row.n),
+          total: Number(row.counted ?? row.n),
+          done: Number(row.done ?? 0),
+        }));
     const count = db
       .prepare(`SELECT COUNT(*) AS n, SUM(${ready}) AS ready ${rows}`)
       .get(...args)!;
     return {
       total: Number(count.n),
       ready: Number(count.ready ?? 0),
+      ...(sections ? { sections } : {}),
       ...(ask.withoutQuestions
         ? {
             questions: Number(
@@ -685,6 +785,10 @@ export async function recordIssues(
     .sort((a, b) => rankOf.get(a.kind)! - rankOf.get(b.kind)!);
 }
 
+const asksOf = (row: Record<string, unknown> | undefined) =>
+  typeof row?.asks === "string" ? (JSON.parse(row.asks) as string[]) : [];
+/** How many of the records round one say how they stand. */
+const mostAround = 500;
 /** States of a part that is not waited for. */
 const gone = ["dropped", "disabled", "superseded"];
 /** How a record stands and what to do with it next. Its links are read as
@@ -701,7 +805,7 @@ export async function recordInVersion(
     { db } = store;
   const record = view.entity(id)!;
   if (storeActiveRevisionId(store) !== view.id || !id.startsWith("plan:"))
-    return { waitsFor: [], waits: 0, issues };
+    return { waitsFor: [], waits: 0, asks: [], around: {}, issues };
   await orderStanding(standing, signal);
   const { root } = standing;
   const at = { root, storedGraph: true, designLoaded: true, signal } as const;
@@ -713,7 +817,7 @@ export async function recordInVersion(
   const entry =
     version === undefined ? undefined : versionEntry(db, version, id.slice(5));
   const ordered = db.prepare(
-    "SELECT waits_for, waits, work FROM temp.ordered WHERE id = ?",
+    "SELECT waits_for, waits, work, asks FROM temp.ordered WHERE id = ?",
   );
   const row = ordered.get(id);
   const work = row?.work as RecordInVersion["work"];
@@ -744,6 +848,25 @@ export async function recordInVersion(
       : {}),
     ...(work ? { work } : {}),
     waitsFor: names.map((item) => named("plan:" + item)),
+    asks: asksOf(row).map((item) => named("plan:" + item)),
+    around: Object.fromEntries(
+      [
+        ...view.edgesFrom(id).map((edge) => edge.to),
+        ...view.edgesInto(id).map((edge) => edge.from),
+      ]
+        .slice(0, mostAround)
+        .flatMap((other) => {
+          const state = stateOf(other.slice(5));
+          if (state === undefined) return [];
+          const held = asksOf(ordered.get(other));
+          return [
+            [
+              other,
+              { state, ...(held.length ? { waitsForAnswers: held } : {}) },
+            ],
+          ];
+        }),
+    ),
     waits,
     issues,
     ...(shown

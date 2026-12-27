@@ -495,22 +495,27 @@ try {
   await page.getByRole("button", { name: "List", exact: true }).click();
   await page.locator(".plan-row").filter({ hasText: "Total" }).first().click();
   const linked = page.getByRole("region", { name: "Linked code" });
-  await expect(linked).toContainText("total (function)");
+  /** Its line, by the name that shows its source. */
+  const codeOf = (name) =>
+    linked.getByRole("button", {
+      name: new RegExp(`source for linked ${name} in`),
+    });
+  /** What else can be done with it is in the menu of its line. */
+  const choose = async (name, action) => {
+    await linked.getByRole("button", { name: `More for ${name}` }).click();
+    await linked.getByRole("menuitem", { name: action }).click();
+  };
+  await expect(codeOf("total")).toBeVisible();
   // Why it is so is asked of the code beside its link, and in the code graph.
-  const whyLinked = linked.getByRole("button", {
-    name: "Why? (total in app.ts)",
-  });
-  await whyLinked.click();
+  await choose("total", "Why is it as it is?");
   await expect(linked.getByRole("region", { name: "Why total" })).toContainText(
     "Nothing says why.",
   );
-  await whyLinked.click();
+  await choose("total", "Why is it as it is?");
   await expect(linked.getByRole("region", { name: "Why total" })).toHaveCount(
     0,
   );
-  await linked
-    .getByRole("button", { name: "Open in code graph (total in app.ts)" })
-    .click();
+  await choose("total", "Open in code graph");
   const graph = page.getByRole("region", { name: "Code graph", exact: true });
   await expect(
     graph.getByRole("region", { name: "Why", exact: true }),
@@ -528,23 +533,21 @@ try {
     record: "R2",
     selector: "start",
   });
-  await expect(linked).toContainText("start (function)");
+  await expect(codeOf("start")).toBeVisible();
   await createRequirement({ ...options, id: "R4", title: "Report" });
   await expect(
     page.locator(".plan-row").filter({ hasText: "Report" }),
   ).toBeVisible();
-  await expect(linked).toContainText("start (function)");
+  await expect(codeOf("start")).toBeVisible();
   // One removed elsewhere leaves the focus with the links, not with the page.
-  await linked
-    .getByRole("button", { name: "Open in code graph (start in app.ts)" })
-    .focus();
+  await linked.getByRole("button", { name: "More for start" }).focus();
   await removeCodeLink({ ...options, link: started.id });
-  await expect(linked).not.toContainText("start (function)");
+  await expect(codeOf("start")).toHaveCount(0);
   await expect(
     linked.getByRole("heading", { name: "Linked code" }),
   ).toBeFocused();
   await createCodeLink({ ...options, record: "R2", selector: "start" });
-  await expect(linked).toContainText("start (function)");
+  await expect(codeOf("start")).toBeVisible();
   // So with a connection of the plan: it stays with the record.
   const needsStart = (change) =>
     changePlanVersion({
@@ -564,16 +567,19 @@ try {
     page.getByRole("heading", { level: 2, name: "Report" }),
   ).toBeFocused();
   await page.locator(".plan-row").filter({ hasText: "Total" }).first().click();
-  await expect(linked).toContainText("start (function)");
+  await expect(codeOf("start")).toBeVisible();
   // Removing a link asks first; keeping it changes nothing.
-  await linked.getByRole("button", { name: "Remove link to start" }).click();
+  await choose("start", "Remove link to start");
   const confirm = linked.getByRole("group", { name: "Remove link to start?" });
   await confirm.getByRole("button", { name: "Keep link" }).click();
-  await expect(linked).toContainText("start (function)");
-  await linked.getByRole("button", { name: "Remove link to start" }).click();
+  await expect(codeOf("start")).toBeVisible();
+  await expect(
+    linked.getByRole("button", { name: "More for start" }),
+  ).toBeFocused();
+  await choose("start", "Remove link to start");
   await confirm.getByRole("button", { name: "Remove", exact: true }).click();
-  await expect(linked).not.toContainText("start (function)");
-  await expect(linked).toContainText("total (function)");
+  await expect(codeOf("start")).toHaveCount(0);
+  await expect(codeOf("total")).toBeVisible();
   // Deleting a record asks first, and is refused while code links to it.
   const detail = page.getByRole("main");
   await detail.getByText("More about this record", { exact: true }).click();
@@ -669,7 +675,7 @@ try {
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(linked).toContainText("No code is linked to this record yet.");
   await suggested.getByRole("button", { name: "Link start" }).click();
-  await expect(linked).toContainText("start (function) in app.ts:1 unchanged");
+  await expect(linked).toContainText(/unchanged\s*start\s*app\.ts:1/);
   await expect(suggested).toHaveCount(0);
   // Code planned at one place and written at another is still proposed,
   // with the reason.
@@ -837,11 +843,11 @@ try {
     await expect(
       page.getByRole("heading", { level: 2, name: "Total", exact: true }),
     ).toBeVisible();
-    await expect(linked).toContainText("total (function)");
+    await expect(codeOf("total")).toBeVisible();
     // Nothing is said of an index that is kept current.
     await expect(linked).not.toContainText("Code index");
     await expect(
-      linked.getByRole("button", { name: "Re-index code" }),
+      linked.getByRole("button", { name: "Read it again" }),
     ).toHaveCount(0);
     await expect(linked).not.toContainText("code changed");
     const previewTotal = linked.getByRole("button", {
@@ -909,14 +915,10 @@ try {
     );
     await expect(linked).toContainText("code changed");
     await expect(linked).not.toContainText("Updating linked code…");
-    const decisions = ["total still fits", "Remove link to total"].map((name) =>
-      linked.getByRole("button", { name }),
-    );
-    for (const decision of decisions)
-      await expect(decision).toHaveAttribute("aria-disabled", "true");
+    const stillFits = linked.getByRole("button", { name: "total still fits" });
+    await expect(stillFits).toHaveAttribute("aria-disabled", "true");
     source.resolve();
-    for (const decision of decisions)
-      await expect(decision).toHaveAttribute("aria-disabled", "false");
+    await expect(stillFits).toHaveAttribute("aria-disabled", "false");
     await expect(matches).toContainText("startFresh (function)");
     await expect(preview).toHaveCount(0);
     // The linked one stays open over every read, with the code of now.
@@ -937,7 +939,7 @@ try {
       `${startFresh}export function total() { return startFresh(2); }\n// More.\n`,
     );
     await expect(linked).toContainText("Updating linked code…");
-    await decisions[0].click();
+    await stillFits.click();
     links.resolve();
     await expect(linked).not.toContainText("code changed");
     await page.getByRole("button", { name: /^Undo/ }).click();

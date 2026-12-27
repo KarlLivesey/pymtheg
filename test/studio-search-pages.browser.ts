@@ -203,7 +203,7 @@ try {
   await expect(rows).toHaveCount(15);
   await page.getByLabel("Record owner").selectOption("Team 14");
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText(/f14.*Payment 14.*Team 14/);
+  await expect(rows.first()).toContainText(/Payment 14.*f14.*Team 14/);
   await page.setViewportSize({ width: 1440, height: 1000 });
   // The same menu at any width, with what was typed in it.
   const desktopOwner = page
@@ -212,7 +212,7 @@ try {
   await expect(desktopOwner).toHaveValue("TEAM 14");
   await desktopOwner.fill("team 7");
   await desktopOwner.press("Enter");
-  await expect(rows.first()).toContainText(/f7.*Payment 7.*Team 7/);
+  await expect(rows.first()).toContainText(/Payment 7.*f7.*Team 7/);
   await page.keyboard.press("Escape");
   await search.press("Enter");
   await expect(rows.first().getByRole("button")).toBeFocused();
@@ -275,7 +275,7 @@ try {
   await back.press("Enter");
   await expect(search).toHaveValue("B13");
   await expect(rows.first().getByRole("button")).toBeFocused();
-  await expect(rows.first()).toContainText(/B13.*Dispatch/);
+  await expect(rows.first()).toContainText(/Dispatch.*B13/);
   // Down focuses an exact match without opening it.
   await submitEarly(
     "**/api/architecture/plan-list?*query=B1",

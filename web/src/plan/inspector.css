@@ -13,8 +13,12 @@
   color: var(--ink-2);
   font-size: var(--text-caption);
 }
-.inspector-top > code {
+/* Its ID is what copies it. */
+.inspector-top > .text-link {
   overflow: hidden;
+  color: inherit;
+  font-family: var(--mono);
+  text-decoration-color: transparent;
   max-width: 18ch;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -27,6 +31,8 @@
 }
 .architecture-detail > [data-field="title"] h2 {
   margin: 0;
+  font-size: var(--text-display);
+  line-height: 1.2;
 }
 .architecture-detail > [data-field="title"] .text-input {
   font-size: var(--text-title, 1.25rem);
@@ -40,6 +46,8 @@
 }
 .architecture-detail > .inspector-top ~ section h3 {
   margin: 0 0 var(--space-1);
+  color: var(--ink-2);
+  font-size: var(--text-body);
 }
 .architecture-detail > .inspector-top ~ h3 + p {
   margin-top: var(--space-1);
@@ -49,12 +57,23 @@
   margin: 0;
   white-space: pre-line;
 }
+/* How it stands, where it belongs and whose it is: one line. */
 .architecture-detail dl.inspector-facts {
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-6);
+  margin: var(--space-1) 0 0;
+}
+.architecture-detail dl.inspector-facts > div {
+  display: flex;
+  gap: var(--space-2);
   align-items: baseline;
-  gap: var(--space-1) var(--space-2);
-  margin: var(--space-3) 0 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.architecture-detail dl.inspector-facts > div:first-child {
+  flex: 1 0 100%;
 }
 .inspector-facts dt {
   min-width: 0;
@@ -65,6 +84,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  margin: 0;
 }
 .inspector-facts .text-link {
   text-align: left;
@@ -80,40 +100,111 @@
   color: var(--ink-2);
   font-weight: 400;
 }
-.inspector-links ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.inspector-links li {
-  padding: var(--space-1) 0;
-}
-.inspector-links .text-link {
-  text-align: left;
-}
-.inspector-links small {
-  margin-left: var(--space-2);
-  color: var(--ink-2);
-}
-.inspector-links .warn {
-  color: var(--lichen);
-}
-.inspector-missing {
-  margin: var(--space-4) 0 0;
-  color: var(--ink-2);
-}
-/* Its code: a line for each, without a card or a dot. */
-.architecture-detail > .inspector-top ~ section :is(p, h4):not(.why *) {
-  margin: var(--space-1) 0;
-}
+.inspector-links ul,
 [aria-labelledby="record-code-links"] ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-[aria-labelledby="record-code-links"] li {
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--line);
+/* Each with its slate, as in the list. */
+.inspector-links li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+  padding: 5px 0;
+}
+.inspector-links li > .state-mark,
+[data-link] > .state-mark {
+  align-self: start;
+  margin-top: 4px;
+}
+.inspector-links .text-link {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: 500;
+  text-align: left;
+}
+.inspector-links .text-link code {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.inspector-links small {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.inspector-links .warn {
+  color: var(--lichen);
+}
+/* What is not said yet, in its place. */
+.architecture-detail .invite {
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  text-align: left;
+  text-decoration: underline dashed var(--line-control);
+  text-underline-offset: 4px;
+}
+.architecture-detail .invite:hover {
+  color: var(--action);
+}
+.architecture-detail > .invite {
+  display: block;
+  margin-top: var(--space-3);
+}
+/* Its code: a line for each, what can be done with it at its end. */
+.architecture-detail > .inspector-top ~ section :is(p, h4):not(.why *) {
+  margin: var(--space-1) 0;
+}
+[data-link] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+  padding: 5px 0;
+}
+[data-link] > .link-name {
+  font-family: var(--mono);
+  font-weight: 500;
+}
+[data-link] > .link-place {
+  color: var(--ink-2);
+}
+[data-link] > :is(p, div:not(.menu), section, details, [role="group"]) {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+[data-link] > .menu {
+  margin-left: auto;
+}
+[data-link] > .link-trouble {
+  color: var(--lichen);
+}
+/* What belongs to a line stands below its name. */
+.architecture-detail
+  > .inspector-top
+  ~ section
+  [data-link]
+  > :is(.link-trouble, details, small, [data-still-fits]) {
+  box-sizing: border-box;
+  max-width: calc(100% - 22px);
+  margin-left: 22px;
+}
+.link-more {
+  color: var(--ink-2);
+}
+.reindex-code.quiet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  margin-top: var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+.reindex-code.quiet > p {
+  margin: 0;
 }
 /* A suggestion is no link: a broken line at its side, no state, and why. */
 [aria-labelledby="record-code-links"] .code-suggestions li {
@@ -149,17 +240,35 @@
 .architecture-detail :is(a, button, input, textarea, summary) {
   scroll-margin-block: 6px;
 }
-/* What to do next: the first thing one reads after what it is called. */
+/* What to do next: the first thing one reads after how it stands. */
 .architecture-detail .next-step {
-  max-width: 62ch;
-  margin: var(--space-2) 0 var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border-left: 3px solid var(--action);
-  background: var(--selection);
+  margin: var(--space-3) 0;
+  padding: 10px var(--space-4);
+  border-radius: var(--corner);
+  background: var(--canvas);
 }
-.architecture-detail .next-step.wrong {
-  border-left-color: var(--lichen);
+.architecture-detail .next-step.quiet {
+  padding: 0;
+  background: none;
+  color: var(--ink-2);
+}
+.next-step > .button {
+  display: inline-flex;
+  align-items: center;
+}
+.architecture-detail .next-step:is(.wrong, .waits) {
   background: var(--lichen-bg);
+}
+.architecture-detail .next-step.waits {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+.next-step.waits > span:not(.state-mark) {
+  flex: 1;
+}
+.next-step.waits strong {
+  display: block;
 }
 .next-step .text-link {
   display: inline;

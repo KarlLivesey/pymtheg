@@ -27,7 +27,8 @@ const countedAs: Record<EntryProgressState, "done" | "to-do" | "gone"> = {
   carried: "gone",
   disabled: "gone",
 };
-const counting = (as: "done" | "gone") =>
+/** Those states as SQL lists them. */
+export const counting = (as: "done" | "gone") =>
   Object.entries(countedAs)
     .filter(([, one]) => one === as)
     .map(([state]) => `'${state}'`)

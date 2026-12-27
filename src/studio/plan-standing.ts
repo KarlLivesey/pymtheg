@@ -83,6 +83,8 @@ export interface PlanStanding {
   basis: string;
   /** The basis the build order was made on. */
   ordered: string | undefined;
+  /** And the order by groups (plan-list-groups.ts). */
+  grouped: string | undefined;
   /** How far the open version was then. */
   progress: ProgressCounts;
   /** What needs attention, in `temp.wrong` (service-plan-list.ts): what it was
@@ -134,6 +136,7 @@ export function createPlanStanding(
     basis: "",
     codeRead: false,
     ordered: undefined,
+    grouped: undefined,
     progress: emptyCounts(),
     wrong: undefined,
     checked: undefined,

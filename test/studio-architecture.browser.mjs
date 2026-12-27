@@ -98,13 +98,10 @@ try {
   await expect(page.locator(".architecture-detail")).toContainText(
     "Restart and read the same value.",
   );
-  // Editing is the record's main action: the view's one primary button.
+  // Each part is edited in its place, and all of it in the form.
   await expect(
-    page.locator(".architecture-workspace .button.primary:visible"),
-  ).toHaveAccessibleName("Edit planning record");
-  await expect(page.locator(".architecture-detail")).toContainText(
-    /Not said yet: [^.]*evidence/,
-  );
+    page.getByRole("button", { name: "Edit planning record" }),
+  ).toBeVisible();
   await mkdir(browserEvidence("product-audit"), { recursive: true });
   await page.screenshot({
     path: browserEvidence("product-audit/planning-overview.png"),

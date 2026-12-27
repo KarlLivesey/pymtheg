@@ -7,7 +7,7 @@ import type {
   SlateCount,
   SlateKind,
 } from "../../../src/shared/plan-list";
-import { drifted, shownItemState } from "../ui/state";
+import { drifted, shownItemState, waitsForYou } from "../ui/state";
 
 /** In the order they stand in what explains them. */
 export const looks = ["laid", "slipped", "half", "waits", "open"] as const;
@@ -18,7 +18,7 @@ export type IsYours = (question: string) => boolean;
 export function lookOf(slate: SlateKind, isYours: IsYours) {
   const { state, kind, drift, waitsForAnswers } = slate;
   if (waitsForAnswers?.some(isYours))
-    return { look: "waits" as const, word: "waits for you" };
+    return { look: "waits" as const, word: waitsForYou.word };
   const own = shownItemState(state, kind),
     { mark, word } = drift ? drifted(own) : own;
   const look: Look =
