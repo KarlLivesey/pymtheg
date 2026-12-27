@@ -21,7 +21,7 @@ export function FileRecord({
         <div className="design-context">
           <span>{symbol.kind} in the design files</span>
         </div>
-        <h2>{symbol.name}</h2>
+        <h2 tabIndex={-1}>{symbol.name}</h2>
         <Button look="primary" onClick={onOpen}>
           Open in Designs
         </Button>

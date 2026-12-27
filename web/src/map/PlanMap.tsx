@@ -74,11 +74,16 @@ export function PlanMap({
   // One stop for Tab: the record one was on, or the chosen one.
   const [at, setAt] = useState<string>();
   const ids = new Set(courses.flatMap(({ slates }) => slates.map((s) => s.id)));
-  const stop = [at, chosen, courses[0]?.slates[0]?.id].find(
+  const [firstOfAll] = ids;
+  const stop = [at, chosen, firstOfAll].find(
     (id) => id !== undefined && ids.has(id),
   );
   const others = plan.others + plan.courses.length - courses.length;
   const loose = plan.version ? `Not in ${plan.version.title}` : "No group";
+  // As the list says it.
+  const ungrouped = courses.some(({ of }) => of === "group")
+    ? "No group"
+    : (plan.version?.title ?? "No group");
   // What one came to by the search or by a name beside the map is in sight.
   useEffect(() => {
     if (around?.id !== undefined)
@@ -97,20 +102,19 @@ export function PlanMap({
       preventScroll: true,
     });
   }, [names]);
-  const slate = (one: MapSlate) => {
+  const slate = (one: MapSlate, isFile: boolean) => {
     const { look, word } = lookOf(one, isYours),
       isNamed = names.has(one.id);
     const how = goingWith.get(one.id),
       goes = how && goesAs[how];
-    // The design files say nothing of how far they are.
-    const isFile = one.state === "";
     const says = `${one.title}, ${isFile ? one.kind : word}`;
     return (
       <a
         key={one.id}
         href={writeAddress({
           view: "plan",
-          show: "map",
+          // Of two with one ID each has its place in the list alone.
+          ...(one.conflict ? {} : { show: "map" }),
           [isFile ? "selected" : "record"]: one.id,
         })}
         className={isNamed ? "map-slate" : `roof-slate ${isFile ? "" : look}`}
@@ -160,7 +164,10 @@ export function PlanMap({
         const named = course.slates.filter(({ id }) => names.has(id)),
           rest = course.slates.filter(({ id }) => !names.has(id)),
           left = course.total - course.slates.length;
-        const name = course.name || loose,
+        const name =
+            course.name || (course.of === "ungrouped" ? ungrouped : loose),
+          inGroup: { group?: string } =
+            course.of === "group" ? { group: name } : {},
           all = course.total.toLocaleString("en"),
           isFiles = course.id === filesCourse,
           said =
@@ -183,20 +190,41 @@ export function PlanMap({
                 >
                   {name}
                 </a>
+              ) : course.of === "part" && !isFiles ? (
+                <a
+                  href={writeAddress({
+                    view: "plan",
+                    show: "map",
+                    record: course.id,
+                  })}
+                  onClick={(event) => follow(event, () => onChoose(course.id))}
+                >
+                  {name}
+                </a>
               ) : (
                 name
               )}{" "}
               <small>{said}</small>
             </h2>
             <div className="map-slates">
-              {named.map(slate)}
+              {named.map((one) => slate(one, isFiles))}
               {rest.length > 0 && (
-                <span className="map-rest">{rest.map(slate)}</span>
+                <span className="map-rest">
+                  {rest.map((one) => slate(one, isFiles))}
+                </span>
               )}
               {left > 0 && (
-                <span className="map-left">
-                  and {left.toLocaleString("en")} more
-                </span>
+                <a
+                  className="map-left"
+                  href={writeAddress({ view: "plan", ...inGroup })}
+                  onClick={(event) =>
+                    follow(event, () => onList(inGroup.group))
+                  }
+                >
+                  {course.slates.length > 0 &&
+                    `and ${left.toLocaleString("en")} more `}
+                  in the list
+                </a>
               )}
             </div>
           </div>

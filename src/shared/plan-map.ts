@@ -18,7 +18,9 @@ export type CourseOf =
   | "group"
   /** The record that they are all part of. */
   | "part"
-  /** Neither of the two. */
+  /** In the open version, and neither of the two. */
+  | "ungrouped"
+  /** Nothing: with a version open they are not in it. */
   | "loose";
 export interface MapCourse {
   /** The same as long as the plan has it. */

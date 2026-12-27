@@ -72,6 +72,11 @@
 .map-slate[data-look="waits"] {
   background: var(--lichen-bg);
 }
+.map-slate[data-look="file"] {
+  /* The ground alone is hardly another than the page's. */
+  border-color: light-dark(#bda6d6, #6d5891);
+  background: var(--violet-bg);
+}
 .map-slate:hover {
   border-color: var(--slate-open);
 }
@@ -155,9 +160,6 @@
 .plan-map[data-large][data-chosen] .map-rest {
   --line-high: 16px;
   --wide: 9px;
-}
-.map-slate[data-look="file"] {
-  background: var(--violet-bg);
 }
 .map-slate small {
   color: var(--ink-2);

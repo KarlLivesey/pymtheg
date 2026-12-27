@@ -29,7 +29,9 @@ export const atRecord = (id: string): DesignPosition => ({
 export function mapPosition(address: Address, more: unknown): DesignPosition {
   const saved = position.safeParse(more);
   if (saved.success) return saved.data;
-  const { group, record = group, selected } = address;
+  const { group, selected } = address;
+  const { record = planRecord.safeParse(selected).success ? selected : group } =
+    address;
   if (planRecord.safeParse(record).success) return atRecord(record!);
   return { stop: null, declaration: selected || null };
 }

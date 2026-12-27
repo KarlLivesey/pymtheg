@@ -6,7 +6,6 @@
  * plan too large to send is counted, with the records that hold it together
  * named. */
 import type { DatabaseSync as Database } from "node:sqlite";
-import { countedAs } from "../architecture/plan-version-status.js";
 import { isBuiltKnown } from "../architecture/plan-code.js";
 import { readFresh } from "../architecture/plan-rows.js";
 import {
@@ -24,11 +23,11 @@ import {
   type MapTies,
   type PlanMap,
 } from "../shared/plan-map.js";
-import type { SlateKind } from "../shared/plan-list.js";
 import { StudioError } from "./errors.js";
 import type { PlanStanding } from "./plan-standing.js";
 import { groupsOf, recordNode } from "./record-groups.js";
-import { doneStatuses } from "./service-plan-list.js";
+import { counting, kindOf } from "./plan-roof.js";
+import { doneStatuses, questionsAskedBefore } from "./service-plan-list.js";
 
 const slatesAtMost = 1500;
 const coursesAtMost = 60;
@@ -38,12 +37,6 @@ const tiesAtMost = 60;
 
 const listed = (names: readonly string[]) =>
   names.map((name) => `'${name}'`).join();
-const statesAs = (as: "done" | "gone") =>
-  listed(
-    Object.entries(countedAs)
-      .filter(([, one]) => one === as)
-      .map(([state]) => state),
-  );
 
 /** The tables the map is laid in. */
 const tables = ["records", "links", "entries", "groups", "once", "tied", "laid"]
@@ -54,7 +47,7 @@ const tables = ["records", "links", "entries", "groups", "once", "tied", "laid"]
 function copyPlan(db: Database, version: string | undefined) {
   db.exec(
     `${tables};
-     CREATE TEMP TABLE map_records AS SELECT document, position, id, kind, title, parent FROM plan_records;
+     CREATE TEMP TABLE map_records AS SELECT document, position, id, kind, title, parent, status FROM plan_records;
      CREATE TEMP TABLE map_links AS SELECT source, target, kind FROM plan_record_links;
      CREATE TEMP TABLE map_entries (item TEXT PRIMARY KEY, grp TEXT, place INTEGER) WITHOUT ROWID;`,
   );
@@ -65,7 +58,8 @@ function copyPlan(db: Database, version: string | undefined) {
 }
 /** Every record with its course, how it stands, and how many others it goes
  * with, of those that are there once. What was dropped from the version is of
- * its parts again, or loose. */
+ * its parts again, or loose. One of two with the same ID stands as it says
+ * itself: nothing else is known to be about it. */
 function layRecords(db: Database) {
   db.exec(
     `CREATE INDEX temp.map_records_id ON map_records (id);
@@ -84,34 +78,54 @@ function layRecords(db: Database) {
      CREATE TEMP TABLE map_laid AS
      SELECT r.id, r.title, r.document, r.position, e.place,
        CASE WHEN e.grp <> '' THEN 'group:' || e.grp
-         WHEN g.grp <> '' THEN g.grp ELSE 'loose' END AS course,
-       IFNULL(s.state, IFNULL(p.state, '')) AS state, r.kind,
-       t.id IS NOT NULL AS drift, o.asks,
-       CASE WHEN e.item IS NULL THEN IFNULL(s.state, '') IN (${listed(doneStatuses)})
-         ELSE p.state IN (${statesAs("done")}) END AS done,
+         WHEN g.grp <> '' THEN g.grp
+         WHEN e.item IS NOT NULL THEN 'ungrouped' ELSE 'loose' END AS course,
+       COALESCE(s.state, p.state, r.status, '') AS state, r.kind,
+       t.id IS NOT NULL AS drift, NULL AS asks,
+       CASE WHEN e.item IS NULL THEN COALESCE(s.state, r.status, '') IN (${listed(doneStatuses)})
+         ELSE p.state IN (${counting("done")}) END AS done,
        IFNULL(n.ties, 0) AS ties,
-       COUNT(*) OVER (PARTITION BY r.id) > 1 AS twice
+       u.id IS NULL AS twice
      FROM temp.map_records AS r
      JOIN temp.map_groups AS g ON g.document = r.document AND g.position = r.position
-     LEFT JOIN temp.progressed AS p ON p.item = r.id AND p.state NOT IN (${statesAs("gone")})
+     LEFT JOIN temp.map_once AS u ON u.id = 'plan:' || r.id
+     LEFT JOIN temp.progressed AS p ON p.item = substr(u.id, 6) AND p.state NOT IN (${counting("gone")})
      LEFT JOIN temp.map_entries AS e ON e.item = p.item
-     LEFT JOIN (SELECT id, COUNT(DISTINCT other) AS ties FROM temp.map_tied GROUP BY id) AS n ON n.id = 'plan:' || r.id
-     LEFT JOIN temp.standing AS s ON s.id = r.id
-     LEFT JOIN temp.trouble AS t ON t.id = 'plan:' || r.id AND t.drift = 1
-     LEFT JOIN temp.ordered AS o ON o.id = 'plan:' || r.id;
+     LEFT JOIN (SELECT id, COUNT(DISTINCT other) AS ties FROM temp.map_tied GROUP BY id) AS n ON n.id = u.id
+     LEFT JOIN temp.standing AS s ON s.id = substr(u.id, 6)
+     LEFT JOIN temp.trouble AS t ON t.id = u.id AND t.drift = 1;
      CREATE INDEX temp.map_laid_id ON map_laid (id);`,
   );
+  layQuestions(db);
+}
+/** Writes to each record the questions it waits for, as the list tells them.
+ * Asked for those alone that can have any: what is done waits for none. */
+function layQuestions(db: Database) {
+  const needed = `SELECT t.id, t.other FROM temp.map_tied AS t
+    JOIN temp.map_laid AS q ON q.id = substr(t.other, 6) AND q.kind = 'question'
+    WHERE t.out = 1 AND t.kind = 'depends-on'`;
+  const own = db.prepare(`${needed} AND t.id = ? ORDER BY t.rowid`);
+  const rows = db
+    .prepare(
+      `SELECT 'plan:' || id AS id, kind, state FROM temp.map_laid
+       WHERE NOT twice AND state NOT IN (${listed(doneStatuses)}) AND (kind = 'question'
+         OR 'plan:' || id IN (SELECT id FROM temp.ordered WHERE asks <> '[]')
+         OR 'plan:' || id IN (SELECT id FROM (${needed})))`,
+    )
+    .all()
+    .map((row) => ({
+      id: String(row.id),
+      kind: String(row.kind),
+      status: String(row.state),
+    }));
+  const keep = db.prepare("UPDATE temp.map_laid SET asks = ? WHERE id = ?");
+  for (const [id, asks] of questionsAskedBefore(db, rows, (id) =>
+    own.all(id).map((row) => String(row.other).slice(5)),
+  ))
+    if (asks.length) keep.run(JSON.stringify(asks), id.slice(5));
 }
 
 type Row = Record<string, unknown>;
-const kindOf = (row: Row): SlateKind => ({
-  state: String(row.state),
-  kind: String(row.kind),
-  ...(row.drift ? { drift: true as const } : {}),
-  ...(typeof row.asks === "string" && row.asks !== "[]"
-    ? { waitsForAnswers: JSON.parse(row.asks) as string[] }
-    : {}),
-});
 const slateOf = (row: Row): MapSlate => ({
   id: recordNode(
     String(row.id),
@@ -160,23 +174,23 @@ const versionOpen = (db: Database) =>
 /** Before the first record. */
 export const emptyMap: PlanMap = { courses: [], others: 0, total: 0 };
 
-/** The courses in their order: the version's groups as it has them, then what
- * has parts, then the rest. */
+/** The courses in their order: the version's groups as it has them and what is
+ * in it without one, then what has parts, then the rest. */
 function coursesOf(db: Database): Omit<MapCourse, "slates" | "counts">[] {
   const titleOf = db.prepare(
     "SELECT title FROM temp.map_laid WHERE id = ? LIMIT 1",
   );
   return db
     .prepare(
-      "SELECT course, COUNT(*) AS n, SUM(done) AS done FROM temp.map_laid GROUP BY course ORDER BY course = 'loose', MIN(place) IS NULL, MIN(place), MIN(document), MIN(position)",
+      "SELECT course, COUNT(*) AS n, SUM(done) AS done FROM temp.map_laid GROUP BY course ORDER BY course = 'loose', MIN(place) IS NULL, course = 'ungrouped', MIN(place), MIN(document), MIN(position)",
     )
     .all()
     .map((row) => {
       const id = String(row.course),
         of: CourseOf = id.startsWith("group:")
           ? "group"
-          : id === "loose"
-            ? "loose"
+          : id === "loose" || id === "ungrouped"
+            ? id
             : "part";
       return {
         id,

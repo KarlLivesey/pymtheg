@@ -3274,6 +3274,38 @@ test("a planning record shows its requirement links to code and their state afte
       ).asks.map(({ id }) => id),
       ["plan:" + saved.question],
     );
+    // The map says of each record what the list says of it, in the version or
+    // not, and what is in the version without a group is not called outside.
+    const question = "plan:" + saved.question;
+    await ok("architecture/plan", {
+      revision: (await ok("architecture")).index.id,
+      label: "Plan N10",
+      item: {
+        ...newPlanItem("N10"),
+        kind: "function",
+        title: "outside",
+        links: [{ kind: "depends-on", target: question }],
+      },
+    });
+    const { courses } = await ok("architecture/plan-map"),
+      onMap = courses.flatMap(({ slates }) => slates),
+      inList = (await ok("architecture/plan-list?view=all&limit=1000")).items;
+    const standsAs = (rows, state) =>
+      rows
+        .filter((row) => row.id.startsWith("plan:"))
+        .map((row) => [row.id, row[state], row.waitsForAnswers])
+        .toSorted(([a], [b]) => (a < b ? -1 : 1));
+    assert.deepEqual(standsAs(onMap, "state"), standsAs(inList, "status"));
+    for (const id of [question, "plan:N10"])
+      assert.deepEqual(onMap.find((one) => one.id === id).waitsForAnswers, [
+        saved.question,
+      ]);
+    const courseOf = (id) =>
+      courses.find(({ slates }) => slates.some((one) => one.id === id)).of;
+    assert.deepEqual(
+      [courseOf("plan:N1"), courseOf("plan:N10")],
+      ["ungrouped", "loose"],
+    );
     // The file of a record's code is the one its links are found in now.
     const withCode = listed.find(({ code }) => code);
     assert.equal(

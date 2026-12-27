@@ -171,7 +171,11 @@ export async function askPlan<W extends PlanAsk["what"]>(
 ): Promise<PlanAnswers[W]> {
   await loadDesignTextForRead(service.root);
   const store = await openArchitecture(service.architecture);
-  if (!store) throw new StudioError(404, "There is no plan yet.");
+  if (!store) {
+    // The map has the design files as well, and says how a plan begins.
+    if (asked.what === "map") return emptyMap as PlanAnswers[W];
+    throw new StudioError(404, "There is no plan yet.");
+  }
   const large = isLarge(store);
   let reader = readers.get(service);
   if (!reader)

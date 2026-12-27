@@ -148,6 +148,20 @@ export function MapView({
     (slate ?? view.current)?.focus({ preventScroll: true });
   }, [position]);
 
+  // Without room beside the map the record takes its place once it is read:
+  // the focus goes along, and with it the keys that lead back.
+  const shownRecord = record.last?.id;
+  useLayoutEffect(() => {
+    const page = view.current,
+      map = page?.querySelector<HTMLElement>(".map-scroll");
+    if (chosen === undefined || !map || map.offsetParent) return;
+    const at = document.activeElement;
+    if (at === document.body || map.contains(at))
+      (
+        page!.querySelector<HTMLElement>(".design-focus h2[tabindex]") ?? page!
+      ).focus({ preventScroll: true });
+  }, [chosen, shownRecord]);
+
   const views = (
     <PlanViews
       current="map"
@@ -225,7 +239,10 @@ export function MapView({
           event.key !== "Escape" ||
           event.defaultPrevented ||
           chosen === undefined ||
-          !(event.target as Element).closest(".plan-map, .design-focus") ||
+          !(
+            event.target === event.currentTarget ||
+            (event.target as Element).closest(".plan-map, .design-focus")
+          ) ||
           (event.target as Element).closest("dialog")
         )
           return;
