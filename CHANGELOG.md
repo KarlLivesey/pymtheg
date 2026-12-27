@@ -2,29 +2,31 @@
 
 ## 0.9.21
 
-Questions are now in Studio: see what waits for your answer as soon as you open it, answer with one press or in your own words, and go on with the talk under it. Answering a question no longer raises a false alarm.
+Questions are now in Studio: see what waits for your answer as soon as you open it, answer with one press or in your own words, and go on with the talk under it. To ask a new question you still need the command line or an agent.
 
 Upgrading from 0.9.20 does not change your planning database, and nothing is indexed again.
 
 ### Studio: questions
 
-- Home begins with what waits for you. The question that holds up most is open and can be answered there; up to three more stand below it. A number at Home and beside "Questions" says how many wait (#2835).
+- Home begins with what waits for you. The question that holds up most is open and can be answered there; the next few stand below it. A number at Home and beside "Questions" says how many wait (#2835).
 - "Next to build" and "Needs attention" on Home leave questions out, since these have their own place now. The lists they lead to say how many are left out and can show them (#2835).
-- Plan has a new view, "Questions": what waits for you, what waits for others, and what was answered, each with what it holds up and what rests on it (#2831).
+- Plan has a new view, "Questions": what waits for you, what waits for others, what was answered and what was set aside. Each shows what it holds up and what rests on it, and has an address of its own (#2831).
 - Answer with one press on a choice, or in your own words. What stands in the field goes along with a choice. If something is built on your answer already, you are asked before it changes (#2831).
-- "Ask … back" decides nothing. While somebody has asked you back, "Reply" comes first and "Decide" stands beside it (#2834).
-- "Undo" takes your last answer back, as long as nobody has said anything since and the decision was not edited in the plan. It stays in the history (#2834).
+- "Ask … back" decides nothing. If somebody has asked you back, you can reply without deciding (#2834).
+- "Undo" takes back the last answer you gave in Studio, as long as nobody has said anything since and the decision was not edited in the plan. It stays in the history. If something is built on the answer, you are asked first (#2834).
 - Answers and what is said between them are shown together in order of time. You can add something to a settled question without changing the decision, and agree when an agent says that it is resolved (#2834).
-- What you write is kept over another view, a reload, a save that fails, and somebody else's answer (#2831).
-- If Git has no name for you here, or you do not trust the project, Studio asks once who you are (#2834).
+- What you have written and not sent stays in the browser tab: over another view, a reload, a save that fails, and somebody else's answer (#2831).
+- If Git has no name for you here, or you do not trust the project, Studio asks who you are before you answer. The browser remembers it for that address of Studio; at another port you are asked again. Until then, questions for you by name are not among those that wait for you (#2834).
 
 ### Fixes
 
-- After you answered a question, its decision and what had waited for it stood under "Needs attention" as "a linked record changed". That is gone, also for answers given with 0.9.20. Evidence that was recorded for another answer is still told as out of date (#2834).
+- After you answered a question, its decision and what had waited for it stood under "Needs attention" as "a linked record changed". That is gone for questions that were asked with `pymtheg questions` or by an agent's `questions` tool, also for answers given with 0.9.20. It can still happen for a question that was added as a plain record, with `plan add --kind question`. Evidence that was recorded for another answer is still told as out of date (#2834).
 
 ### For scripts
 
-- Studio's HTTP interface has `/api/questions`, `/api/questions/one`, `/api/questions/answer`, `/api/questions/take-back` and `/api/questions/write` (#2831, #2834).
+- Studio's HTTP interface has `/api/questions` and `/api/questions/one` (GET), and `/api/questions/answer`, `/api/questions/take-back` and `/api/questions/write` (POST) (#2831, #2834).
+- `/api/architecture/plan-list` takes `withoutQuestions=1` for the views `next` and `attention` and then says in `questions` how many were left out. A row that waits for a question names it in `trouble.waitsForAnswer` (#2835).
+- A question read with `--json` or over MCP can have `askedBack`, and its answer `choice` (#2831, #2834).
 
 ## 0.9.20
 
