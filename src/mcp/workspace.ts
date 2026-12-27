@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { noNews, type News } from "../architecture/questions-news.js";
 import { otherPlansLine } from "../architecture/other-plans.js";
+import { insideFolder } from "../project/repository-programs.js";
 import { designFilesReport } from "../architecture/design-report.js";
 import { vouchForReads } from "../architecture/design-vouch.js";
 import {
@@ -349,9 +350,15 @@ export async function project(
     inventoryId,
     options,
   );
-  const others = options.offset
-    ? ""
-    : otherPlansLine(workspace.root, workspace.root);
+  // An agent types the command where the server was started, or in the project
+  // when that was somewhere else.
+  const here = process.cwd(),
+    others = options.offset
+      ? ""
+      : otherPlansLine(
+          workspace.root,
+          insideFolder(here, workspace.root) ? here : workspace.root,
+        );
   return {
     ...page,
     initialised: page.workspace !== null,
