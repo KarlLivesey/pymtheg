@@ -67,6 +67,14 @@ import {
   timeAfter,
 } from "./question-talk-files.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
+import {
+  bringPhotos,
+  notesOf,
+  photosNow,
+  withPhotosKept,
+  type NewPhoto,
+  type PhotoNow,
+} from "./photo-files.js";
 import type { PlanItem } from "./schema.js";
 import {
   type Reading,
@@ -620,12 +628,11 @@ export async function takeAnswers(input: WriteInput): Promise<TakenAnswer[]> {
       const one = await takeOne(input, name);
       if (one) taken.push(one);
     }
-    if (isOwn)
-      bringTalk(
-        root,
-        roots.map((one) => ({ root: one, base: onThisMachine })),
-        name,
-      );
+    if (isOwn) {
+      const from = roots.map((one) => ({ root: one, base: onThisMachine }));
+      bringTalk(root, from, name);
+      bringPhotos(root, from, name);
+    }
   }
   return taken;
 }
@@ -1078,6 +1085,8 @@ export interface WrittenMessage {
   waitsFor?: string;
   /** The last message says the same: nothing was written. */
   already: boolean;
+  /** Those that came with it, and where they are. */
+  photos?: PhotoNow[];
 }
 /** Writes under a question, which answers nothing: a remark, asking back, or
  * that it is resolved. It goes into the design folder, and with it into Git,
@@ -1088,13 +1097,15 @@ export async function writeToQuestion(
     by: Who;
     words?: string | undefined;
     does?: Does | undefined;
+    /** Beside words, since 0.9.24 shows a message without any as none. */
+    photos?: readonly NewPhoto[];
     now?: Date;
   },
 ): Promise<WrittenMessage> {
   const id = bare(input.question),
     words = input.words?.trim(),
-    { by, does } = input;
-  if (!words && does !== "resolves" && does !== "opens")
+    { by, does, photos = [] } = input;
+  if (!words && (photos.length || (does !== "resolves" && does !== "opens")))
     throw new PlanVersionError("invalid-input", "Say something: words.");
   if (words && words.length > 4000)
     throw new PlanVersionError(
@@ -1132,21 +1143,22 @@ export async function writeToQuestion(
       at: timeOfNext(question, input.now),
       ...(words ? { words } : {}),
       ...(does ? { does } : {}),
+      ...notesOf(photos),
     };
     // To another checkout's question it goes there first, and into the design
     // from there.
-    return !addNext(
-      { root: now.root, base: question.owner ? onThisMachine : inDesign },
-      name,
-      message,
-      last,
+    const base = question.owner ? onThisMachine : inDesign;
+    const isNew = withPhotosKept(now.root, name, photos, () =>
+      addNext({ root: now.root, base }, name, message, last),
     );
+    return { isNew, photos: photosNow(now.root, id, name, message) };
   });
   const { waitsFor, askedIn } = await afterwards(input, id);
   return {
     question: id,
     ...(askedIn ? { askedIn } : {}),
     ...(waitsFor === undefined ? {} : { waitsFor }),
-    already: written,
+    already: !written.isNew,
+    ...(written.photos.length ? { photos: written.photos } : {}),
   };
 }

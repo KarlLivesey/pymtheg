@@ -100,11 +100,17 @@ export function readTalkFile(folder: string, file: string): unknown {
 }
 /** Writes a file: whole, or not at all. One for this machine alone is out of
  * Git's sight from the first on. */
-export function writeTalkFile(
+export const writeTalkFile = (
   place: TalkPlace,
   name: string,
   file: string,
   value: unknown,
+) => writeTalkBytes(place, name, file, JSON.stringify(value, null, 2) + "\n");
+export function writeTalkBytes(
+  place: TalkPlace,
+  name: string,
+  file: string,
+  bytes: string | Buffer,
 ) {
   if (place.base === onThisMachine)
     // Here, not above: another ignore file there may be committed, and say less.
@@ -112,9 +118,7 @@ export function writeTalkFile(
   const folder = talkFolder(place, name, true)!,
     staged = join(folder, `.${randomUUID()}.tmp`);
   try {
-    writeFileSync(staged, JSON.stringify(value, null, 2) + "\n", {
-      flag: "wx",
-    });
+    writeFileSync(staged, bytes, { flag: "wx" });
     renameSync(staged, join(folder, file));
   } catch (error) {
     rmSync(staged, { force: true });
@@ -230,11 +234,13 @@ export function bringTalk(
   root: string,
   from: readonly TalkPlace[],
   name: string,
+  isMeant: (message: Message) => boolean | undefined = () => true,
 ) {
   const here = talkFiles([{ root, base: inDesign }], name);
   for (const [file, folder] of talkFiles(from, name)) {
     if (here.has(file)) continue;
     const message = messageSchema.safeParse(readTalkFile(folder, file)).data;
-    if (message) writeTalkFile({ root, base: inDesign }, name, file, message);
+    if (message && isMeant(message))
+      writeTalkFile({ root, base: inDesign }, name, file, message);
   }
 }
