@@ -370,7 +370,12 @@ export async function architectureReadRoutes({
     const head = await architectureHead(service.architecture);
     if (!head) return send(null);
     // What a view cannot do is refused, never left out of the answer.
-    for (const name of ["state", "conflicts", "withoutCheck"] as const)
+    for (const name of [
+      "state",
+      "conflicts",
+      "withoutCheck",
+      "withoutQuestions",
+    ] as const)
       if (param(name) && !viewFilters[view as PlanListView][name])
         throw new StudioError(400, `${view} is not filtered by ${name}`);
     const revision = param("revision");
@@ -398,6 +403,7 @@ export async function architectureReadRoutes({
             group: param("group"),
             conflicts: param("conflicts") === "1",
             withoutCheck: param("withoutCheck") === "1",
+            withoutQuestions: param("withoutQuestions") === "1",
             offset: number("offset", 0, Number.MAX_SAFE_INTEGER),
             limit: Math.max(1, number("limit", 100, 1000)),
           },

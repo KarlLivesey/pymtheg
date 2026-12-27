@@ -14,9 +14,12 @@ const views = [
 
 export function PlanViews({
   current,
+  waits,
   onChoose,
 }: {
   current: string;
+  /** How many questions wait for whoever is here. */
+  waits: number;
   onChoose: (view: string) => void;
 }) {
   const phone = usePhone();
@@ -25,9 +28,13 @@ export function PlanViews({
     <Slot name={phone ? "where" : "views"}>
       <Segmented
         label="Views of the plan"
-        options={
-          current === "changes" ? [...views, ["changes", "History"]] : views
-        }
+        options={[
+          ...views.map(
+            ([id, title]) =>
+              [id, title, id === "questions" ? waits : 0] as const,
+          ),
+          ...(current === "changes" ? [["changes", "History"] as const] : []),
+        ]}
         value={current}
         onChange={onChoose}
       />

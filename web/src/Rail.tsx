@@ -8,6 +8,7 @@ import { places, writeAddress, type Place } from "./address";
 import { keepPreference, savedPreference } from "./preferences";
 import { IconButton } from "./ui/IconButton";
 import { Menu } from "./ui/Menu";
+import { WaitsCount } from "./ui/WaitsCount";
 import { placeKeys } from "./useStudioKeys";
 import "./rail.css";
 
@@ -56,6 +57,7 @@ export function Rail({
   project,
   title,
   current,
+  waits,
   inert,
   onGo,
   foot,
@@ -64,6 +66,8 @@ export function Rail({
   /** The project's full path or name, shown on its name. */
   title: string | undefined;
   current: Place;
+  /** How many questions wait for whoever is here. */
+  waits: number;
   inert: boolean;
   onGo: (place: Place) => void;
   foot: readonly {
@@ -104,10 +108,18 @@ export function Rail({
             aria-label={placeNames[place]}
             aria-current={current === place ? "page" : undefined}
             title={`${placeNames[place]} (G ${placeKeys[place]})`}
+            aria-description={
+              place === "home" && waits
+                ? waits === 1
+                  ? "1 question waits for you"
+                  : `${waits} questions wait for you`
+                : undefined
+            }
             onClick={(event) => follow(event, () => onGo(place))}
           >
             {signs[place]}
             <span className="rail-name">{placeNames[place]}</span>
+            {place === "home" && <WaitsCount waits={waits} />}
           </a>
         ))}
       </div>

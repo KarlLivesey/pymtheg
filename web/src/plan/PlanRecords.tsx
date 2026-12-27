@@ -25,6 +25,7 @@ const noFilters = {
   owner: "",
   group: "",
   conflicts: false,
+  withoutQuestions: false,
 };
 
 const widths: Widths = {
@@ -100,7 +101,15 @@ export function PlanRecords({
   const [ownerQuery, setOwnerQuery] = useState("");
   const { view, query, kind, owner, state, group, conflicts, withoutCheck } =
     filters;
-  const narrowed = !!(query || kind || owner || state || group || conflicts);
+  const narrowed = !!(
+    query ||
+    kind ||
+    owner ||
+    state ||
+    group ||
+    conflicts ||
+    head?.questions
+  );
   const clear = () => {
     setOwnerQuery("");
     onFilter(noFilters);
@@ -229,6 +238,21 @@ export function PlanRecords({
             onAll={() => onFilter({ ...noFilters, view: "all" })}
           />
         )}
+        {own && !!head?.questions && (
+          <p className="plan-list-more">
+            {head.questions === 1
+              ? "1 question is"
+              : `${head.questions.toLocaleString("en")} questions are`}{" "}
+            left out.{" "}
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => onFilter({ withoutQuestions: false })}
+            >
+              Show {head.questions === 1 ? "it" : "them"} too
+            </button>
+          </p>
+        )}
         {view === "attention" && own && !!head?.withoutCheck && (
           <p className="plan-list-more">
             {withoutCheck
@@ -237,7 +261,12 @@ export function PlanRecords({
             <button
               type="button"
               className="text-link"
-              onClick={() => onFilter({ withoutCheck: !withoutCheck })}
+              onClick={() =>
+                onFilter({
+                  withoutCheck: !withoutCheck,
+                  withoutQuestions: false,
+                })
+              }
             >
               {withoutCheck ? "Show what is wrong" : "Show them"}
             </button>

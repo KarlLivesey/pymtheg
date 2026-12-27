@@ -90,6 +90,17 @@
   stroke: currentColor;
   stroke-width: 1.6;
 }
+.rail-places a {
+  position: relative;
+}
+.rail-places .waits-count {
+  margin-left: auto;
+}
+.rail.folded .waits-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
 .rail-foot {
   margin-top: auto;
   padding-top: var(--space-4);
@@ -111,6 +122,11 @@
   }
   .rail.auto .rail-name {
     display: none;
+  }
+  .rail.auto .waits-count {
+    position: absolute;
+    top: 0;
+    right: 0;
   }
 }
 .menu:has(> .rail-more) {
@@ -150,6 +166,15 @@
   /* As wide as its word asks: a long one does not touch the next. */
   .rail-places a {
     flex: 1 1 auto;
+  }
+  .rail-places .waits-count {
+    position: absolute;
+    top: 1px;
+    right: auto;
+    left: calc(50% + 7px);
+    min-width: 16px;
+    padding: 0 3px;
+    line-height: 16px;
   }
   .rail .rail-places a[aria-current] {
     background: none;

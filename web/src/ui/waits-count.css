@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: MIT */
+.waits-count {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: var(--space-1);
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #f0c36b;
+  color: #2b2005;
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}

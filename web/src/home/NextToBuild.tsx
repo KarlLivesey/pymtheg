@@ -18,7 +18,6 @@ import { VersionProgress } from "./VersionProgress";
 /** Settled by a person's answer, not by code. */
 const toAnswer: Record<string, string> = {
   decision: "to decide",
-  question: "to answer",
   risk: "to settle",
 };
 
@@ -35,6 +34,7 @@ export function NextToBuild({
   list,
   acceptance,
   noRecords,
+  onQuestions,
   onOpen,
   onAll,
   onVersion,
@@ -47,6 +47,7 @@ export function NextToBuild({
   acceptance: string | undefined;
   /** The plan holds documents only. */
   noRecords: boolean;
+  onQuestions: () => void;
   onOpen: (record: string) => void;
   onAll: () => void;
   onVersion: (inForm: boolean) => void;
@@ -54,6 +55,7 @@ export function NextToBuild({
   onRetry: () => void;
 }) {
   const version = list.value?.version;
+  const questions = list.value?.questions;
   const [first, ...rest] = list.value?.items ?? [];
   return (
     <section
@@ -97,6 +99,16 @@ export function NextToBuild({
               : "All in build order"}
           </button>
         </>
+      ) : questions ? (
+        <p className="home-quiet">
+          Only questions are left here: what comes next is settled by{" "}
+          {questions === 1 ? "an answer" : "answers"}.{" "}
+          <button type="button" className="text-link" onClick={onQuestions}>
+            {questions === 1
+              ? "1 question"
+              : `${questions.toLocaleString("en")} questions`}
+          </button>
+        </p>
       ) : (
         <NoneLeft
           version={version}

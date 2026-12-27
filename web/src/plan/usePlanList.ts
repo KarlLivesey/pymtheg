@@ -17,6 +17,8 @@ export interface PlanFilters {
   conflicts: boolean;
   /** The records that do not say when they are done. */
   withoutCheck: boolean;
+  /** They have a place of their own, and are left out here. */
+  withoutQuestions: boolean;
 }
 
 export const pageSize = 100;
@@ -42,7 +44,7 @@ export function lineOf(listing: Listing, id: string): number | undefined {
 }
 
 const pathOf = (past: string, filters: PlanFilters, page: number) => {
-  const { conflicts, withoutCheck, ...named } = filters;
+  const { conflicts, withoutCheck, withoutQuestions, ...named } = filters;
   const asks = new URLSearchParams({
     offset: String(page * pageSize),
     limit: String(pageSize),
@@ -52,6 +54,7 @@ const pathOf = (past: string, filters: PlanFilters, page: number) => {
     if (value) asks.set(name, value);
   if (conflicts) asks.set("conflicts", "1");
   if (withoutCheck) asks.set("withoutCheck", "1");
+  if (withoutQuestions) asks.set("withoutQuestions", "1");
   return "architecture/plan-list?" + asks.toString();
 };
 

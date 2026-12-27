@@ -13,6 +13,7 @@ export const everyRecord: PlanFilters = {
   group: "",
   conflicts: false,
   withoutCheck: false,
+  withoutQuestions: false,
 };
 
 /** The filters without those that do nothing in the view. */
@@ -23,6 +24,7 @@ export function forView(filters: PlanFilters): PlanFilters {
     state: acts.state ? filters.state : "",
     conflicts: !!acts.conflicts && filters.conflicts,
     withoutCheck: !!acts.withoutCheck && filters.withoutCheck,
+    withoutQuestions: !!acts.withoutQuestions && filters.withoutQuestions,
   };
 }
 
@@ -36,6 +38,7 @@ export const filtersAt = (address: Address): PlanFilters =>
     group: address.group ?? "",
     conflicts: address.conflicts === "1",
     withoutCheck: address.without === "check",
+    withoutQuestions: address.without === "questions",
   });
 
 export const addressOf = (filters: PlanFilters): Partial<Address> => ({
@@ -46,5 +49,9 @@ export const addressOf = (filters: PlanFilters): Partial<Address> => ({
   owner: filters.owner,
   group: filters.group,
   conflicts: filters.conflicts ? "1" : "",
-  without: filters.withoutCheck ? "check" : "",
+  without: filters.withoutCheck
+    ? "check"
+    : filters.withoutQuestions
+      ? "questions"
+      : "",
 });
