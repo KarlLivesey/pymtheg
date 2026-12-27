@@ -22,6 +22,7 @@ import {
   discardDrafts,
   draftOf,
 } from "../dist/architecture/questions-drafts.js";
+import { askSchema } from "../dist/architecture/question.js";
 import { readQuestion } from "../dist/architecture/questions-read.js";
 import { lookedAt } from "../dist/architecture/questions-seen.js";
 import { openHistory } from "./studio-places.ts";
@@ -978,6 +979,24 @@ try {
   });
   await page.clock.runFor(60_000);
   await expect(why).toContainText("Claude recommended it: nothing is lost");
+  // Offered again it still stands, and says that something waits.
+  const saysOf = (by, reply) =>
+    answerQuestion({ root, source, by, question: counted, reply });
+  await saysOf(claude, {
+    words: "The disk is small.",
+    choices: [{ title: "Those of a day" }, { title: "Only the last" }],
+  });
+  await page.clock.runFor(60_000);
+  await expect(why).toContainText("All of them");
+  await expect(why).toContainText("Other choices were offered since");
+  await expect(why.getByRole("link", { name: "look at them" })).toHaveAttribute(
+    "href",
+    new RegExp(`question=${counted}$`),
+  );
+  await saysOf(sam, { choice: "d" });
+  await page.clock.runFor(60_000);
+  await expect(why).toContainText("Only the last");
+  await expect(why).not.toContainText("offered since");
   await page
     .locator(".plan-row")
     .filter({ hasText: "Keep accepted writes" })
@@ -1148,6 +1167,35 @@ try {
   await page.getByRole("button", { name: "‹ All talk" }).click();
   await expect(list).toContainText("Answered 9");
   await expect(page.locator(".question-page")).toHaveCount(0);
+  // On a phone what sends an answer stands above the bar, also when a whole
+  // text is put in at once and more is said below the field.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await askQuestion({
+    root,
+    source,
+    by: claude,
+    ask: askSchema.parse({
+      title: "Where do copies go?",
+      situation: "A copy needs room.\n\n".repeat(6),
+      choices: ["Here", "Beside it", "Nowhere"].map((title) => ({
+        title,
+        means: "It can be changed later.",
+      })),
+    }),
+  });
+  await page.clock.runFor(60_000);
+  await list.getByText("Where do copies go?").click();
+  const inWords = page.getByPlaceholder("Something else, in your own words…"),
+    decide = page.getByRole("button", { name: "Decide" });
+  await inWords.focus();
+  await inWords.fill("Into the cellar.\n".repeat(5));
+  await expect(decide).toBeEnabled();
+  assert.ok(
+    await decide.evaluate((button) => {
+      const { left, bottom } = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(left + 9, bottom - 3));
+    }),
+  );
   console.log(
     "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location, a code connection and requires parts; a value-equal change is no edit; accessibility passed.",
   );

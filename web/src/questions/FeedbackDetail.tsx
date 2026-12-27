@@ -16,6 +16,7 @@ import {
   keepAnswerDraft,
   useAnswerDraft,
 } from "./answer-drafts";
+import { useStaysInSight } from "./in-sight";
 import { QuestionSign } from "./QuestionSign";
 import { QuestionTurns } from "./QuestionTurns";
 import { forWhom, placeWords, resolvedWords } from "./question-words";
@@ -54,6 +55,8 @@ export function FeedbackDetail({
     words = draft?.words ?? "",
     own = words.trim();
   const [said, setSaid] = useState<{ words: string; total: number }>();
+  const field = useRef<HTMLTextAreaElement>(null),
+    staysInSight = useStaysInSight(field, words);
   const isClaim = !!resolved?.isClaim,
     isResolved = !!resolved && !isClaim;
   const { isSaving, trouble, send } = useQuestionSave(
@@ -176,8 +179,10 @@ export function FeedbackDetail({
             Your word to it
           </label>
           <textarea
+            ref={field}
             id={fieldId}
             className="text-input"
+            onFocus={staysInSight}
             rows={2}
             maxLength={4000}
             placeholder={

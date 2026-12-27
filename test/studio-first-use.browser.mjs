@@ -201,6 +201,22 @@ try {
   await expect(
     graph.getByRole("button", { name: "Open Pricing rules" }),
   ).toBeVisible();
+  // A browser that refuses to keep anything shows Studio all the same.
+  const strict = await (await browser.newContext()).newPage();
+  await strict.addInitScript(() => {
+    const refused = {
+      get() {
+        throw new DOMException("Refused", "SecurityError");
+      },
+    };
+    Object.defineProperty(window, "sessionStorage", refused);
+    Object.defineProperty(window, "localStorage", refused);
+  });
+  await strict.goto(app.url + "&view=home");
+  await strict.getByRole("link", { name: "Plan", exact: true }).click();
+  await expect(
+    strict.locator(".plan-row").filter({ hasText: "Pricing rules" }),
+  ).toBeVisible();
   // One says what one notices from where one is, also while typing, and goes on
   // there. What is not sent is kept.
   await page.getByRole("link", { name: "Plan", exact: true }).click();

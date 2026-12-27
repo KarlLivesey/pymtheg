@@ -3479,6 +3479,9 @@
 .reindex-code {
   overflow-wrap: anywhere;
 }
+.reindex-code > p {
+  margin: 0 0 var(--space-2);
+}
 .reindex-code progress {
   display: block;
   width: 100%;

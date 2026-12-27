@@ -937,6 +937,10 @@ try {
   await page.route("**/api/code-index", (route) =>
     route.fulfill({ json: { id: "told", ...replies[at] } }),
   );
+  // Nothing follows the files in this Studio: it says so, with the way out.
+  await expect(graph.locator(".reindex-code")).toContainText(
+    "does not follow changes to the files here",
+  );
   await graph.getByRole("button", { name: "Re-index code" }).press("Enter");
   const told = graph.locator(".reindex-code");
   const cancel = told.getByRole("button", { name: "Cancel indexing" });

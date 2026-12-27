@@ -24,6 +24,7 @@ import {
   useSayDraft,
   type SayDraft,
 } from "./say-draft";
+import { useStaysInSight } from "./in-sight";
 import { WhoAreYou } from "./WhoAreYou";
 import { useYourName } from "./your-name";
 import "./questions.css";
@@ -215,6 +216,7 @@ function SayForm({
     [trouble, setTrouble] = useState("");
   const isOpen = useRef(false),
     field = useRef<HTMLTextAreaElement>(null);
+  const staysInSight = useStaysInSight(field, `${draft.words}${trouble}`);
   useEffect(() => {
     isOpen.current = true;
     return () => {
@@ -293,6 +295,7 @@ function SayForm({
         maxLength={4000}
         value={draft.words}
         readOnly={isSaving}
+        onFocus={staysInSight}
         onChange={(event) => change({ words: event.target.value })}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey))

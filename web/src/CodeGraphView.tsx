@@ -189,6 +189,7 @@ export function CodeGraphView({
           graphSync={status.autoSync}
           onIndexed={retryStatus}
           focusTarget={graph}
+          saysAge={false}
         />
         <p>
           The graph will appear here once the project is indexed. You can also

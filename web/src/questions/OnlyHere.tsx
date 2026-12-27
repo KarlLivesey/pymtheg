@@ -12,6 +12,7 @@ import {
   keepAnswerDraft,
   useAnswerDraft,
 } from "./answer-drafts";
+import { useStaysInSight } from "./in-sight";
 import { QuestionSign } from "./QuestionSign";
 import { SaveTrouble } from "./SaveTrouble";
 import { useQuestionSave } from "./useQuestionSave";
@@ -49,7 +50,9 @@ export function OnlyHere({
     words = draft?.words ?? "";
   const [isOpen, setOpen] = useState(false),
     [said, setSaid] = useState("");
-  const heading = useRef<HTMLHeadingElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null),
+    field = useRef<HTMLTextAreaElement>(null);
+  const staysInSight = useStaysInSight(field, words);
   const { isSaving, trouble, send } = useQuestionSave(detail, draft, onChanged);
   const saving = isSaving ? "Saving…" : undefined;
   if (!onlyHere.length && !(isOpen || words) && !said)
@@ -184,6 +187,8 @@ export function OnlyHere({
             autoFocus={isOpen && !words}
             value={words}
             readOnly={isSaving}
+            ref={field}
+            onFocus={staysInSight}
             onChange={(event) => {
               setSaid("");
               keepAnswerDraft(fieldOf(question), {
