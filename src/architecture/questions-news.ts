@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-/** What is new to an agent among the questions and the feedback, for it to be told beside
- * something else it asked for. It is told what happened since: what it was not
- * told, has not seen (questions-seen.ts) and did not do itself. The line names
- * the question and says to read it. To be told is not to have looked: no note
- * is moved. */
+/** What is new to an agent among the questions and the feedback, for it to be
+ * told beside something else it asked for. It is told what happened since: what
+ * it was not told, has not seen (questions-seen.ts) and did not do itself. The
+ * line names the question and says to read it. To be told is not to have
+ * looked: no note is moved. */
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { allFeedback, type Feedback } from "./feedback-read.js";
 import { days } from "./question-copies.js";

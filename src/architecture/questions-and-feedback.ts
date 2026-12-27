@@ -5,6 +5,7 @@ import type { CodeLinkOptions } from "./code-links-types.js";
 import { writeToFeedback } from "./feedback-change.js";
 import { readFeedback, type FeedbackDetail } from "./feedback-read.js";
 import { bare } from "./plan-records-read.js";
+import { PlanVersionError } from "./plan-versions.js";
 import { feedbackName } from "./question-talk-files.js";
 import { writeToQuestion } from "./questions-change.js";
 import {
@@ -30,10 +31,16 @@ export const readOne = async (
     ? readFeedback(input)
     : { kind: "question", ...(await readQuestion(input)) };
 
-export const writeUnder = async (
+export async function writeUnder(
   input: Parameters<typeof writeToQuestion>[0] &
     Pick<Parameters<typeof writeToFeedback>[0], "became">,
-) =>
-  (await namesFeedback(input))
-    ? writeToFeedback(input)
-    : writeToQuestion(input);
+) {
+  if (await namesFeedback(input)) return writeToFeedback(input);
+  if (input.became !== undefined)
+    throw new PlanVersionError(
+      "invalid-input",
+      `${input.question} is no feedback: what comes of a question is its answer. Nothing was written.`,
+      [input.question],
+    );
+  return writeToQuestion(input);
+}

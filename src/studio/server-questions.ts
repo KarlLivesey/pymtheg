@@ -282,7 +282,11 @@ export async function questionsRoute({
         error.code === "item-not-found" &&
         url.pathname === "/api/questions/share"
           ? "conflict"
-          : error.code;
+          : // A place that is not there: what was to be said about it is not.
+            error.code === "item-not-found" &&
+              url.pathname === "/api/questions/say"
+            ? "invalid-input"
+            : error.code;
       if (
         req.method === "POST" &&
         (code === "answer-is-built" ||

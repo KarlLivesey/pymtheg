@@ -2296,6 +2296,10 @@ test("what waits for whom is one list, of questions and of feedback", async () =
         await refused("write", { question: jumps, words, became: "R99" }),
         /^There is no record R99\. Nothing was written\./,
       );
+      assert.match(
+        await refused("write", { question: "Q1", words, became: "B" }),
+        /^Q1 is no feedback: .* Nothing was written\./,
+      );
     } finally {
       await client.close();
     }
@@ -2326,6 +2330,9 @@ test("what waits for whom is one list, of questions and of feedback", async () =
         jumps,
         "Q2",
       ]);
+      const nowhere = [{ of: "file", path: "gone.ts" }];
+      const slip = await studio("/say", { words: "Here", about: nowhere });
+      assert.equal(slip.refused, "invalid-input");
       const { saved } = await studio("/say", { words: "Too small" });
       const { question } = saved;
       const page = await studio(`/one?by=Sam&question=${question}`);

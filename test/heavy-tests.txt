@@ -320,6 +320,7 @@
 /^questions an agent is told what stands no more, and what is new$/
 /^questions between worktrees: an answer is given in one and taken in the other$/
 /^questions a draft stays on this machine until a person shares it$/
+/^questions what waits for whom is one list, of questions and of feedback$/
 /^questions feedback is open until a person says that it is resolved$/
 
 # test/r1a-builtin-only.test.mjs
