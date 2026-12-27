@@ -22,8 +22,14 @@ export function heldWords({ state, status, by }: Held): string {
       return "built, its code changed since";
     case "not-built":
       return "not built, as far as the plan can tell";
+    case "same-code":
+      return "not built again: its linked code is as it was when it was planned";
     case "code-gone":
-      return "its code is gone or cannot be checked";
+      return "not built any more: its code is gone";
+    case "not-checked":
+      return "its code could not be checked";
+    case "no-line":
+      return "is there, but has no such line";
     case "not-known":
       return "not known: the code has not been read";
     case "status":
@@ -50,14 +56,23 @@ const isGood = ({ state }: Held) =>
 const isExpected = ({ state }: Held) =>
   ["not-built", "there", "not-answered", "open"].includes(state);
 
-/** It was there where that was written, and is not here. */
+/** It was so, and is no more, or cannot be found. */
+const isLost = ({ was, ...one }: Named) =>
+  !!was &&
+  was.state !== "absent" &&
+  (one.state === "absent" || (isGood(was) && !isGood(one)));
+/** So it was where that was written, and is not here. */
 const isElsewhere = (one: Named, worktree: string | undefined) =>
-  worktree !== undefined && !!one.was && isGood(one.was) && !isGood(one);
-function namedWords(one: Named, kind: LineKind): string {
-  const { name, was } = one;
-  if (was && isGood(was) && !isGood(one))
+  worktree !== undefined && isLost(one);
+function namedWords(one: Named, kind: LineKind, isAlone: boolean): string {
+  const { was } = one,
+    name = one.called ?? one.name;
+  if (was && isLost(one))
     return `${name} ${heldWords(one)} (${heldWords(was)} when this was written)`;
   if (kind !== "done" && isExpected(one)) return name;
+  // Of a file it is only known that it is there, and not what a line beside a
+  // record says of it.
+  if (one.state === "there" && !isAlone) return name;
   if (was && isGood(one) && !isGood(was))
     return `${name} ${heldWords(one)}${one.by ? "," : ""} since`;
   return `${name} ${heldWords(one)}`;
@@ -71,15 +86,15 @@ const headings: Record<LineKind, string> = {
 function lineLines(
   { words, about }: SaidLine,
   kind: LineKind,
-  worktree: string | undefined,
+  { worktree, isGone }: SaidHead,
 ): string[] {
   const elsewhere = about.filter((one) => isElsewhere(one, worktree)),
     named = about
       .filter((one) => !elsewhere.includes(one))
-      .map((one) => namedWords(one, kind));
+      .map((one) => namedWords(one, kind, about.length === 1));
   if (elsewhere.length)
-    named.push(
-      `${elsewhere.map(({ name, was }) => `${name} ${was!.state === "there" ? "there" : heldWords(was!)}`).join(", ")} in worktree ${worktree} then, not here yet`,
+    named.unshift(
+      `${elsewhere.map(({ name, was }) => `${name} ${was!.state === "there" ? "there" : heldWords(was!)}`).join(", ")} in worktree ${worktree}${isGone ? " then, which is gone" : ", not here yet"}`,
     );
   if (!named.length && kind === "done")
     named.push("names nothing that can be looked up");
@@ -95,7 +110,7 @@ export const saidSections = (said: SaidReport): string[] => [
       ? [
           "",
           `${headings[kind]}, says ${said.by.name}`,
-          ...said[kind].flatMap((line) => lineLines(line, kind, said.worktree)),
+          ...said[kind].flatMap((line) => lineLines(line, kind, said)),
         ]
       : [],
   ),
@@ -106,8 +121,19 @@ export const saidSections = (said: SaidReport): string[] => [
       ]
     : []),
 ];
-const whose = ({ by, at, worktree, report }: SaidHead, now: Date) =>
-  `${by.name}, ${moment(at, now)}${worktree === undefined ? "" : `, in worktree ${worktree}`} (${report})`;
+const whose = (said: SaidHead, now: Date) => {
+  const { by, at, worktree, branch, report } = said;
+  return [
+    by.name,
+    moment(at, now),
+    ...(worktree === undefined ? [] : [`in worktree ${worktree}`]),
+    ...(branch === undefined || branch === worktree
+      ? []
+      : [`branch ${branch}`]),
+  ]
+    .join(", ")
+    .concat(` (${report})`);
+};
 /** The sentence, and whose it is. */
 export const saidHead = (said: SaidHead, now: Date): string[] => [
   `“${said.sentence}”`,
@@ -152,6 +178,14 @@ export function whatNow(all: readonly NotFitting[], again: string): string {
           "If it is there, link its code (plan_versions, action plan, items with code) and send the report again. If it is not finished, move the line to inWork.",
         ]
       : []),
+    ...(has("same-code")
+      ? [
+          "What is planned again is built once its linked code changes, or new code is linked.",
+        ]
+      : []),
+    ...(has("no-line")
+      ? ["Name a line that is there, or the file alone."]
+      : []),
     ...(has("absent")
       ? ["What is not found is misnamed, or was never planned."]
       : []),
@@ -161,10 +195,12 @@ export function whatNow(all: readonly NotFitting[], again: string): string {
         ]
       : []),
     ...(has("status")
-      ? ["A decision is done once a person has accepted it."]
+      ? [
+          "What the plan calls proposed, dropped or carried is not done; a person accepts a decision.",
+        ]
       : []),
-    ...(has("code-gone")
-      ? ["Where the code is gone, link what took its place."]
+    ...(has("code-gone") || has("not-checked")
+      ? ["Where the code is gone or cannot be checked, link what is there now."]
       : []),
     `Your words are not what is compared: other words change nothing. If all of it is right as it is, send it again with ${again}; the person then sees both.`,
   ].join(" ");

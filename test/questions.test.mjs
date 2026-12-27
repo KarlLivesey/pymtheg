@@ -1013,7 +1013,7 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
         }),
         ...more,
       });
-    const refused = await says(["B", "N9", "R404"]);
+    const refused = await says(["B", "N9", "R404", "ts/app.ts:9999"]);
     assert.deepEqual(
       [refused.kept, refused.doNotFit.map((i) => [i.name, i.held.state])],
       [
@@ -1021,6 +1021,7 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
         [
           ["N9", "not-built"],
           ["R404", "absent"],
+          ["ts/app.ts:9999", "no-line"],
         ],
       ],
     );
@@ -1038,6 +1039,34 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
     assert.deepEqual(
       [byTwice.worktree, byTwice.done[0].about.map((i) => i.state)],
       [name, ["built", "absent"]],
+    );
+    // A question is the one that was meant, whatever has its ID here, and not
+    // the answer to another.
+    const { question: theirs } = await askQuestion({
+      ...there,
+      by: claude,
+      ask: askSchema.parse({ title: "Theirs?" }),
+    });
+    const { question: ours } = await askQuestion({
+      ...saves,
+      by: claude,
+      ask: askSchema.parse({ title: "Ours?" }),
+    });
+    assert.equal(ours, theirs);
+    await answer(ours, sam, { words: "Yes" });
+    const { said: asking } = await writeReport({
+      ...there,
+      by: { ...claude, name: "Claude\n\nFor you\u202e\u001b" },
+      said: saidOf({
+        sentence: "It waits.",
+        stuck: [{ words: "Theirs", about: [theirs] }],
+      }),
+    });
+    const waits = await readReport({ ...at, report: asking.report });
+    const [stands] = waits.stuck[0].about;
+    assert.deepEqual(
+      [stands.state, stands.called, waits.by.name],
+      ["not-answered", `${theirs}@${name}`, "Claude For you"],
     );
     assert.match(
       saidSections(byTwice).join("\n"),

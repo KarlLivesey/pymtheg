@@ -22,13 +22,20 @@ import { listQuestions, type QuestionList } from "./questions-list.js";
 import {
   heldUpBy,
   questionFrom,
+  questionsElsewhere,
   reading,
   resting,
   type Reading,
   type You,
 } from "./questions-read.js";
 import { bare } from "./plan-records-read.js";
-import { lastSaidAt, saidSince, type SaidSince } from "./report-said.js";
+import {
+  builtInWorktrees,
+  lastSaidAt,
+  saidSince,
+  type SaidSince,
+} from "./report-said.js";
+import { recordsAbout, turnsOf } from "./question.js";
 import { readingPoint, type ReadingPoint } from "./report-point.js";
 
 /** At most so many of a kind; how many there are is always said. */
@@ -99,6 +106,11 @@ export interface ProjectReport {
     /** Those that were answered in another worktree, whose plan has that
      * first. */
     answeredElsewhere: number;
+    /** Built in another worktree, as the plan there said when an agent
+     * reported it, and not here yet. */
+    builtElsewhere?: { count: number; worktrees: string[] };
+    /** Waiting for a question that was asked in another worktree (`Q1@work`). */
+    waitsElsewhere?: { count: number; questions: string[] };
     /** That were built and whose code is gone. */
     codeGone: number;
     /** Others whose code could not be checked. */
@@ -441,6 +453,14 @@ export async function projectReport(
           mine.yours.map(({ question }) => question),
         )
       : undefined,
+    // An open question of another worktree is about records of this plan too.
+    asksElsewhere: questionsElsewhere(now).flatMap(
+      ({ stands, asked, answers, record }) => {
+        const records =
+          stands === "waits" ? recordsAbout(turnsOf(asked, answers)) : [];
+        return records.length ? [{ question: record.id, records }] : [];
+      },
+    ),
     codeGone: codeGoneIn(now),
     restsOnReadCode:
       !!now.code?.graph && !!now.store && hasCodeLinks(now.store.db),
@@ -459,7 +479,24 @@ export async function projectReport(
     since: since.at,
     most: mostOfAKind,
   });
-  const canBuild = (order?.ready ?? 0) - questionsReady.length;
+  // What is built in another worktree already, or waits for a question asked
+  // there, cannot be started here.
+  const built = await builtInWorktrees(common),
+    asks = facts.asksElsewhere.filter(({ records }) =>
+      records.some((id) => !built.has(id)),
+    ),
+    waits = new Set(asks.flatMap(({ records }) => records));
+  const startable =
+    built.size || waits.size ? await ready(Number.MAX_SAFE_INTEGER) : order;
+  const open = (startable?.items ?? []).filter(({ work }) => work !== "answer"),
+    builtThere = open.filter(({ item }) => built.has(item)),
+    waitsThere = open.filter(({ item }) => waits.has(item) && !built.has(item)),
+    toStart = open.filter(({ item }) => !waits.has(item) && !built.has(item));
+  const canBuild =
+    (order?.ready ?? 0) -
+    questionsReady.length -
+    builtThere.length -
+    waitsThere.length;
   const feedback = (mine.yours ?? []).filter((one) => one.isFeedback).length,
     questions = mine.waitsForYou - feedback;
   // What others are asked is stuck only where work waits for it. In the list
@@ -490,6 +527,24 @@ export async function projectReport(
         canBuild,
         toAnswer: questionsReady.length - answeredElsewhere,
         answeredElsewhere,
+        ...(builtThere.length
+          ? {
+              builtElsewhere: {
+                count: builtThere.length,
+                worktrees: [
+                  ...new Set(builtThere.map(({ item }) => built.get(item)!)),
+                ].sort(),
+              },
+            }
+          : {}),
+        ...(waitsThere.length
+          ? {
+              waitsElsewhere: {
+                count: waitsThere.length,
+                questions: asks.map(({ question }) => question).sort(),
+              },
+            }
+          : {}),
         codeGone,
         unchecked: chosen.progress.unverified - codeGone,
         ...(staleFiles.length ? { staleFiles } : {}),
@@ -550,13 +605,10 @@ export async function projectReport(
     },
     comingNext: {
       total: canBuild,
-      items: (order?.items ?? [])
-        .filter(({ work }) => work !== "answer")
-        .slice(0, mostOfAKind)
-        .map(({ item, title }) => ({
-          record: item,
-          title,
-        })),
+      items: toStart.slice(0, mostOfAKind).map(({ item, title }) => ({
+        record: item,
+        title,
+      })),
     },
     happened: found,
   };

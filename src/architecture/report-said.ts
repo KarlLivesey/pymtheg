@@ -9,6 +9,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import {
   existsSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -16,11 +17,16 @@ import {
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { otherCheckouts } from "../shared/git-folders.js";
+import {
+  gitDirectoryOf,
+  otherCheckouts,
+  workTreeRoot,
+} from "../shared/git-folders.js";
 import { linkedWorktree } from "../shared/linked-worktree.js";
 import { keepOutOfGit } from "../storage/local.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { shortNames } from "./feedback-read.js";
+import { bare } from "./plan-records-read.js";
 import { withPlan } from "./plan-snapshot.js";
 import { PlanVersionError } from "./plan-versions.js";
 import { whoSchema, type Who } from "./question.js";
@@ -40,11 +46,17 @@ export const lineKinds = ["done", "inWork", "stuck", "next"] as const;
 export type LineKind = (typeof lineKinds)[number];
 export const mostLines = 12;
 
-const words = z
-  .string()
-  .transform((text) => text.replace(/[\s\p{Cc}]+/gu, " ").trim())
-  .pipe(z.string().min(1).max(200));
-const names = z.array(z.string().trim().min(1).max(300)).max(10);
+/** In one line, and with nothing in it that a terminal obeys or that turns the
+ * direction of what comes after it: it is shown among our own words. */
+const cleaned = (text: string) =>
+  text
+    .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+    .replace(/[\s\p{Cc}]+/gu, " ")
+    .trim();
+const words = z.string().transform(cleaned).pipe(z.string().min(1).max(200));
+const names = z
+  .array(z.string().transform(cleaned).pipe(z.string().min(1).max(300)))
+  .max(10);
 export const lineSchema = z.object({ words, about: names.optional() }).strict();
 /** What somebody hands in. */
 export const saidSchema = z
@@ -64,6 +76,22 @@ export const saidSchema = z
   );
 export type Said = z.infer<typeof saidSchema>;
 
+/** The branch that is checked out, from Git's own file. */
+function branchOf(root: string): string | undefined {
+  const tree = workTreeRoot(root),
+    git = tree && gitDirectoryOf(tree);
+  try {
+    const [, branch] = git
+      ? (/^ref: refs\/heads\/(.+)$/m.exec(
+          readFileSync(join(git, "HEAD"), "utf8"),
+        ) ?? [])
+      : [];
+    return branch && cleaned(branch).slice(0, 200);
+  } catch (error) {
+    if (isNoPlace(error)) return undefined;
+    throw error;
+  }
+}
 /** What somebody hands in, checked; refused in words. */
 export function saidOf(given: unknown): Said {
   const { data, error } = saidSchema.safeParse(given);
@@ -100,8 +128,9 @@ const keptLine = z.object({
 const keptSchema = z.object({
   by: whoSchema,
   at: z.iso.datetime(),
-  /** The linked worktree it was written in. */
+  /** The linked worktree it was written in, and its branch then. */
   worktree: z.string().optional(),
+  branch: z.string().optional(),
   sentence: z.string(),
   done: z.array(keptLine),
   inWork: z.array(keptLine),
@@ -124,8 +153,11 @@ export interface SaidHead {
   report: string;
   by: Who;
   at: string;
-  /** The other worktree it was written in. */
+  /** The other worktree it was written in, and its branch then. */
   worktree?: string;
+  branch?: string;
+  /** That worktree is there no more. */
+  isGone?: true;
   sentence: string;
 }
 export type SaidReport = SaidHead &
@@ -137,6 +169,7 @@ export type SaidReport = SaidHead &
 
 const fileName = new RegExp(`^\\d{8}T\\d{9}Z-(p-[${alphabet}]{16})\\.json$`);
 interface Place {
+  root: string;
   /** Its short name. */
   report: string;
   file: string;
@@ -144,12 +177,13 @@ interface Place {
 }
 /** Every report of the project, the newest first. Only their names are read. */
 function places(root: string): Place[] {
-  const found = new Map<string, string>();
+  const found = new Map<string, { root: string; folder: string }>();
   for (const one of [root, ...otherCheckouts(root).others.map((o) => o.root)])
     try {
       const folder = talkFolder({ root: one, base: reports }, undefined, false);
       for (const file of folder === null ? [] : readdirSync(folder))
-        if (fileName.test(file) && !found.has(file)) found.set(file, folder!);
+        if (fileName.test(file) && !found.has(file))
+          found.set(file, { root: one, folder: folder! });
     } catch (error) {
       if (!isNoPlace(error)) throw error;
     }
@@ -157,21 +191,32 @@ function places(root: string): Place[] {
     names = shortNames([...found.keys()].map(called));
   return [...found]
     .sort(([a], [b]) => (a < b ? 1 : -1))
-    .map(([file, folder]) => ({
+    .map(([file, place]) => ({
+      ...place,
       report: names.get(called(file))!,
       file,
-      folder,
     }));
 }
 const read = ({ folder, file }: Place): Kept | undefined =>
   keptSchema.safeParse(readTalkFile(folder, file)).data;
+/** The linked worktrees that are there, by the names Git has for them. */
+const linkedThere = (root: string) =>
+  new Set(
+    otherCheckouts(root).others.flatMap(
+      (one) => linkedWorktree(one.root) ?? [],
+    ),
+  );
 const headOf = (root: string, { report }: Place, one: Kept): SaidHead => ({
   report,
   by: one.by,
   at: one.at,
   ...(one.worktree === undefined || one.worktree === linkedWorktree(root)
     ? {}
-    : { worktree: one.worktree }),
+    : {
+        worktree: one.worktree,
+        ...(one.branch === undefined ? {} : { branch: one.branch }),
+        ...(linkedThere(root).has(one.worktree) ? {} : { isGone: true }),
+      }),
   sentence: one.sentence,
 });
 
@@ -195,8 +240,8 @@ function heldAll(now: Reading, place: Place, one: Kept): SaidReport {
   const line = ({ words, about }: Kept["done"][number]): SaidLine => ({
     words,
     about: about.map(({ name, was }) => {
-      const held = heldNow(now, name),
-        then = was as unknown as Held;
+      const then = was as unknown as Held,
+        held = heldNow(now, name, then);
       return {
         name,
         ...held,
@@ -243,8 +288,14 @@ export async function writeReport(
 ): Promise<Written> {
   const staleFiles = await codeFirst(input);
   return reading(input, (now) => {
-    const { by, said } = input,
-      { root } = now;
+    const { said } = input,
+      { root } = now,
+      by = { ...input.by, name: cleaned(input.by.name).slice(0, 120) };
+    if (!by.name)
+      throw new PlanVersionError(
+        "invalid-input",
+        "Who says so? Give a name. Nothing was kept.",
+      );
     if (!existsSync(join(root, ".pymtheg")))
       throw new PlanVersionError(
         "invalid-input",
@@ -256,7 +307,10 @@ export async function writeReport(
         words,
         about: [...new Set(about)].map((name) => {
           const was = heldNow(now, name);
-          if (was.state === "absent" || (kind === "done" && !isDone(was)))
+          if (
+            ["absent", "no-line"].includes(was.state) ||
+            (kind === "done" && !isDone(was))
+          )
             doNotFit.push({ line: words, name, held: was });
           return { name, was: { ...was } };
         }),
@@ -272,11 +326,13 @@ export async function writeReport(
       last = all
         .map((place) => ({ place, one: read(place) }))
         .find(({ one }) => one?.by.name === by.name && one.by.is === by.is);
-    const worktree = linkedWorktree(root);
+    const worktree = linkedWorktree(root),
+      branch = worktree === undefined ? undefined : branchOf(root);
     const kept: Kept = {
       by,
       at: timeAfter([last?.one?.at], input.now),
       ...(worktree === undefined ? {} : { worktree }),
+      ...(branch === undefined ? {} : { branch }),
       sentence: said.sentence,
       ...lines,
     };
@@ -287,24 +343,26 @@ export async function writeReport(
       return {
         kept: true,
         already: true,
+        ...goesWith(last.place),
         said: withStale(heldAll(now, last.place, last.one), staleFiles),
       };
-    const { file, goesWithWorktree } = keep(root, kept),
+    const file = keep(root, kept),
       place = places(root).find((one) => one.file === file)!;
     return {
       kept: true,
       already: false,
-      ...(goesWithWorktree ? { goesWithWorktree } : {}),
+      ...goesWith(place),
       said: withStale(heldAll(now, place, kept), staleFiles),
     };
   });
 }
 
+/** Whether it lies in a linked worktree, and is gone with that. */
+const goesWith = ({ root }: Place) =>
+  linkedWorktree(root) === undefined ? {} : { goesWithWorktree: true as const };
+
 /** Writes it into the main checkout, or here where that cannot be. */
-function keep(
-  root: string,
-  kept: Kept,
-): { file: string; goesWithWorktree?: true } {
+function keep(root: string, kept: Kept): string {
   const letters = Array.from(
       { length: 16 },
       () => alphabet[randomInt(alphabet.length)]!,
@@ -313,7 +371,10 @@ function keep(
   const main =
     kept.worktree === undefined
       ? undefined
-      : otherCheckouts(root).others.find(({ name }) => name === "main")?.root;
+      : // Not by its name: a linked worktree can be called main as well.
+        otherCheckouts(root).others.find(
+          (one) => linkedWorktree(one.root) === undefined,
+        )?.root;
   const write = (into: string) => {
     const folder = talkFolder({ root: into, base: reports }, undefined, true)!,
       staged = join(folder, `.${randomUUID()}.tmp`);
@@ -331,15 +392,12 @@ function keep(
   if (main !== undefined && existsSync(join(main, ".pymtheg")))
     try {
       write(main);
-      return { file };
+      return file;
     } catch (error) {
       if (!isNoPlace(error)) throw error;
     }
   write(root);
-  return {
-    file,
-    ...(kept.worktree === undefined ? {} : { goesWithWorktree: true as const }),
-  };
+  return file;
 }
 
 /** The one that is meant, by four letters of its name or more. */
@@ -422,6 +480,37 @@ export const saidSince = (
       othersTotal: rest.length,
     };
   });
-/** When the newest was written. */
-export const lastSaidAt = (root: string): string | undefined =>
-  listReports(root, { limit: 1 }).items[0]?.at;
+/** So many of the newest are asked what was built elsewhere. */
+const mostAsked = 50;
+/** The records that agents reported as built from worktrees that are there
+ * still, where the plan confirmed it then, and that are not built here: each
+ * with its worktree. Whether a report was read says nothing of that. */
+export const builtInWorktrees = (
+  input: CodeLinkOptions,
+): Promise<ReadonlyMap<string, string>> =>
+  reading(input, (now) => {
+    const found = new Map<string, string>();
+    for (const place of places(now.root).slice(0, mostAsked)) {
+      const one = read(place),
+        said = one && heldAll(now, place, one);
+      if (said?.worktree === undefined || said.isGone) continue;
+      for (const kind of lineKinds)
+        for (const { about } of said[kind])
+          for (const { name, state, was } of about)
+            if (
+              state === "not-built" &&
+              (was?.state === "built" || was?.state === "code-changed") &&
+              !found.has(bare(name))
+            )
+              found.set(bare(name), said.worktree);
+    }
+    return found;
+  });
+/** When the newest that can be read was written. */
+export const lastSaidAt = (root: string): string | undefined => {
+  for (const place of places(root)) {
+    const one = read(place);
+    if (one) return one.at;
+  }
+  return undefined;
+};
