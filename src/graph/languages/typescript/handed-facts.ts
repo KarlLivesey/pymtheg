@@ -120,6 +120,11 @@ export interface KeyedFacts {
 /** The key that finds what files say of a declaration. */
 export const factKey = (place: Place): string => JSON.stringify(place);
 export const placeOf = (key: string): Place => JSON.parse(key) as Place;
+/** Where an entry source says what it exports by a name: as what it returns. */
+export const exportPlace = (file: string, name: string): Place => [
+  file,
+  `export:${name}`,
+];
 /** The key of files with calls that a value can settle. */
 export const OPEN_KEY = "open";
 /** What several projects' readings of one file say together: nothing where
@@ -143,8 +148,22 @@ export function tiedFacts(datas: readonly { [key: string]: Json }[]): {
     : {};
 }
 
+/** Why a name imported from a package of the workspace is open where what the
+ * package's entry source exports can tell of it. */
+export const ENTRY_REASONS: ReadonlySet<string> = new Set([
+  "workspace-build-config-unreadable",
+  "workspace-build-output-missing",
+  "workspace-entry-source-not-stated",
+  "workspace-entry-unavailable",
+]);
+/** Why such a name is open once the source says what it is. */
+export const NAMED_BY_ENTRY = "named-by-package-entry";
 /** Why a call is open where the values its callers hand over can settle it. */
 export const SETTLED_REASONS: ReadonlySet<string> = new Set([
   "any-receiver",
   "no-symbol",
+]);
+export const OPEN_REASONS: ReadonlySet<string> = new Set([
+  ...SETTLED_REASONS,
+  ...ENTRY_REASONS,
 ]);

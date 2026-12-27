@@ -7,25 +7,16 @@
 import { posix } from "node:path";
 import ts from "typescript";
 import { count } from "../../work.js";
-import { matchesPathAlias, toVirtual } from "./project-paths.js";
+import { matchesPathAlias, pathsWithin, toVirtual } from "./project-paths.js";
 import type { UnbuiltEntry } from "./workspace-entries.js";
 import type { Manifest } from "./workspace.js";
 import { below } from "./workspace-entries-configs.js";
 
 const declaration = /\.d\.(?:ts|mts|cts)$/;
-const extension = /(?:\.d)?\.[cm]?[jt]sx?$/;
-/**
- * Whether an output and a source have one path, but for the folder of each
- * (`dist/query/index.d.mts`, `src/query/index.ts`). A config can name another
- * implementation; that has another path.
- */
+/** A config can name another implementation; that has another path. */
 function samePath(root: string, output: string, source: string) {
-  const within = (file: string) => {
-    const path = posix.relative(root, file).replace(extension, "");
-    return [path, path.slice(path.indexOf("/") + 1)];
-  };
-  const outputs = within(output);
-  return within(source).some((path) => outputs.includes(path));
+  const outputs = pathsWithin(root, output);
+  return pathsWithin(root, source).some((path) => outputs.includes(path));
 }
 
 interface Leading {

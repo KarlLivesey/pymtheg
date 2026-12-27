@@ -1061,7 +1061,13 @@ test("a running MCP server keeps the graph equal to a cold index as files change
           "watching",
           JSON.stringify(sync.autoSync),
         );
-        if (!sync.autoSync.pending && (sync.revision ?? 0) > after)
+        // An answer read in the middle of a sync that has ended since says that
+        // nothing is pending; that it is not complete, it says too.
+        if (
+          sync.complete &&
+          !sync.autoSync.pending &&
+          (sync.revision ?? 0) > after
+        )
           return sync.revision;
       }
     };

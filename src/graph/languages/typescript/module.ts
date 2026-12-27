@@ -14,7 +14,7 @@ import type {
 } from "../../types.js";
 import { heldInputs } from "../../dependency-inputs.js";
 import { InstallationError } from "../../own-files.js";
-import { SETTLED_REASONS } from "./handed-facts.js";
+import { OPEN_REASONS } from "./handed-facts.js";
 import { asAnalysed } from "./handed-decision.js";
 import { joinHanded } from "./handed-join.js";
 import { linkTargets } from "./link-targets.js";
@@ -590,12 +590,12 @@ export function typescriptAnalysis(
             callers?: Json;
             reason?: string;
           };
-          if (callers || SETTLED_REASONS.has(reason!)) open.set(link.id, link);
+          if (callers || OPEN_REASONS.has(reason!)) open.set(link.id, link);
         }
       const settled = stored
         ? await joinHanded({
             stored,
-            reasons: SETTLED_REASONS,
+            reasons: OPEN_REASONS,
             ...(resolutionFiles && { files: resolutionFiles }),
             linkAt: (file, place) =>
               open.get(parsedLinkIds(projectId, "typescript", file)(place)),
