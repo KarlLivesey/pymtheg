@@ -1,5 +1,37 @@
 # Changes
 
+## 0.9.20
+
+People and agents can now ask each other questions about a plan, and an answer becomes a decision you can look up later. In Studio, Designs works on a phone, from reading a result to mending a line.
+
+Upgrading from 0.9.19 does not change your planning database. Your code is indexed again at the next sync, which can take a while on a large project.
+
+### Questions and answers
+
+- An agent can ask you something while it works, with choices or without. You answer with one of them or in your own words, and that is the decision. You can ask an agent in the same way, agents can ask each other, and an answer can hand the question back with choices. On the command line it is `pymtheg questions`, for agents the MCP tool `questions` (#2828).
+- What an agent answers you decides nothing until you agree, and an agent cannot change what a person decided (#2828).
+- Work waits for a question only if whoever asks says so. `plan next` then shows what is held up (#2828).
+- If something is built on an answer already, you are told before it changes. `--even-if-built` goes through (#2828).
+- Ask back without deciding: `pymtheg questions ask-back Q1 "What do we do today?"`. Remarks, and "this is resolved", go under the question too. An agent's "resolved" waits for a person to agree (#2830).
+- `pymtheg questions take-back Q1` undoes your own last answer, as long as nobody has said anything since and the decision was not edited in the plan. An offer of choices is not taken back; give a better one (#2830).
+- Questions, answers and what is said under them go into Git with the design, so keep passwords and private things out of them. Earlier releases keep these files, but do not show the choices or the talk (#2828, #2830).
+- If a question of yours turns from open to answered after the upgrade, somebody had set its status to `reviewed` by hand: that status now means "answered in words". Set it to `proposed` to open it again (#2828).
+
+### Studio: designs
+
+- On a phone the results come first and have the whole screen. **Results**, **Text** and **Blocks** take turns, "Go to line" leads to the text, and Back leads to where you were. The list of designs is behind the name of the open one (#2827).
+- While you type on a phone, the text has the room, and Undo, the next finding, Check and Done stay above the keyboard. Everything else you can do with a design is in one sheet, "Actions" (#2829). This was tried in phone-sized browser windows, not yet on a real phone.
+- Findings are short rows, so you see all of them at a glance. One is open at a time, and with the arrow keys the text goes along. The same finding at several places is said once. After another check, the finding you had open stays open (#2821).
+- You can drag the line between the text and the results, or move it with the arrow keys. Studio remembers it (#2821).
+- The list of designs tells faults from what is only worth a look, and says which designs changed since their last check or were never checked (#2819).
+- Back closes what is open over a design and stays there. A scenario you had begun is still there when you open it again (#2829).
+
+### TypeScript and JavaScript
+
+- In a workspace whose packages are not built yet, calls of a name imported from such a package show where it probably comes from, as a possible link. Building the package makes it definite. In five of the projects we measure with, this gives about 3,180 possible links, 2,983 of them in vitest (#2826).
+- A type parameter of an interface that is written in several places leads to the part it is written in (#2824).
+- Large workspaces of many small projects are looked through with a little less work: 48 instead of 56 seconds of processor time in astro, of about 260 for the whole index (#2825).
+
 ## 0.9.19
 
 In Studio you can now read who uses a function as a list, with the line of code itself, and one line above a design's results says how it stands. In JavaScript, more calls into packages taken with `require()` are followed, also where the variable is a `var`.
