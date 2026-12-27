@@ -358,9 +358,11 @@ function codeGoneIn(now: Reading): number {
 /** What is not known of what is built. */
 const codeOf = (
   { built }: Counted,
+  /** Records whose code could not be checked: without any, all is known. */
+  unchecked: number,
   staleFiles: readonly string[],
 ): Pick<NonNullable<Standing["version"]>, "code"> =>
-  "unknown" in built
+  "unknown" in built && unchecked
     ? { code: "not-read" }
     : staleFiles.length
       ? { code: "stale" }
@@ -505,7 +507,7 @@ export async function projectReport(
               isOpen: version.open,
               total: version.total,
               done: version.done,
-              ...codeOf(found, staleFiles),
+              ...codeOf(found, version.unchecked, staleFiles),
             },
           }
         : {}),

@@ -10,23 +10,13 @@ import type {
   SlateCount,
   SlateKind,
 } from "../shared/plan-list.js";
-import type { EntryProgressState } from "../architecture/plan-versions.js";
+import { countedAs } from "../architecture/plan-version-status.js";
 import type { PlanStanding } from "./plan-standing.js";
 
 /** With more in one group they are not named, but counted. */
 const namedAtMost = 120;
 const coursesAtMost = 8;
-/** What the version counts a record as. What is in it no longer, or was left
- * out of it, has no slate. */
-const countedAs: Record<EntryProgressState, "done" | "to-do" | "gone"> = {
-  built: "done",
-  accepted: "done",
-  planned: "to-do",
-  unverified: "to-do",
-  dropped: "gone",
-  carried: "gone",
-  disabled: "gone",
-};
+/** What is in the version no longer, or was left out of it, has no slate. */
 const counting = (as: "done" | "gone") =>
   Object.entries(countedAs)
     .filter(([, one]) => one === as)

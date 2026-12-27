@@ -105,7 +105,7 @@ function howFarLines({
     return [
       `  ${inPlan}, ${all === 1 ? "and it is not" : "none of them"} in this version. Add ${all === 1 ? "it" : "one"}: pymtheg plan add RECORD`,
     ];
-  if ("unknown" in happened.built)
+  if ("unknown" in happened.built && unchecked)
     return [
       "  What is built is not known: the code has not been read.",
       "  Read it: pymtheg graph index",
