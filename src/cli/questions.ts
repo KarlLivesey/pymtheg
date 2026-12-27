@@ -156,8 +156,17 @@ const overruledWords = (
   `${by ?? "Somebody"} answered “${title}” before the decision was changed in the plan. ${stands === undefined ? "What it says there is not accepted yet." : `“${stands}” stands; answer again if it should not.`}`;
 const changedLines = (changed: readonly ChangedAnswer[]) =>
   changed.map(
-    ({ question, title, youSaw, now, by, isTakenBack, isWithdrawn }) =>
-      `You saw “${youSaw}” for ${question} (${title}). ${isWithdrawn ? "The question was withdrawn" : `${isTakenBack ? "That was taken back" : "It stands no more"}: ${now === undefined ? "the question is open" : `it is “${now}” now${by ? ` (${by})` : ""}`}`}. Check what you did because of it.`,
+    ({
+      question,
+      title,
+      youSaw,
+      now,
+      by,
+      isTakenBack,
+      isWithdrawn,
+      isDropped,
+    }) =>
+      `You saw “${youSaw}” for ${question} (${title}). ${isWithdrawn ? "The question was withdrawn" : isDropped ? "The version has dropped the question" : `${isTakenBack ? "That was taken back" : "It stands no more"}: ${now === undefined ? "the question is open" : `it is “${now}” now${by ? ` (${by})` : ""}`}`}. Check what you did because of it.`,
   );
 const seenWords = ({ seenBy }: { seenBy?: string[] }) =>
   seenBy

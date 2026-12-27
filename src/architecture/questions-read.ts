@@ -6,6 +6,7 @@ import {
   betweenCheckouts,
   talkPlaces,
   type Between,
+  type Copy,
   type Checkouts,
   type Owner,
 } from "./question-copies.js";
@@ -36,6 +37,7 @@ import type { PlanCode } from "./plan-code.js";
 import { openWaits } from "./plan-next.js";
 import { bare, planRecordsOf } from "./plan-records-read.js";
 import { withPlan } from "./plan-snapshot.js";
+import { answeredInWords } from "./plan-progress.js";
 import { statusJudge } from "./plan-status.js";
 import type { PlanReading } from "./plan-version-shape.js";
 import * as table from "./plan-versions-table.js";
@@ -200,6 +202,8 @@ export interface Reading {
   code: PlanCode | null;
   plan: PlanReading;
   judge: ReturnType<typeof statusJudge>;
+  /** Whether the open version has put a record away (`table.putAway`). */
+  isPutAway: (id: string) => boolean;
 }
 /** `use` on the head plan, or an empty one. */
 export async function reading<T>(
@@ -211,7 +215,8 @@ export async function reading<T>(
     plan: PlanReading,
     { store, code }: Pick<Reading, "store" | "code">,
   ) => {
-    let checkouts: Checkouts | undefined;
+    let checkouts: Checkouts | undefined,
+      putAway: ReadonlySet<string> | undefined;
     return use({
       root,
       checkouts: () => (checkouts ??= betweenCheckouts(root)),
@@ -220,6 +225,8 @@ export async function reading<T>(
       code,
       plan,
       judge: statusJudge(plan.records, code ?? { linksOf: () => [] }),
+      isPutAway: (id) =>
+        !!store && (putAway ??= table.putAway(store.db)).has(id),
     });
   };
   try {
@@ -249,6 +256,9 @@ export interface Question {
   /** From the turns alone. */
   said: Conversation;
   stands: Stands;
+  /** Why it is set aside: it was withdrawn for good, or the open version has
+   * dropped it or switched it off, and it can come back. */
+  setAside?: "withdrawn" | "dropped";
   /** With what was said since its last answer. */
   waitsFor: string | null;
   resolved?: TalkStands["resolved"];
@@ -260,6 +270,9 @@ export interface Question {
   last: { at?: string | undefined; by?: Who | undefined };
   /** The records that settle it. */
   settledBy: string[];
+  /** The decisions its answers made, the first one first, and which of them
+   * count now. A copy of an earlier release does not say. */
+  decisions?: Decided;
   /** What stands now; none while nothing does. */
   answer?: StandingAnswer;
   /** Its talk's name, and where that is. */
@@ -294,6 +307,27 @@ interface StandingAnswer {
   agreedWith?: string;
   at?: string;
 }
+type Decided = NonNullable<Copy["decisions"]>;
+/** The decision an answer made or changed. */
+export const decisionOfTurn = (
+  question: string,
+  decisions: Decided,
+  { decision }: Answer,
+) =>
+  decisions.find(({ id }) => id === (decision ?? decisionId(question))) ??
+  (decision === undefined ? decisions[0] : undefined);
+/** Whether what `turn` decided stands again once those after it are taken
+ * back: not where its decision was dropped since. */
+export const standsAgain = (
+  {
+    record,
+    owner,
+    decisions,
+  }: Pick<Question, "record" | "owner" | "decisions">,
+  turn: Answer,
+) =>
+  !decisions ||
+  !!decisionOfTurn(owner?.copy.question ?? record.id, decisions, turn)?.counts;
 const has = (list: readonly Answer[], answer: Answer) =>
   list.some((one) => idOf(one) === idOf(answer));
 type Wording = Pick<StandingAnswer, "title" | "text" | "decision">;
@@ -311,17 +345,22 @@ const editOf = (
  * they change its decision, by the rule that writes it there; so it reads the
  * same before and after they are taken. */
 function standing(
-  {
-    asked,
-    known,
-    answers,
-    said,
-    edit,
-  }: Pick<Question, "asked" | "known" | "answers" | "said" | "edit">,
+  question: Pick<
+    Question,
+    | "record"
+    | "asked"
+    | "known"
+    | "answers"
+    | "said"
+    | "edit"
+    | "owner"
+    | "decisions"
+  >,
   planned: Wording | undefined,
 ): Pick<Question, "answer" | "overruled"> & { settledFor: string | null } {
-  const { settled } = said;
-  const { isNew, isTakenBack } = decisionAfter(asked, known, answers, edit);
+  const { asked, known, answers, said, edit } = question,
+    { settled } = said;
+  const { is, isNew, isTakenBack } = decisionAfter(asked, known, answers, edit);
   // Words that decide nothing are in no record: the last ones stand.
   const isTold =
     settled &&
@@ -330,7 +369,13 @@ function standing(
       ? saysTheSame(planned, conversation(asked, known).settled)
       : !has(known, answers[settled.turn - 1]!));
   const stands: Wording | undefined =
-    isNew || isTakenBack || isTold ? settled : planned;
+    isNew || isTold
+      ? settled
+      : isTakenBack
+        ? is && !standsAgain(question, is.given)
+          ? undefined
+          : settled
+        : planned;
   const by = settled && answers[settled.turn - 1]?.by.name;
   return {
     ...(stands
@@ -387,7 +432,7 @@ function withTalk(
     "stands" | "waitsFor" | "resolved" | "askedBack" | "speaker" | "last"
   >,
   settledFor: string | null,
-  isSetAside: boolean,
+  setAside: Question["setAside"],
 ): Question {
   const { asked, answers, said, talk } = question;
   const since = talkSince(
@@ -395,12 +440,13 @@ function withTalk(
     talk.name,
     lastAnswer(answers)?.at ?? asked.at ?? "",
   );
-  const { waitsFor, speaker, resolved }: TalkStands = isSetAside
+  const { waitsFor, speaker, resolved }: TalkStands = setAside
     ? { waitsFor: null }
     : afterTalk(asked, answers, said.decider, settledFor, since);
   return {
     ...question,
-    stands: isSetAside ? "set-aside" : waitsFor === null ? "answered" : "waits",
+    ...(setAside ? { setAside } : {}),
+    stands: setAside ? "set-aside" : waitsFor === null ? "answered" : "waits",
     waitsFor,
     ...(resolved ? { resolved } : {}),
     ...(speaker && !resolved ? { askedBack: true as const } : {}),
@@ -417,7 +463,8 @@ function fromOwner(
   /** What the plan here has of it. */
   own?: { answers: readonly Answer[]; settledBy: string[] },
 ): Question {
-  const { asked, answers: known, stands, isSetAside } = owner.copy,
+  const { asked, answers: known, stands, isSetAside, decisions } = owner.copy,
+    decided = decisions ? { decisions } : {},
     name = talkName(record.id, asked);
   const turns = turnsOf(asked, own?.answers ?? []);
   const loose = [
@@ -428,7 +475,16 @@ function fromOwner(
     said = conversation(asked, answers);
   const edit = owner.copy.isEdited ? editOf(stands, loose) : undefined;
   const { settledFor, ...standsThere } = standing(
-    { asked, known, answers, said, ...(edit ? { edit } : {}) },
+    {
+      record,
+      asked,
+      known,
+      answers,
+      said,
+      owner,
+      ...decided,
+      ...(edit ? { edit } : {}),
+    },
     stands,
   );
   return withTalk(
@@ -439,6 +495,7 @@ function fromOwner(
       isOther: false,
       said,
       settledBy: own?.settledBy ?? [],
+      ...decided,
       isNews: answers !== known,
       known,
       ...(edit ? { edit } : {}),
@@ -451,7 +508,7 @@ function fromOwner(
       ...standsThere,
     },
     settledFor,
-    isSetAside,
+    isSetAside ? (asked.withdrawn ? "withdrawn" : "dropped") : undefined,
   );
 }
 /** The checkouts that have drafts of a question, by its talk's name. */
@@ -485,8 +542,20 @@ export function questionFrom(
     between = given ?? now.checkouts().of(name);
   const settledBy = plan.records
     .satisfiersOf(record.id)
-    .filter((id) => ["accepted", "built"].includes(judge.progress(id)));
-  const status = judge.status(record);
+    .filter(
+      (id) =>
+        !now.isPutAway(id) &&
+        ["accepted", "built"].includes(judge.progress(id)),
+    );
+  // As the plan shows it (plan-shown-state.ts): what the open version has put
+  // away answers nothing, and waits for nobody.
+  const status = now.isPutAway(record.id)
+    ? "superseded"
+    : settledBy.length || record.status === answeredInWords
+      ? judge.status(record)
+      : record.status === "superseded"
+        ? record.status
+        : "open";
   if (between.owner && !between.isOwn && !fields.isOther)
     return fromOwner(now, between.owner, between, record, {
       answers: fields.answers,
@@ -498,23 +567,34 @@ export function questionFrom(
   const known = fields.answers,
     isNews = answers !== known,
     said = conversation(asked, answers);
-  const own = decisionOf(now, record.id);
+  const decisions = decisionsOf(now, record.id).map((id) => ({
+    id,
+    counts: settledBy.includes(id),
+  }));
   // The plan has the last word: another record can settle a question, and an
   // edited decision settles none until it is accepted again.
   const inPlan = () => {
     const decision =
-      own !== undefined && settledBy.includes(own) ? own : settledBy[0];
+      decisions.findLast(({ counts }) => counts)?.id ?? settledBy[0];
     const held = decision && plan.records.record(decision);
     if (held) return { title: held.title, text: held.detail, decision };
     const { settled } = conversation(asked, known);
     return settled?.isDecision ? undefined : settled;
   };
   const planned = status === "answered" ? inPlan() : undefined,
-    edit = isAsDecided(now, { record, asked })
+    edit = isAsDecided(now, { record, asked }, decisions)
       ? undefined
       : editOf(planned, between.loose);
   const { settledFor, ...stands } = standing(
-    { asked, known, answers, said, ...(edit ? { edit } : {}) },
+    {
+      record,
+      asked,
+      known,
+      answers,
+      said,
+      decisions,
+      ...(edit ? { edit } : {}),
+    },
     planned,
   );
   return withTalk(
@@ -524,6 +604,7 @@ export function questionFrom(
       answers,
       said,
       settledBy,
+      decisions,
       isNews,
       known,
       ...(edit ? { edit } : {}),
@@ -532,7 +613,11 @@ export function questionFrom(
       ...stands,
     },
     !isNews && status === "answered" && !stands.answer ? null : settledFor,
-    status === "superseded",
+    status === "superseded"
+      ? record.status === status
+        ? "withdrawn"
+        : "dropped"
+      : undefined,
   );
 }
 
@@ -570,28 +655,44 @@ export function findQuestion(now: Reading, id: string): Question {
     [id],
   );
 }
-/** The decision its answers made, where there is one. */
+/** The first decision that its answers make; the next ones have a number. */
 export const decisionId = (question: string) =>
   `${question.slice(0, 100)}-answer`;
-export const decisionOf = ({ plan }: Reading, id: string) =>
-  plan.records
+/** The decisions its answers made, the first one first. */
+export function decisionsOf({ plan }: Reading, id: string): string[] {
+  const first = decisionId(id),
+    numberOf = (one: string) => Number(one.slice(first.length + 1) || 1);
+  return plan.records
     .satisfiersOf(id)
-    .find(
+    .filter(
       (one) =>
-        one.startsWith(decisionId(id)) &&
-        /^(-\d+)?$/.test(one.slice(decisionId(id).length)) &&
+        one.startsWith(first) &&
+        /^(-\d+)?$/.test(one.slice(first.length)) &&
         plan.records.progressFacts(one)?.kind === "decision",
-    );
+    )
+    .sort((a, b) => numberOf(a) - numberOf(b));
+}
+/** What to say to who wants to go on with a question that is set aside. */
+export const whySetAside = ({ record, owner, setAside }: Question) =>
+  setAside === "withdrawn"
+    ? `${record.id} was withdrawn. Ask it again.`
+    : owner
+      ? `${record.id} is set aside in the plan of ${owner.from.name}. Plan it again there first (replan ${owner.copy.question}).`
+      : `${record.id} was dropped from the open version, or switched off in it. Plan it again first (replan ${record.id}).`;
 
 /** Whether the decision's record is exactly as the answers left it, and nobody
  * edited it since, or put another decision in its place. */
 export function isAsDecided(
   now: Reading,
   { record, asked }: Pick<Question, "record" | "asked">,
+  decisions: Decided,
 ): boolean {
-  const own = decisionOf(now, record.id),
-    held = own && now.plan.records.record(own);
-  const said = conversation(asked, questionFields(record).answers);
+  const { answers } = questionFields(record),
+    said = conversation(asked, answers);
+  const own = said.settled?.isDecision
+    ? decisionOfTurn(record.id, decisions, answers[said.settled.turn - 1]!)
+    : decisions.at(-1);
+  const held = own && now.plan.records.record(own.id);
   if (!held) return !said.settled?.isDecision;
   return said.settled?.isDecision
     ? held.title === said.settled.title &&
@@ -607,9 +708,11 @@ export function whyNotTakenBack(
   question: Question,
   by: Who,
 ): string | undefined {
-  const { record, asked, answers, known, edit, said, stands, talk } = question,
+  const { record, asked, answers, known, edit, said, setAside, talk } =
+      question,
     last = answers.at(-1);
-  if (!last || last.takesBack || stands === "set-aside")
+  if (setAside === "withdrawn") return `${record.id} was withdrawn.`;
+  if (!last || last.takesBack)
     return `${record.id} has no answer to take back.`;
   if (!sameWho(last.by, by))
     return `The last answer to ${record.id} is not yours: only ${last.by.name} can take it back.`;

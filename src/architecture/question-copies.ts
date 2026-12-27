@@ -42,6 +42,10 @@ const copySchema = z.object({
   isSetAside: z.boolean(),
   /** What stands there: the plan can say otherwise than the answers. */
   stands: z.object({ title: z.string(), text: z.string() }).optional(),
+  /** The decisions its answers made there, and which of them count. */
+  decisions: z
+    .array(z.object({ id: z.string().max(200), counts: z.boolean() }))
+    .optional(),
   /** Its decision was edited there after the answers. */
   isEdited: z.boolean(),
   holdsUp: z.number().int().min(0),

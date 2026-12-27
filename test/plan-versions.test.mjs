@@ -108,6 +108,8 @@ import {
   draftOf,
   shareDraft,
 } from "../dist/architecture/questions-drafts.js";
+import { connect } from "./fixtures/mcp-graph/client.mjs";
+import { whyOf } from "../dist/architecture/questions-why.js";
 import { lookedAt } from "../dist/architecture/questions-seen.js";
 import { loosened, together } from "../dist/architecture/question-together.js";
 import { otherCheckouts } from "../dist/shared/git-folders.js";
@@ -3914,6 +3916,243 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       await answer(edited, sam, { words: "A week" });
       await write(edited, sam, undefined, "resolves");
       assert.ok((await readQuestion({ ...at, question: edited })).resolved);
+      // Why code is as it is: over its link and what the record is for, to
+      // what was decided and said; and where nothing says why, just that.
+      {
+        const why = (about) => whyOf({ ...at, about });
+        const file = join(twice, "ts/why.ts"),
+          code =
+            "export function begins(at: number) {\n  return at + 1;\n}\nexport const other = 1;\n",
+          line = 2;
+        await writeFile(file, code);
+        await changePlanVersion({
+          ...at,
+          action: "plan",
+          items: [
+            { item: "KEPT", title: "It starts by itself", kind: "requirement" },
+            {
+              item: "BEGINS",
+              title: "begins()",
+              kind: "function",
+              connections: [{ kind: "satisfies", to: "KEPT" }],
+            },
+          ],
+        });
+        await createCodeLink({ ...at, record: "BEGINS", selector: "begins" });
+        const nothing = await why("begins");
+        assert.deepEqual(
+          [nothing.is, nothing.reasonsTotal, nothing.undecided],
+          ["code", 0, []],
+        );
+        const { question } = await ask(claude, {
+          title: "Who starts it?",
+          choices: [
+            { title: "A timer", means: "No server." },
+            { title: "A daemon", means: "One more thing that runs." },
+          ],
+          pick: { choice: "a", why: "Enough for now." },
+          about: [{ of: "record", id: "KEPT" }],
+        });
+        const open = await why(`ts/why.ts:${line}`);
+        assert.equal(open.reasonsTotal, 0);
+        assert.deepEqual(
+          open.undecided.map(({ id, waitsFor }) => [id, waitsFor]),
+          [[question, "person"]],
+        );
+        await answer(question, sam, { choice: "b" });
+        const { answer: chosen } = await answer(
+          question,
+          sam,
+          { choice: "a" },
+          { evenIfBuilt: true },
+        );
+        await write(question, codex, "On Sundays too?");
+        await draftOf({ ...at, question, by: sam, words: "Quillwort" });
+        for (const [about, way] of [
+          [`ts/why.ts:${line}`, 2],
+          ["begins", 2],
+          ["BEGINS", 1],
+          ["KEPT", 0],
+          [question, 0],
+          [chosen.decision, 0],
+          ["daemon timer", 0],
+        ]) {
+          const told = await why(about);
+          assert.doesNotMatch(JSON.stringify(told), /Quillwort/);
+          assert.deepEqual([about, told.reasonsTotal], [about, 1]);
+          const [reason] = told.reasons;
+          assert.equal(reason.way.length, way, about);
+          assert.deepEqual(
+            [
+              reason.because,
+              reason.by.name,
+              reason.question,
+              reason.pick,
+              reason.notTaken,
+              reason.before.map((one) => one.title),
+              reason.since.map((one) => one.words),
+            ],
+            [
+              "A timer",
+              "Sam",
+              question,
+              { by: "Claude", title: "A timer", why: "Enough for now." },
+              [{ title: "A daemon", means: "One more thing that runs." }],
+              ["A daemon"],
+              ["On Sundays too?"],
+            ],
+          );
+        }
+        // A question asked about a line is found where its words are now. Are
+        // they gone, it is named and is no reason for another line.
+        const text = "return at + 1;";
+        const { question: atLine } = await ask(claude, {
+          title: "Why this name?",
+          about: [{ of: "file", path: "ts/why.ts", line, text }],
+        });
+        await answer(atLine, sam, { words: "It was there first" });
+        await writeFile(file, "// moved\n" + code);
+        const [first] = (await why(`ts/why.ts:${line + 1}`)).reasons;
+        assert.deepEqual(
+          [first.question, first.way],
+          [atLine, ["asked about this line"]],
+        );
+        await writeFile(file, code);
+        // Asked about another line of the function it is none; about the
+        // function, it is.
+        const beside = await why(`ts/why.ts:${line - 1}`);
+        assert.deepEqual(
+          beside.reasons.map((one) => one.question),
+          [question],
+        );
+        assert.match(beside.notes.join("\n"), /about line 2, also in begins/);
+        assert.deepEqual(
+          (await why("begins")).reasons.map((one) => one.question),
+          [atLine, question],
+        );
+        // The code has changed: the reason says so itself.
+        await writeFile(file, code.replace("at + 1", "at + 2"));
+        const changed = await why(`ts/why.ts:${line}`);
+        assert.deepEqual(
+          changed.reasons.map((one) => one.question),
+          [question],
+        );
+        assert.match(
+          changed.reasons[0].caution,
+          /since it was linked to BEGINS/,
+        );
+        assert.match(changed.notes.join("\n"), /as it was then/);
+        // It is not there any more: no reason for what is there now.
+        await writeFile(file, "export const other = 1;\n");
+        const gone = await why("ts/why.ts");
+        assert.ok(gone.reasons.every((one) => one.question !== question));
+        assert.match(
+          gone.notes.join("\n"),
+          /begins, which was linked to BEGINS/,
+        );
+        await writeFile(file, code);
+        // What stands is what the plan shows to stand, whatever has a note.
+        const plan = (...items) =>
+          changePlanVersion({ ...at, action: "plan", items });
+        const decision = (item, status, more = {}) => ({
+          item,
+          title: `Title of ${item}`,
+          kind: "decision",
+          status,
+          connections: [{ kind: "supports", to: "APART" }],
+          ...more,
+        });
+        await plan(
+          { item: "APART", title: "Something apart", kind: "requirement" },
+          decision("BARE", "accepted"),
+          decision("MAYBE", "proposed", { note: "Perhaps" }),
+          decision("WAITS", "accepted", {
+            connections: [{ kind: "depends-on", to: "APART" }],
+          }),
+        );
+        const stands = async (about) => {
+          const { reasons, fallen } = await why(about);
+          return [
+            reasons.map((one) => one.decision),
+            fallen.map((one) => [one.id, one.state, one.note]),
+          ];
+        };
+        assert.deepEqual(await stands("APART"), [["BARE"], []]);
+        assert.deepEqual(await stands("BARE"), [["BARE"], []]);
+        const maybe = ["MAYBE", "proposed", "Perhaps"];
+        assert.deepEqual(await stands("MAYBE"), [[], [maybe]]);
+        await changePlanVersion({ ...at, action: "drop", item: "BARE" });
+        const dropped = ["BARE", "dropped", undefined];
+        assert.deepEqual(await stands("BARE"), [[], [dropped]]);
+        const [none, fell] = await stands("APART");
+        assert.deepEqual([none, fell.sort()], [[], [dropped, maybe]]);
+        // What the version has put away answers no question either, wherever
+        // that is read; another answer does, and the same one made again.
+        const settles = (item, title) =>
+          decision(item, "accepted", {
+            title,
+            connections: [{ kind: "satisfies", to: "WAY" }],
+          });
+        const way = async () => {
+          const { answer: read, waitsFor } = await readQuestion({
+            ...at,
+            question: "WAY",
+          });
+          const row = (
+            await listQuestions({ ...at, you: sam, limit: 500 })
+          ).items.find((one) => one.question === "WAY");
+          const [reason] = (await why("WAY")).reasons;
+          const { answeredBy } = await planItemDetail({ ...at, item: "WAY" });
+          assert.deepEqual(
+            [row.answer, reason?.because, row.waitsFor],
+            [read?.title, read?.title, waitsFor],
+          );
+          return [read?.title, waitsFor, answeredBy];
+        };
+        await plan({ item: "WAY", title: "Which way?", kind: "question" });
+        await plan(settles("WEST", "West"));
+        assert.deepEqual(await way(), ["West", undefined, ["plan:WEST"]]);
+        for (const action of ["disable", "drop"]) {
+          await changePlanVersion({ ...at, action, item: "WEST" });
+          assert.deepEqual(await way(), [undefined, "person", []]);
+        }
+        await plan(settles("EAST", "East"));
+        assert.deepEqual(await way(), ["East", undefined, ["plan:EAST"]]);
+        // A decision that is linked itself is the nearest reason, for the line
+        // and for the symbol, and for what is part of it.
+        await writeFile(
+          join(twice, "ts/alone.ts"),
+          "export function alone() {\n  return 1;\n}\n",
+        );
+        await plan(decision("LINKED", "accepted"), {
+          item: "INNER",
+          title: "A part",
+          kind: "requirement",
+          parent: "LINKED",
+        });
+        await createCodeLink({ ...at, record: "LINKED", selector: "alone" });
+        for (const about of ["alone", "ts/alone.ts:2", "INNER"])
+          assert.deepEqual(await stands(about), [["LINKED"], []], about);
+        // What fits several is found when it is asked for as it is listed.
+        for (const name of ["one", "two"])
+          await writeFile(
+            join(twice, `ts/${name}.ts`),
+            "export function twin() {\n  return 1;\n}\n",
+          );
+        for (const [about, is, atLeast] of [
+          ["twin", "code", 2],
+          ["starts", "record", 2],
+        ]) {
+          if (is === "record") await ask(claude, { title: "Who starts late?" });
+          const { fits, fitsTotal } = await why(about);
+          assert.ok(fitsTotal >= atLeast, about);
+          for (const { id } of fits) {
+            const one = await why(id);
+            assert.deepEqual([one.is, one.fits], [is, undefined], id);
+            if (is === "code") assert.equal(one.place.symbol, "twin");
+          }
+        }
+      }
       // Before anybody asks back it says for whom it would wait then: here
       // not for who asked, but for who decided.
       const { question: paid } = await ask(
@@ -4183,6 +4422,33 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         for (const taken of [[], [[navy, "Green"]]]) {
           if (taken.length) assert.deepEqual(await take(), taken);
           assert.deepEqual(await titles(), ["Green", "Green"]);
+          // Why says the same in both, and where that is from.
+          const [here1] = (await whyOf({ ...there, about: navy })).reasons;
+          const [here3] = (await whyOf({ ...inThird, about: navy3 })).reasons;
+          assert.deepEqual(
+            [here1, here3].map((one) => [one.because, one.askedIn]),
+            [
+              ["Green", undefined],
+              ["Green", name],
+            ],
+          );
+          assert.equal(!!here1.notInPlanYet, !taken.length);
+          // Asked over MCP it takes nothing into the plan either.
+          const client = await connect(tree);
+          try {
+            const { revision } = await readQuestion({
+              ...there,
+              question: navy,
+            });
+            const told = await client.call("questions", {
+              action: "why",
+              about: navy,
+            });
+            assert.equal(told.revision, revision);
+            assert.equal(!!told.reasons[0].notInPlanYet, !taken.length);
+          } finally {
+            await client.close();
+          }
           for (const [input, question] of [
             [there, navy],
             [inThird, navy3],
@@ -4513,6 +4779,102 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           "turn",
           "words",
         ]);
+        // Dropped from the version where it was asked, it is open again, also
+        // for the others; answered anew it counts. A question that is dropped
+        // waits for nobody.
+        const { question: sign } = await askQuestion({
+          ...there,
+          by: claude,
+          ask: askSchema.parse({ title: "Which sign?" }),
+        });
+        const drop4 = async (item) => {
+          await plans({ item });
+          await changePlanVersion({ ...there, action: "drop", item });
+          await take();
+        };
+        const signs = () =>
+          Promise.all(
+            [
+              { ...there, question: sign },
+              { ...inThird, question: `${sign}@${name}` },
+            ].map(async (input) => {
+              const read = await readQuestion(input);
+              return [read.answer?.title, read.waitsFor, read.stands];
+            }),
+          );
+        const answered4 = await answerQuestion({
+          ...there,
+          question: sign,
+          by: sam,
+          reply: { words: "Amber" },
+        });
+        await drop4(answered4.answer.decision);
+        const open4 = [undefined, "person", "waits"];
+        assert.deepEqual(await signs(), [open4, open4]);
+        await answerThere(`${sign}@${name}`, sam, { words: "Blue" });
+        await take();
+        const blue = ["Blue", undefined, "answered"];
+        assert.deepEqual(await signs(), [blue, blue]);
+        // What was dropped stays so, with its reason: taken back, the new
+        // answer leaves the question as the plan has it without that.
+        const undo = { ...there, question: sign, by: sam };
+        const first4 = answered4.answer.decision;
+        const states4 = async () => {
+          const { states } = await planShownStates(there);
+          return [first4, `${first4}-2`].map((id) => states.get(id)?.state);
+        };
+        assert.deepEqual(await states4(), ["dropped", "accepted"]);
+        await answerThere(`${sign}@${name}`, sam, { words: "Blue" });
+        await takeBackAnswer({
+          ...inThird,
+          question: `${sign}@${name}`,
+          by: sam,
+        });
+        assert.deepEqual((await signs())[1], open4);
+        await take();
+        assert.deepEqual(await signs(), [open4, open4]);
+        assert.deepEqual(await states4(), ["dropped", "superseded"]);
+        // Of two that are taken together, the first is there again.
+        for (const words of ["Green", "Gold"])
+          await answerThere(`${sign}@${name}`, sam, { words });
+        await take();
+        await takeBackAnswer(undo);
+        const again4 = ["Green", undefined, "answered"];
+        assert.deepEqual(await signs(), [again4, again4]);
+        // Nor does it change that to take back what was dropped.
+        const { question: place } = await askQuestion({
+          ...there,
+          by: claude,
+          ask: askSchema.parse({ title: "Which side?" }),
+        });
+        const side = { ...there, question: place, by: sam };
+        await answerQuestion({ ...side, reply: { words: "East" } });
+        const { answer: west } = await answerQuestion({
+          ...side,
+          reply: { words: "West" },
+        });
+        await drop4(west.decision);
+        assert.equal((await takeBackAnswer(side)).answer, undefined);
+        assert.equal(
+          (await planShownStates(there)).states.get(west.decision).state,
+          "dropped",
+        );
+        // Dropped is not withdrawn: it can still be, and then stays away.
+        await drop4(sign);
+        const away = [undefined, undefined, "set-aside"];
+        assert.deepEqual(await signs(), [away, away]);
+        await assert.rejects(
+          answerQuestion({ ...undo, reply: { words: "Red" } }),
+          { message: /dropped from the open version/ },
+        );
+        const { fallen: told4 } = await whyOf({
+          ...inThird,
+          about: `${sign}@${name}`,
+        });
+        assert.deepEqual(
+          told4.map(({ state }) => state),
+          ["set aside"],
+        );
         // Given at once, each is there, with a number of its own; and said
         // again after it was taken, it is known.
         const { question: many } = await askQuestion({
@@ -4855,6 +5217,9 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         ["planned", "open", []],
       ],
     );
+    // What it was answered with is still why the code is so.
+    const [stillWhy] = (await whyOf({ ...options, about: "Q1" })).reasons;
+    assert.equal(stillWhy.askedAgainIn, "v3");
     // What was built in a time: F1 only from a link made after it came into
     // v3 with its old code, on that link's day, and never by the old one.
     const day = (n) => `2026-11-${n}T00:00:00.000Z`;
@@ -5031,6 +5396,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           ["D", "accepted", "status"],
         ],
       );
+      // Dropped is not withdrawn: once it is, it does not come back in v2.
+      const gone = { ...at, question: "QGONE" };
+      const sam = { name: "Sam", is: "person" };
+      const { already } = await withdrawQuestion({ ...gone, by: sam });
+      assert.equal(already, false);
       // And what to do next, told from the same reads.
       const held = {};
       const service = studio.createStudioService(reasoned);
@@ -5068,6 +5438,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           rest: "carry",
           reason: "later",
         });
+        assert.equal((await readQuestion(gone)).stands, "set-aside");
         await changePlanVersion({
           ...at,
           action: "plan",
