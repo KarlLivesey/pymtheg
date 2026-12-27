@@ -1,5 +1,40 @@
 # Changes
 
+## 0.9.27
+
+`pymtheg report` tells somebody who was away what is happening with a project, and an agent can say in it what came of its work. In Studio, the plan reads by its groups, a record says one thing after the other, and Versions says what comes next.
+
+Upgrading from 0.9.26 does not change your planning database, and your code is not indexed again.
+
+### What is happening
+
+- `pymtheg report` says how far the open version is, what waits for you, what is stuck, what comes next, and what happened since you last read it. It is counted at that moment from the plan, the code and Git (#2872).
+- The first time it looks back 7 days, then to your last reading. `--since yesterday`, a day or a version looks from there, and does not count as a reading (#2872).
+- "Built" says that a record's code is there. It does not say that it works. What is not fully known is said as such (#2872).
+- An agent writes a report at the end of a piece of work: one sentence and a few lines. Beside each thing a line names you read what the plan and the code say of it, then and now: "built", "built in worktree work, not here yet", "names nothing that can be looked up" (#2877).
+- If an agent calls something done that is not built, it is told first and nothing is kept. If it repeats that, you see both (#2877).
+- These reports stay on this machine, out of Git. `pymtheg report list` and `report read P-7K3M` show older ones (#2877).
+- What is built in another worktree can still be offered as next here: by the report, by `pymtheg plan next` and on Home.
+
+### Studio
+
+- The plan's list has your version's groups, with how much of each is done. The state stands beside each name; a gold slate waits for your answer (#2875).
+- A record reads from top to bottom: how it stands, what is next, what it is, why, when it is done, what it needs, its code. Write what is missing in its place; answer a question from there (#2875).
+- What you have half written in a record stays in this tab until you keep it or throw it away, also when saving fails (#2875).
+- "Versions" begins with your open version as the roof from Home, and what comes next in the order it can be built: "can begin", "waits for your answer", "after Q2". Beside it stands what is missing before the version is finished (#2879).
+- "Finish this version" is a button on that page and asks for the name of the next one. The version's records, the review gates and the comparison of plan and code are at the foot of the page, one press away (#2879).
+- In a very large plan the list takes longer than before: with 50,000 records about 0.17 s for a page, and 11 s the first time after a start, where it was 7 s (#2875).
+- Home and the report say how a project stands in the same words. If your code was never read, Home says that what is built is not known (#2876).
+
+### Fixes
+
+- If you had changed a text in a record and saving failed, a press on the field no longer throws your words away, and "Try again" no longer writes over what someone else saved meanwhile (#2875).
+- "Explore retry behaviour" in a recipe did nothing when pressed at once after the check (#2878).
+
+### For scripts
+
+- `plan_versions` over MCP has `report` and `write-report`; `report` gives the text for a person and the facts beside it (#2872, #2877).
+
 ## 0.9.26
 
 Studio has a look of its own, and Home shows your plan as a slate roof, one slate for each record. You can say what you notice from anywhere in Studio, and add a photo to it on the command line.
