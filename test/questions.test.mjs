@@ -455,19 +455,13 @@ test("a question is asked, answered, talked about and taken back", async () => {
       [
         talked.stands,
         talked.answer.title,
-        talked.resolved,
+        talked.resolved.by,
+        talked.resolved.isClaim,
         talked.talk.total,
         talked.talk.nextOffset,
         talked.talk.messages.map((m) => m.does),
       ],
-      [
-        "answered",
-        "7070",
-        { by: sam, isClaim: false },
-        5,
-        2,
-        ["resolves", "resolves"],
-      ],
+      ["answered", "7070", sam, false, 5, 2, ["resolves", "resolves"]],
     );
     // What a person resolved, an agent's remark leaves so; a person's opens it.
     const isResolved = async () =>
@@ -1972,6 +1966,7 @@ test("feedback is open until a person says that it is resolved", async () => {
       done = [undefined, undefined];
     const claims = [[claude, "resolves"], person];
     const resolves = [[sam, "resolves"], done];
+    const isResolved = new Map();
     for (const [index, course] of [
       [[[claude], ["agent", "person"]]],
       [
@@ -2003,7 +1998,55 @@ test("feedback is open until a person says that it is resolved", async () => {
           const where = `course ${index}, step ${step}, begun by ${by.name}`;
           assert.equal(told.waitsFor, waits[which], where);
         }
+        isResolved.set(begun.question, course.at(-1)[1] === done);
       }
+    // Counted is what a person has resolved, once, while it is so; what an
+    // agent claims is open.
+    const counted = async (more) =>
+      (
+        await happened({
+          ...there,
+          bounds: ["2000-01-01T00:00:00.000Z"],
+          most: 99,
+          ...more,
+        })
+      ).resolved;
+    const all = [...isResolved.keys()],
+      [first] = all.filter((one) => isResolved.get(one));
+    const matches = async () => {
+      const { counts, latest, open } = await counted(),
+        over = all.filter((one) => isResolved.get(one));
+      assert.deepEqual(latest.map((one) => one.question).sort(), over.sort());
+      assert.deepEqual(
+        [counts, open.count, open.oldest.question],
+        [[over.length], all.length - over.length, all[0]],
+      );
+      return latest;
+    };
+    const { at: day } = (await matches()).find((one) => one.question === first);
+    await write(first, robin, undefined, "resolves");
+    const same = (await matches()).find((one) => one.question === first);
+    assert.equal(same.at, day);
+    await write(first, robin, "Not yet");
+    isResolved.set(first, false);
+    await matches();
+    const later = "2999-01-01T00:00:00.000Z";
+    assert.deepEqual((await counted({ bounds: [later] })).counts, [0]);
+    // What cannot be read is in none of the numbers, and is said.
+    const lies = join(tree, ".pymtheg/design/talk"),
+      [damaged] = (await readdir(lies)).filter((one) =>
+        one.startsWith(first.toLowerCase()),
+      ),
+      start = join(lies, damaged, "start.json"),
+      wasThere = await readFile(start);
+    await rm(start);
+    await writeFile(start, "<<<<<<<");
+    const without = await counted();
+    assert.deepEqual(
+      [without.unreadable, without.open.count],
+      [1, [...isResolved.values()].filter((one) => !one).length - 1],
+    );
+    await writeFile(start, wasThere);
     // A line is found by its words, and never guessed.
     const file = join(tree, "ts/form.ts"),
       form = "export const a = 1;\n\nexport const wide = 120;\n";
@@ -2292,7 +2335,10 @@ test("what waits for whom is one list, of questions and of feedback", async () =
         [1, "feedback", jumps],
       );
       const became = await call("resolve", { question: jumps, became: "B" });
-      assert.deepEqual(became.resolved, { by: flint, isClaim: true });
+      assert.deepEqual(
+        [became.resolved.by, became.resolved.isClaim],
+        [flint, true],
+      );
       const read = await call("read", { question: jumps });
       assert.deepEqual(
         [read.kind, read.waitsFor, read.became, read.talk.total],
