@@ -247,8 +247,38 @@ try {
   // Taken back, the words are there to be sent anew.
   await justDone.getByRole("button", { name: /^Undo/ }).click();
   await expect(seen).toHaveValue("The price is 0.00\nThe total is right.");
+  // Said as a question after all, the words go along; where one is begun it
+  // stays, and so do they.
+  const kind = say.getByRole("group", { name: "What it is" }),
+    asks = kind.getByRole("button", { name: "A question" }),
+    tells = kind.getByRole("button", { name: "Feedback" }),
+    asked = say.getByLabel("Your question");
+  await asks.click();
+  await expect(asked).toHaveValue("The price is 0.00");
+  await tells.click();
+  await expect(seen).toHaveValue("The price is 0.00\nThe total is right.");
+  await asks.click();
+  await say.getByLabel("For").selectOption("person");
+  await tells.click();
+  await expect(seen).toHaveValue("");
+  await seen.fill("Something else");
+  await asks.click();
+  await expect(asked).toHaveValue("The price is 0.00");
+  await say.getByLabel("For").selectOption("agent");
+  await tells.click();
+  await expect(seen).toHaveValue("Something else");
+  await seen.fill("");
+  await asks.click();
+  await tells.click();
+  await expect(seen).toHaveValue("The price is 0.00\nThe total is right.");
   await seen.press("ControlOrMeta+Enter");
   await expect(say).toHaveCount(0);
+  // Said twice it is one, and what was said first cannot be undone by it.
+  await filter.press("ControlOrMeta+.");
+  await seen.fill("The price is 0.00\nThe total is right.");
+  await seen.press("ControlOrMeta+Enter");
+  await expect(justDone).toContainText("Said before: The price is 0.00");
+  await expect(justDone.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
   // It waits for an agent, who says that it is resolved; a person agrees.
   const talk = page.getByRole("button", { name: "Talk", exact: true }),
     list = page.getByRole("navigation", { name: "Talk" }),

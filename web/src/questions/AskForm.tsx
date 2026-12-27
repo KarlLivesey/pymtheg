@@ -12,6 +12,7 @@ import { api } from "../api";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import {
+  askDraft,
   dropAskDraft,
   keepAskDraft,
   notBegun,
@@ -32,9 +33,9 @@ export interface AskedNow {
   /** What became of it, in a sentence. */
   said: string;
   question: string;
-  by: string | undefined;
-  /** Once it is taken back: what was written is there to be sent anew. */
-  restore?: () => void;
+  /** Takes it back, or says why not. Not for one that was there already, with
+   * all that was said to it. */
+  undo: (() => Promise<void>) | undefined;
 }
 
 /** Takes back what was just asked: nothing waits for it any more. */
@@ -88,7 +89,12 @@ export function AskForm({
   }, [trouble]);
   const fail = (why: string) => {
     setTrouble(why);
-    if (!isOpen.current) onFailed(why);
+    if (!isOpen.current)
+      onFailed(
+        askDraft() === draft
+          ? `${why} It is kept: open Say something again`
+          : `${why} You asked: “${title}”`,
+      );
   };
   const change = (part: Partial<AskDraft>) => {
     keepAskDraft({ ...draft, ...part });
@@ -133,7 +139,7 @@ export function AskForm({
       if (isOpen.current) onClose();
       onAsked({
         question,
-        by,
+        undo: already ? undefined : () => withdrawAsked(question, by),
         said:
           `${already ? "Asked before" : "Asked"}: ${question}. It waits for ${forWhom(waitsFor)}` +
           (holdsUp

@@ -11,7 +11,8 @@ export type AskedAbout = NonNullable<Ask["about"]>[number];
 export function aboutHere(
   /** The design in the editor, from the project's root. */
   design: string,
-  text: string,
+  /** As it is saved; null while it is not: its lines are others there. */
+  text: string | null,
   cursor: number,
 ): AskedAbout | null {
   const here = readAddress(location.hash);
@@ -20,10 +21,9 @@ export function aboutHere(
   if (here?.view === "code" && here.file)
     return { of: "file", path: here.file };
   if (here?.view !== "designs" || !design) return null;
-  const before = text.slice(0, cursor).split("\n"),
-    line = before.length;
   // At its start one is in no line yet.
-  if (!cursor) return { of: "file", path: design };
+  if (!cursor || text === null) return { of: "file", path: design };
+  const line = text.slice(0, cursor).split("\n").length;
   const words = text.split("\n", line).at(-1)!.trim().slice(0, 500);
   return {
     of: "file",
