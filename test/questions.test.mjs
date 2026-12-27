@@ -1362,6 +1362,33 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
         const { ready, elsewhere = [] } = await next("N9", more);
         return [ready, ...elsewhere.map(({ state, why }) => why ?? state)];
       };
+      // A question asked there holds it up only if it waits for the answer.
+      const asksThere = async (meanwhile) =>
+        (
+          await askQuestion({
+            ...there,
+            by: claude,
+            ask: askSchema.parse({
+              title: `It ${meanwhile}?`,
+              about: [{ of: "record", id: "N9" }],
+              meanwhile,
+            }),
+          })
+        ).question;
+      await asksThere("goes-on");
+      assert.deepEqual(await stands(), [true]);
+      const first = await asksThere("waits"),
+        held = await next("N9");
+      assert.deepEqual(
+        [held.ready, held.waitsForThere],
+        [false, [`${first}@${name}`]],
+      );
+      await answerQuestion({
+        ...there,
+        question: first,
+        by: sam,
+        reply: { words: "Yes" },
+      });
       assert.deepEqual(await stands(), [true]);
       await createCodeLink({ ...there, record: "N9", selector: "start" });
       const storeThere = join(tree, ".pymtheg/shared"),
