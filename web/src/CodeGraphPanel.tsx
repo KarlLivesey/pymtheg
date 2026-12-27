@@ -50,6 +50,7 @@ export function CodeGraphPanel({
   onSelect,
   onFocus,
   listed,
+  isDrawn,
   onShowInFile,
   onOpenProblem,
   onProblemRead,
@@ -74,6 +75,8 @@ export function CodeGraphPanel({
   /** The list beside it: of its users, with those that are not certain, or of
    * what it uses. */
   listed: "in" | "out" | undefined;
+  /** Beside a drawing, whose strongest links are told while none is chosen. */
+  isDrawn: boolean;
   onShowInFile: ((path: string, id: string) => void) | null;
   pathStart: FocusTarget | null;
   onPathStart: (node: FocusTarget) => void;
@@ -164,9 +167,9 @@ export function CodeGraphPanel({
   const moreLinks = linkedNow.items.length < linkedNow.total;
   const first = linked.previous;
   const browse = first && (first.total > 3 || plannedHere.length > 3);
-  // Only the level summary needs the rankings. A display change leaves
+  // Only the summary of a drawing needs the rankings. A display change leaves
   // the same code links in place.
-  const summaryEdges = selected ? null : edges;
+  const summaryEdges = selected || !isDrawn ? null : edges;
   const { degree, ties } = useMemo(() => {
     const degree = new Map<string, number>();
     // Code links only: planned connections are not links in the code.
@@ -198,47 +201,56 @@ export function CodeGraphPanel({
           items={planning.items}
           onPlanned={(item) => planning.onChanged("plan:" + item)}
         />
-        {!linksPending && <h2>Most connected</h2>}
-        <ol className="code-graph-ranking">
-          {ranked
-            .filter((n) => degree.get(n.id))
-            .slice(0, 8)
-            .map((n) => (
-              <li key={n.id}>
-                <button className="text-link" onClick={() => onSelect(n.id)}>
-                  {n.label}
-                </button>{" "}
-                <span className="muted">{short(degree.get(n.id)!)} links</span>
-              </li>
-            ))}
-        </ol>
-        {ties.length > 0 && (
+        {isDrawn && (
           <>
-            <h2>Strongest ties</h2>
-            <ul className="code-graph-ranking">
-              {ties.map(({ edge: e, weight }) => (
-                <li key={e.from + "\u0000" + e.to}>
-                  {label(e.from)} → {label(e.to)}{" "}
-                  <span className="muted">{short(weight)}</span>
-                </li>
-              ))}
-            </ul>
+            {!linksPending && <h2>Most connected</h2>}
+            <ol className="code-graph-ranking">
+              {ranked
+                .filter((n) => degree.get(n.id))
+                .slice(0, 8)
+                .map((n) => (
+                  <li key={n.id}>
+                    <button
+                      className="text-link"
+                      onClick={() => onSelect(n.id)}
+                    >
+                      {n.label}
+                    </button>{" "}
+                    <span className="muted">
+                      {short(degree.get(n.id)!)} links
+                    </span>
+                  </li>
+                ))}
+            </ol>
+            {ties.length > 0 && (
+              <>
+                <h2>Strongest ties</h2>
+                <ul className="code-graph-ranking">
+                  {ties.map(({ edge: e, weight }) => (
+                    <li key={e.from + "\u0000" + e.to}>
+                      {label(e.from)} → {label(e.to)}{" "}
+                      <span className="muted">{short(weight)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {isolated.length > 0 && (
+              <p className="muted">
+                {isolated.length} without recorded links at this level (
+                {isolated
+                  .slice(0, 5)
+                  .map((n) => n.label)
+                  .join(", ")}
+                {isolated.length > 5 ? ", …" : ""})
+              </p>
+            )}
+            <p className="muted">
+              Select a node to see its note and links. Double-click or press
+              Enter to open it.
+            </p>
           </>
         )}
-        {isolated.length > 0 && (
-          <p className="muted">
-            {isolated.length} without recorded links at this level (
-            {isolated
-              .slice(0, 5)
-              .map((n) => n.label)
-              .join(", ")}
-            {isolated.length > 5 ? ", …" : ""})
-          </p>
-        )}
-        <p className="muted">
-          Select a node to see its note and links. Double-click or press Enter
-          to open it.
-        </p>
       </section>
     );
   }

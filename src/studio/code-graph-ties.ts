@@ -2,12 +2,13 @@
 // The columns beside a file or a folder of the code: who uses it, and what it
 // uses. Names are read only of the files that are listed, so a file that the
 // whole project uses costs a count and no more.
-import type {
-  Column,
-  FileTies,
-  FolderTies,
-  TiedName,
-  TiedPlace,
+import {
+  FILE_ITSELF,
+  type Column,
+  type FileTies,
+  type FolderTies,
+  type TiedName,
+  type TiedPlace,
 } from "../shared/code-ties.js";
 import { shownName } from "../shared/symbol-names.js";
 import { lineOf } from "../shared/lines.js";
@@ -24,7 +25,6 @@ import { uncertaintyReasons } from "../graph/target-lists.js";
 import { isTestPath } from "../graph/test-paths.js";
 import {
   byPlace,
-  FILE_ITSELF,
   fileSource,
   foldDeclarations,
   sourceLines,
@@ -45,9 +45,10 @@ export function fileTies(
   cache?: SourceCache,
 ): FileTies {
   const path = checkedPath(asked);
-  const { owner } = foldDeclarations(
+  const { owner, visible } = foldDeclarations(
     graphStore.fileDeclarations(store, path).sort(byPlace),
   );
+  const nameOf = new Map(visible.map((one) => [one.id, one.name]));
   const local = (id: string | null) => (id && owner.get(id)) || FILE_ITSELF;
   const column = (
     direction: graphStore.TieDirection,
@@ -62,6 +63,7 @@ export function fileTies(
         listed.map((file) => file.path),
       ),
       local,
+      nameOf,
     );
     return {
       total: all.length,
@@ -73,7 +75,11 @@ export function fileTies(
   };
   const users = graphStore.tiedFiles(store, path, "in"),
     tests = users.filter((file) => isTestPath(file.path));
-  const { counts, open } = graphStore.linksOutOfSight(store, path, OPEN);
+  const { counts, open, libraryNames } = graphStore.linksOutOfSight(
+    store,
+    path,
+    OPEN,
+  );
   const sum = (of: string, kind?: string) =>
     counts.reduce(
       (n, one) =>
@@ -106,7 +112,11 @@ export function fileTies(
         reasons: uncertaintyReasons(reason),
       })),
     },
-    libraries: { links: sum("library"), calls: sum("library", "calls") },
+    libraries: {
+      links: sum("library"),
+      calls: sum("library", "calls"),
+      names: libraryNames,
+    },
   };
 }
 
@@ -114,6 +124,7 @@ export function fileTies(
 function namesByFile(
   ties: readonly graphStore.NamedTie[],
   local: (id: string | null) => string,
+  nameOf: ReadonlyMap<string, string>,
 ): Map<string, TiedName[]> {
   interface Gathered extends TiedName {
     joined: Map<string, TiedName["with"][number]>;
@@ -134,6 +145,7 @@ function namesByFile(
           kind: tie.symbolKind,
           links: 0,
           with: [],
+          withTotal: 0,
           joined: new Map(),
           one: false,
         }),
@@ -144,18 +156,32 @@ function namesByFile(
       key = `${tie.kind} ${id}`;
     const same = name.joined.get(key);
     if (same) same.links += tie.links;
-    else name.joined.set(key, { id, kind: tie.kind, links: tie.links });
+    else
+      name.joined.set(key, {
+        id,
+        name: nameOf.get(id) ?? "",
+        kind: tie.kind,
+        links: tie.links,
+      });
   }
   return new Map(
     [...files].map(([file, names]) => [
       file,
       [...names.values()]
+        // That a file imports what is used in it is nothing to say of its own.
+        .filter(
+          ({ id, joined }) =>
+            id !== null ||
+            names.size === 1 ||
+            [...joined.values()].some(({ kind }) => kind !== "imports"),
+        )
         .sort((a, b) => b.links - a.links || compareText(a.name, b.name))
         .map(({ joined, one, ...name }) => ({
           ...name,
           with: [...joined.values()]
             .sort((a, b) => b.links - a.links)
             .slice(0, WITH),
+          withTotal: joined.size,
           ...(one ? {} : { several: true as const }),
         })),
     ]),

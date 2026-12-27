@@ -692,9 +692,15 @@ test("the code graph shows a folder's children with their links counted, a file'
     );
     assert.deepEqual(
       used.names.map(({ name, with: joined }) => [name, joined]),
-      [["ComputeTotal", [{ id: main.id, kind: "calls", links: 1 }]]],
+      [
+        [
+          "ComputeTotal",
+          [{ id: main.id, name: "main", kind: "calls", links: 1 }],
+        ],
+      ],
     );
     assert.ok(beside.libraries.calls >= 1);
+    assert.match(beside.libraries.names.join(), /Println/);
     const [box, go] = (await get("file?path=ui/parts/box.ts")).symbols;
     const boxTies = await get("file-ties?path=ui/parts/box.ts");
     assert.deepEqual(
