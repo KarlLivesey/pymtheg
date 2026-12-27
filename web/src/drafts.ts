@@ -38,6 +38,7 @@ export function draftsIn<T extends { words: string }>(
     put(of, isGone(draft) ? undefined : draft);
   return {
     useDraft: (of: string) => useSyncExternalStore(follow, () => drafts[of]),
+    now: (of: string): T | undefined => drafts[of],
     keep,
     /** Clears what was sent, and nothing that was written since. */
     drop: (of: string, sent: T | undefined) => {

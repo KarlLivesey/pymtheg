@@ -66,10 +66,14 @@ export function InPlace({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [text, edit?.was]);
-  const open = (words = value) => {
+  /** What was refused goes on where it was, and against what stood there then:
+   * what someone else wrote since is not taken for what one saw. */
+  const open = () => {
     closed.current = false;
-    beginEdit(of, value, words);
+    if (refused) beginEdit(of, edit.was, edit.words);
+    else beginEdit(of, value);
   };
+  const isTheirs = refused && (refused.elsewhere || value !== edit.was);
   /** To its place, also where an invitation stands in it again. */
   function goBack() {
     const place = root.current?.closest("[data-field]");
@@ -165,7 +169,7 @@ export function InPlace({
           label={`Change ${label}`}
           title={waits ?? `Change ${label}`}
           disabled={blocked}
-          onClick={() => open()}
+          onClick={open}
         >
           {pencil}
         </IconButton>
@@ -178,13 +182,13 @@ export function InPlace({
             className="text-link"
             disabled={blocked}
             onClick={() => {
-              if (!refused.elsewhere) return open(edit.words);
+              if (!isTheirs) return open();
               // In the place of what is seen now, and of nothing newer.
               onKeep(edit.words, value);
               root.current?.querySelector("button")?.focus();
             }}
           >
-            {refused.elsewhere ? "Use mine instead" : "Try again"}
+            {isTheirs ? "Use mine instead" : "Try again"}
           </button>{" "}
           <button
             type="button"
