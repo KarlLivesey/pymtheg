@@ -1,5 +1,37 @@
 # Changes
 
+## 0.9.28
+
+A new record is one line and Enter, the Map shows the whole plan by name, and before you build something Pymtheg tells you when it looks built already in another worktree.
+
+Upgrading from 0.9.27 does not change your planning database, and your code is not indexed again.
+
+### Studio
+
+- **New record** is one line: write what it is called and press Enter. It stands in the open version, in the group of the record you were at. Kind, group and version can be changed in the same line; the rest you say on the record's own page, or with "All fields" (#2882).
+- Under "Looks like" the line names what is in the plan already and may be the same. It compares names only: it can miss one, and it can name one that is not the same (#2882).
+- What you began to write stays when you close the line. If it is not known whether a record was saved, pressing Enter again does not add it a second time (#2882).
+- **Map** shows every record by name in its group, with how it stands. Choose one, and lines lead to what it needs and what needs it; on a phone the record takes the Map's place. In a plan of more than 1,500 records it names those that most others go with. The former boxes and the second layout "Network" are gone (#2892).
+- **Code** opens on the first folder with a choice in it, not on one box in an empty field (#2893).
+- When the network fails for a moment, the plan, records, documents and versions are read again by themselves. Saves are never sent again by themselves (#2885).
+
+### Several worktrees, several plans
+
+- If a record looks built in another worktree, `pymtheg plan next`, the report, agents over MCP, Home and Versions say so beside it: "looks built in worktree work". It is a remark: the record stays ready (#2880, #2888).
+- `pymtheg init apps/admin` sets up the folder it names, also when the top of the repository is set up already; before, it opened the top again. `init` and `init .` still open the project around you (#2890).
+- At the top of a repository with several plans, or in one of them, `pymtheg plan status` names the folders of the others, at most two folders deep. Agents read them in `project_info` (#2890).
+- The plan guide asks agents to tell you once when two plans of a repository hold the same rule: build one for both, a common interface, or two on purpose (#2891).
+- A plan that a later release wrote in a new form will be named as that, on the command line, over MCP and in Studio, and nothing is written into it. No release writes one yet (#2889).
+
+### Fixes
+
+- Two things planned from the code at the same moment no longer refuse each other in an open version (#2884).
+- In Versions, a record whose linked code is gone says so (#2882).
+
+### For agents
+
+- An answer about the code says in plain words why it is not known where a link leads, beside the analysis's own term (#2887).
+
 ## 0.9.27
 
 `pymtheg report` tells somebody who was away what is happening with a project, and an agent can say in it what came of its work. In Studio, the plan reads by its groups, a record says one thing after the other, and Versions says what comes next.
