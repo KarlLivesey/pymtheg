@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { otherCheckouts } from "../shared/git-folders.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
-import { linesAround, linesWith, projectText } from "./line-by-words.js";
+import { isCut, linesAround, linesWith, projectText } from "./line-by-words.js";
 import { bare } from "./plan-records-read.js";
 import { PlanVersionError } from "./plan-versions.js";
 import { answerSchema, type Who } from "./question.js";
@@ -117,7 +117,7 @@ export const startsOf = (folder: string, places: readonly TalkPlace[]) =>
 export function allFeedback(
   root: string,
   /** Told of a folder in a design whose beginning cannot be read. */
-  onUnreadable: (folder: string) => void = () => {},
+  onUnreadable: (id: string, folder: string) => void = () => {},
 ): Feedback[] {
   const folders = foldersIn(root),
     names = shortNames(folders.keys());
@@ -125,7 +125,8 @@ export function allFeedback(
     const starts = startsOf(folder, places),
       start = starts[0]?.start;
     if (!start) {
-      if (places.some(({ base }) => base === inDesign)) onUnreadable(folder);
+      if (places.some(({ base }) => base === inDesign))
+        onUnreadable(names.get(folder)!, folder);
       return [];
     }
     const said = talkSince(places, folder, "");
@@ -156,24 +157,30 @@ export function allFeedback(
   });
 }
 
-/** The one that is meant: by four letters or more, however they are written. */
-export function findFeedback(
-  all: readonly Feedback[],
-  given: string,
-): Feedback {
+/** The one that is meant: by four letters or more, however they are written.
+ * One that cannot be read is named as well: it can be the one. */
+export function feedbackNamed(root: string, given: string): Feedback {
+  const damaged: { id: string; folder: string; title: string }[] = [];
+  const all = allFeedback(root, (id, folder) =>
+    damaged.push({ id, folder, title: "(its start.json cannot be read)" }),
+  );
   const letters = given.trim().toLowerCase().replace(/^f-/, ""),
     called = `F-${letters.toUpperCase()}`;
-  const fits =
-    letters.length < 4
-      ? []
-      : all.filter(({ folder }) => folder.startsWith(`f-${letters}`));
-  if (fits.length === 1) return fits[0]!;
-  const named = (some: readonly Feedback[]) =>
+  const isMeant = ({ folder }: { folder: string }) =>
+    letters.length >= 4 && folder.startsWith(`f-${letters}`);
+  const fits = all.filter(isMeant),
+    both = [...fits, ...damaged.filter(isMeant)];
+  if (fits.length === 1 && both.length === 1) return fits[0]!;
+  const named = (some: readonly { id: string; title: string }[]) =>
     some.map(({ id, title }) => `${id} ${title}`).join("; ");
   const refuse = (why: string) =>
     new PlanVersionError("item-not-found", why, [called]);
-  if (fits.length)
-    throw refuse(`${called} fits ${fits.length}: ${named(fits)}.`);
+  if (both.length)
+    throw refuse(
+      both.length === 1
+        ? `${called} cannot be read: ${inDesign}/${both[0]!.folder}/${startFile}.`
+        : `${called} fits ${both.length}: ${named(both)}.`,
+    );
   const close = all.filter(
     ({ folder }) =>
       [...letters].filter((letter, index) => folder[index + 2] !== letter)
@@ -195,7 +202,10 @@ export type AboutNow =
       text?: string;
       /** Where the line is, if one line alone has its words. */
       line?: number;
-      /** The lines that have them, if they are several or none. */
+      /** The words are the beginning of a long line: what begins so now need
+       * not be that line. */
+      isCut?: true;
+      /** The lines that have them, if they are several or none, or begin so. */
       nowAt?: number[];
       lines?: { line: number; text: string }[];
     }
@@ -228,7 +238,8 @@ function aboutNow(now: Reading, about: About = []): AboutNow[] {
       ...file,
       wasLine: one.line,
       text: one.text,
-      ...(nowAt.length === 1
+      ...(isCut(one.text) ? { isCut: true as const } : {}),
+      ...(nowAt.length === 1 && !isCut(one.text)
         ? { line: line!, lines: linesAround(text!, line!) }
         : { nowAt }),
     };
@@ -279,7 +290,10 @@ export const listFeedback = (
   reading(input, (now) => {
     const { you, isResolved = false, offset = 0, limit = 20 } = input;
     const unreadable: string[] = [];
-    const all = allFeedback(now.root, (folder) => void unreadable.push(folder));
+    const all = allFeedback(
+      now.root,
+      (_, folder) => void unreadable.push(folder),
+    );
     const rows = all.map((one) => {
       const last = one.said.at(-1);
       return { one, last, at: (last ?? one.start).at, turn: turnOf(one, you) };
@@ -327,7 +341,7 @@ export const readFeedback = (
 ): Promise<FeedbackDetail> =>
   reading(input, (now) => {
     const { you, offset = 0, limit = 10 } = input;
-    const one = findFeedback(allFeedback(now.root), input.feedback),
+    const one = feedbackNamed(now.root, input.feedback),
       { by, at, words, about } = one.start;
     return {
       question: one.id,

@@ -8,7 +8,7 @@ import type { CodeLinkOptions } from "./code-links-types.js";
 import {
   allFeedback,
   alphabet,
-  findFeedback,
+  feedbackNamed,
   foldersIn,
   isWhole,
   startFile,
@@ -32,7 +32,7 @@ import {
   writeTalkFile,
 } from "./question-talk-files.js";
 import type { Does } from "./question-talk.js";
-import { reading, type Reading } from "./questions-read.js";
+import { reading } from "./questions-read.js";
 
 type Input = CodeLinkOptions & { by: Who; now?: Date };
 const refuse = (why: string, items: string[] = []) =>
@@ -47,37 +47,91 @@ function wordsIn(words: string | undefined, nothing: string) {
   );
 }
 
-/** What somebody names, with a line's words, which it is known by later. */
+/** What somebody names. As text, `R1`, `src/a.ts` or `src/a.ts:4`: how it
+ * looks does not say what it is, but the plan does. */
 export type Place =
+  | string
   | { of: "record"; id: string }
   | { of: "file"; path: string; line?: number | undefined };
-function placesIn(now: Reading, places: readonly Place[]): About {
-  const nothing = "Nothing was said.";
-  const missing = (why: string, item: string) =>
-    new PlanVersionError("item-not-found", `${why} ${nothing}`, [item]);
-  return places.map((place) => {
-    if (place.of === "record") {
-      const id = bare(place.id);
-      if (!now.plan.records.record(id))
-        throw missing(`There is no record ${id}.`, id);
-      return { of: "record", id };
-    }
-    const { path, line } = place,
-      text = /^\/|\\|\0|(^|\/)\.\.(\/|$)/.test(path)
-        ? undefined
-        : projectText(now.root, path);
-    if (text === undefined)
-      throw missing(`${path} is not in this project.`, path);
-    if (line === undefined) return { of: "file", path };
-    if (line < 1 || line > lineCount(text))
-      throw missing(`${path} has ${lineCount(text)} lines.`, path);
-    const words = wordsAt(text, line);
-    if (!words)
-      throw refuse(
-        `Line ${line} of ${path} is empty, and could not be found again. Name one with words. ${nothing}`,
-      );
-    return { of: "file", path, line, text: words };
-  });
+const mostPlaces = 50;
+const nothing = "Nothing was said.";
+function placeIn(
+  root: string,
+  hasRecord: (id: string) => boolean,
+  place: Exclude<Place, string>,
+  /** As somebody typed it, where that says less than `of`. */
+  typed?: string,
+): About[number] {
+  const missing = (why: string) =>
+    new PlanVersionError("item-not-found", `${why} ${nothing}`, [
+      typed ?? (place.of === "record" ? place.id : place.path),
+    ]);
+  if (place.of === "record") {
+    const id = bare(place.id);
+    if (!hasRecord(id)) throw missing(`There is no record ${id}.`);
+    return { of: "record", id };
+  }
+  const { path, line } = place,
+    text = /^\/|\\|\0|(^|\/)\.\.(\/|$)/.test(path)
+      ? undefined
+      : projectText(root, path);
+  if (text === undefined)
+    throw missing(
+      typed === undefined
+        ? `${path} is not in this project.`
+        : `${typed} is no record of the plan and no file of this project.`,
+    );
+  if (line === undefined) return { of: "file", path };
+  if (line < 1 || line > lineCount(text))
+    throw missing(`${path} has ${lineCount(text)} lines.`);
+  // It is known by its words when it has moved.
+  const words = wordsAt(text, line);
+  if (!words)
+    throw refuse(
+      `Line ${line} of ${path} is empty, and could not be found again. Name one with words. ${nothing}`,
+    );
+  return { of: "file", path, line, text: words };
+}
+/** What a word names: a record, if the plan has one of that name, or it says
+ * so (`plan:R1`); else a file, with a line perhaps. */
+function placeNamed(
+  hasRecord: (id: string) => boolean,
+  text: string,
+): Exclude<Place, string> {
+  if (text.startsWith("plan:") || hasRecord(text))
+    return { of: "record", id: text };
+  const [, path = text, line] = /^(.+?):(\d{1,9})$/.exec(text) ?? [];
+  return {
+    of: "file",
+    path: path.replace(/^\.\//, ""),
+    ...(line === undefined ? {} : { line: Number(line) }),
+  };
+}
+/** A beginning, checked: refused as `sayFeedback` refuses it, and nothing is
+ * written. */
+export function beginning(
+  root: string,
+  hasRecord: (id: string) => boolean,
+  input: Pick<Input, "by" | "now"> & {
+    words: string;
+    about?: readonly Place[];
+  },
+): Start {
+  const words = wordsIn(input.words, nothing),
+    { about: places = [] } = input;
+  if (places.length > mostPlaces)
+    throw refuse(`It can be about ${mostPlaces} places at most. ${nothing}`);
+  const about = places.map((place) =>
+    typeof place === "string"
+      ? placeIn(root, hasRecord, placeNamed(hasRecord, place), place)
+      : placeIn(root, hasRecord, place),
+  );
+  return {
+    by: input.by,
+    at: (input.now ?? new Date()).toISOString(),
+    words,
+    ...(about.length ? { about } : {}),
+  };
 }
 
 /** What is told after a change. */
@@ -107,15 +161,11 @@ export const sayFeedback = (
   input: Input & { words: string; about?: readonly Place[] },
 ): Promise<FeedbackChanged> =>
   reading(input, (now) => {
-    const { by } = input,
-      words = wordsIn(input.words, "Nothing was said."),
-      about = placesIn(now, input.about ?? []);
-    const start: Start = {
-      by,
-      at: (input.now ?? new Date()).toISOString(),
-      words,
-      ...(about.length ? { about } : {}),
-    };
+    const start = beginning(
+      now.root,
+      (id) => !!now.plan.records.record(id),
+      input,
+    );
     const before = allFeedback(now.root).find(
       (one) => one.waitsFor !== null && sameTurn(one.start, start),
     );
@@ -141,7 +191,7 @@ export const writeToFeedback = (
   reading(input, (now) => {
     const { by, does } = input,
       nothing = "Nothing was written.",
-      one = findFeedback(allFeedback(now.root), input.feedback);
+      one = feedbackNamed(now.root, input.feedback);
     const words =
       input.words === undefined && (does === "resolves" || does === "opens")
         ? undefined
@@ -173,7 +223,7 @@ export const takeBackFeedback = (
   input: Input & { feedback: string },
 ): Promise<Pick<FeedbackChanged, "question" | "kind" | "title">> =>
   reading(input, (now) => {
-    const one = findFeedback(allFeedback(now.root), input.feedback),
+    const one = feedbackNamed(now.root, input.feedback),
       { id, title, start, folder } = one;
     const no = (why: string) => refuse(`${why} Nothing was changed.`, [id]);
     if (!sameWho(start.by, input.by))

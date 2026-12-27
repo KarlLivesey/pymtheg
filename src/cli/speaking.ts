@@ -1,36 +1,68 @@
 // SPDX-License-Identifier: MIT
 /** What the commands share with which people and agents talk to each other:
  * who speaks, how they are named, and how a refusal is told. */
+import { resolve } from "node:path";
+import { projectRoot } from "../architecture/code-links-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import type { Who } from "../architecture/question.js";
 import type { TalkStands } from "../architecture/question-talk.js";
 import { nameInGit } from "../project/git-name.js";
 import { errorMessage } from "../shared/error-message.js";
+import { canAskTrust, initialiseForCliWrite, isSetUp } from "./main-trust.js";
 
 export const usage = (message: string) =>
   new PlanVersionError("invalid-input", message);
 
-/** Who types: a person, as they are called in Git unless they say so, or an
- * agent. `who` refuses where no name is known; a list can do without. */
-export async function speaker(
+interface Speaker {
+  is: Who["is"];
+  /** None where nobody knows it: a list can do without. */
+  name: string | undefined;
+  who: () => Who;
+}
+async function speaks(
   { by, agent }: { by?: string | undefined; agent?: string | undefined },
   root: string,
   signal: AbortSignal,
-): Promise<{ is: Who["is"]; name: string | undefined; who: () => Who }> {
+): Promise<Speaker> {
   if (by !== undefined && agent !== undefined)
     throw usage("Give --by for a person or --agent for an agent, not both.");
   const is = agent === undefined ? "person" : "agent";
   const name =
     (agent ?? by)?.trim() || (await nameInGit(root, signal)) || undefined;
+  if (name !== undefined && name.length > 120)
+    throw usage("A name has at most 120 characters.");
   return {
     is,
     name,
     who: () => {
       if (!name) throw usage("Who are you? Add --by NAME.");
-      if (name.length > 120) throw usage("A name has at most 120 characters.");
       return { name, is };
     },
   };
+}
+/** Where a command works and who types it: a person, as they are called in Git
+ * unless they say so, or an agent. What begins something in a project that was
+ * never set up sets it up, once `begins` has refused nothing: a refusal leaves
+ * nothing behind. Whatever else is written there is for another worktree, and
+ * goes into a folder that Git ignores. */
+export async function speaker(
+  values: {
+    root?: string | undefined;
+    by?: string | undefined;
+    agent?: string | undefined;
+  },
+  signal: AbortSignal,
+  begins?: (root: string, who: () => Who) => void,
+): Promise<Speaker & { root: string }> {
+  const start = resolve(values.root ?? ".");
+  if (begins && !(await isSetUp(start))) {
+    const { name, who } = await speaks(values, start, signal);
+    // Git's name counts in a trusted project: whoever can be asked may say so.
+    if (name || !canAskTrust()) begins(start, who);
+    await initialiseForCliWrite(start, signal);
+  }
+  const root = await projectRoot(start);
+  return { root, ...(await speaks(values, root, signal)) };
 }
 /** The whole number an option gives, under the option's name. */
 export function wholeNumber<Name extends string>(

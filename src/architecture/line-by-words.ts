@@ -19,13 +19,16 @@ export function projectText(root: string, path: string): string | undefined {
   }
 }
 const linesOf = (text: string) => text.split(/\r?\n/);
-/** What of a line is kept to know it by. */
-const wordsOf = (line: string) => line.trim().slice(0, 500);
+/** What of a line is kept to know it by. Of a long one it is the beginning,
+ * which another line can have as well (`isCut`). */
+const kept = 500;
+const wordsOf = (line: string) => line.trim().slice(0, kept);
+export const isCut = (words: string) => words.length >= kept;
 
 export const lineCount = (text: string) => linesOf(text).length;
 export const wordsAt = (text: string, line: number) =>
   wordsOf(linesOf(text)[line - 1] ?? "");
-/** The lines, from 1, that have these words now. */
+/** The lines, from 1, that have these words now, or begin so. */
 export const linesWith = (text: string, words: string) =>
   linesOf(text).flatMap((line, index) =>
     wordsOf(line) === words ? [index + 1] : [],

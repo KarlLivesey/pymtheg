@@ -5,11 +5,11 @@ import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import type { Does } from "../architecture/question-talk.js";
-import { projectRoot } from "../architecture/code-links-store.js";
 import { askSchema, replySchema } from "../architecture/question.js";
 import {
   answerQuestion,
   askQuestion,
+  checkFirstQuestion,
   takeAnswers,
   takeBackAnswer,
   withdrawQuestion,
@@ -38,7 +38,6 @@ import {
 } from "../architecture/questions-seen.js";
 import { errorMessage } from "../shared/error-message.js";
 import { commandLine, optionWords } from "./command-line.js";
-import { initialiseForCliWrite } from "./main-trust.js";
 import {
   doing,
   indented,
@@ -473,12 +472,32 @@ export async function questionsCommand(
       ]);
     const isFirstLook =
       sub === "share" && values.words === undefined && !values.yes;
-    // A draft is no change of the plan, and to look at one is none either:
-    // neither sets anything up.
-    if (isWrite && !["draft", "discard"].includes(sub) && !isFirstLook)
-      await initialiseForCliWrite(values.root, signal);
-    const root = await projectRoot(values.root);
-    const { is, name, who } = await speaker(values, root, signal);
+    if (sub === "ask" && (first === undefined) === (values.file === undefined))
+      throw usage("Ask with a title, or with --file.");
+    // What is typed goes before what the file says.
+    const ask =
+      sub === "ask"
+        ? checked(
+            askSchema,
+            {
+              ...(values.file === undefined
+                ? { title: first }
+                : await fromFile(values.file, askSchema)),
+              ...(values.situation ? { situation: values.situation } : {}),
+              ...(values.waits ? { meanwhile: "waits" } : {}),
+              ...(values.for ? { for: values.for } : {}),
+              ...(values.about
+                ? { about: values.about.map((id) => ({ of: "record", id })) }
+                : {}),
+            },
+            "ask",
+          )
+        : undefined;
+    const { root, is, name, who } = await speaker(
+      values,
+      signal,
+      ask && ((_, who) => checkFirstQuestion({ ask, by: who() })),
+    );
     const common = {
       root,
       signal,
@@ -494,25 +513,7 @@ export async function questionsCommand(
     const shown: Question[] = [];
     const onShown = (one: Question) => void shown.push(one);
     let data: object, lines: string[];
-    if (sub === "ask") {
-      if ((first === undefined) === (values.file === undefined))
-        throw usage("Ask with a title, or with --file.");
-      // What is typed goes before what the file says.
-      const ask = checked(
-        askSchema,
-        {
-          ...(values.file === undefined
-            ? { title: first }
-            : await fromFile(values.file, askSchema)),
-          ...(values.situation ? { situation: values.situation } : {}),
-          ...(values.waits ? { meanwhile: "waits" } : {}),
-          ...(values.for ? { for: values.for } : {}),
-          ...(values.about
-            ? { about: values.about.map((id) => ({ of: "record", id })) }
-            : {}),
-        },
-        "ask",
-      );
+    if (ask) {
       const done = await askQuestion({ ...common, ask, by: who() });
       data = done;
       lines = [
