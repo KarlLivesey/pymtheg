@@ -3847,6 +3847,25 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await assert.rejects(takeBack(edited, sam), /in the plan before this/);
         await answer(edited, sam, { words: "Files" });
       }
+      // Another decision has taken its place: that one is not touched.
+      await changePlanVersion({
+        ...at,
+        action: "plan",
+        items: [
+          {
+            item: "shared-store",
+            kind: "decision",
+            title: "One store",
+            status: "accepted",
+            connect: [{ kind: "satisfies", to: edited }],
+          },
+          {
+            item: edited + "-answer",
+            disconnect: [{ kind: "satisfies", to: edited }],
+          },
+        ],
+      });
+      await assert.rejects(takeBack(edited, sam), /in the plan since this/);
       // An offer is followed by a better one, and not taken back.
       const { question: turned } = await ask(sam, { title: "Whose?", about });
       const either = { choices: [{ title: "One" }, { title: "Two" }] };

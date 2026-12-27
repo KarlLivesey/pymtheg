@@ -340,11 +340,11 @@ function timeOfNext(
 }
 
 /** Whether the decision's record is exactly as the answers left it, and nobody
- * edited it since. */
+ * edited it since, or put another decision in its place. */
 function isAsDecided(now: Reading, { record, said }: Question): boolean {
   const own = decisionOf(now, record.id),
     held = own && now.plan.records.record(own);
-  if (!held) return true;
+  if (!held) return !said.settled?.isDecision;
   return said.settled?.isDecision
     ? held.title === said.settled.title &&
         held.detail === said.settled.text &&
