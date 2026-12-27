@@ -4555,6 +4555,59 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await rm(join(third, ".pymtheg"), { recursive: true });
         const bareList = await listQuestions({ ...inThird, you: sam });
         assert.ok(bareList.items.some((i) => i.question === `${plain}@main`));
+        // Nor does it have an ignore file: what is only here, a draft or what
+        // an agent has seen, is out of Git's sight all the same. And no answer
+        // but that of read, which was asked for it, has a word of the draft.
+        const plain3 = { ...inThird, question: `${plain}@main` };
+        const { draft: secret } = await draftOf({
+          ...plain3,
+          by: sam,
+          words: "Quillwort, but do not tell",
+        });
+        await answer(plain, sam, { words: "Ferns" });
+        await lookIn(inThird, plain3.question);
+        const unseen = async () => {
+          const seenByGit = String(
+            git(
+              "-C",
+              third,
+              "ls-files",
+              "-co",
+              "--exclude-standard",
+              ".pymtheg",
+            ),
+          );
+          assert.doesNotMatch(seenByGit, /\.pymtheg\/shared\//);
+          for (const [at, ...args] of [
+            [twice, "questions", "--json"],
+            [twice, "questions", "--agent", "Claude", "--json"],
+            [twice, "plan", "status", "--all", "--json"],
+            [twice, "plan", "item", plain, "--json"],
+            [twice, "plan", "checkpoints", "--json"],
+            [third, "questions", "--json"],
+          ]) {
+            const said = await pym(at, ...args);
+            assert.equal(said.code, 0, said.stderr);
+            assert.doesNotMatch(said.stdout + said.stderr, /Quillwort/);
+          }
+          assert.throws(() => git("grep", "-q", "--untracked", "Quillwort"), {
+            status: 1,
+          });
+        };
+        await unseen();
+        const readHere = await pym(twice, "questions", "read", plain);
+        assert.match(readHere.stdout, /Only here[^]*Quillwort/);
+        await shareDraft({
+          ...saves,
+          question: plain,
+          by: sam,
+          as: "remark",
+          words: "Shade will do",
+          drafts: [secret],
+        });
+        await unseen();
+        const readAfter = await pym(twice, "questions", "read", plain);
+        assert.doesNotMatch(readAfter.stdout, /Quillwort|Only here/);
       } finally {
         await rm(third, { recursive: true, force: true });
         await rm(tree, { recursive: true, force: true });
