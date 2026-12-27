@@ -270,7 +270,7 @@ function SearchPanel({
   useLayoutEffect(() => input.current?.focus({ preventScroll: true }), []);
   useEffect(() => {
     chosenRow.current?.scrollIntoView({ block: "nearest" });
-  }, [chosen]);
+  }, [chosen, asked]);
   // Newly indexed code belongs to an answer given while it was being read.
   const reindexed = useEffectEvent(() => {
     if (index && index !== "current" && words.length) again();
@@ -442,6 +442,7 @@ function SearchPanel({
           onAsk={(next) => setAsks([...asks, next])}
           onBack={backFromWhy}
           onFollow={onFollow}
+          onType={() => input.current?.focus({ preventScroll: true })}
         />
       )}
       {!asked && said && <p className="search-said">{said}</p>}

@@ -2,6 +2,7 @@
 // What one is looking at, for a question about it: a record of the plan, or a
 // file with the line one is in.
 import type { Ask } from "../../../src/architecture/question";
+import type { WhyPage } from "../../../src/studio/questions-protocol";
 import { readAddress } from "../address";
 import { shownRecordId } from "../display";
 
@@ -29,6 +30,18 @@ export function aboutHere(
     path: design,
     line,
     ...(words ? { text: words } : {}),
+  };
+}
+
+/** What a question from an answer to "why" is about; null for words. */
+export function aboutOf({ is, about, place }: WhyPage): AskedAbout | null {
+  if (is === "record") return { of: "record", id: shownRecordId(about) };
+  if (!place) return null;
+  const { path, asks } = place;
+  return {
+    of: "file",
+    path,
+    ...(asks ? { line: asks.line, text: asks.text } : {}),
   };
 }
 

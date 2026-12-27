@@ -3471,7 +3471,30 @@ test("a planning record shows its requirement links to code and their state afte
     const [firstLine] = (await readFile(join(root, "total.ts"), "utf8")).split(
       "\n",
     );
-    assert.deepEqual(place.asks, { line: 1, text: firstLine.trim() });
+    assert.deepEqual(place.asks, {
+      line: 1,
+      text: firstLine.trim(),
+      isOnce: true,
+    });
+    // Changed since it was indexed, a symbol is asked about where it is now, or
+    // else its file as a whole: never what stands on its old line.
+    const guard = join(root, "guard.ts"),
+      guest = "export function allowGuest() {\n  return false;\n}\n",
+      member = "export function allowMember() {\n  return true;\n}\n",
+      asksOf = async (about) =>
+        (await ok("questions/why?about=" + about)).place.asks;
+    await writeFile(guard, member + guest);
+    await reindex();
+    await writeFile(guard, guest + member);
+    assert.deepEqual(await asksOf("allowMember"), {
+      line: 4,
+      text: "export function allowMember() {",
+      isOnce: true,
+    });
+    await writeFile(guard, guest + member.replace("true", "1 > 0"));
+    assert.equal(await asksOf("allowMember"), undefined);
+    await rm(guard);
+    await reindex();
     const why = await ok("questions/why?about=N3");
     assert.deepEqual(
       [

@@ -640,6 +640,8 @@ try {
   });
   await replace.click();
   await expect(page.getByRole("alert")).toContainText("There is no draft");
+  // Read again, the page knows which note is gone.
+  await expect(onlyHere.getByRole("listitem")).toHaveCount(1);
   await replace.click();
   await expect(said).toContainText("Decided: Two queues.");
   assert.equal(await notes(), undefined);
@@ -724,6 +726,9 @@ try {
   await homeLink.click();
   const waits = page.getByRole("region", { name: "Waits for you" });
   const saidThere = waits.getByRole("status");
+  await expect(
+    waits.getByRole("button", { name: /^The red one/ }),
+  ).toBeVisible();
   // A more urgent one does not take its place under somebody's hands.
   await askQuestion({
     root,
@@ -1062,26 +1067,56 @@ try {
   // What one writes there is still there after a press beside the search and
   // after a reload, and gone once it is asked.
   const asksOfWords = found.getByLabel("Your question"),
-    askWords = async (button) => {
-      await page.keyboard.press("Control+k");
-      await everything.fill("harbour lights");
-      await found.getByRole("option", { name: /^Why “harbour/ }).click();
+    askWords = async (button, about = "harbour lights") => {
+      await page.getByRole("button", { name: /^Search everything/ }).click();
+      await everything.fill(about);
+      await found.getByRole("option", { name: `Why “${about}”?` }).click();
       await found.getByRole("button", { name: button }).click();
     };
+  // Two lines of the same words are two places.
+  await writeFile(
+    join(root, "door.ts"),
+    "function a() {\n  return false;\n}\nfunction b() {\n  return false;\n}\n",
+  );
+  for (const line of [2, 5]) {
+    await askWords("Ask why", `door.ts:${line}`);
+    await asksOfWords.fill(`Why on ${line}?`);
+    await page.getByRole("heading", { name: "Plan" }).click();
+  }
+  await askWords("Go on with your question", "door.ts:2");
+  await expect(asksOfWords).toHaveValue("Why on 2?");
+  await page.getByRole("heading", { name: "Plan" }).click();
   await askWords("Ask why");
   await expect(asksOfWords).toHaveValue("Why “harbour lights”?");
-  await asksOfWords.fill("Who pays for the harbour lights?");
+  await asksOfWords.fill("Who pays?");
   await found.getByLabel("To").selectOption("person");
   await page.getByRole("heading", { name: "Plan" }).click();
   await expect(found).toHaveCount(0);
   await askWords("Go on with your question");
-  await expect(asksOfWords).toHaveValue("Who pays for the harbour lights?");
+  await expect(asksOfWords).toHaveValue("Who pays?");
+  // Refused once one has closed the search, it is said all the same.
+  let refuse;
+  const isRefused = new Promise((resolve) => (refuse = resolve));
+  await page.route("**/api/questions/ask", async (route) => {
+    await isRefused;
+    await route.fulfill({ status: 503, json: { error: "Busy." } });
+  });
+  await asksOfWords.press("Control+Enter");
+  await page.getByRole("heading", { name: "Plan" }).click();
+  await expect(found).toHaveCount(0);
+  refuse();
+  await expect(done).toContainText(/Not asked: .*It is kept/);
+  await page.unroute("**/api/questions/ask");
   await page.reload();
   await askWords("Go on with your question");
-  await expect(asksOfWords).toHaveValue("Who pays for the harbour lights?");
+  await expect(asksOfWords).toHaveValue("Who pays?");
   await expect(found.getByLabel("To")).toHaveValue("person");
   await asksOfWords.press("Control+Enter");
-  await expect(found).toContainText("Not decided yet");
+  // It leads to what was asked, though the search does not find it.
+  await expect(found.getByRole("link", { name: "Who pays?" })).toHaveAttribute(
+    "href",
+    /question=Q\d+$/,
+  );
   await expect(found.getByRole("button", { name: /question|Ask/ })).toHaveCount(
     0,
   );

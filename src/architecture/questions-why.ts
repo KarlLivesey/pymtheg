@@ -107,8 +107,10 @@ export interface Why {
     path: string;
     line?: number;
     symbol?: string;
-    /** The line to ask about, with the words it is found by later. */
-    asks?: { line: number; text: string };
+    /** The line to ask about as it is now, with the words it is found by later,
+     * and whether they are in the file only there. None where that cannot be
+     * told for certain. */
+    asks?: { line: number; text: string; isOnce?: true };
   };
   /** The nearest first. */
   reasons: Reason[];
@@ -185,6 +187,29 @@ function textOf(root: string, path: string): string | undefined {
     throw error;
   }
 }
+/** The first and the last line of a symbol in its file as it is now. Where the
+ * file has changed since it was indexed, the symbol is found by its whole text,
+ * if that is there once; else nobody can say for certain. */
+function whereNow(
+  root: string,
+  { file, range: { start, end } }: GraphSymbol,
+): readonly [number, number] | undefined {
+  const now = textOf(root, file),
+    graph = openGraph(root);
+  if (now === undefined || !graph) return undefined;
+  let indexed: string | undefined;
+  try {
+    indexed = graphStore.fileSnapshot(graph, file)?.text;
+  } finally {
+    graphStore.close(graph);
+  }
+  if (indexed === undefined) return undefined;
+  const body = indexed.slice(start, end),
+    at = now === indexed ? start : now.indexOf(body);
+  if (at < 0 || (now !== indexed && now.indexOf(body, at + 1) >= 0))
+    return undefined;
+  return [lineAt(now, at), lineAt(now, at + body.length)];
+}
 /** What `about` names in the code, by the graph's own selectors. */
 async function inCode(
   root: string,
@@ -242,15 +267,22 @@ async function inCode(
     return text === undefined ? undefined : { is: "code", place };
   }
   const isFile = symbol.kind === "module";
-  const now = textOf(root, symbol.file) ?? "";
-  if (!isFile) {
-    place.symbol = symbol.identity;
-    place.within = [
-      lineAt(now, symbol.range.start),
-      lineAt(now, symbol.range.end),
-    ];
-  }
   place.path = symbol.file;
+  if (!isFile) {
+    const within = whereNow(root, symbol);
+    if (!within)
+      place.notes.push(
+        `${symbol.file} has changed since it was indexed: where ${symbol.identity} is now is not known.`,
+      );
+    // What is on a line now is not told by an older index.
+    if (
+      line !== undefined &&
+      !(within && line >= within[0] && line <= within[1])
+    )
+      return { is: "code", place };
+    place.symbol = symbol.identity;
+    if (within) place.within = within;
+  }
   await addLinked(root, input, place, symbol, isFile && line === undefined);
   return { is: "code", place };
 }
@@ -377,11 +409,18 @@ function answer(now: Reading, about: string, target: Target): Why {
       ...(symbol === undefined ? {} : { symbol }),
     };
     const asks = line ?? target.place.within?.[0],
-      text = textOf(now.root, path)
-        ?.split("\n")
-        [(asks ?? 0) - 1]?.trim()
-        .slice(0, 500);
-    if (asks && text) why.place.asks = { line: asks, text };
+      lines = asks
+        ? (textOf(now.root, path) ?? "").split("\n").map((one) => one.trim())
+        : [],
+      text = asks && lines[asks - 1];
+    if (text) {
+      const isOnce = lines.indexOf(text) === lines.lastIndexOf(text);
+      why.place.asks = {
+        line: asks,
+        text: text.slice(0, 500),
+        ...(isOnce ? { isOnce } : {}),
+      };
+    }
     why.notes.push(...new Set(notes));
     const asked = askedAt(now, target.place);
     for (const one of asked.found) add(one);

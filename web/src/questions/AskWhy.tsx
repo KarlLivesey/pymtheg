@@ -9,7 +9,12 @@ import { Button } from "../ui/Button";
 import { withMod } from "../ui/keys";
 import { tellDone } from "../ui/undo";
 import { withdrawAsked } from "./AskDialog";
-import { dropWhyDraft, keepWhyDraft, useWhyDraft } from "./answer-drafts";
+import {
+  dropWhyDraft,
+  keepWhyDraft,
+  useWhyDraft,
+  useWhyKey,
+} from "./answer-drafts";
 import type { AskedAbout } from "./asked-about";
 import { forWhom } from "./question-words";
 import { WhoAreYou } from "./WhoAreYou";
@@ -27,17 +32,31 @@ function shortened(name: string) {
   return `${end > 0 ? start.slice(0, end) : start}…`;
 }
 
-/** What a draft belongs to: a line by its words, since it moves. */
+/** What a draft belongs to. A place is its line and that line's words. */
 const keyOf = (about: AskedAbout | null, title: string) =>
-  !about
-    ? `words ${title}`
-    : about.of === "record"
-      ? `record ${about.id}`
-      : `file ${about.path} ${about.text ?? about.line ?? ""}`;
+  JSON.stringify(
+    !about
+      ? ["words", title]
+      : about.of === "record"
+        ? ["record", about.id]
+        : ["file", about.path, about.text ?? "", about.line ?? 0],
+  );
+/** Whether a draft was begun at the same line, wherever that was then. */
+const isAt = (about: AskedAbout | null) => (key: string) => {
+  if (about?.of !== "file" || !about.text) return false;
+  const [of, path, text] = JSON.parse(key) as unknown[];
+  return of === "file" && path === about.path && text === about.text;
+};
+
+export interface Asked {
+  question: string;
+  title: string;
+}
 
 export function AskWhy({
   title,
   about,
+  isOnce,
   you: inGit,
   isOpen,
   isSaid,
@@ -48,13 +67,16 @@ export function AskWhy({
   title: string;
   /** Null: a question about nothing in the project. */
   about: AskedAbout | null;
+  /** The words of its line are nowhere else in the file: they find what was
+   * begun there when the line has moved. */
+  isOnce: boolean;
   /** Git's name for whoever is here. */
   you: string | null;
   isOpen: boolean;
   /** Something says why: only what was begun is gone on with. */
   isSaid: boolean;
   onOpen: (isOpen: boolean) => void;
-  onAsked: () => void;
+  onAsked: (asked: Asked) => void;
   onTakenBack: () => void;
 }) {
   const id = useId(),
@@ -63,34 +85,31 @@ export function AskWhy({
   const [begun, setBegun] = useState<{
       you: string | null;
       about: AskedAbout | null;
+      key: string;
     }>(),
-    /** Asked with these words: they stand there until the answer does. */
-    [sent, setSent] = useState<string>(),
     [isEmptied, setEmptied] = useState(false),
     [isSaving, setSaving] = useState(false),
     [trouble, setTrouble] = useState("");
   const form = useRef<HTMLFormElement>(null);
   // What one writes stays in this tab until it is asked.
-  const subject = begun ? begun.about : about,
-    key = keyOf(subject, title),
+  const subject = isOpen && begun ? begun.about : about,
+    now = useWhyKey(keyOf(about, title), isOnce ? isAt(about) : () => false),
+    key = isOpen && begun ? begun.key : now,
     draft = useWhyDraft(key);
   const [chosen, setTarget] = useState("anyone"),
     target = draft?.target ?? chosen;
   // Until somebody changes it, it goes by what the thing is called now.
   const called = `Why ${subject ? "is " : ""}“${shortened(title)}”`,
-    words =
-      sent ??
-      (isEmptied
-        ? ""
-        : (draft?.words ?? called + (subject ? " as it is?" : "?")));
+    words = isEmptied
+      ? ""
+      : (draft?.words ?? called + (subject ? " as it is?" : "?"));
   if (!isOpen && isSaid && !draft) return null;
   if (!isOpen)
     return (
       <Button
         autoFocus={!!begun}
         onClick={() => {
-          setBegun({ you: inGit, about });
-          setSent(undefined);
+          setBegun({ you: inGit, about, key: now });
           setEmptied(false);
           onOpen(true);
         }}
@@ -106,10 +125,13 @@ export function AskWhy({
     setTrouble(why);
     // Nobody sees it here any more.
     if (!form.current)
-      tellDone({ text: `${why} Your question is kept.`, here: () => false });
+      tellDone({
+        text: `${why} It is kept: Why “${shortened(title)}”.`,
+        here: () => false,
+      });
   }
   async function send() {
-    if (!own || isSaving || sent !== undefined) return;
+    if (!own || isSaving) return;
     setSaving(true);
     setTrouble("");
     try {
@@ -124,7 +146,6 @@ export function AskWhy({
       // Asked, it stands here as not decided yet.
       if ("refused" in result) failed(result.message);
       else {
-        setSent(words);
         dropWhyDraft(key, draft);
         const at = form.current?.closest("section")?.parentElement;
         const { question, already } = result.saved;
@@ -138,7 +159,7 @@ export function AskWhy({
               },
           here: () => !!at?.getClientRects().length,
         });
-        onAsked();
+        onAsked({ question, title: own });
       }
     } catch (error) {
       failed(
@@ -152,7 +173,11 @@ export function AskWhy({
     <form
       ref={(node) => {
         form.current = node;
-        return keepFocus(node);
+        const leave = keepFocus(node);
+        return () => {
+          form.current = null;
+          leave();
+        };
       }}
       className="why-ask"
       aria-busy={isSaving}
@@ -175,7 +200,7 @@ export function AskWhy({
         maxLength={most}
         autoFocus
         value={words}
-        readOnly={isSaving || sent !== undefined}
+        readOnly={isSaving}
         onChange={(event) => {
           const next = event.target.value.replace(/\n/g, " ");
           setEmptied(!next);

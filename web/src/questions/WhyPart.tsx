@@ -14,7 +14,7 @@ import { NotRead } from "../home/NotRead";
 import { useRead, type Read } from "../home/useRead";
 import { shownState } from "../ui/state";
 import type { AskedAbout } from "./asked-about";
-import { AskWhy } from "./AskWhy";
+import { AskWhy, type Asked } from "./AskWhy";
 import { forWhom } from "./question-words";
 import { QuestionSign } from "./QuestionSign";
 import { asYou, useYourName } from "./your-name";
@@ -54,12 +54,14 @@ export function WhyPart({
 }) {
   const label = heading ?? `Why ${title}`;
   // What one is writing stays, whatever is read meanwhile, until it is sent
-  // and stands above, or is given up.
-  const [asking, setAsking] = useState<"no" | "writes" | "sent">("no");
+  // or given up.
+  const [asking, setAsking] = useState<"no" | "writes" | Asked>("no");
   const isSaid =
     !!value &&
     (value.reasons.length + value.undecided.length > 0 || !!value.fits);
-  if (asking === "sent" && isSaid) setAsking("no");
+  // What was asked stands here, whether or not what one looks at finds it.
+  const asked = typeof asking === "object" ? asking : null;
+  const isFound = value?.undecided.some(({ id }) => id === asked?.question);
   // On a record's own page what it says itself stands above already.
   if (
     asking === "no" &&
@@ -78,16 +80,18 @@ export function WhyPart({
       ) : (
         <NotRead error={error} rows={1} onRetry={onAgain} />
       )}
-      {(asking !== "no" || value) && (
+      {asked && !isFound && <JustAsked asked={asked} />}
+      {(asking === "writes" || (value && !asked)) && (
         <AskWhy
           title={title}
           about={about}
           you={value ? value.you : null}
-          isOpen={asking !== "no"}
+          isOpen={asking === "writes"}
           isSaid={isSaid}
           onOpen={(isOpen) => setAsking(isOpen ? "writes" : "no")}
-          onAsked={() => {
-            setAsking("sent");
+          isOnce={!!value?.place?.asks?.isOnce}
+          onAsked={(now) => {
+            setAsking(now);
             onAgain();
           }}
           onTakenBack={() => {
@@ -342,6 +346,15 @@ const More = ({
     </div>
   );
 
+const JustAsked = ({ asked: { question, title } }: { asked: Asked }) => (
+  <div className="why-said">
+    <QuestionSign look="others" />
+    <strong>Asked</strong>
+    <p>
+      <ToQuestion id={question}>{title}</ToQuestion>
+    </p>
+  </div>
+);
 const Open = ({
   question: { id, title, waitsFor, askedIn, way },
 }: {
