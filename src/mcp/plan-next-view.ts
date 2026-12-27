@@ -32,8 +32,8 @@ function guidance(order: PlanNext, work?: WorkKind) {
       : "Start with ready rows. Follow work for each record. Accept agreed decisions with plan and link code for implementation work."
     : "No matching record is ready. Inspect waitsFor and restore excluded prerequisites or disconnect obsolete dependencies.";
   const there =
-    order.heldThere?.built.count || order.heldThere?.waits.count
-      ? " A row whose elsewhere says built is built in another worktree of this machine and not here: do not build it again. If your work needs it, merge that branch or say so to the person. waitsForThere names questions that were asked in another worktree."
+    order.elsewhere?.count || order.items.some(({ askedThere }) => askedThere)
+      ? " A row with elsewhere looks built in another worktree of this machine: look at that branch first. If it has what is needed, merge it or say so to the person. Build it here only if it is not what is needed. askedThere names questions that were asked about it in another worktree and wait: read them before you decide the same thing yourself."
       : "";
   return order.cyclesTotal
     ? hint +

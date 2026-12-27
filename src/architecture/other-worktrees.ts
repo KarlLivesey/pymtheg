@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: MIT
-/** What other worktrees of this machine have of the work that is outstanding
- * here: what is built there, and what waits for a question that was asked
- * there. The one place that tells: `plan next`, over MCP too, and `pymtheg
- * report` take it from here.
+/** What other worktrees of this machine seem to have of the work that is to
+ * build here: what is built there, and which questions were asked there about
+ * it. It is a remark beside a record and holds nothing up: two branches can
+ * differ in ways that no look at files tells apart, and whoever builds looks
+ * there first. The one place that tells: `plan next`, over MCP too, and
+ * `pymtheg report` take it from here.
  *
- * How a record stands there, and where its code is, says the plan there; it is
- * not worked out here again. Added is only what that plan cannot know as it was
- * last loaded and indexed: whether its design files and its code are still as
- * they were then. Nothing is written there and nothing is waited for: what
- * cannot be told for sure is `linked` and never `built`. */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+ * How a record stands there says the plan there, as it was last loaded and
+ * indexed. Nothing is written there and nothing is waited for; where it cannot
+ * be told, nothing is said. */
+import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import type { DatabaseSync as Database } from "node:sqlite";
-import { contentHash } from "../graph/identity.js";
-import * as graphStore from "../graph/store.js";
+import { setTimeout as sleep } from "node:timers/promises";
 import { checkoutsWith } from "../shared/checkouts-with.js";
 import { isFileError } from "../shared/file-errors.js";
 import { branchOf } from "../shared/git-branch.js";
 import type { OtherCheckout } from "../shared/git-folders.js";
+import type { Elsewhere } from "../shared/elsewhere.js";
 import { designFolder } from "../storage/layout.js";
 import { openDatabase, storagePath } from "../storage/local.js";
 import { fileDigest } from "./design-folder.js";
@@ -26,6 +25,8 @@ import { fileName, recordFile } from "./design-text.js";
 import { projectText } from "./line-by-words.js";
 import type { PlanCode } from "./plan-code.js";
 import { bare } from "./plan-records-read.js";
+import type { ItemLink } from "./plan-versions.js";
+import { openVersion } from "./plan-versions-table.js";
 import {
   dependents,
   questionsElsewhere,
@@ -39,37 +40,19 @@ import { closeArchitectureStore, openArchitectureStore } from "./store.js";
 import { walFormat } from "./store-open.js";
 import { chunks } from "./view.js";
 
-export interface Elsewhere {
-  worktree: string;
-  branch?: string;
-  /** `linked`: whether it is built there is not known, and why. */
-  state: "built" | "linked";
-  why?:
-    | "not-read"
-    | "changed-since"
-    | "design-is-newer"
-    /** Its record there says something else: that is other work, perhaps. */
-    | "other-words";
-  /** When its store last changed. */
-  at: string;
-  /** That is long ago: it holds nothing up any more. */
-  isOld?: true;
-}
-/** What a worktree has of a record, before it is held against the plan here. */
+/** A record that the plan of a worktree calls built. */
 interface There extends Elsewhere {
-  /** What the record says there. */
   words: string;
-  /** The code that it is built by, with that of the records it rests on; none
-   * where the plan there does not know of it yet. */
-  code?: readonly Coded[];
+  /** The code it is built by, with that of the records it rests on. */
+  code: readonly Coded[];
 }
-type Coded = [record: string, link: string, fingerprint: string];
+type Coded = Pick<ItemLink, "identity" | "fingerprint"> & { record: string };
 export interface OthersHave {
   /** By record. */
-  linked: ReadonlyMap<string, There[]>;
-  /** By record, the open questions it cannot be built before, as they are
-   * named here (`Q1@work`), each with what its record says there. */
-  asked: ReadonlyMap<string, { called: string; words: string }[]>;
+  built: ReadonlyMap<string, There[]>;
+  /** By record, the open questions that wait and were asked there about it, as
+   * they are named here: `Q1@work`. */
+  asked: ReadonlyMap<string, string[]>;
   /** Worktrees with a store that cannot be read. */
   unread: string[];
 }
@@ -85,11 +68,7 @@ const wordsOf = ({
   acceptance,
 }: Pick<PlanItem, "title" | "detail" | "acceptance">) =>
   JSON.stringify([title, detail, acceptance]);
-/** Whether it is built in a worktree that somebody still works in. */
-export const isBuiltThere = ({ state, isOld }: Elsewhere) =>
-  state === "built" && !isOld;
 
-const oldAfterDays = 14;
 /** Whether a worktree has a store, or may have: one that is closed to us is not
  * known to have none. */
 function mayHaveStore(root: string): boolean {
@@ -164,19 +143,11 @@ function stateOf(root: string) {
   return { mark: marks.join(), last: new Date(last).toISOString() };
 }
 
-/** Files as they were when the plan or the index there read them: the digest
- * of each, or that there was none. */
-type AsRead = readonly [path: string, digest: string | undefined][];
 /** What the plan there says of a record. */
-interface Judged extends Pick<There, "state" | "why" | "words"> {
-  code: readonly Coded[];
-  sources: AsRead;
-  design: AsRead;
-}
-interface Waiting {
-  record: string;
-  words: string;
-  design: AsRead;
+interface Judged extends Pick<There, "words" | "code"> {
+  /** The files of the design that say so, each with its digest as it was
+   * loaded. */
+  design: readonly [path: string, digest: string | undefined][];
 }
 /** What was read of a worktree, until its store or its index is another. */
 interface Found {
@@ -184,11 +155,10 @@ interface Found {
   /** The records that code is linked to, or that rest on one, each with those
    * that it rests on. */
   resting: ReadonlyMap<string, ReadonlySet<string>> | undefined;
-  /** Links whose files the plan there has not loaded, by their record. */
-  known: ReadonlySet<string>;
+  /** None for those that are not built there. */
   judged: Map<string, Judged | undefined>;
-  /** By question: what waits for it by its plan. */
-  held: Map<string, Waiting[]>;
+  /** By question: the records that wait for it. */
+  held: Map<string, string[]>;
 }
 const kept = new Map<string, Found>();
 const mostKept = 64;
@@ -197,13 +167,7 @@ function foundIn(root: string, mark: string): Found {
     found: Found =
       before?.mark === mark
         ? before
-        : {
-            mark,
-            resting: undefined,
-            known: new Set(),
-            judged: new Map(),
-            held: new Map(),
-          };
+        : { mark, resting: undefined, judged: new Map(), held: new Map() };
   kept.delete(root);
   kept.set(root, found);
   if (kept.size > mostKept) kept.delete(kept.keys().next().value!);
@@ -251,17 +215,6 @@ function restsOn(id: string, resting: NonNullable<Found["resting"]>): string[] {
   for (const one of all) for (const on of resting.get(one) ?? []) all.add(on);
   return [...all];
 }
-const linkFile = (id: string) => `links/${fileName(id)}.json`;
-/** These files of the design as they were loaded. */
-function loadedFiles(db: Database, paths: Iterable<string>): AsRead {
-  if (!hasTable(db, "design_text_files"))
-    return [...paths].map((path) => [path, undefined]);
-  const one = db.prepare("SELECT digest FROM design_text_files WHERE path = ?");
-  return [...paths].map((path) => {
-    const digest = one.get(path)?.digest;
-    return [path, digest === undefined ? undefined : String(digest)];
-  });
-}
 /** What the plan there says of these records. */
 function judge(
   there: Reading,
@@ -273,78 +226,36 @@ function judge(
       ids.map((id) => [id, undefined]),
     );
   if (!store || !code) return judged;
+  const { db } = store,
+    open = openVersion(db)?.id;
+  const loaded = hasTable(db, "design_text_files")
+    ? db.prepare("SELECT digest FROM design_text_files WHERE path = ?")
+    : undefined;
   const records = ids.flatMap((id) => plan.records.record(id) ?? []);
   for (const [record, { state }] of recordsHeld(there, records)) {
-    const isKnown = state !== "not-known" && state !== "not-checked";
-    if (isKnown && state !== "built" && state !== "code-changed") continue;
+    if (state !== "built" && state !== "code-changed") continue;
     const all = restsOn(record.id, resting),
       links = all.flatMap((id) =>
-        code.linksOf(id).map((link) => ({ id, link })),
-      ),
-      paths = [...new Set(links.map(({ link }) => link.path))],
-      hashes = new Map(
-        code.graph
-          ? graphStore
-              .lightFilesAt(code.graph, paths)
-              .map((one) => [one.path, one.hash])
-          : [],
+        code.linksOf(id).map((link) => ({ record: id, ...link })),
       );
     judged.set(record.id, {
-      ...(isKnown ? { state: "built" } : { state: "linked", why: "not-read" }),
       words: wordsOf(record),
-      code: links.map(({ id, link }) => [id, link.id, link.fingerprint]),
-      sources: paths.map((path) => [path, hashes.get(path)]),
-      design: loadedFiles(store.db, [
-        ...all.map((id) => recordFile({ id })),
-        ...links.map(({ link }) => linkFile(link.id)),
-      ]),
+      code: links,
+      design: [
+        ...all.flatMap((id) => [
+          recordFile({ id }),
+          ...(open === undefined
+            ? []
+            : [`versions/${fileName(open)}/entries/${fileName(id)}.json`]),
+        ]),
+        ...links.map(({ id }) => `links/${fileName(id)}.json`),
+      ].map((path) => {
+        const digest = loaded?.get(path)?.digest;
+        return [path, digest === undefined ? undefined : String(digest)];
+      }),
     });
   }
   return judged;
-}
-/** The records that wait for a question by its plan. */
-function heldBy({ store, plan }: Reading, question: string): Waiting[] {
-  return dependents(plan, question).flatMap((id) => {
-    const record = plan.records.record(id);
-    return record && store
-      ? [
-          {
-            record: id,
-            words: wordsOf(record),
-            design: loadedFiles(
-              store.db,
-              [id, question].map((one) => recordFile({ id: one })),
-            ),
-          },
-        ]
-      : [];
-  });
-}
-
-/** The records of links that a branch brought there and its plan has not
- * loaded. */
-function notLoaded(root: string, known: ReadonlySet<string>): string[] {
-  const folder = join(root, designFolder, "links");
-  let files: string[];
-  try {
-    files = readdirSync(folder);
-  } catch (error) {
-    if (isFileError(error)) return [];
-    throw error;
-  }
-  return files.flatMap((file) => {
-    if (!file.endsWith(".json") || known.has("links/" + file)) return [];
-    try {
-      const link = JSON.parse(readFileSync(join(folder, file), "utf8")) as {
-        removed?: unknown;
-        body?: { record?: unknown };
-      };
-      const record = link.body?.record;
-      return !link.removed && typeof record === "string" ? [bare(record)] : [];
-    } catch {
-      return [];
-    }
-  });
 }
 
 /** An open question of another worktree that something waits for there. */
@@ -353,17 +264,13 @@ interface Asked {
   called: string;
   id: string;
 }
-/** What one worktree has of the records that are outstanding here. Its plan is
+/** What one worktree has of the records that are to build here. Its plan is
  * opened once, and only for what is not known of it. */
 async function haveThere(
   { name, root }: OtherCheckout,
   questions: readonly Asked[],
   outstanding: OwnPlan["outstanding"],
-  now: Date,
-): Promise<{
-  linked: [string, There][];
-  asked: [string, { called: string; words: string }][];
-}> {
+): Promise<{ built: [string, There][]; asked: [string, string][] }> {
   const { mark, last } = stateOf(root),
     found = foundIn(root, mark),
     { judged, held } = found;
@@ -374,74 +281,32 @@ async function haveThere(
     unheld = questions.filter(({ id }) => !held.has(id));
   if (!found.resting || unheld.length || unjudged().length)
     await openedThere(root, (there) => {
-      const resting = (found.resting ??= restingIn(there)),
-        { store } = there;
-      if (store && hasTable(store.db, "code_links"))
-        found.known = new Set(
-          store.db
-            .prepare("SELECT id FROM code_links")
-            .all()
-            .map(({ id }) => linkFile(String(id))),
-        );
+      const resting = (found.resting ??= restingIn(there));
       for (const [id, one] of judge(there, unjudged(), resting))
         judged.set(id, one);
-      for (const { id } of unheld) held.set(id, heldBy(there, id));
+      for (const { id } of unheld) held.set(id, dependents(there.plan, id));
     });
-  /** What the plan there was read from is not what is there now. */
-  const digests = new Map<string, string | undefined>();
-  const isAsRead = (
-    of: AsRead,
-    folder: string,
-    digest: (text: string) => string,
-  ) =>
-    of.every(([path, before]) => {
-      const file = join(folder, path);
-      if (!digests.has(file)) {
-        const text = projectText(root, file);
-        digests.set(file, text === undefined ? undefined : digest(text));
-      }
-      return digests.get(file) === before;
+  // Another branch can be checked out there since: it says so itself, or
+  // nothing is said of it.
+  const isLoaded = ({ design }: Judged) =>
+    design.every(([path, before]) => {
+      const text = projectText(root, join(designFolder, path));
+      return (text === undefined ? undefined : fileDigest(text)) === before;
     });
-  const isLoaded = (of: AsRead) => isAsRead(of, designFolder, fileDigest);
   const branch = branchOf(root),
     at = {
       worktree: name,
       ...(branch === undefined ? {} : { branch }),
       at: last,
-      ...(now.getTime() - Date.parse(last) > oldAfterDays * 86_400_000
-        ? { isOld: true as const }
-        : {}),
     };
-  const linked = new Map<string, There>();
-  const newer = { state: "linked", why: "design-is-newer" } as const;
-  for (const id of notLoaded(root, found.known))
-    if (outstanding.has(id)) linked.set(id, { ...at, ...newer, words: "" });
-  for (const [id, one] of judged) {
-    if (!one || !outstanding.has(id)) continue;
-    const { state, why, words, code, sources, design } = one;
-    linked.set(id, {
-      ...at,
-      ...(!isLoaded(design)
-        ? newer
-        : state === "built" && !isAsRead(sources, "", contentHash)
-          ? { state: "linked", why: "changed-since" }
-          : { state, ...(why ? { why } : {}) }),
-      words,
-      code,
-    });
-  }
   return {
-    linked: [...linked],
+    built: [...judged].flatMap(([id, one]): [string, There][] =>
+      one && outstanding.has(id) && isLoaded(one)
+        ? [[id, { ...at, words: one.words, code: one.code }]]
+        : [],
+    ),
     asked: questions.flatMap(({ called, id }) =>
-      held
-        .get(id)!
-        .filter(({ design }) => isLoaded(design))
-        .map(
-          ({ record, words }): [string, { called: string; words: string }] => [
-            record,
-            { called, words },
-          ],
-        ),
+      held.get(id)!.map((record): [string, string] => [record, called]),
     ),
   };
 }
@@ -463,10 +328,10 @@ export const askedElsewhere = (
 export async function othersHave(
   others: readonly OtherCheckout[],
   { outstanding, asked: questions }: OwnPlan,
-  { now, signal }: { now: Date; signal?: AbortSignal | undefined },
+  signal?: AbortSignal,
 ): Promise<OthersHave> {
-  const linked = new Map<string, There[]>(),
-    asked = new Map<string, { called: string; words: string }[]>(),
+  const built = new Map<string, There[]>(),
+    asked = new Map<string, string[]>(),
     unread: string[] = [];
   if (outstanding.size)
     for (const other of others) {
@@ -478,61 +343,32 @@ export async function othersHave(
           other,
           questions.get(other.root) ?? [],
           outstanding,
-          now,
         );
-        for (const [id, one] of found.linked)
-          linked.set(id, [...(linked.get(id) ?? []), one]);
+        for (const [id, one] of found.built)
+          built.set(id, [...(built.get(id) ?? []), one]);
         for (const [id, one] of found.asked)
           asked.set(id, [...(asked.get(id) ?? []), one]);
       } catch {
         unread.push(other.name);
       }
     }
-  return { linked, asked, unread };
+  return { built, asked, unread };
 }
 
-export interface HeldElsewhere {
-  elsewhere: ReadonlyMap<string, Elsewhere[]>;
-  /** The questions asked there that a record waits for. */
-  asks: ReadonlyMap<string, string[]>;
-  unread: string[];
-}
-/** What of it is of the records here. Built there is only what has code there
- * that is not here: else it is what was planned anew. And one that says
- * something else is another record. */
-export function heldElsewhere(
-  { linked, asked, unread }: OthersHave,
-  {
-    code,
-    record,
-  }: { code: PlanCode; record: (id: string) => PlanItem | undefined },
-): HeldElsewhere {
-  const elsewhere = new Map<string, Elsewhere[]>(),
-    asks = new Map<string, string[]>();
-  const isHere = ([id, link, fingerprint]: Coded) =>
-    code
-      .linksOf(id)
-      .some((one) => one.id === link && one.fingerprint === fingerprint);
-  for (const [id, all] of linked) {
-    const own = record(id);
-    if (!own) continue;
-    const some = all.flatMap(({ words, code: coded, ...one }): Elsewhere[] =>
-      coded?.every(isHere)
-        ? []
-        : one.state === "built" && words !== wordsOf(own)
-          ? [{ ...one, state: "linked", why: "other-words" }]
-          : [one],
-    );
-    if (some.length) elsewhere.set(id, some);
-  }
-  for (const [id, questions] of asked) {
-    const own = record(id),
-      same = questions.filter((one) => own && one.words === wordsOf(own));
-    if (same.length)
-      asks.set(
-        id,
-        same.map(({ called }) => called),
-      );
-  }
-  return { elsewhere, asks, unread };
-}
+/** Where a record of this plan looks built: the same words are, by code that
+ * is not linked to it here as well. */
+export const looksBuilt = (
+  { built }: OthersHave,
+  record: PlanItem,
+  { linksOf }: Pick<PlanCode, "linksOf">,
+): Elsewhere[] =>
+  (built.get(record.id) ?? []).flatMap(({ words, code, ...one }) =>
+    words === wordsOf(record) &&
+    !code.every(({ record: id, identity, fingerprint }) =>
+      linksOf(id).some(
+        (own) => own.identity === identity && own.fingerprint === fingerprint,
+      ),
+    )
+      ? [one]
+      : [],
+  );

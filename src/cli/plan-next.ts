@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { isBuiltThere } from "../architecture/other-worktrees.js";
+import { planBuildOrder, workKinds } from "../architecture/plan-next.js";
 import {
-  planBuildOrder,
-  workKinds,
-  type NextItem,
-} from "../architecture/plan-next.js";
-import {
-  askedThere,
-  elsewhereWords,
+  askedThereWords,
+  looksBuiltWords,
   unreadThere,
-} from "../reporting/elsewhere-words.js";
+} from "../shared/elsewhere.js";
 import {
   checkPlanPage,
   PlanVersionError,
@@ -22,10 +17,6 @@ export const nextUsage = `  next [VERSION] [--ready|--waiting]     outstanding w
       [--work KIND] [--owner NAME]       exact owner and suggested work (${workKinds.join(", ")})
       [--limit N] [--offset N] [--snapshot KEY]
                                          pages as for status, with waits across filters`;
-
-/** Nothing holds it up but that it is built in another worktree. */
-const isElsewhere = ({ waitsFor, waitsForThere, elsewhere = [] }: NextItem) =>
-  !waitsFor.length && !waitsForThere && elsewhere.some(isBuiltThere);
 
 export async function planNext(
   input: CodeLinkOptions,
@@ -58,7 +49,6 @@ export async function planNext(
     limit,
     includeOrderDigest: true,
     withOthers: true,
-    now,
     ...(readiness ? { readiness } : {}),
     ...(work ? { work } : {}),
     ...(owner ? { owner } : {}),
@@ -91,18 +81,18 @@ export async function planNext(
     lines.push(`Dependency cycles across the version: ${order.cyclesTotal}.`);
   for (const row of order.items) {
     lines.push(
-      `  ${row.ready ? "READY    " : isElsewhere(row) ? "ELSEWHERE" : "WAITING  "} ${row.item} ${row.title} [${row.work}, ${row.owner}]${row.cycle ? " (in a cycle)" : ""}`,
+      `  ${row.ready ? "READY  " : "WAITING"} ${row.item} ${row.title} [${row.work}, ${row.owner}]${row.cycle ? " (in a cycle)" : ""}`,
     );
     for (const one of row.elsewhere ?? [])
-      lines.push(`    ${elsewhereWords(one, now)}`);
-    if (row.waitsForThere)
-      lines.push(`    waits for ${askedThere(row.waitsForThere)}`);
+      lines.push(`    ${looksBuiltWords(one, now)}`);
+    for (const one of row.askedThere ?? [])
+      lines.push(`    ${askedThereWords(one)}`);
     for (const wait of row.waitsFor)
       lines.push(
         `    waits for ${wait.item} ${wait.title} (${wait.because}${wait.outOfScope ? ", " + wait.outOfScope : ""})`,
       );
   }
-  lines.push(...(order.heldThere?.unread ?? []).map(unreadThere));
+  lines.push(...(order.elsewhere?.unread ?? []).map(unreadThere));
   lines.push(
     ...pageText(
       [
