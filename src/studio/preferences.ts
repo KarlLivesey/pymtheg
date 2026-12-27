@@ -4,6 +4,7 @@
  * port and Studio takes another at each start. The page comes with them
  * (`pageFor`), so its first picture is already the chosen one. */
 import { mkdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { userConfigDirectory } from "../project/local-trust.js";
@@ -55,13 +56,15 @@ function read(): Preferences {
 /** A mark of a project, by which a tab keeps what was typed there
  * (web/src/tab-store.ts): the same at every start, and it says nothing of where
  * the project is. It is made of both, where that is and its ID: two worktrees
- * share the ID, and another project can be put in the place of one. */
+ * share the ID, and another project can be put in the place of one. One that has
+ * no ID yet goes by the folder itself. */
 export async function markOf(root: string): Promise<string> {
-  // One that is not set up, or cannot be read, has none.
-  const id = await readWorkspace(root).then(
-    (workspace) => workspace?.id ?? "",
-    () => "",
-  );
+  const id =
+    (await readWorkspace(root).catch(() => null))?.id ??
+    (await stat(root).then(
+      ({ ino }) => `folder ${ino}`,
+      () => "",
+    ));
   return hash(`Studio, a tab of ${root}\n${id}`).slice(0, 16);
 }
 /** The page with the choices, and the project's mark, on its root element. */

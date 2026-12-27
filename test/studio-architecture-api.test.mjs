@@ -1725,6 +1725,18 @@ test("a planning record shows its requirement links to code and their state afte
         await page(),
         /^<html data-project="[0-9a-f]{16}" lang="en">$/,
       );
+      // Another folder put in the place of one is another project, also before
+      // either has an ID.
+      const { markOf } = await import("../dist/studio/preferences.js");
+      const place = await mkdtemp(join(tmpdir(), "pym-place-"));
+      const [mark, still] = [await markOf(place), await markOf(place)];
+      await rename(place, `${place}-aside`);
+      await mkdir(place);
+      const next = await markOf(place);
+      for (const folder of [place, `${place}-aside`])
+        await rm(folder, { recursive: true });
+      assert.equal(still, mark);
+      assert.notEqual(next, mark);
       const choose = (chosen) => post(app, "preferences", chosen);
       await Promise.all([
         choose({ theme: "dark" }),
