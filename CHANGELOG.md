@@ -1,5 +1,28 @@
 # Changes
 
+## 0.9.24
+
+Studio says why something is as it is, and where nothing says it you can ask right there. An agent hears that a question was answered while it works on something else.
+
+Upgrading from 0.9.23 does not change your planning database, and your code is not indexed again.
+
+### Questions
+
+- Open a record in Studio: "Why" says what was decided, to which question, by whom and when, what the choice means and what each person said. What else was offered and what stood before is one press away. It stands also at a function or another symbol in Code, and behind "Why?" beside the code a record is linked to (#2858).
+- Where nothing says why, "Ask why" writes the question for you. It goes to anyone unless you choose otherwise, and Undo takes it back (#2858).
+- An agent that works over MCP can hear what is new among the questions beside its other work, in answers of `plan_versions` and `requirement_links`: somebody answered it, an answer it had read stands no more, or a question waits for an agent. Pymtheg looks at most once a minute and names three at a time. For the first two the agent has to give one and the same name in `questions` (#2853).
+
+### Fixes
+
+- `pymtheg why` with a proposed decision now says what was answered when somebody asked about it. An option that somebody took in their own words is no longer listed as not taken. If other options were offered after the decision, it still names the ones that were decided between (#2858).
+- A record that another program had just added could be pressed in Studio's list and answer "not found". Studio now looks for it in the newest plan before it says so (#2858).
+
+### For scripts
+
+- New: `GET /api/questions/why` with `about` (#2858).
+- `why` over MCP: a reason has `said` (each person's words, with the name) and can have `means` and `tookPick`; `text` is there only where the plan alone says it. What was not taken can have `isPick` (#2858).
+- Answers of `plan_versions` and `requirement_links` can have `news` and `newsFrom` (#2853).
+
 ## 0.9.23
 
 Studio's Home says what is happening in the project. You can think a question over on your own machine first, and ask why something is as it is.
