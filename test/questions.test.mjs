@@ -1459,8 +1459,11 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
         );
       };
       try {
-        assert.deepEqual(await remarks(), [["N9", name]]);
-        assert.deepEqual(await remarks(), [["N9", name]]);
+        // A second page asks while the first is answered.
+        assert.deepEqual(
+          await Promise.all([remarks(), remarks()]),
+          Array(2).fill([["N9", name]]),
+        );
         await changePlanVersion({ ...there, action: "drop", item: "N9" });
         assert.deepEqual(await remarks(), []);
         await changePlanVersion({ ...there, action: "replan", item: "N9" });

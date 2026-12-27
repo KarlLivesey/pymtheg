@@ -47,14 +47,17 @@ async function lookAgain(
   // Taken first: what changes meanwhile is found changed the next time.
   const mark = elsewhereMark(root, others);
   if (look.mark === mark) return look.remarks;
+  // Between two worktrees whoever asked can have left: then it ends, and what
+  // was read of those is kept for the next look (other-worktrees.ts).
   for (let isFirst = true; ; isFirst = false) {
-    const remarks = await askPlan(
+    const found = await askPlan(
       service,
       { what: "elsewhere", others, isFirst },
       signal,
     );
-    if (!remarks) continue;
-    look.mark = mark;
-    return (look.remarks = remarks);
+    if (!found) continue;
+    // One that was locked is read the next time, though no file changes.
+    look.mark = found.unread.length ? "" : mark;
+    return (look.remarks = found.remarks);
   }
 }

@@ -9,6 +9,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
 import type { PlanCode } from "../architecture/plan-code.js";
 import {
+  askedAbout,
   askedElsewhere,
   looksBuilt,
   type OthersHave,
@@ -485,11 +486,11 @@ export const remarksOf = (
       const record = left.get("plan:" + id) && plan.records.record(id);
       if (!record) continue;
       const elsewhere = looksBuilt(have, record, code),
-        askedThere = have.asked.get(id);
-      if (elsewhere.length || askedThere)
+        askedThere = askedAbout(have, record);
+      if (elsewhere.length || askedThere.length)
         remarks[id] = {
           ...(elsewhere.length ? { elsewhere } : {}),
-          ...(askedThere ? { askedThere } : {}),
+          ...(askedThere.length ? { askedThere } : {}),
         };
     }
     return remarks;

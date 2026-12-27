@@ -54,7 +54,7 @@ export interface PlanAnswers {
   issues: WorkIssue[];
   version: RecordInVersion;
   /** None until the last of them was looked at. */
-  elsewhere: Remarks | undefined;
+  elsewhere: { remarks: Remarks; unread: readonly string[] } | undefined;
 }
 export type PlanAsk =
   | { what: "list"; ask: PlanListAsk }
@@ -120,7 +120,10 @@ export function answerPlan(
         await orderStanding(standing, signal);
         if (step?.done) {
           held.look = undefined;
-          return remarksOf(standing, step.value, signal);
+          return {
+            remarks: await remarksOf(standing, step.value, signal),
+            unread: step.value.unread,
+          };
         }
         held.look = lookElsewhere(
           asked.others,
