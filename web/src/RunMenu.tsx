@@ -5,6 +5,7 @@
 import { useState, type ReactNode } from "react";
 import type { SymbolView } from "../../src/studio/protocol";
 import { Button } from "./ui/Button";
+import { useChanged } from "./useChanged";
 import { Menu, type MenuAction } from "./ui/Menu";
 import { ActionGroup } from "./ui/Sheet";
 
@@ -160,7 +161,9 @@ export function RunGroups({
   // A scope that is still to be chosen comes before the questions. Chosen, it
   // stays there while one looks at it: nothing moves under the finger.
   const [scopeIsFirst, setScopeIsFirst] = useState(needsScope);
-  if (!isOpen && scopeIsFirst !== needsScope) setScopeIsFirst(needsScope);
+  const isOther = useChanged([questions.entry?.id]);
+  if ((!isOpen || isOther) && scopeIsFirst !== needsScope)
+    setScopeIsFirst(needsScope);
   return (
     <>
       <ActionGroup title="For" order={0} onDone={onDone}>

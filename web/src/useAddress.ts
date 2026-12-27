@@ -126,20 +126,28 @@ export function useAddress() {
         keepLast(hash);
         setHere(address);
         const before = readAddress(location.hash);
-        const isNew =
-          how !== "same" && !settling.current && isStep(before, address);
+        // What lies over a view, "list" or "list dialog": the last is on top.
+        const isOn = (over: string, under: string) =>
+          !!over && (!under || over.startsWith(under + " "));
+        const wasOver = before?.over ?? "",
+          isOver = address.over ?? "",
+          isOverClosed = isOn(wasOver, isOver),
+          // One thing in place of another is no step.
+          isSwapped = !!isOver && !isOverClosed && !isOn(isOver, wasOver);
+        const isChange = how !== "same" && isStep(before, address),
+          isNew = isChange && !settling.current && !(wasOver && isSwapped);
         settling.current = false;
         const { key, from } = entry();
         // The editor, or what lay over a view, was closed, not left open behind
         // another place.
         const closed =
           how === "done" ||
-          (!!(before?.edit || before?.over) &&
+          ((!!before?.edit || isOverClosed) &&
             !address.edit &&
-            !address.over &&
-            before.view === address.view &&
-            (from === hash || (before.show || "") === (address.show || "")));
-        if (isNew && closed && from === hash) {
+            before?.view === address.view &&
+            (from === hash || (before?.show || "") === (address.show || "")));
+        // Also where an address asked for it, and it cannot be opened from there.
+        if ((isNew || (isChange && isOverClosed)) && closed && from === hash) {
           closing.current = true;
           history.back();
           return;

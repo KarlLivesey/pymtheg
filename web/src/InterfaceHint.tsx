@@ -1,27 +1,26 @@
 // SPDX-License-Identifier: MIT
 // What a component takes and gives back, in words, to read beside the code.
-import type { Ref } from "react";
 import type { SymbolView } from "../../src/studio/protocol";
+import { useModal } from "./ui/useModal";
 import { describeShape } from "../../src/studio/shape-description";
 export { describeShape } from "../../src/studio/shape-description";
 
 export function InterfaceHint({
   symbol,
   current,
-  dialog,
+  isOpen,
+  onClose,
 }: {
   symbol: SymbolView;
   current: boolean;
-  dialog: Ref<HTMLDialogElement>;
+  isOpen: boolean;
+  onClose: () => void;
 }) {
   return (
     <dialog
-      ref={dialog}
+      {...useModal(isOpen, onClose)}
       className="block-picker interface-hint"
       aria-label={`${symbol.name}: what goes in and comes back`}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) event.currentTarget.close();
-      }}
     >
       <div>
         <header>

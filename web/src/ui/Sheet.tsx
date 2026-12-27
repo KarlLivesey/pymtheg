@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: MIT
 // A phone's menu: the actions of a view in one sheet from the lower edge, in
 // groups. Each group is put there by the part of the view that it is about.
-import {
-  useContext,
-  useLayoutEffect,
-  useRef,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useContext, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { SlotsContext } from "../Slots";
 import type { MenuAction } from "./Menu";
+import { useModal } from "./useModal";
 import "./sheet.css";
 
 /** The places for its groups, from above: they come in any order, and are read
@@ -35,14 +30,7 @@ export function Sheet({
   /** Where the groups go. */
   onElement: (element: HTMLElement | null) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const sheet = dialog.current;
-    if (!sheet || sheet.open === isOpen) return;
-    if (!isOpen) return sheet.close();
-    sheet.showModal();
-    sheet.scrollTop = 0;
-  }, [isOpen]);
+  const modal = useModal(isOpen, onClose);
   return (
     <>
       <button
@@ -55,19 +43,7 @@ export function Sheet({
       >
         {label} <span aria-hidden="true">▾</span>
       </button>
-      <dialog
-        ref={dialog}
-        className="sheet"
-        aria-label={label}
-        onCancel={onClose}
-        onClose={(event) => {
-          // The browser says so later: it can be open again by then.
-          if (!event.currentTarget.open) onClose();
-        }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) onClose();
-        }}
-      >
+      <dialog {...modal} className="sheet" aria-label={label}>
         <div ref={onElement}>
           {places.map((place) => (
             <div key={place} />

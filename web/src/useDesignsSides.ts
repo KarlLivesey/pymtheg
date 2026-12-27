@@ -27,8 +27,12 @@ const sideOf = (element: Element | null): Side | null =>
       ? "results"
       : null;
 
-/** What lies over a design on a phone: its actions, or the list of all. */
-export type Over = "actions" | "list";
+/** What lies over a design, one at a time: on a phone its actions or the list
+ * of all, anywhere the blocks one can add or what goes in and comes back. */
+const overs = ["actions", "list", "block", "interface"] as const;
+export type Over = (typeof overs)[number];
+/** The same where the window has room for what they hold. */
+const onlyBehind = (over: Over | null) => over === "actions" || over === "list";
 
 export function useDesignsSides() {
   const [layout, setLayout] = useState(() => designsLayout(innerWidth));
@@ -57,7 +61,8 @@ export function useDesignsSides() {
       if (next.sides === before.sides && next.list === before.list) return;
       seen.current = next;
       setLayout(next);
-      if (next.list === "beside") setOver(null);
+      if (next.list === "beside")
+        setOver((now) => (onlyBehind(now) ? null : now));
       if (next.sides === "one" && before.sides === "both") {
         isReturn.current = true;
         setPlace((now) =>
@@ -91,6 +96,13 @@ export function useDesignsSides() {
     else row.focus();
   }, [isBack]);
   const closeOver = useCallback(() => setOver(null), []);
+  /** As an address has it: what it does not know, or has no place for in this
+   * window, is not open. */
+  const showOver = useCallback((asked: string | undefined) => {
+    const known = overs.find((one) => one === asked) ?? null;
+    const isBeside = designsLayout(innerWidth).list === "beside";
+    setOver(isBeside && onlyBehind(known) ? null : known);
+  }, []);
   /** The only way from one place in Designs to another. */
   const ask = useCallback((asked: PlaceAsked) => {
     // Asked for one thing in the results, one is not led to what one left.
@@ -113,6 +125,7 @@ export function useDesignsSides() {
     over,
     setOver,
     closeOver,
+    showOver,
   };
 }
 export type DesignsSides = ReturnType<typeof useDesignsSides>;

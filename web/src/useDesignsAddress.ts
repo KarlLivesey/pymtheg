@@ -17,7 +17,8 @@ export function useDesignsAddress({
   places: { ask, shown, onShown },
   file,
   files,
-  sides: { side, view: tab, ask: askPlace, over, isListBehind, closeOver },
+  sides: { side, view: tab, ask: askPlace, over, showOver },
+  isDialogOpen,
   openFile,
 }: {
   places: Places;
@@ -26,6 +27,8 @@ export function useDesignsAddress({
   /** Undefined until the project is loaded. */
   files: readonly StudioFile[] | undefined;
   sides: DesignsSides;
+  /** One of the dialogs that all of Studio has. */
+  isDialogOpen: boolean;
   openFile: (path: string) => Promise<unknown>;
 }) {
   const [applied, setApplied] = useState(-1);
@@ -37,9 +40,9 @@ export function useDesignsAddress({
     const { file: wanted, tab: view } = ask.address;
     const { count } = ask;
     const isView = analysisViews.some(([id]) => id === view);
-    // Back from the text comes to the results one was at, and closes what lies
-    // over the design; that opens by a press alone.
-    if (count) closeOver();
+    // Back from the text comes to the results one was at. What lies over the
+    // design is what the address says: Back closes it, Forward opens it again.
+    if (count || ask.address.over) showOver(ask.address.over?.split(" ")[0]);
     askPlace({
       was: {
         ...((isView || count) && { view: isView ? view! : "findings" }),
@@ -72,7 +75,8 @@ export function useDesignsAddress({
         file,
         tab: tab === "findings" ? "" : tab,
         side: side === "text" ? side : "",
-        over: (isListBehind && over) || "",
+        // Back closes it, whatever it is, and stays here.
+        over: [over, isDialogOpen && "dialog"].filter(Boolean).join(" "),
       },
       undefined,
       isResized ? "same" : undefined,
@@ -80,5 +84,5 @@ export function useDesignsAddress({
   });
   useLayoutEffect(() => {
     if (visible && loaded && !due) say();
-  }, [visible, loaded, due, file, tab, side, over]);
+  }, [visible, loaded, due, file, tab, side, over, isDialogOpen]);
 }

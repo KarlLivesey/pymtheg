@@ -21,6 +21,8 @@ import { Slot } from "./Slots";
 import { Segmented } from "./ui/Segmented";
 import { usePhone } from "./useCompactArchitecture";
 import { useTyping } from "./useTyping";
+import { useModal } from "./ui/useModal";
+import type { Over } from "./useDesignsSides";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 type Range = SourceRange | null;
@@ -42,7 +44,8 @@ function lineCount(value: string) {
 export function SourcePane({
   side,
   onPlace,
-  onActionDone,
+  over,
+  onOver,
   below,
   file,
   path,
@@ -90,8 +93,9 @@ export function SourcePane({
   /** What is seen of the design. The tools of the text are there with it. */
   side: Side | "both";
   onPlace: (asked: "results" | Form) => void;
-  /** Closes the sheet of actions. */
-  onActionDone: () => void;
+  /** What lies over the design. */
+  over: Over | null;
+  onOver: (over: Over | null) => void;
   /** The status bar where it has no place of its own: under the text. */
   below: ReactNode;
   file: string;
@@ -182,7 +186,7 @@ export function SourcePane({
     [range, going],
   );
   const editorActions = useRef<EditorActions | null>(null);
-  const blockPicker = useRef<HTMLDialogElement>(null);
+  const picker = useModal(over === "block", () => onOver(null));
   const isPhone = usePhone();
   const isTypingNow = useTyping(frozen) && editorMode === "text";
   const place =
@@ -193,7 +197,6 @@ export function SourcePane({
     findings?.total || place?.hasMark
       ? (backwards: boolean) => editorActions.current?.finding(backwards)
       : undefined;
-  const pickBlock = () => blockPicker.current?.showModal();
   const [blockInsertion, setBlockInsertion] = useState<{
     serial: number;
     template: string;
@@ -218,8 +221,8 @@ export function SourcePane({
       onEditInterface={onEditInterface}
       onFinding={goToFinding}
       isGrouped={isPhone}
-      onAdd={pickBlock}
-      onDone={onActionDone}
+      over={over}
+      onOver={onOver}
       history={place}
     />
   );
@@ -228,12 +231,9 @@ export function SourcePane({
       {isPhone && side !== "results" && editorMode === "text" && editMenu}
       <dialog
         key={documentId}
-        ref={blockPicker}
+        {...picker}
         className="block-picker"
         aria-labelledby="block-picker-title"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) event.currentTarget.close();
-        }}
       >
         <div>
           <header>
@@ -241,7 +241,7 @@ export function SourcePane({
             <button
               type="button"
               className="text-link"
-              onClick={() => blockPicker.current?.close()}
+              onClick={() => onOver(null)}
             >
               Cancel
             </button>
@@ -254,7 +254,8 @@ export function SourcePane({
                 className="block-option"
                 disabled={frozen}
                 onClick={() => {
-                  blockPicker.current?.close();
+                  picker.ref.current?.close();
+                  onOver(null);
                   setBlockInsertion((previous) => ({
                     serial: (previous?.serial ?? 0) + 1,
                     template: block.template,
@@ -302,7 +303,7 @@ export function SourcePane({
                   aria-label="Add a block"
                   title="Add a block"
                   disabled={frozen}
-                  onClick={pickBlock}
+                  onClick={() => onOver("block")}
                 >
                   Add
                 </button>

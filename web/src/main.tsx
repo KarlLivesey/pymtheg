@@ -673,7 +673,8 @@ function App() {
     setVersionsOpen(false);
   };
   const goOnFromDialog = useDialogFocus(openDialogs, closeDialogs);
-  // Back and Forward leave a dialog as Escape does: its form is kept.
+  // Back and Forward leave a dialog as Escape does: its form is kept. In Designs
+  // it is a step of its own (useDesignsAddress): one stays there.
   const leaveDialogs = useEffectEvent(() => {
     if (modalOpen) closeDialogs();
   });
@@ -687,6 +688,7 @@ function App() {
     file: source.recoveryFile,
     files: project?.files,
     sides,
+    isDialogOpen: modalOpen,
     openFile,
   });
   useEffect(() => {
@@ -1217,7 +1219,8 @@ function App() {
                   <SourcePane
                     side={side}
                     onPlace={askPlace}
-                    onActionDone={sides.closeOver}
+                    over={sides.over}
+                    onOver={sides.setOver}
                     below={phone && statusBar}
                     file={file}
                     path={sourcePath}

@@ -58,6 +58,7 @@ try {
   const baseline = await page.locator(".statusbar").getAttribute("data-run-id");
   assert.ok(baseline);
   console.log("Initial source check is ready.");
+  const source = page.getByLabel("Specification source", { exact: true });
   // The list of the designs is behind the name, and gives the focus back.
   await openDesignList(page);
   await expect(
@@ -81,8 +82,21 @@ try {
   await expect(page.getByRole("separator")).toBeVisible();
   await expect(seed).toHaveValue("731");
   await page.setViewportSize({ width: 390, height: 900 });
+  // Back closes what is open and stays here; what was written is there again.
+  await page.goBack();
+  await expect(seed).toHaveCount(0);
+  await expect(source).toBeVisible();
+  await act(page, "Scenario…");
+  await expect(seed).toHaveValue("731");
   await page.keyboard.press("Escape");
   await expect(seed).toHaveCount(0);
+  await act(page, "Add a block…");
+  const picker = page.getByRole("dialog", { name: "Insert a block" });
+  await expect(picker).toBeVisible();
+  await page.goBack();
+  await expect(picker).toHaveCount(0);
+  await expect(source).toBeVisible();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
   // Behind the list there is nothing the keys could come to.
   await showSide(page, "Text");
   await openDesignList(page);
@@ -174,7 +188,6 @@ try {
     "Imported report. Its recorded evidence has not been rerun in this session.",
   );
   await expect(finding(page, "T002")).toContainText("line 2");
-  const source = page.getByLabel("Specification source", { exact: true });
   await showSide(page, "Text");
   await source.press("ControlOrMeta+Home");
   await source.press("F8");

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // What one does with the text of a design, beside typing: each with its key.
-import { useRef, type RefObject } from "react";
+import type { RefObject } from "react";
 import type { SymbolView } from "../../src/studio/protocol";
 import type { EditorActions } from "./Editor";
+import type { Over } from "./useDesignsSides";
 import { InterfaceHint } from "./InterfaceHint";
 import { withMod } from "./ui/keys";
 import { Menu, type MenuAction } from "./ui/Menu";
@@ -23,8 +24,8 @@ export function EditMenu({
   onEditInterface,
   onFinding,
   isGrouped,
-  onAdd,
-  onDone,
+  over,
+  onOver,
   history,
 }: {
   actions: RefObject<EditorActions | null>;
@@ -45,12 +46,11 @@ export function EditMenu({
   /** On a phone: a group of the sheet, with what has a button or only its keys
    * elsewhere. */
   isGrouped: boolean;
-  onAdd: () => void;
-  /** Closes the sheet. */
-  onDone: () => void;
+  /** What lies over the design. */
+  over: Over | null;
+  onOver: (over: Over | null) => void;
   history: { canUndo: boolean; canRedo: boolean } | undefined;
 }) {
-  const hint = useRef<HTMLDialogElement>(null);
   const component = symbol?.callable ? symbol : undefined;
   const reason = component ? undefined : noComponent;
   const items: MenuAction[] = [
@@ -66,7 +66,11 @@ export function EditMenu({
             disabled: frozen || !history?.canRedo,
             onSelect: () => actions.current?.redo(),
           },
-          { label: "Add a block…", disabled: frozen, onSelect: onAdd },
+          {
+            label: "Add a block…",
+            disabled: frozen,
+            onSelect: () => onOver("block"),
+          },
         ]
       : []),
     {
@@ -96,7 +100,7 @@ export function EditMenu({
     {
       label: "What goes in and comes back",
       reason,
-      onSelect: () => hint.current?.showModal(),
+      onSelect: () => onOver("interface"),
     },
     {
       label: "Edit inputs and output",
@@ -118,7 +122,12 @@ export function EditMenu({
   return (
     <>
       {isGrouped ? (
-        <ActionGroup title="The text" order={3} items={items} onDone={onDone} />
+        <ActionGroup
+          title="The text"
+          order={3}
+          items={items}
+          onDone={() => onOver(null)}
+        />
       ) : (
         <Menu
           label="Edit"
@@ -127,7 +136,12 @@ export function EditMenu({
         />
       )}
       {component && (
-        <InterfaceHint symbol={component} current={isCurrent} dialog={hint} />
+        <InterfaceHint
+          symbol={component}
+          current={isCurrent}
+          isOpen={over === "interface"}
+          onClose={() => onOver(null)}
+        />
       )}
     </>
   );

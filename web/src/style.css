@@ -3461,6 +3461,12 @@
 .text-editor-container .editor {
   min-height: 18rem;
 }
+/* The text scrolls in itself: a button pressed in the last line, a pixel lower,
+   must not give the pane a bar of its own that moves it aside. */
+.work-area[data-side="text"]
+  > .source-pane:has(> .text-editor-container:not([hidden])) {
+  overflow: hidden;
+}
 .work-area[data-side="text"]
   :is(.text-editor-container:not([hidden]), .editor) {
   flex-shrink: 1;
