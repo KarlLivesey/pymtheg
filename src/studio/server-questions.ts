@@ -159,8 +159,18 @@ function sendPhoto(res: ServerResponse, { bytes, kind }: NewPhoto): true {
   return true;
 }
 
-async function sent<T>(req: StudioRoute["req"], schema: z.ZodType<T>) {
-  const parsed = schema.safeParse(await body(req));
+/** Words with photos: some of a phone's, as base64. */
+const withPhotos = {
+  maxBytes: 56 * 1024 * 1024,
+  tooLarge:
+    "These photos are too large together: 40 MB at most with one message. Nothing was sent.",
+};
+async function sent<T>(
+  req: StudioRoute["req"],
+  schema: z.ZodType<T>,
+  limits?: typeof withPhotos,
+) {
+  const parsed = schema.safeParse(await body(req, limits));
   if (parsed.success) return parsed.data;
   throw new StudioError(400, "This cannot be done to a question.");
 }
@@ -259,7 +269,7 @@ export async function questionsRoute({
       return send(result);
     }
     if (url.pathname === "/api/questions/say") {
-      const { by, photos, ...said } = await sent(req, saySchema);
+      const { by, photos, ...said } = await sent(req, saySchema, withPhotos);
       const result: SayResult = {
         saved: await sayFeedback({
           ...input,
@@ -307,7 +317,11 @@ export async function questionsRoute({
       return send(result);
     }
     if (url.pathname === "/api/questions/write") {
-      const { by, photos, ...message } = await sent(req, messageSchema);
+      const { by, photos, ...message } = await sent(
+        req,
+        messageSchema,
+        withPhotos,
+      );
       const result: WriteResult = {
         saved: await writeUnder({
           ...input,

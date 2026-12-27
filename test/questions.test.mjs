@@ -2604,6 +2604,14 @@ test("a photo stays on this machine until a person takes it into the design", as
       });
       const { refused } = await sent("/say", drawn(Buffer.from("<svg/>")));
       assert.equal(refused, "invalid-input");
+      // One that is too large is refused, and what is sent after it arrives.
+      const large = { words: "x".repeat(9 * 1024 * 1024) };
+      for (let i = 0; i < 3; i++) {
+        const { status } = await studio("/draft", large);
+        assert.equal(status, 413);
+        await sent("?limit=1");
+        assert.equal((await studio("/say", {})).status, 400);
+      }
       const { saved } = await sent("/say", drawn(noted));
       const { question } = saved,
         [{ file: name }] = saved.photos;
