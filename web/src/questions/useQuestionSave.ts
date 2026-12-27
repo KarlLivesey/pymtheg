@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+// Sends what somebody does to a question. Refused or failed, it says why, and
+// what is built already is changed only when they say so.
+import { useState } from "react";
+import type {
+  Outcome,
+  QuestionPage,
+} from "../../../src/studio/questions-protocol";
+import { api } from "../api";
+
+type Route = "answer" | "take-back" | "write";
+export interface Trouble {
+  message: string;
+  route: Route;
+  /** Does exactly what was asked about, though something is built on the
+   * answer before. */
+  anyway?: () => void;
+}
+
+export function useQuestionSave(
+  /** What stands now: a question about something else is no longer one. */
+  detail: QuestionPage,
+  /** Another answer or message was in the way: read again. */
+  onStale: () => void,
+) {
+  const [isSaving, setSaving] = useState(false);
+  const [trouble, setTrouble] = useState<(Trouble & { stood: string }) | null>(
+    null,
+  );
+  const stands = JSON.stringify([
+    detail.turnsTotal,
+    detail.answer,
+    detail.readAs,
+  ]);
+  async function send<T>(
+    route: Route,
+    what: Record<string, unknown>,
+    onSaved: (saved: T) => void,
+  ) {
+    if (isSaving) return;
+    setSaving(true);
+    setTrouble(null);
+    try {
+      const result = (await api(`questions/${route}`, what)) as Outcome<T>;
+      if ("saved" in result) onSaved(result.saved);
+      else {
+        const { refused, message } = result;
+        const anyway = () =>
+          void send(route, { ...what, evenIfBuilt: true }, onSaved);
+        setTrouble({
+          message,
+          route,
+          stood: stands,
+          ...(refused === "answer-is-built" ? { anyway } : {}),
+        });
+        if (refused !== "answer-is-built") onStale();
+      }
+    } catch (error) {
+      setTrouble({
+        route,
+        stood: stands,
+        message: `Not saved: ${error instanceof Error ? error.message : String(error)}`,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+  return {
+    isSaving,
+    send,
+    trouble: trouble?.anyway && trouble.stood !== stands ? null : trouble,
+    /** What is asked is about words that are others by now. */
+    unask: () => setTrouble((now) => (now?.anyway ? null : now)),
+  };
+}
+export type QuestionSave = ReturnType<typeof useQuestionSave>;

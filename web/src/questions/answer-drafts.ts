@@ -1,15 +1,26 @@
 // SPDX-License-Identifier: MIT
-// What was written to a question and not sent yet. It stays in this tab until
-// it is: over another view, a failed save and a reload.
+// What was written to a question and not sent yet, with what it was begun as.
+// It stays in this tab until it is: over another view, a failed save and a
+// reload.
 import { useSyncExternalStore } from "react";
+
+/** What sending it would do: settle the question, suggest an answer, reply to
+ * whoever asked back, or add something that decides nothing. */
+export type BegunAs = "decision" | "suggestion" | "reply" | "remark";
+export interface Draft {
+  words: string;
+  as: BegunAs;
+  /** How many answers there were when it was begun. */
+  seen: number;
+}
 
 const storeKey = "pymtheg-answers";
 
-function read(): Record<string, string> {
+function read(): Record<string, Draft> {
   try {
     return JSON.parse(sessionStorage.getItem(storeKey) ?? "{}") as Record<
       string,
-      string
+      Draft
     >;
   } catch {
     return {};
@@ -22,12 +33,11 @@ function follow(reader: () => void) {
   return () => void readers.delete(reader);
 }
 
-const answerDraft = (question: string) => drafts[question] ?? "";
 export const useAnswerDraft = (question: string) =>
-  useSyncExternalStore(follow, () => answerDraft(question));
+  useSyncExternalStore(follow, () => drafts[question]);
 
-export function keepAnswerDraft(question: string, words: string) {
-  if (words) drafts[question] = words;
+export function keepAnswerDraft(question: string, draft: Draft) {
+  if (draft.words) drafts[question] = draft;
   else delete drafts[question];
   try {
     sessionStorage.setItem(storeKey, JSON.stringify(drafts));
@@ -37,6 +47,11 @@ export function keepAnswerDraft(question: string, words: string) {
   for (const reader of readers) reader();
 }
 /** Clears what was sent, and nothing that was written since. */
-export function dropAnswerDraft(question: string, sent: string) {
-  if (answerDraft(question) === sent) keepAnswerDraft(question, "");
+export function dropAnswerDraft(question: string, sent: Draft | undefined) {
+  if (sent && drafts[question] === sent)
+    keepAnswerDraft(question, { ...sent, words: "" });
+}
+/** Gives words back that were sent, unless others were written since. */
+export function restoreAnswerDraft(question: string, draft: Draft) {
+  if (!drafts[question]) keepAnswerDraft(question, draft);
 }

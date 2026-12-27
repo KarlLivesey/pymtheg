@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 /** The plan's questions as Studio's page gets them. */
-import type { AnsweredQuestion } from "../architecture/questions-change.js";
+import type {
+  AnsweredQuestion,
+  WrittenMessage,
+  takeBackAnswer,
+} from "../architecture/questions-change.js";
 import type {
   QuestionDetail,
   QuestionList,
@@ -9,12 +13,24 @@ import type {
 /** Who the page speaks for: Git's name in a trusted project, else none. */
 interface ForYou {
   you: string | null;
+  /** Under which name it was read, that name or the one they gave: what it
+   * says of them holds for this one. */
+  readAs: string | null;
 }
 export type QuestionsPage = QuestionList & ForYou;
 export type QuestionPage = QuestionDetail & ForYou;
 
-/** What became of an answer. Refused, nothing was saved: something is built
- * on the one before, or somebody else answered meanwhile. */
-export type AnswerResult =
-  | { saved: AnsweredQuestion }
-  | { refused: "answer-is-built" | "conflict"; message: string };
+/** What became of what somebody did to a question. Refused, nothing was saved:
+ * something is built on the answer before, somebody else answered meanwhile,
+ * or it cannot be done any more. */
+export type Outcome<T> =
+  | { saved: T }
+  | {
+      refused: "answer-is-built" | "conflict" | "invalid-input";
+      message: string;
+    };
+export type AnswerResult = Outcome<AnsweredQuestion>;
+export type WriteResult = Outcome<WrittenMessage>;
+export type TakeBackResult = Outcome<
+  Awaited<ReturnType<typeof takeBackAnswer>>
+>;

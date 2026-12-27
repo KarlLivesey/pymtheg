@@ -99,7 +99,7 @@ export function ArchitectureViewHeader({
               {label}
             </SaveButton>
           ))}
-        {view !== "documents" && (
+        {view !== "documents" && view !== "questions" && (
           <SaveButton
             bar
             look="primary"

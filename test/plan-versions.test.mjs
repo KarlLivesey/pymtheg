@@ -3905,6 +3905,17 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       await answer(edited, sam, { words: "A week" });
       await write(edited, sam, undefined, "resolves");
       assert.ok((await readQuestion({ ...at, question: edited })).resolved);
+      // Before anybody asks back it says for whom it would wait then: here
+      // not for who asked, but for who decided.
+      const { question: paid } = await ask(
+        { name: "Red", is: "person" },
+        { title: "Who pays?", for: "Sam" },
+      );
+      await answer(paid, sam, { words: "The shop" });
+      const you = { name: "Brook", is: "person" };
+      const { asksBack } = await readQuestion({ ...at, question: paid, you });
+      const waitsAfter = await write(paid, you, "And tax?", "asks-back");
+      assert.deepEqual([asksBack, waitsAfter], ["Sam", "Sam"]);
       // Two offers made apart can use the same letters, and an agreement says
       // by number what it agrees to: joined, each still means what it meant.
       const turnAt = (n, by, said) => ({
@@ -4058,6 +4069,37 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await answerThere(at3, sam, { choice: "a" });
         await rename(hidden, shared);
         assert.deepEqual(await take(), [[colour, "Blue"]]);
+        // A look from here says of whoever looks what one there says, and what
+        // it offers is not refused then: also when the decision was edited.
+        const looks = (you) =>
+          Promise.all(
+            [
+              { ...at, question: at3, you },
+              { ...there, question: colour, you },
+            ].map(async (input) => {
+              const { canTakeBack, youDecide, asksBack, waitsForYou } =
+                await readQuestion(input);
+              return { canTakeBack, youDecide, asksBack, waitsForYou };
+            }),
+          );
+        const [offered, offeredThere] = await looks(sam);
+        assert.deepEqual(offered, offeredThere);
+        assert.equal(offered.canTakeBack, true);
+        const [others, othersThere] = await looks(claude);
+        assert.deepEqual(others, othersThere);
+        assert.equal(others.canTakeBack, undefined);
+        await changePlanVersion({
+          ...there,
+          action: "plan",
+          items: [{ item: `${colour}-answer`, title: "Navy" }],
+        });
+        assert.deepEqual(await take(), []);
+        const [edited3, editedThere] = await looks(sam);
+        assert.deepEqual(edited3, editedThere);
+        assert.equal(edited3.canTakeBack, undefined);
+        await assert.rejects(takeBack(at3, sam), {
+          message: /changed in the plan since this answer/,
+        });
         // Given at once, each is there, with a number of its own; and said
         // again after it was taken, it is known.
         const { question: many } = await askQuestion({
