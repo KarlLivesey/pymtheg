@@ -58,6 +58,10 @@ import {
 } from "../dist/architecture/feedback-change.js";
 import { readFeedback } from "../dist/architecture/feedback-read.js";
 import { newPhoto } from "../dist/architecture/photo-files.js";
+import { projectReport } from "../dist/architecture/report.js";
+import { sentencesOf } from "../dist/shared/project-sentence.js";
+import { keepReadingPoint } from "../dist/architecture/report-point.js";
+import { reportLines } from "../dist/reporting/report-lines.js";
 import {
   removePhoto,
   takePhotoIntoDesign,
@@ -979,6 +983,14 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
       counted.latest.some(
         ({ question, answer }) => question === hinge && answer === "Brass",
       ),
+    );
+    // The report does not ask for it either, though the plan here has no
+    // answer yet.
+    await plans({ item: hinge });
+    const { report } = await projectReport({ ...there, you: sam });
+    assert.deepEqual(
+      [report.version.toAnswer, report.version.answeredElsewhere],
+      [0, 1],
     );
     const { question: far } = await askQuestion({
       ...there,
@@ -2341,6 +2353,10 @@ test("what waits for whom is one list, of questions and of feedback", async () =
         [listed.waitsForYou, listed.items[0].kind, listed.items[0].question],
         [1, "feedback", jumps],
       );
+      // What an agent passes on is what the person would read.
+      const passed = await client.call("plan_versions", { action: "report" });
+      assert.ok(passed.text.startsWith(`${passed.sentence}\n\nFor you\n  Q1 `));
+      assert.match(passed.next, /pass text on as it is/);
       const became = await call("resolve", { question: jumps, became: "B" });
       assert.deepEqual(
         [became.resolved.by, became.resolved.isClaim],
@@ -2440,6 +2456,126 @@ test("what waits for whom is one list, of questions and of feedback", async () =
       await typed("questions", "--by", "Sam"),
       new RegExp(`^3 for you\n(.*\n)*  ${jumps}  .*\n.* · became B B, built\n`),
     );
+    // The report counts what waits as the list does, says how to answer, and
+    // has no question among what can be started.
+    const on = (day) => new Date(`2999-01-${day}T12:00:00.000Z`);
+    const report = async (day, more = {}) => {
+      const told = await projectReport({
+        ...at,
+        you: sam,
+        now: on(day),
+        ...more,
+      });
+      return { ...told, lines: reportLines(told.report, on(day)) };
+    };
+    const list = await listQuestions({ ...at, you: sam }),
+      { holdsUp } = list.items[0];
+    const { report: told, lines, point } = await report("10");
+    assert.match(
+      told.sentence,
+      new RegExp(
+        ` (${holdsUp}|\\w+) records? .*waits? for one answer from you`,
+      ),
+    );
+    assert.deepEqual(
+      [told.forYou.total, told.forYou.items[0].holdsUp],
+      [list.waitsForYou, holdsUp],
+    );
+    assert.ok(lines.includes("  Read and answer: pymtheg questions read Q1"));
+    assert.ok(!told.comingNext.items.some((i) => /^Q/.test(i.record)));
+    // It looks back to the last reading, and that moves on only when something
+    // happened since; what came late, with an older day, is said.
+    const resolvedOn = async (day) => {
+      const now = on(day);
+      const { question } = await sayFeedback({
+        ...at,
+        by: sam,
+        now,
+        words: `Of the ${day}`,
+      });
+      await writeToFeedback({
+        ...at,
+        question,
+        by: sam,
+        does: "resolves",
+        now,
+      });
+      return question;
+    };
+    const looked = async (day) => {
+      const { report: one, point } = await report(day);
+      keepReadingPoint(twice, sam.name, point);
+      const { since, happened } = one;
+      return [
+        since.at.slice(8, 10),
+        since.nothingSince?.slice(8, 10),
+        since.late?.count,
+        happened.resolved.latest.map((one) => one.question),
+      ];
+    };
+    assert.equal(point.wasRead, false);
+    keepReadingPoint(twice, sam.name, point);
+    const eleventh = await resolvedOn("11");
+    assert.deepEqual(await looked("12"), [
+      "10",
+      undefined,
+      undefined,
+      [eleventh],
+    ]);
+    assert.deepEqual(await looked("13"), ["10", "12", undefined, [eleventh]]);
+    // Asked from a day or a version, no point is given to keep.
+    const { report: fromDay, point: none } = await report("13", {
+      since: "2999-01-01",
+    });
+    assert.deepEqual([none, fromDay.happened.resolved.count], [undefined, 1]);
+    await resolvedOn("09");
+    assert.deepEqual(await looked("14"), ["13", undefined, 1, []]);
+    const { late } = (await report("15")).report.since;
+    assert.deepEqual(await looked("15"), ["13", "14", 1, []]);
+    // Read again days later, it still leads to them.
+    assert.deepEqual((await report("20")).report.since.late, late);
+    // What has a day to come is told when that has come, and once.
+    const ahead = await resolvedOn("22");
+    assert.deepEqual(await looked("21"), ["13", "15", 1, []]);
+    assert.deepEqual(await looked("23"), ["21", undefined, undefined, [ahead]]);
+    assert.deepEqual(await looked("24"), ["21", "23", undefined, [ahead]]);
+    await assert.rejects(report("15", { since: "v99" }), {
+      message: /^v99 is no version of this plan and no day/,
+    });
+    for (const day of ["2999-02-30", "2998-13-01", "2999-00-01"])
+      await assert.rejects(report("15", { since: day }), {
+        message: `There is no day ${day}.`,
+      });
+    // What is not fully known is not said as if it were.
+    const talks = join(twice, ".pymtheg/design/talk"),
+      [cutOff] = (await readdir(talks)).filter((one) =>
+        one.startsWith(cut.toLowerCase()),
+      );
+    await writeFile(join(talks, cutOff, "start.json"), "<<<<<<<");
+    const { report: partly, lines: read } = await report("25", {
+      noSync: true,
+    });
+    assert.deepEqual(partly.forYou.unreadable, { feedback: 1, worktrees: [] });
+    assert.deepEqual(
+      sentencesOf({ waits: { questions: 0, feedback: 0, isPartly: true } }),
+      ["No version is open.", "Something that may be for you cannot be read."],
+    );
+    assert.ok(read.some((line) => /cannot be read and may be for/.test(line)));
+    await rm(join(twice, "ts/app.ts"));
+    const { report: stale } = await report("25", { noSync: true });
+    assert.deepEqual(stale.version.staleFiles, ["ts/app.ts"]);
+    assert.match(stale.sentence, /^\S.* had .* when its code was last read\. /);
+    // In a terminal it is read, and with --json it is not.
+    const points = async () =>
+      (await readdir(join(twice, ".pymtheg/shared/reports"))).filter((one) =>
+        one.endsWith(".read.json"),
+      ).length;
+    const asJson = await pym(twice, "report", "--json", "--by", "Pat");
+    assert.equal(JSON.parse(asJson.stdout).since.because, "first-look");
+    assert.equal(await points(), 1);
+    const shown = await pym(twice, "report", "--by", "Pat");
+    assert.match(shown.stdout, /^.+\.\n\nFor you\n[^]*\nHow far\n/);
+    assert.equal(await points(), 2);
   } finally {
     await p.clean();
   }

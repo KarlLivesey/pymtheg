@@ -86,15 +86,18 @@ try {
               ? (await import("./feedback.js")).feedbackUsage
               : args[0] === "why"
                 ? (await import("./why.js")).whyUsage
-                : args[0] === "link"
-                  ? (await import("./link.js")).linkUsage
-                  : args[0] === "handoff"
-                    ? (await import("./handoff.js")).handoffUsage
-                    : args[0] === "history"
-                      ? (await import("./history.js")).historyUsage
-                      : args[0] === "architecture"
-                        ? (await import("./architecture.js")).architectureUsage
-                        : help(),
+                : args[0] === "report"
+                  ? (await import("./report.js")).reportUsage
+                  : args[0] === "link"
+                    ? (await import("./link.js")).linkUsage
+                    : args[0] === "handoff"
+                      ? (await import("./handoff.js")).handoffUsage
+                      : args[0] === "history"
+                        ? (await import("./history.js")).historyUsage
+                        : args[0] === "architecture"
+                          ? (await import("./architecture.js"))
+                              .architectureUsage
+                          : help(),
     );
   } else if (args[0] === "graph") {
     process.exitCode = await (
@@ -120,6 +123,10 @@ try {
     process.exitCode = await (
       await import("./why.js")
     ).whyCommand(args.slice(1), cancel.signal);
+  } else if (args[0] === "report") {
+    process.exitCode = await (
+      await import("./report.js")
+    ).reportCommand(args.slice(1), cancel.signal);
   } else if (args[0] === "handoff") {
     process.exitCode = await (
       await import("./handoff.js")
