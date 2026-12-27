@@ -718,6 +718,27 @@ try {
   await expect(
     past.getByRole("link", { name: /How often is it read\? Hourly/ }),
   ).toContainText("Sam decided");
+  // All of it, day by day, has an address: what is listed is in it.
+  await past.getByRole("link", { name: "All, day by day" }).click();
+  const days = page.getByRole("region", { name: "What happened, day by day" });
+  await days.getByRole("button", { name: /1 question answered/ }).click();
+  await expect(page).toHaveURL(/show=days&time=\w+&kind=answered$/);
+  await page.reload();
+  await expect(
+    days.getByRole("button", { name: /1 question answered/, pressed: true }),
+  ).toBeVisible();
+  await expect(days.getByRole("listitem").getByRole("link")).toHaveCount(1);
+  // What the address asks for is kept where it is not known: this project has
+  // no Git, and nothing else stands in its place.
+  const ofAnswers = page.url();
+  await page.goto(ofAnswers.replace("kind=answered", "kind=changes"));
+  await expect(days).toContainText("this project has no Git");
+  await expect(days.locator(".day-lines").getByRole("listitem")).toHaveCount(0);
+  await days.getByRole("button", { name: "Today", exact: true }).click();
+  await expect(page).toHaveURL(/time=today&kind=changes$/);
+  await page.goto(ofAnswers);
+  await page.getByRole("link", { name: "‹ Home" }).click();
+  await expect(page).toHaveURL(/#view=home$/);
   await past
     .getByRole("button", { name: "Who saved what in the plan" })
     .click();
