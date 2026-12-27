@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { NewPlace } from "../../src/architecture/draft";
 import type { revisionSchema, PlanItem } from "../../src/architecture/schema";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
 import type { ArchitectureDraft } from "../../src/architecture/draft";
@@ -48,6 +49,8 @@ export function ArchitectureViewRecovery({
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
     recovered: boolean,
+    request: undefined,
+    place: NewPlace | undefined,
   ) => void;
 }) {
   if (!draft.restored) {
@@ -153,7 +156,14 @@ export function ArchitectureViewRecovery({
         onClick={() => {
           const saved = draft.restored!;
           if (saved.kind === "plan")
-            openPlanEditor(saved.baseRevision, saved.item, saved.target, true);
+            openPlanEditor(
+              saved.baseRevision,
+              saved.item,
+              saved.target,
+              true,
+              undefined,
+              saved.place,
+            );
           else
             openDocumentEditor(
               saved.document.path,

@@ -2,6 +2,7 @@
 // Where a new record goes when nobody says otherwise: into the open version,
 // to the group of the record beside it. What was not read yet is not known,
 // which is not the same as none.
+import type { NewPlace } from "../../../src/architecture/draft";
 import type {
   OpenVersion,
   PlanList,
@@ -26,15 +27,22 @@ export function useWhereNew(
   revision: string,
   beside: string | undefined,
   round: number,
+  /** It is no new record: nothing is read. */
+  isNew = true,
 ): WhereNew {
   // A version can be open before the plan has its first record.
-  const open = usePanelRead<OpenVersion>("plan-versions/open", round);
+  const open = usePanelRead<OpenVersion>(
+    isNew ? "plan-versions/open" : "",
+    round,
+  );
   const plan = usePanelRead<PlanList>(
-    revision ? "architecture/plan-list?view=next&offset=0&limit=1" : "",
+    isNew && revision
+      ? "architecture/plan-list?view=next&offset=0&limit=1"
+      : "",
     round,
   );
   const record = usePanelRead<RecordInVersion>(
-    beside
+    isNew && beside
       ? `architecture/record-in-version?id=${encodeURIComponent(beside)}`
       : "",
     round,
@@ -50,4 +58,16 @@ export function useWhereNew(
       for (const one of reads) if (one.error) one.retry();
     },
   };
+}
+
+/** The same as a save is told it; undefined while it is not known. */
+export function intoOf(
+  { version, group: besideIt }: WhereNew,
+  { isPlanned, group = besideIt }: Pick<NewPlace, "isPlanned" | "group">,
+) {
+  if (!isPlanned) return {};
+  if (version === null) return { into: { version: null } };
+  return version && group !== undefined
+    ? { into: { version: version.id, group: group.trim() } }
+    : undefined;
 }

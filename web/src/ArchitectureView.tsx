@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { NewPlace } from "../../src/architecture/draft";
 import type { OpenCode } from "./CodeLinkActions";
 import { PlanVersionsPanel } from "./PlanVersionsPanel";
 import type { PlanItem } from "../../src/architecture/schema";
@@ -214,7 +215,8 @@ export function ArchitectureView({
   const [graphAsk, setGraphAsk] = useState(0);
   const [planning, setPlanning] = useState(false),
     [planInitial, setPlanInitial] = useState<PlanItem | undefined>(),
-    [planRecovered, setPlanRecovered] = useState(false);
+    [planRecovered, setPlanRecovered] = useState(false),
+    [planPlace, setPlanPlace] = useState<NewPlace>();
   const persistDraft = useEffectEvent(draft.persist);
   useEffect(() => {
     if (editing && draft.ready)
@@ -300,6 +302,7 @@ export function ArchitectureView({
     target: PlanTarget | undefined,
     recovered = false,
     request?: RecordRequest,
+    place?: NewPlace,
   ) {
     setFormRequest(request);
     if (request) setGraphAsk(request.count);
@@ -307,6 +310,7 @@ export function ArchitectureView({
     setPlanInitial(initial);
     setPlanRecovered(recovered);
     setPlanTarget(target);
+    setPlanPlace(place);
     setPlanning(true);
   }
   // Starts a planning record based on the shown revision.
@@ -698,10 +702,17 @@ export function ArchitectureView({
             .catch(failed);
         }}
         onOpen={(id) => void inspect(id)}
-        onForm={(item) => {
+        onForm={(item, place) => {
           setIsNew(null);
           // What was typed is not saved yet, as in a draft that came back.
-          openPlanEditor(index?.id ?? "", item, undefined, !!item.title);
+          openPlanEditor(
+            index?.id ?? "",
+            item,
+            undefined,
+            !!item.title,
+            undefined,
+            place,
+          );
         }}
         onClose={() => setIsNew(null)}
       />
@@ -934,6 +945,9 @@ export function ArchitectureView({
           initial={planInitial}
           recovered={planRecovered}
           targetRecord={planTarget}
+          place={planPlace}
+          onPlace={setPlanPlace}
+          round={planningChange.count}
           busy={busy}
           onSaving={setSaving}
           onRefused={(title, reason) => {
@@ -952,6 +966,7 @@ export function ArchitectureView({
                 baseRevision: draftBase,
                 item,
                 ...(planTarget ? { target: planTarget } : {}),
+                ...(planPlace ? { place: planPlace } : {}),
               },
             )
           }
