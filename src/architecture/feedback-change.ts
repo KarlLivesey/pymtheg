@@ -113,16 +113,14 @@ function placeNamed(
     ...(line === undefined ? {} : { line: Number(line) }),
   };
 }
-/** A beginning, checked: refused as `sayFeedback` refuses it, and nothing is
- * written. */
-export function beginning(
+/** What is said and what it is about, checked against the plan and the files;
+ * refused, nothing is written. Where there is no plan yet, it is to be called
+ * before one is set up. */
+export function wordsAndPlaces(
   root: string,
   hasRecord: (id: string) => boolean,
-  input: Pick<Input, "by" | "now"> & {
-    words: string;
-    about?: readonly Place[];
-  },
-): Start {
+  input: { words: string; about?: readonly Place[] },
+): Pick<Start, "words" | "about"> {
   const words = wordsIn(input.words, nothing),
     { about: places = [] } = input;
   if (places.length > mostPlaces)
@@ -132,12 +130,7 @@ export function beginning(
       ? placeIn(root, hasRecord, placeNamed(hasRecord, place), place)
       : placeIn(root, hasRecord, place),
   );
-  return {
-    by: input.by,
-    at: (input.now ?? new Date()).toISOString(),
-    words,
-    ...(about.length ? { about } : {}),
-  };
+  return { words, ...(about.length ? { about } : {}) };
 }
 
 /** What is told after a change. */
@@ -167,11 +160,11 @@ export const sayFeedback = (
   input: Input & { words: string; about?: readonly Place[] },
 ): Promise<FeedbackChanged> =>
   reading(input, (now) => {
-    const start = beginning(
-      now.root,
-      (id) => !!now.plan.records.record(id),
-      input,
-    );
+    const start: Start = {
+      by: input.by,
+      at: (input.now ?? new Date()).toISOString(),
+      ...wordsAndPlaces(now.root, (id) => !!now.plan.records.record(id), input),
+    };
     const before = allFeedback(now.root).find(
       (one) => one.waitsFor !== null && sameTurn(one.start, start),
     );

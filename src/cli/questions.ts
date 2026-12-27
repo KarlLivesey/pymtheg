@@ -430,7 +430,8 @@ export async function questionsCommand(
     const { root, is, name, who } = await speaker(
       values,
       signal,
-      ask && ((_, who) => checkFirstQuestion({ ask, by: who() })),
+      isWrite &&
+        !isFirstLook && { check: ask && (() => checkFirstQuestion(ask)) },
     );
     // Both are in one list: what is said to feedback here is said to it there.
     if (

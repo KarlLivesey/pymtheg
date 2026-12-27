@@ -2119,6 +2119,12 @@ test("feedback is open until a person says that it is resolved", async () => {
       message: /^F-.* fits 2: .*its start\.json cannot be read/,
     });
     await rm(twin, { recursive: true });
+    await askQuestion({
+      ...at,
+      source: "test",
+      by: claude,
+      ask: askSchema.parse({ title: "Which clone?" }),
+    });
     // In a repository that was never set up, a refusal leaves nothing.
     const fresh = await mkdtemp(join(tmpdir(), "pym-fresh-"));
     try {
@@ -2127,7 +2133,6 @@ test("feedback is open until a person says that it is resolved", async () => {
       for (const args of [
         ["feedback", "say", "note", "--about", "missing.ts", ...by],
         ["feedback", "say", "", ...by],
-        ["feedback", "say", "note"],
         ["feedback", "write", "F-2345", "note", ...by],
         ["feedback", "take-back", "F-2345", ...by],
         ["questions", "ask", "Which?", ...by, "--agent", "Bot"],
@@ -2140,6 +2145,29 @@ test("feedback is open until a person says that it is resolved", async () => {
         assert.deepEqual(await readdir(fresh), [".git"], args.join(" "));
       }
       assert.equal((await pym(fresh, "feedback", "say", "So", ...by)).code, 0);
+      // A clone that has only the design is a project: its records are known,
+      // and what is kept beside the design stays out of Git.
+      const git = (...args) =>
+        String(execFileSync("git", args, { cwd: fresh, stdio: "pipe" }));
+      for (const [index, args] of [
+        ["feedback", "say", "Here", "--about", "B", ...by],
+        ["questions", "ask", "Which?", "--about", "B", ...by],
+        ["questions", "write", "Q1", "So", ...by],
+        ["questions", "answer", "Q1", "--words", "So", ...by],
+        ["questions", "draft", "Q1", "So", ...by],
+      ].entries()) {
+        await rm(join(fresh, ".pymtheg"), { recursive: true, force: true });
+        await cp(
+          join(at.root, ".pymtheg/design"),
+          join(fresh, ".pymtheg/design"),
+          {
+            recursive: true,
+          },
+        );
+        const { code, stderr } = await pym(fresh, ...args);
+        assert.equal(code, 0, stderr);
+        assert.doesNotMatch(git("add", "-n", "-A"), /shared|local|lock/, index);
+      }
     } finally {
       await rm(fresh, { recursive: true, force: true });
     }

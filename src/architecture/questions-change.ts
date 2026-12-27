@@ -42,6 +42,7 @@ import {
   goingOnWith,
   questionFields,
   lastAnswer,
+  offerFrom,
   recordsAbout,
   replySchema,
   sameTurn,
@@ -228,10 +229,10 @@ function questionBegins({ ask, by, now }: { ask: Ask; by: Who; now?: Date }) {
   const turn = turnsOf(asked, [])[0]!;
   return { asked, turn, about: recordsAbout([turn]) };
 }
-/** Refuses what `askQuestion` would refuse in a project without a plan, and
- * writes nothing: to be asked before one is set up. */
-export const checkFirstQuestion = (input: { ask: Ask; by: Who }) =>
-  requireRecords(() => false, questionBegins(input).about);
+/** Refuses what cannot be asked where there is no plan yet, and writes
+ * nothing: to be called before one is set up. */
+export const checkFirstQuestion = (ask: Ask) =>
+  requireRecords(() => false, recordsAbout([offerFrom(ask, [])]));
 
 export interface AskedQuestion {
   question: string;

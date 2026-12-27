@@ -90,9 +90,6 @@ export async function isSetUp(directory: string | undefined) {
   const { findWorkspace } = await import("../project/workspace.js");
   return !!(await findWorkspace(resolve(directory ?? ".")).catch(() => null));
 }
-/** Whether somebody is there to be asked whether they trust the project. */
-export const canAskTrust = () => process.stdin.isTTY && process.stderr.isTTY;
-
 /**
  * D22: before a CLI write initialises a project that was never set up
  * (`plan`, `link requirement`), its trust answer, got as `pymtheg init` gets
@@ -106,7 +103,7 @@ export async function initialiseForCliWrite(
   const { initializeWorkspace } = await import("../project/workspace.js");
   const start = resolve(directory ?? ".");
   const { askTrust } = await import("../project/trust.js");
-  const asked = canAskTrust();
+  const asked = process.stdin.isTTY && process.stderr.isTTY;
   const trust = asked
     ? await askTrust(process.stdin, process.stderr, signal)
     : "source-only";
