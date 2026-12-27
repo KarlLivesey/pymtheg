@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Questions between people and agents: asking and answering, why something is
 // as it is, and what other worktrees, agents and drafts have to do with it.
+import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 import { describe, test as nodeTest } from "node:test";
 import {
@@ -15,12 +16,14 @@ import {
   stat,
   symlink,
   truncate,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { crc32, deflateSync } from "node:zlib";
+import { listCodeLinks } from "../dist/architecture/code-links-list.js";
 import { createCodeLink } from "../dist/architecture/code-links.js";
 import {
   changePlanVersion,
@@ -1417,6 +1420,41 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
       assert.deepEqual(await stands(), [true, "changed-since"]);
       await writeFile(app, code);
       assert.deepEqual(await stands(), [false, "built"]);
+      // The files of its design have the say over what was loaded of them.
+      const [link] = (await listCodeLinks({ ...there, record: "N9" })).links,
+        file = join(linksThere, `${link.link.id}.json`),
+        said = await readFile(file, "utf8");
+      await writeFile(
+        file,
+        said.replace('"removed": false', '"removed": true'),
+      );
+      assert.deepEqual(await stands(), [true, "design-is-newer"]);
+      await writeFile(file, said);
+      // What its parts there build is built there; one that is locked is not
+      // waited for.
+      await changePlanVersion({
+        ...at,
+        action: "plan",
+        items: [{ item: "N8", title: "Whole" }],
+      });
+      await changePlanVersion({
+        ...there,
+        action: "plan",
+        items: [
+          { item: "N8", title: "Whole" },
+          { item: "N7", title: "Part", parent: "N8" },
+        ],
+      });
+      await createCodeLink({ ...there, record: "N7", selector: "start" });
+      assert.equal((await next("N8")).elsewhere[0].state, "built");
+      const busy = join(storeThere, "architecture.sqlite"),
+        writer = new DatabaseSync(busy);
+      // Another than when it was read last: what is known would do else.
+      await utimes(busy, new Date(), new Date());
+      writer.exec("BEGIN EXCLUSIVE");
+      const locked = await planBuildOrder({ ...at, withOthers: true });
+      writer.close();
+      assert.deepEqual(locked.heldThere.unread, [name]);
       await changePlanVersion({
         ...at,
         action: "plan",

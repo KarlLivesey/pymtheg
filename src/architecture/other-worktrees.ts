@@ -10,27 +10,15 @@
  * they were then. Nothing is written there and nothing is waited for: what
  * cannot be told for sure is `linked` and never `built`. */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-} from "node:path";
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { contentHash } from "../graph/identity.js";
 import * as graphStore from "../graph/store.js";
+import { checkoutsWith } from "../shared/checkouts-with.js";
 import { isFileError } from "../shared/file-errors.js";
 import { branchOf } from "../shared/git-branch.js";
-import {
-  commonDirectory,
-  gitDirectoryOf,
-  otherCheckouts,
-  workTreeRoot,
-  type OtherCheckout,
-} from "../shared/git-folders.js";
+import type { OtherCheckout } from "../shared/git-folders.js";
 import { designFolder } from "../storage/layout.js";
 import { openDatabase, storagePath } from "../storage/local.js";
 import { fileDigest } from "./design-folder.js";
@@ -115,45 +103,9 @@ function mayHaveStore(root: string): boolean {
     return !(isFileError(error) && ["ENOENT", "ENOTDIR"].includes(error.code));
   }
 }
-/** The other worktrees that have a store. Most have none, and there can be
- * thousands: Git's list is gone through for those alone before any of them is
- * looked at in earnest. */
-export function othersWithPlan(root: string): OtherCheckout[] {
-  const tree = workTreeRoot(root),
-    own = tree && gitDirectoryOf(tree);
-  if (!own) return [];
-  const common = commonDirectory(own),
-    worktrees = join(common, "worktrees");
-  let entries: string[];
-  try {
-    entries = readdirSync(worktrees);
-  } catch {
-    return [];
-  }
-  const inside = relative(tree, root),
-    hasStore = (path: string) => mayHaveStore(join(path, inside));
-  const listed = (entry: string) => {
-    try {
-      const path = dirname(
-        readFileSync(join(worktrees, entry, "gitdir"), "utf8").trim(),
-      );
-      return isAbsolute(path) ? path : resolve(worktrees, entry, path);
-    } catch {
-      return undefined;
-    }
-  };
-  const isLinked = resolve(common) !== resolve(own);
-  const some =
-    (isLinked && basename(common) === ".git" && hasStore(dirname(common))) ||
-    entries.some((entry) => {
-      if (resolve(worktrees, entry) === resolve(own)) return false;
-      const path = listed(entry);
-      return path !== undefined && hasStore(path);
-    });
-  return some
-    ? otherCheckouts(root).others.filter((one) => mayHaveStore(one.root))
-    : [];
-}
+/** The other worktrees that have a store. */
+export const othersWithPlan = (root: string): OtherCheckout[] =>
+  checkoutsWith(root, mayHaveStore);
 
 /** How long a store there may be busy. */
 const waitMs = 100;
