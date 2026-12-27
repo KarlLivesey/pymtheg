@@ -113,6 +113,9 @@ export const entitySchema = z
     summary: z.string(),
     contentHash: z.string(),
     relationshipHash: z.string().optional(),
+    /** What a link to it is compared by instead, where that is less: a
+     * question without its answers (plan-entity.ts). */
+    linkHash: z.string().optional(),
     /** A planning record's hash without its lifecycle fields (plan-entity.ts). */
     reviewHash: z.string().optional(),
     conflictOf: z.string().optional(),
