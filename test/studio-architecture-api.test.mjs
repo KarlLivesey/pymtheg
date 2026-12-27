@@ -3492,6 +3492,31 @@ test("a planning record shows its requirement links to code and their state afte
         [clock],
       ],
     );
+    // A later offer nobody has answered changes none of that; and what the
+    // plan says since is not what was recommended, though it has the same name.
+    const offered = async () => {
+      const { reasons } = await ok("questions/why?about=N3");
+      const { because, pick, tookPick, notTaken } = reasons[0];
+      return [because, pick.why, tookPick, notTaken];
+    };
+    await ok("questions/answer", {
+      by: "Robin",
+      question: saved.question,
+      seen: 1,
+      reply: {
+        choices: [{ id: "h", title: "Hourly" }, { title: "Yearly" }],
+        pick: { choice: "h", why: "It is new." },
+      },
+    });
+    const stillSo = ["On Mondays", "It is due on Monday."];
+    assert.deepEqual(await offered(), [...stillSo, true, [{ title: "Daily" }]]);
+    for (const fields of [{ note: "At noon." }, { status: "accepted" }])
+      await changePlanVersion({
+        root,
+        action: "plan",
+        items: [{ item: `${saved.question}-answer`, ...fields }],
+      });
+    assert.deepEqual((await offered()).slice(0, 3), [...stillSo, undefined]);
     // What was asked about a decision counts as for any record, after what it
     // says itself; and the question it answers is told once.
     await changePlanVersion({

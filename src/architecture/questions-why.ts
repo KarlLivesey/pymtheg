@@ -673,12 +673,16 @@ function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
       ? table.openVersion(now.store.db)?.id
       : undefined;
   const turns = turnsOf(asked, answers);
-  const offer = turns.findLast((turn) => !!turn.choices),
+  // The offer that it is from: a later one has not been answered yet. An answer
+  // in other words, or one that the plan gives, names no choice.
+  const { choice } = answer,
+    offers = turns
+      .slice(0, answer.turn ?? subject.said.settled?.turn)
+      .filter((turn) => !!turn.choices);
+  const offer =
+      offers.find(({ choices }) => choices!.some(({ id }) => id === choice)) ??
+      offers.at(-1),
     pick = offer?.choices?.find(({ id }) => id === offer.pick?.choice);
-  // An answer can word the choice it takes in its own way. What the plan says
-  // names no choice.
-  const isAnswer = ({ id, title }: { id: string; title: string }) =>
-    answer.choice === undefined ? title === answer.title : id === answer.choice;
   const since = talkSince(
     talk.places,
     talk.name,
@@ -706,9 +710,10 @@ function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
           },
         }
       : {}),
-    ...(pick && isAnswer(pick) ? { tookPick: true as const } : {}),
+    ...(pick && pick.id === choice ? { tookPick: true as const } : {}),
+    // One of the same title may be what was meant: that is not known.
     notTaken: (offer?.choices ?? [])
-      .filter((one) => !isAnswer(one))
+      .filter(({ id, title }) => id !== choice && title !== answer.title)
       .slice(0, listed)
       .map(({ id, title, means }) => ({
         title,
