@@ -20,6 +20,8 @@ import {
 } from "../graph/languages/typescript/import-extension.js";
 import { exploreText } from "./graph-explore.js";
 import { knownCallers } from "../graph/known-callers.js";
+import { uncertaintyReasons } from "../graph/target-lists.js";
+import { hasWords, whyNotKnown } from "../shared/not-known-words.js";
 
 const assumptionDescriptions = new Map([
   [macroScopeAssumption, macroScopeAssumptionText],
@@ -612,6 +614,19 @@ function location(view: GraphView, s: Record<string, unknown>) {
   };
 }
 
+/** What a value of the legend says in words, where it has any. */
+function describe(field: string, value: unknown): string | undefined {
+  const text = field === "open" ? record(value).reason : value;
+  if (typeof text !== "string") return undefined;
+  if (field === "assumes")
+    return assumptionDescriptions.get(text) ?? absentBaseAssumptionText(text);
+  if (!["reason", "uncertainty", "open"].includes(field)) return undefined;
+  const terms = uncertaintyReasons(text);
+  if (!terms.some((term) => hasWords(term))) return undefined;
+  const { why, help } = whyNotKnown(terms);
+  return help ? `${why} ${help}` : why;
+}
+
 function reasons(view: GraphView, value: unknown) {
   const data = record(value);
   const codes = [];
@@ -635,10 +650,7 @@ function reasons(view: GraphView, value: unknown) {
       if (!code) {
         code = `r${view.reasonCodes.size + 1}`;
         view.reasonCodes.set(key, code);
-        const description =
-          field === "assumes" && typeof v === "string"
-            ? (assumptionDescriptions.get(v) ?? absentBaseAssumptionText(v))
-            : undefined;
+        const description = describe(field, v);
         view.tables.legend!.push({
           code,
           field,
