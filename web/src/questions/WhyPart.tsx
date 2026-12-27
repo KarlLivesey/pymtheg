@@ -217,6 +217,13 @@ function Said({ reason, you }: { reason: Reason; you: string | null }) {
           It is asked again in {reason.askedAgainIn}, and not decided there yet.
         </p>
       )}
+      {reason.offeredSinceTo && question && (
+        <p className="why-careful">
+          Other choices were offered since, and wait for{" "}
+          {forWhom(reason.offeredSinceTo)}:{" "}
+          <ToQuestion id={question}>look at them</ToQuestion>
+        </p>
+      )}
       {overruled && (
         <p className="why-careful">
           The plan was changed after an answer: {name(overruled.by)} had said “

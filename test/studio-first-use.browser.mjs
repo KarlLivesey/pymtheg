@@ -200,6 +200,22 @@ try {
   await expect(
     graph.getByRole("button", { name: "Open Pricing rules" }),
   ).toBeVisible();
+  // A browser that refuses to keep anything shows Studio all the same.
+  const strict = await (await browser.newContext()).newPage();
+  await strict.addInitScript(() => {
+    const refused = {
+      get() {
+        throw new DOMException("Refused", "SecurityError");
+      },
+    };
+    Object.defineProperty(window, "sessionStorage", refused);
+    Object.defineProperty(window, "localStorage", refused);
+  });
+  await strict.goto(app.url + "&view=home");
+  await strict.getByRole("link", { name: "Plan", exact: true }).click();
+  await expect(
+    strict.locator(".plan-row").filter({ hasText: "Pricing rules" }),
+  ).toBeVisible();
   console.log(
     "First-use: inputs/output defined without syntax, automatic real check, guided 600→400 correction, no silent save, visible create error, accessibility passed.",
   );

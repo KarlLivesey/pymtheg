@@ -955,6 +955,24 @@ try {
   });
   await page.clock.runFor(60_000);
   await expect(why).toContainText("Claude recommended it: nothing is lost");
+  // Offered again it still stands, and says that something waits.
+  const saysOf = (by, reply) =>
+    answerQuestion({ root, source, by, question: counted, reply });
+  await saysOf(claude, {
+    words: "The disk is small.",
+    choices: [{ title: "Those of a day" }, { title: "Only the last" }],
+  });
+  await page.clock.runFor(60_000);
+  await expect(why).toContainText("All of them");
+  await expect(why).toContainText("Other choices were offered since");
+  await expect(why.getByRole("link", { name: "look at them" })).toHaveAttribute(
+    "href",
+    new RegExp(`question=${counted}$`),
+  );
+  await saysOf(sam, { choice: "d" });
+  await page.clock.runFor(60_000);
+  await expect(why).toContainText("Only the last");
+  await expect(why).not.toContainText("offered since");
   await page
     .locator(".plan-row")
     .filter({ hasText: "Keep accepted writes" })

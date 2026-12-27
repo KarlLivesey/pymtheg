@@ -20,6 +20,7 @@ import {
 } from "./answer-drafts";
 import { begunNow, waysOf, type Way } from "./answer-ways";
 import { answerWords, forWhom, type Said } from "./question-words";
+import { staysInSight } from "./in-sight";
 import type { QuestionSave } from "./useQuestionSave";
 
 export function AnswerField({
@@ -243,6 +244,8 @@ export function AnswerField({
         }
         value={words}
         readOnly={isSaving}
+        onFocus={staysInSight}
+        onInput={staysInSight}
         onChange={(event) => {
           write(event.target.value);
           onWrite();

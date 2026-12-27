@@ -15,6 +15,7 @@ import {
 import { api, ApiError, readUntilAnswered } from "./api";
 import { shownRecordId } from "./display";
 import { GraphReadError } from "./GraphReadError";
+import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { LinkedCodeDifference } from "./LinkedCodeDifference";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
 import { CodeSuggestions } from "./CodeSuggestions";
@@ -60,6 +61,8 @@ export function RecordCodeLinks({
   // index status, the other read and the user's code search.
   const heading = useRef<HTMLHeadingElement>(null);
   const section = useRef<HTMLElement>(null);
+  // A link removed elsewhere takes its row with it, whatever has the focus there.
+  const row = useFocusOnRemoval(heading);
   const [linksAttempt, setLinksAttempt] = useState(0);
   const [candidateAttempt, setCandidateAttempt] = useState(0);
   const [loaded, setLoaded] = useState<{
@@ -373,7 +376,7 @@ export function RecordCodeLinks({
         <>
           <ul>
             {links.links.map((link) => (
-              <li key={link.id} data-link={link.id} tabIndex={-1}>
+              <li key={link.id} ref={row} data-link={link.id} tabIndex={-1}>
                 <code>{link.name}</code> ({link.kind}) in{" "}
                 <code>
                   {link.path}

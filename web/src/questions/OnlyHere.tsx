@@ -12,6 +12,7 @@ import {
   keepAnswerDraft,
   useAnswerDraft,
 } from "./answer-drafts";
+import { staysInSight } from "./in-sight";
 import { QuestionSign } from "./QuestionSign";
 import { SaveTrouble } from "./SaveTrouble";
 import { useQuestionSave } from "./useQuestionSave";
@@ -184,6 +185,8 @@ export function OnlyHere({
             autoFocus={isOpen && !words}
             value={words}
             readOnly={isSaving}
+            onFocus={staysInSight}
+            onInput={staysInSight}
             onChange={(event) => {
               setSaid("");
               keepAnswerDraft(fieldOf(question), {

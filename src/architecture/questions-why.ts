@@ -61,6 +61,8 @@ export interface Reason {
   askedIn?: string;
   /** The open version it is asked in again, and not decided there yet. */
   askedAgainIn?: string;
+  /** For whom the choices wait that were offered since, and not taken yet. */
+  offeredSinceTo?: string;
   /** Another worktree gave the answer, and the plan does not have it yet. */
   notInPlanYet?: true;
   decision?: string;
@@ -679,6 +681,10 @@ function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
     offers = turns
       .slice(0, answer.turn ?? subject.said.settled?.turn)
       .filter((turn) => !!turn.choices);
+  const isOfferedSince =
+    subject.waitsFor !== null &&
+    (subject.said.offer ?? 0) >
+      (answer.turn ?? subject.said.settled?.turn ?? Infinity);
   const offer =
       offers.find(({ choices }) => choices!.some(({ id }) => id === choice)) ??
       offers.at(-1),
@@ -699,6 +705,7 @@ function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
     ...(owner ? { askedIn: owner.from.name } : {}),
     ...(subject.isNews ? { notInPlanYet: true } : {}),
     ...(again === undefined ? {} : { askedAgainIn: again }),
+    ...(isOfferedSince ? { offeredSinceTo: subject.waitsFor! } : {}),
     ...(answer.decision ? { decision: answer.decision } : {}),
     ...(overruled ? { overruled } : {}),
     ...(pick

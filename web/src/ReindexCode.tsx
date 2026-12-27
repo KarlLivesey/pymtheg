@@ -396,8 +396,14 @@ export function ReindexCode({
   }
   return (
     <div className="reindex-code" ref={controls}>
-      {autoSync?.mode === "on-demand" && (
-        <span>Auto-sync cannot watch this project: {autoSync.reason}. </span>
+      {autoSync && !automatic && !first && (
+        <p>
+          {autoSync.mode === "on-demand"
+            ? `Studio cannot follow changes to the files: ${autoSync.reason}.`
+            : "Studio does not follow changes to the files here."}{" "}
+          What it says of the code is as of the last index: re-index after a
+          change.
+        </p>
       )}
       <button
         ref={startButton}
