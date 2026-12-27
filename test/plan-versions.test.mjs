@@ -4834,6 +4834,13 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await take();
         assert.deepEqual(await signs(), [open4, open4]);
         assert.deepEqual(await states4(), ["dropped", "superseded"]);
+        // Of two that are taken together, the first is there again.
+        for (const words of ["Green", "Gold"])
+          await answerThere(`${sign}@${name}`, sam, { words });
+        await take();
+        await takeBackAnswer(undo);
+        const again4 = ["Green", undefined, "answered"];
+        assert.deepEqual(await signs(), [again4, again4]);
         // Nor does it change that to take back what was dropped.
         const { question: place } = await askQuestion({
           ...there,

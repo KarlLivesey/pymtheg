@@ -485,10 +485,11 @@ function settling(
   fields: Record<string, Partial<PlanItem>>;
 } {
   const { record, asked, edit } = question,
+    known = questionFields(record).answers,
     made = (question.decisions ?? []).map(({ id }) => id);
   const { was, is, isNew, isTakenBack } = decisionAfter(
     asked,
-    questionFields(record).answers,
+    known,
     answers,
     edit,
   );
@@ -519,6 +520,14 @@ function settling(
       : isAllOfIt && own
         ? [{ item: own, status: "superseded" }]
         : [];
+  // Several can come at once: each that decided is one of this decision, so
+  // that it is still known when those after it are taken back.
+  const isNamed = item !== decisionId(record.id),
+    has = new Set(known.map(idOf));
+  const decidedAt = (index: number) => {
+    const { settled } = conversation(asked, answers.slice(0, index + 1));
+    return settled?.isDecision && settled.turn === index + 1;
+  };
   return {
     records: [
       {
@@ -530,18 +539,16 @@ function settling(
     fields: {
       [record.id]: {
         answers:
-          isNew && (edit || item !== decisionId(record.id))
-            ? answers.map((turn) =>
-                idOf(turn) === is?.id
-                  ? {
-                      ...turn,
-                      ...(edit ? { afterEdit: true as const } : {}),
-                      ...(item === decisionId(record.id)
-                        ? {}
-                        : { decision: item }),
-                    }
-                  : turn,
-              )
+          isNew && (edit || isNamed)
+            ? answers.map((turn, index) => ({
+                ...turn,
+                ...(edit && idOf(turn) === is?.id
+                  ? { afterEdit: true as const }
+                  : {}),
+                ...(isNamed && !has.has(idOf(turn)) && decidedAt(index)
+                  ? { decision: item }
+                  : {}),
+              }))
             : answers,
       },
       ...(decision.length && !isAllOfIt
