@@ -1,5 +1,38 @@
 # Changes
 
+## 0.9.23
+
+Studio's Home says what is happening in the project. You can think a question over on your own machine first, and ask why something is as it is.
+
+Upgrading from 0.9.22 does not change your planning database, and your code is not indexed again.
+
+### What is happening
+
+- Home begins with one sentence: how far the open version is, what happened, and what waits for you. Below it "What happened" counts the records that got their code, the changes that reached the main branch and the questions whose answer was given in that time: since you were here, today, in 7 or 30 days (#2847).
+- "All, day by day" lists them under their days, the newest 1,000 at most. Press a number to see only that kind. A reload and Back keep the time and the kind (#2852).
+- What is not known is said and never counted as none. If the Git history on your machine does not go back far enough, Home says since when it is known. Git is asked only in a project you trust (#2847).
+
+### Questions
+
+- Think a question over "only here", in Studio under the question in Plan > Questions, or with `pymtheg questions draft`. Your notes and an agent's stay on this machine, and Git does not see them; whoever works in another worktree of the repository here can read them. A note goes when the worktree it was written in is removed (#2846, #2851).
+- "Make public…" puts a note's words into the field for your answer or remark, where you can change them. Nothing is said until you press the button there. On the command line `pymtheg questions share` shows first what would be said, and says it at once with `--yes` or `--words`; it is a remark unless you give `--answer`. Only a person shares (#2846, #2851).
+- `pymtheg why` with a record, a line of code (`src/store.ts:40`), a function or a few words tells what was decided, by whom, what else was offered and what stood before. Where nobody said why, it says so. It knows the plan and what was said under questions, not commits or chats. For a function, index your code first. Agents can ask it over MCP; Studio does not show it yet (#2850).
+- If you change or take back an answer, Studio says which agents had seen it. If somebody changed the decision in the plan after an answer, the question says which answer was set aside (#2848).
+
+**If somebody still uses 0.9.22 on the same project:** it does not show private notes or `why`. If you drop an answer and give another, its list of questions can still show the dropped one.
+
+### Fixes
+
+- Words you had typed and not sent could show up in another project's question, if you started Studio for it on the same port and went on in the same tab; from there they could be saved. A tab keeps them by project now, and Back does not lead into the other project (#2854).
+- A decision you had dropped from the version was still shown as the answer to its question. Now the question is open again, or shows the answer you accepted since; answering again makes a new decision and leaves the dropped one with its reason (#2850).
+- After a short loss of the network, Home, the plan's list and map, the questions and the code graph read themselves again, where "Try again" stood before. Opening a record or a document can still show it (#2849).
+
+### For scripts
+
+- New: `GET /api/happened` with `bounds` (UTC times in order, with commas between them) and `lines` (1 to 1,000); `POST /api/questions/draft`, `discard` and `share` (#2847, #2851).
+- Private notes: `questions read --json`, the MCP tool and `GET /api/questions/one` can have `onlyHere` with their words, `onlyHereTotal` and `onlyHereIds`; lists can have `draftForYou` and `draftsOnlyIn`. The MCP tool adds `onlyHereMeans` (#2846, #2851).
+- `questions` over MCP has the action `why`. An answer can have `decision`: in `turns` where a question is read, in `answers` in the saved plan. A changed answer can have `isDropped` (#2850).
+
 ## 0.9.22
 
 Ask an agent or a person from anywhere in Studio. What is asked in one worktree of a repository can be answered in the others on the same machine, without a commit.
