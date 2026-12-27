@@ -33,6 +33,12 @@
 .in-place .icon-button:not(:hover, :focus-visible) {
   color: var(--line-control);
 }
+/* Where there is a pointer they show as it comes near. */
+@media (hover: hover) and (pointer: fine) {
+  .architecture-detail:not(:hover, :focus-within) .in-place .icon-button {
+    opacity: 0;
+  }
+}
 @media (hover: hover) {
   .in-place:hover:not([data-blocked]) > div {
     text-decoration: underline dotted var(--line-control);
@@ -84,9 +90,10 @@
   field-sizing: content;
 }
 [data-field="title"] .in-place-open .text-input {
-  font-size: var(--text-title);
-  font-weight: 600;
-  line-height: 1.25;
+  font-family: var(--title);
+  font-size: var(--text-display);
+  font-weight: 640;
+  line-height: 1.2;
 }
 .in-place-open small,
 .in-place-refused {

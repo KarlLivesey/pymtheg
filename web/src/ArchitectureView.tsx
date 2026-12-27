@@ -118,6 +118,8 @@ export function ArchitectureView({
   onShown: (address: Address, more?: unknown, how?: How) => void;
   onOpenMap: () => void;
 }) {
+  const isYours = (one: string) =>
+    !!questions.list.value?.yours?.some(({ question }) => question === one);
   const draft = useArchitectureDraft();
   const [naming, setNaming] = useState(false),
     [versionName, setVersionName] = useState("");
@@ -1118,6 +1120,7 @@ export function ArchitectureView({
                     closeSelection();
                   },
                   onReturnToMap: fromMap ? onReturnToDesign : undefined,
+                  isYours,
                 }
               }
               documents={{
@@ -1169,6 +1172,8 @@ export function ArchitectureView({
                   editBlocked={planBlocked || naming}
                   startPlanning={startPlanning}
                   editDocument={editDocument}
+                  isYours={isYours}
+                  onSay={onAsk}
                   onRecordRemoved={(id) => {
                     closeSelection();
                     setError("");

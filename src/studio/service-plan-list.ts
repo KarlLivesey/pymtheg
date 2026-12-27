@@ -9,6 +9,7 @@ import type {
   PlanList,
   PlanListRow,
   PlanListView,
+  PlanSection,
   RowTrouble,
   RecordInVersion,
 } from "../shared/plan-list.js";
@@ -35,6 +36,7 @@ import {
 } from "../architecture/work.js";
 import { listCodeLinks } from "../architecture/code-links-list.js";
 import { planItemDetail } from "../architecture/plan-item-reads.js";
+import { withPlan } from "../architecture/plan-snapshot.js";
 import { planShownStates } from "../architecture/plan-shown-state.js";
 import { StudioError } from "./errors.js";
 import { doneStates, recordNext } from "./record-next.js";
@@ -46,7 +48,8 @@ import {
   type PlanStanding,
 } from "./plan-standing.js";
 import { isBuiltKnown } from "../architecture/plan-code.js";
-import { planRoof } from "./plan-roof.js";
+import { groupStanding } from "./plan-list-groups.js";
+import { counting, planRoof } from "./plan-roof.js";
 import { architectureWorkIssues } from "./service-architecture-queries.js";
 import { architectureRecordsPage } from "./service-architecture-records.js";
 import type { ArchitectureAccess } from "../architecture/access.js";
@@ -164,8 +167,11 @@ export async function planList(
       withoutCheck: standing.wrong!.withoutCheck,
       ...(current ? { compared: standing.checked?.compared ?? 0 } : {}),
     };
-  } else listed = await recordList(source, reading);
+  } else listed = await recordList(source, reading, signal);
   const { failed, found } = standing.checked ?? {};
+  const before = current
+    ? questionsBefore(store, view, listed.items)
+    : new Map<string, string[]>();
   return {
     ...listed,
     revision: view.id,
@@ -174,7 +180,10 @@ export async function planList(
     ),
     view: ask.view,
     groups: groupsOf(db),
-    items: withGroups(db, listed.items),
+    items: withGroups(db, listed.items).map((row) => {
+      const waitsForAnswers = before.get(row.id);
+      return waitsForAnswers?.length ? { ...row, waitsForAnswers } : row;
+    }),
     ...(current && failed ? { unread: failed } : {}),
     ...(current && !standing.codeRead ? { noCode: true } : {}),
     ...(current && !isBuiltKnown(db, standing.codeRead)
@@ -184,9 +193,14 @@ export async function planList(
 }
 
 async function recordList(
-  { architecture }: PlanListSource,
-  { ask, store, current, stateOf, group }: Reading,
+  { architecture, standing }: PlanListSource,
+  reading: Reading,
+  signal: AbortSignal,
 ): Promise<Listed> {
+  const { ask, store, current, stateOf, group } = reading;
+  // Who waits for whom, and what the version counts.
+  if (current) await orderStanding(standing, signal);
+  const states = ask.view === "built" ? doneStatuses : undefined;
   const page = (await architectureRecordsPage(
     architecture,
     ask.revision,
@@ -196,24 +210,111 @@ async function recordList(
       group,
       sections: false,
       ...(current ? { kept: { table: "temp.standing", of: stateOf } } : {}),
-      ...(ask.view === "built" ? { states: doneStatuses } : {}),
+      ...(states ? { states } : {}),
     },
   ))!;
-  const wrong = current
-    ? troublesOf(store.db, page.items)
-    : new Map<string, RowTrouble>();
-  return {
+  const listed: Listed = grouped(standing, reading, page.total, states) ?? {
     total: page.total,
     offset: page.offset,
     nextOffset: page.nextOffset,
-    owners: page.owners.toSorted(([a], [b]) => a.localeCompare(b)),
-    statuses: page.statuses,
+    owners: [],
+    statuses: [],
     items: page.items.map(({ exact, ...record }) => ({
       ...rowOf(record, record.status),
-      ...(wrong.has(record.id) ? { trouble: wrong.get(record.id)! } : {}),
       ...(exact ? { exact } : {}),
     })),
   };
+  const wrong = current
+    ? troublesOf(store.db, listed.items)
+    : new Map<string, RowTrouble>();
+  const places = current
+    ? await codePlaces(standing, listed.items, signal)
+    : undefined;
+  return {
+    ...listed,
+    owners: page.owners.toSorted(([a], [b]) => a.localeCompare(b)),
+    statuses: page.statuses,
+    items: listed.items.map((row) => {
+      const trouble = wrong.get(row.id),
+        code = places?.get(row.id.slice(5))?.[0]?.path;
+      return {
+        ...row,
+        ...(trouble ? { trouble } : {}),
+        ...(code ? { code } : {}),
+      };
+    }),
+  };
+}
+
+/** The same records by the groups of the open version. None where some are of
+ * another catalogue, which no version has, nor where words were asked for:
+ * then what fits best comes first. */
+function grouped(
+  standing: PlanStanding,
+  reading: Reading,
+  total: number,
+  states: readonly string[] | undefined,
+): Listed | undefined {
+  const { ask, current, store } = reading;
+  if (!current || ask.query || ask.conflicts || !planRowsFresh(store.db))
+    return undefined;
+  const version = groupStanding(standing);
+  if (!version) return undefined;
+  const found = kept(reading, "temp.grouped", "w.place", "0", {
+    states,
+    bySection: true,
+  });
+  return found.total === total
+    ? {
+        ...rowsOf(reading, found),
+        sections: found.sections!,
+        sectionsOf: { id: version.id, title: version.title },
+      }
+    : undefined;
+}
+
+/** Where the code of these records is now, as their links were found: one
+ * can have moved since it was linked. */
+const codePlaces = (
+  { root }: PlanStanding,
+  rows: readonly PlanListRow[],
+  signal: AbortSignal,
+) =>
+  withPlan(
+    { root, storedGraph: true, designLoaded: true, signal, orEmpty: true },
+    false,
+    (_store, _plan, code) =>
+      code.linksNear(rows.map(({ id }) => id.replace(/^plan:/, ""))),
+  );
+
+/** The questions that keep each of these from being built, whoever is to
+ * answer them: of the open version's work as its order has it, through others
+ * too; else those it depends on itself. A question is its own, in a version or
+ * in none. */
+function questionsBefore(
+  { db }: ArchitectureStore,
+  view: ArchitectureView,
+  rows: readonly { id: string; kind: string; status: string }[],
+): Map<string, string[]> {
+  const ordered = db.prepare("SELECT asks FROM temp.ordered WHERE id = ?"),
+    counted = db.prepare("SELECT 1 FROM temp.progressed WHERE item = ?");
+  const edges = view.edgesFromMany(rows.map(({ id }) => id));
+  const isQuestion = (id: string) => view.entity(id)?.kind === "question";
+  return new Map(
+    rows.map(({ id, kind, status }) => {
+      const own = id.slice(5);
+      if (kind === "question") return [id, [own]];
+      const work = ordered.get(id);
+      if (work) return [id, JSON.parse(String(work.asks)) as string[]];
+      if (counted.get(own) || doneStates.has(status)) return [id, []];
+      return [
+        id,
+        (edges.get(id) ?? [])
+          .filter((edge) => edge.kind === "depends-on" && isQuestion(edge.to))
+          .map((edge) => edge.to.slice(5)),
+      ];
+    }),
+  );
 }
 
 function rowOf(
@@ -325,7 +426,22 @@ function kept(
   from: string,
   order: string,
   ready: string,
-): { total: number; ready: number; ids: string[]; questions?: number } {
+  {
+    states,
+    bySection,
+  }: {
+    /** Only those that stand so. */
+    states?: readonly string[] | undefined;
+    /** How many there are in each `grp` of the table, in its order. */
+    bySection?: boolean;
+  } = {},
+): {
+  total: number;
+  ready: number;
+  ids: string[];
+  questions?: number;
+  sections?: PlanSection[];
+} {
   const { db } = store;
   const words = (ask.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   // The plan's own rows, where they are those of what is shown.
@@ -335,6 +451,11 @@ function kept(
     if (ask.owner)
       conditions.push(["IFNULL(CAST(r.owner AS TEXT), 'null') = ?", ask.owner]);
     if (ask.state) conditions.push(["s.state = ?", ask.state]);
+    if (states)
+      conditions.push([
+        "s.state IN (SELECT value FROM json_each(?))",
+        JSON.stringify(states),
+      ]);
     if (group) conditions.push(inGroup(group));
     for (const word of words)
       conditions.push([
@@ -355,12 +476,28 @@ function kept(
         ? " LEFT JOIN plan_records AS r ON r.rowid = (SELECT o.rowid FROM plan_records AS o WHERE o.id = substr(w.id, 6) LIMIT 1) WHERE " +
           conditions.map(([sql]) => sql).join(" AND ")
         : "");
+    const sections =
+      bySection &&
+      db
+        .prepare(
+          // Of the version as it counts them (plan-roof.ts), what was dropped
+          // from a group is still a row of it.
+          `SELECT w.grp AS name, COUNT(*) AS n, SUM(p.state NOT IN (${counting("gone")})) AS counted, SUM(p.state IN (${counting("done")})) AS done ${rows.replace(" AS w", " AS w LEFT JOIN temp.progressed AS p ON p.item = substr(w.id, 6)")} GROUP BY w.grp ORDER BY MIN(w.place)`,
+        )
+        .all(...args)
+        .map((row) => ({
+          name: row.name === null ? null : String(row.name),
+          rows: Number(row.n),
+          total: Number(row.counted ?? row.n),
+          done: Number(row.done ?? 0),
+        }));
     const count = db
       .prepare(`SELECT COUNT(*) AS n, SUM(${ready}) AS ready ${rows}`)
       .get(...args)!;
     return {
       total: Number(count.n),
       ready: Number(count.ready ?? 0),
+      ...(sections ? { sections } : {}),
       ...(ask.withoutQuestions
         ? {
             questions: Number(
@@ -688,6 +825,8 @@ export async function recordIssues(
     .sort((a, b) => rankOf.get(a.kind)! - rankOf.get(b.kind)!);
 }
 
+/** How many of the records round one say how they stand. */
+const mostAround = 500;
 /** States of a part that is not waited for. */
 const gone = ["dropped", "disabled", "superseded"];
 /** How a record stands and what to do with it next. Its links are read as
@@ -704,7 +843,7 @@ export async function recordInVersion(
     { db } = store;
   const record = view.entity(id)!;
   if (storeActiveRevisionId(store) !== view.id || !id.startsWith("plan:"))
-    return { waitsFor: [], waits: 0, issues };
+    return { waitsFor: [], waits: 0, asks: [], around: {}, issues };
   await orderStanding(standing, signal);
   const { root } = standing;
   const at = { root, storedGraph: true, designLoaded: true, signal } as const;
@@ -732,6 +871,23 @@ export async function recordInVersion(
     .filter((edge) => edge.kind === "part-of" && !edge.unresolved)
     .map((edge) => edge.from);
   const shown = states.get(id.slice(5));
+  const around = [
+    ...new Set([
+      ...view.edgesFrom(id).map((edge) => edge.to),
+      ...view.edgesInto(id).map((edge) => edge.from),
+    ]),
+  ]
+    .slice(0, mostAround)
+    .flatMap((other) => {
+      const status = stateOf(other.slice(5));
+      return status === undefined || other === id
+        ? []
+        : [{ id: other, kind: view.entity(other)?.kind ?? "", status }];
+    });
+  const before = questionsBefore(store, view, [
+    ...around,
+    { id, kind: record.kind, status: shown?.state ?? record.status },
+  ]);
   const reworded =
     record.kind === "decision" &&
     !!(await planItemDetail({ ...at, item: id })).previousDecision;
@@ -747,6 +903,16 @@ export async function recordInVersion(
       : {}),
     ...(work ? { work } : {}),
     waitsFor: names.map((item) => named("plan:" + item)),
+    asks: before.get(id)!.map((item) => named("plan:" + item)),
+    around: Object.fromEntries(
+      around.map(({ id: other, status: state }) => {
+        const waitsForAnswers = before.get(other)!;
+        return [
+          other,
+          { state, ...(waitsForAnswers.length ? { waitsForAnswers } : {}) },
+        ];
+      }),
+    ),
     waits,
     issues,
     ...(shown

@@ -203,7 +203,7 @@ try {
   await expect(rows).toHaveCount(15);
   await page.getByLabel("Record owner").selectOption("Team 14");
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText(/f14.*Payment 14.*Team 14/);
+  await expect(rows.first()).toContainText(/Payment 14.*f14.*Team 14/);
   await page.setViewportSize({ width: 1440, height: 1000 });
   // The same menu at any width, with what was typed in it.
   const desktopOwner = page
@@ -212,7 +212,7 @@ try {
   await expect(desktopOwner).toHaveValue("TEAM 14");
   await desktopOwner.fill("team 7");
   await desktopOwner.press("Enter");
-  await expect(rows.first()).toContainText(/f7.*Payment 7.*Team 7/);
+  await expect(rows.first()).toContainText(/Payment 7.*f7.*Team 7/);
   await page.keyboard.press("Escape");
   await search.press("Enter");
   await expect(rows.first().getByRole("button")).toBeFocused();
@@ -275,7 +275,7 @@ try {
   await back.press("Enter");
   await expect(search).toHaveValue("B13");
   await expect(rows.first().getByRole("button")).toBeFocused();
-  await expect(rows.first()).toContainText(/B13.*Dispatch/);
+  await expect(rows.first()).toContainText(/Dispatch.*B13/);
   // Down focuses an exact match without opening it.
   await submitEarly(
     "**/api/architecture/plan-list?*query=B1",
@@ -283,7 +283,7 @@ try {
     "ArrowDown",
   );
   await expect(rows.first().getByRole("button")).toBeFocused();
-  await expect(rows.first()).toContainText(/B1.*Receive/);
+  await expect(rows.first()).toContainText(/Receive.*B1/);
   await rows.first().getByRole("button").click();
   await expect(page.locator(".architecture-detail h2").first()).toHaveText(
     "Receive",
@@ -626,7 +626,27 @@ try {
   await expect(detail.getByLabel("title", { exact: true })).toHaveValue(
     "Step 1 mine once more",
   );
+  // What another writes meanwhile is not written over by trying again, and a
+  // press on it brings back one's own words.
+  const setTitle = async (title: string) => {
+    await changePlanVersion({
+      root,
+      source: "Test",
+      action: "plan",
+      items: [{ item: "N1", title, expectedHash: await hashOf("N1") }],
+    });
+    await expect(line(title)).toBeVisible();
+  };
+  await setTitle("A fourth");
+  await page.keyboard.press("Enter");
+  await expect(mine).toBeVisible();
+  await expect(heading).toContainText("A fourth");
+  await heading.click();
+  await expect(detail.getByLabel("title", { exact: true })).toHaveValue(
+    "Step 1 mine once more",
+  );
   await page.keyboard.press("Escape");
+  await setTitle("Step 1 mine");
   // What is being written is not lost without a word.
   await heading.click();
   await page.keyboard.type(" and more");
@@ -638,6 +658,17 @@ try {
   await expect(detail.getByLabel("title", { exact: true })).toHaveValue(
     "Step 1 mine and more",
   );
+  // Nor on the way through other places, or with the page: it stands in its
+  // field again, until it is kept or thrown away.
+  await page.goBack();
+  await expect(detail.getByLabel("title", { exact: true })).toHaveCount(0);
+  await page.goForward();
+  const field = detail.getByLabel("title", { exact: true });
+  await expect(field).toHaveValue("Step 1 mine and more");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.reload();
+  await expect(field).toHaveValue("Step 1 mine and more");
+  await field.focus();
   // The form waits for what is being saved, and begins from that.
   let saveGoes = () => {};
   const saveHeld = new Promise<void>((resolve) => (saveGoes = resolve));

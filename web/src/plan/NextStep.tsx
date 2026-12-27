@@ -284,7 +284,7 @@ export function NextStep({
   }
   return (
     <p
-      className={wrong.has(next.do) ? "next-step wrong" : "next-step"}
+      className={`next-step ${wrong.has(next.do) ? "wrong" : next.do === "nothing" ? "quiet" : ""}`.trim()}
       role="group"
       aria-label="What to do next"
     >

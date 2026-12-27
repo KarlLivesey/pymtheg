@@ -294,7 +294,8 @@ agent says that a question is resolved, choose **Yes, resolved** or write back.
 The address of a question can be shared
 with others who have the same project open.
 
-A record, a symbol in **Code** and the code a record is linked to (**Why?**) say
+A record, a symbol in **Code** and the code a record is linked to (**Why is it as it is?**
+in its menu) say
 why they are as they are: what was decided, to which question, by whom and in
 whose words. If the code has changed since, that stands there too. Where nothing
 says why, **Ask why** asks it right there, of anyone unless you choose otherwise.
@@ -842,18 +843,24 @@ Historical views identify themselves. Independent edits rebase; conflicting
 edits offer a comparison before choosing the version to continue editing.
 Closing a form keeps its unfinished draft.
 
+While a version is open, **All** and **Built** list the plan by its groups, with
+how far each is; the records that are not in the version come last. In a record,
+what is not said yet can be written in its place (**Say when it is done**), and
+the ID copies itself.
+
 A planning record's **Linked code** lists its requirement links (made with
 `pymtheg link add` or MCP `requirement_links`) and each link's state from the
 last code index. If a read fails, choose **Reload linked code** or **Retry
 suggestions**. Neither repeats an edit or clears your search.
-Choose **Preview** to read the indexed source for a linked
-declaration, a suggestion or a **Link code** search result. For changed or
+Choose the name of a linked declaration to read its indexed source, or
+**Preview** on a suggestion or a **Link code** search result. For changed or
 moved code, the preview shows the current declaration without accepting it.
 In the preview, choose **Copy selector** for the exact symbol ID or
 **Copy location** for the project-relative `path:line`.
 **Copy excerpt** copies the displayed source without line numbers.
 To explore a declaration's file and calls, choose **Open in code graph**
-on a linked declaration or in a preview. Opening a preview does not create
+in the menu (▾) of a linked declaration or in a preview. The menu can also
+remove the link. Opening a preview does not create
 a link. The browser's Back returns to the same record.
 In **Link code**, search names and notes or check **Use a graph selector**
 to paste a copied symbol ID, qualified name or `path:line[:column]`.
@@ -865,7 +872,8 @@ Choose **Link** on the matching declaration to add it.
 If a linked declaration is missing after a rename, use **Link action** to
 choose the missing link. Search for its replacement, preview the source and
 choose **Replace** to keep the same link and its history.
-When auto-sync is off or unavailable, choose **Re-index code**. You can
+When auto-sync is off or unavailable, choose **Read it again**, or
+**Re-index code** in **Code**. You can
 leave and return to see progress or choose **Cancel indexing** to stop
 the manual run. Run **Re-index code** again to finish an interrupted index.
 `pymtheg link check` also re-indexes.

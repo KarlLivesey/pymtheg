@@ -137,7 +137,9 @@ try {
   await expect(rows.first()).toContainText("Keep orders");
   await expect(rows.last()).toContainText("Keep payments");
   await rows.first().click();
-  await expect(record).toContainText(/Not said yet:.*when it is done/);
+  await expect(
+    record.getByRole("button", { name: "Say when it is done" }),
+  ).toBeVisible();
   // The filter is part of the address.
   await expect(page).toHaveURL(/show=attention&.*without=check/);
   await page.screenshot({

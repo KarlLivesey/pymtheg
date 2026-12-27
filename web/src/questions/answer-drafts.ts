@@ -2,8 +2,7 @@
 // What was written to a question and not sent yet, with what it was begun as.
 // It stays in this tab until it is: over another view, a failed save and a
 // reload.
-import { useSyncExternalStore } from "react";
-import { keepInTab, readFromTab } from "../tab-store";
+import { draftsIn } from "../drafts";
 
 /** What sending it would do: settle the question, suggest an answer, reply to
  * whoever asked back, or add something that decides nothing. */
@@ -22,34 +21,6 @@ export interface Notes {
   of: { id: string; whose: string }[];
   /** What stood in the field before them. */
   before: string;
-}
-
-/** What is written and not sent, by what it belongs to. */
-function draftsIn<T extends { words: string }>(name: string) {
-  const drafts = (readFromTab(name) ?? {}) as Record<string, T>;
-  const readers = new Set<() => void>();
-  function follow(reader: () => void) {
-    readers.add(reader);
-    return () => void readers.delete(reader);
-  }
-  const keep = (of: string, draft: T) => {
-    if (draft.words) drafts[of] = draft;
-    else delete drafts[of];
-    keepInTab(name, drafts);
-    for (const reader of readers) reader();
-  };
-  return {
-    useDraft: (of: string) => useSyncExternalStore(follow, () => drafts[of]),
-    keep,
-    /** Clears what was sent, and nothing that was written since. */
-    drop: (of: string, sent: T | undefined) => {
-      if (sent && drafts[of] === sent) keep(of, { ...sent, words: "" });
-    },
-    /** Gives words back that were sent, unless others were written since. */
-    restore: (of: string, draft: T) => {
-      if (!drafts[of]) keep(of, draft);
-    },
-  };
 }
 
 export const {

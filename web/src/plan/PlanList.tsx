@@ -13,7 +13,9 @@ import {
 import type { PlanListRow } from "../../../src/shared/plan-list";
 import { readAddress } from "../address";
 import { isPlainKey, pageStep } from "../search-keys";
-import { drifted, shownItemState } from "../ui/state";
+import { drifted, shownItemState, waitsForYou } from "../ui/state";
+import { listLines, type NamedGroup } from "./list-lines";
+import type { IsYours } from "./slates";
 import { StateMark } from "../ui/StateMark";
 import { ReadStatus } from "../ReadStatus";
 import { proseSummary, TextGist } from "../TextGist";
@@ -47,6 +49,8 @@ export function PlanList({
   onEnter,
   onClose,
   owned,
+  isYours,
+  version,
   children,
 }: {
   listing: PlanListing;
@@ -68,14 +72,20 @@ export function PlanList({
   onEnter: () => void;
   onClose: () => void;
   owned: boolean;
+  /** Whether a question is one that whoever is here answers. */
+  isYours: IsYours;
+  /** What the open version is called. */
+  version: string;
   /** Below the lines. */
   children?: React.ReactNode;
 }) {
   const list = useRef<HTMLUListElement>(null);
-  const height = useRowHeight();
   const { listing: shown, own, error, retry } = listing;
   const row = (index: number) => rowAt(shown, index);
-  const total = shown?.head.total ?? 0;
+  const total = shown?.head.total ?? 0,
+    sections = shown?.head.sections;
+  const places = listLines(total, useRowHeight(), sections),
+    { height } = places;
   /** The line of the open record. */
   const opened = useRef<Spot | null>(null);
   const lineFor = ({ index, id }: Spot) => {
@@ -97,7 +107,7 @@ export function PlanList({
   const { from, to, reveal, begin, note, comeBack } = useRowsInView(
     list,
     total,
-    height,
+    places,
     (from, to, top) => {
       if (!own || !settled.current) return;
       listing.see(from, to);
@@ -239,17 +249,39 @@ export function PlanList({
     ...(read.some(({ trouble, conflictOf }) => trouble || conflictOf)
       ? []
       : ["trouble"]),
-    ...(read.some(({ group }) => group) ? [] : ["group"]),
+    // The name above them says it.
+    ...(!sections && read.some(({ group }) => group) ? [] : ["group"]),
   ].join(" ");
   const lines: React.ReactNode[] = [];
+  const names = new Map(
+    places.names(from, to).map((one) => [one.first, one] as const),
+  );
+  /** Above the first row that is drawn of it. */
+  const nameAbove = (index: number) => {
+    const name =
+      names.get(index) ?? (index === from ? [...names.values()][0] : undefined);
+    return (
+      name && (
+        <GroupName
+          key={`group ${name.first}`}
+          {...name}
+          version={version}
+          isOnly={!sections?.some((one) => one.name)}
+          isKnown={!shown?.head.builtUnknown}
+        />
+      )
+    );
+  };
   for (let index = from; index <= to; index++) {
+    const name = nameAbove(index);
+    if (name) lines.push(name);
     const record = row(index);
     lines.push(
       <li
         key={record?.id ?? index}
         aria-posinset={index + 1}
         aria-setsize={total}
-        style={{ top: index * height, height }}
+        style={{ top: places.topOf(index), height }}
       >
         {record ? (
           <button
@@ -273,7 +305,7 @@ export function PlanList({
               onOpen(record.id, record.name);
             }}
           >
-            <Line record={record} owned={owned} />
+            <Line record={record} owned={owned} isYours={isYours} />
           </button>
         ) : (
           <span className="plan-row coming" aria-hidden="true" />
@@ -313,7 +345,7 @@ export function PlanList({
         ref={list}
         role="list"
         aria-label="Design records"
-        style={{ height: total * height }}
+        style={{ height: places.whole }}
         data-empty={empty || undefined}
         data-old={!shown || own ? undefined : listing.typing ? "text" : "other"}
         onKeyDown={key}
@@ -325,13 +357,53 @@ export function PlanList({
   );
 }
 
+/** The name of a group above its rows, and how far it is. */
+function GroupName({
+  group: { name, rows, total, done },
+  top,
+  height,
+  version,
+  isOnly,
+  isKnown,
+}: NamedGroup & {
+  /** Whether it is known what is built, and so how far it is. */
+  isKnown: boolean;
+  version: string;
+  /** The version has no groups. */
+  isOnly: boolean;
+}) {
+  return (
+    <li className="plan-group" style={{ top, height }}>
+      <h2 className={name === null ? "quiet" : undefined}>
+        {name === null ? (
+          rows === 1 ? (
+            `1 record is not in ${version}`
+          ) : (
+            `${rows.toLocaleString("en")} records are not in ${version}`
+          )
+        ) : (
+          <>
+            {name || (isOnly ? version : "No group")}{" "}
+            <small>
+              {isKnown && `${done.toLocaleString("en")} of `}
+              {total.toLocaleString("en")}
+            </small>
+          </>
+        )}
+      </h2>
+    </li>
+  );
+}
+
 function Line({
   record,
   owned,
+  isYours,
 }: {
   record: PlanListRow;
   /** Some record has an owner: there is a column for them. */
   owned: boolean;
+  isYours: IsYours;
 }) {
   const {
     id,
@@ -342,23 +414,30 @@ function Line({
     owner,
     group,
     trouble,
+    code,
     conflictOf,
     gist,
+    waitsForAnswers,
   } = record;
   const plain = shownItemState(status, kind);
-  const state = trouble?.drift ? drifted(plain) : plain;
+  const state = waitsForAnswers?.some(isYours)
+    ? waitsForYou
+    : trouble?.drift
+      ? drifted(plain)
+      : plain;
   const short = (conflictOf ?? id).replace(/^plan:/, "");
   const called = id.startsWith("plan:") ? short : key;
+  const wrong = conflictOf ? "this ID is there twice" : trouble?.brief;
   return (
     <>
       <StateMark state={state}>{""}</StateMark>
-      {called && (
-        <code className="plan-row-id" title={called}>
-          {called}
-        </code>
-      )}
       <span className="plan-row-name" title={name}>
-        {name}
+        <span>{name}</span>
+        {called && (
+          <code className="plan-row-id" title={called}>
+            {called}
+          </code>
+        )}
         {kind !== "requirement" && kind !== "heading" && (
           <small>{kind.replaceAll("-", " ")}</small>
         )}
@@ -368,8 +447,9 @@ function Line({
           </small>
         )}
       </span>
+      <span className="plan-row-state">{state.word}</span>
       <span className={`plan-row-trouble ${trouble?.waits ? "waits" : ""}`}>
-        {conflictOf ? "this ID is there twice" : trouble?.brief}
+        {wrong ?? (code && <code title={code}>{code}</code>)}
         {!!trouble?.more && `, ${trouble.more} more`}
       </span>
       <span className="plan-row-group">{group}</span>
@@ -378,7 +458,6 @@ function Line({
           {owner === "unassigned" ? "" : owner}
         </span>
       )}
-      <span className="plan-row-state">{state.word}</span>
     </>
   );
 }

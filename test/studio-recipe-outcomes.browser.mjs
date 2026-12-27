@@ -20,11 +20,26 @@ try {
   await page.goto(app.url + "&view=editor");
   await page.getByRole("button", { name: "Start with a recipe" }).click();
   await page.getByRole("button", { name: /See why a retry/ }).click();
+  // Pressed the moment it is offered, it runs: what a check found is told a
+  // little before what can be run.
+  await page.evaluate(() => {
+    const press = () => {
+      const explore = [...document.querySelectorAll("button")].find(
+        (button) => button.textContent.trim() === "Explore retry behaviour",
+      );
+      if (!explore || explore.disabled) return;
+      offered.disconnect();
+      explore.click();
+    };
+    const offered = new MutationObserver(press);
+    offered.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+    });
+  });
   await page
     .getByRole("button", { name: "Create and check", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Explore retry behaviour", exact: true })
     .click();
   await page.getByRole("button", { name: "Trace", exact: true }).click();
   await expect(page.locator(".trace-controls")).toBeVisible();

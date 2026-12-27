@@ -30,11 +30,15 @@ import {
 } from "../shared/git-folders.js";
 import { designFolder } from "../storage/layout.js";
 import { openDatabase, storagePath } from "../storage/local.js";
-import type { CodeLinkOptions } from "./code-links-types.js";
 import { projectText } from "./line-by-words.js";
 import { bare } from "./plan-records-read.js";
 import type { PlanVersionEntry } from "./plan-versions.js";
-import { heldUpBy, questionsElsewhere, reading } from "./questions-read.js";
+import {
+  dependents,
+  questionsElsewhere,
+  reading,
+  type Reading,
+} from "./questions-read.js";
 import { heldNow } from "./report-held.js";
 import type { PlanItem } from "./schema.js";
 
@@ -58,8 +62,9 @@ export interface OthersHave {
   /** By record, each worktree that has something of it. */
   linked: ReadonlyMap<string, Elsewhere[]>;
   /** By record, the open questions it cannot be built before, as they are
-   * named here (`Q1@work`). */
-  asked: ReadonlyMap<string, string[]>;
+   * named here (`Q1@work`), each with what its record says there: with other
+   * words here it is another one. */
+  asked: ReadonlyMap<string, { called: string; words: string }[]>;
   /** Worktrees with a store that cannot be read. */
   unread: string[];
 }
@@ -76,10 +81,6 @@ export const wordsOf = ({
   acceptance,
 }: Pick<PlanItem, "title" | "detail" | "acceptance">) =>
   JSON.stringify([title, detail, acceptance]);
-/** The records among some that are to build here. */
-export type Outstanding = (
-  ids: readonly string[],
-) => Promise<ReadonlyMap<string, PlannedHere>>;
 /** Whether it is built in a worktree that somebody still works in. */
 export const isBuiltThere = ({ state, isOld }: Elsewhere) =>
   state === "built" && !isOld;
@@ -213,36 +214,63 @@ function stateOf(root: string) {
   return { mark: marks.join(), last: new Date(last).toISOString() };
 }
 type Judged = Pick<Elsewhere, "state" | "why"> | undefined;
-/** What was judged there, until its store or its index is another; the files
- * are looked at each time. */
-const kept = new Map<string, { mark: string; judged: Map<string, Judged> }>();
+/** What was found there, until its store or its index is another; the files are
+ * looked at each time. */
+interface Found {
+  mark: string;
+  /** By record and what is planned of it here. */
+  judged: Map<string, Judged>;
+  /** By question: the records that its plan has waiting for it, each with its
+   * words. */
+  held: Map<string, [record: string, words: string][]>;
+}
+const kept = new Map<string, Found>();
 const mostKept = 64;
+function foundIn(root: string, mark: string): Found {
+  const before = kept.get(root),
+    found =
+      before?.mark === mark
+        ? before
+        : { mark, judged: new Map<string, Judged>(), held: new Map() };
+  kept.delete(root);
+  kept.set(root, found);
+  if (kept.size > mostKept) kept.delete(kept.keys().next().value!);
+  return found;
+}
 
-/** How its own plan stands to these records, by its code as it was indexed. */
-const judgedThere = (root: string, here: ReadonlyMap<string, PlannedHere>) =>
-  reading(
-    { root, noSync: true, storedGraph: true, designLoaded: true },
-    (there) => {
-      const judge = (id: string, { words, baseline }: PlannedHere): Judged => {
-        const record = there.plan.records.record(id);
-        if (!record) return undefined;
-        const { state } = heldNow(there, id);
-        if (state === "not-known" || state === "not-checked")
-          return { state: "linked", why: "not-read" };
-        const isNew = there.code
-          ?.linksOf(id)
-          .some((link) => baseline?.[link.id] !== link.fingerprint);
-        if ((state !== "built" && state !== "code-changed") || !isNew)
-          return undefined;
-        return wordsOf(record) === words
-          ? { state: "built" }
-          : { state: "linked", why: "other-words" };
-      };
-      return [...here].map(
-        ([id, planned]) => [id, judge(id, planned)] as const,
-      );
-    },
-  );
+/** How a plan stands to a record as it is planned here, by its code as it was
+ * indexed. */
+function judge(
+  there: Reading,
+  id: string,
+  { words, baseline }: PlannedHere,
+): Judged {
+  const record = there.plan.records.record(id);
+  if (!record) return undefined;
+  const { state } = heldNow(there, id);
+  if (state === "not-known" || state === "not-checked")
+    return { state: "linked", why: "not-read" };
+  const isNew = there.code
+    ?.linksOf(id)
+    .some((link) => baseline?.[link.id] !== link.fingerprint);
+  if ((state !== "built" && state !== "code-changed") || !isNew)
+    return undefined;
+  return wordsOf(record) === words
+    ? { state: "built" }
+    : { state: "linked", why: "other-words" };
+}
+/** The records that wait for a question by its plan. */
+const heldBy = (
+  { plan }: Reading,
+  question: string,
+): [record: string, words: string][] =>
+  dependents(plan, question).flatMap((id): [string, string][] => {
+    const record = plan.records.record(id);
+    return record ? [[id, wordsOf(record)]] : [];
+  });
+const keyOf = (id: string, planned: PlannedHere) =>
+  `${id}\0${planned.words}\0${JSON.stringify(planned.baseline ?? null)}`;
+
 /** The files there that are other than they were when they were indexed. */
 function changedFiles(root: string, paths: readonly string[]): Set<string> {
   const graph = graphStore.openSqliteGraphStore(
@@ -265,31 +293,43 @@ function changedFiles(root: string, paths: readonly string[]): Set<string> {
   }
 }
 
-/** What one worktree has of the records that are outstanding here. */
+/** An open question of another worktree that something waits for there. */
+interface Asked {
+  /** As it is named here: `Q1@work`. */
+  called: string;
+  id: string;
+}
+/** What one worktree has of the records that are outstanding here. Its plan is
+ * opened once, and only for what is not known of it. */
 async function haveThere(
   { name, root }: OtherCheckout,
   { sure, onlyInFiles }: Links,
+  questions: readonly Asked[],
   outstanding: ReadonlyMap<string, PlannedHere>,
   now: Date,
-): Promise<[string, Elsewhere][]> {
+): Promise<{
+  linked: [string, Elsewhere][];
+  asked: [string, { called: string; words: string }][];
+}> {
   const links = sure.filter(({ record }) => outstanding.has(record)),
     unloaded = onlyInFiles.filter((id) => outstanding.has(id));
-  if (!links.length && !unloaded.length) return [];
+  if (!links.length && !unloaded.length && !questions.length)
+    return { linked: [], asked: [] };
   const { mark, last } = stateOf(root),
-    before = kept.get(root),
-    judged = before?.mark === mark ? before.judged : new Map<string, Judged>();
-  const key = (id: string) => `${id}\0${JSON.stringify(outstanding.get(id))}`,
+    { judged, held } = foundIn(root, mark);
+  const key = (id: string) => keyOf(id, outstanding.get(id)!),
     ids = [...new Set(links.map(({ record }) => record))],
-    unjudged = ids.filter((id) => !judged.has(key(id)));
-  if (unjudged.length)
-    for (const [id, one] of await judgedThere(
-      root,
-      new Map(unjudged.map((id) => [id, outstanding.get(id)!])),
-    ))
-      judged.set(key(id), one);
-  kept.delete(root);
-  kept.set(root, { mark, judged });
-  if (kept.size > mostKept) kept.delete(kept.keys().next().value!);
+    unjudged = ids.filter((id) => !judged.has(key(id))),
+    unheld = questions.filter(({ id }) => !held.has(id));
+  if (unjudged.length || unheld.length)
+    await reading(
+      { root, noSync: true, storedGraph: true, designLoaded: true },
+      (there) => {
+        for (const id of unjudged)
+          judged.set(key(id), judge(there, id, outstanding.get(id)!));
+        for (const { id } of unheld) held.set(id, heldBy(there, id));
+      },
+    );
   const built = links.filter(
       ({ record }) => judged.get(key(record))?.state === "built",
     ),
@@ -309,80 +349,59 @@ async function haveThere(
       found.set(record, { state: "linked", why: "changed-since" });
   const branch = branchOf(root),
     isOld = now.getTime() - Date.parse(last) > oldAfterDays * 86_400_000;
-  return [...found].map(([id, one]) => [
-    id,
-    {
-      worktree: name,
-      ...(branch === undefined ? {} : { branch }),
-      ...one,
-      at: last,
-      ...(isOld ? { isOld: true as const } : {}),
-    },
-  ]);
-}
-
-/** Questions of other worktrees that wait and hold something up there: what,
- * says the plan of each. */
-async function askedThere(
-  input: CodeLinkOptions,
-  outstanding: Outstanding,
-  ifRead: IfRead,
-): Promise<Map<string, string[]>> {
-  const waiting = await reading(input, (now) =>
-    questionsElsewhere(now).flatMap(({ stands, owner, record }) =>
-      stands === "waits" && owner?.copy.holdsUp
-        ? [{ called: record.id, id: owner.copy.question, from: owner.from }]
-        : [],
+  return {
+    linked: [...found].map(([id, one]) => [
+      id,
+      {
+        worktree: name,
+        ...(branch === undefined ? {} : { branch }),
+        ...one,
+        at: last,
+        ...(isOld ? { isOld: true as const } : {}),
+      },
+    ]),
+    asked: questions.flatMap(({ called, id }) =>
+      held
+        .get(id)!
+        .map(([record, words]): [string, { called: string; words: string }] => [
+          record,
+          { called, words },
+        ]),
     ),
-  );
-  const asked = new Map<string, string[]>();
-  for (const { name, root } of new Map(
-    waiting.map(({ from }) => [from.root, from]),
-  ).values()) {
-    const own = waiting.filter(({ from }) => from.root === root);
-    const held = await ifRead(name, () =>
-      reading(
-        { root, noSync: true, storedGraph: true, designLoaded: true },
-        (there) => {
-          const heldUp = heldUpBy(there);
-          return own.map(({ called, id }) => ({
-            called,
-            records: heldUp(id).flatMap((one) => {
-              const record = there.plan.records.record(one);
-              return record ? [[one, wordsOf(record)] as const] : [];
-            }),
-          }));
-        },
-      ),
-    );
-    if (!held) continue;
-    const here = await outstanding(
-      held.flatMap(({ records }) => records.map(([id]) => id)),
-    );
-    for (const { called, records } of held)
-      for (const [id, words] of records)
-        if (here.get(id)?.words === words)
-          asked.set(id, [...(asked.get(id) ?? []), called].sort());
-  }
-  return asked;
+  };
 }
 
-type IfRead = <T>(
-  name: string,
-  read: () => T | Promise<T>,
-) => Promise<T | undefined>;
+/** Which questions of other worktrees wait and hold something up there. */
+export const askedElsewhere = (
+  now: Reading,
+): ReadonlyMap<string, readonly Asked[]> => {
+  const found = new Map<string, Asked[]>();
+  for (const { stands, owner, record } of questionsElsewhere(now))
+    if (stands === "waits" && owner?.copy.holdsUp) {
+      const { root } = owner.from,
+        one = { called: record.id, id: owner.copy.question };
+      found.set(root, [...(found.get(root) ?? []), one]);
+    }
+  return found;
+};
+
 export async function othersHave(
-  input: CodeLinkOptions,
   others: readonly OtherCheckout[],
-  outstanding: Outstanding,
-  now: Date,
+  /** Reads this plan once: the records to build among all that are not known to
+   * be done, and what is asked elsewhere. */
+  here: (linked: readonly string[]) => Promise<{
+    outstanding: ReadonlyMap<string, PlannedHere>;
+    asked: ReturnType<typeof askedElsewhere>;
+  }>,
+  { now, signal }: { now: Date; signal?: AbortSignal | undefined },
 ): Promise<OthersHave> {
   const linked = new Map<string, Elsewhere[]>(),
+    asked = new Map<string, { called: string; words: string }[]>(),
     unread = new Set<string>();
   /** One that is closed to us, damaged, or of a release that keeps it
    * otherwise is told, and stops nothing. */
-  const ifRead: IfRead = async (name, read) => {
-    input.signal?.throwIfAborted();
+  const ifRead = async <T>(name: string, read: () => T | Promise<T>) => {
+    signal?.throwIfAborted();
     try {
       return await read();
     } catch {
@@ -395,7 +414,7 @@ export async function othersHave(
     const links = await ifRead(other.name, () => linksOf(other.root));
     if (links) there.push([other, links]);
   }
-  const here = await outstanding([
+  const own = await here([
     ...new Set(
       there.flatMap(([, { sure, onlyInFiles }]) => [
         ...sure.map(({ record }) => record),
@@ -403,15 +422,15 @@ export async function othersHave(
       ]),
     ),
   ]);
-  if (here.size)
-    for (const [other, links] of there)
-      for (const [id, one] of (await ifRead(other.name, () =>
-        haveThere(other, links, here, now),
-      )) ?? [])
-        linked.set(id, [...(linked.get(id) ?? []), one]);
-  return {
-    linked,
-    asked: await askedThere(input, outstanding, ifRead),
-    unread: [...unread],
-  };
+  for (const [other, links] of there) {
+    const questions = own.asked.get(other.root) ?? [];
+    const found = await ifRead(other.name, () =>
+      haveThere(other, links, questions, own.outstanding, now),
+    );
+    for (const [id, one] of found?.linked ?? [])
+      linked.set(id, [...(linked.get(id) ?? []), one]);
+    for (const [id, one] of found?.asked ?? [])
+      asked.set(id, [...(asked.get(id) ?? []), one]);
+  }
+  return { linked, asked, unread: [...unread] };
 }

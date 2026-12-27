@@ -21,6 +21,7 @@ import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
 import { CodeSuggestions } from "./CodeSuggestions";
 import { LinkCodeSearch } from "./LinkCodeSearch";
 import { IndexStatusError, ReindexCode, useCodeIndex } from "./ReindexCode";
+import { Menu } from "./ui/Menu";
 import { StateMark } from "./ui/StateMark";
 import { tellDone } from "./ui/undo";
 import { shownState } from "./ui/state";
@@ -269,6 +270,8 @@ export function RecordCodeLinks({
       confirming?.link === link.id && confirming.expectedTarget === link.target;
     const waits = reading || showsOther(link) || !!savingWaits;
     const blocked = !open && (waits || !!removing);
+    // Where its code is gone that is what one may want; else it is in the menu.
+    if (!open && !lost(link)) return null;
     // Keep focus on the same button. A second activation keeps the link.
     return (
       <span
@@ -280,11 +283,18 @@ export function RecordCodeLinks({
           type="button"
           className="text-link"
           data-remove-link={link.id}
+          autoFocus={!lost(link)}
           aria-expanded={open}
           aria-disabled={blocked}
           title={savingWaits}
           onClick={() => {
             if (blocked) return;
+            if (open && !lost(link))
+              section.current
+                ?.querySelector<HTMLElement>(
+                  `[data-link="${CSS.escape(link.id)}"] .link-more`,
+                )
+                ?.focus();
             setConfirming(
               open ? undefined : { link: link.id, expectedTarget: link.target },
             );
@@ -377,46 +387,49 @@ export function RecordCodeLinks({
           <ul>
             {links.links.map((link) => (
               <li key={link.id} ref={row} data-link={link.id} tabIndex={-1}>
-                <code>{link.name}</code> ({link.kind}) in{" "}
-                <code>
-                  {link.path}
-                  {link.line ? ":" + link.line : ""}
-                </code>{" "}
-                <StateMark state={shownState(link.state)} />
-                {link.state !== "ok" && <> · {link.message}</>}
-                {link.recordChanged && (
-                  <> · this record changed since the link was reviewed</>
-                )}{" "}
-                {link.ref && (
+                <StateMark state={shownState(link.state)}>
+                  <span className="sr-only">{shownState(link.state).word}</span>
+                </StateMark>
+                {link.ref ? (
                   <CodeLinkActions
                     id={link.ref}
                     refresh={links}
                     label={`linked ${link.name} in ${link.path}`}
+                    name={link.name}
                     fallback={heading}
                     {...previewOf(linkRow(link))}
                   >
-                    <button
-                      type="button"
-                      className="text-link"
-                      aria-label={`Open in code graph (${link.name} in ${link.path})`}
-                      onClick={(e) =>
-                        onOpenCode(link.path, link.ref!, e.currentTarget)
-                      }
-                    >
-                      Open in code graph
-                    </button>{" "}
-                    <button
-                      type="button"
-                      className="text-link"
-                      aria-expanded={askedOf === link.id}
-                      aria-label={`Why? (${link.name} in ${link.path})`}
-                      onClick={() =>
-                        setAskedOf(askedOf === link.id ? "" : link.id)
-                      }
-                    >
-                      Why?
-                    </button>{" "}
+                    <LinkPlace link={link} />
                   </CodeLinkActions>
+                ) : (
+                  <>
+                    <code>{link.name}</code> <LinkPlace link={link} />
+                  </>
+                )}
+                {(link.ref || !lost(link)) && (
+                  <LinkMenu
+                    link={link}
+                    onOpenCode={onOpenCode}
+                    onWhy={() => setAskedOf(askedOf === link.id ? "" : link.id)}
+                    onRemove={
+                      lost(link) || removing || reading || showsOther(link)
+                        ? undefined
+                        : () =>
+                            setConfirming({
+                              link: link.id,
+                              expectedTarget: link.target,
+                            })
+                    }
+                    savingWaits={savingWaits}
+                  />
+                )}
+                {(link.state !== "ok" || link.recordChanged) && (
+                  <p className="link-trouble">
+                    {link.state !== "ok" && link.message}
+                    {link.state !== "ok" && link.recordChanged && " · "}
+                    {link.recordChanged &&
+                      "This record changed since the link was reviewed"}
+                  </p>
                 )}
                 {removalControls(link)}
                 {link.sourceDigest &&
@@ -536,10 +549,65 @@ export function RecordCodeLinks({
       )}
       <ReindexCode
         hideIdle
+        isQuiet={codeIndex.indexExists !== false}
         saysAge={codeIndex.indexExists !== false}
         onIndexed={reload}
       />
     </section>
+  );
+}
+
+const LinkPlace = ({
+  link: { path, line },
+}: {
+  link: Links["links"][number];
+}) => (
+  <code className="link-place" title={path}>
+    {path}
+    {line ? `:${line}` : ""}
+  </code>
+);
+
+/** What else can be done with a link, at the end of its line. */
+function LinkMenu({
+  link: { name, path, ref },
+  onOpenCode,
+  onWhy,
+  onRemove,
+  savingWaits,
+}: {
+  link: Links["links"][number];
+  onOpenCode: OpenCode;
+  onWhy: () => void;
+  /** None while it cannot be removed. */
+  onRemove: (() => void) | undefined;
+  savingWaits: string | undefined;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  return (
+    <Menu
+      className="in-place-menu link-more"
+      label=""
+      ariaLabel={`More for ${name}`}
+      buttonRef={button}
+      items={[
+        ...(ref
+          ? [
+              {
+                label: "Open in code graph",
+                onSelect: () => onOpenCode(path, ref, button.current!),
+              },
+              { label: "Why is it as it is?", onSelect: onWhy },
+            ]
+          : []),
+        {
+          label: `Remove link to ${name}`,
+          disabled: !onRemove,
+          reason: savingWaits,
+          onSelect: () => onRemove?.(),
+        },
+      ]}
+    />
   );
 }
 

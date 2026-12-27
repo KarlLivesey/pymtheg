@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Which rows of a long list are in view, whatever scrolls: the list on a
 // wide screen, the page on a phone. Rows have one height, so the whole list
-// has its true length and any row its place without being drawn.
+// has its true length and any row its place without being drawn (list-lines.ts).
 import {
   useEffect,
   useEffectEvent,
@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
   type RefObject,
 } from "react";
+import type { ListLines } from "./list-lines";
 
 const phone = window.matchMedia("(max-width: 700px)");
 const coarse = window.matchMedia("(pointer: coarse)");
@@ -58,7 +59,7 @@ const beyond = 12;
 export function useRowsInView(
   list: RefObject<HTMLElement | null>,
   total: number,
-  height: number,
+  lines: ListLines,
   /** The rows drawn, and the one at the top. */
   onSee: (from: number, to: number, top: number) => void,
   /** The list is about to go: what moves it now is not the person. */
@@ -81,13 +82,13 @@ export function useRowsInView(
     const { top } = element.getBoundingClientRect();
     if (!leaving()) begins.current = top;
     const seen = windowOf(element);
-    const from = Math.max(0, Math.floor((seen.top - top) / height) - beyond),
-      to = Math.max(from, Math.ceil((seen.bottom - top) / height) + beyond);
+    const from = Math.max(0, lines.rowAt(seen.top - top) - beyond),
+      to = Math.max(from, lines.rowAt(seen.bottom - top) + 1 + beyond);
     setRange((old) => (old[0] === from && old[1] === to ? old : [from, to]));
     onSee(
       from,
       Math.min(to, Math.max(0, total - 1)),
-      Math.max(0, Math.round((seen.top - top) / height)),
+      Math.max(0, lines.rowAt(seen.top - top + lines.height / 2)),
     );
   });
   useEffect(() => {
@@ -126,13 +127,15 @@ export function useRowsInView(
   const reveal = (index: number) => {
     const element = list.current;
     if (!element) return;
-    const at = element.getBoundingClientRect().top + index * height;
-    const seen = windowOf(element);
+    const { top } = element.getBoundingClientRect(),
+      seen = windowOf(element);
+    const starts = top + lines.startOf(index),
+      ends = top + lines.topOf(index) + lines.height;
     const by =
-      at < seen.top
-        ? at - seen.top - 4
-        : at + height > seen.bottom
-          ? at + height - seen.bottom + 4
+      starts < seen.top
+        ? starts - seen.top - 4
+        : ends > seen.bottom
+          ? ends - seen.bottom + 4
           : 0;
     if (by) (scrollerOf(element) ?? window).scrollBy({ top: by });
   };
@@ -144,7 +147,8 @@ export function useRowsInView(
     const top =
       element.getBoundingClientRect().top -
       begins.current +
-      (is - was) * height;
+      lines.topOf(is) -
+      lines.topOf(was);
     (scrollerOf(element) ?? window).scrollBy({ top });
   };
   /** Puts a row at the top of a list that scrolls by itself. Where the page
@@ -155,7 +159,7 @@ export function useRowsInView(
     if (!scroller) return;
     const top =
       element.getBoundingClientRect().top +
-      index * height -
+      lines.startOf(index) -
       windowOf(element).top;
     scroller.scrollBy({ top });
   };

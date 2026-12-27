@@ -17,8 +17,9 @@ import type { PlanStanding } from "./plan-standing.js";
 /** With more in one group they are not named, but counted. */
 const namedAtMost = 120;
 const coursesAtMost = 8;
-/** What is in the version no longer, or was left out of it, has no slate. */
-const counting = (as: "done" | "gone") =>
+/** What is in the version no longer, or was left out of it, has no slate. The
+ * states as SQL lists them. */
+export const counting = (as: "done" | "gone") =>
   Object.entries(countedAs)
     .filter(([, one]) => one === as)
     .map(([state]) => `'${state}'`)

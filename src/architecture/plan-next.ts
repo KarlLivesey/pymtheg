@@ -25,6 +25,8 @@ import { chunks } from "./view.js";
 import * as table from "./plan-versions-table.js";
 import { withPlan } from "./plan-versions-store.js";
 import type { PlanReading } from "./plan-version-shape.js";
+import { readingOf } from "./questions-read.js";
+import type { ArchitectureStore } from "./store.js";
 import type { PlanLocation } from "./schema.js";
 import { bare } from "./plan-records-read.js";
 import { buildScope, type ExcludedState } from "./plan-waits.js";
@@ -35,6 +37,7 @@ import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
 import { projectRoot } from "./code-links-store.js";
 import { hashParts } from "../shared/identity.js";
 import {
+  askedElsewhere,
   isBuiltThere,
   othersHave,
   othersWithPlan,
@@ -153,42 +156,47 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
     ? othersWithPlan(await projectRoot(input.root))
     : [];
   if (!others.length) return orderHere(input);
-  // The first read syncs and checks this plan; those after it need not.
-  await outstandingHere(input, []);
-  const checked: PlanNextInput = {
-    ...input,
-    noSync: true,
-    designLoaded: true,
-    ...(input.noSync ? {} : { storedGraph: true }),
-  };
+  // The first read syncs and checks this plan; the one after it need not.
+  const have = await othersHave(others, (ids) => planHere(input, ids), {
+    now: input.now ?? new Date(),
+    signal: input.signal,
+  });
   return orderHere(
-    checked,
-    await othersHave(
-      checked,
-      others,
-      (ids) => outstandingHere(checked, ids),
-      input.now ?? new Date(),
-    ),
+    {
+      ...input,
+      noSync: true,
+      designLoaded: true,
+      ...(input.noSync ? {} : { storedGraph: true }),
+    },
+    have,
   );
 }
-/** Which of these records are to build in the open version, and what is
- * planned of them. */
-const outstandingHere = (input: PlanNextInput, ids: readonly string[]) =>
-  withPlan({ ...input, orEmpty: true }, false, ({ db }, plan, code) => {
-    const open = table.openVersion(db),
-      found = new Map<string, PlannedHere>();
-    if (!open || !ids.length) return found;
-    const { position } = readOrder(db, plan, code, open.id, {});
-    for (const chunk of chunks(ids.filter((id) => position.has(id))))
-      for (const [id, { baseline }] of table.entriesOf(db, open.id, chunk)) {
-        const record = plan.records.record(id);
-        if (record)
-          found.set(id, {
-            words: wordsOf(record),
-            ...(baseline ? { baseline } : {}),
-          });
-      }
-    return found;
+/** Which of these records are to build in the open version and what is planned
+ * of them, and what is asked in other worktrees. */
+const planHere = (input: PlanNextInput, ids: readonly string[]) =>
+  withPlan({ ...input, orEmpty: true }, false, (store, plan, code, root) => {
+    const open = table.openVersion(store.db),
+      outstanding = new Map<string, PlannedHere>();
+    if (open && ids.length) {
+      const { position } = keptOrder(store, plan, code, root, open.id, input);
+      for (const chunk of chunks(ids.filter((id) => position.has(id))))
+        for (const [id, { baseline }] of table.entriesOf(
+          store.db,
+          open.id,
+          chunk,
+        )) {
+          const record = plan.records.record(id);
+          if (record)
+            outstanding.set(id, {
+              words: wordsOf(record),
+              ...(baseline ? { baseline } : {}),
+            });
+        }
+    }
+    return {
+      outstanding,
+      asked: askedElsewhere(readingOf(root, plan, { store, code })),
+    };
   });
 
 async function orderHere(
@@ -204,47 +212,59 @@ async function orderHere(
       const db = store.db;
       const open = table.openVersion(db);
       if (!open) return emptyPage(plan, null, offset);
-      // withPlan holds one read transaction. Entries can change without a
-      // revision (disable, carry, replan), so check them in that snapshot
-      // once. Check the store files on both sides of the calculation.
-      let entriesKey: string | null | undefined;
-      const key = () => {
-        if (code.graphKey === null) return null;
-        const state = storeStateKey(root, store);
-        const mark = codeLinkMark(db);
-        if (!state || !mark) return null;
-        entriesKey ??= table.versionOrderKey(db, open.id);
-        return (
-          entriesKey &&
-          JSON.stringify([
-            state,
-            plan.revision,
-            open.id,
-            entriesKey,
-            mark,
-            code.graphKey,
-            input.work,
-            input.owner,
-            !!input.includeOrderDigest,
-          ])
-        );
-      };
-      // Keep only the last order per project, never record bodies or pages.
-      const work = keptAnswer(
-        root,
-        "build order",
-        key,
-        () => readOrder(db, plan, code, open.id, input),
-        ({ waits }) => {
-          let edges = 0;
-          for (const row of waits.values()) {
-            edges += row.size;
-            if (edges > 40_000) return false;
-          }
-          return true;
-        },
-      );
+      const work = keptOrder(store, plan, code, root, open.id, input);
       return workPage(plan, open.id, work, offset, limit, input, others);
+    },
+  );
+}
+
+function keptOrder(
+  store: ArchitectureStore,
+  plan: PlanReading,
+  code: PlanCode,
+  root: string,
+  version: string,
+  input: PlanNextInput,
+) {
+  const { db } = store;
+  // withPlan holds one read transaction. Entries can change without a
+  // revision (disable, carry, replan), so check them in that snapshot
+  // once. Check the store files on both sides of the calculation.
+  let entriesKey: string | null | undefined;
+  const key = () => {
+    if (code.graphKey === null) return null;
+    const state = storeStateKey(root, store);
+    const mark = codeLinkMark(db);
+    if (!state || !mark) return null;
+    entriesKey ??= table.versionOrderKey(db, version);
+    return (
+      entriesKey &&
+      JSON.stringify([
+        state,
+        plan.revision,
+        version,
+        entriesKey,
+        mark,
+        code.graphKey,
+        input.work,
+        input.owner,
+        !!input.includeOrderDigest,
+      ])
+    );
+  };
+  // Keep only the last order per project, never record bodies or pages.
+  return keptAnswer(
+    root,
+    "build order",
+    key,
+    () => readOrder(db, plan, code, version, input),
+    ({ waits }) => {
+      let edges = 0;
+      for (const row of waits.values()) {
+        edges += row.size;
+        if (edges > 40_000) return false;
+      }
+      return true;
     },
   );
 }
@@ -469,13 +489,28 @@ function workPage(
     titles.set(item, name);
     return name;
   }
+  /** The questions asked elsewhere that it waits for, if the record that waits
+   * there is this one. */
+  const asksThere = new Map<string, string[]>();
+  for (const [item, asked] of others?.asked ?? []) {
+    if (!position.has(item)) continue;
+    const record = plan.records.record(item),
+      words = record && wordsOf(record),
+      same = asked.filter((one) => one.words === words);
+    if (same.length)
+      asksThere.set(
+        item,
+        same.map(({ called }) => called),
+      );
+  }
+  const askedThere = (item: string) => asksThere.get(item) ?? [];
   const isFree = (item: string) =>
     !waits.get(item)!.size &&
     !(startFirst && order[position.get(item)!]!.state === "unverified");
   const builtIn = (item: string) =>
     others?.linked.get(item)?.filter(isBuiltThere) ?? [];
   const canStart = (item: string) =>
-    isFree(item) && !others?.asked.has(item) && !builtIn(item).length;
+    isFree(item) && !askedThere(item).length && !builtIn(item).length;
   const inOrder = startFirst
     ? [
         ...sequence.filter(canStart),
@@ -493,7 +528,6 @@ function workPage(
         )
       : inOrder;
   const heldThere = ({
-    asked,
     unread,
   }: OthersHave): NonNullable<PlanNext["heldThere"]> => {
     const free = sequence.filter(isFree),
@@ -501,14 +535,14 @@ function workPage(
         const [first] = builtIn(item);
         return first ? [first.worktree] : [];
       }),
-      waiting = free.filter((item) => !builtIn(item).length && asked.has(item));
+      waiting = free.filter(
+        (item) => !builtIn(item).length && askedThere(item).length > 0,
+      );
     return {
       built: { count: built.length, worktrees: [...new Set(built)].sort() },
       waits: {
         count: waiting.length,
-        questions: [
-          ...new Set(waiting.flatMap((item) => asked.get(item)!)),
-        ].sort(),
+        questions: [...new Set(waiting.flatMap(askedThere))].sort(),
       },
       unread,
     };
@@ -541,9 +575,7 @@ function workPage(
       ...(others?.linked.has(item)
         ? { elsewhere: others.linked.get(item)! }
         : {}),
-      ...(others?.asked.has(item)
-        ? { waitsForThere: others.asked.get(item)! }
-        : {}),
+      ...(askedThere(item).length ? { waitsForThere: askedThere(item) } : {}),
       ...(record?.location ? { location: record.location } : {}),
       ...(record?.parent ? { parent: bare(record.parent) } : {}),
       connections: (record?.links ?? [])

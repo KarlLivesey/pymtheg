@@ -4,6 +4,32 @@
   gap: var(--space-3);
   overflow-wrap: anywhere;
 }
+/* On a record's page: one quiet line while nothing says it. */
+.architecture-detail > .why {
+  gap: var(--space-1);
+}
+.architecture-detail > .why:has(> .button) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+}
+.architecture-detail > .why:has(> .button) > :not(p, .button) {
+  flex: 1 0 100%;
+}
+.architecture-detail > .why > p > strong:only-child,
+.architecture-detail > .why > .button {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.architecture-detail > .why > .button {
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline dashed var(--line-control);
+  text-underline-offset: 4px;
+}
 .why :is(h3, p, ul, blockquote) {
   margin: 0;
 }
@@ -42,6 +68,18 @@
 }
 .why-said > :is(blockquote, .why-words) {
   white-space: pre-wrap;
+}
+/* Somebody's own words are what one remembers. */
+.why-said > blockquote {
+  font-family: var(--title);
+  font-size: var(--text-group);
+  font-weight: 500;
+  line-height: 1.35;
+}
+.why-said > blockquote > .why-quiet {
+  font-family: var(--sans);
+  font-size: var(--text-body);
+  font-weight: 400;
 }
 .why-said > blockquote::before {
   content: "“";
