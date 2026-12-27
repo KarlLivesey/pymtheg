@@ -1,13 +1,13 @@
 {
  "note": "test:full in CI (12 shards, 4 files at once, GitHub ubuntu-latest), main 0acc4173d, 2026-12-07; the plan-versions files, questions and plan-shown-states: side by side on a 32-core server, 2026-12-27",
  "listFloorMs": 1000,
- "units": 1271,
- "totalMs": 2037344,
+ "units": 1272,
+ "totalMs": 2046134,
  "files": [
   {
    "file": "test/questions.test.mjs",
-   "units": 6,
-   "ms": 214208,
+   "units": 7,
+   "ms": 222998,
    "listed": [
     {
      "name": "questions a question is asked, answered, talked about and taken back",
@@ -50,6 +50,13 @@
       "questions"
      ],
      "ms": 13362
+    },
+    {
+     "name": "questions feedback is open until a person says that it is resolved",
+     "suites": [
+      "questions"
+     ],
+     "ms": 8790
     }
    ],
    "wallMs": 44489

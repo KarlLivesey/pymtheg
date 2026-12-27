@@ -18,6 +18,7 @@ import {
   readTalkFile,
   stamp,
   talkFolder,
+  timeAfter,
   writeTalkFile,
 } from "./question-talk-files.js";
 
@@ -67,10 +68,9 @@ export function addDraft(
   name: string,
   { by, words }: { by: Who; words: string },
   last: Draft | undefined,
-  now = new Date(),
+  now?: Date,
 ): string {
-  const after = last ? Date.parse(last.at) + 1 : 0,
-    at = new Date(Math.max(now.getTime(), after)).toISOString();
+  const at = timeAfter([last?.at], now);
   const id = randomBytes(6).toString("hex");
   const draft = { by, at, words };
   writeTalkFile(here(root), name, `${stamp(at)}-${id}.draft.json`, draft);

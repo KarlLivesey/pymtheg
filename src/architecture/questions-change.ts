@@ -42,6 +42,7 @@ import {
   goingOnWith,
   questionFields,
   lastAnswer,
+  offerFrom,
   recordsAbout,
   replySchema,
   sameTurn,
@@ -56,13 +57,14 @@ import {
 } from "./question.js";
 import type { Does, Message } from "./question-talk.js";
 import {
-  addMessage,
+  addNext,
   bringTalk,
   inDesign,
   onThisMachine,
   talkName,
   talkPage,
   talkSince,
+  timeAfter,
 } from "./question-talk-files.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import type { PlanItem } from "./schema.js";
@@ -204,8 +206,13 @@ const inOpenVersion = (id: string) => (target: table.VersionTarget) => {
   if (table.openVersion(target.db))
     table.planItemsIn(target, [{ item: id }], () => []);
 };
-function requireRecords({ plan }: Reading, about: readonly string[]) {
-  const unknown = about.filter((id) => !plan.records.progressFacts(id));
+type HasRecord = (id: string) => boolean;
+const inPlan =
+  ({ plan }: Reading): HasRecord =>
+  (id) =>
+    !!plan.records.progressFacts(id);
+function requireRecords(hasRecord: HasRecord, about: readonly string[]) {
+  const unknown = about.filter((id) => !hasRecord(id));
   if (unknown.length)
     throw new PlanVersionError(
       "item-not-found",
@@ -213,6 +220,19 @@ function requireRecords({ plan }: Reading, about: readonly string[]) {
       unknown,
     );
 }
+function questionBegins({ ask, by, now }: { ask: Ask; by: Who; now?: Date }) {
+  const asked = askedFrom(ask, {
+    key: randomUUID(),
+    by,
+    at: (now ?? new Date()).toISOString(),
+  });
+  const turn = turnsOf(asked, [])[0]!;
+  return { asked, turn, about: recordsAbout([turn]) };
+}
+/** Refuses what cannot be asked where there is no plan yet, and writes
+ * nothing: to be called before one is set up. */
+export const checkFirstQuestion = (ask: Ask) =>
+  requireRecords(() => false, recordsAbout([offerFrom(ask, [])]));
 
 export interface AskedQuestion {
   question: string;
@@ -233,17 +253,11 @@ export interface AskedQuestion {
 export async function askQuestion(
   input: WriteInput & { ask: Ask; by: Who; now?: Date },
 ): Promise<AskedQuestion> {
-  const { title, situation } = input.ask;
-  const asked = askedFrom(input.ask, {
-    key: randomUUID(),
-    by: input.by,
-    at: (input.now ?? new Date()).toISOString(),
-  });
-  const turn = turnsOf(asked, [])[0]!,
-    about = recordsAbout([turn]);
+  const { title, situation } = input.ask,
+    { asked, turn, about } = questionBegins(input);
   const saved = await onNewestPlan(async () => {
     const found = await reading(input, (now) => {
-      requireRecords(now, about);
+      requireRecords(inPlan(now), about);
       for (const record of now.plan.records.ofKinds(questions)) {
         if (record.title !== title || record.detail !== situation) continue;
         const before = questionFrom(now, record);
@@ -418,20 +432,16 @@ const builtUnder = (now: Reading, question: Question): string[] =>
   restingOn(now, question).filter((one) =>
     ["built", "unverified"].includes(now.judge.progress(one)),
   );
-/** The time of what is said now: after everything one can see of the question,
- * however the clocks differ. The order of time is the order of the talk. */
-function timeOfNext(
-  { asked, answers, talk }: Question,
-  now = new Date(),
-): string {
-  const said = talkPage(talk.places, talk.name, 0, 1).messages[0];
-  const last = Math.max(
-    ...[asked.at, answers.at(-1)?.at, said?.at].map(
-      (at) => (at === undefined ? 0 : Date.parse(at)) || 0,
-    ),
+/** The time of what is said to a question now. */
+const timeOfNext = ({ asked, answers, talk }: Question, now?: Date) =>
+  timeAfter(
+    [
+      asked.at,
+      answers.at(-1)?.at,
+      talkPage(talk.places, talk.name, 0, 1).messages[0]?.at,
+    ],
+    now,
   );
-  return new Date(Math.max(now.getTime(), last + 1)).toISOString();
-}
 
 /** What was built before was built on: the decision, or what the asker went
  * on with. */
@@ -806,7 +816,7 @@ export function answerQuestion(
         ...turnFrom(input.reply, { by: input.by, at }, asked, answers),
       };
       const about = question.owner ? [] : recordsAbout([turn]);
-      requireRecords(now, about);
+      requireRecords(inPlan(now), about);
       const next = conversation(asked, [...answers, turn]);
       const isNew = next.settled?.turn === answers.length + 1;
       const turns = turnsOf(asked, answers);
@@ -1123,15 +1133,14 @@ export async function writeToQuestion(
       ...(words ? { words } : {}),
       ...(does ? { does } : {}),
     };
-    if (last && sameTurn({ ...last }, { ...message })) return true;
     // To another checkout's question it goes there first, and into the design
     // from there.
-    addMessage(
+    return !addNext(
       { root: now.root, base: question.owner ? onThisMachine : inDesign },
       name,
       message,
+      last,
     );
-    return false;
   });
   const { waitsFor, askedIn } = await afterwards(input, id);
   return {
