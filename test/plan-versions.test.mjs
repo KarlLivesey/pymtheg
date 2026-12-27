@@ -4239,12 +4239,20 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           ask: askSchema.parse({ title: "How do they pay?" }),
         });
         const paying3 = `${paying}@${name}`;
-        const look = async (question) =>
-          (await lookedAt(inThird, "Claude", question)).map((one) => [
+        /** Reads as the callers for an agent do: then what was shown is noted. */
+        const lookIn = async (input, question) => {
+          const shown = [],
+            onShown = (one) => shown.push(one);
+          await (question
+            ? readQuestion({ ...input, question, onShown })
+            : listQuestions({ ...input, you: claude, limit: 1, onShown }));
+          return (await lookedAt(input, "Claude", shown)).map((one) => [
             one.youSaw,
             one.now,
-            one.isTakenBack,
+            one.isTakenBack ?? one.isWithdrawn,
           ]);
+        };
+        const look = (question) => lookIn(inThird, question);
         await answer(paying3, sam, { words: "Card" });
         assert.deepEqual(await look(paying3), []);
         assert.deepEqual((await takeBack(paying3, sam)).seenBy, ["Claude"]);
@@ -4257,15 +4265,59 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         assert.deepEqual(await look(paying3), [["Cash", "Cheque", undefined]]);
         assert.deepEqual(await look(), []);
         // Also after it said something itself; but not of its own change.
+        // Another of the same name, in another worktree, is.
         await answer(paying3, sam, { words: "Token" });
         await answer(paying3, claude, { words: "Or both" });
         assert.deepEqual(await look(), [["Cheque", "Token", undefined]]);
-        await answer(
+        await lookIn(there, paying);
+        const tab = await answerThere(
           paying3,
           { ...sam, passedOnBy: "Claude" },
           { words: "Tab" },
         );
+        assert.deepEqual(tab.seenBy, ["Claude"]);
         assert.deepEqual(await look(), []);
+        assert.deepEqual(await lookIn(there), [["Token", "Tab", undefined]]);
+        // It is told also where its note cannot be written: then once more.
+        const { key: payingKey } = (
+          await readQuestion({ ...inThird, question: paying3 })
+        ).asked;
+        const notes = join(third, ".pymtheg/shared/talk", payingKey);
+        await answer(paying3, sam, { words: "Loan" });
+        await chmod(notes, 0o500);
+        for (const mode of [0o500, 0o700]) {
+          await chmod(notes, mode);
+          assert.deepEqual(await look(), [["Tab", "Loan", undefined]]);
+        }
+        assert.deepEqual(await look(), []);
+        // A note that is old counts for nobody.
+        const noted = join(
+          notes,
+          (await readdir(notes)).find((file) => file.endsWith(".seen.json")),
+        );
+        const note = JSON.parse(await readFile(noted, "utf8"));
+        await writeFile(
+          noted,
+          JSON.stringify({ ...note, at: "2026-01-01T00:00:00.000Z" }),
+        );
+        await take();
+        await lookIn(there, paying);
+        assert.deepEqual(await look(), []);
+        assert.ok(
+          !(await readdir(notes)).some((file) => file.endsWith(".seen.json")),
+        );
+        // A question can be withdrawn once its answer is taken back.
+        const { question: tips } = await askQuestion({
+          ...there,
+          by: sam,
+          ask: askSchema.parse({ title: "Do they tip?" }),
+        });
+        await answer(`${tips}@${name}`, sam, { words: "Coins" });
+        await look(`${tips}@${name}`);
+        await takeBack(`${tips}@${name}`, sam);
+        await take();
+        await withdrawQuestion({ ...there, question: tips, by: sam });
+        assert.deepEqual(await look(), [["Coins", undefined, true]]);
         await take();
         // Given at once, each is there, with a number of its own; and said
         // again after it was taken, it is known.

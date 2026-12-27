@@ -21,6 +21,7 @@ import {
 import {
   listQuestions,
   readQuestion,
+  type Question,
   type QuestionDetail,
   type QuestionList,
   type QuestionRow,
@@ -141,8 +142,8 @@ const overruledWords = (
   `${by ?? "Somebody"} answered “${title}” before the decision was changed in the plan. ${stands === undefined ? "What it says there is not accepted yet." : `“${stands}” stands; answer again if it should not.`}`;
 const changedLines = (changed: readonly ChangedAnswer[]) =>
   changed.map(
-    ({ question, title, youSaw, now, by, isTakenBack }) =>
-      `You saw “${youSaw}” for ${question} (${title}). ${isTakenBack ? "That was taken back" : "It stands no more"}: ${now === undefined ? "the question is open" : `it is “${now}” now${by ? ` (${by})` : ""}`}. Check what you did because of it.`,
+    ({ question, title, youSaw, now, by, isTakenBack, isWithdrawn }) =>
+      `You saw “${youSaw}” for ${question} (${title}). ${isWithdrawn ? "The question was withdrawn" : `${isTakenBack ? "That was taken back" : "It stands no more"}: ${now === undefined ? "the question is open" : `it is “${now}” now${by ? ` (${by})` : ""}`}`}. Check what you did because of it.`,
   );
 const seenWords = ({ seenBy }: { seenBy?: string[] }) =>
   seenBy
@@ -415,10 +416,9 @@ export async function questionsCommand(
       if (isWrite) throw error;
       return [];
     });
-    const changed =
-      !isWrite && is === "agent"
-        ? await lookedAt(common, who().name, first)
-        : [];
+    /** What a list or a read showed. */
+    const shown: Question[] = [];
+    const onShown = (one: Question) => void shown.push(one);
     let data: object, lines: string[];
     if (sub === "ask") {
       if ((first === undefined) === (values.file === undefined))
@@ -521,6 +521,7 @@ export async function questionsCommand(
         ...number("offset"),
         ...talkOffset,
         ...number("limit"),
+        onShown,
       });
       data = detail;
       lines = detailLines(detail);
@@ -530,10 +531,15 @@ export async function questionsCommand(
         you: { is, ...(name ? { name } : {}) },
         ...number("offset"),
         ...number("limit"),
+        onShown,
       });
       data = found;
       lines = listLines(found);
     }
+    const changed =
+      !isWrite && is === "agent"
+        ? await lookedAt(common, who().name, shown)
+        : [];
     process.stdout.write(
       json
         ? JSON.stringify({

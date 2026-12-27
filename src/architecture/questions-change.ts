@@ -5,7 +5,7 @@
  * Every change is one checkpoint, made again on the newer plan when another
  * writer saved first. A repeated question or answer saves nothing. */
 import { projectRoot } from "./code-links-store.js";
-import { whoSaw } from "./questions-seen.js";
+import { saidSomething, whoSaw } from "./questions-seen.js";
 import {
   decisionAfter,
   idOf,
@@ -778,7 +778,7 @@ export function answerQuestion(
         revision: now.plan.revision,
         turn,
         next,
-        seenBy: whoSaw(now, question),
+        seenBy: whoSaw(now, question, input.by),
         change: settling(now, question, [...answers, turn]),
         about,
         held,
@@ -822,7 +822,13 @@ export function answerQuestion(
       ...(answer && after.answer && answer.title !== after.answer.title
         ? { replaced: answer.title }
         : {}),
-      ...hadSeen(answer, after.answer, seenBy, input.by),
+      ...(await hadSeen(
+        input,
+        { name: question.talk.name, question: id },
+        answer,
+        after.answer,
+        seenBy,
+      )),
       isSuggestion: !turn.choices && next.settled?.turn !== answers.length + 1,
       already: false,
       revision: checkpoint,
@@ -830,19 +836,17 @@ export function answerQuestion(
   });
 }
 
-/** Who is told that what stood stands no more, but whoever changed it. */
-function hadSeen(
+/** After a change by `by`: who is told that what stood stands no more. */
+async function hadSeen(
+  input: { root?: string | undefined; by: Who },
+  noted: Parameters<typeof saidSomething>[1],
   before: Wording | undefined,
   after: Wording | undefined,
   seenBy: readonly string[],
-  { name, is, passedOnBy }: Who,
-): { seenBy?: string[] } {
-  if (before?.title === after?.title && before?.text === after?.text) return {};
-  const self = is === "agent" ? name : passedOnBy;
-  const others = seenBy.filter(
-    (agent) => agent.toLowerCase() !== self?.trim().toLowerCase(),
-  );
-  return others.length ? { seenBy: others } : {};
+): Promise<{ seenBy?: string[] }> {
+  saidSomething(await projectRoot(input.root), noted, input.by, before, after);
+  const isSame = before?.title === after?.title && before?.text === after?.text;
+  return isSame || !seenBy.length ? {} : { seenBy: [...seenBy] };
 }
 
 /** Takes one's own last answer back, while nobody has said anything since: it
@@ -915,7 +919,8 @@ export function takeBackAnswer(
         already: false as const,
         isElsewhere: !!question.owner,
         answer,
-        seenBy: whoSaw(now, question),
+        talk: question.talk.name,
+        seenBy: whoSaw(now, question, input.by),
         change: settling(now, question, next),
         revision,
       };
@@ -927,7 +932,7 @@ export function takeBackAnswer(
         already: true,
         revision: found.revision,
       };
-    const { isElsewhere, change, answer, seenBy, revision } = found;
+    const { isElsewhere, change, answer, talk, seenBy, revision } = found;
     const checkpoint = isElsewhere
       ? revision
       : await save(
@@ -941,7 +946,13 @@ export function takeBackAnswer(
     return {
       question: id,
       ...standing(after),
-      ...hadSeen(answer, after.answer, seenBy, input.by),
+      ...(await hadSeen(
+        input,
+        { name: talk, question: id },
+        answer,
+        after.answer,
+        seenBy,
+      )),
       already: false,
       revision: checkpoint,
     };
