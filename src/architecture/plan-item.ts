@@ -41,7 +41,11 @@ import {
 } from "./schema.js";
 import { newRecordDocument, pageText } from "./plan-pages.js";
 import { RequestError } from "../shared/request-error.js";
-import { planItemsIn, requireExpectedOpen } from "./plan-versions-table.js";
+import {
+  planItemsIn,
+  requireExpectedOpen,
+  startVersionIn,
+} from "./plan-versions-table.js";
 import type { ArchitectureAccess } from "./access.js";
 import * as architectureAccess from "./access.js";
 import {
@@ -77,7 +81,7 @@ function takenIds(side: RecordSide) {
   };
 }
 
-/** The first free readable ID (R1, R2, …, as `nextRecordId` chooses it),
+/** The first free readable ID (R1, R2, …),
  * asked of the records a thousand IDs at a time. */
 function firstFreeId(
   taken: (ids: readonly string[]) => (id: string) => boolean,
@@ -155,6 +159,14 @@ const noSources: DesignSources = {
   hashOf: unread,
 };
 
+export type IntoVersion = { group?: string | undefined } & (
+  | {
+      /** The open one, as it was shown; null: none was open. */
+      version: string | null;
+    }
+  /** A new one that begins with it, as none is open. */
+  | { start: string }
+);
 export interface PlanItemSave {
   /** The revision the edit began from; "" before the first one. */
   revision: string;
@@ -166,9 +178,9 @@ export interface PlanItemSave {
   /** The record edited; without it, a new one is added. */
   target?: PlanEditTarget | undefined;
   sources?: DesignSources;
-  /** The open version, as it was shown (null: none was open), that a new
-   * record goes into: in the same save, or nothing is saved. */
-  into?: { version: string | null; group?: string | undefined } | undefined;
+  /** The version a new record goes into: in the same save, or nothing is
+   * saved. */
+  into?: IntoVersion | undefined;
 }
 
 export async function savePlanItem(
@@ -622,14 +634,24 @@ export async function savePlanItem(
       headId,
       into
         ? {
-            inTransaction: (db, recorded) => {
+            inTransaction: (db, recorded, checkpoint) => {
+              const target = { db, recorded },
+                entry = {
+                  item: item.id,
+                  group: into.group,
+                  expectedEntry: null,
+                };
+              if ("start" in into) {
+                startVersionIn(
+                  target,
+                  { id: into.start, startedFrom: checkpoint },
+                  [entry],
+                  () => [],
+                );
+                return;
+              }
               requireExpectedOpen(db, into.version);
-              if (into.version === null) return;
-              planItemsIn(
-                { db, recorded },
-                [{ item: item.id, group: into.group, expectedEntry: null }],
-                () => [],
-              );
+              if (into.version !== null) planItemsIn(target, [entry], () => []);
             },
           }
         : {},

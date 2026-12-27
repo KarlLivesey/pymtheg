@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: MIT
 // Planning from Studio's code graph. A new planned item is an ordinary
 // planning record of the code kind it will be (module, type, function, …),
-// created in the open plan version by changePlanVersion; a planned item's
-// note and connections are edited as Studio's planning form edits a record
-// (savePlanItem). The design documents and the MCP design tools see the same
+// created in the open plan version, and its note and connections edited, as
+// Studio's planning form does it (savePlanItem). The design documents and the MCP design tools see the same
 // records; nothing here is a second model.
 import { personInStudio } from "../architecture/recent-saves.js";
 import { z } from "zod";
-import { nextRecordId } from "../architecture/planning.js";
+import { newPlanItem } from "../architecture/planning.js";
+import { open as openArchitecture } from "../architecture/access.js";
+import { storeActiveRevisionId } from "../architecture/store.js";
 import {
-  changePlanVersion,
+  openVersion,
+  versionCount,
+} from "../architecture/plan-versions-table.js";
+import {
   planToChange,
-  planVersionStatus,
   saveRecords,
 } from "../architecture/plan-versions-store.js";
 import { nativePlanEditBase } from "../architecture/plan-snapshot.js";
@@ -28,7 +31,6 @@ import {
 } from "../architecture/schema.js";
 import { StudioError, type StudioService } from "./service.js";
 import * as studio from "./service.js";
-import * as queries from "./service-architecture-queries.js";
 
 type Kind = PlanItem["kind"];
 const connectionSchema = z.object({
@@ -121,63 +123,43 @@ export function planEditInput(raw: unknown): PlanEdit {
   };
 }
 
-/** A new planned item, added to the open version (a first version is started). */
+/** A new planned item, added to the open version (a first version is started
+ * with it when none is open). The save chooses its ID: one taken here could be
+ * another's by then, whose record this would write over. */
 export async function planHere(
   service: StudioService,
   input: PlanHere,
   signal: AbortSignal,
 ): Promise<{ item: string; version: string }> {
-  const view = await queries.architectureView(service.architecture);
-  const id = nextRecordId((id) => !!view?.entity("plan:" + id));
-  const root = service.root;
-  // The record and its place in the open version, in one plan checkpoint;
-  // a first version is started with it when none is open.
-  const item = {
-    item: id,
-    title: input.title,
-    kind: input.kind,
-    note: input.note,
-    acceptance: input.acceptance,
-    ...(input.group ? { group: input.group } : {}),
-    ...(input.parent ? { parent: input.parent } : {}),
-    ...(input.path ? { location: { path: input.path } } : {}),
-    ...(input.connect
-      ? { connections: [{ kind: input.connect.kind, to: input.connect.to }] }
-      : {}),
-  };
-  // Studio never indexes on a click: the plan is read and written against
-  // the graph as last indexed, without walking and hashing the project.
-  // A project with no planning records yet has no version: start the first.
-  const current = await planVersionStatus({
-    root,
-    storedGraph: true,
-    limit: 1,
-  }).catch((error: unknown) => {
-    if (error instanceof PlanVersionError && error.code === "no-plan")
-      return { version: null, versionsTotal: 0 };
-    throw error;
-  });
-  const open = current.version?.status === "open" ? current.version : null;
-  const result = open
-    ? await changePlanVersion({
-        root,
-        storedGraph: true,
-        source: personInStudio,
-        signal,
-        action: "plan",
-        items: [item],
-      })
-    : await changePlanVersion({
-        root,
-        storedGraph: true,
-        source: personInStudio,
-        signal,
-        action: "start",
-        // Versions are paged; their total numbers the next one.
-        id: `v${current.versionsTotal + 1}`,
-        items: [item],
-      });
-  return { item: id, version: result.version!.id };
+  const store = await openArchitecture(service.architecture);
+  const open = store && openVersion(store.db)?.id,
+    // Versions are paged; their total numbers the next one.
+    next = `v${(store ? versionCount(store.db) : 0) + 1}`;
+  const { record } = await studio.savePlanItem(
+    service,
+    (store && storeActiveRevisionId(store)) ?? "",
+    {
+      ...newPlanItem(""),
+      title: input.title,
+      kind: input.kind,
+      detail: input.note,
+      acceptance: input.acceptance,
+      ...(input.parent ? { parent: "plan:" + input.parent } : {}),
+      ...(input.path ? { location: { path: input.path } } : {}),
+      links: input.connect
+        ? [{ kind: input.connect.kind, target: "plan:" + input.connect.to }]
+        : [],
+    },
+    `Plan from the code graph: ${input.title}`.slice(0, 150),
+    signal,
+    undefined,
+    personInStudio,
+    {
+      ...(input.group ? { group: input.group } : {}),
+      ...(open ? { version: open } : { start: next }),
+    },
+  );
+  return { item: record, version: open ?? next };
 }
 
 /** A planned item's note, its acceptance, or one more planned connection. */

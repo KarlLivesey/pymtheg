@@ -835,6 +835,23 @@ test("the code graph shows a folder's children with their links counted, a file'
       ahead.planned.map((i) => i.title),
       ["Billing"],
     );
+    // Two at once are two records: neither writes over the other.
+    await Promise.all(
+      ["Stock", "Till"].map((title) =>
+        post("plan-here", {
+          title,
+          kind: "module",
+          group: "shop",
+          path: "shop",
+        }),
+      ),
+    );
+    const both = await level({ type: "folder", dir: "", nodes: ["service"] });
+    assert.deepEqual(both.planned.map((i) => `${i.group}: ${i.title}`).sort(), [
+      ": Billing",
+      "shop: Stock",
+      "shop: Till",
+    ]);
   } finally {
     await app?.close();
     await rm(dir, { recursive: true, force: true });
