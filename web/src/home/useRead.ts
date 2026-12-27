@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One answer of the server that Home shows a part from.
 import { useEffect, useState } from "react";
-import { api } from "../api";
+import { readUntilAnswered } from "../api";
 
 export interface Read<T> {
   /** The last answer; none while the first is awaited, nor once a later read
@@ -26,7 +26,7 @@ export function useRead<T>(
   useEffect(() => {
     if (path === null) return;
     const request = new AbortController();
-    api(path, undefined, request.signal)
+    readUntilAnswered(path, request.signal)
       .then((answer) => {
         if (!request.signal.aborted)
           setRead({ value: answer as T, error: "", of });
