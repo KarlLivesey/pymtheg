@@ -55,6 +55,7 @@ import { readAddress, type Address } from "./address";
 import type { How } from "./useAddress";
 import type { Ask } from "./useAddress";
 import { PlanViews } from "./PlanViews";
+import { QuestionsView } from "./questions/QuestionsView";
 import { Slot } from "./Slots";
 
 /**
@@ -119,6 +120,10 @@ export function ArchitectureView({
   const [draftBase, setDraftBase] = useState("");
   const [reviewer, setReviewer] = useState("");
   const [reviewReason, setReviewReason] = useState("");
+  /** The one that is open in the questions; none is the list. */
+  const [question, setQuestion] = useState(
+    ask?.address.show === "questions" ? (ask.address.question ?? "") : "",
+  );
   const [query, setQuery] = useState(""),
     [pathsOnly, setPathsOnly] = useState(false),
     [filters, setFilters] = useState<PlanFilters>(() =>
@@ -556,6 +561,7 @@ export function ArchitectureView({
     const next = to.view === "documents" ? "documents" : viewOf(to.show);
     setView(next);
     if (next === "records") setFilters(filtersAt(to));
+    if (next === "questions") setQuestion(to.question ?? "");
     if (next === "documents") {
       setPathsOnly(to.paths === "1");
       setQuery(to.q ?? "");
@@ -621,6 +627,7 @@ export function ArchitectureView({
           }
         : {}),
       ...(view === "changes" ? { with: baseline } : {}),
+      ...(view === "questions" ? { question } : {}),
       rev:
         index && activeRevision && index.id !== activeRevision ? index.id : "",
       edit: planning || editing ? "1" : "",
@@ -1012,7 +1019,7 @@ export function ArchitectureView({
               inspect={inspect}
             />
           )}
-          {view !== "versions" && (
+          {view !== "versions" && view !== "questions" && (
             <ArchitectureViewRevisions
               picker={view === "changes"}
               showHistory={() => setView("changes")}
@@ -1050,7 +1057,16 @@ export function ArchitectureView({
               }}
             />
           </Activity>
-          {view === "versions" ? null : view === "changes" ? (
+          {view === "questions" && (
+            <QuestionsView
+              selected={question}
+              onSelect={setQuestion}
+              changes={planningChange.count}
+              onOpenRecord={onOpenPlanRecord}
+            />
+          )}
+          {view === "versions" || view === "questions" ? null : view ===
+            "changes" ? (
             <ArchitectureViewChanges
               index={index}
               revisions={revisions}

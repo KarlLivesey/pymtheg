@@ -3981,6 +3981,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           [row.askedIn, row.waitsForYou, row.holdsUp],
           [name, true, 1],
         );
+        const mineToo = await readQuestion({ ...at, question: here, you: sam });
+        assert.deepEqual(
+          [mineToo.waitsForYou, mineToo.youDecide],
+          [true, true],
+        );
         const planned = (await planBuildOrder(at)).revision;
         const given = await answer(here, sam, { choice: "a" });
         assert.deepEqual([given.askedIn, given.waitsFor], [name, undefined]);

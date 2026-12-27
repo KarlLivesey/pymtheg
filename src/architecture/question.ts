@@ -259,7 +259,15 @@ const inOneLine = (text: string) => {
 export function meaningOf(
   turns: readonly Partial<Answer>[],
   index: number,
-): { title: string; text: string; saidBy: string | undefined } | undefined {
+):
+  | {
+      title: string;
+      text: string;
+      /** The choice it is, by its ID: two offers may word theirs alike. */
+      choice: string | undefined;
+      saidBy: string | undefined;
+    }
+  | undefined {
   const { agrees, by, choice, choices, pick, ...turn } = turns[index]!;
   // An offer's words lead to its choices. They are none of the answer.
   const words = choices ? undefined : turn.words;
@@ -275,6 +283,7 @@ export function meaningOf(
     title:
       (choices ? undefined : turn.title) ?? base?.title ?? inOneLine(words!),
     text: [base?.text, words].filter(Boolean).join("\n\n"),
+    choice: agreed ? agreed.choice : chosen?.id,
     saidBy: agreed ? agreed.saidBy : by?.name,
   };
 }
@@ -544,6 +553,18 @@ export const sameTurn = (a: object, b: object) => {
   });
   return sameSortedJson(one, other);
 };
+
+/** Whether an answer `by` them would settle it now. It is tried, so that no
+ * other rule says who may. That it waits for them does not: they may only
+ * have been asked back. */
+export const wouldSettle = (
+  asked: Asked,
+  answers: readonly Answer[],
+  by: Who,
+) =>
+  conversation(asked, [...answers, { by, at: "", words: "so" }]).settled
+    ?.turn ===
+  answers.length + 1;
 
 /** What an asker goes on with while the question is open. */
 export function goingOnWith(turns: readonly Partial<Answer>[]) {

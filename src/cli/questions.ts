@@ -26,6 +26,7 @@ import {
   type QuestionRow,
   type Resting,
 } from "../architecture/questions-read.js";
+import { nameInGit } from "../project/git-name.js";
 import { errorMessage } from "../shared/error-message.js";
 import { initialiseForCliWrite } from "./main-trust.js";
 import { designWaits } from "./waiting.js";
@@ -65,22 +66,6 @@ An agent says so: --agent NAME.
 
 const usage = (message: string) =>
   new PlanVersionError("invalid-input", message);
-
-/** The name Git has for whoever works here, in a trusted project. */
-async function nameInGit(root: string, signal: AbortSignal) {
-  const { readLocalTrust } = await import("../project/local-trust.js");
-  if ((await readLocalTrust(root))?.trust !== "trusted") return undefined;
-  const { safeGit } = await import("../shared/safe-git.js");
-  const found = await safeGit(["config", "--get", "user.name"], {
-    cwd: root,
-    signal,
-    timeoutMs: 10_000,
-    maxBytes: 4096,
-  });
-  return found?.kind === "exited" && found.code === 0
-    ? found.stdout.trim().slice(0, 120) || undefined
-    : undefined;
-}
 
 async function fromFile<T>(path: string, schema: z.ZodType<T>): Promise<T> {
   let value: unknown;
