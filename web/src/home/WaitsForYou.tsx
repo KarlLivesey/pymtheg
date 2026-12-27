@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MIT
 // The questions that wait for whoever is here: the first is answered in place,
-// the others lead to it in the plan. Nothing waits: nothing is shown.
+// the next is named below it. Nothing waits: nothing is shown.
 import { useRef, useState } from "react";
 import type { PlanList } from "../../../src/shared/plan-list";
 import type { QuestionPage } from "../../../src/studio/questions-protocol";
 import { writeAddress } from "../address";
 import { QuestionDetail } from "../questions/QuestionDetail";
-import { QuestionSign } from "../questions/QuestionSign";
-import { feedbackWords, rowWords } from "../questions/question-words";
 import type { QuestionsWaiting } from "../questions/useQuestionsWaiting";
 import { follow } from "../Rail";
 import { Button } from "../ui/Button";
@@ -81,28 +79,19 @@ export function WaitsForYou({
   const { list, count, readAgain } = waiting,
     { id, detail, next } = open;
   const part = useRef<HTMLElement>(null);
-  const rows = (list.value?.items ?? []).filter(
+  const [then] = (list.value?.items ?? []).filter(
     (one) => one.waitsForYou && one.question !== id,
   );
   const isWaiting = !!detail.value?.waitsForYou;
-  const more = count - rows.length - (isWaiting ? 1 : 0);
-  const you = list.value?.readAs ?? null;
-  if (!list.error && !id && !rows.length) return null;
+  const more = count - (then ? 1 : 0) - (isWaiting ? 1 : 0);
+  if (!list.error && !id && !then) return null;
   return (
     <section
       ref={part}
       className="home-waits"
-      aria-labelledby="home-waits-title"
+      aria-label="Waits for you"
       tabIndex={-1}
     >
-      <header>
-        <h2 id="home-waits-title">Waits for you</h2>
-        {count > 0 ? (
-          <span className="home-number">{count.toLocaleString("en")}</span>
-        ) : (
-          list.value && <span className="home-quiet">nothing more</span>
-        )}
-      </header>
       {list.error && (
         <NotRead error={list.error} rows={0} onRetry={readAgain} />
       )}
@@ -132,55 +121,33 @@ export function WaitsForYou({
           Next question
         </Button>
       )}
-      {rows.length > 0 && (
-        <ul>
-          {rows.map((row) => (
-            <li key={row.question}>
-              <QuestionLink question={row.question} onOpen={onQuestion}>
-                <QuestionSign
-                  look="yours"
-                  isFeedback={row.kind === "feedback"}
-                />
-                <span>
-                  <strong>{row.title}</strong>
-                  <small>
-                    {row.kind === "feedback"
-                      ? feedbackWords(row, you)
-                      : rowWords(row, you)}
-                  </small>
-                </span>
-              </QuestionLink>
-            </li>
-          ))}
-        </ul>
-      )}
-      {more > 0 && (
-        <button
-          type="button"
-          className="text-link"
-          onClick={() => onQuestion("")}
-        >
-          {more.toLocaleString("en")} more
-        </button>
+      {then && (
+        <p className="home-then">
+          {id ? "Then: " : "It waits for you: "}
+          <a
+            href={writeAddress({
+              view: "plan",
+              show: "questions",
+              question: then.question,
+            })}
+            onClick={(event) => follow(event, () => onQuestion(then.question))}
+          >
+            {then.title}
+          </a>
+          {more > 0 && (
+            <>
+              {" and "}
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => onQuestion("")}
+              >
+                {more.toLocaleString("en")} more
+              </button>
+            </>
+          )}
+        </p>
       )}
     </section>
   );
 }
-
-const QuestionLink = ({
-  question,
-  onOpen,
-  children,
-}: {
-  question: string;
-  onOpen: (question: string) => void;
-  children: React.ReactNode;
-}) => (
-  <a
-    href={writeAddress({ view: "plan", show: "questions", question })}
-    className="home-asked"
-    onClick={(event) => follow(event, () => onOpen(question))}
-  >
-    {children}
-  </a>
-);

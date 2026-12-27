@@ -1,71 +1,81 @@
 /* SPDX-License-Identifier: MIT */
 .home {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 460px);
+  grid-template-columns: minmax(0, 660px) minmax(280px, 1fr);
   grid-template-rows: auto 1fr;
+  gap: 0 64px;
   flex: 1 0 auto;
+  padding: 0 var(--space-8) var(--space-8) 40px;
   background: var(--canvas);
 }
 .home-top {
   grid-column: 1 / -1;
-}
-.home-top > .home-failed {
-  padding: var(--space-4) var(--space-4) 0;
-}
-.home-unread {
-  padding: var(--space-6) var(--space-4);
-}
-.home-main {
   min-width: 0;
 }
-:is(.home-next, .home-waits) {
-  padding: var(--space-4) var(--space-6) var(--space-6) var(--space-4);
+.home-top > .home-failed {
+  padding: var(--space-4) 0;
 }
-.home-first-awaited {
-  padding: var(--space-4);
+.home-unread {
+  padding: var(--space-6) 40px;
 }
-.home-waits + .home-next {
-  padding-top: 0;
-}
-.home-question {
-  margin-bottom: var(--space-2);
-  padding: var(--space-4);
-  border-radius: var(--corner-panel);
+.home-main {
+  display: grid;
+  gap: 40px;
+  align-content: start;
+  min-width: 0;
 }
 .home-waits > .button {
-  margin: var(--space-1) 0 var(--space-3);
+  margin-top: var(--space-4);
 }
-.home-asked {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--corner);
-  color: var(--ink);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.home-asked:hover {
-  background: var(--surface);
-}
-.home-asked :is(strong, small) {
-  display: block;
-}
-.home-asked small {
+.home .home-then {
+  margin-top: var(--space-4);
   color: var(--ink-2);
-  font-size: var(--text-body);
 }
-.home-waits > .text-link {
-  min-height: 24px;
-  margin: var(--space-2) var(--space-4);
+.home-then a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.home-then a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+/* The question is what one reads first; who asked it stands below. */
+.home-question .question-page {
+  max-width: none;
+}
+.home-question .question-page > header h2 {
+  font-size: var(--text-question);
+  line-height: 1.2;
+}
+.home-question .question-page > header .question-meta {
+  order: 1;
+}
+.home-question .question-page > header .question-text {
+  order: 2;
+  max-width: 62ch;
+}
+.home-question .question-page > header .question-sign {
+  display: none;
+}
+/* Beside choices, one's own words are a line until one writes in it. */
+.home-question .answer-choices ~ textarea:placeholder-shown:not(:focus) {
+  min-height: 42px;
+  height: 42px;
+  border-style: dashed;
+  background: none;
+}
+.home-question
+  .answer-field[aria-busy="false"]:has(.answer-choices):has(
+    textarea:placeholder-shown:not(:focus)
+  ):not(:has(.answer-actions :focus))
+  .answer-actions {
+  display: none;
 }
 .home-beside {
   display: grid;
   align-content: start;
-  gap: var(--space-8);
+  gap: 40px;
   min-width: 0;
-  padding: var(--space-4) var(--space-6) var(--space-6);
-  border-left: 1px solid transparent;
 }
 .home section > header {
   display: flex;
@@ -78,11 +88,8 @@
 .home section > header > h2 {
   margin: 0;
   font-family: var(--title);
-  font-size: var(--text-group);
-  line-height: 28px;
-}
-.home-next .version-progress {
-  margin-left: auto;
+  font-size: var(--text-question);
+  line-height: 1.2;
 }
 .home p {
   margin: 0;
@@ -108,28 +115,25 @@
 :is(.home-row, .home-wrong):hover {
   background: var(--surface);
 }
-.home-first,
-.home-row {
-  display: grid;
-  grid-template-columns: 14px minmax(32px, max-content) minmax(0, 1fr);
-  gap: var(--space-3);
-}
 .home-first {
-  margin-bottom: var(--space-2);
-  padding: var(--space-4);
-  border-radius: var(--corner-panel);
-  background: var(--surface);
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: var(--space-3);
+  margin: 0 calc(-1 * var(--space-3)) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--corner);
 }
 .home-first:hover {
-  background: var(--selection);
+  background: var(--surface);
 }
-.home-first > :is(.state-mark, code) {
+.home-first > .state-mark {
   align-self: start;
-  margin-top: 5px;
+  margin-top: 6px;
 }
 .home-first strong {
-  display: block;
-  font-size: var(--text-title);
+  font-family: var(--title);
+  font-size: var(--text-group);
+  font-weight: 640;
   line-height: 1.3;
 }
 .home-first > span > span {
@@ -149,7 +153,7 @@
   color: var(--ink-2);
 }
 /* Two lines of a name at most: the whole of it is in the record. */
-:is(.home-first strong, .home-name, .home-wrong strong) {
+:is(.home-name, .home-wrong strong) {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -165,10 +169,19 @@
   padding: var(--space-2) 0;
 }
 .home-row {
-  grid-template-columns: 14px minmax(32px, max-content) minmax(0, 1fr) auto;
+  display: flex;
+  gap: var(--space-3);
   align-items: center;
   min-height: var(--row);
-  padding: 0 var(--space-4);
+  margin: 0 calc(-1 * var(--space-3));
+  padding: 0 var(--space-3);
+}
+.home-name {
+  flex: 0 1 auto;
+  font-weight: 500;
+}
+.home-row :is(code, .home-why) {
+  flex: none;
 }
 .home-row.waits .home-name,
 .home-why {
@@ -176,7 +189,16 @@
 }
 .home-next > .text-link {
   min-height: 24px;
-  margin: var(--space-2) var(--space-4);
+  margin: var(--space-2) 0 0 26px;
+}
+.home-unsaid {
+  display: block;
+  color: var(--ink-2);
+}
+.home-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
 }
 .home-number {
   color: var(--lichen);
@@ -210,12 +232,15 @@
   display: grid;
   justify-items: start;
   gap: var(--space-2);
-  padding: var(--space-6) 0;
+  padding: var(--space-1) 0 var(--space-3);
 }
 .home-none h3 {
   margin: 0;
-  font-size: var(--text-title);
+  font-size: var(--text-lead);
   line-height: 1.3;
+}
+.home-none ~ .text-link {
+  margin-left: 0;
 }
 .home-none p {
   max-width: 62ch;
@@ -243,45 +268,40 @@
   border-radius: var(--corner);
   background: var(--line);
 }
+@media (max-width: 1100px) {
+  .home {
+    gap: 0 var(--space-8);
+    padding-inline: var(--space-6);
+  }
+}
 @media (max-width: 920px) {
+  .home {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    gap: 40px 0;
+    padding-inline: var(--space-4);
+  }
   /* What is below comes into sight only where it stays. */
   .home-first-awaited {
     min-height: 100vh;
   }
-  .home {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto 1fr;
-  }
-  .home-beside {
-    border-top: 1px solid transparent;
-    border-left: 0;
-  }
-  :is(.home-next, .home-waits, .home-beside) {
-    padding-inline: var(--space-3);
-  }
 }
 @media (max-width: 700px) {
   .home {
+    gap: var(--space-8) 0;
     min-height: calc(100vh - 100px);
   }
-  .home-next .version-progress {
-    margin-left: 0;
-  }
-  .home-question {
-    padding: var(--space-3);
-  }
-  .home-first {
-    grid-template-columns: 14px minmax(28px, max-content) minmax(0, 1fr);
-    gap: var(--space-2);
-    padding: var(--space-3);
-  }
   .home-row {
-    grid-template-columns: 14px minmax(28px, max-content) minmax(0, 1fr);
-    gap: 0 var(--space-2);
-    padding: var(--space-1) var(--space-3);
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    padding-block: var(--space-1);
+  }
+  .home-name {
+    max-width: calc(100% - 90px);
   }
   .home-why {
-    grid-column: 3;
+    flex-basis: 100% !important;
+    padding-left: 26px;
   }
   .home-why:empty {
     display: none;

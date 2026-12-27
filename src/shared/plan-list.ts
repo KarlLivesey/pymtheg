@@ -100,6 +100,41 @@ export interface PlanListRow {
   /** The text uniquely names this record. */
   exact?: true;
 }
+/** How a record of the roof stands. */
+export interface SlateKind {
+  state: string;
+  kind: string;
+  /** Its code and the plan have come apart. */
+  drift?: true;
+  /** The questions it cannot be built before, by their IDs, also through
+   * others it waits for; an open question is its own. */
+  waitsForAnswers?: string[];
+}
+export interface SlateCount extends SlateKind {
+  count: number;
+}
+export interface PlanSlate extends SlateKind {
+  id: string;
+  title: string;
+}
+/** A group of the open version. */
+export interface PlanCourse {
+  /** Empty for the records in no group. */
+  name: string;
+  total: number;
+  done: number;
+  counts: SlateCount[];
+  /** Each of its records, in the plan's order; none where there are too many
+   * in one of the groups to be told apart. */
+  slates?: PlanSlate[];
+}
+export interface PlanRoof {
+  courses: PlanCourse[];
+  /** Groups beside these, with less to do. */
+  others: number;
+  /** Of the whole version, those groups too. */
+  counts: SlateCount[];
+}
 export interface PlanList {
   revision: string;
   /** What the rows were read from: pages with another do not go together. */
@@ -125,6 +160,8 @@ export interface PlanList {
   ready?: number;
   /** Next: the version they are of; none before the first. */
   version?: PlanListVersion;
+  /** Next, where it was asked for: the version by its groups. */
+  roof?: PlanRoof;
   /** Attention: records that do not say when they are done, which are not
    * among them. */
   withoutCheck?: number;

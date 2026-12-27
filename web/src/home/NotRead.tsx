@@ -3,12 +3,16 @@
 import { Button } from "../ui/Button";
 
 /** Once what was asked for stands in its place, the focus stays with the part
- * it was in. */
+ * it was in; where that has nothing to say any more, with the page. */
 export function keepFocus(node: HTMLElement | null) {
-  const part = node?.closest("section");
+  const part = node?.closest("section"),
+    page = part?.parentElement?.closest("section");
   return () => {
-    if (node?.contains(document.activeElement))
-      part?.focus({ preventScroll: true });
+    if (!node?.contains(document.activeElement)) return;
+    part?.focus({ preventScroll: true });
+    queueMicrotask(() => {
+      if (!part?.isConnected) page?.focus({ preventScroll: true });
+    });
   };
 }
 

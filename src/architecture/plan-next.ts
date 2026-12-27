@@ -271,6 +271,9 @@ export function* openWork(
   waits: number;
   /** How many wait for it. */
   awaited: number;
+  /** The questions it cannot be built before, also through others it waits
+   * for; an open question is its own. */
+  asks: string[];
   work: WorkKind;
 }> {
   const open = table.openVersion(db);
@@ -287,17 +290,25 @@ export function* openWork(
   for (const on of waits.values())
     for (const item of on.keys())
       awaited.set(item, (awaited.get(item) ?? 0) + 1);
+  // What a record waits for comes before it.
+  const asked = new Map<string, string[]>();
   for (const item of sequence) {
     const on = waits.get(item)!;
+    const { kind } = plan.records.progressFacts(item) ?? {};
+    const asks =
+      kind === "question"
+        ? [item]
+        : [...new Set([...on.keys()].flatMap((one) => asked.get(one) ?? []))]
+            .sort()
+            .slice(0, waitsTold);
+    if (asks.length) asked.set(item, asks);
     yield {
+      asks,
       awaited: awaited.get(item) ?? 0,
       item,
       waitsFor: [...on.keys()].slice(0, waitsTold),
       waits: on.size,
-      work: workFor(
-        plan.records.progressFacts(item)?.kind,
-        order[position.get(item)!]!.state,
-      ),
+      work: workFor(kind, order[position.get(item)!]!.state),
     };
   }
 }

@@ -1,0 +1,220 @@
+/* SPDX-License-Identifier: MIT */
+.roof {
+  display: grid;
+  grid-template-columns: minmax(0, 880px) auto;
+  justify-content: start;
+  gap: var(--space-4) var(--space-8);
+  align-items: end;
+  --line-high: 26px;
+  --apart: 2px;
+}
+.roof[data-narrow] {
+  --apart: 1px;
+}
+.roof-courses {
+  display: grid;
+  grid-template-columns: minmax(64px, max-content) max-content minmax(0, 1fr);
+  gap: 2px var(--space-4);
+}
+.roof-course {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+}
+.roof-name {
+  max-width: 11rem;
+  overflow: hidden;
+  line-height: var(--line-high);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.roof-name a {
+  color: inherit;
+  text-decoration: none;
+}
+.roof-name a:hover,
+.roof-name a:focus-visible {
+  text-decoration: underline;
+}
+.roof-done {
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-high);
+}
+.roof-lines {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  container-type: inline-size;
+}
+.roof-line {
+  display: flex;
+  gap: var(--apart);
+  --wide: min(52px, (100cqw - 16px) / var(--longest));
+}
+/* Each course covers the joints of the one below it. */
+.roof-course:nth-child(odd) .roof-line:nth-child(odd),
+.roof-course:nth-child(even) .roof-line:nth-child(even) {
+  padding-left: min(16px, var(--wide) / 3);
+}
+.roof-slate {
+  --laid: 0%;
+  --edge: var(--slate-open);
+  --tone: var(--slate);
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  width: calc(var(--wide) * var(--cut, 1) - var(--apart));
+  height: var(--line-high);
+  border: 1.4px solid var(--edge);
+  border-radius: 0 0 4px 4px;
+  /* It is laid from below while one looks. */
+  background: linear-gradient(var(--tone), var(--tone)) bottom / 100%
+    var(--laid) no-repeat;
+  background-origin: border-box;
+  transition:
+    background-size var(--calm),
+    border-color var(--calm),
+    transform var(--quick);
+}
+.roof[data-narrow] .roof-line .roof-slate {
+  border-width: 1px;
+  border-radius: 0 0 2px 2px;
+}
+.roof-slate.laid {
+  --laid: 100%;
+  --edge: var(--tone);
+}
+.roof-slate.half {
+  --laid: 50%;
+}
+.roof-slate.waits {
+  --laid: 100%;
+  --tone: var(--slate-waits) !important;
+  --edge: var(--slate-waits-edge);
+}
+/* With the hole for its nail, as the small one has: known without colour. */
+.roof-slate.waits {
+  --hole: 4px;
+  background:
+    radial-gradient(
+      circle,
+      var(--canvas) calc(var(--hole) - 0.5px),
+      var(--edge) var(--hole) calc(var(--hole) + 1px),
+      transparent calc(var(--hole) + 1.5px)
+    ),
+    var(--tone);
+  background-origin: border-box;
+}
+.roof[data-narrow] .roof-line .roof-slate.waits {
+  --hole: 1px;
+}
+.roof-legend .roof-slate.waits {
+  --hole: 2px;
+}
+.roof-slate.slipped {
+  --laid: 100%;
+  --edge: var(--slate-waits-edge);
+  z-index: 1;
+  transform: rotate(7deg) translateY(3px);
+  transform-origin: 4px 0;
+}
+a.roof-slate:is(:hover, :focus-visible) {
+  z-index: 2;
+  transform: translateY(-2px);
+}
+a.roof-slate.slipped:is(:hover, :focus-visible) {
+  transform: rotate(7deg) translateY(1px);
+}
+/* Its name and how it stands. */
+a.roof-slate:is(:hover, :focus-visible)::after {
+  content: attr(data-says);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: max-content;
+  max-width: 280px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--corner);
+  background: var(--rail);
+  box-shadow: var(--shadow);
+  color: var(--rail-ink-strong);
+  font-size: var(--text-body);
+  line-height: 1.4;
+  pointer-events: none;
+}
+/* Not over the title above the first of them. */
+.roof-course:first-child
+  .roof-line:first-child
+  a.roof-slate:is(:hover, :focus-visible)::after {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+a.roof-slate[data-late]::after {
+  right: 0;
+  left: auto !important;
+}
+a.roof-slate.slipped:is(:hover, :focus-visible)::after {
+  transform: rotate(-7deg);
+}
+.roof-others {
+  grid-column: 1 / -1;
+  margin: var(--space-1) 0 0;
+  color: var(--ink-2);
+}
+.roof-legend {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 10rem;
+  margin: 0;
+  padding: 0;
+  color: var(--ink-2);
+  font-size: var(--text-body);
+  list-style: none;
+}
+.roof-legend li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.roof-legend .roof-slate {
+  width: 13px;
+  height: 13px;
+}
+@media (max-width: 1100px) {
+  .roof {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .roof-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+  }
+}
+@media (max-width: 700px) {
+  .roof-courses {
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .roof-name {
+    max-width: 14rem;
+  }
+  .roof-lines {
+    grid-column: 1 / -1;
+  }
+}
+@media (forced-colors: active) {
+  .roof-slate {
+    --tone: CanvasText !important;
+    --edge: CanvasText !important;
+    forced-color-adjust: none;
+  }
+  .roof-slate.waits {
+    --laid: 100%;
+    --tone: Highlight !important;
+  }
+  a.roof-slate::after {
+    border: 1px solid CanvasText;
+  }
+}

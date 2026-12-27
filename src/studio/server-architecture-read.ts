@@ -404,6 +404,7 @@ export async function architectureReadRoutes({
             conflicts: param("conflicts") === "1",
             withoutCheck: param("withoutCheck") === "1",
             withoutQuestions: param("withoutQuestions") === "1",
+            withRoof: param("withRoof") === "1",
             offset: number("offset", 0, Number.MAX_SAFE_INTEGER),
             limit: Math.max(1, number("limit", 100, 1000)),
           },

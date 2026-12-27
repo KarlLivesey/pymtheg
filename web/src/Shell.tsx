@@ -117,7 +117,13 @@ export function Shell({
           inert={blocked || isCovered}
           hidden={isCovered}
         >
-          <h1 id="place-name">{placeNames[place]}</h1>
+          {/* Home's own title says how the project stands. */}
+          <h1
+            id="place-name"
+            className={place === "home" ? "sr-only" : undefined}
+          >
+            {placeNames[place]}
+          </h1>
           <div className="where-slot" ref={setWhere} />
           <div className="where-search">{search}</div>
           {/* A phone has no key for it, and its other places are taken. */}
