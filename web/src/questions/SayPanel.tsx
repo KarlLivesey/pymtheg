@@ -25,6 +25,7 @@ import {
 import { aboutOf, aboutWords, type AskedAbout } from "./asked-about";
 import {
   dropSayDraft,
+  giveBackSayDraft,
   keepSayDraft,
   sayDraft,
   useSayDraft,
@@ -242,13 +243,7 @@ function SayForm({
   const reason = isSaving ? "Sending…" : words ? undefined : "Write it first";
   const fail = (why: string) => {
     setTrouble(why);
-    // Closed and opened again meanwhile, another text can stand in its place.
-    const now = sayDraft();
-    if (!now?.words.includes(draft.words))
-      keepSayDraft({
-        ...draft,
-        words: [draft.words, now?.words].filter(Boolean).join("\n\n"),
-      });
+    giveBackSayDraft(draft);
     if (!isOpen.current)
       onFailed(`${why} It is kept: open Say something again`);
   };
@@ -287,8 +282,7 @@ function SayForm({
                   "you have begun something else. Send or clear that first",
                 );
               await takeBackSaid(question, by);
-              // The words are there to be sent anew.
-              keepSayDraft(draft);
+              giveBackSayDraft(draft);
             },
       });
     } catch (error) {
