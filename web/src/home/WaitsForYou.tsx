@@ -5,7 +5,6 @@ import { useRef, useState } from "react";
 import type { PlanList } from "../../../src/shared/plan-list";
 import type { QuestionPage } from "../../../src/studio/questions-protocol";
 import { writeAddress } from "../address";
-import { shownRecordId } from "../display";
 import { QuestionDetail } from "../questions/QuestionDetail";
 import { QuestionSign } from "../questions/QuestionSign";
 import { rowWords } from "../questions/question-words";
@@ -49,28 +48,22 @@ export function useOpenQuestion(waiting: QuestionsWaiting): OpenQuestion {
   };
 }
 
-/** The plan's list without the questions that are asked above it; what waits
- * for one of them waits for an answer. */
-export function withoutAsked(
+/** The plan's list, where what waits for an answer says whether it is theirs
+ * to give. */
+export function withAnswers(
   read: Read<PlanList>,
   { list }: QuestionsWaiting,
 ): Read<PlanList> {
   if (!read.value) return read;
-  const asked = new Set(
-    list.value?.items.flatMap((one) => (one.waitsForYou ? one.question : [])),
-  );
-  const items = read.value.items
-    .filter(({ id }) => !asked.has(shownRecordId(id)))
-    .map((row) =>
-      row.trouble?.waitsOn && asked.has(row.trouble.waitsOn)
-        ? {
-            ...row,
-            trouble: { ...row.trouble, brief: "waits for your answer" },
-          }
-        : row,
-    );
-  const total = read.value.total - (read.value.items.length - items.length);
-  return { ...read, value: { ...read.value, items, total } };
+  const yours = new Set(list.value?.yours);
+  const items = read.value.items.map((row) => {
+    const { trouble } = row,
+      on = trouble?.waitsForAnswer;
+    if (!trouble || on === undefined) return row;
+    const brief = `waits for ${yours.has(on) ? "your" : "an"} answer`;
+    return { ...row, trouble: { ...trouble, brief } };
+  });
+  return { ...read, value: { ...read.value, items } };
 }
 
 export function WaitsForYou({

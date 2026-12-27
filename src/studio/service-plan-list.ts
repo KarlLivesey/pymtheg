@@ -61,6 +61,8 @@ export interface PlanListAsk {
   conflicts?: boolean;
   /** Attention: the records that do not say when they are done instead. */
   withoutCheck?: boolean;
+  /** Next and Attention: they have a place of their own. */
+  withoutQuestions?: boolean;
   offset: number;
   limit: number;
 }
@@ -304,13 +306,13 @@ function withGroups(db: Database, rows: PlanListRow[]): PlanListRow[] {
 
 /** The rows of `from` (a table of records by `plan:` ID, as `w`) that the
  * filters keep, in `order`: the IDs of one page and how many there are,
- * with the sum of `ready` over them. */
+ * with the sum of `ready` over them, and the questions left out of them. */
 function kept(
   { ask, view, store, current, stateOf, group }: Reading,
   from: string,
   order: string,
   ready: string,
-) {
+): { total: number; ready: number; ids: string[]; questions?: number } {
   const { db } = store;
   const words = (ask.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   // The plan's own rows, where they are those of what is shown.
@@ -329,6 +331,8 @@ function kept(
         word,
       ]);
     const args = conditions.flatMap(([, ...bound]) => bound);
+    const isQuestion = "IFNULL(r.kind, '') = 'question'";
+    if (ask.withoutQuestions) conditions.push([`NOT ${isQuestion}`]);
     const rows =
       `FROM ${from} AS w` +
       (conditions.length || ready.includes("s.") || order.includes("s.")
@@ -344,6 +348,17 @@ function kept(
     return {
       total: Number(count.n),
       ready: Number(count.ready ?? 0),
+      ...(ask.withoutQuestions
+        ? {
+            questions: Number(
+              db
+                .prepare(
+                  `SELECT COUNT(*) AS n ${rows.replace(`NOT ${isQuestion}`, isQuestion)}`,
+                )
+                .get(...args)!.n,
+            ),
+          }
+        : {}),
       ids: db
         .prepare(`SELECT w.id ${rows} ORDER BY ${order} LIMIT ? OFFSET ?`)
         .all(...args, ask.limit, ask.offset)
@@ -354,7 +369,8 @@ function kept(
   const records = planningRecordsFor(store, view);
   const ids: string[] = [];
   let total = 0,
-    free = 0;
+    free = 0,
+    questions = 0;
   const all = db
     .prepare(
       `SELECT w.id, ${ready} AS ready FROM ${from} AS w LEFT JOIN temp.standing AS s ON s.id = substr(w.id, 6) ORDER BY ${order}`,
@@ -376,22 +392,36 @@ function kept(
         !words.every((word) => text.includes(word))
       )
         continue;
+      if (ask.withoutQuestions && record.kind === "question") {
+        questions++;
+        continue;
+      }
       free += Number(row.ready);
       if (total++ >= ask.offset && ids.length < ask.limit) ids.push(id);
     }
   }
-  return { total, ready: free, ids };
+  return {
+    total,
+    ready: free,
+    ids,
+    ...(ask.withoutQuestions ? { questions } : {}),
+  };
 }
 
 /** The rows of `ids`, in their order. */
 function rowsOf(
   { ask, view, store, stateOf }: Reading,
-  { total, ids }: { total: number; ids: readonly string[] },
+  {
+    total,
+    ids,
+    questions,
+  }: { total: number; ids: readonly string[]; questions?: number },
 ): Listed {
   const records = planningRecordsFor(store, view).getMany(ids);
   const end = ask.offset + ask.limit;
   return {
     total,
+    ...(questions === undefined ? {} : { questions }),
     offset: ask.offset,
     nextOffset: end < total ? end : null,
     owners: [],
@@ -406,6 +436,16 @@ function rowsOf(
   };
 }
 
+/** Which of these records of the plan are questions. */
+function questionsAmong({ store, view }: Reading, ids: readonly string[]) {
+  const records = planningRecordsFor(store, view).getMany(
+    ids.map((id) => "plan:" + id),
+  );
+  return new Set(
+    ids.filter((id) => records.get("plan:" + id)?.kind === "question"),
+  );
+}
+
 /** The open version's work: what can start first, then the rest, each after
  * what it waits for. One whose code cannot be found is no start. */
 function nextList(reading: Reading): Listed {
@@ -417,19 +457,30 @@ function nextList(reading: Reading): Listed {
   const waits = db.prepare(
     "SELECT waits_for ->> 0 AS waits_for, waits, awaited FROM temp.ordered WHERE id = ?",
   );
+  const first = new Map(
+    listed.items.map(({ id }) => [id, waits.get(id)!] as const),
+  );
+  const isQuestion = questionsAmong(
+    reading,
+    [...first.values()].flatMap(({ waits: n, waits_for }) =>
+      n ? [String(waits_for)] : [],
+    ),
+  );
   return {
     ...listed,
     ready: found.ready,
     items: listed.items.map((row) => {
-      const { waits_for, waits: n, awaited } = waits.get(row.id)!;
+      const { waits_for, waits: n, awaited } = first.get(row.id)!;
       const trouble: RowTrouble | undefined =
         wrong.get(row.id) ??
         (n
           ? {
               brief: `waits for ${String(waits_for)}`,
-              waitsOn: String(waits_for),
               more: Number(n) - 1,
               waits: true,
+              ...(isQuestion.has(String(waits_for))
+                ? { waitsForAnswer: String(waits_for) }
+                : {}),
             }
           : awaited
             ? {

@@ -89,7 +89,12 @@ export async function questionsRoute({
   };
   try {
     if (page && url.pathname === "/api/questions") {
-      const list = await listQuestions({ ...input, ...page, you });
+      const list = await listQuestions({
+        ...input,
+        ...page,
+        you,
+        withYours: !!page.first,
+      });
       const waits = page.first && list.items.find((one) => one.waitsForYou);
       const first = waits && {
         ...(await readQuestion({ ...input, question: waits.question, you })),

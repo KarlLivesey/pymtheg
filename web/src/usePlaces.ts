@@ -44,7 +44,12 @@ export interface ViewRequest {
   view: string;
   /** Its filters; without them the view is shown as it was left. */
   filter?:
-    | { kind?: string; state?: string; withoutCheck?: boolean }
+    | {
+        kind?: string;
+        state?: string;
+        withoutCheck?: boolean;
+        withoutQuestions?: boolean;
+      }
     | undefined;
   /** Where in it to go on: the form of the next version, or the reviews. */
   at?: ViewPart | undefined;

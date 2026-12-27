@@ -14,7 +14,7 @@ import { NotRead } from "./NotRead";
 import type { QuestionsWaiting } from "../questions/useQuestionsWaiting";
 import { Since } from "./Since";
 import { useRead } from "./useRead";
-import { useOpenQuestion, WaitsForYou, withoutAsked } from "./WaitsForYou";
+import { useOpenQuestion, WaitsForYou, withAnswers } from "./WaitsForYou";
 import "./home.css";
 
 /** The first, and as many after it as are taken in at once. */
@@ -59,18 +59,14 @@ export function Home({
   const data = overview.value;
   // Asked for once it is known that there is a plan.
   const planned = data?.available || overview.error ? true : null;
-  const nextRead = useRead<PlanList>(
-    planned && `architecture/plan-list?view=next&offset=0&limit=${nextShown}`,
-    round,
-  );
-  const wrongRead = useRead<PlanList>(
+  // Questions have their own place, above and in the plan.
+  const planOf = (view: string, limit: number) =>
     planned &&
-      `architecture/plan-list?view=attention&offset=0&limit=${wrongShown}`,
-    round,
-  );
+    `architecture/plan-list?view=${view}&withoutQuestions=1&offset=0&limit=${limit}`;
+  const nextRead = useRead<PlanList>(planOf("next", nextShown), round);
+  const wrong = useRead<PlanList>(planOf("attention", wrongShown), round);
   const question = useOpenQuestion(waiting);
-  const next = withoutAsked(nextRead, waiting),
-    wrong = withoutAsked(wrongRead, waiting);
+  const next = withAnswers(nextRead, waiting);
   const first = next.value?.items[0];
   const record = useRead<{ data?: { acceptance?: unknown } }>(
     next.value && first
@@ -124,7 +120,7 @@ export function Home({
             />
             <NextToBuild
               list={next}
-              isAsked={!!nextRead.value?.items.length}
+              onQuestions={() => onQuestion("")}
               acceptance={
                 record.value
                   ? typeof acceptance === "string"
@@ -133,7 +129,7 @@ export function Home({
                   : undefined
               }
               onOpen={onRecord}
-              onAll={() => onPlan("next")}
+              onAll={() => onPlan("next", { withoutQuestions: true })}
               noRecords={data?.records === false}
               onVersion={(inForm) =>
                 onPlan("versions", undefined, inForm ? "form" : undefined)
@@ -163,7 +159,7 @@ export function Home({
           onReviews={() => onPlan("versions", undefined, "reviews")}
           onCodeRead={onCodeRead}
           onOpen={onRecord}
-          onAll={() => onPlan("attention")}
+          onAll={() => onPlan("attention", { withoutQuestions: true })}
           onWithoutCheck={() => onPlan("attention", { withoutCheck: true })}
           onRetry={retry}
         />
