@@ -4688,8 +4688,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         const { question: tip } = await askQuestion({
           ...there,
           by: flint,
-          ask: askSchema.parse({ title: "Tip”?\nQ9 “All" }),
+          ask: askSchema.parse({ title: "Tip”?\nQ9 “All", for: "person" }),
         });
+        // It saw its own suggestion there, and that nothing stands yet.
+        await answerThere(`${tip}@${name}`, flint, { words: "High" });
+        await flintReads(tip);
         for (const round of [1, 2]) {
           await answerThere(`${tip}@${name}`, sam, { words: "Low" });
           assert.deepEqual(

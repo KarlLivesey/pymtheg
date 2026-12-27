@@ -130,8 +130,9 @@ function ofAnswer(
   if (!goesBy && !isAwaited) return undefined;
   const turn = turnOf(question),
     wording = answer && wordingOf(answer),
-    // A note of an earlier release does not say which.
-    isSameTurn = !!goesBy && (goesBy.turn ?? turn) === turn;
+    // A note of an earlier release says what stood, and not which answer.
+    isUnsaid = goesBy?.turn === undefined && goesBy?.answer !== undefined,
+    isSameTurn = !!goesBy && (isUnsaid || goesBy.turn === turn);
   if (isSameTurn && goesBy.answer === wording) return undefined;
   const mark = () =>
     void told.set(name, {
