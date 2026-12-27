@@ -43,8 +43,8 @@
   overflow: hidden;
 }
 .version-progress .done {
-  border-color: var(--built);
-  background: var(--built);
+  border-color: var(--slate);
+  background: var(--slate);
 }
 .version-squares .unchecked {
   border-color: var(--lichen);

@@ -95,9 +95,11 @@ export function Rail({
         title={title}
         onClick={(event) => follow(event, () => onGo("home"))}
       >
-        <span className="brand-mark" aria-hidden="true">
-          P<span>15</span>
-        </span>
+        <svg className="brand-mark" viewBox="0 0 26 26" aria-hidden="true">
+          <path d="M8 14h10v9q0 2-2 2h-6q-2 0-2-2z" className="lowest" />
+          <path d="M1 7h11v9q0 2-2 2H3q-2 0-2-2zM14 7h11v9q0 2-2 2h-7q-2 0-2-2z" />
+          <path d="M7 0h12v8q0 2-2 2H9q-2 0-2-2z" className="newest" />
+        </svg>
         <span className="rail-name project-title">{project}</span>
       </a>
       <div className="rail-places">

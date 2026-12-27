@@ -20,7 +20,10 @@
   line-height: 1.25;
 }
 :where(h1, h2) {
+  font-family: var(--title);
   font-size: var(--text-title);
+  font-weight: 640;
+  line-height: 1.2;
 }
 :where(h3) {
   font-size: var(--text-lead);

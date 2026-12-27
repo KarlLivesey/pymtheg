@@ -17,13 +17,13 @@ All shipped third-party components are declared under MIT, Apache-2.0, OFL-1.1, 
 
 ## Summary
 
-106 third-party components are shipped: 10 installed npm dependencies (direct and transitive, production only; 0 optional), 87 packages bundled into `dist-web/`, 2 packages of font files copied there, 3 sources of code the build tools write into `dist-web/` themselves, 2 origins of code embedded inside bundled packages (their notices are in source-file headers that minification removes), 1 vendored grammars, and 1 library compiled into the Go reader (`readers/go/`). Dev-only packages are not shipped and are listed separately at the end.
+107 third-party components are shipped: 10 installed npm dependencies (direct and transitive, production only; 0 optional), 87 packages bundled into `dist-web/`, 3 packages of font files copied there, 3 sources of code the build tools write into `dist-web/` themselves, 2 origins of code embedded inside bundled packages (their notices are in source-file headers that minification removes), 1 vendored grammars, and 1 library compiled into the Go reader (`readers/go/`). Dev-only packages are not shipped and are listed separately at the end.
 
 | Licence (as declared) | Components | What it asks of a redistributor |
 |---|---:|---|
 | MIT | 98 | keep the copyright notice and licence text with copies |
 | Apache-2.0 | 3 | keep the licence text and any NOTICE file; mark files you changed; includes a patent licence that ends for anyone who sues over patents in the work |
-| OFL-1.1 | 2 | keep the copyright notice and licence text with copies; do not sell the font by itself or use its reserved names for a changed one |
+| OFL-1.1 | 3 | keep the copyright notice and licence text with copies; do not sell the font by itself or use its reserved names for a changed one |
 | (MIT OR Apache-2.0) AND Unicode-3.0 | 1 | keep the copyright notice and licence text with copies; keep the licence text and any NOTICE file; mark files you changed; includes a patent licence that ends for anyone who sues over patents in the work; keep the copyright and permission notice with copies |
 | BSD-3-Clause | 1 | keep the copyright notice, conditions and disclaimer; do not use the authors' names to endorse |
 | ISC | 1 | keep the copyright notice and licence text with copies |
@@ -34,7 +34,7 @@ All shipped third-party components are declared under MIT, Apache-2.0, OFL-1.1, 
 - Declared licence disagreeing with the licence file, or text not recognised: @modelcontextprotocol/core@2.4.0, @modelcontextprotocol/server@2.4.0.
 - Components with NOTICE or third-party notice files (their text must travel with redistributions; all are in THIRD-PARTY-NOTICES): typescript@5.9.3 (ThirdPartyNoticeText.txt).
 - Go helper `src/graph/languages/go/toolchain/golinks.go` (shipped as source, run only with the user's own `go`): imports `bufio`, `bytes`, `crypto/sha256`, `encoding/json`, `flag`, `fmt`, `go/ast`, `go/parser`, `go/token`, `go/types`, `io`, `io/fs`, `maps`, `os`, `os/exec`, `path/filepath`, `runtime/debug`, `runtime/metrics`, `sort`, `strings`; standard library only.
-- Fonts: `@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2`, `@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2`, `@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-italic.woff2`, `@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-ext-wght-italic.woff2`, `@fontsource-variable/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-wght-normal.woff2`, `@fontsource-variable/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-ext-wght-normal.woff2`. Images referenced by the web app: none.
+- Fonts: `@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2`, `@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2`, `@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-italic.woff2`, `@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-ext-wght-italic.woff2`, `@fontsource-variable/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-wght-normal.woff2`, `@fontsource-variable/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-ext-wght-normal.woff2`, `@fontsource-variable/ysabeau-office/files/ysabeau-office-latin-wght-normal.woff2`, `@fontsource-variable/ysabeau-office/files/ysabeau-office-latin-ext-wght-normal.woff2`. Images referenced by the web app: none.
 - `dist/` contains only the TypeScript compiler's output of `src/`; no third-party source is copied into it.
 
 ## Licences embedded inside shipped packages
@@ -251,6 +251,7 @@ built bundle's source maps independently, so emitted code from an unlisted origi
 |---|---|---|---|---|---|
 | @fontsource-variable/atkinson-hyperlegible-mono | 5.3.1 | font files copied into dist-web | OFL-1.1 | Copyright 2020-2024 The Atkinson Hyperlegible Mono Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next-mono) AtkinsonHyperlegibleMono-Italic[wght].ttf: Copyright 2020-2024 The Atkinson Hyperlegible Mono Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next-mono) (+1) | https://github.com/fontsource/font-files |
 | @fontsource-variable/atkinson-hyperlegible-next | 5.3.1 | font files copied into dist-web | OFL-1.1 | Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next) AtkinsonHyperlegibleNext-Italic[wght].ttf: Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next) (+1) | https://github.com/fontsource/font-files |
+| @fontsource-variable/ysabeau-office | 6.0.1 | font files copied into dist-web | OFL-1.1 | Copyright 2023 The Ysabeau Project Authors (https://github.com/CatharsisFonts/Ysabeau) (+1) | https://github.com/fontsource/font-files |
 
 ## (MIT OR Apache-2.0) AND Unicode-3.0
 

@@ -8,7 +8,8 @@
 .empty-state :is(h2, h3) {
   margin: 0 0 var(--space-2);
   color: var(--ink);
-  font-size: var(--text-lead);
+  font-family: var(--title);
+  font-size: var(--text-group);
 }
 .empty-state p {
   margin: 0 0 var(--space-3);

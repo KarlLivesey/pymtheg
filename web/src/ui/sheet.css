@@ -29,6 +29,7 @@
   margin: 0;
   padding: var(--space-3) var(--space-4) var(--space-1);
   color: var(--ink-2);
+  font-family: var(--sans);
   font-size: var(--text-body);
 }
 .sheet :is(section > button, .sheet-close) {
