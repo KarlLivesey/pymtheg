@@ -295,8 +295,10 @@ export function NewLine({
             <button
               type="button"
               className="text-link"
-              disabled={isSaving}
+              disabled={isAdding}
               onClick={() => {
+                // An Enter was for the words that stood there.
+                setWaiting(false);
                 turnNewDrafts();
                 field.current?.focus();
               }}
