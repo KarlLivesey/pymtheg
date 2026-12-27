@@ -14,13 +14,14 @@ import { Button } from "../ui/Button";
 import { shownState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { AnswerField } from "./AnswerField";
-import { remarkOn, restoreAnswerDraft, useAnswerDraft } from "./answer-drafts";
+import { restoreAnswerDraft, useAnswerDraft } from "./answer-drafts";
 import { QuestionSign } from "./QuestionSign";
 import { QuestionTurns } from "./QuestionTurns";
 import { forWhom, stillSaid, whoAsks, type Said } from "./question-words";
 import { SaveTrouble } from "./SaveTrouble";
 import { useQuestionSave } from "./useQuestionSave";
-import { yourName } from "./your-name";
+import { WhoAreYou } from "./WhoAreYou";
+import { useYourName } from "./your-name";
 
 type TakenBack = Extract<TakeBackResult, { saved: unknown }>["saved"];
 
@@ -40,12 +41,11 @@ export function QuestionDetail({
     { turnsTotal, talk } = detail;
   const heading = useRef<HTMLHeadingElement>(null);
   const [wants, setWants] = useState<"answer" | "remark" | null>(null);
-  const answerDraft = useAnswerDraft(question),
-    remarkDraft = useAnswerDraft(remarkOn(question));
+  const draft = useAnswerDraft(question);
   /** Which field is open; words that are not sent keep theirs, whoever says
    * something meanwhile. */
   const open =
-    wants ?? (answerDraft ? "answer" : remarkDraft ? "remark" : null);
+    wants ?? (draft ? (draft.as === "remark" ? "remark" : "answer") : null);
   const [last, setLast] = useState<Said>();
   const said = last && stillSaid(last, detail);
   // An agent's word that it is resolved leaves the answer standing, and waits
@@ -54,7 +54,19 @@ export function QuestionDetail({
   const isSettled = !!answer && (!waitsFor || !!claim);
   const claimWords = claim && talk.messages[0]?.words;
   const isRemark = open === "remark";
-  const you = detail.you ?? yourName();
+  // Everything here is drawn for one person. Until it is known who that is, and
+  // read for them, there is nothing to press but to say it.
+  const you = detail.readAs,
+    name = useYourName();
+  const [isRenaming, setRenaming] = useState(false);
+  const isAsked = !detail.you && (isRenaming || !name || you !== name);
+  const page = useRef<HTMLElement>(null),
+    isNaming = useRef(false);
+  useEffect(() => {
+    if (isAsked || !isNaming.current) return;
+    isNaming.current = false;
+    (page.current?.querySelector("textarea") ?? heading.current)?.focus();
+  }, [isAsked]);
   const isOwn = !!you && asked.by?.name === you;
   // What was answered is read from its heading on: the field is gone.
   useEffect(() => {
@@ -69,8 +81,11 @@ export function QuestionDetail({
     setWants(null);
     onChanged();
   };
-  const { isSaving, trouble, send } = useQuestionSave(detail, onChanged);
-  const by = detail.you ? {} : { by: you };
+  const save = useQuestionSave(detail, onChanged),
+    { isSaving, trouble, send } = save;
+  const by = detail.you || !you ? {} : { by: you };
+  const why = <SaveTrouble trouble={trouble} />;
+  const saving = isSaving ? "Saving…" : undefined;
   const undo = () =>
     void send<TakenBack>(
       "take-back",
@@ -78,7 +93,12 @@ export function QuestionDetail({
       ({ answer: again, waitsFor: next }) => {
         // What was written with a wrong press is there to be sent anew.
         const words = detail.turns[0]?.words;
-        if (words) restoreAnswerDraft(question, words);
+        if (words)
+          restoreAnswerDraft(question, {
+            words,
+            as: detail.youDecide ? "decision" : "suggestion",
+            seen: turnsTotal + 1,
+          });
         done({
           ...(again
             ? {
@@ -92,9 +112,7 @@ export function QuestionDetail({
         });
       },
     );
-  const agree = () => {
-    // Who says so is asked for in the field.
-    if (!you) return setWants("remark");
+  const agree = () =>
     void send<WrittenMessage>(
       "write",
       { question, does: "resolves", ...by },
@@ -106,13 +124,12 @@ export function QuestionDetail({
           messages: talk.total + (already ? 0 : 1),
         }),
     );
-  };
   // Beside what was just said; later it is one of what can be done.
   const isRead = !last || turnsTotal >= last.turns;
-  const undoing = isRead && detail.canTakeBack && (
+  const undoing = !isAsked && isRead && detail.canTakeBack && (
     <Button
       bar={!!said}
-      aria-disabled={isSaving || undefined}
+      reason={saving}
       title="Takes your last answer back"
       onClick={undo}
     >
@@ -136,7 +153,11 @@ export function QuestionDetail({
     ),
   );
   return (
-    <article className="question-page" aria-labelledby="question-title">
+    <article
+      ref={page}
+      className="question-page"
+      aria-labelledby="question-title"
+    >
       <header>
         <p className="question-meta">
           <QuestionSign
@@ -197,7 +218,7 @@ export function QuestionDetail({
         <p role="status">{said}</p>
         {isUndoAbove && undoing}
       </div>
-      <SaveTrouble trouble={trouble} anyway="Take it back all the same" />
+      {!isAsked && isSettled && !open && why}
       {answer && !isSettled && (
         <p className="question-meta">Until then “{answer.title}” stands.</p>
       )}
@@ -211,17 +232,25 @@ export function QuestionDetail({
         <QuestionTurns detail={detail} onEarlier={onEarlier} />
       )}
       {stands !== "set-aside" &&
-        (isSettled && !open ? (
+        (isAsked ? (
+          <WhoAreYou
+            before={name}
+            onNamed={() => {
+              isNaming.current = true;
+              setRenaming(false);
+            }}
+          />
+        ) : isSettled && !open ? (
           <div className="question-actions">
             {claim && (
-              <Button look="primary" onClick={agree}>
+              <Button look="primary" reason={saving} onClick={agree}>
                 Yes, resolved
               </Button>
             )}
-            <Button onClick={() => setWants("remark")}>
+            <Button reason={saving} onClick={() => setWants("remark")}>
               {claim ? "Write back" : "Add something"}
             </Button>
-            <Button onClick={() => setWants("answer")}>
+            <Button reason={saving} onClick={() => setWants("answer")}>
               Change the answer
             </Button>
             {!isUndoAbove && undoing}
@@ -234,9 +263,29 @@ export function QuestionDetail({
             onKeep={isSettled || isRemark ? () => setWants(null) : undefined}
             onWrite={() => setWants(isRemark ? "remark" : "answer")}
             onSaved={done}
-            onStale={onChanged}
+            save={save}
+            by={by}
+            trouble={why}
           />
         ))}
+      {stands !== "set-aside" && !detail.you && !isAsked && (
+        <p className="question-meta">
+          as {you} ·{" "}
+          <button
+            type="button"
+            className="text-link"
+            aria-label="Change who you are"
+            disabled={isSaving}
+            onClick={() => {
+              save.unask();
+              setWants(null);
+              setRenaming(true);
+            }}
+          >
+            Change
+          </button>
+        </p>
+      )}
       {others.length > 0 && (
         <section>
           <h3>What else was offered</h3>

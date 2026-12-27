@@ -11,7 +11,7 @@ import { useRead } from "../home/useRead";
 import { Empty } from "../ui/Empty";
 import { QuestionDetail } from "./QuestionDetail";
 import { QuestionList } from "./QuestionList";
-import { yourName } from "./your-name";
+import { asYou, useYourName } from "./your-name";
 import "./questions.css";
 
 const pageSize = 20;
@@ -32,9 +32,7 @@ export function QuestionsView({
   const [limit, setLimit] = useState(pageSize);
   const [turns, setTurns] = useState(pageSize);
   const [again, setAgain] = useState(0);
-  /** As who whoever is here said something last, where Git has no name. */
-  const [name, setName] = useState(yourName);
-  const as = name ? `&by=${encodeURIComponent(name)}` : "";
+  const as = asYou(useYourName());
   const round = changes + again;
   const retry = () => setAgain((n) => n + 1);
   const list = useRead<QuestionsPage>(
@@ -64,7 +62,7 @@ export function QuestionsView({
       <div className="questions-list">
         {list.value ? (
           <QuestionList
-            list={{ ...list.value, you: list.value.you ?? (name || null) }}
+            list={list.value}
             selected={selected}
             onSelect={onSelect}
             onMore={() => setLimit((n) => n + pageSize)}
@@ -87,10 +85,7 @@ export function QuestionsView({
               <QuestionDetail
                 key={selected}
                 detail={one.value}
-                onChanged={() => {
-                  setName(yourName());
-                  retry();
-                }}
+                onChanged={retry}
                 onEarlier={() => setTurns((n) => n + pageSize)}
                 onOpenRecord={onOpenRecord}
               />

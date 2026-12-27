@@ -75,6 +75,7 @@ export async function questionsRoute({
   const page = req.method === "GET" ? pageOf(url) : undefined;
   const youAre = name ?? page?.by;
   const you = { is: "person" as const, ...(youAre ? { name: youAre } : {}) };
+  const forYou = { you: name ?? null, readAs: youAre || null };
   const whoDoes = (by = name) => {
     if (!by) throw new StudioError(400, "Say who you are first.");
     return { name: by, is: "person" as const };
@@ -88,11 +89,11 @@ export async function questionsRoute({
     if (page && url.pathname === "/api/questions")
       return send({
         ...(await listQuestions({ ...input, ...page, you })),
-        you: name ?? null,
+        ...forYou,
       });
     if (page && url.pathname === "/api/questions/one") {
       const detail = await readQuestion({ ...input, ...page, you });
-      return send({ ...detail, you: name ?? null });
+      return send({ ...detail, ...forYou });
     }
     if (req.method !== "POST") return false;
     if (url.pathname === "/api/questions/answer") {

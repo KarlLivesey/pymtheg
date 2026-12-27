@@ -412,10 +412,15 @@ try {
   const words = page.getByRole("textbox", {
     name: /Something else|Your answer/,
   });
+  // Nobody is known by name here: they say it before there is anything to press.
+  const card = page.getByRole("button", { name: /^To the card/ }),
+    isMe = async (name) => {
+      await page.getByLabel("Who are you?").fill(name);
+      await page.getByRole("button", { name: "That’s me" }).press("Enter");
+    };
+  await isMe("Robin");
+  await expect(words).toBeFocused();
   await words.fill("phone support does it");
-  // Nobody is known by name here: it is asked for, and nothing is lost.
-  await page.getByLabel("Your name").fill("Robin");
-  const card = page.getByRole("button", { name: /^To the card/ });
   await card.press("ArrowDown");
   await expect(card).toBeFocused();
   const questionAudit = await new AxeBuilder({ page }).analyze();
@@ -557,10 +562,25 @@ try {
   ).toBeVisible();
   await expect(said).toHaveText("");
   await expect(answers).toHaveCount(0);
+  // What is begun as a reply decides nothing, though it would by now.
   await words.fill("Rain, from noon");
-  await page.getByRole("button", { name: "Reply", exact: true }).click();
-  await expect(said).toHaveText("Added. Now it waits for Pip.");
-  // A name given by hand counts like Git's: it waits for them, who decide it.
+  await expect(
+    page.getByRole("button", { name: "Reply", exact: true }),
+  ).toBeVisible();
+  await answerQuestion({
+    root,
+    source,
+    by: pip,
+    question: road,
+    reply: { choices: [{ title: "Inner" }, { title: "Coast" }] },
+  });
+  await expect(page.locator(".answer-news")).toContainText("Pip answered");
+  await expect(
+    page.getByRole("button", { name: "Decide", exact: true }),
+  ).toBeVisible();
+  await words.press("ControlOrMeta+Enter");
+  await expect(said).toHaveText("Added.");
+  // Another name is said the same way, and it waits for them, who decide it.
   await askQuestion({
     root,
     source,
@@ -569,7 +589,9 @@ try {
   });
   await list.getByRole("button", { name: /Which harbour/ }).click();
   await expect(answers).toBeVisible();
-  await page.getByLabel("Your name").fill("Ivy");
+  await page.getByRole("button", { name: "Change who you are" }).click();
+  await expect(answers).toHaveCount(0);
+  await isMe("Ivy");
   await words.fill("The old one");
   await page.getByRole("button", { name: "Decide", exact: true }).click();
   await expect(said).toHaveText("Decided: The old one");

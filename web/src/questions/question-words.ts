@@ -29,15 +29,17 @@ export function whoAsks(
   return `${asker ?? "Somebody"} asks`;
 }
 
-/** By name, who is on the other side for whoever looks: who asked, or who
- * offered or answered something where they asked themselves. */
-export const otherOne = (
-  { asked, offer, answer, talk }: QuestionPage,
-  you: string,
-) =>
-  [asked.by?.name, offer?.by, answer?.by?.name, talk.messages[0]?.by.name].find(
-    (name) => name !== undefined && name !== you,
-  );
+/** Asking back, by the name it goes to; one of a kind by who it was. */
+export function askBackWords({ asksBack, asked, turns, talk }: QuestionPage) {
+  const name =
+    asksBack === "agent"
+      ? [asked, ...turns, ...talk.messages].find(({ by }) => by?.is === "agent")
+          ?.by?.name
+      : asksBack === "person" || asksBack === "anyone"
+        ? undefined
+        : asksBack;
+  return name ? `Ask ${name} back` : "Ask back";
+}
 
 /** What was just done to a question, in a sentence, and what it left behind. */
 export interface Said {

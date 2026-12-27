@@ -2,8 +2,8 @@
 // Where one says something to a question: the choices that count now, each a
 // button that decides, and a field for one's own words. What stands in the
 // field goes along with a choice; it can also be said without deciding, or ask
-// back.
-import { useId, useRef, useState } from "react";
+// back (answer-ways.ts).
+import { useId, useRef, type ReactNode } from "react";
 import type { Reply } from "../../../src/architecture/question";
 import type {
   AnsweredQuestion,
@@ -15,115 +15,105 @@ import { withMod } from "../ui/keys";
 import {
   dropAnswerDraft,
   keepAnswerDraft,
-  remarkOn,
   useAnswerDraft,
 } from "./answer-drafts";
-import { answerWords, forWhom, otherOne, type Said } from "./question-words";
-import { SaveTrouble } from "./SaveTrouble";
-import { useQuestionSave } from "./useQuestionSave";
-import { keepYourName, yourName } from "./your-name";
+import { begunNow, waysOf, type Way } from "./answer-ways";
+import { answerWords, forWhom, type Said } from "./question-words";
+import type { QuestionSave } from "./useQuestionSave";
 
 export function AnswerField({
   detail,
   isRemark,
+  save: { isSaving, send, unask },
+  by,
+  trouble,
   onWrite,
   onSaved,
-  onStale,
   onKeep,
 }: {
   detail: QuestionPage;
   /** Something is added: nothing is decided here. */
   isRemark: boolean;
+  save: QuestionSave;
+  /** Who says it, where Git does not. */
+  by: { by?: string };
+  /** Why the last was not saved, by the buttons. */
+  trouble: ReactNode;
   onWrite: () => void;
+  onSaved: (said: Said) => void;
   /** Leaves an answer there is as it is. */
   onKeep: (() => void) | undefined;
-  onSaved: (said: Said) => void;
-  /** It has to be read again. */
-  onStale: () => void;
 }) {
-  const { question, turnsTotal, waitsForYou, waitsFor, turns } = detail;
+  const { question, turnsTotal, waitsFor, turns, talk } = detail;
   const offer = isRemark ? undefined : detail.offer;
-  const draft = isRemark ? remarkOn(question) : question;
   const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
-  const words = useAnswerDraft(draft);
-  /** How many answers there were when one began to write. */
-  const [began, setBegan] = useState(turnsTotal);
-  const [name, setName] = useState(yourName);
-  const { isSaving, trouble, send, unask } = useQuestionSave(detail, onStale);
+  const draft = useAnswerDraft(question);
+  const words = draft?.words ?? "",
+    own = words.trim();
   const write = (next: string) => {
-    if (!words) setBegan(turnsTotal);
-    keepAnswerDraft(draft, next);
+    keepAnswerDraft(question, {
+      as: draft?.as ?? begunNow(detail, isRemark),
+      seen: draft?.seen ?? turnsTotal,
+      words: next,
+    });
     unask();
   };
-  const isNamed = !!detail.you || !!name.trim();
-
-  const by = detail.you ? {} : { by: name.trim() };
-  const { total } = detail.talk;
   const saved = (said: Said) => {
-    dropAnswerDraft(draft, words);
+    dropAnswerDraft(question, draft);
     onSaved(said);
   };
 
   function answer(reply: Reply) {
-    if (!isNamed) return;
     void send<AnsweredQuestion>(
       "answer",
       { question, reply, seen: turnsTotal, ...by },
       (result) =>
-        saved({ ...answerWords(result), turns: result.turn, messages: total }),
+        saved({
+          ...answerWords(result),
+          turns: result.turn,
+          messages: talk.total,
+        }),
     );
   }
   /** Says it without deciding anything. */
-  function say(does?: "asks-back") {
-    if (!isNamed || !own) {
-      field.current?.focus();
-      return;
-    }
+  function say(asksBack: boolean) {
     void send<WrittenMessage>(
       "write",
-      { question, words: own, ...(does ? { does } : {}), ...by },
+      {
+        question,
+        words: own,
+        ...(asksBack ? { does: "asks-back" } : {}),
+        ...by,
+      },
       ({ waitsFor: next, already }) =>
         saved({
           words:
-            (does ? "Asked back." : "Added.") +
-            (next && (does || next !== waitsFor)
+            (asksBack ? "Asked back." : "Added.") +
+            (next && (asksBack || next !== waitsFor)
               ? ` Now it waits for ${forWhom(next)}.`
               : ""),
           waitsFor: next,
           turns: turnsTotal,
-          messages: total + (already ? 0 : 1),
+          messages: talk.total + (already ? 0 : 1),
         }),
     );
   }
-  const own = words.trim();
-  const isClaim = isRemark && !!detail.resolved?.isClaim && !!waitsFor;
-  // Where they were only asked back, what one writes is no answer.
-  const isReply = !isRemark && !!waitsForYou && !detail.youDecide;
-  const inWords = () => {
-    if (isRemark || isReply) say();
-    else if (own) answer({ words: own });
-    else field.current?.focus();
+  const take = ({ does }: Way) => {
+    if (!own) field.current?.focus();
+    else if (does === "answer") answer({ words: own });
+    else say(does === "asks-back");
   };
+  const [first, beside] = waysOf(
+    detail,
+    draft?.as ?? begunNow(detail, isRemark),
+  );
   const latest = turns[0];
-  const you = detail.you ?? name.trim();
-  const other = otherOne(detail, you);
-  // Their own undo put these words here: that is no news.
-  const isNews =
-    own &&
-    turnsTotal > began &&
-    latest &&
-    !(latest.takesBack && latest.by.name === you);
-  // Whoever it does not wait for has nobody to ask back.
-  const asksBack = !!waitsForYou || !waitsFor;
-  const reason = !isNamed
-    ? "Say who you are first"
-    : own
-      ? undefined
-      : "Write first";
+  const saving = isSaving ? "Saving…" : undefined;
+  const reason = saving ?? (own ? undefined : "Write first");
   return (
     <div className="answer-field" aria-busy={isSaving}>
-      {isNews && (
+      {draft && turnsTotal > draft.seen && latest && (
         <p className="answer-news" role="status">
           {latest.by.name}{" "}
           {latest.takesBack ? "took an answer back" : "answered"} while you were
@@ -136,7 +126,7 @@ export function AnswerField({
             <li key={choice.id}>
               <button
                 type="button"
-                aria-disabled={isSaving || !isNamed || undefined}
+                aria-disabled={isSaving || undefined}
                 onClick={() =>
                   answer({
                     choice: choice.id,
@@ -157,24 +147,6 @@ export function AnswerField({
             </li>
           ))}
         </ul>
-      )}
-      {!detail.you && (
-        <label className="field answer-name">
-          <span>Your name</span>
-          <input
-            className="text-input"
-            value={name}
-            maxLength={120}
-            // What waits for them, and what their word settles, goes by it.
-            onBlur={onStale}
-            onChange={(event) => {
-              setName(event.target.value);
-              keepYourName(event.target.value);
-              unask();
-            }}
-          />
-          <small>It stands beside what you say in the plan.</small>
-        </label>
       )}
       <label className="sr-only" htmlFor={id}>
         {isRemark
@@ -206,10 +178,10 @@ export function AnswerField({
           if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey))
             return;
           event.preventDefault();
-          inWords();
+          take(first);
         }}
       />
-      <SaveTrouble trouble={trouble} anyway="Change it all the same" />
+      {trouble}
       <div className="answer-actions">
         <span>
           {isSaving
@@ -218,6 +190,7 @@ export function AnswerField({
         </span>
         {onKeep && (
           <Button
+            reason={saving}
             onClick={() => {
               write("");
               onKeep();
@@ -226,31 +199,18 @@ export function AnswerField({
             {isRemark ? "Cancel" : "Keep the answer"}
           </Button>
         )}
-        {!isClaim && (
-          <Button
-            reason={reason}
-            onClick={() => say(asksBack ? "asks-back" : undefined)}
-          >
-            {asksBack
-              ? `Ask ${other ?? ""} back`.replace("  ", " ")
-              : "Add a remark"}
+        {beside && (
+          <Button reason={reason} onClick={() => take(beside)}>
+            {beside.label}
           </Button>
         )}
         <Button
           look={own ? "primary" : "secondary"}
           reason={reason}
           title={withMod("Enter")}
-          onClick={inWords}
+          onClick={() => take(first)}
         >
-          {isClaim
-            ? "Write back"
-            : isRemark
-              ? "Add"
-              : isReply
-                ? "Reply"
-                : detail.youDecide
-                  ? "Decide"
-                  : "Answer"}
+          {first.label}
         </Button>
       </div>
     </div>

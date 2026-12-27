@@ -24,6 +24,7 @@ import {
   isFor,
   lastAnswer,
   sameWho,
+  sidesOf,
   meaningOf,
   questionFields,
   recordsAbout,
@@ -91,6 +92,10 @@ export interface QuestionDetail {
   waitsForYou?: true;
   /** Their answer would settle it. */
   youDecide?: true;
+  /** What it waits for is a reply: somebody only asked back. */
+  askedBack?: true;
+  /** For whom it would wait if they asked back. */
+  asksBack?: string;
   /** The last answer is theirs, and can be taken back. */
   canTakeBack?: true;
   resolved?: TalkStands["resolved"];
@@ -166,6 +171,8 @@ export interface Question {
   /** With what was said since its last answer. */
   waitsFor: string | null;
   resolved?: TalkStands["resolved"];
+  /** It waits for them since somebody asked back: a reply will do. */
+  askedBack?: true;
   /** Who waits for them. */
   speaker: Who | undefined;
   /** The records that settle it. */
@@ -274,6 +281,7 @@ export function questionFrom(now: Reading, record: PlanItem): Question {
           : "waits",
     waitsFor,
     ...(resolved ? { resolved } : {}),
+    ...(speaker && !resolved ? { askedBack: true as const } : {}),
     speaker: speaker ?? said.speaker,
     settledBy,
     ...(answer ? { answer } : {}),
@@ -560,6 +568,15 @@ export async function readQuestion(
       ...(waitsFor === null ? {} : { waitsFor }),
       ...(you && waitsFor !== null && isYours(waitsFor, question.speaker, you)
         ? { waitsForYou: true as const }
+        : {}),
+      ...(question.askedBack ? { askedBack: true as const } : {}),
+      ...(you
+        ? {
+            asksBack: sidesOf(asked, answers).otherSide(
+              { is: you.is, name: you.name ?? "" },
+              said.decider,
+            ),
+          }
         : {}),
       ...(you &&
       wouldSettle(asked, answers, { is: you.is, name: you.name ?? "" })

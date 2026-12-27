@@ -13,6 +13,9 @@ import type {
 /** Who the page speaks for: Git's name in a trusted project, else none. */
 interface ForYou {
   you: string | null;
+  /** Under which name it was read, that name or the one they gave: what it
+   * says of them holds for this one. */
+  readAs: string | null;
 }
 export type QuestionsPage = QuestionList & ForYou;
 export type QuestionPage = QuestionDetail & ForYou;

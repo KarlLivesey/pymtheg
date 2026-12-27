@@ -8,8 +8,10 @@ import type {
 } from "../../../src/studio/questions-protocol";
 import { api } from "../api";
 
+type Route = "answer" | "take-back" | "write";
 export interface Trouble {
   message: string;
+  route: Route;
   /** Does exactly what was asked about, though something is built on the
    * answer before. */
   anyway?: () => void;
@@ -25,9 +27,13 @@ export function useQuestionSave(
   const [trouble, setTrouble] = useState<(Trouble & { stood: string }) | null>(
     null,
   );
-  const stands = JSON.stringify([detail.turnsTotal, detail.answer]);
+  const stands = JSON.stringify([
+    detail.turnsTotal,
+    detail.answer,
+    detail.readAs,
+  ]);
   async function send<T>(
-    route: "answer" | "take-back" | "write",
+    route: Route,
     what: Record<string, unknown>,
     onSaved: (saved: T) => void,
   ) {
@@ -43,6 +49,7 @@ export function useQuestionSave(
           void send(route, { ...what, evenIfBuilt: true }, onSaved);
         setTrouble({
           message,
+          route,
           stood: stands,
           ...(refused === "answer-is-built" ? { anyway } : {}),
         });
@@ -50,6 +57,7 @@ export function useQuestionSave(
       }
     } catch (error) {
       setTrouble({
+        route,
         stood: stands,
         message: `Not saved: ${error instanceof Error ? error.message : String(error)}`,
       });
@@ -65,3 +73,4 @@ export function useQuestionSave(
     unask: () => setTrouble((now) => (now?.anyway ? null : now)),
   };
 }
+export type QuestionSave = ReturnType<typeof useQuestionSave>;

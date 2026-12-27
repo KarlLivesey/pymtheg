@@ -246,8 +246,19 @@
   max-height: 40vh;
   resize: vertical;
 }
-.answer-name {
-  max-width: 20rem;
+.who-are-you {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: end;
+}
+.who-are-you > .field {
+  flex: 0 1 20rem;
+}
+.who-are-you > small {
+  flex: 1 0 100%;
+  color: var(--ink-2);
+  font-size: var(--text-body);
 }
 .answer-actions {
   display: flex;
