@@ -4,8 +4,17 @@ import type { PlanNext } from "../../src/architecture/plan-next";
 import { GraphReadError } from "./GraphReadError";
 import { usePanelRead } from "./usePanelRead";
 import { Button } from "./ui/Button";
+import { shownItemState, waitsForYou, type ShownState } from "./ui/state";
+import type { IsYours } from "./plan/slates";
+import { StateMark } from "./ui/StateMark";
 
 const filters = ["all", "ready", "waiting"] as const;
+
+const Mark = ({ state }: { state: ShownState }) => (
+  <StateMark state={state}>
+    <span className="sr-only">{state.word}</span>
+  </StateMark>
+);
 
 /** Only the open version needs a build order. Its records remain usable
  * while the order is loading or if it needs a retry. */
@@ -13,15 +22,22 @@ export function NextToBuild({
   version,
   reads,
   refresh,
+  isYours,
+  isHeld,
   onOpenRecord,
 }: {
   version: string;
   reads: number;
   refresh: () => void;
+  /** Whether a question is one that whoever is here answers. */
+  isYours: IsYours;
+  /** Whether it waits for such an answer, also through others. */
+  isHeld: (item: string) => boolean;
   onOpenRecord: (item: string) => void;
 }) {
   const initial = usePanelRead<PlanNext>("plan-versions/next", reads);
-  const first = initial.data;
+  // While it is read anew the last one stays: nothing below it moves.
+  const first = initial.data ?? (initial.error ? undefined : initial.last);
   const heading = useRef<HTMLHeadingElement>(null);
   const [start, setStart] = useState(0);
   const [filter, setFilter] = useState<(typeof filters)[number]>("all");
@@ -45,7 +61,7 @@ export function NextToBuild({
   if (!first || first.version !== version)
     return (
       <section aria-labelledby="plan-next-heading">
-        <h3 id="plan-next-heading">Next to build</h3>
+        <h3 id="plan-next-heading">Next, in this order</h3>
         {first || initial.error ? (
           <GraphReadError
             error={first ? "The plan changed." : initial.error}
@@ -57,9 +73,14 @@ export function NextToBuild({
         )}
       </section>
     );
-  const page = separate ? read.data : first;
+  const page = separate
+    ? (read.data ?? (read.error ? undefined : read.last))
+    : first;
+  // Two of the same reading: else one of them is on its way.
+  const isCurrent = !!initial.data && (!separate || !!read.data);
   // The route follows the open version, which can change between requests.
   const changed =
+    isCurrent &&
     page &&
     (page.version !== first.version ||
       page.revision !== first.revision ||
@@ -71,22 +92,26 @@ export function NextToBuild({
     setStart(at);
     heading.current?.focus();
   }
-  function recordLink(item: string, title: string) {
+  /** One that has a line of its own here is called by its ID. */
+  function recordLink(item: string, title: string, isListed = false) {
     if (!title) return item;
     return (
       <button
         type="button"
-        className="text-link"
+        className="text-link opens"
+        title={isListed ? title : item}
+        aria-label={isListed ? `${item} ${title}` : undefined}
         onClick={() => onOpenRecord(item)}
       >
-        {title} ({item})
+        {isListed ? item : title}
       </button>
     );
   }
+  const listed = new Set(page?.items.map(({ item }) => item));
   return (
     <section aria-labelledby="plan-next-heading">
       <h3 id="plan-next-heading" tabIndex={-1} ref={heading}>
-        Next to build
+        Next, in this order
       </h3>
       {!first.total ? (
         <p>Nothing is left to build in this version.</p>
@@ -112,7 +137,7 @@ export function NextToBuild({
                   {value === "all"
                     ? "All"
                     : value === "ready"
-                      ? "Ready"
+                      ? "Can begin"
                       : "Waiting"}{" "}
                   ({counts[value]})
                 </label>
@@ -120,8 +145,7 @@ export function NextToBuild({
             </div>
           ) : (
             <p className="muted">
-              {ready} of {all} ready now; each later record waits for the ones
-              it names.
+              {ready === all ? "All can begin now." : "None can begin yet."}
             </p>
           )}
           <div role="status" className={page ? "sr-only" : "muted"}>
@@ -142,29 +166,38 @@ export function NextToBuild({
             <ol aria-label="Next to build" start={offset + 1}>
               {page.items.map((n) => (
                 <li key={n.item}>
-                  {recordLink(n.item, n.title)}
-                  {" — "}
-                  {n.ready ? (
-                    "ready"
-                  ) : !n.waitsFor.length ? (
-                    "its code cannot be found"
-                  ) : (
-                    <>
-                      waits for{" "}
-                      {n.waitsFor.map((w, index) => (
-                        <span key={w.item}>
-                          {index > 0 && ", "}
-                          {recordLink(w.item, w.title)} ({w.because}
-                          {w.outOfScope &&
-                            ", " + w.outOfScope + " in this version"}
-                          )
-                        </span>
-                      ))}
-                    </>
-                  )}
-                  {n.location?.symbol || n.location?.path
-                    ? ` · planned as ${[n.location.symbol, n.location.path && `in ${n.location.path}`].filter(Boolean).join(" ")}`
-                    : ""}
+                  <Mark
+                    state={
+                      isHeld(n.item) || isYours(n.item)
+                        ? waitsForYou
+                        : shownItemState(n.state, n.kind)
+                    }
+                  />
+                  {recordLink(n.item, n.title)} <code>{n.item}</code>
+                  <span className="next-why">
+                    {isYours(n.item) ? (
+                      "waits for your answer"
+                    ) : n.ready ? (
+                      "can begin"
+                    ) : !n.waitsFor.length ? (
+                      "its code cannot be checked"
+                    ) : (
+                      <>
+                        after{" "}
+                        {n.waitsFor.map((w, index) => (
+                          <span key={w.item} title={w.because}>
+                            {index > 0 && ", "}
+                            {recordLink(w.item, w.title, listed.has(w.item))}
+                            {w.outOfScope &&
+                              `, ${w.outOfScope} in this version`}
+                          </span>
+                        ))}
+                      </>
+                    )}
+                    {n.location?.symbol || n.location?.path
+                      ? ` · planned as ${[n.location.symbol, n.location.path && `in ${n.location.path}`].filter(Boolean).join(" ")}`
+                      : ""}
+                  </span>
                 </li>
               ))}
             </ol>

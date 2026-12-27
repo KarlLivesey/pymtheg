@@ -168,12 +168,6 @@ export function PlannedRecords({
           Plan again
         </SaveButton>
       );
-    if (state === "built" || state === "accepted")
-      return (
-        <SaveButton disabled={busy} onClick={disable}>
-          Disable (optional)
-        </SaveButton>
-      );
 
     if (draft?.item !== item)
       return (
@@ -183,14 +177,17 @@ export function PlannedRecords({
           className="text-link"
           disabled={busy}
           items={[
-            {
-              label: "Carry",
-              onSelect: () => setDraft({ item, action: "carry", reason: "" }),
-            },
-            {
-              label: "Drop",
-              onSelect: () => setDraft({ item, action: "drop", reason: "" }),
-            },
+            ...(state === "built" || state === "accepted"
+              ? []
+              : (["Carry", "Drop"] as const).map((label) => ({
+                  label,
+                  onSelect: () =>
+                    setDraft({
+                      item,
+                      action: label === "Carry" ? "carry" : "drop",
+                      reason: "",
+                    }),
+                }))),
             {
               label: "Disable (optional)",
               onSelect: disable,
@@ -310,7 +307,7 @@ export function PlannedRecords({
                     {shownRecordId(i.item)} {i.title}
                   </>
                 )}
-                {i.group ? ` [${i.group}]` : ""}
+                {i.group && <small> {i.group}</small>}
               </td>
               <td>
                 <StateMark
@@ -365,9 +362,7 @@ export function PlannedRecords({
                           ))}
                         </div>
                       ))
-                    : i.kind === "question"
-                      ? "No answer yet"
-                      : "No linked code"}
+                    : i.kind === "question" && "no answer yet"}
               </td>
               {open && <td>{actions(i)}</td>}
             </tr>

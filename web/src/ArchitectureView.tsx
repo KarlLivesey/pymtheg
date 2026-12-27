@@ -1074,6 +1074,11 @@ export function ArchitectureView({
               onOpenCode={onOpenCode}
               changes={planningChange.count}
               changedAt={planningChange.at}
+              isYours={isYours}
+              onOpenGroup={(group) => {
+                setFilters({ ...everyRecord, group });
+                setView("records");
+              }}
               goTo={openView?.at && { at: openView.at, count: openView.count }}
               onChanged={() => {
                 void load().catch(failed);
