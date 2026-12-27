@@ -194,10 +194,17 @@ export function Inspector({
     tickets: ticketsOf(data).join(" "),
     group: place?.group ?? "",
   };
+  const notNow = past
+    ? "This is an earlier version of the plan. Go to the current one to change it."
+    : entity.conflictOf
+      ? "This ID has two definitions. Edit changes one of them."
+      : fieldsBlocked
+        ? "Another edit, or a draft to recover, comes first."
+        : undefined;
   /** What a field shows, and keeps. */
   const field = (name: EditedField) => ({
     value: valueOf(name, own[name]),
-    blocked: fieldsBlocked || past || !editable,
+    notNow,
     of: editOf(entity.id, name),
     onKeep: (value: string, was: string) => keep(name, value, was),
   });
@@ -236,13 +243,13 @@ export function Inspector({
   const add = (name: Added, words: string) => {
     if (past || !editable) return null;
     // It stays while nothing can be saved, and the focus with it.
-    const waits = fieldsBlocked || !!savingWaits;
+    const waits = savingWaits ?? notNow;
     return (
       <button
         type="button"
         className="invite"
-        title={savingWaits}
-        aria-disabled={waits || undefined}
+        title={waits}
+        aria-disabled={!!waits || undefined}
         onClick={() => {
           if (!waits) beginEdit(editOf(entity.id, name), "");
         }}

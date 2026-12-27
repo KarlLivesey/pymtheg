@@ -133,7 +133,7 @@ try {
   const names = work.getByLabel("tickets", { exact: true });
   await expect(names).toBeFocused();
   await expect(names).toHaveAccessibleDescription(/go into Git with the plan/);
-  await names.fill("SHOP-142, BO-7");
+  await names.fill("SHOP-142,BO-7");
   await names.press("Enter");
   const tickets = work.locator("[data-field=tickets]");
   await expect(tickets.getByRole("listitem")).toHaveText(["SHOP-142", "BO-7"]);
@@ -148,6 +148,24 @@ try {
   await expect(tickets.getByRole("listitem")).toHaveText(["SHOP-142", "BO-7"]);
   const withTickets = await decision();
   assert.equal(withTickets.previousDecision?.id, "D1");
+  // What is begun and not kept stays, and is not kept from a page of the past.
+  await tickets.getByRole("button", { name: "Change tickets" }).click();
+  await names.fill("SHOP-142 BO-7 LATER-1");
+  const goTo = (rev) =>
+    page.evaluate(
+      (hash) => (location.hash = hash),
+      `#view=plan${rev}&record=plan:D1`,
+    );
+  await goTo(`&rev=${head.id}`);
+  await expect(names).toHaveAccessibleDescription(
+    /^Not kept yet\. This is an earlier version of the plan/,
+  );
+  await names.press("Enter");
+  await expect(names).toHaveValue("SHOP-142 BO-7 LATER-1");
+  assert.deepEqual(await decision(), withTickets);
+  await goTo("");
+  await expect(names).toHaveAccessibleDescription(/Enter keeps it/);
+  await names.press("Escape");
   await tickets.getByRole("button", { name: "Change tickets" }).click();
   await names.fill("");
   await names.press("Enter");
