@@ -327,9 +327,16 @@
   color: var(--ink-2);
   cursor: pointer;
 }
-.ask {
+.ask,
+.ask-fields {
   display: grid;
   gap: var(--space-3);
+  min-width: 0;
+}
+.ask-fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .ask p {
   margin: 0;

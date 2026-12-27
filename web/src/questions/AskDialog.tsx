@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Asking, from wherever one is: a sentence and Enter. What else can be said
 // with it is behind one press, and one stays where one was.
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Ask } from "../../../src/architecture/question";
 import type {
   AskResult,
@@ -12,7 +12,13 @@ import { api } from "../api";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { IconButton } from "../ui/IconButton";
-import { askDraft, keepAskDraft, type AskDraft } from "./ask-draft";
+import {
+  dropAskDraft,
+  keepAskDraft,
+  notBegun,
+  useAskDraft,
+  type AskDraft,
+} from "./ask-draft";
 import { aboutWords, type AskedAbout } from "./asked-about";
 import { forWhom } from "./question-words";
 import { WhoAreYou } from "./WhoAreYou";
@@ -43,23 +49,27 @@ export async function withdrawAsked(question: string, by: string | undefined) {
 export function AskDialog({
   about: found,
   list,
+  isUnknown,
   onClose,
   onAsked,
+  onFailed,
 }: {
   about: AskedAbout | null;
   /** The questions as last read: who is known here, and who one is. */
   list: QuestionsPage | null;
+  /** Nobody has said yet who one is: it is asked first. */
+  isUnknown: boolean;
+  /** Closes this dialog, and none that was opened after it. */
   onClose: () => void;
   onAsked: (asked: AskedNow) => void;
+  /** It was closed, and what was sent from it was not asked. */
+  onFailed: (why: string) => void;
 }) {
   const id = useId();
   const name = useYourName();
-  const by = list?.you ? undefined : name;
-  const [draft, setDraft] = useState(() => {
-    const kept = askDraft();
-    // One that was begun elsewhere is about what it was begun about.
-    return kept.title || kept.situation ? kept : { ...kept, about: found };
-  });
+  const by = list?.you ? undefined : name || undefined;
+  // One that was begun elsewhere is about what it was begun about.
+  const draft = useAskDraft() ?? notBegun(found);
   const { about } = draft;
   /** Open from the start where there is something in it. */
   const [hadMore] = useState(
@@ -67,10 +77,24 @@ export function AskDialog({
   );
   const [isSaving, setSaving] = useState(false);
   const [trouble, setTrouble] = useState("");
+  const isOpen = useRef(false),
+    question = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+    };
+  }, []);
+  // The form was locked while it was sent, and lost the focus.
+  useEffect(() => {
+    if (trouble) question.current?.focus();
+  }, [trouble]);
+  const fail = (why: string) => {
+    setTrouble(why);
+    if (!isOpen.current) onFailed(why);
+  };
   const change = (part: Partial<AskDraft>) => {
-    const next = { ...draft, ...part };
-    setDraft(next);
-    keepAskDraft(next);
+    keepAskDraft({ ...draft, ...part });
   };
   const choices = draft.choices.filter((one) => one.title.trim());
   const title = draft.title.trim();
@@ -81,7 +105,7 @@ export function AskDialog({
       : choices.length === 1
         ? "One choice is none: write another, or take it out"
         : undefined;
-  if (by === "")
+  if (isUnknown)
     return (
       <Dialog title="Ask" onClose={onClose}>
         <WhoAreYou before="" onNamed={() => {}} />
@@ -112,9 +136,9 @@ export function AskDialog({
         ask,
         ...(by ? { by } : {}),
       })) as AskResult;
-      if ("refused" in result) return setTrouble(result.message);
+      if ("refused" in result) return fail(result.message);
       const { question, waitsFor, already, holdsUp } = result.saved;
-      keepAskDraft(null);
+      dropAskDraft(draft);
       onClose();
       onAsked({
         question,
@@ -126,7 +150,7 @@ export function AskDialog({
             : "."),
       });
     } catch (error) {
-      setTrouble(
+      fail(
         `Not asked: ${error instanceof Error ? error.message : String(error)}`,
       );
     } finally {
@@ -167,121 +191,127 @@ export function AskDialog({
           void send();
         }}
       >
-        <label className="field">
-          <span>Your question</span>
-          <input
-            className="text-input"
-            value={draft.title}
-            maxLength={240}
-            autoComplete="off"
-            readOnly={isSaving}
-            onChange={(event) => change({ title: event.target.value })}
-          />
-        </label>
-        <div className="ask-with">
-          <label htmlFor={id}>For</label>
-          <select
-            id={id}
-            className="text-input"
-            value={draft.target}
-            onChange={(event) => change({ target: event.target.value })}
-          >
-            {[...targets].map((one) => (
-              <option key={one} value={one}>
-                {forWhom(one)}
-              </option>
-            ))}
-          </select>
-          {about && (
-            <span className="ask-about">
-              about <code>{aboutWords(about)}</code>
-              <IconButton
-                label={`Not about ${aboutWords(about)}`}
-                onClick={() => change({ about: null, waits: false })}
-              >
-                <span aria-hidden="true">×</span>
-              </IconButton>
-            </span>
-          )}
-        </div>
-        <details open={hadMore}>
-          <summary>Say more, or offer choices</summary>
-          <div className="ask-more">
-            <label className="field">
-              <span>What helps to answer it</span>
-              <textarea
-                className="text-input"
-                rows={3}
-                maxLength={6000}
-                value={draft.situation}
-                onChange={(event) => change({ situation: event.target.value })}
-              />
-            </label>
-            {draft.choices.map((one, at) => (
-              <fieldset key={at} className="ask-choice">
-                <legend className="sr-only">Choice {at + 1}</legend>
-                <input
-                  className="text-input"
-                  aria-label={`Choice ${at + 1}`}
-                  placeholder={`Choice ${at + 1}`}
-                  maxLength={240}
-                  value={one.title}
-                  onChange={(event) =>
-                    setChoice(at, { title: event.target.value })
-                  }
-                />
-                <input
-                  className="text-input"
-                  aria-label={`What choice ${at + 1} means`}
-                  placeholder="What it means"
-                  maxLength={600}
-                  value={one.means}
-                  onChange={(event) =>
-                    setChoice(at, { means: event.target.value })
-                  }
-                />
+        <fieldset className="ask-fields" disabled={isSaving}>
+          <label className="field">
+            <span>Your question</span>
+            <input
+              ref={question}
+              className="text-input"
+              value={draft.title}
+              maxLength={240}
+              autoComplete="off"
+              onChange={(event) => change({ title: event.target.value })}
+            />
+          </label>
+          <div className="ask-with">
+            <label htmlFor={id}>For</label>
+            <select
+              id={id}
+              className="text-input"
+              value={draft.target}
+              onChange={(event) => change({ target: event.target.value })}
+            >
+              {[...targets].map((one) => (
+                <option key={one} value={one}>
+                  {forWhom(one)}
+                </option>
+              ))}
+            </select>
+            {about && (
+              <span className="ask-about">
+                about <code>{aboutWords(about)}</code>
                 <IconButton
-                  label={`Take choice ${at + 1} out`}
-                  onClick={() =>
-                    change({
-                      choices: draft.choices.filter((_, i) => i !== at),
-                    })
-                  }
+                  label={`Not about ${aboutWords(about)}`}
+                  onClick={() => change({ about: null, waits: false })}
                 >
                   <span aria-hidden="true">×</span>
                 </IconButton>
-              </fieldset>
-            ))}
-            {draft.choices.length < most && (
-              <Button
-                type="button"
-                onClick={() =>
-                  change({
-                    choices: [
-                      ...draft.choices,
-                      ...Array.from(
-                        { length: draft.choices.length ? 1 : fewest },
-                        () => ({ title: "", means: "" }),
-                      ),
-                    ],
-                  })
-                }
-              >
-                Add {draft.choices.length ? "a choice" : "choices"}
-              </Button>
-            )}
-            {about?.of === "record" && (
-              <label className="ask-waits">
-                <input
-                  type="checkbox"
-                  checked={draft.waits}
-                  onChange={(event) => change({ waits: event.target.checked })}
-                />
-                <span>{about.id} waits until this is answered</span>
-              </label>
+              </span>
             )}
           </div>
-        </details>
+          <details open={hadMore}>
+            <summary>Say more, or offer choices</summary>
+            <div className="ask-more">
+              <label className="field">
+                <span>What helps to answer it</span>
+                <textarea
+                  className="text-input"
+                  rows={3}
+                  maxLength={6000}
+                  value={draft.situation}
+                  onChange={(event) =>
+                    change({ situation: event.target.value })
+                  }
+                />
+              </label>
+              {draft.choices.map((one, at) => (
+                <fieldset key={at} className="ask-choice">
+                  <legend className="sr-only">Choice {at + 1}</legend>
+                  <input
+                    className="text-input"
+                    aria-label={`Choice ${at + 1}`}
+                    placeholder={`Choice ${at + 1}`}
+                    maxLength={240}
+                    value={one.title}
+                    onChange={(event) =>
+                      setChoice(at, { title: event.target.value })
+                    }
+                  />
+                  <input
+                    className="text-input"
+                    aria-label={`What choice ${at + 1} means`}
+                    placeholder="What it means"
+                    maxLength={600}
+                    value={one.means}
+                    onChange={(event) =>
+                      setChoice(at, { means: event.target.value })
+                    }
+                  />
+                  <IconButton
+                    label={`Take choice ${at + 1} out`}
+                    onClick={() =>
+                      change({
+                        choices: draft.choices.filter((_, i) => i !== at),
+                      })
+                    }
+                  >
+                    <span aria-hidden="true">×</span>
+                  </IconButton>
+                </fieldset>
+              ))}
+              {draft.choices.length < most && (
+                <Button
+                  type="button"
+                  onClick={() =>
+                    change({
+                      choices: [
+                        ...draft.choices,
+                        ...Array.from(
+                          { length: draft.choices.length ? 1 : fewest },
+                          () => ({ title: "", means: "" }),
+                        ),
+                      ],
+                    })
+                  }
+                >
+                  Add {draft.choices.length ? "a choice" : "choices"}
+                </Button>
+              )}
+              {about?.of === "record" && (
+                <label className="ask-waits">
+                  <input
+                    type="checkbox"
+                    checked={draft.waits}
+                    onChange={(event) =>
+                      change({ waits: event.target.checked })
+                    }
+                  />
+                  <span>{about.id} waits until this is answered</span>
+                </label>
+              )}
+            </div>
+          </details>
+        </fieldset>
         {trouble && <p role="alert">{trouble}</p>}
         {by && <p className="question-meta">as {by}</p>}
         {/* Enter in a field asks. */}

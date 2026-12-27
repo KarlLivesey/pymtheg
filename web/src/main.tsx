@@ -639,6 +639,11 @@ function App() {
     null,
   );
   const yourName = useYourName();
+  // While the questions are awaited Git may still have a name.
+  const { value: questionsRead, error: questionsUnread } =
+    waitingQuestions.list;
+  const isUnknown =
+    !yourName && !questionsRead?.you && !!(questionsRead || questionsUnread);
   const startAsking = () =>
     setAsking({
       about: aboutHere(relativePath(project?.root, file), value, cursor),
@@ -661,7 +666,7 @@ function App() {
     keysOpen,
     preferencesOpen,
     versionsOpen,
-    askOpen: asking && (yourName || true),
+    askOpen: asking && (isUnknown ? "who" : "question"),
   };
   const modalOpen = Object.values(openDialogs).some(Boolean);
   const editDifference = useCallback(
@@ -1394,8 +1399,15 @@ function App() {
       {asking && (
         <AskDialog
           about={asking.about}
+          isUnknown={isUnknown}
+          onFailed={(why) =>
+            tellDone({
+              text: `${why} It is kept: open Ask again`,
+              here: () => false,
+            })
+          }
           list={waitingQuestions.list.value}
-          onClose={() => setAsking(null)}
+          onClose={() => setAsking((now) => (now === asking ? null : now))}
           onAsked={({ said, question, by }) => {
             const from = places.moves();
             tellDone({
