@@ -8,19 +8,19 @@ Upgrading from 0.9.23 does not change your planning database, and your code is n
 
 ### Questions
 
-- Open a record in Studio: "Why" says what was decided, to which question, by whom and when, what the choice means and what each person said. What else was offered and what stood before is one press away. It stands also at a function or another symbol in Code, and behind "Why?" beside the code a record is linked to (#2858).
-- Where nothing says why, "Ask why" writes the question for you. It goes to anyone unless you choose otherwise, and Undo takes it back (#2858).
-- An agent that works over MCP can hear what is new among the questions beside its other work, in answers of `plan_versions` and `requirement_links`: somebody answered it, an answer it had read stands no more, or a question waits for an agent. Pymtheg looks at most once a minute and names three at a time. For the first two the agent has to give one and the same name in `questions` (#2853).
+- On a record of the current plan, Studio shows "Why": what was decided, to which question, by whom and when, what the choice means and what each person said. What else was offered and what stood before is one press away. If the question is still open, you can follow it. "Why" stands also at a function or another symbol in Code, and behind "Why?" beside the code a record is linked to (#2858).
+- Where there is neither a decision nor an open question, "Ask why" writes the question for you. It goes to anyone unless you choose otherwise, and Undo takes it back (#2858).
+- An agent that works over MCP can hear what is new among the questions beside its other work, in answers of `plan_versions` and `requirement_links`: somebody answered it, an answer it had read stands no more, or a question waits for an agent. Pymtheg looks at most once a minute and names up to three questions; if there are more, it says how many, and the list of questions shows them. For the first two the agent has to give one and the same name in `questions` (#2853).
 
 ### Fixes
 
-- `pymtheg why` with a proposed decision now says what was answered when somebody asked about it. An option that somebody took in their own words is no longer listed as not taken. If other options were offered after the decision, it still names the ones that were decided between (#2858).
+- `pymtheg why` with a proposed decision now says what was answered when somebody asked about it. An option you chose is no longer listed as not taken when you gave your answer another title. If other options were offered after the decision, it still names the ones that were decided between (#2858).
 - A record that another program had just added could be pressed in Studio's list and answer "not found". Studio now looks for it in the newest plan before it says so (#2858).
 
 ### For scripts
 
 - New: `GET /api/questions/why` with `about` (#2858).
-- `why` over MCP: a reason has `said` (each person's words, with the name) and can have `means` and `tookPick`; `text` is there only where the plan alone says it. What was not taken can have `isPick` (#2858).
+- `pymtheg why --json` and the `why` action of `questions` over MCP: read what an answer says in `means` and `said`. `said` is a list of the words added to the answer, with names where they are known, and can be empty. `text` is there only for wording that comes from the plan itself. A reason can have `tookPick`, and an option in `notTaken` can have `isPick` (#2858).
 - Answers of `plan_versions` and `requirement_links` can have `news` and `newsFrom` (#2853).
 
 ## 0.9.23
