@@ -15,21 +15,13 @@ import {
   countLooks,
   cutOf,
   layingOf,
+  legend,
   lookOf,
   looks,
   severalOf,
   type IsYours,
-  type Look,
 } from "./slates";
 import "./roof.css";
-
-const legend: Record<Look, string> = {
-  laid: "done",
-  slipped: "drifted",
-  half: "not checked",
-  waits: "wait for you",
-  open: "to build",
-};
 
 export function Roof({
   roof: { courses, others, counts, builtUnknown },

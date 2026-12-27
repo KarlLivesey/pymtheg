@@ -305,26 +305,29 @@ few words, and choose **Why “…”?**, its last line.
 ## Explore a planned function
 
 In **Plan**, choose **Map**, then **Add module** and give it a short title.
-Saving opens the module with **Add function** ready. **All groups** returns
-to the page containing the group you opened and selects it.
-Select a group to see its incoming and outgoing links. **Within this group**
-counts links between its records by kind. Choose **Explore** to open an
-example target and follow its links in either direction.
-Use the arrow beside its name to open it. **Network** shows the same page
-as a diagram. Search for a function or select it inside a group.
-In search, Enter opens an exact, case-sensitive record ID (with or without
-`plan:`). Otherwise it opens a single match or focuses the first of several.
-Use Down and Up to move through matches, Home and End to reach the first
-and last shown, and Escape to return to the field. Escape there clears it.
-On a record card, choose **Show in group** to open the page containing
-that record and select it in Browse or Network.
-Use **Previous** and **Next** to browse groups, records or declarations.
-With three or more pages, enter a page number and press Enter to jump there.
-If a page fails to load, **Retry level** keeps your group, page and layout.
+Saving opens the module with **Add function** ready.
+
+The map lays the plan in rows: the groups of the open version, then each record
+that has parts, then the rest, and the declarations of your design files. Press
+a record to open it beside the map. It turns dark; a solid line leads to what it
+needs, a dashed one to what needs it, a dotted one to what it is connected with
+otherwise. **Whole plan** or Escape leads back, and the arrow keys go from
+record to record. On a phone the record takes the map's place.
+
+A large plan names only the records that the most others go with; the rest are
+small slates that say their name when you point at them. Once you choose one, it
+and all that goes with it have their names.
+
+**Find a record…** searches the plan. Enter opens an exact, case-sensitive
+record ID (with or without `plan:`). Otherwise it opens a single match or
+focuses the first of several. Use Down and Up to move through matches, Home and
+End to reach the first and last shown, and Escape to return to the field. Escape
+there clears it.
+
 On a module or component card, choose **Edit module** or **Edit component**
 to change its name or purpose. Saving returns to the same card.
 **Add function** fills in **Kind** and **Part of**.
-Saving opens the new function in the graph. The browser's Back returns to the module.
+Saving opens the new function on the map. The browser's Back returns to the module.
 Its card shows the planned signature, path, symbol and **Done when**
 criteria when recorded.
 Choose **Edit function** or **Edit method** on its card to describe
@@ -342,7 +345,7 @@ To undo a planned call, choose **Remove call** under **Calls** on the caller
 and confirm the destination. You can also remove a call by its stored ID
 when the destination is missing or ambiguous. The browser's Back retraces
 your steps.
-Reloading the tab keeps your place in the graph and reads the latest design.
+Reloading the tab keeps your place on the map and reads the latest design.
 
 ## See the code as a graph
 

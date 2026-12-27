@@ -361,7 +361,7 @@ try {
   };
   await shown(
     "view=design-graph",
-    page.getByRole("region", { name: "Design graph", exact: true }),
+    page.getByRole("region", { name: "Map of the plan", exact: true }),
   );
   await shown(
     "view=code-graph",
@@ -440,8 +440,32 @@ try {
   await expect(form).toHaveValue("Refused once");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await draftLeft.click();
-  // The same from the map: a late answer calls nobody back to it.
   await openMap(page);
+  // On a phone the record takes the map's place: the focus goes into it, and
+  // Escape back to where it came from.
+  const slate = page
+    .getByRole("group", { name: "The plan by its groups" })
+    .getByRole("link", { name: /^First record,/ });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await slate.press("Enter");
+  await expect(opened("First record")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(slate).toBeFocused();
+  await page.setViewportSize({ width: 1500, height: 1050 });
+  // Tab reaches one record, also where the first group names none.
+  await page.route("**/api/architecture/plan-map", async (route) => {
+    const map = await (await route.fetch()).json();
+    map.courses.unshift({ ...map.courses[0], id: "none", slates: [] });
+    await route.fulfill({ json: map });
+  });
+  await page.reload();
+  await expect(page.locator('[data-slate][tabindex="0"]')).toHaveCount(1);
+  // Of a group that names none the way goes on in the list.
+  await expect(
+    page.getByRole("link", { name: "in the list", exact: true }),
+  ).toHaveAttribute("href", "#view=plan");
+  await page.unroute("**/api/architecture/plan-map");
+  // A late answer calls nobody back to the map.
   await page.getByRole("button", { name: "Add module", exact: true }).click();
   await form.fill("Added from the map");
   saving = await holdSave();
@@ -458,7 +482,7 @@ try {
   await expect(row("Added from the map")).toHaveCount(1);
   await expect(page).toHaveURL(/#view=plan$/);
   await expect(
-    page.getByRole("region", { name: "Design graph", exact: true }),
+    page.getByRole("region", { name: "Map of the plan", exact: true }),
   ).toHaveCount(0);
   // Back drops a record that waits for an open form to close.
   await changePlanVersion({

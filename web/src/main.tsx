@@ -40,7 +40,7 @@ import {
 import { WorkArea } from "./WorkArea";
 import { ArchitectureWorkspace, SourcePane } from "./WorkspaceViews";
 import { CodeGraphView } from "./CodeGraphView";
-import { DesignGraphView } from "./DesignGraphView";
+import { MapView } from "./map/MapView";
 import { DiskConflictDialog } from "./DiskConflictDialog";
 import { FileExplorer } from "./FileExplorer";
 import { FirstUse } from "./FirstUse";
@@ -1115,12 +1115,17 @@ function App() {
           />
         )}
         {shown === "map" && !noPlan && (
-          <DesignGraphView
+          <MapView
             start={places.design}
             ask={ask}
             onShown={places.onShown}
             onOpenView={places.openRecords}
             waits={waitingQuestions.count}
+            isYours={(one) =>
+              !!waitingQuestions.list.value?.yours?.some(
+                ({ question }) => question === one,
+              )
+            }
             recordChanges={recordChanges}
             planningChanges={planningChange.count}
             symbols={symbols}
@@ -1130,7 +1135,6 @@ function App() {
               jump(span);
             }}
             onOpenRecord={places.openRecordFromMap}
-            onOpenCode={() => places.openCode("project")}
           />
         )}
         {places.visited && (

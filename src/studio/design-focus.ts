@@ -22,7 +22,6 @@ export async function designFocus(
   id: string,
   incoming: number,
   outgoing: number,
-  group = "",
 ) {
   const store = await open(access);
   if (!store) throw new StudioError(404, "No saved design.");
@@ -78,9 +77,6 @@ export async function designFocus(
     return {
       id,
       revision,
-      // The return destination can be unrelated to the current record.
-      // Look it up in the same snapshot, even after crossing module boundaries.
-      rootTitle: group ? resolve(group, "").title : undefined,
       title: item.title,
       kind: item.kind,
       path: item.location?.path,

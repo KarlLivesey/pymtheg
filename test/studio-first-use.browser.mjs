@@ -182,7 +182,10 @@ try {
   const editor = page.getByRole("region", { name: "Planning record" });
   await editor.getByLabel("Short title").fill("Pricing");
   await editor.getByRole("button", { name: "Save module" }).click();
-  await expect(graph.getByRole("heading", { name: "Pricing" })).toBeFocused();
+  // Its group on the map has the name too, with how far it is.
+  await expect(
+    graph.getByRole("heading", { name: "Pricing", exact: true }),
+  ).toBeFocused();
   await expect(
     page.getByRole("button", { name: "Add function" }),
   ).toBeInViewport();
@@ -193,11 +196,11 @@ try {
   await editor.getByLabel("Short title").fill("Pricing rules");
   await editor.getByRole("button", { name: "Save module" }).click();
   await expect(
-    graph.getByRole("heading", { name: "Pricing rules" }),
+    graph.getByRole("heading", { name: "Pricing rules", exact: true }),
   ).toBeFocused();
   await page.goBack();
   await expect(
-    graph.getByRole("button", { name: "Open Pricing rules" }),
+    graph.getByRole("group", { name: /^Pricing rules, 0 of 1/ }),
   ).toBeVisible();
   // A browser that refuses to keep anything shows Studio all the same.
   const strict = await (await browser.newContext()).newPage();

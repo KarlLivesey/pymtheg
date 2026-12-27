@@ -287,19 +287,31 @@ const codePlaces = (
       code.linksNear(rows.map(({ id }) => id.replace(/^plan:/, ""))),
   );
 
-/** The questions that keep each of these from being built, whoever is to
- * answer them: of the open version's work as its order has it, through others
- * too; else those it depends on itself. A question is its own, in a version or
- * in none. */
 function questionsBefore(
   { db }: ArchitectureStore,
   view: ArchitectureView,
   rows: readonly { id: string; kind: string; status: string }[],
 ): Map<string, string[]> {
-  const ordered = db.prepare("SELECT asks FROM temp.ordered WHERE id = ?"),
-    counted = db.prepare("SELECT 1 FROM temp.progressed WHERE item = ?");
   const edges = view.edgesFromMany(rows.map(({ id }) => id));
   const isQuestion = (id: string) => view.entity(id)?.kind === "question";
+  return questionsAskedBefore(db, rows, (id) =>
+    (edges.get(id) ?? [])
+      .filter((edge) => edge.kind === "depends-on" && isQuestion(edge.to))
+      .map((edge) => edge.to.slice(5)),
+  );
+}
+/** The questions that keep each of these from being built, whoever is to
+ * answer them: of the open version's work as its order has it, through others
+ * too; else those it depends on itself. A question is its own, in a version or
+ * in none. */
+export function questionsAskedBefore(
+  db: Database,
+  rows: readonly { id: string; kind: string; status: string }[],
+  /** The questions a record depends on itself. */
+  itsOwn: (id: string) => string[],
+): Map<string, string[]> {
+  const ordered = db.prepare("SELECT asks FROM temp.ordered WHERE id = ?"),
+    counted = db.prepare("SELECT 1 FROM temp.progressed WHERE item = ?");
   return new Map(
     rows.map(({ id, kind, status }) => {
       const own = id.slice(5);
@@ -307,12 +319,7 @@ function questionsBefore(
       const work = ordered.get(id);
       if (work) return [id, JSON.parse(String(work.asks)) as string[]];
       if (counted.get(own) || doneStates.has(status)) return [id, []];
-      return [
-        id,
-        (edges.get(id) ?? [])
-          .filter((edge) => edge.kind === "depends-on" && isQuestion(edge.to))
-          .map((edge) => edge.to.slice(5)),
-      ];
+      return [id, itsOwn(id)];
     }),
   );
 }
