@@ -19,11 +19,13 @@ export function displayValue(value: unknown): string {
   }
 }
 
+/** A record's ID as the plan has it, to name it by. */
+export const recordId = (id: string) => id.replace(/^plan:/, "");
 /** A record's ID as shown beside its title: a readable ID (R1, auth-login)
  * as it is, a long generated one (such as a UUID) cut to its first eight
  * characters, since the title already names the record. */
 export function shownRecordId(id: string): string {
-  const bare = id.replace(/^plan:/, "");
+  const bare = recordId(id);
   return bare.length > 16 ? bare.slice(0, 8) + "…" : bare;
 }
 

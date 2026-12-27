@@ -13,7 +13,7 @@ import {
   type RecordCodeLinks as Links,
 } from "../../src/shared/record-code-links";
 import { api, ApiError, readUntilAnswered } from "./api";
-import { shownRecordId } from "./display";
+import { recordId } from "./display";
 import { GraphReadError } from "./GraphReadError";
 import { LinkedCodeDifference } from "./LinkedCodeDifference";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
@@ -456,7 +456,7 @@ export function RecordCodeLinks({
                   <WhyOfLink
                     symbol={link.ref}
                     name={link.name}
-                    record={shownRecordId(record)}
+                    record={recordId(record)}
                     round={changes + version}
                   />
                 )}
