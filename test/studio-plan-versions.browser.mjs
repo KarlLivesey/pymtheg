@@ -22,6 +22,7 @@ import {
   createRequirement,
 } from "../dist/architecture/code-links.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import { removePlanRecord } from "../dist/architecture/plan-remove.js";
 import {
   answerQuestion,
   askQuestion,
@@ -551,9 +552,61 @@ try {
   await expect(newLine).toHaveCount(0);
   await page.getByRole("button", { name: "New record", exact: true }).click();
   await expect(calledIt).toHaveValue("Half a thought");
-  await calledIt.fill("");
   await calledIt.press("Escape");
-  await page.locator(".plan-row").filter({ hasText: "Total" }).first().click();
+  // From the search it goes where the open record is, and Enter waits until
+  // that is known. What was begun before comes back after it.
+  const rowOf = (hasText) => page.locator(".plan-row").filter({ hasText });
+  await rowOf("Start").first().click();
+  const versionRead = Promise.withResolvers();
+  await interceptFirst(page, "**/api/plan-versions/open", async (route) => {
+    await versionRead.promise;
+    await route.fallback();
+  });
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox").fill("Keep the letters");
+  await page.getByRole("option", { name: /^New record/ }).click();
+  await expect(calledIt).toHaveValue("Keep the letters");
+  await expect(newLine).toContainText("Begun before: Half a thought");
+  await calledIt.press("Enter");
+  await expect(newLine.getByRole("button", { name: "Adding…" })).toBeVisible();
+  await expect(rowOf("Keep the letters")).toHaveCount(0);
+  versionRead.resolve();
+  await expect(rowOf("Keep the letters")).toHaveCount(1);
+  await expect(page.locator(".architecture-detail")).toContainText(
+    /Keep the letters[^]*Group\s*core/,
+  );
+  await expect(calledIt).toHaveValue("Half a thought");
+  // Saved, but its answer was lost: a second Enter asks what became of it.
+  await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await calledIt.press("Enter");
+  await expect(newLine.getByRole("alert")).toContainText(
+    "Not known whether it was added",
+  );
+  await calledIt.press("Escape");
+  await page.getByRole("button", { name: "New record", exact: true }).click();
+  await calledIt.press("Enter");
+  await expect(calledIt).toHaveValue("");
+  await expect(rowOf("Half a thought")).toHaveCount(1);
+  // What someone else has changed since is not taken back.
+  const idOf = async (text) =>
+    /R\d+/.exec(await rowOf(text).first().innerText())[0];
+  const others = [await idOf("Half a thought"), await idOf("Keep the letters")];
+  await changePlanVersion({
+    ...options,
+    action: "plan",
+    items: [{ item: others[0], title: "Half a thought, thought on" }],
+  });
+  await expect(rowOf("thought on")).toHaveCount(1);
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(page.getByText(`${others[0]} changed since`)).toBeVisible();
+  await expect(rowOf("thought on")).toHaveCount(1);
+  await calledIt.press("Escape");
+  for (const item of others) await removePlanRecord({ ...options, item });
+  await expect(rowOf("thought on")).toHaveCount(0);
+  await rowOf("Total").first().click();
   const linked = page.getByRole("region", { name: "Linked code" });
   /** Its line, by the name that shows its source. */
   const codeOf = (name) =>

@@ -4,6 +4,7 @@ import { keepAnswers } from "./service-overview.js";
 import { personInStudio } from "../architecture/recent-saves.js";
 import { architectureLimits } from "../architecture/limits.js";
 import { revisionIndex } from "./service-revision-index.js";
+import { addedOnce, notKnown } from "./added-once.js";
 import { changeDesignCall } from "./design-call.js";
 import {
   CodeLinkError,
@@ -24,9 +25,14 @@ import * as edits from "../architecture/edits.js";
 import * as imports from "../architecture/imports.js";
 const intoVersion = z
   .object({
-    version: z.string().min(1).max(60),
+    version: z.string().min(1).max(60).nullable(),
     group: z.string().max(120).optional(),
   })
+  .strict()
+  .optional();
+/** What tells a new record that is sent twice from two of them. */
+const sentAs = z
+  .object({ key: z.string().uuid(), again: z.boolean() })
   .strict()
   .optional();
 /** Reload the links if the one Studio showed has changed or disappeared. */
@@ -403,20 +409,42 @@ export async function architectureWriteRoutes({
       const into = intoVersion.safeParse(data.into);
       if (!into.success || (into.data && target))
         throw new StudioError(400, "Choose the version for the new record");
-      const saved = await studio
-        .savePlanItem(
-          service,
-          data.revision,
-          data.item,
-          data.label,
-          cancel.signal,
-          target,
-          personInStudio,
-          into.data,
-        )
-        .catch((error: unknown) => {
-          throw planVersionStudioError(error);
+      const once = sentAs.safeParse(data.once);
+      if (!once.success || (once.data && target))
+        throw new StudioError(400, "Only a new record is sent with a key");
+      const save = (signal: AbortSignal) =>
+        studio
+          .savePlanItem(
+            service,
+            data.revision as string,
+            data.item,
+            data.label as string,
+            signal,
+            target,
+            personInStudio,
+            into.data,
+          )
+          .catch((error: unknown) => {
+            throw planVersionStudioError(error);
+          });
+      if (once.data) {
+        const added = await addedOnce(service, once.data, async () => {
+          // It goes on when the page is left: its answer is asked for again.
+          const { id, entity, contentHash } = await save(
+            new AbortController().signal,
+          );
+          if (!entity)
+            throw Error("Saved record is not present in the returned revision");
+          const { title } = data.item as { title: string };
+          return { id, record: entity, title, contentHash };
         });
+        return send(
+          added === notKnown
+            ? { notKnown: true }
+            : { ...added, ...(await conflictsOf(service)) },
+        );
+      }
+      const saved = await save(cancel.signal);
       // `answer: "saved"`: only the new revision and the saved record's ID,
       // not the whole index (megabytes for a large plan); Studio reloads
       // what it shows.

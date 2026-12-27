@@ -51,7 +51,7 @@ import { Button } from "./ui/Button";
 import { Notice } from "./ui/Notice";
 import { useArchitectureAddress } from "./useArchitectureAddress";
 import { NewLine } from "./plan/NewLine";
-import { keepNewDraft } from "./plan/new-draft";
+import { beginNewDraft } from "./plan/new-draft";
 import { showOf, viewOf, type ViewRequest } from "./usePlaces";
 import { readAddress, type Address } from "./address";
 import type { How } from "./useAddress";
@@ -489,13 +489,7 @@ export function ArchitectureView({
       // A record belongs to the plan, wherever it was asked for.
       if (request.action === "add") {
         setGraphAsk(request.count);
-        if (item?.title)
-          keepNewDraft({
-            words: item.title,
-            kind: item.kind,
-            group: "",
-            isPlanned: true,
-          });
+        if (item?.title) beginNewDraft(item.title, item.kind);
         begin();
         return;
       }

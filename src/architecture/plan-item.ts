@@ -5,6 +5,7 @@
 // planning-integrity regression.
 import { updateDecision } from "./decision-text.js";
 import { renameInGates } from "./review-gate.js";
+import { contentHash } from "./plan-entity.js";
 import { renamedRecord } from "./plan-records.js";
 import { storedDocument } from "./stored-document.js";
 import { hash, json } from "../shared/identity.js";
@@ -165,9 +166,9 @@ export interface PlanItemSave {
   /** The record edited; without it, a new one is added. */
   target?: PlanEditTarget | undefined;
   sources?: DesignSources;
-  /** The open version, as it was shown, that a new record goes into: in the
-   * same save, or nothing is saved. */
-  into?: { version: string; group?: string | undefined } | undefined;
+  /** The open version, as it was shown (null: none was open), that a new
+   * record goes into: in the same save, or nothing is saved. */
+  into?: { version: string | null; group?: string | undefined } | undefined;
 }
 
 export async function savePlanItem(
@@ -623,6 +624,7 @@ export async function savePlanItem(
         ? {
             inTransaction: (db, recorded) => {
               requireExpectedOpen(db, into.version);
+              if (into.version === null) return;
               planItemsIn(
                 { db, recorded },
                 [{ item: item.id, group: into.group, expectedEntry: null }],
@@ -644,6 +646,7 @@ export async function savePlanItem(
       record: item.id,
       document: path,
       entity: entity?.id,
+      contentHash: contentHash(item),
     };
   }
 }

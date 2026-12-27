@@ -30,6 +30,10 @@ export const viewFilters: Record<
  * next then is not kept. */
 export const pastViews: readonly PlanListView[] = ["all", "attention"];
 
+/** The version new work goes into; none is open before the first one. */
+export interface OpenVersion {
+  version: { id: string; title: string } | null;
+}
 /** The open version and how far it is; the last one, once none is open. */
 export interface PlanListVersion {
   id: string;

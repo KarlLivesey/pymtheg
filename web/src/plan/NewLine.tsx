@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: MIT
 // A new record in one line: what it is called, and Enter. All else is said on
 // its own page, or by an agent that asks. The line stays for the next one.
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { newPlanItem } from "../../../src/architecture/planning";
 import {
   planItemSchema,
   type PlanItem,
 } from "../../../src/architecture/schema";
-import type { PlanList, RecordInVersion } from "../../../src/shared/plan-list";
 import { versionName } from "../../../src/shared/project-sentence";
 import { api, ApiError } from "../api";
 import { recordId, shownRecordId } from "../display";
-import { useRead } from "../home/useRead";
 import { useSavingWaits } from "../SaveButton";
 import { isComposing } from "../search-keys";
 import { Button } from "../ui/Button";
@@ -19,16 +17,32 @@ import { StateMark } from "../ui/StateMark";
 import { shownItemState } from "../ui/state";
 import { tellDone } from "../ui/undo";
 import {
-  dropNewDraft,
+  endNewDraft,
   keepNewDraft,
   newKinds,
+  refusedNewDraft,
+  renewNewDraft,
+  settleNewDraft,
+  turnNewDrafts,
   useNewDraft,
   type NewDraft,
 } from "./new-draft";
 import { useLooksLike } from "./useLooksLike";
+import { useWhereNew } from "./useWhereNew";
 import "./new-line.css";
 
 const most = 240;
+
+/** What the server says of a record that was added. */
+interface Added {
+  record: string;
+  title: string;
+  contentHash: string;
+}
+/** The records told of: two answers can come for one, where it was sent again
+ * while it was being saved. */
+const toldOf = new Set<string>();
+const isFirstToTell = (key: string) => !toldOf.has(key) && !!toldOf.add(key);
 
 export function NewLine({
   revision,
@@ -50,29 +64,23 @@ export function NewLine({
   onForm: (item: PlanItem) => void;
   onClose: () => void;
 }) {
-  const plan = useRead<PlanList>(
-    revision ? "architecture/plan-list?view=next&offset=0&limit=1" : null,
-    round,
-  ).value;
-  const place = useRead<RecordInVersion>(
-    beside
-      ? `architecture/record-in-version?id=${encodeURIComponent(beside)}`
-      : null,
-    0,
-    beside,
-  ).value?.place;
+  const where = useWhereNew(revision, beside, round);
+  const { version, groups } = where;
   const draft = useNewDraft();
-  const [last, setLast] = useState<Omit<NewDraft, "words">>();
+  const [last, setLast] =
+    useState<Pick<NewDraft, "kind" | "group" | "isPlanned">>();
+  // A new one until it has words.
+  const [key, setKey] = useState(() => crypto.randomUUID() as string);
   const now: NewDraft = draft ?? {
     words: "",
     kind: "requirement",
     isPlanned: true,
     ...last,
-    group: last?.group ?? place?.group ?? "",
+    key,
   };
-  const version = plan?.version?.open ? plan.version : undefined;
-  const groups = plan?.groups.map(([name]) => name).filter(Boolean) ?? [];
+  const group = now.group ?? where.group;
   const [isSaving, setSaving] = useState(false),
+    [isWaiting, setWaiting] = useState(false),
     [trouble, setTrouble] = useState("");
   const waits = useSavingWaits();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -82,6 +90,7 @@ export function NewLine({
   const title = now.words.trim();
   const write = (change: Partial<NewDraft>) => {
     setTrouble("");
+    setWaiting(false);
     // Without words there is no draft: what was chosen holds all the same.
     const next = { ...now, ...change };
     setLast({
@@ -91,14 +100,29 @@ export function NewLine({
     });
     keepNewDraft(next);
   };
-  async function add() {
+  const isPlaceKnown =
+    !now.isPlanned ||
+    version === null ||
+    (version !== undefined && group !== undefined);
+  /** Adds it, once it is known where it goes. */
+  function add() {
     if (!title || isSaving || waits) return;
-    setSaving(true);
     setTrouble("");
+    if (!isPlaceKnown && where.error) where.retry();
+    setWaiting(true);
+  }
+  const placeError = isPlaceKnown ? "" : where.error;
+  const isDue = isWaiting && isPlaceKnown && !isSaving;
+  async function save() {
+    setWaiting(false);
+    setSaving(true);
+    // Kept as sent before it is: whatever becomes of this page, the next try
+    // asks what became of it.
+    keepNewDraft({ ...now, wasSent: true });
     try {
       // The server gives it one.
       const { id: noId, ...blank } = newPlanItem("");
-      const { record } = (await api("architecture/plan", {
+      const answer = (await api("architecture/plan", {
         revision,
         item: {
           id: noId,
@@ -107,18 +131,34 @@ export function NewLine({
             .parse({ ...blank, kind: now.kind, title }),
         },
         label: `Add: ${title}`.slice(0, 150),
-        ...(version && now.isPlanned
-          ? { into: { version: version.id, group: now.group.trim() } }
+        ...(now.isPlanned
+          ? { into: { version: version?.id ?? null, group: group?.trim() } }
           : {}),
+        once: { key: now.key, again: !!now.wasSent },
         answer: "saved",
-      })) as { record: string };
-      dropNewDraft(draft);
+      })) as Added | { notKnown: true };
+      if ("notKnown" in answer) {
+        renewNewDraft(now.key);
+        setTrouble(
+          "It was sent before, and Studio does not know whether it was added. Look for it in the list; Enter adds it now.",
+        );
+        return;
+      }
+      setKey(crypto.randomUUID());
+      const { record, title: added, contentHash: expectedHash } = answer;
+      const isOther = settleNewDraft(now.key, added);
+      if (isOther)
+        setTrouble(
+          `“${added}” was added already, as ${shownRecordId(record)}. Enter adds this one, too.`,
+        );
+      if (!isFirstToTell(now.key)) return;
       const at = field.current;
       tellDone({
-        text: `Added ${shownRecordId(record)} ${title}`,
+        text: `Added ${shownRecordId(record)} ${added}`,
         undo: async () => {
           await api("plan-versions/remove-record", {
             item: recordId(record),
+            expectedHash,
           });
         },
         here: () => !!at?.getClientRects().length,
@@ -126,21 +166,36 @@ export function NewLine({
       });
       onAdded(record.startsWith("plan:") ? record : `plan:${record}`);
     } catch (error) {
+      const isRefused = error instanceof ApiError && error.status < 500;
+      // Then there is nothing to ask about, unless an earlier try is open.
+      if (isRefused && !now.wasSent) refusedNewDraft(now.key);
+      const reason = error instanceof Error ? error.message : String(error);
       setTrouble(
-        error instanceof ApiError || error instanceof Error
-          ? error.message
-          : String(error),
+        isRefused
+          ? `Not added: ${reason}`
+          : `Not known whether it was added: ${reason} Enter asks again, and does not add it twice.`,
       );
     } finally {
       setSaving(false);
       field.current?.focus();
     }
   }
+  const send = useEffectEvent(() => void save());
+  useEffect(() => {
+    if (!isDue) return;
+    let live = true;
+    void Promise.resolve().then(() => live && send());
+    return () => {
+      live = false;
+    };
+  }, [isDue]);
+  const isAdding = isSaving || (isWaiting && !placeError);
+  const others = now.others ?? [];
   return (
     <section
       className="new-line"
       aria-label="New record"
-      aria-busy={isSaving}
+      aria-busy={isAdding}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || isSaving) return;
         // What was written stays for when it is opened again.
@@ -167,7 +222,7 @@ export function NewLine({
           onKeyDown={(event) => {
             if (event.key !== "Enter" || isComposing(event)) return;
             event.preventDefault();
-            void add();
+            add();
           }}
         />
         <div className="new-line-facts">
@@ -190,9 +245,9 @@ export function NewLine({
               <input
                 aria-label="Group"
                 list={`${id}-groups`}
-                placeholder="no group"
+                placeholder={group === undefined ? "…" : "no group"}
                 maxLength={120}
-                value={now.group}
+                value={group ?? ""}
                 onChange={({ target }) => write({ group: target.value })}
               />
             </label>
@@ -212,7 +267,7 @@ export function NewLine({
             className="text-link"
             onClick={() => {
               // They go along, and are the form's from there.
-              dropNewDraft(draft);
+              endNewDraft(now.key);
               onForm({
                 ...newPlanItem(""),
                 kind: now.kind,
@@ -228,7 +283,29 @@ export function NewLine({
             <option key={name} value={name} />
           ))}
         </datalist>
-        {trouble && <p role="alert">Not added: {trouble}</p>}
+        {(trouble || (isWaiting && placeError)) && (
+          <p role="alert">
+            {trouble ||
+              `Not added: where it goes could not be read. ${placeError} Enter tries again.`}
+          </p>
+        )}
+        {others.length > 0 && (
+          <p className="new-line-others">
+            Begun before:{" "}
+            <button
+              type="button"
+              className="text-link"
+              disabled={isSaving}
+              onClick={() => {
+                turnNewDrafts();
+                field.current?.focus();
+              }}
+            >
+              {others[0]!.words}
+            </button>
+            {others.length > 1 && ` and ${others.length - 1} more`}
+          </p>
+        )}
         {alike.length > 0 && (
           <div className="new-line-alike">
             <p id={`${id}-alike`}>Looks like</p>
@@ -253,14 +330,14 @@ export function NewLine({
         <Button
           look={title ? "primary" : "secondary"}
           reason={
-            isSaving
+            isAdding
               ? "Adding…"
               : (waits ?? (title ? undefined : "Say what it is called"))
           }
           title="Enter"
-          onClick={() => void add()}
+          onClick={add}
         >
-          Add
+          {isAdding ? "Adding…" : "Add"}
         </Button>
         <Button onClick={onClose}>Close</Button>
       </div>
