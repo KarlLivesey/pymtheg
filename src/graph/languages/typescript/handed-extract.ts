@@ -10,6 +10,7 @@ import type { Json } from "../../types.js";
 import type { ExtractionState, Extraction } from "./extract-context.js";
 import { isCompilerAssertion } from "./analysis-common.js";
 import { CheckerLimit, syntax } from "./extract-context.js";
+import { exportedNames } from "./entry-exports.js";
 import {
   exportPlace,
   factKey,
@@ -51,6 +52,8 @@ export interface OpenCall {
   member: string | null;
   /** The checker found the value itself untyped. */
   untyped: boolean;
+  /** The value is a name imported from a package whose entry is not there. */
+  entry: boolean;
 }
 const unbracketed = (expression: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(expression)
@@ -137,8 +140,6 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   const types = typesHandedOver(ex);
   const facts: HandedFacts = { values: [], types: [], units: [], open: [] };
   const keyed = new Map<string, KeyedFacts>();
-  /** The sources that this file's imports mean, by what they are written as. */
-  const meant = new Map<string, string | undefined>();
   const about = (place: Place): KeyedFacts => {
     const key = factKey(place);
     let known = keyed.get(key);
@@ -267,8 +268,6 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   }
   /** A value by what is written, not by its type. */
   function followed(node: ts.Expression): Value {
-    const exported = ts.isIdentifier(node) && exportedAs(node);
-    if (exported) return ["exported", ...exported];
     if (ts.isIdentifier(node)) return declared(declarationOf(node));
     if (ts.isPropertyAccessExpression(node))
       return ["member", valueOf(node.expression), node.name.text];
@@ -567,58 +566,35 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     )
       at = plain(at.expression);
     if (!ts.isIdentifier(at) || watched.has(at.text)) return true;
-    if (exportedAs(at)) return true;
     const local = localValue(at);
     return !!local && !(local.flags & ts.SymbolFlags.Alias);
   }
-  /** What a name stands for that is imported from a package of the workspace
-   * whose entry is not there: a name of the source that the entry means. */
-  function exportedAs(name: ts.Identifier): Place | undefined {
+  /** Where the source that a package's entry means says what this name is,
+   * which is imported from the package whose entry is not there. */
+  function exportedAs(name: ts.Expression): Place | undefined {
     const [declaration] = checker.getSymbolAtLocation(name)?.declarations ?? [];
-    const clause =
-      declaration &&
-      (ts.isImportSpecifier(declaration) || ts.isImportClause(declaration))
-        ? ts.findAncestor(declaration, ts.isImportDeclaration)
-        : undefined;
-    if (!clause || !ts.isStringLiteral(clause.moduleSpecifier))
+    if (
+      !declaration ||
+      !(ts.isImportSpecifier(declaration) || ts.isImportClause(declaration)) ||
+      ts.isTypeOnlyImportDeclaration(declaration)
+    )
       return undefined;
-    const { text } = clause.moduleSpecifier;
-    if (!meant.has(text))
-      meant.set(text, ex.context.entrySource(text, ex.path));
-    const source = meant.get(text);
+    const from = ts.findAncestor(declaration, ts.isImportDeclaration);
+    if (!from || !ts.isStringLiteral(from.moduleSpecifier)) return undefined;
+    const { lookups } = ex.specifierResolution(from.moduleSpecifier);
+    const source = ex.context.entrySource(
+      from.moduleSpecifier.text,
+      ex.path,
+      lookups,
+    );
     return source === undefined
       ? undefined
       : exportPlace(
           source,
-          ts.isImportSpecifier(declaration!)
+          ts.isImportSpecifier(declaration)
             ? (declaration.propertyName ?? declaration.name).text
             : "default",
         );
-  }
-  /** What this file, which a package's entry means, exports by each name. */
-  function entryExports(): void {
-    const module = checker.getSymbolAtLocation(file);
-    for (const symbol of module ? checker.getExportsOfModule(module) : []) {
-      const target =
-        symbol.flags & ts.SymbolFlags.Alias
-          ? checker.getAliasedSymbol(symbol)
-          : symbol;
-      if (!(target.flags & ts.SymbolFlags.Value)) continue;
-      const found = new Map<string, Place>();
-      for (const declaration of target.declarations ?? []) {
-        const anchor = anchorOf(declaration);
-        const place = anchor && placeAt(anchor);
-        // Something else has the name too: nothing is said of it.
-        if (!place) found.set("", ["", ""]);
-        else found.set(factKey(place), place);
-      }
-      const [only] = found.values();
-      if (found.size !== 1 || !only![0]) continue;
-      about(exportPlace(ex.path, symbol.name)).own = {
-        defaults: [],
-        returns: [add(["function", ...only!])],
-      };
-    }
   }
   /** What a function gives, where its calls have no type of their own;
    * undefined where the type says it, or leaves it to the call. */
@@ -642,7 +618,18 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     visit(fn.body);
     return values;
   }
-  for (const { link, value, member } of openCalls) {
+  for (const { link, value, member, entry } of openCalls) {
+    if (entry) {
+      // The name itself is called: no other value rests on it.
+      const place = exportedAs(value);
+      if (place)
+        facts.open.push([
+          link,
+          add(["result", add(["function", ...place]), -1]),
+          null,
+        ]);
+      continue;
+    }
     if (!canFollow(value)) continue;
     const at = valueOf(value);
     if (reaches(facts.values, at, saysSomething))
@@ -650,7 +637,15 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   }
   for (const [, ...place] of resultsOf(facts.values))
     about(place).result = true;
-  if (ex.context.isEntrySource(ex.path)) entryExports();
+  if (ex.context.isEntrySource(ex.path))
+    for (const [name, declaration] of exportedNames(checker, file)) {
+      const place = placeAt(declaration);
+      if (place)
+        about(exportPlace(ex.path, name)).own = {
+          defaults: [],
+          returns: [add(["function", ...place])],
+        };
+    }
   // Every type is known now: members say which of them they give.
   Object.assign(facts, types.described());
   const entries = [...keyed].sort(([a], [b]) => (a < b ? -1 : 1));
@@ -724,15 +719,10 @@ function enclosingConstant(fn: ts.Node): ts.VariableDeclaration | undefined {
 /** Whether a value says anything itself: where all it rests on is not
  * followed, nothing is known of it. */
 const saysSomething = ([kind]: Value) =>
-  kind === "type" ||
-  kind === "function" ||
-  kind === "parameter" ||
-  kind === "exported";
+  kind === "type" || kind === "function" || kind === "parameter";
 /** The functions whose results a file's values rest on. */
 function resultsOf(values: readonly Value[]) {
-  type Said = Extract<Value, readonly ["function" | "exported", ...Place]>;
-  return values.flatMap((value): Said[] => {
-    if (value[0] === "exported") return [value];
+  return values.flatMap((value) => {
     if (value[0] !== "result") return [];
     const called = values[value[1]]!;
     return called[0] === "function" ? [called] : [];

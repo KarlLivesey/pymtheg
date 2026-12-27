@@ -57,9 +57,14 @@ export interface RenameContext {
   ) => string | undefined;
   workspaceBoundaryKnown: (from: string) => boolean;
   /** The source that the entry of a package of the workspace means, where the
-   * entry itself is not there (entry-sources.ts). */
-  entrySource: (specifier: string, from: string) => string | undefined;
-  /** Whether some package's entry means this file. */
+   * entry itself is not there (entry-sources.ts): `lookups`, the files that
+   * the compiler tried for this import. */
+  entrySource: (
+    specifier: string,
+    from: string,
+    lookups: readonly string[],
+  ) => string | undefined;
+  /** Whether some package's entry can mean this file. */
   isEntrySource: (path: string) => boolean;
   unbuilt?: ReturnType<typeof entryProvenance>;
   /** What the program's assumptions reach (assumption-reach.ts). */

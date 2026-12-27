@@ -166,6 +166,7 @@ export function callLinks(state: ExtractionState) {
           ? { value: expression.expression, member: expression.name.text }
           : { value: expression, member: null }),
         untyped: found.reason === "any-receiver",
+        entry: ENTRY_REASONS.has(found.reason),
       });
   }
 

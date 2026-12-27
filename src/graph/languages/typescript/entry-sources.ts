@@ -7,10 +7,25 @@ import { posix } from "node:path";
 import { pathsWithin, toVirtual } from "./project-paths.js";
 import type { Manifest } from "./workspace.js";
 
-const code = /\.[cm]?[jt]sx?$/;
+const extension = /(?:\.d)?\.([cm]?)[jt]sx?$/;
 const typed = /(?<!\.d)\.[cm]?tsx?$/;
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object";
+/** A file by whichever extension it is looked for: `main.js` and `main.d.ts`
+ * are one, `main.cjs` is another. */
+const module = (file: string) => file.replace(extension, "\0$1");
+const formatOf = (file: string) => extension.exec(file)?.[1];
+/** What a file is called: `diff/index.ts` is `diff` too. */
+const namesOf = (file: string) => {
+  const name = posix.basename(file).replace(extension, "");
+  return name === "index"
+    ? [name, posix.basename(posix.dirname(file))]
+    : [name];
+};
+
+/** An entry's file that is not there, and the sources that it can mean. */
+interface Stated {
+  readonly module: string;
+  readonly sources: readonly string[];
+}
 
 export function entrySources(
   manifests: readonly Manifest[],
@@ -19,9 +34,10 @@ export function entrySources(
   const packages = new Map(
     manifests.map(({ path, json }) => [posix.dirname(toVirtual(path)), json]),
   );
-  /** The sources of each package by `pathsWithin`; null for two alike. */
-  let byPath: Map<string, Map<string, string | null>> | undefined;
-  function sourcesOf(root: string): ReadonlyMap<string, string | null> {
+  const has = (file: string) => originals.has(file.slice(1));
+  /** The sources of each package by `pathsWithin`. */
+  let byPath: Map<string, Map<string, string[]>> | undefined;
+  function sourcesOf(root: string): ReadonlyMap<string, readonly string[]> {
     if (!byPath) {
       byPath = new Map([...packages.keys()].map((each) => [each, new Map()]));
       for (const file of originals.keys()) {
@@ -31,83 +47,86 @@ export function entrySources(
         while (own !== "/" && !packages.has(own)) own = posix.dirname(own);
         const found = byPath.get(own);
         for (const within of new Set(found && pathsWithin(own, path)))
-          found!.set(within, found!.has(within) ? null : path);
+          found!.set(within, [...(found!.get(within) ?? []), path]);
       }
     }
-    return byPath.get(root) ?? new Map<string, string | null>();
+    return byPath.get(root) ?? new Map<string, string[]>();
   }
 
-  /** What package.json says of an entry: `""` is the package's own name. */
-  function entryIn(
-    { exports, main, module, types, typings }: Record<string, unknown>,
-    subpath: string,
-  ): unknown {
-    if (exports === undefined)
-      return subpath ? undefined : [types, typings, module, main];
-    return isObject(exports) &&
-      Object.keys(exports).some((key) => key.startsWith("."))
-      ? exports["." + subpath]
-      : subpath
-        ? undefined
-        : exports;
-  }
-  function meant(root: string, subpath: string): string | undefined {
-    const json = packages.get(root);
-    const entry = json && entryIn(json, subpath);
-    const files: string[] = [];
-    const pending = [entry];
-    for (const value of pending)
-      if (isObject(value)) pending.push(...Object.values(value));
-      else if (typeof value === "string" && code.test(value))
-        files.push(posix.resolve(root, value));
-    const has = (file: string) => originals.has(file.slice(1));
-    const missing = files.filter((file) => !has(file));
-    if (!missing.length) return undefined;
-    // One that the entry names itself, for whichever way it is loaded.
-    const named = new Set(
-      (isObject(entry) ? Object.values(entry) : [])
-        .filter((value): value is string => typeof value === "string")
-        .map((value) => posix.resolve(root, value))
-        .filter((file) => typed.test(file) && has(file)),
-    );
-    const found = named.size
-      ? named
-      : new Set(
-          missing
-            .flatMap((file) => pathsWithin(root, file))
-            .map((within) => sourcesOf(root).get(within))
-            .filter((source) => source !== undefined),
+  /** The files that package.json states and that are not there. */
+  function statedBy(root: string): Stated[] {
+    const { exports, types, typings, module: esm, main } = packages.get(root)!;
+    const stated: Stated[] = [];
+    /** `beside`: the sources named in the same entry, on the way to `value`. */
+    const visit = (value: unknown, beside: readonly string[]): void => {
+      if (typeof value === "string") {
+        const file = posix.resolve(root, value);
+        if (!extension.test(file) || has(file)) return;
+        const fits = (source: string) =>
+          ["", formatOf(file)].includes(formatOf(source));
+        const named = beside.filter(
+          (source) =>
+            fits(source) &&
+            namesOf(source).some((name) => namesOf(file).includes(name)),
         );
-    const [only] = found;
-    return found.size === 1 && only ? only.slice(1) : undefined;
+        const alike = pathsWithin(root, file)
+          .flatMap((within) => sourcesOf(root).get(within) ?? [])
+          .filter(fits);
+        // Where both speak, the one that both mean.
+        const both = named.filter((source) => alike.includes(source));
+        const sources = both.length ? both : [...named, ...alike];
+        stated.push({ module: module(file), sources });
+      } else if (value !== null && typeof value === "object") {
+        const named = Object.values(value)
+          .filter((each): each is string => typeof each === "string")
+          .map((each) => posix.resolve(root, each))
+          .filter((file) => typed.test(file) && has(file));
+        for (const each of Object.values(value))
+          visit(each, [...beside, ...named]);
+      }
+    };
+    const entries: unknown[] =
+      exports !== null &&
+      typeof exports === "object" &&
+      Object.keys(exports).some((key) => key.startsWith("."))
+        ? Object.values(exports)
+        : [exports];
+    for (const each of [...entries, types, typings, esm, main]) visit(each, []);
+    return stated;
   }
-  const known = new Map<string, string | undefined>();
-  /** The source meant by a package's entry, by its folder and the rest of the
-   * name that is imported. */
-  function sourceOf(root: string, subpath: string): string | undefined {
-    const key = `${root}\0${subpath}`;
-    if (!known.has(key)) known.set(key, meant(root, subpath));
-    return known.get(key);
+  const known = new Map<string, Stated[]>();
+  function statedOf(root: string): Stated[] {
+    let stated = known.get(root);
+    if (!stated) {
+      stated = packages.has(root) ? statedBy(root) : [];
+      known.set(root, stated);
+    }
+    return stated;
+  }
+  /** The one source meant by the entry of the package at `root` that the
+   * compiler looked for in vain: `missing`, each file that it tried. */
+  function sourceOf(
+    root: string,
+    missing: readonly string[],
+  ): string | undefined {
+    const tried = new Set(missing.map(module));
+    const found = new Set(
+      statedOf(root)
+        .filter((each) => tried.has(each.module))
+        .flatMap(({ sources }) => sources),
+    );
+    const [only] = found;
+    return found.size === 1 ? only!.slice(1) : undefined;
   }
   let all: Set<string> | undefined;
-  return {
-    sourceOf,
-    /** Whether an entry of some package means this file. */
-    isMeant: (path: string): boolean => {
-      if (!all) {
-        all = new Set();
-        for (const [root, { exports }] of packages)
-          for (const key of [
-            ".",
-            ...(isObject(exports) ? Object.keys(exports) : []),
-          ]) {
-            const source = key.startsWith(".")
-              ? sourceOf(root, key.slice(1))
-              : undefined;
-            if (source !== undefined) all.add(source);
-          }
-      }
-      return all.has(path);
-    },
+  /** Whether an entry of some package can mean this file. */
+  const canMean = (path: string): boolean => {
+    all ??= new Set(
+      [...packages.keys()].flatMap((root) =>
+        statedOf(root).flatMap(({ sources }) => sources),
+      ),
+    );
+    return all.has(toVirtual(path));
   };
+  return { sourceOf, canMean };
 }

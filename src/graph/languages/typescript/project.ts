@@ -325,7 +325,11 @@ export interface ProjectModel {
   ) => string | undefined;
   workspaceBoundaryKnown: (from: string) => boolean;
   /** The source that an entry which is not there means (entry-sources.ts). */
-  entrySource: (specifier: string, from: string) => string | undefined;
+  entrySource: (
+    specifier: string,
+    from: string,
+    lookups: readonly string[],
+  ) => string | undefined;
   isEntrySource: (path: string) => boolean;
   hasDenoImports: boolean;
   selectSpecifier: (
@@ -957,16 +961,17 @@ export function projectModel(
         ? "workspace-build-output-missing"
         : "workspace-entry-unavailable";
     },
-    entrySource: (specifier, from) => {
+    entrySource: (specifier, from, lookups) => {
       const route = workspaceRoute(fs, specifier, from, physicalWorkspace);
-      const name = route?.link.slice(
-        route.link.lastIndexOf("node_modules/") + 13,
+      return (
+        route &&
+        meant.sourceOf(
+          route.target,
+          lookups.flatMap((lookup) => workspaceOutput(lookup, route) ?? []),
+        )
       );
-      return route && name !== undefined
-        ? meant.sourceOf(route.target, specifier.slice(name.length))
-        : undefined;
     },
-    isEntrySource: meant.isMeant,
+    isEntrySource: meant.canMean,
     workspaceBoundaryKnown: (from) => {
       for (const root of workspace.incompleteRoots)
         if (underDirectory(from, root)) return false;

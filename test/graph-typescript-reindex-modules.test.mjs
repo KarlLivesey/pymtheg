@@ -263,6 +263,7 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
       "packages/stated/src/one.ts": "export function open() {}\n",
       "packages/stated/src/two.ts": "export function open() {}\n",
       "src/direct.ts": 'import { open } from "stated";\nopen();\n',
+      "src/given.ts": 'import { open } from "stated";\nopen(1)();\n',
       "src/barrel.ts": 'export * from "stated";\n',
       "src/through.ts": 'import { open } from "./barrel.js";\nopen();\n',
       "package.json": JSON.stringify({
@@ -387,6 +388,19 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
       ...[
         ["package.json", manifest("./dist/two.js"), "function:open", false],
         ["src/two.ts", "export function other() {}\n", undefined, undefined],
+        [
+          "src/two.ts",
+          "function other() {}\nexport { other as open };\n",
+          "function:other",
+          undefined,
+        ],
+        // What the function gives is not said of the package.
+        ...["one", "two"].map((name) => [
+          "src/two.ts",
+          `function one() {}\nfunction two() {}\nexport function open(x: any): any { return ${name}; }\n`,
+          "function:open",
+          undefined,
+        ]),
         [
           "src/two.ts",
           "function other() {}\nexport { other as open };\n",

@@ -8,7 +8,7 @@ import type {
   LibraryTarget,
   LinkResolution,
 } from "../../types.js";
-import { NAMED_BY_ENTRY, type Place } from "./handed-facts.js";
+import { ENTRY_REASONS, NAMED_BY_ENTRY, type Place } from "./handed-facts.js";
 import { MOST_CALLERS } from "./handed-solve.js";
 
 /** A symbol key's own name: `function:outer.inner~1` is `inner`. */
@@ -51,15 +51,13 @@ export interface Targets {
   from: string[];
   /** The keys of the functions whose parameter the value is. */
   of: string[];
-  /** The value is what a package's entry source exports. */
-  byEntry: boolean;
 }
 /** How many callers a link names. */
 const NAMED = MOST_CALLERS - 1;
 export function decision(
   one: Targets & { link: GraphLink; data: Json | undefined },
 ): LinkResolution {
-  const { places, libraries, from, of, byEntry, link, data } = one;
+  const { places, libraries, from, of, link, data } = one;
   const { reason } = (data ?? {}) as { reason?: string };
   const targets = places.map(([file, key]) => ({ file, key }));
   const callers: Callers = {
@@ -68,7 +66,7 @@ export function decision(
       .slice(0, NAMED)
       .map((text) => placed(...(JSON.parse(text) as [string, string]))),
     ...(from.length > NAMED && { more: true as const }),
-    ...(byEntry && reason && { entry: reason }),
+    ...(reason && ENTRY_REASONS.has(reason) && { entry: reason }),
   };
   return {
     linkId: link.id,

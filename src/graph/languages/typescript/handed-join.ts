@@ -121,11 +121,6 @@ function targetsOf(
     libraries: inOrder(libraries),
     from: [...from].sort(),
     of: [...of].sort(),
-    byEntry: reaches(
-      join.sides.get(file)?.values ?? [],
-      index,
-      ([kind]) => kind === "exported",
-    ),
   };
 }
 /** The functions of a file whose parameter a value of it is, by key. */

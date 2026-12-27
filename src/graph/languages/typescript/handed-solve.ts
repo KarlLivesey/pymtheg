@@ -261,9 +261,6 @@ export async function settle(
           index: value[2],
         });
         break;
-      case "exported":
-        rest(state, { at: "result", place: [value[1], value[2]] });
-        break;
       case "any of":
         for (const index of new Set(value[1])) rest(state, at(index));
         break;

@@ -631,19 +631,57 @@ test("a build config that states an entry's file and its source leads to it", as
       ],
       [
         "make.ts",
-        'import { Made } from "placed"; import { at } from "beside-it"; import { two } from "two-alike"; new Made(); at(); two();',
+        'import { Made } from "placed"; import { two } from "two-alike"; new Made(); two();\nimport { way } from "branches"; import { both, sure } from "stars"; import { later } from "types-first"; import { inner } from "folder-of-it"; way(); both(); sure(); later(); inner();\nimport type { later as typed } from "types-first"; typed(); function own() {} (later ?? own)(); later()();',
       ],
-      // The output folder before the source's whole path; a file beside its
-      // source; and two sources that it can be.
+      // The output folder before the source's whole path; two sources that it can be; the branch of an import, not that
+      // of a `require`; two `export *` with one name; declarations whose
+      // name no source has; and a source that is a folder's index.
       ...[
-        ["placed", "dist/src/made.js", "src/made.ts", "export class Made {}"],
-        ["beside-it", "index.js", "index.ts", "export function at() {}"],
-        ["two-alike", "dist/two.js", "src/two.ts", "export function two() {}"],
+        ["placed", "./dist/src/made.js", "src/made.ts", "export class Made {}"],
+        [
+          "two-alike",
+          "./dist/two.js",
+          "src/two.ts",
+          "export function two() {}",
+        ],
+        [
+          "branches",
+          {
+            import: { source: "./src/esm.ts", default: "./dist/esm.js" },
+            require: "./src/cjs.cts",
+          },
+          "src/esm.ts",
+          "export function way() {}",
+        ],
+        [
+          "folder-of-it",
+          { source: "./src/diff/index.ts", default: "./dist/diff.js" },
+          "src/diff/index.ts",
+          "export function inner() {}",
+        ],
+        [
+          "stars",
+          "./dist/index.js",
+          "src/index.ts",
+          'export * from "./a.js"; export * from "./b.js"; export { sure } from "./b.js";',
+        ],
+        [
+          "types-first",
+          { types: "./dist/index.d.ts", default: "./dist/main.js" },
+          "src/main.ts",
+          "export function later() {}",
+        ],
       ].flatMap(([name, exports, file, text]) => [
         [`packages/${name}/package.json`, JSON.stringify({ name, exports })],
         [`packages/${name}/${file}`, text],
       ]),
       ["packages/two-alike/lib/two.ts", "export function two() {}"],
+      ["packages/branches/src/cjs.cts", "export function way() {}"],
+      ["packages/branches/test/esm.ts", "export function way() {}"],
+      ...["a", "b"].map((name) => [
+        `packages/stars/src/${name}.ts`,
+        "export function both() {} export function sure() {}",
+      ]),
       [
         "use.ts",
         [...names, ...open]
@@ -671,18 +709,28 @@ test("a build config that states an entry's file and its source leads to it", as
       assert.deepEqual(found[0].data.assumes, [
         "ts-unbuilt-entry-is-stated-by-build",
       ]);
-      assert.equal(
-        graph.link("hand.ts", "start", "calls").data.reason,
-        "any-receiver",
+      const handed = graph.link("hand.ts", "start", "calls").data;
+      assert.deepEqual(
+        [handed.reason, handed.callers],
+        ["any-receiver", undefined],
       );
       assert.deepEqual(
-        ["Made", "at", "two"].map(
-          (name) => graph.link("make.ts", name, "calls").data.targets,
-        ),
+        graphStore
+          .linksForFile(graph.store, "make.ts")
+          .filter(({ kind }) => kind === "calls")
+          .flatMap(({ targetName, data }) =>
+            data.reason === "named-by-package-entry"
+              ? [[targetName, ...data.targets.map(({ file }) => file)]]
+              : [],
+          ),
+        // Only the name itself, called: not what it gives, nor a choice.
         [
-          [{ file: "packages/placed/src/made.ts", key: "class:Made" }],
-          [{ file: "packages/beside-it/index.ts", key: "function:at" }],
-          undefined,
+          ["Made", "packages/placed/src/made.ts"],
+          ["way", "packages/branches/src/esm.ts"],
+          ["sure", "packages/stars/src/b.ts"],
+          ["later", "packages/types-first/src/main.ts"],
+          ["inner", "packages/folder-of-it/src/diff/index.ts"],
+          ["later", "packages/types-first/src/main.ts"],
         ],
       );
       for (const link of calls(open))

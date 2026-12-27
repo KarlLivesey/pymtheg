@@ -21,9 +21,6 @@ export type Value =
   /** What a call gives, with its number of arguments (-1: not known). */
   | readonly ["result", number, number]
   | readonly ["any of", readonly number[]]
-  /** What a package's entry source gives by a name (`exportPlace`), where the
-   * package's own entry is not there. */
-  | readonly ["exported", ...Place]
   /** A value that is not followed. */
   | readonly ["unknown"];
 
