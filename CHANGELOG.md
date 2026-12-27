@@ -2,35 +2,48 @@
 
 ## 0.9.20
 
-People and agents can now ask each other questions about a plan, and an answer becomes a decision you can look up later. In Studio, Designs works on a phone, from reading a result to mending a line.
+People and agents can now ask each other questions about a plan, and what a person answers is kept as a decision you can look up later. In Studio, Designs works on a phone, from reading a result to mending a line.
 
-Upgrading from 0.9.19 does not change your planning database. Your code is indexed again at the next sync, which can take a while on a large project.
+Upgrading from 0.9.19 does not change your planning database. TypeScript and JavaScript files are indexed again at the next sync, which can take a while on a large project; Go and Rust are not.
 
 ### Questions and answers
 
+These work on the command line and for agents over MCP. Studio shows the questions as records of the plan, but you cannot answer them there yet.
+
 - An agent can ask you something while it works, with choices or without. You answer with one of them or in your own words, and that is the decision. You can ask an agent in the same way, agents can ask each other, and an answer can hand the question back with choices. On the command line it is `pymtheg questions`, for agents the MCP tool `questions` (#2828).
-- What an agent answers you decides nothing until you agree, and an agent cannot change what a person decided (#2828).
+- If you ask an agent an open question, its reply decides nothing until you agree. If you give it choices, its choice is the decision. An agent cannot change what a person decided, unless a person offers it new choices (#2828).
 - Work waits for a question only if whoever asks says so. `plan next` then shows what is held up (#2828).
 - If something is built on an answer already, you are told before it changes. `--even-if-built` goes through (#2828).
 - Ask back without deciding: `pymtheg questions ask-back Q1 "What do we do today?"`. Remarks, and "this is resolved", go under the question too. An agent's "resolved" waits for a person to agree (#2830).
-- `pymtheg questions take-back Q1` undoes your own last answer, as long as nobody has said anything since and the decision was not edited in the plan. An offer of choices is not taken back; give a better one (#2830).
-- Questions, answers and what is said under them go into Git with the design, so keep passwords and private things out of them. Earlier releases keep these files, but do not show the choices or the talk (#2828, #2830).
-- If a question of yours turns from open to answered after the upgrade, somebody had set its status to `reviewed` by hand: that status now means "answered in words". Set it to `proposed` to open it again (#2828).
+- `pymtheg questions take-back Q1` undoes your own last answer. That is for a wrong choice: it is refused once somebody has said something since or the decision was edited in the plan, and for an answer that offers choices or names records (#2830).
+- Your name is the one Git has, in a project you trust. Otherwise add `--by NAME` (#2828).
+- Questions, answers and what is said under them go into Git with the design, so keep passwords and private things out of them (#2828, #2830).
+
+**If you share a design with somebody on 0.9.19:** that version keeps all of this and loses nothing, but does not understand it. A question that was answered without a decision, or withdrawn, still looks open there and still holds up work. An answer you took back is still shown there as a decision that was superseded. It is best to upgrade together.
+
+If a question turns from open to answered after the upgrade, its status was `reviewed`, which now means "answered in words". Set it to `proposed` to open it again (#2828).
 
 ### Studio: designs
 
 - On a phone the results come first and have the whole screen. **Results**, **Text** and **Blocks** take turns, "Go to line" leads to the text, and Back leads to where you were. The list of designs is behind the name of the open one (#2827).
 - While you type on a phone, the text has the room, and Undo, the next finding, Check and Done stay above the keyboard. Everything else you can do with a design is in one sheet, "Actions" (#2829). This was tried in phone-sized browser windows, not yet on a real phone.
-- Findings are short rows, so you see all of them at a glance. One is open at a time, and with the arrow keys the text goes along. The same finding at several places is said once. After another check, the finding you had open stays open (#2821).
-- You can drag the line between the text and the results, or move it with the arrow keys. Studio remembers it (#2821).
+- Findings are short rows, so more of them fit on the screen; long lists are folded behind "more". One is open at a time, and with the arrow keys the text goes along. The same finding at several places is said once. After another check, the finding you had open stays open if Studio can tell that it is the same (#2821).
+- "Errors" are now called "Faults", and "Review" and "Info" are together "Worth a look". The filter for them is shown from ten findings on (#2819, #2821).
 - The list of designs tells faults from what is only worth a look, and says which designs changed since their last check or were never checked (#2819).
-- Back closes what is open over a design and stays there. A scenario you had begun is still there when you open it again (#2829).
+- You can drag the line between the text and the results, or move it with the arrow keys. Studio remembers it (#2821).
+- After an edit, F8 still goes to what was found in the lines you did not touch (#2829).
+- Back closes what is open over a design and stays there. A scenario you had begun is still there when you open it again; Escape and Close discard it (#2829).
 
 ### TypeScript and JavaScript
 
-- In a workspace whose packages are not built yet, calls of a name imported from such a package show where it probably comes from, as a possible link. Building the package makes it definite. In five of the projects we measure with, this gives about 3,180 possible links, 2,983 of them in vitest (#2826).
+- In a workspace whose packages are not built yet, calls of a name imported from such a package show where it probably comes from, as a possible link, if Pymtheg can tell which source the package is made from. Building the package makes it definite. In five of the projects we measure with, this gives about 3,180 possible links, 2,983 of them in vitest (#2826).
 - A type parameter of an interface that is written in several places leads to the part it is written in (#2824).
 - Large workspaces of many small projects are looked through with a little less work: 48 instead of 56 seconds of processor time in astro, of about 260 for the whole index (#2825).
+
+### For scripts
+
+- In Studio's HTTP interface, `/api/project` and the `designs` events now have `known.clean`, `faults` and `elsewhere[].faults`. A number of faults can be `null` for a check made by an earlier version. What an outside operation promises no longer counts as not proven (#2819).
+- In the graph's JSON, a possible link can have the new reason `named-by-package-entry` (#2826).
 
 ## 0.9.19
 
