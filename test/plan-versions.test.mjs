@@ -103,6 +103,7 @@ import {
   listQuestions,
   readQuestion,
 } from "../dist/architecture/questions-read.js";
+import { lookedAt } from "../dist/architecture/questions-seen.js";
 import { loosened, together } from "../dist/architecture/question-together.js";
 import { otherCheckouts } from "../dist/shared/git-folders.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
@@ -4230,6 +4231,42 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           for (const input of both)
             assert.deepEqual(await says(input), ["Blue", undefined]);
         }
+        // An agent that read an answer is told once when it stands no more,
+        // and who changes it reads that the agent had seen it.
+        const { question: paying } = await askQuestion({
+          ...there,
+          by: sam,
+          ask: askSchema.parse({ title: "How do they pay?" }),
+        });
+        const paying3 = `${paying}@${name}`;
+        const look = async (question) =>
+          (await lookedAt(inThird, "Claude", question)).map((one) => [
+            one.youSaw,
+            one.now,
+            one.isTakenBack,
+          ]);
+        await answer(paying3, sam, { words: "Card" });
+        assert.deepEqual(await look(paying3), []);
+        assert.deepEqual((await takeBack(paying3, sam)).seenBy, ["Claude"]);
+        assert.deepEqual(await look(), [["Card", undefined, true]]);
+        assert.deepEqual(await look(), []);
+        await answer(paying3, sam, { words: "Cash" });
+        assert.deepEqual(await look(paying3), []);
+        const { seenBy } = await answer(paying3, sam, { words: "Cheque" });
+        assert.deepEqual(seenBy, ["Claude"]);
+        assert.deepEqual(await look(paying3), [["Cash", "Cheque", undefined]]);
+        assert.deepEqual(await look(), []);
+        // Also after it said something itself; but not of its own change.
+        await answer(paying3, sam, { words: "Token" });
+        await answer(paying3, claude, { words: "Or both" });
+        assert.deepEqual(await look(), [["Cheque", "Token", undefined]]);
+        await answer(
+          paying3,
+          { ...sam, passedOnBy: "Claude" },
+          { words: "Tab" },
+        );
+        assert.deepEqual(await look(), []);
+        await take();
         // Given at once, each is there, with a number of its own; and said
         // again after it was taken, it is known.
         const { question: many } = await askQuestion({

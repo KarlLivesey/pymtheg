@@ -26,6 +26,10 @@ import {
   type QuestionRow,
   type Resting,
 } from "../architecture/questions-read.js";
+import {
+  lookedAt,
+  type ChangedAnswer,
+} from "../architecture/questions-seen.js";
 import { nameInGit } from "../project/git-name.js";
 import { errorMessage } from "../shared/error-message.js";
 import { initialiseForCliWrite } from "./main-trust.js";
@@ -135,6 +139,15 @@ const overruledWords = (
   stands: string | undefined,
 ) =>
   `${by ?? "Somebody"} answered “${title}” before the decision was changed in the plan. ${stands === undefined ? "What it says there is not accepted yet." : `“${stands}” stands; answer again if it should not.`}`;
+const changedLines = (changed: readonly ChangedAnswer[]) =>
+  changed.map(
+    ({ question, title, youSaw, now, by, isTakenBack }) =>
+      `You saw “${youSaw}” for ${question} (${title}). ${isTakenBack ? "That was taken back" : "It stands no more"}: ${now === undefined ? "the question is open" : `it is “${now}” now${by ? ` (${by})` : ""}`}. Check what you did because of it.`,
+  );
+const seenWords = ({ seenBy }: { seenBy?: string[] }) =>
+  seenBy
+    ? ` ${seenBy.join(", ")} had seen the answer before, and will be told at the next look.`
+    : "";
 export const takenLines = (taken: readonly TakenAnswer[]) =>
   taken.map(
     ({ question, title, answer, by, built, overruled }) =>
@@ -402,6 +415,10 @@ export async function questionsCommand(
       if (isWrite) throw error;
       return [];
     });
+    const changed =
+      !isWrite && is === "agent"
+        ? await lookedAt(common, who().name, first)
+        : [];
     let data: object, lines: string[];
     if (sub === "ask") {
       if ((first === undefined) === (values.file === undefined))
@@ -454,7 +471,7 @@ export async function questionsCommand(
         ...(values["even-if-built"] ? { evenIfBuilt: true } : {}),
       });
       data = done;
-      lines = [answeredLine(done)];
+      lines = [answeredLine(done) + seenWords(done)];
     } else if (sub === "take-back") {
       const done = await takeBackAnswer({
         ...common,
@@ -465,7 +482,7 @@ export async function questionsCommand(
       });
       data = done;
       lines = [
-        `${done.already ? "Taken back before" : "Took your answer back"}: ${done.question}.${done.answer ? ` “${done.answer.title}” stands again.` : ""}${done.waitsFor ? ` It waits for ${target(done.waitsFor)}.` : ""}`,
+        `${done.already ? "Taken back before" : "Took your answer back"}: ${done.question}.${done.answer ? ` “${done.answer.title}” stands again.` : ""}${done.waitsFor ? ` It waits for ${target(done.waitsFor)}.` : ""}${seenWords(done)}`,
       ];
     } else if (sub === "withdraw") {
       const done = await withdrawQuestion({
@@ -522,10 +539,13 @@ export async function questionsCommand(
         ? JSON.stringify({
             ...data,
             ...(taken.length ? { taken } : {}),
+            ...(changed.length ? { changed } : {}),
             command: sub,
             exitCode: 0,
           }) + "\n"
-        : [...takenLines(taken), ...lines].join("\n") + "\n",
+        : [...takenLines(taken), ...changedLines(changed), ...lines].join(
+            "\n",
+          ) + "\n",
     );
     return 0;
   } catch (error) {

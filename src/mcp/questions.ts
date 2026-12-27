@@ -16,6 +16,7 @@ import {
   writeToQuestion,
 } from "../architecture/questions-change.js";
 import { listQuestions, readQuestion } from "../architecture/questions-read.js";
+import { lookedAt } from "../architecture/questions-seen.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import { agentLimits } from "./limits.js";
 import { refusal } from "./operation-errors.js";
@@ -92,7 +93,7 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
             .max(120)
             .optional()
             .describe(
-              "your name as an agent, needed to ask, answer or withdraw; with list, also shows what waits for you by name",
+              "your name as an agent, needed to ask, answer or withdraw; give it with list and read too: it shows what waits for you by name, and `changed` tells you once if an answer you had read stands no more: check what you did because of it",
             ),
           person: z
             .string()
@@ -168,14 +169,26 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
           return [];
         });
         if (!isWrite) await loadDesignTextForRead(root);
-        const answer = (value: Record<string, unknown>) =>
-          output({ ...value, ...(taken.length ? { taken } : {}) });
         const common = {
           root,
           signal: ctx.mcpReq.signal,
           source: "Saved over MCP (questions)",
           ...(isWrite ? {} : { designLoaded: true }),
         };
+        const changed =
+          !isWrite && a.by
+            ? await lookedAt(
+                common,
+                a.by,
+                a.action === "read" ? a.question : undefined,
+              )
+            : [];
+        const answer = (value: Record<string, unknown>) =>
+          output({
+            ...value,
+            ...(taken.length ? { taken } : {}),
+            ...(changed.length ? { changed } : {}),
+          });
         const who = (): Who =>
           a.person
             ? { name: a.person, is: "person", passedOnBy: a.by! }

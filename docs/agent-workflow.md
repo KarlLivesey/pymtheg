@@ -38,6 +38,8 @@ ask what the plan, the code or a sensible default answers.
 - Look at the open questions first, also those of other worktrees (`Q1@name`),
   so as not to ask twice. Ask one question
   per choice.
+- Give your name when you look (`by`). If `changed` says that an answer you had
+  read stands no more, check what you did because of it.
 - When you have an idea of it, offer choices and say which you would take and
   why: that is quicker to answer. When it is really open, or the person's wish
   comes first, ask in one sentence. Never make up choices to fill the form.

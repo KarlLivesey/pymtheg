@@ -5,6 +5,7 @@
  * Every change is one checkpoint, made again on the newer plan when another
  * writer saved first. A repeated question or answer saves nothing. */
 import { projectRoot } from "./code-links-store.js";
+import { whoSaw } from "./questions-seen.js";
 import {
   decisionAfter,
   idOf,
@@ -328,6 +329,8 @@ export interface AnsweredQuestion {
   answer?: { title: string; decision?: string };
   /** What was settled before and is not any more. */
   replaced?: string;
+  /** The agents that had seen that. They are told when they next look. */
+  seenBy?: string[];
   /** It is a suggestion: whom the question is for has still to say. */
   isSuggestion: boolean;
   /** The last answer said the same: nothing was saved. */
@@ -775,13 +778,14 @@ export function answerQuestion(
         revision: now.plan.revision,
         turn,
         next,
+        seenBy: whoSaw(now, question),
         change: settling(now, question, [...answers, turn]),
         about,
         held,
       };
     });
     const { question, already, revision, turn, next, change } = found,
-      { held = [], about = [] } = found;
+      { held = [], about = [], seenBy = [] } = found;
     const { answers, said, record, answer } = question;
     if (already || !turn || !next || !change) {
       return {
@@ -818,11 +822,27 @@ export function answerQuestion(
       ...(answer && after.answer && answer.title !== after.answer.title
         ? { replaced: answer.title }
         : {}),
+      ...hadSeen(answer, after.answer, seenBy, input.by),
       isSuggestion: !turn.choices && next.settled?.turn !== answers.length + 1,
       already: false,
       revision: checkpoint,
     };
   });
+}
+
+/** Who is told that what stood stands no more, but whoever changed it. */
+function hadSeen(
+  before: Wording | undefined,
+  after: Wording | undefined,
+  seenBy: readonly string[],
+  { name, is, passedOnBy }: Who,
+): { seenBy?: string[] } {
+  if (before?.title === after?.title && before?.text === after?.text) return {};
+  const self = is === "agent" ? name : passedOnBy;
+  const others = seenBy.filter(
+    (agent) => agent.toLowerCase() !== self?.trim().toLowerCase(),
+  );
+  return others.length ? { seenBy: others } : {};
 }
 
 /** Takes one's own last answer back, while nobody has said anything since: it
@@ -846,6 +866,8 @@ export function takeBackAnswer(
   waitsFor?: string;
   /** What stands again. */
   answer?: { title: string; decision?: string };
+  /** The agents that had seen it. They are told when they next look. */
+  seenBy?: string[];
   /** It was taken back before: nothing was saved. */
   already: boolean;
   revision: string;
@@ -892,6 +914,8 @@ export function takeBackAnswer(
       return {
         already: false as const,
         isElsewhere: !!question.owner,
+        answer,
+        seenBy: whoSaw(now, question),
         change: settling(now, question, next),
         revision,
       };
@@ -903,7 +927,7 @@ export function takeBackAnswer(
         already: true,
         revision: found.revision,
       };
-    const { isElsewhere, change, revision } = found;
+    const { isElsewhere, change, answer, seenBy, revision } = found;
     const checkpoint = isElsewhere
       ? revision
       : await save(
@@ -913,9 +937,11 @@ export function takeBackAnswer(
           change.fields,
           `Took an answer to ${id} back`,
         );
+    const after = await afterwards(input, id);
     return {
       question: id,
-      ...standing(await afterwards(input, id)),
+      ...standing(after),
+      ...hadSeen(answer, after.answer, seenBy, input.by),
       already: false,
       revision: checkpoint,
     };
