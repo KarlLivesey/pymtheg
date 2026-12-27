@@ -20,13 +20,22 @@ import {
   storeSnapshotChanged,
   type ArchitectureStore,
 } from "../architecture/store.js";
+import {
+  lookElsewhere,
+  type OthersHave,
+} from "../architecture/other-worktrees.js";
 import { hasCodeLinkTable } from "../architecture/store-records.js";
 import type { PlanList, RecordInVersion } from "../shared/plan-list.js";
 import { storagePath } from "../storage/local.js";
+import type { Remarks } from "../shared/elsewhere.js";
+import type { OtherCheckout } from "../shared/git-folders.js";
 import type { WorkIssue } from "../architecture/work.js";
 import { StudioError } from "./errors.js";
 import {
   createPlanStanding,
+  orderStanding,
+  ownStanding,
+  remarksOf,
   withStanding,
   type PlanStanding,
 } from "./plan-standing.js";
@@ -47,18 +56,30 @@ export interface PlanAnswers {
   list: PlanList | null;
   issues: WorkIssue[];
   version: RecordInVersion;
+  /** None until the last of them was looked at. */
+  elsewhere:
+    | ({ remarks: Remarks } & Pick<OthersHave, "unread" | "rests">)
+    | undefined;
 }
 export type PlanAsk =
   | { what: "list"; ask: PlanListAsk }
   /** Everything the checks say about one record. */
   | { what: "issues"; id: string; revision?: string | undefined }
   /** How one record stands in the open version. */
-  | { what: "version"; id: string; revision?: string | undefined };
+  | { what: "version"; id: string; revision?: string | undefined }
+  /** Begins a look at these worktrees; without them it goes on to the next. */
+  | { what: "elsewhere"; others?: readonly OtherCheckout[] };
 
 /** A plan opened to be read. */
 export interface OpenPlan {
   standing: PlanStanding;
   architecture: ArchitectureAccess;
+}
+/** What the reader keeps between two requests. */
+export interface PlanHeld {
+  plan?: OpenPlan | undefined;
+  /** The look at other worktrees that is under way. */
+  look?: ReturnType<typeof lookElsewhere> | undefined;
 }
 export type PlanSource = Pick<
   StudioService,
@@ -69,12 +90,20 @@ export type PlanSource = Pick<
  * file has taken its place. */
 export function answerPlan(
   service: PlanSource,
-  held: { plan?: OpenPlan | undefined },
+  held: PlanHeld,
   asked: PlanAsk,
   signal: AbortSignal,
 ): Promise<PlanAnswers[PlanAsk["what"]]> {
   return withOwnScope(async () => {
     const { root } = service;
+    const step =
+      asked.what === "elsewhere" && !asked.others
+        ? await held.look?.next()
+        : undefined;
+    if (step && !step.done) return undefined;
+    // This process is another than the one that began it.
+    if (asked.what === "elsewhere" && !asked.others && !step)
+      throw new StudioError(503, "The look was interrupted. Try again.");
     let { plan } = held;
     if (plan && !(await stillThere(root, plan.standing.store))) {
       await closePlan(held);
@@ -91,6 +120,23 @@ export function answerPlan(
     keepRequestSnapshot(root, standing.store);
     return withStanding(standing, signal, async () => {
       const source = { architecture, sources: service.sources, standing };
+      if (asked.what === "elsewhere") {
+        await orderStanding(standing, signal);
+        if (step?.done) {
+          held.look = undefined;
+          return {
+            remarks: await remarksOf(standing, step.value, signal),
+            unread: step.value.unread,
+            rests: step.value.rests,
+          };
+        }
+        const others = asked.others ?? [];
+        held.look = lookElsewhere(
+          others,
+          await ownStanding(standing, others, signal),
+        );
+        return undefined;
+      }
       if (asked.what === "list") return planList(source, asked.ask, signal);
       return asked.what === "version"
         ? recordInVersion(source, asked, signal)
@@ -105,7 +151,7 @@ async function stillThere(root: string, store: ArchitectureStore) {
     store.opened === fileIdentity(storagePath(root, "planning"))
   );
 }
-export async function closePlan(held: { plan?: OpenPlan | undefined }) {
+export async function closePlan(held: PlanHeld) {
   const store = held.plan?.standing.store;
   held.plan = undefined;
   if (!store) return;
@@ -125,10 +171,9 @@ export type ChildReply =
   | { id: number; value: PlanAnswers[PlanAsk["what"]] }
   | { id: number; error: { status?: number; message: string } };
 
-interface Reader {
+interface Reader extends PlanHeld {
   /** The request being answered, and those behind it. */
   turn: Promise<unknown>;
-  plan?: OpenPlan | undefined;
   child?: Child | undefined;
   idle?: NodeJS.Timeout | undefined;
   asked: number;

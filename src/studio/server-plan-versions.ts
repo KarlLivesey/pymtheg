@@ -29,6 +29,7 @@ import { open } from "../architecture/access.js";
 import type { OpenVersion } from "../shared/plan-list.js";
 import { StudioError } from "./service.js";
 import type { AutoSyncStatus } from "../graph/auto-sync.js";
+import { remarksElsewhere } from "./elsewhere-look.js";
 import { abortOnClose, body, type StudioRoute } from "./server-http.js";
 
 const name = z.string().min(1).max(60);
@@ -176,6 +177,13 @@ export function planVersionRoutes(
           version: version ? { id: version.id, title: version.title } : null,
         } satisfies OpenVersion);
       }
+      // What is said beside records of other worktrees: asked for once what
+      // is next is shown.
+      if (
+        req.method === "GET" &&
+        url.pathname === "/api/plan-versions/elsewhere"
+      )
+        return send(await remarksElsewhere(service, options.signal));
       // What to build next, in build order (one page).
       if (req.method === "GET" && url.pathname === "/api/plan-versions/next") {
         const readiness = url.searchParams.get("readiness");
