@@ -13,6 +13,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { reportGuide } from "../dist/mcp/report-words.js";
 import * as agentWorkspace from "../dist/mcp/workspace.js";
 import {
   changePlanVersion,
@@ -117,7 +118,11 @@ test("one MCP session: source targets before an architecture store; discovery an
       const reference = await client.readResource({ uri });
       assert.equal(
         reference.contents[0].text,
-        await readFile("docs/plan-guide.md", "utf8"),
+        // How to report is one text, for the guide and for the tool.
+        (await readFile("docs/plan-guide.md", "utf8")).replace(
+          "<!-- write-report -->",
+          reportGuide,
+        ),
       );
       const guide = await client.readResource({
         uri: "pymtheg://language/guide",

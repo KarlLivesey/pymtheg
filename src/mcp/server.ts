@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { reportGuide, reportGuideMark } from "./report-words.js";
 import { registerGraphTools } from "./graph.js";
 import {
   closeOutputRegistry,
@@ -74,15 +75,17 @@ export function createAgentServer(
       async (...a: unknown[]) => (await ready(), handler(...a)),
     );
   }) as typeof server.registerResource;
-  const markdown = (file: URL) => async (uri: URL) => ({
-    contents: [
-      {
-        uri: uri.href,
-        mimeType: "text/markdown",
-        text: await readFile(file, "utf8"),
-      },
-    ],
-  });
+  const markdown =
+    (file: URL, fill = (text: string) => text) =>
+    async (uri: URL) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: "text/markdown",
+          text: fill(await readFile(file, "utf8")),
+        },
+      ],
+    });
   server.registerResource(
     "language-guide",
     "pymtheg://language/guide",
@@ -126,7 +129,9 @@ export function createAgentServer(
         "Find ready work, edit records, track code, review designs and recover earlier checkpoints.",
       mimeType: "text/markdown",
     },
-    markdown(new URL("../../docs/plan-guide.md", import.meta.url)),
+    markdown(new URL("../../docs/plan-guide.md", import.meta.url), (text) =>
+      text.replace(reportGuideMark, reportGuide),
+    ),
   );
   registerDesignTools(server, workspace);
   registerInterfaceTool(server, workspace);

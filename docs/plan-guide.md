@@ -35,6 +35,17 @@ Status also pages versions newest first with `versionsOffset`, `versionsLimit`,
 The `toBuild` preview shows up to 100 IDs. Check `toBuildTotal` for the count.
 If a large read returns `recordRead`, send that object to `read_architecture`.
 
+## Tell a person how it goes
+
+`{"action":"report"}` counts what is happening, for a person who was away. Pass
+its `text` on as it is. `{"action":"report","report":"P-7K3M"}` reads one that
+an agent wrote.
+
+`write-report` keeps what you say of your work on this machine. The tool's
+description says when and how; here is the same:
+
+<!-- write-report -->
+
 ## Open a version and edit records
 
 - `start` opens a version. Send `{"action":"start","id":"v1"}` when none

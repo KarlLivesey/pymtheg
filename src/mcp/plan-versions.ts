@@ -26,6 +26,18 @@ import { loadDesignTextForRead } from "../architecture/design-read.js";
 import { takeAnswers } from "../architecture/questions-change.js";
 import { projectRoot } from "../architecture/code-links-store.js";
 import { planDrift } from "../architecture/plan-drift.js";
+import {
+  readReport,
+  saidOf,
+  writeReport,
+} from "../architecture/report-said.js";
+import {
+  notFitting,
+  saidHead,
+  saidSections,
+  whatNow,
+} from "../reporting/said-lines.js";
+import { reportExample, reportFields, reportWhen } from "./report-words.js";
 import { projectReport } from "../architecture/report.js";
 import { reportLines } from "../reporting/report-lines.js";
 import { nameInGit } from "../project/git-name.js";
@@ -57,6 +69,7 @@ import {
 const actions = [
   "status",
   "report",
+  "write-report",
   "receipt",
   "item",
   "drift",
@@ -75,6 +88,15 @@ const actions = [
   "review",
 ] as const;
 const id = z.string().min(1).max(120);
+/** Checked with the whole report (`saidSchema`), which says it in words. */
+const linesSchema = z.array(
+  z
+    .object({
+      words: z.string().max(4000),
+      about: z.array(z.string().max(300)).max(50).optional(),
+    })
+    .strict(),
+);
 /** Actions that change plan versions. */
 const changing = new Set([
   "start",
@@ -92,6 +114,7 @@ const changing = new Set([
 const syncing = new Set([
   "status",
   "report",
+  "write-report",
   "item",
   "drift",
   "next",
@@ -332,6 +355,8 @@ export function registerPlanVersionTools(
 Read progress {}
 Find work in dependency order {"action":"next"}
 What is happening, for a person who asks how it goes {"action":"report"}
+Say what came of your work ${reportExample}
+${reportWhen}
 Read a record {"action":"item","item":"R1"}
 Open a version {"action":"start","id":"v1"}
 Add a record {"action":"plan","items":[{"item":"R1","title":"Export orders"}]}
@@ -368,6 +393,38 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
             .describe(
               "report: look back from yesterday, a day (2026-12-20) or the start of a version, instead of when the person last read one",
             ),
+          report: z
+            .string()
+            .max(20)
+            .optional()
+            .describe("report: one that an agent wrote, by its name (P-7K3M)"),
+          by: z
+            .string()
+            .trim()
+            .min(1)
+            .max(120)
+            .optional()
+            .describe("write-report: your name as an agent"),
+          sentence: z
+            .string()
+            .max(1000)
+            .optional()
+            .describe(`write-report: ${reportFields.sentence}`),
+          done: linesSchema
+            .optional()
+            .describe(
+              `write-report, a list of lines. ${reportFields.done}. A line: ${reportFields.line}`,
+            ),
+          inWork: linesSchema
+            .optional()
+            .describe(`write-report, a list of lines: ${reportFields.inWork}`),
+          stuck: linesSchema
+            .optional()
+            .describe(`write-report, a list of lines: ${reportFields.stuck}`),
+          asItIs: z
+            .boolean()
+            .optional()
+            .describe(`write-report: ${reportFields.asItIs}`),
           owner: id
             .optional()
             .describe("next: exact owner, including unassigned"),
@@ -424,13 +481,18 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
           title: z.string().max(240).optional(),
           note: z.string().max(10000).optional(),
           next: z
-            .object({
-              id: z.string().min(1).max(60),
-              title: z.string().max(240).optional(),
-              note: z.string().max(10000).optional(),
-            })
+            .union([
+              z.object({
+                id: z.string().min(1).max(60),
+                title: z.string().max(240).optional(),
+                note: z.string().max(10000).optional(),
+              }),
+              linesSchema,
+            ])
             .optional()
-            .describe("finish: the version to start"),
+            .describe(
+              `finish: the version to start. write-report, a list of lines: ${reportFields.next}`,
+            ),
           rest: z
             .enum(["carry", "drop"])
             .optional()
@@ -652,6 +714,48 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
             },
             () => oversizedRead("status"),
           );
+        } else if (a.action === "write-report") {
+          const { sentence, done, inWork, stuck, next } = a;
+          const written = await writeReport({
+            ...options,
+            by: {
+              name: need(a.by, "by: your name") as string,
+              is: "agent",
+            },
+            said: saidOf({ sentence, done, inWork, stuck, next }),
+            ...(a.asItIs ? { asItIs: true } : {}),
+          });
+          body = {
+            graphUpdate: update,
+            ...(written.kept
+              ? {
+                  kept: true,
+                  ...(written.already ? { already: true } : {}),
+                  report: written.said.report,
+                  text: [
+                    ...saidHead(written.said, new Date()),
+                    ...saidSections(written.said),
+                  ].join("\n"),
+                  ...(written.goesWithWorktree
+                    ? { goesWithWorktree: true }
+                    : {}),
+                  next: `That is how the person reads it, with what the plan says beside your lines. It stays on this machine${written.goesWithWorktree ? ", but only in this worktree, and is gone with it: tell them in the chat too" : ""}. Say in the chat only what they need now.`,
+                }
+              : {
+                  kept: false,
+                  doNotFit: notFitting(written.doNotFit),
+                  next: whatNow(written.doNotFit, "asItIs true"),
+                }),
+          };
+        } else if (a.action === "report" && a.report !== undefined) {
+          const said = await readReport({ ...options, report: a.report });
+          body = {
+            graphUpdate: update,
+            text: [...saidHead(said, new Date()), ...saidSections(said)].join(
+              "\n",
+            ),
+            ...said,
+          };
         } else if (a.action === "report") {
           const now = new Date(),
             name = await nameInGit(root, ctx.mcpReq.signal);
@@ -769,7 +873,7 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
             change = {
               action: "finish",
               next: need(
-                a.next,
+                Array.isArray(a.next) ? undefined : a.next,
                 "next: the version it opens ({id, title?, note?})",
               ) as { id: string },
               ...(a.rest ? { rest: a.rest } : {}),

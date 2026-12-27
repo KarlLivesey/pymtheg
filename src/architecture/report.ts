@@ -28,6 +28,7 @@ import {
   type You,
 } from "./questions-read.js";
 import { bare } from "./plan-records-read.js";
+import { lastSaidAt, saidSince, type SaidSince } from "./report-said.js";
 import { readingPoint, type ReadingPoint } from "./report-point.js";
 
 /** At most so many of a kind; how many there are is always said. */
@@ -76,6 +77,8 @@ export type Counted = {
 export interface ProjectReport {
   sentence: string;
   since: Since;
+  /** What agents wrote of their work since then. */
+  said?: SaidSince;
   forYou: Shown<Waits> & {
     /** What cannot be read and may be for them: so much feedback, and the
      * folders of other worktrees. */
@@ -277,7 +280,9 @@ async function sinceLastRead(
     ),
   );
   const isNew =
-      cameLate > 0 || kinds.some((kind) => count(kind, last.read) > 0),
+      cameLate > 0 ||
+      kinds.some((kind) => count(kind, last.read) > 0) ||
+      (lastSaidAt(root) ?? "") >= last.read,
     at = isNew ? last.read : last.from,
     wasRead = isNew || last.wasRead,
     late = !isNew
@@ -449,6 +454,11 @@ export async function projectReport(
       return stands === "answered" && (isNews || !!owner);
     }).length,
   }));
+  const said = await saidSince({
+    ...common,
+    since: since.at,
+    most: mostOfAKind,
+  });
   const canBuild = (order?.ready ?? 0) - questionsReady.length;
   const feedback = (mine.yours ?? []).filter((one) => one.isFeedback).length,
     questions = mine.waitsForYou - feedback;
@@ -521,6 +531,7 @@ export async function projectReport(
       ...(facts.held ? { held: facts.held } : {}),
     }).join(" "),
     since,
+    ...(said ? { said } : {}),
     forYou: {
       total: mine.waitsForYou,
       items: waitsOf(mine, Math.min(mine.waitsForYou, mostOfAKind)),
