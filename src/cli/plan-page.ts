@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import { identity } from "../shared/identity.js";
+import { commandLine } from "./command-line.js";
 
 function pageNumber(
   values: Map<string, string>,
@@ -24,12 +25,6 @@ function pageNumber(
     );
   return n;
 }
-
-// Quote path and version arguments in a copyable shell command.
-const quote = (arg: string) =>
-  /^[a-zA-Z0-9_./:-]+$/.test(arg)
-    ? arg
-    : "'" + arg.replaceAll("'", "'\\''") + "'";
 
 export function pageOptions(values: Map<string, string>) {
   const offset = pageNumber(values, "--offset", 0, 0, Number.MAX_SAFE_INTEGER);
@@ -69,7 +64,7 @@ export function pageText(
       "--snapshot",
       snapshot,
     ];
-    lines.push("Next page: " + next.map(quote).join(" "));
+    lines.push("Next page: " + commandLine(next));
   }
   return lines;
 }

@@ -1264,6 +1264,13 @@ agree, and writing again opens it. The talk goes with the design into Git, one
 file per message in `.pymtheg/design/talk/`, so two people never collide. For
 older messages send `nextTalk`.
 
+`draft` says something only on this machine, for a person to think it over with
+an agent. `read` gives drafts in `onlyHere`, apart from the talk, and `list` says
+`draftForYou`. Whose turn it is does not change. An agent never quotes or
+mentions a draft in what it shares, and cannot share one: a person does, with
+`pymtheg questions share`, in words they have seen. The drafts they name are then
+gone. `discard` throws away an agent's own.
+
 ```js
 // verified-mcp
 // questions: a person asks and is handed choices; an agent asks openly
@@ -1323,6 +1330,23 @@ await call("questions", {
   question: agentsTurn.question,
   by: "Codex",
   reply: { words: "9090" },
+});
+const drafted = await call("questions", {
+  action: "draft",
+  question: agentsTurn.question,
+  by: "Codex",
+  words: "Between us: is this still true?",
+});
+const withDraft = await call("questions", {
+  action: "read",
+  question: agentsTurn.question,
+});
+expect(withDraft.onlyHere[0].onlyHere && withDraft.talk.total === 0);
+await call("questions", {
+  action: "discard",
+  question: agentsTurn.question,
+  by: "Codex",
+  drafts: [drafted.draft],
 });
 const allAnswered = await call("questions", {});
 expect(allAnswered.waitsForYou === 0 && allAnswered.answered === 3);
