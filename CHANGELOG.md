@@ -12,7 +12,7 @@ Upgrading from 0.9.24 does not change your planning database, and your code is n
 - `read`, `write`, `ask-back`, `resolve`, `reopen` and `take-back` go on with it. `--became R31` says which record came of it. `take-back` removes your own feedback while nobody else has replied (#2862, #2864).
 - Feedback about a line keeps that line's words, up to 500 characters, **in the design that goes into Git**. They are looked for in the same file when the line has moved; if several lines have them now, or none, it says so (#2862).
 - `pymtheg questions` lists questions and feedback together, `pymtheg feedback` only feedback; both begin with what waits for you (#2864).
-- Other worktrees on this machine see feedback at once; Git brings it to everybody else with the design. If you replied in another worktree, run `pymtheg feedback` where the feedback began, and commit the design there, before you remove that worktree (#2862).
+- Other worktrees on this machine see feedback at once; Git brings it to everybody else with the design. If Git has already brought the feedback into the worktree where you reply, commit your reply there. Otherwise run `pymtheg feedback` where the feedback began, and commit the design there, before you remove the worktree where you replied (#2862).
 - Agents that work over MCP can say what they notice, take up feedback that waits for an agent, and hear of it beside their other work (#2864).
 - Studio does not show feedback yet.
 
