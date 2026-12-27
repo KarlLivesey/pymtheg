@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: MIT
 /** The plan's questions in Studio: the list, one of them, and what a person
- * does to it: answers, takes that back, or writes something. What
+ * does to it: asks, answers, takes that back, or writes something. What
  * a question is and whose turn it is, is architecture/question*.ts. */
 import { z } from "zod";
 import { PlanVersionError } from "../architecture/plan-versions.js";
-import { replySchema, wordsSchema } from "../architecture/question.js";
+import {
+  askSchema,
+  replySchema,
+  wordsSchema,
+} from "../architecture/question.js";
 import {
   answerQuestion,
+  askQuestion,
   takeBackAnswer,
+  withdrawQuestion,
   writeToQuestion,
 } from "../architecture/questions-change.js";
 import { listQuestions, readQuestion } from "../architecture/questions-read.js";
@@ -15,7 +21,9 @@ import { personInStudio } from "../architecture/recent-saves.js";
 import { nameInGit } from "../project/git-name.js";
 import type {
   AnswerResult,
+  AskResult,
   TakeBackResult,
+  WithdrawResult,
   WriteResult,
 } from "./questions-protocol.js";
 import { abortOnClose, body, type StudioRoute } from "./server-http.js";
@@ -34,6 +42,8 @@ const change = {
 };
 const answerSchema = z.object({ ...change, reply: replySchema }).strict();
 const takeBackSchema = z.object(change).strict();
+const questionSchema = z.object({ ask: askSchema, by: own.by }).strict();
+const withdrawSchema = z.object(own).strict();
 const messageSchema = z
   .object({
     ...own,
@@ -94,6 +104,7 @@ export async function questionsRoute({
         ...page,
         you,
         withYours: !!page.first,
+        withNames: true,
       });
       const waits = page.first && list.items.find((one) => one.waitsForYou);
       const first = waits && {
@@ -113,6 +124,24 @@ export async function questionsRoute({
         saved: await answerQuestion({
           ...changing,
           ...answer,
+          by: whoDoes(by),
+        }),
+      };
+      return send(result);
+    }
+    if (url.pathname === "/api/questions/ask") {
+      const { by, ask } = await sent(req, questionSchema);
+      const result: AskResult = {
+        saved: await askQuestion({ ...changing, ask, by: whoDoes(by) }),
+      };
+      return send(result);
+    }
+    if (url.pathname === "/api/questions/withdraw") {
+      const { by, question } = await sent(req, withdrawSchema);
+      const result: WithdrawResult = {
+        saved: await withdrawQuestion({
+          ...changing,
+          question,
           by: whoDoes(by),
         }),
       };

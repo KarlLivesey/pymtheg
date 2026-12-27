@@ -2,8 +2,10 @@
 /** The plan's questions as Studio's page gets them. */
 import type {
   AnsweredQuestion,
+  AskedQuestion,
   WrittenMessage,
   takeBackAnswer,
+  withdrawQuestion,
 } from "../architecture/questions-change.js";
 import type {
   QuestionDetail,
@@ -34,6 +36,10 @@ export type Outcome<T> =
       message: string;
     };
 export type AnswerResult = Outcome<AnsweredQuestion>;
+export type AskResult = Outcome<AskedQuestion>;
+export type WithdrawResult = Outcome<
+  Awaited<ReturnType<typeof withdrawQuestion>>
+>;
 export type WriteResult = Outcome<WrittenMessage>;
 export type TakeBackResult = Outcome<
   Awaited<ReturnType<typeof takeBackAnswer>>

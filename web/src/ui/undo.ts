@@ -9,6 +9,8 @@ export interface Done {
   text: string;
   /** Puts back all there was. It fails with the reason when it is refused. */
   undo?: (() => Promise<void>) | undefined;
+  /** Where what was done can be seen. */
+  look?: (() => void) | undefined;
   /** Whether the place where it was done is on the screen: only there the
    * keyboard takes it back. */
   here: () => boolean;
