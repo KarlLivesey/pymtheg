@@ -120,9 +120,6 @@ async function save(
     if (!more) return item;
     const rest = { ...item };
     delete rest.previousDecision;
-    // A question changes with every answer: that its decision is linked to it
-    // needs no review, and two checkouts write the same record.
-    if (rest.kind === "decision") delete rest.linkBaselines;
     // Who changes an answer agrees to the new one: it stays accepted, where an
     // edit of a decision's words is proposed again (decision-text.ts).
     return { ...rest, ...more };
