@@ -63,7 +63,7 @@ function openCounts(open: OpenCount[], node: string) {
 
 export function draw(
   data: LevelData,
-  kinds: Set<string>,
+  kinds: ReadonlySet<string>,
   overlay: PlanOverlay | null,
 ) {
   const nodes: DrawnNode[] = [];
