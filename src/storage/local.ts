@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import type { DatabaseSync, DatabaseSyncOptions } from "node:sqlite";
 /** Loaded at first use, after the CLI has filtered node:sqlite's ExperimentalWarning
  * (src/shared/quiet-warnings.ts); a static import would load it before any code runs. */
@@ -33,16 +33,37 @@ export function findProjectRoot(start: string): string {
     if (dirname(root) === root) return initial;
   }
 }
-/** Has Git ignore all that is in a folder, also in a checkout that was never set
- * up (a linked worktree, say). */
-export function keepOutOfGit(directory: string) {
+/** Has Git ignore all that is in a folder, or only what `names` say, also in a
+ * checkout that was never set up (a linked worktree, or a clone that has only
+ * the design). An ignore file that is there stays as it is. */
+export function keepOutOfGit(directory: string, names = "*\n") {
   try {
-    writeFileSync(join(directory, ".gitignore"), "*\n", {
+    writeFileSync(join(directory, ".gitignore"), names, {
       flag: "wx",
       mode: 0o600,
     });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+}
+const kept = ".pymtheg/shared";
+/** Pymtheg's own files there, by name: a project can have committed something of
+ * its own beside them. The locks are made there too, and `talk/` ignores itself. */
+const keptNames = [
+  ".gitignore",
+  ...Object.values(layout)
+    .filter((path) => path.startsWith(`${kept}/`))
+    .map((path) => `${basename(path)}*`),
+  "*.lock*",
+].map((name) => `/${name}\n`);
+function keepStoreOutOfGit(directory: string) {
+  try {
+    keepOutOfGit(directory, keptNames.join(""));
+  } catch (error) {
+    // Where nothing can be written, no store is made either; one that is there
+    // is still read.
+    const { code } = error as NodeJS.ErrnoException;
+    if (code !== "EACCES" && code !== "EPERM" && code !== "EROFS") throw error;
   }
 }
 /** Read paths never create directories. Every existing component must be real. */
@@ -83,6 +104,8 @@ export function storagePath(
     }
     if (create && directory === resolve(root, ".pymtheg/rebuildable"))
       keepOutOfGit(directory);
+    if (create && directory === resolve(root, kept))
+      keepStoreOutOfGit(directory);
   }
   const file = resolve(root, layout[item]);
   validateDatabaseFiles(file);
