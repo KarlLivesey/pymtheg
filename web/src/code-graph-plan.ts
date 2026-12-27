@@ -23,6 +23,8 @@ export interface PlanOverlay {
    * names. */
   unlisted: Map<string, NodePlan>;
   planned: PlanVersionItem[];
+  /** All that are planned here: the first of them are listed. */
+  plannedTotal: number;
   parts: Map<string, number>;
   connections: { from: string; to: string; kinds: Record<string, number> }[];
 }
@@ -115,6 +117,7 @@ export function planOverlay(
     byNode,
     unlisted,
     planned: plan.planned,
+    plannedTotal: plan.plannedTotal,
     parts: new Map(Object.entries(plan.parts).map(([k, n]) => [id(k), n])),
     connections: plan.connections.map((c) => ({
       ...c,

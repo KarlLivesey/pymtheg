@@ -1,46 +1,45 @@
 // SPDX-License-Identifier: MIT
-// One of the two columns beside a file: the other files, each with the names
+// What stands in a column beside a file: the other files, each with the names
 // in it that are joined with this one, and how.
-import { useState, type ComponentProps, type ReactNode } from "react";
-import type { Column, TiedFile, TiedName } from "../../../src/shared/code-ties";
-import { goesWith } from "./tie-words";
+import { useState, type ComponentProps } from "react";
+import type {
+  Column,
+  FileTies,
+  TiedFile,
+  TiedName,
+} from "../../../src/shared/code-ties";
+import { Beside } from "./Columns";
+import { counted, goesWith } from "./tie-words";
 
 /** Names of a file that are shown at first. */
 const NAMES = 3;
-type Link = Pick<ComponentProps<"a">, "href" | "onClick">;
+/** To a file, or to a declaration in it. */
+export type Link = (
+  path: string,
+  id?: string | null,
+) => Pick<ComponentProps<"a">, "href" | "onClick">;
 
-export function TiesColumn({
-  label,
+/** The other files, each with its names. */
+export function TiedFiles({
   column,
-  none,
   say,
   chosen,
   link,
-  folded,
-  children,
 }: {
-  label: string;
-  /** On a phone it is folded, and this says what is in it. */
-  folded: string | null;
-  column: Column | undefined;
-  /** Said where there is no file. */
-  none: string | null;
+  column: Column;
   /** What joins a name with this file. */
   say: (name: TiedName) => string;
   /** The chosen one in the file. */
   chosen: string | null;
-  link: (path: string, id?: string | null) => Link;
-  /** What stands below the files. */
-  children: ReactNode;
+  link: Link;
 }) {
   // Of many files those come first in which the chosen one is used.
   const isNear = ({ names }: TiedFile) =>
     chosen !== null && names.some((name) => goesWith(name, chosen));
-  const files = (column?.files ?? []).toSorted(
+  const files = column.files.toSorted(
     (a, b) => Number(isNear(b)) - Number(isNear(a)),
   );
-  const more = column ? column.total - column.files.length : 0;
-  const all = (
+  return (
     <>
       {files.map((file) => (
         <File
@@ -51,31 +50,46 @@ export function TiesColumn({
           link={link}
         />
       ))}
-      {more > 0 && (
-        <p className="muted">
-          and {more.toLocaleString("en")} more {more === 1 ? "file" : "files"}
-        </p>
-      )}
-      {children}
-      {column && !column.total && none && <p className="muted">{none}</p>}
+      <More of={column} shown={column.files.length} one="file" />
     </>
   );
+}
+
+/** How many there are beside those that are listed. */
+export function More({
+  of: { total },
+  shown,
+  one,
+}: {
+  of: { total: number };
+  shown: number;
+  one: string;
+}) {
+  return total > shown ? (
+    <p className="muted">and {counted(total - shown, `more ${one}`)}</p>
+  ) : null;
+}
+
+/** The tests that use it, in one line: they are not told as other code. */
+export function Tests({
+  tests: { total, files },
+  link,
+}: {
+  tests: FileTies["tests"];
+  link: Link;
+}) {
+  if (!total) return null;
   return (
-    <section className="file-ties" aria-label={label}>
-      {folded === null ? (
-        <>
-          <h3>{label}</h3>
-          {all}
-        </>
-      ) : (
-        <details>
-          <summary>
-            <h3>{folded}</h3>
-          </summary>
-          {all}
-        </details>
+    <Beside title={`In ${counted(total, "test file")}`}>
+      {files.map((path) => (
+        <a key={path} className="tie-path" {...link(path)}>
+          {path}
+        </a>
+      ))}
+      {total > files.length && (
+        <small>and {(total - files.length).toLocaleString("en")} more</small>
       )}
-    </section>
+    </Beside>
   );
 }
 
@@ -88,7 +102,7 @@ function File({
   file: TiedFile;
   say: (name: TiedName) => string;
   chosen: string | null;
-  link: (path: string, id?: string | null) => Link;
+  link: Link;
 }) {
   const [isWhole, setWhole] = useState(false);
   const goes = (name: TiedName) =>
@@ -135,5 +149,5 @@ function File({
   );
 }
 
-const said = (goes: boolean | undefined) =>
+export const said = (goes: boolean | undefined) =>
   goes === undefined ? undefined : String(goes);

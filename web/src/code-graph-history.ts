@@ -11,7 +11,7 @@ import type { Ask } from "./useAddress";
 export interface GraphPlace {
   level: Level;
   selected: string | null;
-  /** A file is drawn, not listed. */
+  /** A file or a folder is drawn, not listed. */
   isDrawn?: boolean;
   /** How much of a list of users is shown, where it is not the usual. */
   listed?: Listed;
@@ -83,6 +83,7 @@ export function codeLevel(address: Address): GraphPlace {
   return {
     level: { type: "folder", dir: address.folder ?? "", ...page, ...anchor },
     selected,
+    ...(address.drawn ? { isDrawn: true } : {}),
   };
 }
 
@@ -102,6 +103,7 @@ export function codeAddress({
         view: "code",
         folder: level.dir,
         ...(level.anchor ? { at: level.anchor } : {}),
+        ...(isDrawn ? { drawn: "1" } : {}),
         ...small,
       };
     case "file":

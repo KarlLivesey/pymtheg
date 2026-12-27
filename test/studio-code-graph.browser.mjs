@@ -47,6 +47,15 @@ try {
       ).join("") +
       "export function last() {\n  base() + base();\n  return base();\n}\n",
   );
+  // More than a page of declarations; the last calls the first.
+  await writeFile(
+    join(root, "steps.ts"),
+    Array.from(
+      { length: 121 },
+      (_, i) =>
+        `export function step${i}() {${i === 120 ? " step0(); " : ""}}\n`,
+    ).join(""),
+  );
   // Under another name, with its own inside a word beside it.
   await writeFile(
     join(root, "renamed.ts"),
@@ -74,7 +83,9 @@ try {
   await page.getByRole("link", { name: "Code", exact: true }).click();
   // The view with its rows of tools.
   const graph = page.locator(".stage");
-  const node = (id) => graph.locator(`.code-graph-node[data-node="${id}"]`);
+  // What is in a folder is a list; inside a planned record it is drawn.
+  const node = (id) =>
+    graph.locator(`[data-row="${id}"], .code-graph-node[data-node="${id}"]`);
   const open = async (id) => {
     await node(id).focus();
     await page.keyboard.press("Enter");
@@ -87,6 +98,32 @@ try {
   };
   // The example follows the selection, with missing globals first.
   const hint = graph.getByRole("region", { name: "Missing global types" });
+  // Choosing one never moves a row: a second click hits the same one.
+  const tops = () =>
+    graph
+      .locator(".file-inside [data-row]")
+      .evaluateAll((rows) =>
+        rows.map((row) => row.getBoundingClientRect().top),
+      );
+  const staysWhenChosen = async (id, neighbour) => {
+    await expect(node(neighbour)).toBeVisible();
+    await expect(graph).toContainText("Choose one to see what goes with it.");
+    const before = await tops();
+    await node(id).click();
+    await expect(node(neighbour)).toContainText("uses it");
+    assert.deepEqual(await tops(), before);
+    await page.keyboard.press("Escape");
+  };
+  await staysWhenChosen("sample.ts", "renamed.ts");
+  await node("busy.ts").dblclick();
+  await expect(page.locator(".code-graph-crumbs strong")).toHaveText("busy.ts");
+  const idOf = (name) =>
+    graph
+      .locator(".file-inside [data-row]")
+      .filter({ hasText: new RegExp(`^${name} `) })
+      .getAttribute("data-row");
+  await staysWhenChosen(await idOf("base"), await idOf("last"));
+  await page.goBack();
   await node("sample.ts").press("Space");
   await expect(hint).toContainText("Math.max on line 2");
   const showAffected = hint.getByRole("button", {
@@ -107,6 +144,7 @@ try {
   await expect(
     uses.getByRole("listitem").filter({ hasText: "renamed" }),
   ).toHaveAttribute("data-goes", "true");
+  await expect(inFile.filter({ hasText: "twice" })).toContainText("uses it");
   // On a phone what one chooses takes the file's place, and the focus goes
   // there and back again.
   await page.keyboard.press("Escape");
@@ -124,13 +162,23 @@ try {
   await inFile.filter({ hasText: "other" }).press("Space");
   // An address can outlive its file: that is said, with the way on.
   const here = page.url();
-  await page.evaluate(() => {
-    location.hash = "#view=code&graph=file&file=service/gone.go";
-  });
-  await expect(graph).toContainText("service/gone.go is not in the index");
+  for (const drawn of ["", "&drawn=1"]) {
+    await page.evaluate((drawn) => {
+      location.hash = `#view=code&graph=file&file=service/gone.go${drawn}`;
+    }, drawn);
+    await expect(page).toHaveURL(new RegExp(`gone\\.go${drawn}$`));
+    await expect(graph).toContainText("service/gone.go is not in the index");
+  }
   await graph.getByRole("button", { name: "Go to service" }).click();
   await expect(node("main.go")).toBeVisible();
-  await page.goBack();
+  for (let i = 0; i < 3; i++) await page.goBack();
+  await expect(page).toHaveURL(here);
+  // What goes with the chosen one on another page is not left unsaid.
+  await page.evaluate(() => {
+    location.hash = "#view=code&graph=file&file=steps.ts";
+  });
+  await inFile.filter({ hasText: /^step0 / }).press("Space");
+  await expect(graph).toContainText("More on other pages uses it.");
   await page.goBack();
   await expect(page).toHaveURL(here);
   await expect(graph.locator(".code-graph-source")).toContainText(
@@ -404,7 +452,10 @@ try {
   await back.click();
   // Levels: the project, a folder, a file; the path above goes back out.
   await open("service");
-  await expect(node("main.go")).toBeVisible();
+  // What goes with the chosen one inside the folder says so in its own line.
+  await expect(graph).toContainText("Choose one to see what goes with it.");
+  await node("main.go").press("Space");
+  await expect(node("pricing")).toContainText("it uses this");
   await open("pricing");
   await expect(
     page.getByRole("navigation", { name: "Graph level" }),
@@ -414,7 +465,7 @@ try {
   // Enter remembers the file for Back. Open it again from the panel.
   await expect(total).toBeVisible();
   await back.click();
-  await expect(node("total.go")).toHaveAttribute("aria-pressed", "true");
+  await expect(node("total.go")).toHaveAttribute("aria-current", "true");
   await graph.getByRole("button", { name: "Open inside" }).click();
   await total.focus();
   await page.keyboard.press(" ");
