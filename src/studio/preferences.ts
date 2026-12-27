@@ -2,13 +2,13 @@
 /** How someone likes Studio to look, whatever the project: kept in the user's
  * own configuration, not in the browser, which keeps what it stores by the
  * port and Studio takes another at each start. The page comes with them
- * (`withPreferences`), so its first picture is already the chosen one. */
+ * (`pageFor`), so its first picture is already the chosen one. */
 import { mkdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { userConfigDirectory } from "../project/local-trust.js";
 import { atomicWrite } from "../reporting/publish.js";
-import { json } from "../shared/identity.js";
+import { hash, json } from "../shared/identity.js";
 import { body } from "./server-http.js";
 import type { StudioRoute } from "./server-http.js";
 import { StudioError } from "./errors.js";
@@ -51,13 +51,16 @@ function read(): Preferences {
   }
 }
 
-/** The page with the choices on its root element. */
-export function withPreferences(page: string): string {
+/** The page with the choices on its root element, and with a mark of the
+ * project: a tab keeps by it what was typed there (web/src/tab-store.ts). It is
+ * the same at every start, and says nothing of where the project is. */
+export function pageFor(root: string, page: string): string {
   const chosen = Object.entries(read())
     .filter(([, value]) => value)
     .map(([name, value]) => ` data-${name}="${value}"`)
     .join("");
-  return page.replace(/<html\b/, `<html${chosen}`);
+  const project = hash(`Studio, a tab of ${root}`).slice(0, 16);
+  return page.replace(/<html\b/, `<html data-project="${project}"${chosen}`);
 }
 
 /** Changes are written one after another: each keeps what the others chose. */

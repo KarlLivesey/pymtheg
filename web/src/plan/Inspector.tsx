@@ -16,7 +16,7 @@ import { statusSettled } from "../../../src/architecture/plan-progress";
 import { functionDesignOf } from "../../../src/architecture/function-design";
 import type { PlanItemDetail } from "../../../src/architecture/plan-item-reads";
 import { object, planEdit, type Detail } from "../ArchitectureViewData";
-import { api } from "../api";
+import { readUntilAnswered } from "../api";
 import type { OpenCode } from "../CodeLinkActions";
 import { CopyId } from "../CopyId";
 import { shownRecordId } from "../display";
@@ -580,9 +580,8 @@ function History({ item, changes }: { item: string; changes: number }) {
   useEffect(() => {
     if (!open) return;
     const request = new AbortController();
-    api(
+    readUntilAnswered(
       "code-graph/plan-item?item=" + encodeURIComponent(item),
-      undefined,
       request.signal,
     )
       .then((value) => {

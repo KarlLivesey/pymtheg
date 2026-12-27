@@ -19,7 +19,7 @@ import {
   designPageSize as PAGE,
   type SymbolView,
 } from "../../src/studio/protocol";
-import { api } from "./api";
+import { readUntilAnswered } from "./api";
 import { GraphReadError } from "./GraphReadError";
 import { PageNavigation } from "./GraphPages";
 import { useChanged } from "./useChanged";
@@ -256,7 +256,7 @@ export function DesignGraphView({
     });
     if (!level.group && !level.offset && level.anchor)
       query.set("anchor", level.anchor);
-    api(`architecture/design-graph?${query}`, undefined, cancel.signal)
+    readUntilAnswered(`architecture/design-graph?${query}`, cancel.signal)
       .then((value) => {
         if (cancel.signal.aborted) return;
         const read = value as DesignGraphAnswer;

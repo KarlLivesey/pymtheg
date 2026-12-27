@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from "react";
-import { api } from "./api";
+import { readUntilAnswered } from "./api";
 
 type Refresh = number | string | object;
 
@@ -28,7 +28,7 @@ export function usePanelRead<T>(
     if (!path) return;
     const abort = new AbortController();
     const request = { path, keepFor, revision, refresh, attempt };
-    api(path, undefined, abort.signal)
+    readUntilAnswered(path, abort.signal)
       .then((answer) => {
         if (!abort.signal.aborted) setRead({ ...request, data: answer as T });
       })

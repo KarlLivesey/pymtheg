@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from "react";
 import { searchPageSchema } from "../../src/architecture/schema";
-import { api } from "./api";
+import { readUntilAnswered } from "./api";
 import { useChanged } from "./useChanged";
 import { useSearchSubmission } from "./useSearchSubmission";
 
@@ -59,7 +59,7 @@ export function useDocumentSearch(
   useEffect(() => {
     if (typing || !path || offset === null) return;
     const request = new AbortController();
-    api(path, undefined, request.signal)
+    readUntilAnswered(path, request.signal)
       .then((raw) => {
         if (request.signal.aborted) return;
         const result = searchPageSchema.safeParse(raw);

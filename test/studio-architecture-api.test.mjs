@@ -1719,7 +1719,12 @@ test("a planning record shows its requirement links to code and their state afte
         const text = await (await fetch(new URL("/", app.url))).text();
         return /<html[^>]*>/.exec(text)[0];
       };
-      assert.equal(await page(), '<html lang="en">');
+      // Of the project it says a mark, to keep what was typed by, and not where
+      // it is.
+      assert.match(
+        await page(),
+        /^<html data-project="[0-9a-f]{16}" lang="en">$/,
+      );
       const choose = (chosen) => post(app, "preferences", chosen);
       await Promise.all([
         choose({ theme: "dark" }),

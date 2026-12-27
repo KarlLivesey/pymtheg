@@ -49,7 +49,7 @@ import {
   forkDesignLoadOr,
 } from "./design-load-process.js";
 import { holdPlanning } from "./planning-watch.js";
-import { preferencesRoute, withPreferences } from "./preferences.js";
+import { pageFor, preferencesRoute } from "./preferences.js";
 import { architectureHead, withReaderLeases } from "../architecture/access.js";
 import { here, leave } from "./visit.js";
 import { lastPlanRead } from "../architecture/design-last-plan.js";
@@ -285,7 +285,9 @@ export async function startStudio(options: {
         )[extname(path)] ?? "application/octet-stream",
       );
       res.end(
-        extname(path) === ".html" ? withPreferences(String(content)) : content,
+        extname(path) === ".html"
+          ? pageFor(service.root, String(content))
+          : content,
       );
     })().catch((error) =>
       announced().then(() => {
