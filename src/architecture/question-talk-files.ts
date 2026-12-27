@@ -32,11 +32,27 @@ export const talkName = (record: string, { key }: Asked) =>
     ? key
     : `of-${fileName(record)}`;
 
+/** One place where talk is kept: in the design, which goes into Git, or for
+ * this machine alone. */
+export interface TalkPlace {
+  root: string;
+  base: string;
+}
+export const inDesign = `${designFolder}/talk`;
+export const onThisMachine = ".pymtheg/shared/talk";
+
 /** The folder's path, each step of it a real folder; null when there is
  * none, unless it is to be made. */
-function talkFolder(root: string, name: string, make: boolean): string | null {
+export function talkFolder(
+  { root, base }: TalkPlace,
+  name: string | undefined,
+  make: boolean,
+): string | null {
   let path = root;
-  for (const step of [...designFolder.split("/"), "talk", name]) {
+  for (const step of [
+    ...base.split("/"),
+    ...(name === undefined ? [] : [name]),
+  ]) {
     path = join(path, step);
     if (make)
       try {
@@ -53,10 +69,44 @@ function talkFolder(root: string, name: string, make: boolean): string | null {
     }
     if (!info.isDirectory())
       throw new ArchitectureConflict(
-        `${designFolder}/talk/${name} must be a real folder, with no link on the way to it. Nothing was read or written.`,
+        `${base}${name === undefined ? "" : `/${name}`} must be a real folder, with no link on the way to it. Nothing was read or written.`,
       );
   }
   return path;
+}
+/** The questions that have something in a place. */
+export function talkNames(place: TalkPlace): string[] {
+  const folder = talkFolder(place, undefined, false);
+  return folder === null
+    ? []
+    : readdirSync(folder).filter((name) => /^[\w-]{1,60}$/.test(name));
+}
+/** A file's value; none where it is not there or cannot be read as JSON. */
+export function readTalkFile(folder: string, file: string): unknown {
+  try {
+    return JSON.parse(readDesignFile(join(folder, file)));
+  } catch {
+    return undefined;
+  }
+}
+/** Writes a file: whole, or not at all. */
+export function writeTalkFile(
+  place: TalkPlace,
+  name: string,
+  file: string,
+  value: unknown,
+) {
+  const folder = talkFolder(place, name, true)!,
+    staged = join(folder, `.${randomUUID()}.tmp`);
+  try {
+    writeFileSync(staged, JSON.stringify(value, null, 2) + "\n", {
+      flag: "wx",
+    });
+    renameSync(staged, join(folder, file));
+  } catch (error) {
+    rmSync(staged, { force: true });
+    throw error;
+  }
 }
 
 const stamp = (at: string) => at.replace(/[-:.]/g, "");
@@ -70,75 +120,76 @@ export interface TalkPage {
   /** Files of this page that hold no message: one Git left conflicted, say. */
   unreadable: number;
 }
-/** The names of a talk's messages, the oldest first. */
-function messageNames(folder: string | null): string[] {
-  return folder === null
-    ? []
-    : readdirSync(folder)
-        .filter((name) => messageName.test(name))
-        .sort();
+/** A talk's messages, the oldest first, each with a folder it is in: one that
+ * came to several places has one name. */
+export function talkFiles(
+  places: readonly TalkPlace[],
+  name: string,
+): ReadonlyMap<string, string> {
+  const files: [string, string][] = [];
+  for (const place of places) {
+    const folder = talkFolder(place, name, false);
+    if (folder === null) continue;
+    for (const file of readdirSync(folder))
+      if (messageName.test(file)) files.push([file, folder]);
+  }
+  return new Map(files.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
-function readMessages(folder: string, names: readonly string[]) {
-  return names.flatMap((name) => {
-    try {
-      return [
-        messageSchema.parse(JSON.parse(readDesignFile(join(folder, name)))),
-      ];
-    } catch {
-      return [];
-    }
-  });
-}
+const readMessages = (files: readonly (readonly [string, string])[]) =>
+  files.flatMap(
+    ([file, folder]) =>
+      messageSchema.safeParse(readTalkFile(folder, file)).data ?? [],
+  );
 
 export function talkPage(
-  root: string,
+  places: readonly TalkPlace[],
   name: string,
   offset: number,
   limit: number,
 ): TalkPage {
-  const folder = talkFolder(root, name, false),
-    names = messageNames(folder).reverse(),
-    page = names.slice(offset, offset + limit),
-    messages = folder === null ? [] : readMessages(folder, page);
+  const files = [...talkFiles(places, name)].reverse(),
+    page = files.slice(offset, offset + limit),
+    messages = readMessages(page);
   return {
     messages,
-    total: names.length,
-    nextOffset: offset + limit < names.length ? offset + limit : null,
+    total: files.length,
+    nextOffset: offset + limit < files.length ? offset + limit : null,
     unreadable: page.length - messages.length,
   };
 }
 
 /** What was said since `at`, the oldest first. Only those files are read. */
-export function talkSince(root: string, name: string, at: string): Message[] {
-  const folder = talkFolder(root, name, false),
-    since = stamp(at);
-  return folder === null
-    ? []
-    : readMessages(
-        folder,
-        messageNames(folder).filter(
-          (one) => !since || one.slice(0, since.length) > since,
-        ),
-      );
+export function talkSince(
+  places: readonly TalkPlace[],
+  name: string,
+  at: string,
+): Message[] {
+  const since = stamp(at);
+  return readMessages(
+    [...talkFiles(places, name)].filter(
+      ([file]) => !since || file.slice(0, since.length) > since,
+    ),
+  );
 }
 
-/** Adds a message: whole, or not at all. */
-export function addMessage(root: string, name: string, message: Message) {
-  const folder = talkFolder(root, name, true)!,
-    staged = join(folder, `.${randomUUID()}.tmp`);
-  try {
-    writeFileSync(staged, JSON.stringify(message, null, 2) + "\n", {
-      flag: "wx",
-    });
-    renameSync(
-      staged,
-      join(
-        folder,
-        `${stamp(message.at)}-${randomBytes(6).toString("hex")}.json`,
-      ),
-    );
-  } catch (error) {
-    rmSync(staged, { force: true });
-    throw error;
+export const addMessage = (place: TalkPlace, name: string, message: Message) =>
+  writeTalkFile(
+    place,
+    name,
+    `${stamp(message.at)}-${randomBytes(6).toString("hex")}.json`,
+    message,
+  );
+/** Brings messages that other places have into the design, under their own
+ * names: if Git brings them too, they are the same files. */
+export function bringTalk(
+  root: string,
+  from: readonly TalkPlace[],
+  name: string,
+) {
+  const here = talkFiles([{ root, base: inDesign }], name);
+  for (const [file, folder] of talkFiles(from, name)) {
+    if (here.has(file)) continue;
+    const message = messageSchema.safeParse(readTalkFile(folder, file)).data;
+    if (message) writeTalkFile({ root, base: inDesign }, name, file, message);
   }
 }

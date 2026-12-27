@@ -30,7 +30,8 @@ import {
 import { statusCarryHooks } from "../dist/architecture/plan-status-carry.js";
 import { storagePath } from "../dist/storage/local.js";
 import { createRequire, syncBuiltinESMExports } from "node:module";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import {
   codeLinkHistory,
@@ -93,6 +94,7 @@ import {
 import {
   answerQuestion,
   askQuestion,
+  takeAnswers,
   takeBackAnswer,
   withdrawQuestion,
   writeToQuestion,
@@ -101,6 +103,8 @@ import {
   listQuestions,
   readQuestion,
 } from "../dist/architecture/questions-read.js";
+import { together } from "../dist/architecture/question-together.js";
+import { otherCheckouts } from "../dist/shared/git-folders.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
 import {
   startVersion as startVersionRows,
@@ -3857,7 +3861,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
             kind: "decision",
             title: "One store",
             status: "accepted",
-            connect: [{ kind: "satisfies", to: edited }],
+            connections: [{ kind: "satisfies", to: edited }],
           },
           {
             item: edited + "-answer",
@@ -3865,7 +3869,14 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           },
         ],
       });
+      const sharedStore = async () => {
+        const d = await planItemDetail({ ...at, item: "shared-store" });
+        return [d.title, d.note, d.status, d.connections.length];
+      };
+      const asSaid = ["One store", "", "accepted", 1];
+      assert.deepEqual(await sharedStore(), asSaid);
       await assert.rejects(takeBack(edited, sam), /in the plan since this/);
+      assert.deepEqual(await sharedStore(), asSaid);
       // An offer is followed by a better one, and not taken back.
       const { question: turned } = await ask(sam, { title: "Whose?", about });
       const either = { choices: [{ title: "One" }, { title: "Two" }] };
@@ -3889,10 +3900,131 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         [inTime.stands, inTime.answer.title],
         ["answered", "A year"],
       );
+      assert.deepEqual(await sharedStore(), asSaid);
       await write(edited, sam, undefined, "resolves");
       await answer(edited, sam, { words: "A week" });
       await write(edited, sam, undefined, "resolves");
       assert.ok((await readQuestion({ ...at, question: edited })).resolved);
+      // Two offers made apart can use the same letters, and an agreement says
+      // by number what it agrees to: joined, each still means what it meant.
+      const turnAt = (n, by, said) => ({
+        at: `2026-01-01T00:00:0${n}.000Z`,
+        by,
+        ...said,
+      });
+      const [left, right2] = ["Left", "Right"].map((title) => [
+        { id: "a", title },
+      ]);
+      const first = turnAt(1, claude, { choices: left });
+      const joined = together(
+        { for: "person", by: claude },
+        [first, turnAt(4, sam, { choice: "a" })],
+        [
+          [
+            turnAt(2, codex, { choices: right2 }),
+            turnAt(3, codex, { words: "or both" }),
+            turnAt(5, pat, { agrees: 2 }),
+            turnAt(6, pat, { choice: "a" }),
+          ],
+        ],
+      );
+      assert.deepEqual(
+        joined.map(({ choices, choice, agrees, words }) =>
+          choices ? choices[0].id : (choice ?? agrees ?? words),
+        ),
+        ["a", "b", "or both", "a", 3, "b"],
+      );
+      // What takes an answer back stays beside it, whatever came between.
+      const undone2 = together(
+        { for: "person", by: claude },
+        [turnAt(1, sam, { words: "Up" }), turnAt(4, sam, { takesBack: 1 })],
+        [[turnAt(2, pat, { words: "Down" })]],
+      );
+      assert.equal(
+        conversation({ for: "person", by: claude }, undone2).settled.title,
+        "Down",
+      );
+      const known = [first];
+      assert.equal(together({ for: "person" }, known, [[first]]), known);
+      // Between the worktrees of a repository: a question asked in one is
+      // answered in another, and the one that asked writes it into its plan.
+      const git = (...args) =>
+        execFileSync(
+          "git",
+          ["-c", "user.name=t", "-c", "user.email=t@t", ...args],
+          { cwd: twice, stdio: "pipe" },
+        );
+      const tree = `${twice}-tree`;
+      const there = { ...saves, root: tree };
+      try {
+        git("init", "-q");
+        git("add", "-A");
+        git("commit", "-qm", "all");
+        git("worktree", "add", "-q", tree);
+        const name = basename(tree);
+        const { question: far } = await askQuestion({
+          ...there,
+          by: claude,
+          ask: askSchema.parse({ ...offer, title: "From the other one?" }),
+        });
+        const here = `${far}@${name}`;
+        const row = (await listQuestions({ ...at, you: sam })).items.find(
+          (i) => i.question === here,
+        );
+        assert.deepEqual(
+          [row.askedIn, row.waitsForYou, row.holdsUp],
+          [name, true, 1],
+        );
+        const planned = (await planBuildOrder(at)).revision;
+        const given = await answer(here, sam, { choice: "a" });
+        assert.deepEqual([given.askedIn, given.waitsFor], [name, undefined]);
+        await assert.rejects(answer(`${far}@nowhere`, sam, { choice: "a" }), {
+          code: "item-not-found",
+        });
+        assert.equal((await planBuildOrder(at)).revision, planned);
+        // What cannot be written takes nothing, and leaves nothing half done.
+        const design = join(tree, ".pymtheg/design");
+        await chmod(design, 0o500);
+        assert.deepEqual(await takeAnswers(there), []);
+        await chmod(design, 0o700);
+        const seenThere = async () =>
+          (await readQuestion({ ...there, question: far })).answer;
+        assert.equal((await seenThere()).title, "Left");
+        const take = async () =>
+          (await takeAnswers(there)).map((one) => [one.question, one.answer]);
+        assert.deepEqual(await take(), [[far, "Left"]]);
+        assert.deepEqual(await take(), []);
+        assert.equal((await seenThere()).decision, `${far}-answer`);
+        // What is taken back reaches it also after it was taken.
+        await takeBack(here, sam);
+        assert.deepEqual(await take(), [[far, undefined]]);
+        assert.equal(await seenThere(), undefined);
+        // Asked back here, it is that one's turn; the message goes into its
+        // design, and nothing is left here of what has arrived.
+        await write(here, sam, "Since when?", "asks-back");
+        const asks = await readQuestion({ ...there, question: far });
+        assert.deepEqual(
+          [asks.waitsFor, asks.talk.messages[0].words],
+          ["agent", "Since when?"],
+        );
+        await take();
+        const kept = join(".pymtheg/design/talk", asks.asked.key);
+        assert.equal((await readdir(join(tree, kept))).length, 1);
+        await write("Q9", sam, "Anything");
+        const mine = await readdir(join(twice, ".pymtheg/shared/talk"));
+        assert.ok(!mine.includes(asks.asked.key));
+        // A folder that only says it is such a worktree sees nothing.
+        const copy = `${tree}-copy`;
+        await cp(join(tree, ".git"), join(copy, ".git"));
+        assert.deepEqual(otherCheckouts(copy), { others: [], unread: [] });
+        assert.deepEqual(
+          otherCheckouts(twice).others.map((one) => one.name),
+          [name],
+        );
+        await rm(copy, { recursive: true });
+      } finally {
+        await rm(tree, { recursive: true, force: true });
+      }
     } finally {
       await rm(twice, { recursive: true, force: true });
     }

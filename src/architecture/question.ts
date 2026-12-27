@@ -145,7 +145,7 @@ const keptOffer = {
     .max(50)
     .optional(),
 };
-const askedSchema = z.looseObject({
+export const askedSchema = z.looseObject({
   /** The same wherever the question goes: two checkouts can each have a Q1,
    * and a record's ID can change. */
   key: z.string().max(60).optional(),
@@ -159,7 +159,7 @@ const askedSchema = z.looseObject({
     .optional(),
 });
 export type Asked = z.infer<typeof askedSchema>;
-const answerSchema = z.looseObject({
+export const answerSchema = z.looseObject({
   by: whoSchema,
   at: time,
   words: wordsSchema.optional(),
@@ -235,6 +235,8 @@ export interface Conversation {
   /** What `agree` agrees to: the latest turn that says how it could be. */
   proposal?: number;
   settled?: Settled;
+  /** The decision that it took the place of. */
+  before?: Settled;
 }
 
 /** All turns: the question itself, then its answers. */
@@ -328,7 +330,8 @@ export function conversation(
     speaker: Who | undefined = asked.by,
     offer = asked.choices ? 0 : undefined,
     proposal = asked.pick ? 0 : undefined,
-    settled: Settled | undefined;
+    settled: Settled | undefined,
+    before: Settled | undefined;
   // What was only told is for the asker to agree to.
   const agreeing = () => (settled && !settled.isDecision ? asker : target);
   /** Who may change what a person decided, while it stands. */
@@ -363,6 +366,7 @@ export function conversation(
       !mayAnswer(agrees === undefined ? target : agreeing(), by)
     )
       return;
+    if (settled?.isDecision) before = settled;
     settled = {
       turn: index,
       title: meaning.title,
@@ -387,29 +391,16 @@ export function conversation(
     ...(offer !== undefined ? { offer } : {}),
     ...(proposal !== undefined ? { proposal } : {}),
     ...(settled ? { settled } : {}),
+    ...(before ? { before } : {}),
   };
 }
 
 const refuse = (message: string) =>
   new PlanVersionError("invalid-input", message);
 
-type OfferInput = Pick<Ask, "choices" | "pick" | "meanwhile" | "about">;
-/** An offer as it is kept. Its choices get IDs that no turn before has, so a
- * choice names the offer it is from. */
-function offerFrom(input: OfferInput, before: readonly Partial<Answer>[]) {
-  const taken = new Set(
-    before.flatMap(({ choices }) => (choices ?? []).map(({ id }) => id)),
-  );
-  for (const { id } of input.choices ?? [])
-    if (id !== undefined) {
-      if (taken.has(id))
-        throw refuse(
-          `${id} is the id of another choice of this question. Give each its own.`,
-        );
-      taken.add(id);
-    }
+const letters = (taken: ReadonlySet<string>) => {
   let made = 0;
-  const freeLetter = (): string => {
+  return (): string => {
     for (;;) {
       const at = made++;
       const id =
@@ -418,6 +409,42 @@ function offerFrom(input: OfferInput, before: readonly Partial<Answer>[]) {
       if (!taken.has(id)) return id;
     }
   };
+};
+const idsIn = (turns: readonly Partial<Answer>[]) =>
+  new Set(turns.flatMap(({ choices }) => (choices ?? []).map(({ id }) => id)));
+/** An offer's choices with other IDs where a turn before has them already. */
+export function withFreeIds(
+  choices: readonly Choice[],
+  before: readonly Partial<Answer>[],
+) {
+  const taken = idsIn(before),
+    ids = new Map<string, string>(),
+    free = letters(new Set([...taken, ...choices.map(({ id }) => id)]));
+  return {
+    choices: choices.map((choice) => {
+      if (!taken.has(choice.id)) return choice;
+      const id = free();
+      ids.set(choice.id, id);
+      return { ...choice, id };
+    }),
+    ids,
+  };
+}
+
+type OfferInput = Pick<Ask, "choices" | "pick" | "meanwhile" | "about">;
+/** An offer as it is kept. Its choices get IDs that no turn before has, so a
+ * choice names the offer it is from. */
+function offerFrom(input: OfferInput, before: readonly Partial<Answer>[]) {
+  const taken = idsIn(before);
+  for (const { id } of input.choices ?? [])
+    if (id !== undefined) {
+      if (taken.has(id))
+        throw refuse(
+          `${id} is the id of another choice of this question. Give each its own.`,
+        );
+      taken.add(id);
+    }
+  const freeLetter = letters(taken);
   const choices = input.choices?.map((choice) => ({
     ...choice,
     id: choice.id ?? freeLetter(),

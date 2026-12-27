@@ -35,7 +35,8 @@ person's to make: what people will see or have to live with, what is hard to
 change later, or what two readings of the plan would build differently. Do not
 ask what the plan, the code or a sensible default answers.
 
-- Look at the open questions first, so as not to ask twice. Ask one question
+- Look at the open questions first, also those of other worktrees (`Q1@name`),
+  so as not to ask twice. Ask one question
   per choice.
 - When you have an idea of it, offer choices and say which you would take and
   why: that is quicker to answer. When it is really open, or the person's wish

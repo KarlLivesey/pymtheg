@@ -4,6 +4,15 @@
  *
  * Every change is one checkpoint, made again on the newer plan when another
  * writer saved first. A repeated question or answer saves nothing. */
+import { projectRoot } from "./code-links-store.js";
+import { answerId, together } from "./question-together.js";
+import {
+  canTake,
+  copiesElsewhere,
+  keepCopy,
+  ownCopies,
+  tidyCopies,
+} from "./question-copies.js";
 import { randomUUID } from "node:crypto";
 import { StaleRevision, staleAttempts } from "./import-merge.js";
 import { answeredInWords } from "./plan-progress.js";
@@ -20,6 +29,7 @@ import {
   askedFrom,
   conversation,
   goingOnWith,
+  questionFields,
   lastAnswer,
   recordsAbout,
   sameTurn,
@@ -35,6 +45,9 @@ import {
 import type { Does, Message } from "./question-talk.js";
 import {
   addMessage,
+  bringTalk,
+  inDesign,
+  onThisMachine,
   talkName,
   talkPage,
   talkSince,
@@ -47,12 +60,12 @@ import {
   questionFrom,
   findQuestion,
   decisionId,
+  heldUpBy,
   type Question,
   decisionOf,
   restingOn,
   notThere,
   questions,
-  readQuestion,
 } from "./questions-read.js";
 
 type WriteInput = RecordWriteInput;
@@ -105,6 +118,9 @@ async function save(
     if (!more) return item;
     const rest = { ...item };
     delete rest.previousDecision;
+    // A question changes with every answer: that its decision is linked to it
+    // needs no review, and two checkouts write the same record.
+    if (rest.kind === "decision") delete rest.linkBaselines;
     // Who changes an answer agrees to the new one: it stays accepted, where an
     // edit of a decision's words is proposed again (decision-text.ts).
     return { ...rest, ...more };
@@ -273,14 +289,13 @@ export async function askQuestion(
       ),
     };
   });
-  const { holdsUp, waitsFor } = await readQuestion({
-    ...input,
-    question: saved.id,
+  const { holdsUp, waitsFor } = await afterwards(input, saved.id, {
+    isHome: true,
   });
   return {
     question: saved.id,
     waitsFor: waitsFor ?? asked.for,
-    holdsUp: holdsUp.total,
+    holdsUp,
     notHeld: saved.notHeld,
     already: saved.already,
     revision: saved.revision,
@@ -309,6 +324,8 @@ const questionStatus = (
 
 export interface AnsweredQuestion {
   question: string;
+  /** The other worktree it was asked in, which takes the answer. */
+  askedIn?: string;
   /** The number of the answer. */
   turn: number;
   /** For whom it waits now; none when it is settled. */
@@ -323,14 +340,72 @@ export interface AnsweredQuestion {
   already: boolean;
   revision: string;
 }
+/** Reads a question as everybody does after a change of it, and keeps a copy
+ * for the other checkouts of the repository. */
+async function afterwards(
+  input: CodeLinkOptions,
+  id: string,
+  { isHome = false }: { isHome?: boolean } = {},
+): Promise<{
+  waitsFor?: string;
+  answer?: NonNullable<Question["answer"]>;
+  askedIn?: string;
+  holdsUp: number;
+}> {
+  const after = await reading(input, (now) => {
+    const question = findQuestion(now, id);
+    const { record, asked, answers, answer, waitsFor, talk, elsewhere } =
+      question;
+    const holdsUp = elsewhere
+      ? elsewhere.copy.holdsUp
+      : waitsFor !== null && !answer
+        ? heldUpBy(now)(id).length
+        : 0;
+    if (asked.key !== undefined && !question.isOther) {
+      const before = ownCopies(now.root).get(talk.name),
+        elsewhereToo = now.elsewhere();
+      keepCopy(now.root, talk.name, {
+        question: elsewhere?.copy.question ?? id,
+        title: record.title,
+        situation: record.detail.slice(0, 6000),
+        asked,
+        answers,
+        isHome: isHome || !!before?.isHome,
+        isSetAside: question.stands === "set-aside",
+        ...(answer
+          ? { stands: { title: answer.title, text: answer.text } }
+          : {}),
+        holdsUp,
+        built: elsewhere?.copy.built ?? builtUnder(now, question).slice(0, 50),
+      });
+      tidyCopies(now.root, elsewhereToo, (name, question) => {
+        const held = now.plan.records.record(question);
+        return (
+          !!held && talkName(question, questionFields(held).asked) === name
+        );
+      });
+    }
+    return {
+      ...(waitsFor === null ? {} : { waitsFor }),
+      ...(answer ? { answer } : {}),
+      ...(elsewhere ? { askedIn: elsewhere.from.name } : {}),
+      holdsUp,
+    };
+  });
+  return after ?? notThere(id);
+}
+const builtUnder = (now: Reading, question: Question): string[] =>
+  question.elsewhere?.copy.built ??
+  restingOn(now, question).filter((one) =>
+    ["built", "unverified"].includes(now.judge.progress(one)),
+  );
 /** The time of what is said now: after everything one can see of the question,
  * however the clocks differ. The order of time is the order of the talk. */
 function timeOfNext(
-  { root }: Reading,
-  { record, asked, answers }: Question,
+  { asked, answers, talk }: Question,
   now = new Date(),
 ): string {
-  const said = talkPage(root, talkName(record.id, asked), 0, 1).messages[0];
+  const said = talkPage(talk.places, talk.name, 0, 1).messages[0];
   const last = Math.max(
     ...[asked.at, answers.at(-1)?.at, said?.at].map(
       (at) => (at === undefined ? 0 : Date.parse(at)) || 0,
@@ -341,9 +416,10 @@ function timeOfNext(
 
 /** Whether the decision's record is exactly as the answers left it, and nobody
  * edited it since, or put another decision in its place. */
-function isAsDecided(now: Reading, { record, said }: Question): boolean {
+function isAsDecided(now: Reading, { record, asked }: Question): boolean {
   const own = decisionOf(now, record.id),
     held = own && now.plan.records.record(own);
+  const said = conversation(asked, questionFields(record).answers);
   if (!held) return !said.settled?.isDecision;
   return said.settled?.isDecision
     ? held.title === said.settled.title &&
@@ -375,9 +451,7 @@ function refuseIfBuilt(
   to: Wording | undefined,
 ) {
   if (!from || (from.title === to?.title && from.text === to.text)) return;
-  const built = restingOn(now, question).filter((one) =>
-    ["built", "unverified"].includes(now.judge.progress(one)),
-  );
+  const built = builtUnder(now, question);
   if (!built.length) return;
   const isOne = built.length === 1;
   const other = !to
@@ -392,14 +466,186 @@ function refuseIfBuilt(
   );
 }
 
+/** What the plan's records of a question say when `answers` are its answers.
+ * Its decision is written where another turn settles it now. Where the turn
+ * that did is taken back, it says what was decided before, or is set aside; but
+ * not where somebody edited it. Else it is left as it is. */
+function settling(
+  now: Reading,
+  question: Question,
+  answers: readonly Answer[],
+): {
+  records: PlanRecordInput[];
+  fields: Record<string, Partial<PlanItem>>;
+} {
+  const { record, asked } = question,
+    known = questionFields(record).answers;
+  const decided = (list: readonly Answer[]) => {
+    const { settled } = conversation(asked, list);
+    const turn = settled?.isDecision ? list[settled.turn - 1]! : undefined;
+    return turn && { ...settled!, id: answerId(turn), given: turn };
+  };
+  const was = decided(known),
+    is = decided(answers),
+    own = decisionOf(now, record.id),
+    isEdited = !isAsDecided(now, question);
+  const isNew = !!is && !known.some((turn) => answerId(turn) === is.id);
+  const isTakenBack =
+    !isNew && !!was && was.id !== is?.id && !isEdited && !was.given.afterEdit;
+  const item =
+    own ?? freeId(now, (n) => decisionId(record.id) + (n > 1 ? `-${n}` : ""));
+  const decision: PlanRecordInput[] =
+    is && (isNew || isTakenBack)
+      ? [
+          {
+            item,
+            title: is.title,
+            kind: "decision",
+            note: is.text,
+            ...(own
+              ? {}
+              : { connections: [{ kind: "satisfies", to: record.id }] }),
+          },
+        ]
+      : isTakenBack && own
+        ? [{ item: own, status: "superseded" }]
+        : [];
+  return {
+    records: [
+      {
+        item: record.id,
+        status: questionStatus(record, conversation(asked, answers)),
+      },
+      ...decision,
+    ],
+    fields: {
+      [record.id]: {
+        answers:
+          isNew && isEdited
+            ? answers.map((turn) =>
+                answerId(turn) === is.id ? { ...turn, afterEdit: true } : turn,
+              )
+            : answers,
+      },
+      ...(decision.length && is ? { [item]: { status: "accepted" } } : {}),
+    },
+  };
+}
+/** Keeps answers to another checkout's question for it to take. */
+function keepAnswers(
+  { root }: Reading,
+  { asked, elsewhere, talk }: Question,
+  answers: readonly Answer[],
+) {
+  keepCopy(root, talk.name, {
+    ...elsewhere!.copy,
+    asked,
+    answers,
+    isHome: false,
+  });
+}
+
+export interface TakenAnswer {
+  question: string;
+  title: string;
+  answer?: string;
+  by?: string;
+  /** What is built on what was decided before. */
+  built?: string[];
+}
+/** Writes into the plan what other checkouts answered to questions asked here,
+ * or took back, and brings what was said there. Only the question and its
+ * decision change. Costs a look at the other checkouts where nothing is new,
+ * and nothing where no question was asked here. A checkout that cannot be
+ * written to takes nothing: it shows the answers all the same. */
+export async function takeAnswers(input: WriteInput): Promise<TakenAnswer[]> {
+  const root = await projectRoot(input.root);
+  const asked = [...ownCopies(root)].filter(([, { isHome }]) => isHome);
+  if (!asked.length || !canTake(root)) return [];
+  const elsewhere = copiesElsewhere(root);
+  const taken: TakenAnswer[] = [];
+  for (const [name, copy] of asked) {
+    const there = elsewhere.of(name);
+    if (!there.length) continue;
+    const isNews =
+      together(
+        copy.asked,
+        copy.answers,
+        there.map((one) => one.copy.answers),
+      ) !== copy.answers;
+    if (isNews) {
+      const one = await takeOne(input, copy.question, name);
+      if (one) taken.push(one);
+    }
+    bringTalk(
+      root,
+      there.map(({ from }) => ({ root: from.root, base: onThisMachine })),
+      name,
+    );
+  }
+  return taken;
+}
+function takeOne(
+  input: WriteInput,
+  id: string,
+  name: string,
+): Promise<TakenAnswer | undefined> {
+  return onNewestPlan(async () => {
+    const found = await reading(input, (now) => {
+      const record = now.plan.records.record(id);
+      if (record?.kind !== "question") return undefined;
+      const question = questionFrom(now, record);
+      // The ID can be another question's by now.
+      if (question.talk.name !== name || !question.isNews) return undefined;
+      const known = questionFields(record).answers,
+        was = conversation(question.asked, known).settled;
+      return {
+        question,
+        revision: now.plan.revision,
+        built:
+          was?.isDecision && was.title !== question.answer?.title
+            ? builtUnder(now, question)
+            : [],
+        change: settling(now, question, question.answers),
+      };
+    });
+    if (found) {
+      const { change, revision, question } = found;
+      await save(
+        input,
+        revision,
+        change.records,
+        change.fields,
+        `Took answers to ${id}: ${shortened(question.record.title)}`,
+      );
+    }
+    await afterwards(input, id).catch((error: unknown) => {
+      // Its record is gone: so is the question.
+      if (!(error instanceof PlanVersionError)) throw error;
+    });
+    if (!found) return undefined;
+    const { record, answer } = found.question;
+    return {
+      question: id,
+      title: record.title,
+      ...(answer ? { answer: answer.title } : {}),
+      ...(answer?.by ? { by: answer.by.name } : {}),
+      ...(found.built.length ? { built: found.built } : {}),
+    };
+  });
+}
+
 /** What is told of a question after a change of it. */
 const standing = ({
   waitsFor,
   answer,
+  askedIn,
 }: {
   waitsFor?: string | null;
+  askedIn?: string;
   answer?: { title: string; decision?: string };
-}): Pick<AnsweredQuestion, "waitsFor" | "answer"> => ({
+}): Pick<AnsweredQuestion, "waitsFor" | "answer" | "askedIn"> => ({
+  ...(askedIn ? { askedIn } : {}),
   ...(waitsFor ? { waitsFor } : {}),
   ...(answer
     ? {
@@ -445,7 +691,7 @@ export function answerQuestion(
           [id],
         );
       const last = answers.at(-1),
-        at = timeOfNext(now, question, input.now);
+        at = timeOfNext(question, input.now);
       // A repeated call: its answer is there already.
       if (last && (seen === undefined || seen <= answers.length)) {
         const before = answers.slice(0, -1);
@@ -488,43 +734,35 @@ export function answerQuestion(
           `The plan says “${shortened(answer.title)}” now: it was changed there. Answer in words if it is to be something else; nothing was saved.`,
           [id],
         );
-      const turn: Answer = {
-        ...turnFrom(input.reply, { by: input.by, at }, asked, answers),
-        ...(isAsDecided(now, question) ? {} : { afterEdit: true }),
-      };
-      const about = recordsAbout([turn]);
+      const turn = turnFrom(input.reply, { by: input.by, at }, asked, answers);
+      const about = question.elsewhere ? [] : recordsAbout([turn]);
       requireRecords(now, about);
       const next = conversation(asked, [...answers, turn]);
       const isNew = next.settled?.turn === answers.length + 1;
       const turns = turnsOf(asked, answers);
       if (isNew && next.settled?.isDecision && !input.evenIfBuilt)
         refuseIfBuilt(now, question, builtOn(question), next.settled);
-      const all = recordsAbout([...turns, turn]);
+      if (question.elsewhere) keepAnswers(now, question, [...answers, turn]);
+      const held =
+        turn.choices && !question.elsewhere
+          ? heldFrom(now, turn, recordsAbout([...turns, turn]))
+          : [];
       return {
         question,
         already: false,
         revision: now.plan.revision,
         turn,
         next,
-        decision:
-          isNew && next.settled?.isDecision
-            ? {
-                id:
-                  decisionOf(now, id) ??
-                  freeId(now, (n) => decisionId(id) + (n > 1 ? `-${n}` : "")),
-                isNew: !decisionOf(now, id),
-                settled: next.settled,
-              }
-            : undefined,
+        change: settling(now, question, [...answers, turn]),
         about,
-        held: turn.choices ? heldFrom(now, turn, all) : [],
+        held,
       };
     });
     if (!found) return notThere(id);
-    const { question, already, revision, turn, next, decision } = found,
+    const { question, already, revision, turn, next, change } = found,
       { held = [], about = [] } = found;
     const { answers, said, record, answer } = question;
-    if (already || !turn || !next) {
+    if (already || !turn || !next || !change) {
       return {
         question: id,
         turn: answers.length,
@@ -535,36 +773,23 @@ export function answerQuestion(
         revision,
       };
     }
-    const status = questionStatus(record, next);
-    const checkpoint = await save(
-      input,
-      revision,
-      [
-        { item: id, status, ...connectedTo(about, held) },
-        ...waitingOn(id, held),
-        ...(decision
-          ? [
-              {
-                item: decision.id,
-                title: decision.settled.title,
-                kind: "decision" as const,
-                note: decision.settled.text,
-                ...(decision.isNew
-                  ? { connections: [{ kind: "satisfies" as const, to: id }] }
-                  : {}),
-              },
-            ]
-          : []),
-      ],
-      {
-        [id]: { answers: [...answers, turn] },
-        ...(decision ? { [decision.id]: { status: "accepted" } } : {}),
-      },
-      `Answered ${id}: ${shortened(record.title)}`,
-      held.length ? inOpenVersion(id) : undefined,
-    );
+    const [own, ...others] = change.records;
+    const checkpoint = question.elsewhere
+      ? revision
+      : await save(
+          input,
+          revision,
+          [
+            { ...own!, ...connectedTo(about, held) },
+            ...waitingOn(id, held),
+            ...others,
+          ],
+          change.fields,
+          `Answered ${id}: ${shortened(record.title)}`,
+          held.length ? inOpenVersion(id) : undefined,
+        );
     // What stands is read as everybody reads it, after the save.
-    const after = await readQuestion({ ...input, question: id });
+    const after = await afterwards(input, id);
     return {
       question: id,
       turn: answers.length + 1,
@@ -596,6 +821,7 @@ export function takeBackAnswer(
   },
 ): Promise<{
   question: string;
+  askedIn?: string;
   waitsFor?: string;
   /** What stands again. */
   answer?: { title: string; decision?: string };
@@ -608,7 +834,7 @@ export function takeBackAnswer(
   return onNewestPlan(async () => {
     const found = await reading(input, (now) => {
       const question = findQuestion(now, id);
-      const { record, asked, answers, said, answer, stands } = question,
+      const { asked, answers, said, answer, stands } = question,
         { revision } = now.plan;
       const refuse = (why: string) =>
         new PlanVersionError("invalid-input", `${why} Nothing was changed.`, [
@@ -629,18 +855,29 @@ export function takeBackAnswer(
         throw refuse(
           "An answer that offers choices or names records is not taken back. Give a better one.",
         );
-      const since = talkSince(now.root, talkName(id, asked), last.at)[0];
+      const since = talkSince(
+        question.talk.places,
+        question.talk.name,
+        last.at,
+      )[0];
       if (since)
         throw refuse(
           `${since.by.name} has written something since. Give another answer instead.`,
         );
       const isDecided =
         said.settled?.turn === answers.length && said.settled.isDecision;
-      if (isDecided && (last.afterEdit || !isAsDecided(now, question)))
+      const isChangedThere =
+        !!question.elsewhere &&
+        (answer?.title !== said.settled?.title ||
+          answer?.text !== said.settled?.text);
+      if (
+        isDecided &&
+        (last.afterEdit || !isAsDecided(now, question) || isChangedThere)
+      )
         throw refuse(
           `The decision was changed in the plan ${last.afterEdit ? "before" : "since"} this answer. Give another answer instead.`,
         );
-      const at = timeOfNext(now, question, input.now);
+      const at = timeOfNext(question, input.now);
       const next: Answer[] = [
         ...answers,
         { by: input.by, at, takesBack: answers.length },
@@ -653,12 +890,11 @@ export function takeBackAnswer(
           answer,
           builtOn({ asked, answers: next, said: then }),
         );
+      if (question.elsewhere) keepAnswers(now, question, next);
       return {
         already: false as const,
-        record,
-        next,
-        then,
-        decision: isDecided ? answer?.decision : undefined,
+        isElsewhere: !!question.elsewhere,
+        change: settling(now, question, next),
         revision,
       };
     });
@@ -666,34 +902,23 @@ export function takeBackAnswer(
     if (found.already)
       return {
         question: id,
-        ...standing(await readQuestion({ ...input, question: id })),
+        ...standing(await afterwards(input, id)),
         already: true,
         revision: found.revision,
       };
-    const { record, next, then, decision, revision } = found;
-    const before = then.settled?.isDecision ? then.settled : undefined;
-    const checkpoint = await save(
-      input,
-      revision,
-      [
-        { item: id, status: questionStatus(record, then) },
-        ...(decision
-          ? [
-              before
-                ? { item: decision, title: before.title, note: before.text }
-                : { item: decision, status: "superseded" as const },
-            ]
-          : []),
-      ],
-      {
-        [id]: { answers: next },
-        ...(decision && before ? { [decision]: { status: "accepted" } } : {}),
-      },
-      `Took an answer to ${id} back`,
-    );
+    const { isElsewhere, change, revision } = found;
+    const checkpoint = isElsewhere
+      ? revision
+      : await save(
+          input,
+          revision,
+          change.records,
+          change.fields,
+          `Took an answer to ${id} back`,
+        );
     return {
       question: id,
-      ...standing(await readQuestion({ ...input, question: id })),
+      ...standing(await afterwards(input, id)),
       already: false,
       revision: checkpoint,
     };
@@ -714,14 +939,19 @@ export function withdrawQuestion(
   return onNewestPlan(async () => {
     const found = await reading(input, (now) => ({
       question: findQuestion(now, id),
-      isAnswered: now.judge.status(now.plan.records.record(id)!) === "answered",
       revision: now.plan.revision,
     }));
     if (!found) return notThere(id);
-    const { question, isAnswered, revision } = found;
+    const { question, revision } = found;
+    if (question.elsewhere)
+      throw new PlanVersionError(
+        "invalid-input",
+        `${id} was asked in ${question.elsewhere.from.name}: withdraw it there.`,
+        [id],
+      );
     if (question.stands === "set-aside")
       return { question: id, already: true, revision };
-    if (isAnswered)
+    if (question.answer)
       throw new PlanVersionError(
         "invalid-input",
         `${id} is answered. Change the answer instead; nothing was changed.`,
@@ -732,24 +962,23 @@ export function withdrawQuestion(
       at: (input.now ?? new Date()).toISOString(),
       ...(reason ? { reason } : {}),
     };
-    return {
-      question: id,
-      already: false,
-      revision: await save(
-        input,
-        revision,
-        [{ item: id, status: "superseded" }],
-        question.isOther
-          ? {}
-          : { [id]: { asked: { ...question.asked, withdrawn } } },
-        `Set aside ${id}`,
-      ),
-    };
+    const checkpoint = await save(
+      input,
+      revision,
+      [{ item: id, status: "superseded" }],
+      question.isOther
+        ? {}
+        : { [id]: { asked: { ...question.asked, withdrawn } } },
+      `Set aside ${id}`,
+    );
+    await afterwards(input, id);
+    return { question: id, already: false, revision: checkpoint };
   });
 }
 
 export interface WrittenMessage {
   question: string;
+  askedIn?: string;
   /** For whom the question waits now; none when for nobody. */
   waitsFor?: string;
   /** The last message says the same: nothing was written. */
@@ -779,7 +1008,7 @@ export async function writeToQuestion(
     );
   const written = await reading(input, (now) => {
     const question = findQuestion(now, id);
-    const { stands, asked, answers, isOther, resolved } = question;
+    const { stands, answers, isOther, resolved } = question;
     if (stands === "set-aside" || isOther)
       throw new PlanVersionError(
         "invalid-input",
@@ -788,10 +1017,7 @@ export async function writeToQuestion(
           : `The record ${id} uses asked or answers for something else.`,
         [id],
       );
-    if (
-      does === "resolves" &&
-      now.judge.status(now.plan.records.record(id)!) !== "answered"
-    )
+    if (does === "resolves" && !question.answer)
       throw new PlanVersionError(
         "invalid-input",
         `${id} is not answered yet. Answer it, or withdraw it if it no longer matters.`,
@@ -803,25 +1029,31 @@ export async function writeToQuestion(
         `${id} is not marked as resolved.`,
         [id],
       );
-    const name = talkName(id, asked);
+    const { name, places } = question.talk;
     // Said again, a message says nothing; after another answer it does.
-    const last = talkSince(now.root, name, lastAnswer(answers)?.at ?? "").at(
-      -1,
-    );
+    const last = talkSince(places, name, lastAnswer(answers)?.at ?? "").at(-1);
     const message: Message = {
       by,
-      at: timeOfNext(now, question, input.now),
+      at: timeOfNext(question, input.now),
       ...(words ? { words } : {}),
       ...(does ? { does } : {}),
     };
     if (last && sameTurn({ ...last }, { ...message })) return true;
-    addMessage(now.root, name, message);
+    // To another checkout's question it goes there first, and into the design
+    // from there.
+    addMessage(
+      { root: now.root, base: question.elsewhere ? onThisMachine : inDesign },
+      name,
+      message,
+    );
+    if (question.elsewhere) keepAnswers(now, question, answers);
     return false;
   });
   if (written === null) return notThere(id);
-  const { waitsFor } = await readQuestion({ ...input, question: id });
+  const { waitsFor, askedIn } = await afterwards(input, id);
   return {
     question: id,
+    ...(askedIn ? { askedIn } : {}),
     ...(waitsFor === undefined ? {} : { waitsFor }),
     already: written,
   };
