@@ -32,7 +32,7 @@ const legend: Record<Look, string> = {
 };
 
 export function Roof({
-  roof: { courses, others, counts },
+  roof: { courses, others, counts, builtUnknown },
   name,
   isYours,
   isPhone,
@@ -75,6 +75,7 @@ export function Roof({
             name={course.name || (courses.length > 1 ? "No group" : name)}
             isYours={isYours}
             laying={laying}
+            isKnown={!builtUnknown}
             stop={stop}
             onStop={setAt}
             onOpen={onOpen}
@@ -97,7 +98,9 @@ export function Roof({
               {sums[look].toLocaleString("en")}{" "}
               {look === "waits" && sums[look] === 1
                 ? "waits for you"
-                : legend[look]}
+                : look === "open" && builtUnknown
+                  ? "to build or built: not known"
+                  : legend[look]}
             </li>
           ))}
         {each > 1 && (
@@ -115,6 +118,7 @@ function Course({
   name,
   isYours,
   laying: { perLine, each },
+  isKnown,
   stop,
   onStop,
   onOpen,
@@ -124,17 +128,20 @@ function Course({
   name: string;
   isYours: IsYours;
   laying: { perLine: number; each: number };
+  /** Whether it is known what is built. */
+  isKnown: boolean;
   stop: string | undefined;
   onStop: (record: string) => void;
   onOpen: (record: string) => void;
   onGroup: (group: string) => void;
 }) {
-  const said = `${done.toLocaleString("en")} of ${total.toLocaleString("en")}`;
+  const all = total.toLocaleString("en"),
+    said = isKnown ? `${done.toLocaleString("en")} of ${all}` : all;
   return (
     <div
       className="roof-course"
       role="group"
-      aria-label={`${name}, ${said} done`}
+      aria-label={`${name}, ${said} ${isKnown ? "done" : total === 1 ? "record" : "records"}`}
     >
       <span className="roof-name">
         {group ? (

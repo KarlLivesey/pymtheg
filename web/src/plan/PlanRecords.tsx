@@ -16,7 +16,7 @@ import { placeLeft } from "./list-place";
 import { forView } from "./plan-filters";
 import { PlanList } from "./PlanList";
 import { PlanTools } from "./PlanTools";
-import { versionName } from "../home/happened-words";
+import { versionName } from "../../../src/shared/project-sentence";
 import type { IsYours } from "./slates";
 import { usePlanList, type PlanFilters } from "./usePlanList";
 

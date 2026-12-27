@@ -267,6 +267,7 @@ export function PlanList({
           {...name}
           version={version}
           isOnly={!sections?.some((one) => one.name)}
+          isKnown={!shown?.head.builtUnknown}
         />
       )
     );
@@ -363,7 +364,10 @@ function GroupName({
   height,
   version,
   isOnly,
+  isKnown,
 }: NamedGroup & {
+  /** Whether it is known what is built, and so how far it is. */
+  isKnown: boolean;
   version: string;
   /** The version has no groups. */
   isOnly: boolean;
@@ -381,7 +385,8 @@ function GroupName({
           <>
             {name || (isOnly ? version : "No group")}{" "}
             <small>
-              {done.toLocaleString("en")} of {total.toLocaleString("en")}
+              {isKnown && `${done.toLocaleString("en")} of `}
+              {total.toLocaleString("en")}
             </small>
           </>
         )}

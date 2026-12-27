@@ -12,6 +12,7 @@ import {
 } from "../shared/project-sentence.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { happened, type Happened } from "./happened.js";
+import { hasCodeLinks } from "./plan-code.js";
 import { planBuildOrder } from "./plan-next.js";
 import { withPlan } from "./plan-snapshot.js";
 import { PlanVersionError } from "./plan-versions.js";
@@ -436,6 +437,8 @@ export async function projectReport(
         )
       : undefined,
     codeGone: codeGoneIn(now),
+    restsOnReadCode:
+      !!now.code?.graph && !!now.store && hasCodeLinks(now.store.db),
     // Only what another checkout says: one that is settled here and planned
     // again is still to answer.
     answeredElsewhere: questionsReady.filter((id) => {
@@ -466,7 +469,8 @@ export async function projectReport(
   const chosen = status?.version;
   const { answeredElsewhere } = facts,
     codeGone = chosen?.status === "open" ? facts.codeGone : 0,
-    staleFiles = status?.graph?.staleFiles ?? [];
+    // Changed since it was read is only what was read.
+    staleFiles = (facts.restsOnReadCode && status?.graph?.staleFiles) || [];
   const version = chosen
     ? {
         id: chosen.id,

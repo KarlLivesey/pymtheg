@@ -47,6 +47,7 @@ import {
   standingOf,
   type PlanStanding,
 } from "./plan-standing.js";
+import { isBuiltKnown } from "../architecture/plan-code.js";
 import { groupStanding } from "./plan-list-groups.js";
 import { counting, planRoof } from "./plan-roof.js";
 import { architectureWorkIssues } from "./service-architecture-queries.js";
@@ -185,6 +186,9 @@ export async function planList(
     }),
     ...(current && failed ? { unread: failed } : {}),
     ...(current && !standing.codeRead ? { noCode: true } : {}),
+    ...(current && !isBuiltKnown(db, standing.codeRead)
+      ? { builtUnknown: true }
+      : {}),
   };
 }
 

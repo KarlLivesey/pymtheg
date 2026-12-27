@@ -8,7 +8,7 @@ import {
   sentencesOf,
   versionName,
   type Standing as Facts,
-} from "./happened-words";
+} from "../../../src/shared/project-sentence";
 import "./standing.css";
 
 export function Standing({
@@ -53,6 +53,7 @@ export function Standing({
                   isOpen: version.open,
                   total: version.total,
                   done: version.done,
+                  ...(list.builtUnknown ? { code: "not-read" as const } : {}),
                 },
               }
             : {}),
