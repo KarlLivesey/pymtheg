@@ -36,6 +36,7 @@ import type { PlanCode } from "./plan-code.js";
 import { openWaits } from "./plan-next.js";
 import { bare, planRecordsOf } from "./plan-records-read.js";
 import { withPlan } from "./plan-snapshot.js";
+import { answeredInWords } from "./plan-progress.js";
 import { statusJudge } from "./plan-status.js";
 import type { PlanReading } from "./plan-version-shape.js";
 import * as table from "./plan-versions-table.js";
@@ -198,6 +199,8 @@ export interface Reading {
   code: PlanCode | null;
   plan: PlanReading;
   judge: ReturnType<typeof statusJudge>;
+  /** Whether the open version has put a record away (`table.putAway`). */
+  isPutAway: (id: string) => boolean;
 }
 /** `use` on the head plan, or an empty one. */
 export async function reading<T>(
@@ -209,7 +212,8 @@ export async function reading<T>(
     plan: PlanReading,
     { store, code }: Pick<Reading, "store" | "code">,
   ) => {
-    let checkouts: Checkouts | undefined;
+    let checkouts: Checkouts | undefined,
+      putAway: ReadonlySet<string> | undefined;
     return use({
       root,
       checkouts: () => (checkouts ??= betweenCheckouts(root)),
@@ -218,6 +222,8 @@ export async function reading<T>(
       code,
       plan,
       judge: statusJudge(plan.records, code ?? { linksOf: () => [] }),
+      isPutAway: (id) =>
+        !!store && (putAway ??= table.putAway(store.db)).has(id),
     });
   };
   try {
@@ -483,8 +489,20 @@ export function questionFrom(
     between = given ?? now.checkouts().of(name);
   const settledBy = plan.records
     .satisfiersOf(record.id)
-    .filter((id) => ["accepted", "built"].includes(judge.progress(id)));
-  const status = judge.status(record);
+    .filter(
+      (id) =>
+        !now.isPutAway(id) &&
+        ["accepted", "built"].includes(judge.progress(id)),
+    );
+  // As the plan shows it (plan-shown-state.ts): what the open version has put
+  // away answers nothing, and waits for nobody.
+  const status = now.isPutAway(record.id)
+    ? "superseded"
+    : settledBy.length || record.status === answeredInWords
+      ? judge.status(record)
+      : record.status === "superseded"
+        ? record.status
+        : "open";
   if (between.owner && !between.isOwn && !fields.isOther)
     return fromOwner(now, between.owner, between, record, {
       answers: fields.answers,

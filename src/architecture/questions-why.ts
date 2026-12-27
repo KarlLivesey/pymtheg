@@ -39,6 +39,7 @@ import {
 } from "./questions-read.js";
 import { settledStatuses } from "./plan-progress.js";
 import { shownStates } from "./plan-shown-state.js";
+import * as table from "./plan-versions-table.js";
 import type { PlanItem } from "./schema.js";
 
 /** One thing that was decided or told. */
@@ -53,6 +54,8 @@ export interface Reason {
   questionTitle?: string;
   /** The other worktree the question is from. */
   askedIn?: string;
+  /** The open version it is asked in again, and not decided there yet. */
+  askedAgainIn?: string;
   /** Another worktree gave the answer, and the plan does not have it yet. */
   notInPlanYet?: true;
   decision?: string;
@@ -377,7 +380,7 @@ function answer(now: Reading, about: string, target: Target): Why {
   const isDirect = target.is === "record" && !starts.length;
   const said = all.filter((one) => says(now, one.subject));
   why.reasonsTotal = said.length;
-  why.reasons = said.slice(0, reasonsShown).map(reasonOf);
+  why.reasons = said.slice(0, reasonsShown).map((one) => reasonOf(now, one));
   why.undecided = all
     .filter((one) => !said.includes(one))
     .flatMap((one) => undecided(now, one))
@@ -421,6 +424,16 @@ function climb(
       const record = records.record(id);
       if (!record || passed.has(id)) continue;
       passed.set(id, record);
+      // It can be what was decided itself: then nothing is nearer. But not a
+      // question that something on the way here answers.
+      if (record.kind === "question" || record.kind === "decision") {
+        const subject = subjectOf(now, record);
+        const answered = isQuestion(subject) ? subject.answer?.decision : "";
+        if (!answered || answered === id || !passed.has(answered)) {
+          add({ subject, way, rank: rank - 0.5, caution });
+          isSaid ||= says(now, subject);
+        }
+      }
       const outward = records.connectionsNear([id]).get(id) ?? [];
       // What only waits for this record, or takes its place, is none of its
       // reasons.
@@ -461,6 +474,7 @@ function climb(
 /** A decision that answers a question is told with the question. */
 function subjectOf(now: Reading, record: PlanItem): Question | PlanItem {
   if (record.kind === "question") return questionFrom(now, record);
+  if (!stands(now, record)) return record;
   for (const { kind, target } of record.links) {
     if (kind !== "satisfies" || !target.startsWith("plan:")) continue;
     const question = now.plan.records.record(bare(target));
@@ -484,39 +498,19 @@ const stands = (now: Reading, record: PlanItem) => {
   const state = stateOf(now, record);
   return settledStatuses.has(state) || state === "built";
 };
-/** The states in which the plan has put something away. */
-const putAway = new Set(["dropped", "disabled", "carried", "superseded"]);
-function says(now: Reading, subject: Question | PlanItem): boolean {
-  if (!isQuestion(subject)) return stands(now, subject);
-  const { answer, isInPlan, owner } = subject;
-  if (!answer || subject.stands === "set-aside") return false;
-  // Another worktree's plan says for itself what stands there.
-  if (!isInPlan || owner) return true;
-  const decision = answer.decision && now.plan.records.record(answer.decision);
-  return (
-    !putAway.has(stateOf(now, subject.record)) &&
-    (!decision || stands(now, decision))
-  );
-}
+const says = (now: Reading, subject: Question | PlanItem): boolean =>
+  isQuestion(subject)
+    ? !!subject.answer && subject.stands !== "set-aside"
+    : stands(now, subject);
 /** What is said and does not stand; nothing of a question that is open. */
 function fallen(now: Reading, { subject }: Found): Fallen[] {
   if (isQuestion(subject)) {
-    const { record, answer, isInPlan } = subject;
-    if (subject.stands === "set-aside")
-      return [{ id: record.id, title: record.title, state: "withdrawn" }];
-    if (!answer || !isInPlan) return [];
-    const decision =
-      answer.decision && now.plan.records.record(answer.decision);
-    const own = stateOf(now, record);
-    return [
-      {
-        id: record.id,
-        title: record.title,
-        state: putAway.has(own) || !decision ? own : stateOf(now, decision),
-        note: cut(answer.title, 600),
-      },
-    ];
+    const { record, asked } = subject;
+    if (subject.stands !== "set-aside") return [];
+    const state = asked.withdrawn ? "withdrawn" : stateOf(now, record);
+    return [{ id: record.id, title: record.title, state }];
   }
+  const state = stateOf(now, subject);
   const [by] = now.plan.records
     .connectionsInto(subject.id)
     .filter(({ kind }) => kind === "supersedes");
@@ -524,8 +518,8 @@ function fallen(now: Reading, { subject }: Found): Fallen[] {
     {
       id: subject.id,
       title: subject.title,
-      state: stateOf(now, subject),
-      ...(by ? { supersededBy: bare(by.from) } : {}),
+      state,
+      ...(by && state === "superseded" ? { supersededBy: bare(by.from) } : {}),
       ...(subject.detail.trim()
         ? { note: cut(subject.detail.trim(), 600) }
         : {}),
@@ -533,14 +527,7 @@ function fallen(now: Reading, { subject }: Found): Fallen[] {
   ];
 }
 function undecided(now: Reading, { subject, way }: Found): Undecided[] {
-  if (
-    !isQuestion(subject) ||
-    subject.stands === "set-aside" ||
-    subject.answer ||
-    (subject.isInPlan &&
-      !subject.owner &&
-      putAway.has(stateOf(now, subject.record)))
-  )
+  if (!isQuestion(subject) || subject.stands === "set-aside" || subject.answer)
     return [];
   return [
     {
@@ -653,7 +640,7 @@ function findWords(now: Reading, about: string): (Question | PlanItem)[] {
   return same.length === 1 ? same : found;
 }
 
-function reasonOf({ subject, way, caution }: Found): Reason {
+function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
   const how = { way, ...(caution ? { caution } : {}) };
   if (!isQuestion(subject))
     return {
@@ -667,6 +654,10 @@ function reasonOf({ subject, way, caution }: Found): Reason {
     };
   const { record, asked, answers, owner, overruled, talk } = subject,
     answer = subject.answer!;
+  const again =
+    now.store && !subject.isNews && !owner && stateOf(now, record) === "open"
+      ? table.openVersion(now.store.db)?.id
+      : undefined;
   const turns = turnsOf(asked, answers);
   const offer = turns.findLast((turn) => !!turn.choices),
     pick = offer?.choices?.find(({ id }) => id === offer.pick?.choice);
@@ -687,6 +678,7 @@ function reasonOf({ subject, way, caution }: Found): Reason {
     questionTitle: record.title,
     ...(owner ? { askedIn: owner.from.name } : {}),
     ...(subject.isNews ? { notInPlanYet: true } : {}),
+    ...(again === undefined ? {} : { askedAgainIn: again }),
     ...(answer.decision ? { decision: answer.decision } : {}),
     ...(overruled ? { overruled } : {}),
     ...(pick

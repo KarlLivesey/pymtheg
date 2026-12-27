@@ -143,6 +143,13 @@ async function save(
     (db, recorded, _saved, parent) => {
       if ((parent ?? "") !== revision) throw stale();
       also({ db, recorded });
+      // A decision that is made again counts in the open version again.
+      table.planAgainIn(
+        { db, recorded },
+        next.flatMap(({ id, kind }) =>
+          kind === "decision" && fields[id] ? [id] : [],
+        ),
+      );
     },
   );
 }

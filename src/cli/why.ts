@@ -37,6 +37,11 @@ function reasonLines(one: Reason): string[] {
     `Because: ${one.because}`,
     ...(one.text ? one.text.split("\n").map((line) => `  ${line}`) : []),
     `  ${by ? `${by.name}${day(at)}${agreedWith ? `, who agreed with ${agreedWith}` : ""}` : "as the plan says"}${one.questionTitle ? `, to “${one.questionTitle}”` : ""} (${from}${one.askedIn ? `, asked in ${one.askedIn}` : ""})`,
+    ...(one.askedAgainIn
+      ? [
+          `  It is asked again in ${one.askedAgainIn}, and not decided there yet.`,
+        ]
+      : []),
     ...(one.notInPlanYet
       ? ["  Said in another worktree; the plan does not have it yet."]
       : []),
