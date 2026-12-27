@@ -24,6 +24,7 @@ export function CodeLinkActions({
   id,
   refresh = id,
   label,
+  name,
   open,
   onToggle,
   onSource,
@@ -35,6 +36,8 @@ export function CodeLinkActions({
   /** A fresh comparison can show the same declaration with changed code. */
   refresh?: string | object;
   label: string;
+  /** What is pressed to see it; without it, a word. */
+  name?: string;
   open: boolean;
   onToggle: () => void;
   /** Told which source the preview shows (its digest), "" for none. */
@@ -61,12 +64,12 @@ export function CodeLinkActions({
       <button
         ref={leaving}
         type="button"
-        className="text-link"
+        className={name ? "text-link opens link-name" : "text-link"}
         aria-expanded={open}
         aria-label={`${open ? "Hide" : "Preview"} source for ${label}`}
         onClick={onToggle}
       >
-        {open ? "Hide source" : "Preview"}
+        {name ?? (open ? "Hide source" : "Preview")}
       </button>{" "}
       {children}
       {open && (

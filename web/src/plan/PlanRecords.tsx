@@ -16,6 +16,8 @@ import { placeLeft } from "./list-place";
 import { forView } from "./plan-filters";
 import { PlanList } from "./PlanList";
 import { PlanTools } from "./PlanTools";
+import { versionName } from "../../../src/shared/project-sentence";
+import type { IsYours } from "./slates";
 import { usePlanList, type PlanFilters } from "./usePlanList";
 
 const noFilters = {
@@ -49,6 +51,7 @@ export function PlanRecords({
   onFollow,
   onClose,
   onReturnToMap,
+  isYours,
   children,
 }: {
   revision: string;
@@ -65,6 +68,8 @@ export function PlanRecords({
   onClose: () => void;
   /** Where the record was opened from the map. */
   onReturnToMap: (() => void) | undefined;
+  /** Whether a question is one that whoever is here answers. */
+  isYours: IsYours;
   /** The open record, given its line. */
   children: (
     row: PlanListRow | undefined,
@@ -209,6 +214,8 @@ export function PlanRecords({
         submitted={submitted}
         onSubmitted={() => setSubmitted(null)}
         wentBack={wentBack}
+        isYours={isYours}
+        version={head?.sectionsOf ? versionName(head.sectionsOf) : ""}
         owned={offer.owners.some(([name]) => name !== "unassigned")}
         onOpen={onOpen}
         onFollow={onFollow}
