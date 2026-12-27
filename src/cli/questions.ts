@@ -4,13 +4,16 @@
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { z } from "zod";
+import type { Does } from "../architecture/question-talk.js";
 import { projectRoot } from "../architecture/code-links-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import { askSchema, replySchema, type Who } from "../architecture/question.js";
 import {
   answerQuestion,
   askQuestion,
+  takeBackAnswer,
   withdrawQuestion,
+  writeToQuestion,
   type AnsweredQuestion,
 } from "../architecture/questions-change.js";
 import {
@@ -44,6 +47,14 @@ export const questionsUsage = `pymtheg questions [SUBCOMMAND] [--root DIRECTORY]
                                          choices, pick?, meanwhile?, about?}
       [--seen N]                         refuse if there are more than N answers by now
       [--even-if-built]                  although something is built on the answer before
+  take-back QUESTION [--seen N] [--even-if-built]
+                                         undo your own last answer, while nobody has said anything
+                                         since; what waited waits again
+  write QUESTION TEXT                    say something about it; it settles nothing
+  ask-back QUESTION TEXT                 ask the other side; it is their turn then
+  resolve QUESTION [TEXT]                no more to say about an answered question; what an
+                                         agent says so waits for a person to agree
+  reopen QUESTION [TEXT]                 it is not resolved
   withdraw QUESTION [--reason TEXT]      set it aside; nothing waits for it any more
 You are a person, called as in Git's user.name if you trust this project, or --by NAME.
 An agent says so: --agent NAME.
@@ -114,6 +125,7 @@ function rowLines(row: QuestionRow): string[] {
           `${answeredBy ? `${answeredBy}${row.agreedWith ? ` agreed with ${row.agreedWith}` : ""}: ` : ""}${answer}`,
         ]
       : []),
+    ...resolvedWords(row.resolved),
     ...Object.entries(became ?? {}).map(
       ([state, count]) => `${count} ${state}`,
     ),
@@ -164,6 +176,19 @@ const recordLines = (
         ...(total > shown.length ? [`  and ${total - shown.length} more`] : []),
       ]
     : [];
+const doing: Record<string, string> = {
+  "asks-back": " · asks back",
+  resolves: " · says it is resolved",
+  opens: " · opens it again",
+};
+const resolvedWords = (resolved: QuestionRow["resolved"]) =>
+  resolved
+    ? [
+        resolved.isClaim
+          ? `${resolved.by.name} says it is resolved: is it?`
+          : `resolved by ${resolved.by.name}`,
+      ]
+    : [];
 function detailLines(detail: QuestionDetail): string[] {
   const { question, title, situation, offer, answer, waitsFor, asked } = detail;
   const said = (by: Who) =>
@@ -182,10 +207,10 @@ function detailLines(detail: QuestionDetail): string[] {
       : []),
     ...detail.alsoAnsweredBy.map((record) => `Settled by ${record}`),
     ...(waitsFor
-      ? [`Waits for ${target(waitsFor)}`]
+      ? [`Waits for ${target(waitsFor)}`, ...resolvedWords(detail.resolved)]
       : detail.stands === "set-aside"
         ? ["Set aside"]
-        : []),
+        : resolvedWords(detail.resolved)),
     ...(offer && waitsFor
       ? offer.choices.flatMap((choice) => [
           `  ${choice.id}  ${choice.title}${offer.pick?.choice === choice.id ? `  (${offer.by || "whoever asked"} would take this)` : ""}`,
@@ -199,7 +224,7 @@ function detailLines(detail: QuestionDetail): string[] {
     ...(answer ? recordLines("Rests on it:", detail.rests) : []),
     ...(detail.turns.length ? ["Answers, the latest first:"] : []),
     ...detail.turns.flatMap((turn) => [
-      `  ${turn.turn}  ${said(turn.by)} · ${turn.at}`,
+      `  ${turn.turn}  ${said(turn.by)} · ${turn.at}${turn.takesBack ? ` · took answer ${turn.takesBack} back` : ""}`,
       ...(turn.choice !== undefined ? [`     chose ${turn.choice}`] : []),
       ...(turn.agrees !== undefined
         ? [
@@ -211,6 +236,21 @@ function detailLines(detail: QuestionDetail): string[] {
         ? [`     offered ${turn.choices.map(({ title }) => title).join(" | ")}`]
         : []),
     ]),
+    ...(detail.talk.messages.length ? ["Talk, the latest first:"] : []),
+    ...detail.talk.messages.flatMap(({ by, at, words, does }) => [
+      `  ${said(by)} · ${at}${doing[does ?? ""] ?? ""}`,
+      ...(words ? indented(words, "     ") : []),
+    ]),
+    ...(detail.talk.unreadable
+      ? [
+          `${detail.talk.unreadable} of its files in .pymtheg/design/talk/ cannot be read`,
+        ]
+      : []),
+    ...(detail.talk.nextOffset === null
+      ? []
+      : [
+          `More talk: pymtheg questions read ${question} --talk-offset ${detail.talk.nextOffset}`,
+        ]),
     ...(detail.nextOffset === null
       ? []
       : [
@@ -246,6 +286,7 @@ const options = {
   seen: { type: "string" },
   "even-if-built": { type: "boolean" },
   reason: { type: "string" },
+  "talk-offset": { type: "string" },
   limit: { type: "string" },
   offset: { type: "string" },
 } as const;
@@ -253,10 +294,22 @@ type Option = keyof typeof options;
 /** The options each subcommand takes, beside those that all do. */
 const takes: Record<string, readonly Option[]> = {
   list: ["limit", "offset"],
-  read: ["limit", "offset"],
+  read: ["limit", "offset", "talk-offset"],
   ask: ["file", "situation", "for", "about", "waits"],
   answer: ["file", "words", "title", "agree", "seen", "even-if-built"],
+  "take-back": ["seen", "even-if-built"],
   withdraw: ["reason"],
+  write: [],
+  "ask-back": [],
+  resolve: [],
+  reopen: [],
+};
+/** What each kind of message does beside saying something. */
+const talk: Record<string, Does | undefined> = {
+  write: undefined,
+  "ask-back": "asks-back",
+  resolve: "resolves",
+  reopen: "opens",
 };
 const always: readonly Option[] = ["root", "json", "by", "agent"];
 
@@ -284,15 +337,20 @@ export async function questionsCommand(
     for (const option of Object.keys(values) as Option[])
       if (!allowed.includes(option) && !always.includes(option))
         throw usage(`questions ${sub} does not take --${option}.`);
-    const number = (option: "limit" | "offset" | "seen") => {
+    const number = <Name extends "limit" | "offset" | "talk-offset" | "seen">(
+      option: Name,
+    ): { [name in Name]?: number } => {
       const text = values[option];
       if (text === undefined) return {};
       if (!/^\d{1,9}$/.test(text) || (option === "limit" && !Number(text)))
         throw usage(`--${option} takes a whole number.`);
-      return { [option]: Number(text) };
+      return { [option]: Number(text) } as { [name in Name]: number };
     };
     const [first, second, ...rest] = positionals;
-    if (rest.length || (second !== undefined && sub !== "answer"))
+    if (
+      rest.length ||
+      (second !== undefined && sub !== "answer" && !(sub in talk))
+    )
       throw usage(`Too many words after ${sub}. Put a text in quotes.`);
     if (sub === "list" && first !== undefined)
       throw usage(
@@ -305,7 +363,7 @@ export async function questionsCommand(
     };
     if (values.by !== undefined && values.agent !== undefined)
       throw usage("Give --by for a person or --agent for an agent, not both.");
-    const isWrite = ["ask", "answer", "withdraw"].includes(sub);
+    const isWrite = !["list", "read"].includes(sub);
     if (isWrite) await initialiseForCliWrite(values.root, signal);
     const root = await projectRoot(values.root);
     const is = values.agent === undefined ? "person" : "agent";
@@ -374,6 +432,18 @@ export async function questionsCommand(
       });
       data = done;
       lines = [answeredLine(done)];
+    } else if (sub === "take-back") {
+      const done = await takeBackAnswer({
+        ...common,
+        question: question(),
+        by: who(),
+        ...number("seen"),
+        ...(values["even-if-built"] ? { evenIfBuilt: true } : {}),
+      });
+      data = done;
+      lines = [
+        `${done.already ? "Taken back before" : "Took your answer back"}: ${done.question}.${done.answer ? ` “${done.answer.title}” stands again.` : ""}${done.waitsFor ? ` It waits for ${target(done.waitsFor)}.` : ""}`,
+      ];
     } else if (sub === "withdraw") {
       const done = await withdrawQuestion({
         ...common,
@@ -387,11 +457,29 @@ export async function questionsCommand(
           ? `${done.question} was set aside before.`
           : `Set ${done.question} aside. Nothing waits for it any more.`,
       ];
+    } else if (sub in talk) {
+      const does = talk[sub];
+      const done = await writeToQuestion({
+        ...common,
+        question: question(),
+        by: who(),
+        ...(second !== undefined ? { words: second } : {}),
+        ...(does ? { does } : {}),
+      });
+      data = done;
+      lines = [
+        done.already
+          ? `${done.question} says that already.`
+          : `Written under ${done.question}${done.waitsFor ? `. It waits for ${target(done.waitsFor)}` : ""}. It goes with the design into Git.`,
+      ];
     } else if (sub === "read") {
+      const { "talk-offset": from } = number("talk-offset");
+      const talkOffset = from === undefined ? {} : { talkOffset: from };
       const detail = await readQuestion({
         ...common,
         question: question(),
         ...number("offset"),
+        ...talkOffset,
         ...number("limit"),
       });
       data = detail;

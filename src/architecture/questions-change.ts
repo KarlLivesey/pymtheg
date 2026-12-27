@@ -20,6 +20,7 @@ import {
   askedFrom,
   conversation,
   goingOnWith,
+  lastAnswer,
   recordsAbout,
   sameTurn,
   sameWho,
@@ -27,9 +28,18 @@ import {
   turnsOf,
   type Answer,
   type Ask,
+  type Conversation,
   type Reply,
   type Who,
 } from "./question.js";
+import type { Does, Message } from "./question-talk.js";
+import {
+  addMessage,
+  talkName,
+  talkPage,
+  talkSince,
+} from "./question-talk-files.js";
+import type { CodeLinkOptions } from "./code-links-types.js";
 import type { PlanItem } from "./schema.js";
 import {
   type Reading,
@@ -37,6 +47,7 @@ import {
   questionFrom,
   findQuestion,
   decisionId,
+  type Question,
   decisionOf,
   restingOn,
   notThere,
@@ -284,6 +295,18 @@ const inWords = (names: readonly string[]) => {
   return shown.length ? `${shown.join(", ")} and ${last}` : last;
 };
 
+/** Answered in words, a question is settled by its own status; decided, by the
+ * decision; and it is open again when there is more to decide. */
+const questionStatus = (
+  { status }: PlanItem,
+  { settled }: Conversation,
+): PlanItem["status"] =>
+  settled && !settled.isDecision
+    ? answeredInWords
+    : status === answeredInWords
+      ? "proposed"
+      : status;
+
 export interface AnsweredQuestion {
   question: string;
   /** The number of the answer. */
@@ -300,6 +323,75 @@ export interface AnsweredQuestion {
   already: boolean;
   revision: string;
 }
+/** The time of what is said now: after everything one can see of the question,
+ * however the clocks differ. The order of time is the order of the talk. */
+function timeOfNext(
+  { root }: Reading,
+  { record, asked, answers }: Question,
+  now = new Date(),
+): string {
+  const said = talkPage(root, talkName(record.id, asked), 0, 1).messages[0];
+  const last = Math.max(
+    ...[asked.at, answers.at(-1)?.at, said?.at].map(
+      (at) => (at === undefined ? 0 : Date.parse(at)) || 0,
+    ),
+  );
+  return new Date(Math.max(now.getTime(), last + 1)).toISOString();
+}
+
+/** Whether the decision's record is exactly as the answers left it, and nobody
+ * edited it since, or put another decision in its place. */
+function isAsDecided(now: Reading, { record, said }: Question): boolean {
+  const own = decisionOf(now, record.id),
+    held = own && now.plan.records.record(own);
+  if (!held) return !said.settled?.isDecision;
+  return said.settled?.isDecision
+    ? held.title === said.settled.title &&
+        held.detail === said.settled.text &&
+        held.status === "accepted"
+    : held.status === "superseded";
+}
+
+/** What was built before was built on: the decision, or what the asker went
+ * on with. */
+const builtOn = ({
+  asked,
+  answers,
+  said,
+  answer,
+}: Pick<Question, "asked" | "answers" | "said" | "answer">) =>
+  answer?.decision
+    ? answer
+    : said.settled?.isDecision
+      ? said.settled
+      : goingOnWith(turnsOf(asked, answers));
+type Wording = { title: string; text: string };
+/** Refuses to change under what is built what it was built on. With nothing in
+ * its place, the question is open again. */
+function refuseIfBuilt(
+  now: Reading,
+  question: Question,
+  from: Wording | undefined,
+  to: Wording | undefined,
+) {
+  if (!from || (from.title === to?.title && from.text === to.text)) return;
+  const built = restingOn(now, question).filter((one) =>
+    ["built", "unverified"].includes(now.judge.progress(one)),
+  );
+  if (!built.length) return;
+  const isOne = built.length === 1;
+  const other = !to
+    ? "Without that answer"
+    : from.title === to.title
+      ? "With its new wording"
+      : `With “${shortened(to.title)}”`;
+  throw new PlanVersionError(
+    "answer-is-built",
+    `${inWords(built)} ${isOne ? "is" : "are"} built already, for “${shortened(from.title)}”. ${other} ${isOne ? "it" : "they"} may have to be built again. Nothing was changed.`,
+    built,
+  );
+}
+
 /** What is told of a question after a change of it. */
 const standing = ({
   waitsFor,
@@ -334,8 +426,7 @@ export function answerQuestion(
     now?: Date;
   },
 ): Promise<AnsweredQuestion> {
-  const id = bare(input.question),
-    at = (input.now ?? new Date()).toISOString();
+  const id = bare(input.question);
   let seen = input.seen;
   return onNewestPlan(async () => {
     const found = await reading(input, (now) => {
@@ -353,7 +444,8 @@ export function answerQuestion(
           `The record ${id} uses asked or answers for something else. Nothing was saved.`,
           [id],
         );
-      const last = answers.at(-1);
+      const last = answers.at(-1),
+        at = timeOfNext(now, question, input.now);
       // A repeated call: its answer is there already.
       if (last && (seen === undefined || seen <= answers.length)) {
         const before = answers.slice(0, -1);
@@ -396,36 +488,17 @@ export function answerQuestion(
           `The plan says “${shortened(answer.title)}” now: it was changed there. Answer in words if it is to be something else; nothing was saved.`,
           [id],
         );
-      const turn = turnFrom(input.reply, { by: input.by, at }, asked, answers);
+      const turn: Answer = {
+        ...turnFrom(input.reply, { by: input.by, at }, asked, answers),
+        ...(isAsDecided(now, question) ? {} : { afterEdit: true }),
+      };
       const about = recordsAbout([turn]);
       requireRecords(now, about);
       const next = conversation(asked, [...answers, turn]);
       const isNew = next.settled?.turn === answers.length + 1;
       const turns = turnsOf(asked, answers);
-      const builtOn = answer?.decision
-        ? answer
-        : said.settled?.isDecision
-          ? said.settled
-          : goingOnWith(turns);
-      const built =
-        isNew &&
-        next.settled?.isDecision &&
-        builtOn &&
-        (builtOn.title !== next.settled.title ||
-          builtOn.text !== next.settled.text)
-          ? restingOn(now, question).filter((one) =>
-              ["built", "unverified"].includes(now.judge.progress(one)),
-            )
-          : [];
-      if (built.length && !input.evenIfBuilt) {
-        const isOne = built.length === 1,
-          isSameTitle = builtOn!.title === next.settled!.title;
-        throw new PlanVersionError(
-          "answer-is-built",
-          `${inWords(built)} ${isOne ? "is" : "are"} built already, for “${shortened(builtOn!.title)}”. With ${isSameTitle ? "its new wording" : `“${shortened(next.settled!.title)}”`} ${isOne ? "it" : "they"} may have to be built again. Nothing was changed.`,
-          built,
-        );
-      }
+      if (isNew && next.settled?.isDecision && !input.evenIfBuilt)
+        refuseIfBuilt(now, question, builtOn(question), next.settled);
       const all = recordsAbout([...turns, turn]);
       return {
         question,
@@ -462,14 +535,7 @@ export function answerQuestion(
         revision,
       };
     }
-    // Answered in words, a question is settled by its own status; decided,
-    // by the decision; and it is open again when there is more to decide.
-    const isInWords = !!next.settled && !next.settled.isDecision;
-    const status = isInWords
-      ? answeredInWords
-      : record.status === answeredInWords
-        ? "proposed"
-        : record.status;
+    const status = questionStatus(record, next);
     const checkpoint = await save(
       input,
       revision,
@@ -507,6 +573,127 @@ export function answerQuestion(
         ? { replaced: answer.title }
         : {}),
       isSuggestion: !turn.choices && next.settled?.turn !== answers.length + 1,
+      already: false,
+      revision: checkpoint,
+    };
+  });
+}
+
+/** Takes one's own last answer back, while nobody has said anything since: it
+ * counts no more, and the question waits again. A decision it made is set
+ * aside, or says again what was decided before; refused as `answer-is-built`
+ * like another answer. It is for a wrong press: an offer is not taken back, nor
+ * an answer where the decision was edited in between; another one follows. */
+export function takeBackAnswer(
+  input: WriteInput & {
+    question: string;
+    by: Who;
+    /** Both as for an answer. A caller that may repeat its call says what it
+     * has seen. */
+    seen?: number;
+    evenIfBuilt?: boolean;
+    now?: Date;
+  },
+): Promise<{
+  question: string;
+  waitsFor?: string;
+  /** What stands again. */
+  answer?: { title: string; decision?: string };
+  /** It was taken back before: nothing was saved. */
+  already: boolean;
+  revision: string;
+}> {
+  const id = bare(input.question);
+  let seen = input.seen;
+  return onNewestPlan(async () => {
+    const found = await reading(input, (now) => {
+      const question = findQuestion(now, id);
+      const { record, asked, answers, said, answer, stands } = question,
+        { revision } = now.plan;
+      const refuse = (why: string) =>
+        new PlanVersionError("invalid-input", `${why} Nothing was changed.`, [
+          id,
+        ]);
+      const last = answers.at(-1);
+      if (last?.takesBack && sameWho(last.by, input.by))
+        return { already: true as const, revision };
+      if (!last || last.takesBack || stands === "set-aside")
+        throw refuse(`${id} has no answer to take back.`);
+      if ((seen ??= answers.length) !== answers.length)
+        throw refuse(`${id} got another answer meanwhile.`);
+      if (!sameWho(last.by, input.by))
+        throw refuse(
+          `The last answer to ${id} is not yours: only ${last.by.name} can take it back.`,
+        );
+      if (last.choices || last.about || last.meanwhile)
+        throw refuse(
+          "An answer that offers choices or names records is not taken back. Give a better one.",
+        );
+      const since = talkSince(now.root, talkName(id, asked), last.at)[0];
+      if (since)
+        throw refuse(
+          `${since.by.name} has written something since. Give another answer instead.`,
+        );
+      const isDecided =
+        said.settled?.turn === answers.length && said.settled.isDecision;
+      if (isDecided && (last.afterEdit || !isAsDecided(now, question)))
+        throw refuse(
+          `The decision was changed in the plan ${last.afterEdit ? "before" : "since"} this answer. Give another answer instead.`,
+        );
+      const at = timeOfNext(now, question, input.now);
+      const next: Answer[] = [
+        ...answers,
+        { by: input.by, at, takesBack: answers.length },
+      ];
+      const then = conversation(asked, next);
+      if (isDecided && !input.evenIfBuilt)
+        refuseIfBuilt(
+          now,
+          question,
+          answer,
+          builtOn({ asked, answers: next, said: then }),
+        );
+      return {
+        already: false as const,
+        record,
+        next,
+        then,
+        decision: isDecided ? answer?.decision : undefined,
+        revision,
+      };
+    });
+    if (!found) return notThere(id);
+    if (found.already)
+      return {
+        question: id,
+        ...standing(await readQuestion({ ...input, question: id })),
+        already: true,
+        revision: found.revision,
+      };
+    const { record, next, then, decision, revision } = found;
+    const before = then.settled?.isDecision ? then.settled : undefined;
+    const checkpoint = await save(
+      input,
+      revision,
+      [
+        { item: id, status: questionStatus(record, then) },
+        ...(decision
+          ? [
+              before
+                ? { item: decision, title: before.title, note: before.text }
+                : { item: decision, status: "superseded" as const },
+            ]
+          : []),
+      ],
+      {
+        [id]: { answers: next },
+        ...(decision && before ? { [decision]: { status: "accepted" } } : {}),
+      },
+      `Took an answer to ${id} back`,
+    );
+    return {
+      question: id,
+      ...standing(await readQuestion({ ...input, question: id })),
       already: false,
       revision: checkpoint,
     };
@@ -559,4 +746,83 @@ export function withdrawQuestion(
       ),
     };
   });
+}
+
+export interface WrittenMessage {
+  question: string;
+  /** For whom the question waits now; none when for nobody. */
+  waitsFor?: string;
+  /** The last message says the same: nothing was written. */
+  already: boolean;
+}
+/** Writes under a question, which answers nothing: a remark, asking back, or
+ * that it is resolved. It goes into the design folder, and with it into Git,
+ * without a change of the plan. */
+export async function writeToQuestion(
+  input: CodeLinkOptions & {
+    question: string;
+    by: Who;
+    words?: string;
+    does?: Does;
+    now?: Date;
+  },
+): Promise<WrittenMessage> {
+  const id = bare(input.question),
+    words = input.words?.trim(),
+    { by, does } = input;
+  if (!words && does !== "resolves" && does !== "opens")
+    throw new PlanVersionError("invalid-input", "Say something: words.");
+  if (words && words.length > 4000)
+    throw new PlanVersionError(
+      "invalid-input",
+      "A message has at most 4,000 characters. Write several.",
+    );
+  const written = await reading(input, (now) => {
+    const question = findQuestion(now, id);
+    const { stands, asked, answers, isOther, resolved } = question;
+    if (stands === "set-aside" || isOther)
+      throw new PlanVersionError(
+        "invalid-input",
+        stands === "set-aside"
+          ? `${id} was set aside. Ask it again to talk about it.`
+          : `The record ${id} uses asked or answers for something else.`,
+        [id],
+      );
+    if (
+      does === "resolves" &&
+      now.judge.status(now.plan.records.record(id)!) !== "answered"
+    )
+      throw new PlanVersionError(
+        "invalid-input",
+        `${id} is not answered yet. Answer it, or withdraw it if it no longer matters.`,
+        [id],
+      );
+    if (does === "opens" && !resolved)
+      throw new PlanVersionError(
+        "invalid-input",
+        `${id} is not marked as resolved.`,
+        [id],
+      );
+    const name = talkName(id, asked);
+    // Said again, a message says nothing; after another answer it does.
+    const last = talkSince(now.root, name, lastAnswer(answers)?.at ?? "").at(
+      -1,
+    );
+    const message: Message = {
+      by,
+      at: timeOfNext(now, question, input.now),
+      ...(words ? { words } : {}),
+      ...(does ? { does } : {}),
+    };
+    if (last && sameTurn({ ...last }, { ...message })) return true;
+    addMessage(now.root, name, message);
+    return false;
+  });
+  if (written === null) return notThere(id);
+  const { waitsFor } = await readQuestion({ ...input, question: id });
+  return {
+    question: id,
+    ...(waitsFor === undefined ? {} : { waitsFor }),
+    already: written,
+  };
 }

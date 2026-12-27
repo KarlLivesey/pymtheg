@@ -93,7 +93,9 @@ import {
 import {
   answerQuestion,
   askQuestion,
+  takeBackAnswer,
   withdrawQuestion,
+  writeToQuestion,
 } from "../dist/architecture/questions-change.js";
 import {
   listQuestions,
@@ -3686,6 +3688,211 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         ...["--for", "Codex", "--about", "N9", "--waits"],
       );
       assert.deepEqual([typed.waitsFor, typed.holdsUp], ["Codex", 1]);
+      // Talk under a question: it settles nothing and saves no plan, but says
+      // whose turn it is. Its files are none of the design's text.
+      const write = async (question, by, words, does) => {
+        const done = await writeToQuestion({
+          ...at,
+          question,
+          by,
+          words,
+          does,
+        });
+        return done.waitsFor;
+      };
+      const before = (await planBuildOrder(at)).revision;
+      assert.equal(
+        await write("Q5", claude, "Which two?", "asks-back"),
+        "person",
+      );
+      assert.equal(await write("Q5", sam, "Reserve and pay"), "agent");
+      await assert.rejects(write("Q5", sam, undefined, "resolves"), {
+        code: "invalid-input",
+      });
+      // Under an answer: asking back waits, the decision stands; an agent's
+      // resolution is a claim until a person agrees, and writing opens it.
+      // Sam decided it, so what an agent asks back is for a person.
+      assert.equal(await write("Q4", codex, "TCP?", "asks-back"), "person");
+      assert.ok((await theirs(sam)).includes("Q4"));
+      // An agent's remark is no reply to it.
+      assert.equal(await write("Q4", claude, "I guess so"), "person");
+      assert.equal(await write("Q4", sam, "TCP"), undefined);
+      assert.equal(await write("Q4", claude, undefined, "resolves"), "person");
+      assert.equal(await write("Q4", sam, undefined, "resolves"), undefined);
+      const talked = await readQuestion({ ...at, question: "Q4", limit: 2 });
+      assert.deepEqual(
+        [
+          talked.stands,
+          talked.answer.title,
+          talked.resolved,
+          talked.talk.total,
+          talked.talk.nextOffset,
+          talked.talk.messages.map((m) => m.does),
+        ],
+        [
+          "answered",
+          "7070",
+          { by: sam, isClaim: false },
+          5,
+          2,
+          ["resolves", "resolves"],
+        ],
+      );
+      assert.equal(await write("Q4", codex, "One more thing"), undefined);
+      const key = talked.asked.key,
+        folder = join(twice, ".pymtheg/design/talk", key);
+      const inTalk = await readdir(folder);
+      assert.equal(inTalk.length, 6);
+      // One that cannot be read is said, and hides no other.
+      await writeFile(join(folder, inTalk.sort()[0]), "<<<<<<< ours\n");
+      const damaged = await readQuestion({ ...at, question: "Q4" });
+      assert.deepEqual(
+        [
+          damaged.resolved,
+          damaged.talk.messages.length,
+          damaged.talk.unreadable,
+        ],
+        [undefined, 5, 1],
+      );
+      assert.equal((await planBuildOrder(at)).revision, before);
+      // A talk folder that is a link leads nowhere.
+      await rm(folder, { recursive: true });
+      await symlink(tmpdir(), folder);
+      await assert.rejects(write("Q4", sam, "Here?"), /must be a real folder/);
+      await rm(folder);
+      // One's own last answer can be taken back while nobody has said anything
+      // since: what waited waits again, and what stood before stands again.
+      const takeBack = (question, by) =>
+        takeBackAnswer({ ...saves, question, by });
+      const { question: wrong } = await ask(claude, {
+        ...offer,
+        title: "Which?",
+      });
+      await answer(wrong, sam, { choice: "a" });
+      assert.deepEqual((await waits()).N8, ["Q9"]);
+      await assert.rejects(takeBack(wrong, claude), /only Sam can/);
+      const reopened = await takeBack(wrong, sam);
+      assert.deepEqual(
+        [reopened.waitsFor, reopened.answer],
+        ["person", undefined],
+      );
+      assert.deepEqual((await waits()).N8.sort(), [wrong, "Q9"].sort());
+      const right = await answer(wrong, sam, { choice: "b" });
+      assert.equal(right.answer.decision, wrong + "-answer");
+      await answer(wrong, sam, { choice: "a" });
+      assert.equal((await takeBack(wrong, sam)).answer.title, "Right");
+      await answer(wrong, sam, { choice: "a" });
+      await write(wrong, claude, "On it");
+      await assert.rejects(takeBack(wrong, sam), /Claude has written/);
+      // Under what is built, it is said first, as for another answer; what
+      // is built on what the asker went on with stays right.
+      const { question: built } = await ask(claude, {
+        title: "Kept how long?",
+        choices: [{ title: "A week" }, { title: "A year" }],
+        pick: { choice: "a" },
+        meanwhile: "goes-on",
+        ...onB,
+      });
+      await answer(built, sam, { choice: "a" });
+      await takeBack(built, sam);
+      await answer(built, sam, { choice: "b" }, { evenIfBuilt: true });
+      await assert.rejects(takeBack(built, sam), {
+        code: "answer-is-built",
+        items: ["B"],
+        message: /^B is built already, for “A year”\. With “A week” it may/,
+      });
+      const undone = await takeBackAnswer({
+        ...saves,
+        question: built,
+        by: sam,
+        evenIfBuilt: true,
+      });
+      assert.deepEqual([undone.waitsFor, undone.answer], ["person", undefined]);
+      // Its number and its choices never mean another answer: the turn stays.
+      const kept3 = await readQuestion({ ...at, question: built });
+      assert.deepEqual(
+        [kept3.turnsTotal, kept3.turns[0].takesBack, kept3.turns[1].choice],
+        [4, 3, "b"],
+      );
+      const repeat = { ...saves, question: built, by: sam, seen: 3 };
+      assert.equal((await takeBackAnswer(repeat)).already, true);
+      await answer(built, sam, { choice: "a" });
+      await assert.rejects(takeBackAnswer(repeat), /got another answer/);
+      // Nor does an agreement reach past it to what was said before.
+      const { question: reread } = await ask(sam, { title: "On what?" });
+      await answer(reread, claude, { words: "Files" });
+      await answer(reread, claude, { words: "Database" });
+      await takeBack(reread, claude);
+      await assert.rejects(answer(reread, sam, { agree: true }, { seen: 2 }), {
+        code: "conflict",
+      });
+      // Where the decision was edited, whichever field, before the answer or
+      // since, the answer is not taken back; else a second wrong press is.
+      const { question: edited } = await ask(claude, { title: "In what?" });
+      const edit = (fields) =>
+        changePlanVersion({
+          ...at,
+          action: "plan",
+          items: [{ item: edited + "-answer", ...fields }],
+        });
+      for (const words of ["Files", "Memory"]) {
+        await answer(edited, sam, { words });
+        await takeBack(edited, sam);
+      }
+      await answer(edited, sam, { words: "Files" });
+      for (const fields of [{ note: "By day" }, { status: "implemented" }]) {
+        await edit(fields);
+        await assert.rejects(takeBack(edited, sam), /in the plan since this/);
+        await answer(edited, sam, { words: "Memory" });
+        await assert.rejects(takeBack(edited, sam), /in the plan before this/);
+        await answer(edited, sam, { words: "Files" });
+      }
+      // Another decision has taken its place: that one is not touched.
+      await changePlanVersion({
+        ...at,
+        action: "plan",
+        items: [
+          {
+            item: "shared-store",
+            kind: "decision",
+            title: "One store",
+            status: "accepted",
+            connect: [{ kind: "satisfies", to: edited }],
+          },
+          {
+            item: edited + "-answer",
+            disconnect: [{ kind: "satisfies", to: edited }],
+          },
+        ],
+      });
+      await assert.rejects(takeBack(edited, sam), /in the plan since this/);
+      // An offer is followed by a better one, and not taken back.
+      const { question: turned } = await ask(sam, { title: "Whose?", about });
+      const either = { choices: [{ title: "One" }, { title: "Two" }] };
+      await answer(turned, claude, either);
+      await assert.rejects(takeBack(turned, claude), /Give a better one/);
+      // To resolve says something again once there is another answer; and an
+      // answer comes after all one can see, also from a clock that is ahead.
+      const { asked: when } = await readQuestion({ ...at, question: edited });
+      const ahead = new Date(Date.parse(when.at) + 60_000);
+      await writeToQuestion({
+        ...at,
+        question: edited,
+        by: claude,
+        words: "For how long?",
+        does: "asks-back",
+        now: ahead,
+      });
+      await answer(edited, sam, { words: "A year" });
+      const inTime = await readQuestion({ ...at, question: edited });
+      assert.deepEqual(
+        [inTime.stands, inTime.answer.title],
+        ["answered", "A year"],
+      );
+      await write(edited, sam, undefined, "resolves");
+      await answer(edited, sam, { words: "A week" });
+      await write(edited, sam, undefined, "resolves");
+      assert.ok((await readQuestion({ ...at, question: edited })).resolved);
     } finally {
       await rm(twice, { recursive: true, force: true });
     }
