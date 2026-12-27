@@ -196,7 +196,20 @@ try {
               .toBeGreaterThanOrEqual(0);
           }
       }
-      // A caret at the end stays in sight when the window gets narrow.
+      // The line one reads stays when the window gets narrow, wherever the
+      // caret is, and a caret at the end stays in sight.
+      await resize(page, { width: 1440, height });
+      await page.keyboard.press("ControlOrMeta+Home");
+      const scroller = page.locator(".cm-scroller");
+      await scroller.hover();
+      await page.mouse.wheel(0, 500);
+      const read = () => scroller.evaluate((el) => el.scrollTop);
+      await expect.poll(read).toBeGreaterThan(400);
+      const before = await read();
+      await resize(page, { width, height });
+      await expect
+        .poll(async () => Math.abs((await read()) - before))
+        .toBeLessThan(24);
       await resize(page, { width: 1440, height });
       await page.keyboard.press("ControlOrMeta+End");
       await expect(page.locator(".cm-activeLine")).toBeInViewport({ ratio: 1 });
@@ -243,6 +256,9 @@ try {
       }),
     );
     const analysis = page.locator("#analysis-content");
+    // With little height the tools give way while one types.
+    if (width <= 920 && height < 520)
+      await page.getByRole("button", { name: "Done", exact: true }).click();
     if (width <= 920) await showSide(page, "Results");
     await openView(page, "Structure");
     if (width <= 920) {

@@ -120,12 +120,26 @@ export function FileExplorer({
   const known = project?.known;
   const wordOf = useMemo(() => designWords(known), [known]);
   // On a screen of its own one looks for what to do next: faults come first.
-  const needed = useMemo(() => {
-    if (!isScreen || query || unsavedOnly) return [];
+  // As it stands when it opens: no row moves under the finger, or takes the
+  // focus with it, because a check ends.
+  const [firstPaths] = useState(() => {
     const having = (sign: string) =>
-      matches.filter(({ path }) => wordOf(path).sign === sign);
-    return [...having("fault"), ...having("look")].slice(0, mostFirst);
-  }, [isScreen, query, unsavedOnly, matches, wordOf]);
+      ordered.filter(({ path }) => wordOf(path).sign === sign);
+    return isScreen
+      ? [...having("fault"), ...having("look")]
+          .slice(0, mostFirst)
+          .map(({ path }) => path)
+      : [];
+  });
+  const needed = useMemo(
+    () =>
+      query || unsavedOnly
+        ? []
+        : firstPaths.flatMap(
+            (path) => matches.find((one) => one.path === path) ?? [],
+          ),
+    [firstPaths, query, unsavedOnly, matches],
+  );
   const folders = useMemo(
     () =>
       byFolder(matches.slice(0, fileLimit).filter((f) => !needed.includes(f))),

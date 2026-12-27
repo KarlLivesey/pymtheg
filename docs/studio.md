@@ -90,8 +90,11 @@ shows the others.
    In a narrow window the two take turns: choose **Results**, **Text** or
    **Blocks**. **Go to line** in an open row leads to the text, and the browser's
    Back to where you were. On a phone, press the name of the design for the list
-   of files; those with something to look at are first. **Add** is in **Edit**
-   there, and the other actions on the file are in **Actions**.
+   of files; those with something to look at are first. **Actions** holds the
+   rest there: the flow or machine and what you can ask of it, what one does with
+   the text, and the file. While you type with the keyboard on the screen,
+   **Undo**, the next finding, **Check** and **Done** are in the last line, and
+   the tools come back with **Done**.
    The line above the findings says how the last check stands: its faults, what
    is worth a look, and what is not proven or not tried. "3 proven" counts
    conditions, invariants and budgets that the design states and the run
@@ -105,7 +108,8 @@ shows the others.
    What a check found is underlined at its line, with a sign beside the line
    number: a disc for a fault, a diamond for what is worth a look. **Check
    design** opens the first fault's message under its line; F8 or a click on a
-   sign opens another one, and Escape closes it.
+   sign opens another one, and Escape closes it. After an edit F8 still goes
+   to what was found in the lines you did not touch.
    The bottom line says how many there are. Click the number, or press F8, for
    the next one; Shift+F8 goes back. Both step through the open file in source
    order and wrap at either end. Select a finding in the Findings list to

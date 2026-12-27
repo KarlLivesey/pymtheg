@@ -844,6 +844,33 @@
   display: flex;
   align-items: center;
 }
+.line-keys:has(> .button) {
+  gap: var(--space-1);
+}
+/* At the lower edge a pressed button does not move: a pixel lower it would give
+   the page a scrollbar, and that moves it aside. */
+.statusbar .button:active {
+  transform: none;
+}
+/* What one does next has the line, with the counts whole. */
+:root[data-typing] .statusbar {
+  gap: var(--space-2);
+  padding-inline: var(--space-2);
+}
+:root[data-typing] .statusbar .line-found {
+  flex: none;
+}
+:root[data-typing] .statusbar :is(.line-wide, .draft-state:not(.is-lost)) {
+  display: none;
+}
+@media (max-width: 360px) {
+  .line-keys > .button {
+    padding-inline: 6px;
+  }
+}
+.line-looks {
+  margin-left: var(--space-2);
+}
 .line-step {
   width: 26px;
   height: 26px;
@@ -865,7 +892,7 @@
     min-height: 40px;
   }
 }
-/* A phone has room for the faults; the rest is in Edit. */
+/* A phone has room for the faults; the rest is in Actions. */
 @media (max-width: 700px) {
   .check-design kbd,
   .line-wide {
@@ -880,6 +907,25 @@
   .statusbar,
   .statusbar button {
     min-height: 40px;
+  }
+  .line-step {
+    width: 40px;
+  }
+  .line-found + .line-keys {
+    margin-left: auto;
+  }
+  .line-keys + .line-gap {
+    display: none;
+  }
+  /* In the place of Check, and not much wider. */
+  .run-controls > .button.stop {
+    min-width: 0;
+  }
+  .run-controls .stop-sign {
+    display: none;
+  }
+  .line-keys kbd {
+    display: none;
   }
 }
 .statusbar > span {
@@ -3413,6 +3459,9 @@
 .text-editor-container:not([hidden]) {
   flex-shrink: 0;
   min-height: 18rem;
+  /* It scrolls in itself, also before the page has answered to a new width: as
+     high as all its lines it would begin at the first again. */
+  max-height: 100dvh;
 }
 .text-editor-container .editor {
   min-height: 18rem;

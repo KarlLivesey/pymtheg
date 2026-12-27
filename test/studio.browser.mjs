@@ -74,8 +74,15 @@ try {
   // The bottom line keeps what was found while one types, and leads to it.
   const count = page.locator(".line-found");
   await expect(count).toContainText(/faults.*before your last edit/);
-  await expect(count).toBeDisabled();
-  await page.keyboard.press("Backspace");
+  // In a line that was not touched it is still where it was.
+  await count.click();
+  await expect(message).toBeVisible();
+  await expect(message).not.toContainText("nothing");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+Home");
+  for (let i = 0; i < "nothing ".length; i++)
+    await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Delete");
   await expect(fault).toHaveCount(1);
   await expect(message).toHaveCount(0);
   await editor.press("ControlOrMeta+Home");

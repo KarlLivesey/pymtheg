@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: MIT
 // The scenario dialog: behaviour-check limits and scope, project scenarios,
 // saving a scenario to the project and reproducing it from the command line.
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { scenario, projectConfig } from "../../src/shared/config";
 import { exactInteger } from "../../src/shared/integer-json";
 import type {
@@ -10,6 +17,7 @@ import type {
   SymbolView,
 } from "../../src/studio/protocol";
 import { api } from "./api";
+import { browsed } from "./useAddress";
 import { CopyText } from "./CopyId";
 import { object, scenarioLimits, type ScenarioSettings } from "./app-helpers";
 import { ScopeEditor } from "./ScopeEditor";
@@ -47,6 +55,15 @@ function draftOf(settings: ScenarioSettings) {
     timeoutMs: String(settings.timeoutMs ?? ""),
   };
 }
+
+/** One that Back left: it is there when the dialog is opened again for the same
+ * settings and entry. Escape and Close give it up. */
+let left:
+  | { from: ScenarioSettings; of: string; draft: ReturnType<typeof draftOf> }
+  | undefined;
+const keepLeft = (next: typeof left) => {
+  left = next;
+};
 
 export function ScenarioDialog({
   runs,
@@ -88,9 +105,18 @@ export function ScenarioDialog({
   const { applyScenario, choice, scenarioName, setScenarioName } =
     scenarioState;
   const unavailable = !!entry && !selectedEntry;
+  const from = scenarioState.initialSettings,
+    of = `${file}\n${entry}`;
   const [draft, setDraft] = useState(() =>
-    draftOf(scenarioState.initialSettings),
+    left?.from === from && left.of === of ? left.draft : draftOf(from),
   );
+  const went = useEffectEvent(() => keepLeft({ from, of, draft }));
+  useEffect(() => {
+    keepLeft(undefined);
+    const back = () => went();
+    window.addEventListener(browsed, back);
+    return () => window.removeEventListener(browsed, back);
+  }, []);
   const [settingsError, setSettingsError] = useState("");
   const selection = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState<{ path: string; name?: string }>();

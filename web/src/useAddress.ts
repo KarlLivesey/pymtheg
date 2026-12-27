@@ -38,6 +38,10 @@ export interface Ask {
   count: number;
 }
 
+/** Someone went back or forward, or typed an address. A step Studio takes back
+ * itself, over what was closed, is none of it. */
+export const browsed = "pymtheg-browsed";
+
 /** One entry of the browser's history. */
 interface Entry {
   /** Its name, for where it was scrolled to. */
@@ -76,7 +80,10 @@ export function useAddress() {
   // The first report after an ask settles its address. It is no step.
   const settling = useRef(true);
   // Closing an editor goes back over its own entry: the views are there.
-  const closing = useRef(false);
+  const closing = useRef<string | null>(null);
+  // What is shown before that step back has happened: the entry there still is
+  // would be the wrong one for it.
+  const meanwhile = useRef<(() => void) | null>(null);
   // The browser has asked and the views do not know yet: what they still say
   // is of the place before, and must not be written over the one asked for.
   const asking = useRef(false);
@@ -89,54 +96,89 @@ export function useAddress() {
       const address = readAddress(location.hash) ?? { view: "home" as const },
         { more } = entry();
       setHere(address);
-      if (closing.current) {
-        closing.current = false;
+      if (closing.current !== null) {
+        const hash = closing.current,
+          say = meanwhile.current;
+        closing.current = meanwhile.current = null;
+        // The entry there was rewritten since, with another window: it says what
+        // is seen.
+        if (location.hash !== hash)
+          history.replaceState(
+            history.state,
+            "",
+            location.pathname + location.search + hash,
+          );
+        say?.();
         return;
       }
+      window.dispatchEvent(new Event(browsed));
       settling.current = true;
       asking.current = true;
-      setAsk((old) => ({ address, more, count: old.count + 1 }));
+      setAsk((old) => ({
+        address,
+        more,
+        count: old.count + 1,
+      }));
     };
     window.addEventListener("popstate", asked);
     return () => window.removeEventListener("popstate", asked);
   }, []);
   const [report] = useState(
-    () => (address: Address, more?: unknown, how?: How) => {
-      const hash = writeAddress(address);
-      keepLast(hash);
-      setHere(address);
-      const before = readAddress(location.hash);
-      const isNew =
-        how !== "same" && !settling.current && isStep(before, address);
-      settling.current = false;
-      const { key, from } = entry();
-      // The editor was closed, not left open behind another place.
-      const closed =
-        how === "done" ||
-        (!!before?.edit &&
-          !address.edit &&
-          before.view === address.view &&
-          (from === hash || (before.show || "") === (address.show || "")));
-      if (isNew && closed && from === hash) {
-        closing.current = true;
-        history.back();
-        return;
-      }
-      const url = location.pathname + location.search + hash;
-      try {
-        // A closed editor is no place to come back to: what follows it takes
-        // its entry.
-        if (isNew && !closed) step(url, more);
-        else
-          history.replaceState(
-            { key: key ?? crypto.randomUUID(), from, more },
-            "",
-            url,
-          );
-      } catch {
-        // A browser can refuse history writes that follow each other too fast.
-      }
-    },
+    () =>
+      function report(address: Address, more?: unknown, how?: How) {
+        if (closing.current !== null) {
+          meanwhile.current = () => report(address, more, how);
+          return;
+        }
+        const hash = writeAddress(address);
+        keepLast(hash);
+        setHere(address);
+        const before = readAddress(location.hash);
+        // What lies over a view, "list" or "list dialog": the last is on top.
+        const isOn = (over: string, under: string) =>
+          !!over && (!under || over.startsWith(under + " "));
+        const wasOver = before?.over ?? "",
+          isOver = address.over ?? "",
+          isOverClosed = isOn(wasOver, isOver),
+          // One thing in place of another is no step.
+          isSwapped = !!isOver && !isOverClosed && !isOn(isOver, wasOver);
+        // With another window one is where one was, but for what was open over
+        // it and has no place there.
+        const isSame = how === "same",
+          isChange = isStep(before, address) && (!isSame || isOverClosed),
+          isNew =
+            isChange && !isSame && !settling.current && !(wasOver && isSwapped);
+        settling.current = false;
+        const { key, from } = entry();
+        // The editor, or what lay over a view, was closed, not left open behind
+        // another place.
+        const closed =
+          how === "done" ||
+          ((!!before?.edit || isOverClosed) &&
+            !address.edit &&
+            before?.view === address.view &&
+            (from === hash || (before?.show || "") === (address.show || "")));
+        // Also where an address asked for it, and it cannot be opened from there.
+        if ((isNew || (isChange && isOverClosed)) && closed && from === hash) {
+          closing.current = hash;
+          history.back();
+          return;
+        }
+        const url = location.pathname + location.search + hash;
+        try {
+          // A closed editor is no place to come back to: what follows it takes
+          // its entry.
+          if (isNew && !closed) step(url, more);
+          else
+            history.replaceState(
+              { key: key ?? crypto.randomUUID(), from, more },
+              "",
+              url,
+            );
+        } catch {
+          // A browser can refuse history writes that follow each other too fast.
+        }
+      },
   );
   /** What a view says it shows, in the commit that shows it: what scrolls
    * after that belongs to the entry it has now (useScrollMemory). */
@@ -164,7 +206,11 @@ export function useAddress() {
       // Refused as too fast: it is opened, without a step of its own.
     }
     settling.current = true;
-    setAsk((old) => ({ address, more: undefined, count: old.count + 1 }));
+    setAsk((old) => ({
+      address,
+      more: undefined,
+      count: old.count + 1,
+    }));
   });
   return { ask, here, report: said, announce, open };
 }

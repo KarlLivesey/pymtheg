@@ -1,0 +1,81 @@
+/* SPDX-License-Identifier: MIT */
+.sheet {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: 85dvh;
+  padding: var(--space-2) 0 env(safe-area-inset-bottom);
+  border: 0;
+  border-radius: var(--corner-panel) var(--corner-panel) 0 0;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sheet[open] {
+  animation: sheet-in var(--calm);
+}
+.sheet::backdrop {
+  background: var(--scrim);
+}
+.sheet section:has(> h2),
+.sheet div:has(> section > h2) + div > section,
+.sheet-close {
+  border-top: 1px solid var(--line);
+}
+.sheet h2 {
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.sheet :is(section > button, .sheet-close) {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-1) var(--space-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.sheet :is(section > button, .sheet-close):focus-visible {
+  outline-offset: -2px;
+}
+.sheet section > button:hover:not(:disabled, [aria-disabled="true"]),
+.sheet section > button[aria-pressed="true"] {
+  background: var(--selection);
+}
+.sheet section > button[aria-pressed="true"]::after {
+  content: " ✓" / "";
+}
+.sheet section > button:is(:disabled, [aria-disabled="true"]) {
+  color: var(--ink-2);
+}
+.sheet section > button small:not(.sr-only) {
+  display: block;
+}
+.sheet-for {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+}
+.sheet-for select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(24px);
+  }
+}
+@media (forced-colors: active) {
+  .sheet {
+    border-top: 1px solid CanvasText;
+  }
+}

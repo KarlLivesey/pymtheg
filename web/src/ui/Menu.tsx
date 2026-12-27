@@ -20,6 +20,8 @@ export interface MenuAction {
   /** Why it cannot be used now: said below its name, as a phone shows no
    * title. */
   reason?: string | undefined;
+  /** A heading above says it already: it is only read out. */
+  isReasonSaid?: boolean | undefined;
   /** One choice of several: whether it is the one now. */
   isChosen?: boolean | undefined;
   /** The keys that do the same: shown beside it, no part of its name. */

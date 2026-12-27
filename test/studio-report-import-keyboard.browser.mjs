@@ -10,7 +10,7 @@ import { analyseFile } from "../dist/analysis/index.js";
 import { json } from "../dist/shared/identity.js";
 import { browserEvidence } from "./browser-evidence.ts";
 import {
-  askBehaviour,
+  act,
   finding,
   openDesignList,
   openView,
@@ -54,10 +54,11 @@ try {
   // alone subscribes asynchronously and can lose the native chooser under load.
   page.on("filechooser", () => {});
   await page.goto(app.url + "&view=editor");
-  await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
+  await expect(page.locator(".statusbar")).toHaveAttribute("data-run-id", /./);
   const baseline = await page.locator(".statusbar").getAttribute("data-run-id");
   assert.ok(baseline);
   console.log("Initial source check is ready.");
+  const source = page.getByLabel("Specification source", { exact: true });
   // The list of the designs is behind the name, and gives the focus back.
   await openDesignList(page);
   await expect(
@@ -67,23 +68,49 @@ try {
   await expect(page.getByRole("button", { name: /^main\.pym/ })).toBeFocused();
   // What is tried stands with the results: asked for beside the text, it comes.
   await showSide(page, "Text");
-  const tries = page.getByRole("button", { name: "Try inputs", exact: true });
-  await tries.press("Enter");
+  await act(page, "Try inputs");
   const trial = page.getByRole("region", { name: "Try inputs", exact: true });
   await expect(trial).toBeInViewport();
-  await tries.press("Enter");
+  await act(page, "Try inputs");
   await expect(trial).toHaveCount(0);
   // A window that gets wide is no way back: a form that is open stays.
   await showSide(page, "Text");
-  await askBehaviour(page, "Scenario…");
+  await act(page, "Scenario…");
   const seed = page.getByLabel("Seed", { exact: true });
   await seed.fill("731");
   await page.setViewportSize({ width: 1024, height: 900 });
   await expect(page.getByRole("separator")).toBeVisible();
   await expect(seed).toHaveValue("731");
   await page.setViewportSize({ width: 390, height: 900 });
+  await expect(page.getByRole("separator")).toBeHidden();
+  // Back closes what is open and stays here; what was written is there again.
+  await page.goBack();
+  await expect(seed).toHaveCount(0);
+  await expect(source).toBeVisible();
+  await act(page, "Scenario…");
+  await expect(seed).toHaveValue("731");
   await page.keyboard.press("Escape");
   await expect(seed).toHaveCount(0);
+  await act(page, "Add a block…");
+  const picker = page.getByRole("dialog", { name: "Insert a block" });
+  await expect(picker).toBeVisible();
+  await page.goBack();
+  await expect(picker).toHaveCount(0);
+  await expect(source).toBeVisible();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  // Turned so that the text is no longer seen, it is not open either: neither
+  // at once nor by going forward.
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.getByRole("button", { name: "Add a block" }).click();
+  await expect(picker).toBeVisible();
+  await page.goBack();
+  await expect(picker).toHaveCount(0);
+  await finding(page, "N002").first().click();
+  await page.goForward();
+  await expect(picker).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expect(page.locator(".finding-detail")).toBeVisible();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
   // Behind the list there is nothing the keys could come to.
   await showSide(page, "Text");
   await openDesignList(page);
@@ -101,17 +128,40 @@ try {
   await page.getByRole("button", { name: "Findings", exact: true }).click();
   await page.getByLabel("Search findings").fill("previous design");
   await expect(finding(page, "N002")).toHaveCount(0);
-  // The menu opens from the keyboard on its first action that can be used.
-  await page.getByRole("button", { name: "Actions", exact: true }).focus();
-  await page.keyboard.press("Enter");
-  await expect(
-    page.getByRole("menuitem", { name: "Read again from disk", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  assert.equal(
-    (await page.locator(":focus").innerText()).trim(),
-    "Import check report",
-  );
+  // The sheet opens from the keyboard on whom one asks. Escape and Back close
+  // it and stay here, with the focus on its button.
+  const actions = page.getByRole("button", { name: "Actions", exact: true });
+  const sheet = page.getByRole("dialog", { name: "Actions" });
+  for (const close of [
+    () => page.keyboard.press("Escape"),
+    () => page.goBack(),
+  ]) {
+    await actions.press("Enter");
+    await expect(page.getByLabel("Behaviour entry point")).toBeFocused();
+    await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
+    await close();
+    await expect(sheet).toHaveCount(0);
+    await expect(actions).toBeFocused();
+  }
+  // Closed and opened in one breath it is still one step.
+  await actions.evaluate(async (open) => {
+    const close = document.querySelector(".sheet-close");
+    for (const one of [open, close, open]) {
+      one.click();
+      // Drawn, and before the browser has gone back.
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+  });
+  await expect(sheet).toBeVisible();
+  await expect.poll(() => page.evaluate(() => location.hash)).toContain("over");
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(actions).toBeFocused();
+  await actions.press("Enter");
+  const importing = sheet.getByRole("button", { name: "Import check report" });
+  while (!(await importing.evaluate((one) => one === document.activeElement)))
+    await page.keyboard.press("Tab");
   console.log("Keyboard focus reached report import.");
   const chooser = page.waitForEvent("filechooser");
   await page.keyboard.press("Enter");
@@ -152,7 +202,6 @@ try {
     "Imported report. Its recorded evidence has not been rerun in this session.",
   );
   await expect(finding(page, "T002")).toContainText("line 2");
-  const source = page.getByLabel("Specification source", { exact: true });
   await showSide(page, "Text");
   await source.press("ControlOrMeta+Home");
   await source.press("F8");
