@@ -66,6 +66,7 @@ import {
   timeAfter,
 } from "./question-talk-files.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
+import { takeFeedback } from "./feedback-change.js";
 import type { PlanItem } from "./schema.js";
 import {
   type Reading,
@@ -586,6 +587,7 @@ export interface TakenAnswer {
  * nothing is new. A checkout that cannot be written to takes nothing: it shows
  * the answers all the same. */
 export async function takeAnswers(input: WriteInput): Promise<TakenAnswer[]> {
+  await takeFeedback(input);
   const root = await projectRoot(input.root),
     taken: TakenAnswer[] = [];
   const { all } = betweenCheckouts(root, "mine");

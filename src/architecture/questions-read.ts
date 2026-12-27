@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-/** The plan's questions as they are read: listed by whom they wait for and how
- * much work each holds up, or one of them whole. What a question is, is
- * question.ts; asking and answering is questions-change.ts. */
+/** The plan's questions as they are read, and one of them whole. What a
+ * question is, is question.ts; asking and answering is questions-change.ts;
+ * the list of them is questions-list.ts. */
 import {
   betweenCheckouts,
   talkPlaces,
@@ -28,6 +28,7 @@ import { afterTalk, type TalkStands } from "./question-talk.js";
 import {
   talkName,
   designsWithTalk,
+  feedbackName,
   talkPage,
   talkSince,
   type TalkPage,
@@ -72,62 +73,6 @@ export interface Resting {
   record: string;
   title: string;
   state: string;
-}
-export interface QuestionRow {
-  question: string;
-  title: string;
-  stands: Stands;
-  /** person, agent, anyone or a name. */
-  waitsFor?: string;
-  waitsForYou?: true;
-  /** Who said that the talk is resolved. */
-  resolved?: TalkStands["resolved"];
-  /** Records that wait until it is settled, those behind them too. */
-  holdsUp: number;
-  /** The other worktree it was asked in, whose plan it belongs to. */
-  askedIn?: string;
-  askedBy?: string;
-  /** How it could be, in one line: the choice that whoever offered them
-   * would take, or what somebody suggested since. */
-  pick?: { title: string; by: string };
-  answer?: string;
-  answeredBy?: string;
-  /** Whose words the answer is in, where somebody only agreed. */
-  agreedWith?: string;
-  /** What was decided before, where that was something else. */
-  before?: { title: string; by: string };
-  /** What rests on the answer, counted by how far it is. */
-  became?: Record<string, number>;
-  /** Somebody of the other side wrote the last draft of it, only here. */
-  draftForYou?: true;
-}
-/** One that waits, as it is told apart from what it was before. */
-export interface Waiting {
-  question: string;
-  /** Another text whenever somebody has said something, and the same when Git
-   * brings it here under another ID. */
-  said: string;
-  /** You were the last who did. */
-  byYou?: true;
-}
-export interface QuestionList {
-  revision: string;
-  waitsForYou: number;
-  waitsForOthers: number;
-  answered: number;
-  setAside: number;
-  /** Who has asked, answered or been asked, by name, where that was asked
-   * for. */
-  names?: string[];
-  /** All that wait for you, where that was asked for. */
-  yours?: Waiting[];
-  items: QuestionRow[];
-  offset: number;
-  nextOffset: number | null;
-  /** Other worktrees that are there and cannot be read. */
-  unread?: readonly string[];
-  /** Drafts that are only in a linked worktree, and go with it. */
-  draftsOnlyIn?: { worktree: string; drafts: number }[];
 }
 export interface QuestionDetail {
   question: string;
@@ -180,9 +125,6 @@ export interface QuestionDetail {
 }
 
 type ReadInput = CodeLinkOptions;
-/** Whom a question can be for, beside a name. */
-const kindsOfWho = new Set(["person", "agent", "anyone"]);
-const namesShown = 50;
 /** Most records one question is read with. */
 const listed = 20;
 const situationShown = 6000;
@@ -517,18 +459,6 @@ export const draftRoots = (now: Reading, name: string) =>
     .checkouts()
     .of(name)
     .drafts.map(({ root }) => root);
-/** How many drafts are in linked worktrees, which take them along when they
- * are removed: Git says nothing of it then. */
-function goingWith(now: Reading) {
-  const counts = new Map<string, number>();
-  for (const { drafts } of now.checkouts().all.values())
-    for (const { root, count } of drafts)
-      counts.set(root, (counts.get(root) ?? 0) + count);
-  return [...counts].flatMap(([root, drafts]) => {
-    const worktree = linkedWorktree(root);
-    return worktree === undefined ? [] : [{ worktree, drafts }];
-  });
-}
 export function questionFrom(
   now: Reading,
   record: PlanItem,
@@ -647,6 +577,12 @@ export function findQuestion(now: Reading, id: string): Question {
   const found = others.find((one) => one.record.id === id);
   if (found) return found;
   const like = others.filter((one) => one.owner?.copy.question === id);
+  if (!record && feedbackName.test(id))
+    throw new PlanVersionError(
+      "invalid-input",
+      `${id} is feedback: it has no answer. Write under it, or say that it is resolved.`,
+      [id],
+    );
   throw new PlanVersionError(
     "item-not-found",
     record
@@ -733,7 +669,7 @@ export function whyNotTakenBack(
   return undefined;
 }
 
-const resting = ({ plan, judge }: Reading, ids: readonly string[]) =>
+export const resting = ({ plan, judge }: Reading, ids: readonly string[]) =>
   ids.map(
     (id): Resting => ({
       record: id,
@@ -780,194 +716,6 @@ export function heldUpBy({ store, plan, code, judge }: Reading) {
       ),
     ]),
   ];
-}
-
-function rowOf(
-  now: Reading,
-  question: Question,
-  holdsUp: number,
-  isYours: boolean,
-): QuestionRow {
-  const { record, asked, answers, said, stands, waitsFor, answer } = question;
-  const turns = turnsOf(asked, answers);
-  const pick =
-    said.proposal === undefined ? undefined : meaningOf(turns, said.proposal);
-  const became: Record<string, number> = {};
-  if (answer)
-    for (const { state } of resting(now, restingOn(now, question)))
-      became[state] = (became[state] ?? 0) + 1;
-  return {
-    question: record.id,
-    title: record.title,
-    stands,
-    ...(waitsFor === null ? {} : { waitsFor }),
-    ...(question.resolved ? { resolved: question.resolved } : {}),
-    ...(isYours ? { waitsForYou: true as const } : {}),
-    holdsUp,
-    ...(question.owner ? { askedIn: question.owner.from.name } : {}),
-    ...(asked.by ? { askedBy: asked.by.name } : {}),
-    ...(pick && stands === "waits" && !answer
-      ? {
-          pick: {
-            title: pick.title,
-            by: turns[said.proposal!]!.by?.name ?? "",
-          },
-        }
-      : {}),
-    ...(answer
-      ? {
-          answer: answer.title,
-          ...(answer.by ? { answeredBy: answer.by.name } : {}),
-          ...(answer.agreedWith ? { agreedWith: answer.agreedWith } : {}),
-          ...(said.before && said.before.title !== answer.title
-            ? {
-                before: {
-                  title: said.before.title,
-                  by: turns[said.before.turn]!.by?.name ?? "",
-                },
-              }
-            : {}),
-          became,
-        }
-      : {}),
-  };
-}
-
-/** Every question of the plan as `you` see it: what waits for you, then what
- * waits for others, each by how much work it holds up and then by age; then
- * what is answered, the latest first; then what was set aside. */
-export async function listQuestions(
-  input: ReadInput & {
-    you: You;
-    offset?: number;
-    limit?: number;
-    withYours?: boolean;
-    withNames?: boolean;
-    /** Says too where there are drafts. They are for this machine alone: only
-     * for whoever is here. */
-    withDrafts?: boolean;
-    /** Told of each question that is on the page. */
-    onShown?: (question: Question) => void;
-  },
-): Promise<QuestionList> {
-  const { you, offset = 0, limit = 20 } = input;
-  const counts = { yours: 0, others: 0, answered: 0, "set-aside": 0 };
-  const names = new Set<string>();
-  type Group = keyof typeof counts;
-  const order = Object.keys(counts) as Group[];
-  const page = await reading(input, (now) => {
-    const places: {
-      id: string;
-      /** Kept for one of another checkout, which no record here has. */
-      question?: Question;
-      group: Group;
-      holdsUp: number;
-      at: string;
-    }[] = [];
-    const yours: Waiting[] = [];
-    // Who waits for whom is read only if a question is open.
-    let heldUp: ReturnType<typeof heldUpBy> | undefined;
-    const add = (question: Question) => {
-      const {
-        stands,
-        waitsFor,
-        asked,
-        answers,
-        speaker,
-        answer,
-        isInPlan,
-        last,
-      } = question;
-      const group: Group =
-        waitsFor === null
-          ? stands === "waits"
-            ? "others"
-            : stands
-          : isYours(waitsFor, speaker, you)
-            ? "yours"
-            : "others";
-      counts[group]++;
-      if (group === "yours")
-        yours.push({
-          question: question.record.id,
-          said: `${question.talk.name} ${answers.length} ${last.at ?? ""}`,
-          ...(you.name !== undefined &&
-          sameWho(last.by, { is: you.is, name: you.name })
-            ? { byYou: true as const }
-            : {}),
-        });
-      for (const name of [
-        asked.by?.name,
-        asked.for,
-        ...answers.map((a) => a.by.name),
-      ])
-        if (name && !kindsOfWho.has(name)) names.add(name);
-      places.push({
-        id: question.record.id,
-        ...(isInPlan ? {} : { question }),
-        group,
-        holdsUp:
-          waitsFor === null || answer
-            ? 0
-            : !isInPlan
-              ? question.owner!.copy.holdsUp
-              : (heldUp ??= heldUpBy(now))(question.record.id).length,
-        at: (stands === "answered" ? lastAnswer(answers)?.at : asked.at) ?? "",
-      });
-    };
-    for (const record of now.plan.records.ofKinds(questions))
-      add(questionFrom(now, record));
-    for (const question of questionsElsewhere(now)) add(question);
-    places.sort((a, b) => {
-      const byTime = a.at < b.at ? -1 : a.at > b.at ? 1 : 0;
-      return (
-        order.indexOf(a.group) - order.indexOf(b.group) ||
-        b.holdsUp - a.holdsUp ||
-        (a.group === "answered" || a.group === "set-aside" ? -byTime : byTime)
-      );
-    });
-    return {
-      revision: now.plan.revision,
-      yours,
-      items: places
-        .slice(offset, offset + limit)
-        .map(({ id, question, holdsUp, group }) => {
-          const one = question ?? findQuestion(now, id);
-          input.onShown?.(one);
-          const row = rowOf(now, one, holdsUp, group === "yours");
-          return input.withDrafts && isDraftFor(now, one, you)
-            ? { ...row, draftForYou: true as const }
-            : row;
-        }),
-      unread: now.checkouts().unread,
-      goingWith: input.withDrafts ? goingWith(now) : [],
-      nextOffset: offset + limit < places.length ? offset + limit : null,
-    };
-  });
-  return {
-    revision: page.revision,
-    waitsForYou: counts.yours,
-    waitsForOthers: counts.others,
-    answered: counts.answered,
-    setAside: counts["set-aside"],
-    ...(input.withNames
-      ? { names: [...names].sort().slice(0, namesShown) }
-      : {}),
-    ...(input.withYours ? { yours: page.yours } : {}),
-    items: page.items,
-    offset,
-    nextOffset: page.nextOffset,
-    ...(page.unread.length ? { unread: page.unread } : {}),
-    ...(page.goingWith.length ? { draftsOnlyIn: page.goingWith } : {}),
-  };
-}
-
-/** Whether the last draft waits for a reply of this side. */
-function isDraftFor(now: Reading, { talk }: Question, { is }: You): boolean {
-  const last = draftsIn(draftRoots(now, talk.name), talk.name).findLast(
-    (one) => !one.wasBeingShared,
-  );
-  return !!last && last.by.is !== is;
 }
 
 /** Whoever looks. */

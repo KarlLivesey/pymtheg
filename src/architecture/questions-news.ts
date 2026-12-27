@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
-/** What is new to an agent among the questions, for it to be told beside
+/** What is new to an agent among the questions and the feedback, for it to be told beside
  * something else it asked for. It is told what happened since: what it was not
  * told, has not seen (questions-seen.ts) and did not do itself. The line names
  * the question and says to read it. To be told is not to have looked: no note
  * is moved. */
 import type { CodeLinkOptions } from "./code-links-types.js";
+import { allFeedback, type Feedback } from "./feedback-read.js";
 import { days } from "./question-copies.js";
 import { idOf, wordingOf } from "./question-together.js";
 import {
@@ -76,20 +77,29 @@ export async function newsFor(
   // With several names it is not known whose call this is.
   const [agent, ...others] = news.names;
   const name = others.length ? undefined : agent;
-  const pieces = await reading(input, (now) =>
-    [
+  const pieces = await reading(input, (now) => {
+    const all = [
       ...[...now.plan.records.ofKinds(questions)].map((one) =>
         questionFrom(now, one),
       ),
       ...questionsElsewhere(now),
-    ]
-      .sort((a, b) => ((a.last.at ?? "") > (b.last.at ?? "") ? -1 : 1))
-      .flatMap(
-        (one) =>
+    ];
+    const found = [
+      ...all.map((one) => ({
+        last: one.last,
+        piece:
           (name && ofAnswer(news, now, one, name)) ||
-          (ofWaiting(news, one, name) ?? []),
-      ),
-  );
+          ofWaiting(news, openQuestion(one), name),
+      })),
+      ...allFeedback(now.root).map((one) => ({
+        last: one.last,
+        piece: ofWaiting(news, openFeedback(one), name),
+      })),
+    ];
+    return found
+      .sort((a, b) => ((a.last.at ?? "") > (b.last.at ?? "") ? -1 : 1))
+      .flatMap(({ piece }) => piece ?? []);
+  });
   const end = news.clock();
   news.nextLook = end + Math.max(atMostEvery, (end - start) * restAfterLook);
   const lines = pieces.slice(0, shown).map(({ line }) => line),
@@ -163,29 +173,50 @@ function ofAnswer(
     answer.by && !isSameTurn ? quoted(answer.by.name).slice(1, -1) : "The plan";
   return { line: `${who} answered ${named(question)}. Read it.`, mark };
 }
-/** It waits for this agent, or for any. */
+/** What waits, a question or feedback alike. */
+interface Open extends Pick<Question, "waitsFor" | "speaker" | "last"> {
+  id: string;
+  title: string;
+  /** Its talk's name. */
+  name: string;
+  /** How much was said of it so far. */
+  count: number;
+}
+const openQuestion = ({ record, talk, answers, ...one }: Question): Open => ({
+  ...one,
+  id: record.id,
+  title: record.title,
+  name: talk.name,
+  count: answers.length,
+});
+const openFeedback = ({ folder, said, speaker, ...one }: Feedback): Open => ({
+  ...one,
+  speaker,
+  name: folder,
+  count: said.length,
+});
+/** It waits for this agent, or for any, and it was not the last who wrote. */
 function ofWaiting(
   { waits }: News,
-  question: Question,
+  { id, title, name, count, waitsFor, speaker, last }: Open,
   agent: string | undefined,
 ): Piece | undefined {
-  const { answers, waitsFor, speaker, last, talk } = question,
-    { name } = talk;
   if (
     waitsFor === null ||
+    (agent !== undefined && isBy(last.by, agent)) ||
     !isYours(waitsFor, speaker, {
       is: "agent",
       ...(agent ? { name: agent } : {}),
     })
   )
     return undefined;
-  const said = `${answers.length} ${last.at ?? ""}`;
+  const said = `${count} ${last.at ?? ""}`;
   if (waits.get(name) === said) return undefined;
   const whom = ["agent", "anyone"].includes(waitsFor)
     ? "an agent"
     : quoted(waitsFor).slice(1, -1);
   return {
-    line: `${named(question)} waits for ${whom}. Read it.`,
+    line: `${id} ${quoted(title)} waits for ${whom}. Read it.`,
     mark: () => void waits.set(name, said),
   };
 }

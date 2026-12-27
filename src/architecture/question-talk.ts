@@ -23,6 +23,8 @@ export const messageSchema = z.looseObject({
   /** What it does beside saying something. One a later release knows is
    * read as a remark. */
   does: z.string().max(40).optional(),
+  /** The record that came of it. */
+  became: z.string().max(120).optional(),
 });
 export type Message = z.infer<typeof messageSchema>;
 

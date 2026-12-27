@@ -50,7 +50,7 @@ const pathSchema = z
     "Use a project-relative path with / separators",
   );
 /** What a turn is about, as it is given. */
-const aboutSchema = z.discriminatedUnion("of", [
+export const placeSchema = z.discriminatedUnion("of", [
   z.object({ of: z.literal("record"), id: name }).strict(),
   z
     .object({
@@ -89,7 +89,7 @@ const offerFields = {
       "waits: the records it is about wait until this is settled, since they cannot be built without it; goes-on: you go on with your pick, which can still be changed. Without it nothing waits",
     ),
   about: z
-    .array(aboutSchema)
+    .array(placeSchema)
     .max(50)
     .optional()
     .describe("records of the plan, or files with a line"),
