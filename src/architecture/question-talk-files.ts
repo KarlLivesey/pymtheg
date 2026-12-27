@@ -109,7 +109,7 @@ export function writeTalkFile(
   }
 }
 
-const stamp = (at: string) => at.replace(/[-:.]/g, "");
+export const stamp = (at: string) => at.replace(/[-:.]/g, "");
 const messageName = /^\d{8}T\d{9}Z-[0-9a-f]{12}\.json$/;
 
 export interface TalkPage {

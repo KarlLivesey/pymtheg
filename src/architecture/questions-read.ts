@@ -3,13 +3,14 @@
  * much work each holds up, or one of them whole. What a question is, is
  * question.ts; asking and answering is questions-change.ts. */
 import {
-  copiesElsewhere,
-  ownCopies,
+  betweenCheckouts,
   talkPlaces,
-  type Copies,
-  type CopyThere,
+  type Between,
+  type Checkouts,
+  type Owner,
 } from "./question-copies.js";
-import { together } from "./question-together.js";
+import { projectRoot } from "./code-links-store.js";
+import { loosened, together } from "./question-together.js";
 import { newPlanItem } from "./planning.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { afterTalk, type TalkStands } from "./question-talk.js";
@@ -22,7 +23,7 @@ import {
 } from "./question-talk-files.js";
 import type { PlanCode } from "./plan-code.js";
 import { openWaits } from "./plan-next.js";
-import { bare } from "./plan-records-read.js";
+import { bare, planRecordsOf } from "./plan-records-read.js";
 import { withPlan } from "./plan-snapshot.js";
 import { statusJudge } from "./plan-status.js";
 import type { PlanReading } from "./plan-version-shape.js";
@@ -139,34 +140,49 @@ export const questions: ReadonlySet<string> = new Set(["question"]);
 export interface Reading {
   root: string;
   /** What other checkouts say of questions; looked for when first asked. */
-  elsewhere: () => Copies;
-  store: ArchitectureStore;
+  checkouts: () => Checkouts;
+  /** Neither where the project has no plan yet: other checkouts can have
+   * questions all the same. */
+  store: ArchitectureStore | null;
+  code: PlanCode | null;
   plan: PlanReading;
-  code: PlanCode;
   judge: ReturnType<typeof statusJudge>;
 }
-/** `use` on the head plan, or null in a project without one. */
-export async function reading<T>(input: ReadInput, use: (now: Reading) => T) {
+/** `use` on the head plan, or an empty one. */
+export async function reading<T>(
+  input: ReadInput,
+  use: (now: Reading) => T,
+): Promise<T> {
+  const read = (
+    root: string,
+    plan: PlanReading,
+    { store, code }: Pick<Reading, "store" | "code">,
+  ) => {
+    let checkouts: Checkouts | undefined;
+    return use({
+      root,
+      checkouts: () => (checkouts ??= betweenCheckouts(root)),
+      store,
+      code,
+      plan,
+      judge: statusJudge(plan.records, code ?? { linksOf: () => [] }),
+    });
+  };
   try {
     return await withPlan(
       { ...input, noSync: true, storedGraph: true, orEmpty: true },
       false,
-      (store, plan, code, root) => {
-        let copies: Copies | undefined;
-        return use({
-          root,
-          elsewhere: () => (copies ??= copiesElsewhere(root)),
-          store,
-          plan,
-          code,
-          judge: statusJudge(plan.records, code),
-        });
-      },
+      (store, plan, code, root) => read(root, plan, { store, code }),
     );
   } catch (error) {
-    if (error instanceof PlanVersionError && error.code === "no-plan")
-      return null;
-    throw error;
+    if (!(error instanceof PlanVersionError) || error.code !== "no-plan")
+      throw error;
+    const root = await projectRoot(input.root);
+    return read(
+      root,
+      { revision: "", records: planRecordsOf([]) },
+      { store: null, code: null },
+    );
   }
 }
 
@@ -193,8 +209,10 @@ export interface Question {
   /** Another checkout gave an answer, or took one back, that the plan here
    * does not have yet. */
   isNews: boolean;
-  /** It was asked in another checkout, and is not in the plan here. */
-  elsewhere?: CopyThere;
+  /** The other checkout that asked it: it writes the answers into its plan,
+   * also where Git has brought the question here. */
+  owner?: Owner;
+  isInPlan: boolean;
 }
 /** What stands: the plan's record of it, where there is one, and else what
  * was told. The turn it came from says who and when, while the record still
@@ -275,25 +293,72 @@ function withTalk(
     speaker: speaker ?? said.speaker,
   };
 }
+/** Another checkout's question, with all that was answered. */
+function fromOwner(
+  { root }: Reading,
+  owner: Owner,
+  between: Between,
+  record: PlanItem,
+  /** What the plan here has of it. */
+  own?: { answers: readonly Answer[]; settledBy: string[] },
+): Question {
+  const { asked, answers: known, stands, isSetAside } = owner.copy;
+  const turns = turnsOf(asked, own?.answers ?? []);
+  const answers = together(asked, known, [
+      ...(own?.answers ?? []).map((answer) => loosened(answer, turns)),
+      ...between.loose,
+    ]),
+    said = conversation(asked, answers),
+    given = said.settled && answerOfTurn(turnsOf(asked, answers), said.settled);
+  const isNews = answers !== known,
+    isAsGiven = stands?.title === given?.title && stands?.text === given?.text;
+  // What stands there can have been edited; else its turn says who gave it.
+  const answer = isNews || isAsGiven ? given : stands;
+  return withTalk(
+    {
+      record,
+      asked,
+      answers,
+      isOther: false,
+      said,
+      settledBy: own?.settledBy ?? [],
+      isNews,
+      talk: {
+        name: talkName(record.id, asked),
+        places: talkPlaces(root, between),
+      },
+      owner,
+      isInPlan: !!own,
+      ...(answer ? { answer } : {}),
+    },
+    !isNews && stands && !said.settled
+      ? null
+      : answer
+        ? said.waitsFor
+        : (said.waitsFor ?? said.target),
+    isSetAside,
+  );
+}
 export function questionFrom(now: Reading, record: PlanItem): Question {
   const { root, plan, judge } = now;
   const fields = questionFields(record),
     { asked } = fields,
     name = talkName(record.id, asked),
-    there = asked.key === undefined ? [] : now.elsewhere().of(name);
-  const answers = fields.isOther
-    ? fields.answers
-    : together(
-        asked,
-        fields.answers,
-        there.map(({ copy }) => copy.answers),
-      );
-  const isNews = answers !== fields.answers,
-    said = conversation(asked, answers);
-  const status = judge.status(record);
+    between = now.checkouts().of(name);
   const settledBy = plan.records
     .satisfiersOf(record.id)
     .filter((id) => ["accepted", "built"].includes(judge.progress(id)));
+  const status = judge.status(record);
+  if (between.owner && !between.isOwn && !fields.isOther)
+    return fromOwner(now, between.owner, between, record, {
+      answers: fields.answers,
+      settledBy,
+    });
+  const answers = fields.isOther
+    ? fields.answers
+    : together(asked, fields.answers, between.loose);
+  const isNews = answers !== fields.answers,
+    said = conversation(asked, answers);
   const own = decisionOf(now, record.id),
     turns = turnsOf(asked, answers);
   const answer = isNews
@@ -324,7 +389,8 @@ export function questionFrom(now: Reading, record: PlanItem): Question {
       said,
       settledBy,
       isNews,
-      talk: { name, places: talkPlaces(root, there) },
+      isInPlan: true,
+      talk: { name, places: talkPlaces(root, between) },
       ...(answer ? { answer } : {}),
     },
     settledFor,
@@ -335,70 +401,29 @@ export function questionFrom(now: Reading, record: PlanItem): Question {
 /** The questions other checkouts asked that the plan here does not have, each
  * under its ID there and the checkout's name: `Q1@name`. */
 export function questionsElsewhere(now: Reading): Question[] {
-  const { all } = now.elsewhere();
-  if (!all.size) return [];
+  const asked = [...now.checkouts().all].filter(([, { owner }]) => owner);
+  if (!asked.length) return [];
   const here = new Set<string>();
   for (const record of now.plan.records.ofKinds(questions))
     here.add(talkName(record.id, questionFields(record).asked));
-  const mine = ownCopies(now.root);
-  return [...all].flatMap(([name, there]) => {
-    const home = there.find(({ copy }) => copy.isHome);
-    if (!home || here.has(name)) return [];
-    const { from, copy } = home,
-      own = mine.get(name);
-    const others = [
-      ...there.filter((one) => one !== home).map((one) => one.copy),
-      ...(own ? [own] : []),
-    ];
-    const answers = together(
-      copy.asked,
-      copy.answers,
-      others.map((one) => one.answers),
-    );
-    const isNews = answers !== copy.answers,
-      said = conversation(copy.asked, answers),
-      answer = !isNews
-        ? copy.stands
-        : said.settled &&
-          answerOfTurn(turnsOf(copy.asked, answers), said.settled);
-    return [
-      withTalk(
-        {
-          record: {
-            ...newPlanItem(`${copy.question}@${from.name}`),
-            kind: "question" as const,
-            title: copy.title,
-            detail: copy.situation,
-          },
-          asked: copy.asked,
-          answers: [...answers],
-          isOther: false,
-          said,
-          settledBy: [],
-          isNews,
-          talk: { name, places: talkPlaces(now.root, there) },
-          elsewhere: home,
-          ...(answer ? { answer } : {}),
-        },
-        isNews
-          ? said.waitsFor
-          : !copy.stands
-            ? (said.waitsFor ?? said.target)
-            : said.settled
-              ? said.waitsFor
-              : null,
-        copy.isSetAside,
-      ),
-    ];
+  return asked.flatMap(([name, between]) => {
+    const { from, copy } = between.owner!;
+    if (here.has(name) || talkName("", copy.asked) !== name) return [];
+    return fromOwner(now, between.owner!, between, {
+      ...newPlanItem(`${copy.question}@${from.name}`),
+      kind: "question",
+      title: copy.title,
+      detail: copy.situation,
+    });
   });
 }
-export function findQuestion(now: Reading | null, id: string): Question {
-  const record = now?.plan.records.record(id);
-  if (now && record?.kind === "question") return questionFrom(now, record);
-  const others = now ? questionsElsewhere(now) : [];
+export function findQuestion(now: Reading, id: string): Question {
+  const record = now.plan.records.record(id);
+  if (record?.kind === "question") return questionFrom(now, record);
+  const others = questionsElsewhere(now);
   const found = others.find((one) => one.record.id === id);
   if (found) return found;
-  const like = others.filter((one) => one.elsewhere?.copy.question === id);
+  const like = others.filter((one) => one.owner?.copy.question === id);
   throw new PlanVersionError(
     "item-not-found",
     record
@@ -432,10 +457,10 @@ const resting = ({ plan, judge }: Reading, ids: readonly string[]) =>
  * it is about. */
 export const restingOn = (
   { plan }: Reading,
-  { record, asked, answers, elsewhere }: Question,
+  { record, asked, answers, isInPlan }: Question,
 ) =>
   // Another plan's IDs mean nothing here.
-  elsewhere
+  !isInPlan
     ? []
     : [
         ...new Set([
@@ -454,6 +479,7 @@ export const dependents = ({ records }: PlanReading, id: string) =>
 /** Which records a question holds up. The open version knows who waits for
  * whom; a record outside it waits if it depends on the question itself. */
 export function heldUpBy({ store, plan, code, judge }: Reading) {
+  if (!store || !code) return () => [];
   const waiting = waitingFor(openWaits(store.db, plan, code));
   const open = table.openVersion(store.db)?.id;
   return (question: string): string[] => [
@@ -490,7 +516,7 @@ function rowOf(
     ...(question.resolved ? { resolved: question.resolved } : {}),
     ...(isYours ? { waitsForYou: true as const } : {}),
     holdsUp,
-    ...(question.elsewhere ? { askedIn: question.elsewhere.from.name } : {}),
+    ...(question.owner ? { askedIn: question.owner.from.name } : {}),
     ...(asked.by ? { askedBy: asked.by.name } : {}),
     ...(pick && stands === "waits" && !answer
       ? {
@@ -545,7 +571,7 @@ export async function listQuestions(
     // Who waits for whom is read only if a question is open.
     let heldUp: ReturnType<typeof heldUpBy> | undefined;
     const add = (question: Question) => {
-      const { stands, waitsFor, asked, answers, speaker, answer, elsewhere } =
+      const { stands, waitsFor, asked, answers, speaker, answer, isInPlan } =
         question;
       const group: Group =
         waitsFor === null
@@ -563,13 +589,13 @@ export async function listQuestions(
       counts[group]++;
       places.push({
         id: question.record.id,
-        ...(elsewhere ? { question } : {}),
+        ...(isInPlan ? {} : { question }),
         group,
         holdsUp:
           waitsFor === null || answer
             ? 0
-            : elsewhere
-              ? elsewhere.copy.holdsUp
+            : !isInPlan
+              ? question.owner!.copy.holdsUp
               : (heldUp ??= heldUpBy(now))(question.record.id).length,
         at: (stands === "answered" ? lastAnswer(answers)?.at : asked.at) ?? "",
       });
@@ -597,20 +623,20 @@ export async function listQuestions(
             group === "yours",
           ),
         ),
-      unread: now.elsewhere().unread,
+      unread: now.checkouts().unread,
       nextOffset: offset + limit < places.length ? offset + limit : null,
     };
   });
   return {
-    revision: page?.revision ?? "",
+    revision: page.revision,
     waitsForYou: counts.yours,
     waitsForOthers: counts.others,
     answered: counts.answered,
     setAside: counts["set-aside"],
-    items: page?.items ?? [],
+    items: page.items,
     offset,
-    nextOffset: page?.nextOffset ?? null,
-    ...(page?.unread.length ? { unread: page.unread } : {}),
+    nextOffset: page.nextOffset,
+    ...(page.unread.length ? { unread: page.unread } : {}),
   };
 }
 
@@ -626,7 +652,7 @@ export async function readQuestion(
 ): Promise<QuestionDetail> {
   const id = bare(input.question),
     { offset = 0, talkOffset = 0, limit = 10 } = input;
-  const detail = await reading(input, (now): QuestionDetail => {
+  return reading(input, (now): QuestionDetail => {
     const question = findQuestion(now, id);
     const {
       record,
@@ -657,7 +683,7 @@ export async function readQuestion(
       stands,
       ...(waitsFor === null ? {} : { waitsFor }),
       ...(question.resolved ? { resolved: question.resolved } : {}),
-      ...(question.elsewhere ? { askedIn: question.elsewhere.from.name } : {}),
+      ...(question.owner ? { askedIn: question.owner.from.name } : {}),
       asked,
       ...(offer
         ? {
@@ -670,8 +696,8 @@ export async function readQuestion(
           }
         : {}),
       ...(answer ? { answer } : {}),
-      holdsUp: question.elsewhere
-        ? { total: answer ? 0 : question.elsewhere.copy.holdsUp, records: [] }
+      holdsUp: !question.isInPlan
+        ? { total: answer ? 0 : question.owner!.copy.holdsUp, records: [] }
         : first(waitsFor !== null && !answer ? heldUpBy(now)(id) : []),
       rests: first(restingOn(now, question)),
       turns: numbered.slice(offset, offset + limit),
@@ -689,8 +715,4 @@ export async function readQuestion(
       revision: now.plan.revision,
     };
   });
-  return detail ?? notThere(id);
 }
-export const notThere = (id: string): never => {
-  throw new PlanVersionError("item-not-found", `No question ${id}.`, [id]);
-};

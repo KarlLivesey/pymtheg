@@ -160,6 +160,8 @@ export const askedSchema = z.looseObject({
 });
 export type Asked = z.infer<typeof askedSchema>;
 export const answerSchema = z.looseObject({
+  /** Its own wherever it goes; answers given before there were any have none. */
+  id: z.string().max(300).optional(),
   by: whoSchema,
   at: time,
   words: wordsSchema.optional(),
@@ -536,6 +538,7 @@ export const sameTurn = (a: object, b: object) => {
     const said: Record<string, unknown> = { ...turn };
     delete said.at;
     delete said.key;
+    delete said.id;
     delete said.afterEdit;
     return said;
   });

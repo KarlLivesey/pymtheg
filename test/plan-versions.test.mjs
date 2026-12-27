@@ -103,7 +103,7 @@ import {
   listQuestions,
   readQuestion,
 } from "../dist/architecture/questions-read.js";
-import { together } from "../dist/architecture/question-together.js";
+import { loosened, together } from "../dist/architecture/question-together.js";
 import { otherCheckouts } from "../dist/shared/git-folders.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
 import {
@@ -3916,17 +3916,17 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         { id: "a", title },
       ]);
       const first = turnAt(1, claude, { choices: left });
+      const apart = (list) =>
+        list.map((one) => loosened(one, [{ for: "person" }, ...list]));
       const joined = together(
         { for: "person", by: claude },
         [first, turnAt(4, sam, { choice: "a" })],
-        [
-          [
-            turnAt(2, codex, { choices: right2 }),
-            turnAt(3, codex, { words: "or both" }),
-            turnAt(5, pat, { agrees: 2 }),
-            turnAt(6, pat, { choice: "a" }),
-          ],
-        ],
+        apart([
+          turnAt(2, codex, { choices: right2 }),
+          turnAt(3, codex, { words: "or both" }),
+          turnAt(5, pat, { agrees: 2 }),
+          turnAt(6, pat, { choice: "a" }),
+        ]),
       );
       assert.deepEqual(
         joined.map(({ choices, choice, agrees, words }) =>
@@ -3938,14 +3938,19 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       const undone2 = together(
         { for: "person", by: claude },
         [turnAt(1, sam, { words: "Up" }), turnAt(4, sam, { takesBack: 1 })],
-        [[turnAt(2, pat, { words: "Down" })]],
+        apart([turnAt(2, pat, { words: "Down" })]),
       );
       assert.equal(
         conversation({ for: "person", by: claude }, undone2).settled.title,
         "Down",
       );
       const known = [first];
-      assert.equal(together({ for: "person" }, known, [[first]]), known);
+      // One that speaks of what is not there waits.
+      const lost = { ...turnAt(9, sam, {}), id: "x", agreesTo: "gone" };
+      assert.equal(
+        together({ for: "person" }, known, [...apart([first]), lost]),
+        known,
+      );
       // Between the worktrees of a repository: a question asked in one is
       // answered in another, and the one that asked writes it into its plan.
       const git = (...args) =>
@@ -3954,7 +3959,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           ["-c", "user.name=t", "-c", "user.email=t@t", ...args],
           { cwd: twice, stdio: "pipe" },
         );
-      const tree = `${twice}-tree`;
+      const tree = `${twice}-tree`,
+        third = `${twice}-third`;
       const there = { ...saves, root: tree };
       try {
         git("init", "-q");
@@ -4010,7 +4016,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await take();
         const kept = join(".pymtheg/design/talk", asks.asked.key);
         assert.equal((await readdir(join(tree, kept))).length, 1);
-        await write("Q9", sam, "Anything");
+        await takeAnswers(saves);
         const mine = await readdir(join(twice, ".pymtheg/shared/talk"));
         assert.ok(!mine.includes(asks.asked.key));
         // A folder that only says it is such a worktree sees nothing.
@@ -4022,7 +4028,108 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           [name],
         );
         await rm(copy, { recursive: true });
+        // What each says of others means the same to all, whoever sees what.
+        git("worktree", "add", "-q", third);
+        const inThird = { ...saves, root: third };
+        const answerThere = (question, by, reply) =>
+          answerQuestion({ ...inThird, question, by, reply });
+        const { question: colour } = await askQuestion({
+          ...there,
+          by: sam,
+          ask: askSchema.parse({ title: "Which colour?" }),
+        });
+        const shades = (...titles) => ({
+          choices: titles.map((title) => ({ title })),
+        });
+        const shared = join(twice, ".pymtheg/shared/talk"),
+          hidden = `${shared}-hidden`;
+        const at3 = `${colour}@${name}`;
+        await answer(at3, claude, shades("Red", "Yellow"));
+        await rename(shared, hidden);
+        await answerThere(at3, codex, shades("Blue", "Green"));
+        await rename(hidden, shared);
+        await write(at3, claude, "I see both");
+        await rename(shared, hidden);
+        await answerThere(at3, sam, { choice: "a" });
+        await rename(hidden, shared);
+        assert.deepEqual(await take(), [[colour, "Blue"]]);
+        // Given at once, each is there, with a number of its own; and said
+        // again after it was taken, it is known.
+        const { question: many } = await askQuestion({
+          ...there,
+          by: claude,
+          ask: askSchema.parse({ title: "Where to?" }),
+        });
+        const given6 = await Promise.all(
+          [1, 2, 3, 4, 5, 6].map((n) =>
+            answerThere(
+              `${many}@${name}`,
+              { name: `P${n}`, is: "person" },
+              { words: `W${n}` },
+            ),
+          ),
+        );
+        assert.ok(given6.every((one) => one.turn > 0));
+        await take();
+        const all6 = await readQuestion({ ...there, question: many });
+        assert.equal(all6.turnsTotal, 6);
+        const lastOne = all6.turns[0];
+        const again6 = await answerThere(`${many}@${name}`, lastOne.by, {
+          words: lastOne.words,
+        });
+        assert.equal(again6.already, true);
+        // Git brings the question: it is still that worktree's, and what was
+        // answered here before is neither lost nor written into the plan here.
+        const { question: brought } = await askQuestion({
+          ...there,
+          by: sam,
+          ask: askSchema.parse({ title: "By which way?" }),
+        });
+        await answerThere(`${brought}@${name}`, claude, { words: "By sea" });
+        git("-C", tree, "add", "-A");
+        git("-C", tree, "commit", "-qm", "asked");
+        git("-C", third, "merge", "-q", "--ff-only", name);
+        const read3 = () => readQuestion({ ...inThird, question: brought });
+        assert.equal((await read3()).answer.title, "By sea");
+        const revision3 = (await read3()).revision;
+        await take();
+        assert.equal(
+          (await answerThere(brought, sam, { agree: true })).askedIn,
+          name,
+        );
+        assert.equal((await read3()).revision, revision3);
+        assert.deepEqual(await take(), [[brought, "By sea"]]);
+        // An answer that cannot be kept is none.
+        const talk3 = join(
+          third,
+          ".pymtheg/shared/talk",
+          (await read3()).asked.key,
+        );
+        await mkdir(talk3, { recursive: true });
+        await chmod(talk3, 0o500);
+        await assert.rejects(
+          answerThere(brought, sam, { words: "By land" }),
+          /could not be kept, and nothing was saved/,
+        );
+        await chmod(talk3, 0o700);
+        // Once the worktree that asked is gone, the plan that has the question
+        // takes what was answered beside it.
+        await answerThere(brought, sam, { words: "By air" });
+        git("worktree", "remove", "--force", tree);
+        assert.deepEqual(
+          (await takeAnswers(inThird)).map((one) => one.answer),
+          ["By air"],
+        );
+        assert.ok((await read3()).answer.decision);
+        // Without a plan of its own, a worktree sees the questions as well.
+        const { question: plain } = await ask(claude, {
+          title: "Seen by all?",
+        });
+        await rm(join(third, ".pymtheg"), { recursive: true });
+        const bareList = await listQuestions({ ...inThird, you: sam });
+        assert.ok(bareList.items.some((i) => i.question === `${plain}@main`));
       } finally {
+        await rm(third, { recursive: true, force: true });
         await rm(tree, { recursive: true, force: true });
       }
     } finally {

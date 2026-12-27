@@ -97,7 +97,19 @@ export function otherCheckouts(root: string): {
       }
       if (!isSame(back, folder)) return;
       if (isSame(path, tree)) isKnown = true;
-      else found.push({ name, root: join(path, relative(tree, root)) });
+      else {
+        const project = join(path, relative(tree, root));
+        // A folder that is a link out of the worktree is none of its own.
+        if (
+          existsSync(project) &&
+          relative(realpathSync(path), realpathSync(project)).startsWith("..")
+        )
+          return;
+        let own = name;
+        for (let n = 2; found.some((one) => one.name === own); n++)
+          own = `${name}-${n}`;
+        found.push({ name: own, root: project });
+      }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT")
         unread.push(path!);
@@ -112,7 +124,7 @@ export function otherCheckouts(root: string): {
     } catch {
       continue;
     }
-    look(entry === "main" ? "main-2" : entry, path, join(worktrees, entry));
+    look(entry, path, join(worktrees, entry));
   }
   return isKnown ? { others: found, unread } : none;
 }

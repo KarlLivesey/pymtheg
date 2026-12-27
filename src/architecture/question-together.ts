@@ -1,82 +1,106 @@
 // SPDX-License-Identifier: MIT
-/** The answers to one question as several checkouts know them, as one list. */
-import { turnsOf, withFreeIds, type Answer, type Asked } from "./question.js";
+/** Answers given in several checkouts, as one list.
+ *
+ * In a list an answer speaks of others by number, and chooses by letter. Both
+ * belong to that list alone. Given elsewhere, it is kept loose: it names the
+ * answer it speaks of, and which of an offer's choices it takes by place. A
+ * list is made of them each time it is read. */
+import {
+  turnsOf,
+  withFreeIds,
+  type Answer,
+  type Asked,
+  type Choice,
+} from "./question.js";
 
-/** One answer, wherever it is kept: nobody gives two at one moment. */
-export const answerId = ({ at, by }: Pick<Answer, "at" | "by">) =>
-  `${at} ${by.is} ${by.name.trim().toLowerCase()}`;
+/** An answer that names others by their ID, and none by number or letter. */
+export type Loose = Answer & {
+  id: string;
+  agreesTo?: string | undefined;
+  takesOneBack?: string | undefined;
+  chooses?: { of: string; place: number } | undefined;
+};
+/** The question itself, which can offer choices as an answer can. */
+const theQuestion = "question";
+/** An answer's ID; one given before answers had any is told by who and when. */
+export const idOf = ({ id, at, by }: Pick<Answer, "id" | "at" | "by">) =>
+  id ?? `${at} ${by.is} ${by.name.trim().toLowerCase()}`;
 
-/** `own` with what `others` have besides, in order of time, but one that takes
- * another back right after it. Each list says by number which turn was agreed
- * to or taken back, and by ID which choice was taken, as it knew them: all are
- * made to fit the joined list. `own` itself when the others add nothing, so
- * that a caller can tell. */
+/** An answer of a list on its own. */
+export function loosened(
+  { agrees, takesBack, choice, ...answer }: Answer,
+  turns: readonly Partial<Answer>[],
+): Loose {
+  const named = (turn: number) =>
+    turn === 0 ? theQuestion : idOf(turns[turn] as Answer);
+  const loose: Loose = { ...answer, id: idOf(answer) };
+  if (agrees !== undefined && turns[agrees]) loose.agreesTo = named(agrees);
+  if (takesBack !== undefined && turns[takesBack])
+    loose.takesOneBack = named(takesBack);
+  const at = turns.findIndex(({ choices }) =>
+    choices?.some(({ id }) => id === choice),
+  );
+  if (choice !== undefined && at >= 0)
+    loose.chooses = {
+      of: named(at),
+      place: turns[at]!.choices!.findIndex(({ id }) => id === choice),
+    };
+  return loose;
+}
+
+/** `known` with what `more` has besides, in order of time, but one that takes
+ * another back right after it. Choices keep the letters they have in `known`;
+ * an offer that comes to it gets free ones. An answer that speaks of one that
+ * is not there is left out: it waits until that one is. `known` itself when
+ * nothing comes to it, so that a caller can tell. */
 export function together(
   asked: Asked,
-  own: readonly Answer[],
-  others: readonly (readonly Answer[])[],
+  known: readonly Answer[],
+  more: readonly Loose[],
 ): readonly Answer[] {
-  const held = new Map<string, { turn: Answer; list: readonly Answer[] }>();
-  for (const list of [own, ...others])
-    for (const turn of list)
-      if (!held.has(answerId(turn))) held.set(answerId(turn), { turn, list });
-  /** The answer a turn rests on; none where it is the question. */
-  const basisOf = (
-    { agrees, takesBack = agrees, choice }: Answer,
-    list: readonly Answer[],
-  ) =>
-    takesBack !== undefined
-      ? list[takesBack - 1]
-      : choice !== undefined
-        ? list.find(({ choices }) => choices?.some(({ id }) => id === choice))
-        : undefined;
-  if ([...held.values()].every(({ list }) => list === own)) return own;
-  const joined: Answer[] = [],
-    places = new Map<string, number>(),
-    renamed = new Map<string, ReadonlyMap<string, string>>();
-  /** What sorts it. One taken back must be followed by the turn that does it. */
-  const orderOf = ({
-    turn,
-    list,
-  }: {
-    turn: Answer;
-    list: readonly Answer[];
-  }) => {
-    const basis = turn.takesBack ? basisOf(turn, list) : undefined;
-    return basis ? `${answerId(basis)} ~` : answerId(turn);
+  const ids = new Set(known.map(idOf)),
+    news = new Map(
+      more.filter(({ id }) => !ids.has(id)).map((one) => [one.id, one]),
+    );
+  if (!news.size) return known;
+  const turns = turnsOf(asked, known),
+    all = new Map(news);
+  for (const answer of known) all.set(idOf(answer), loosened(answer, turns));
+  const orderOf = (one: Loose) => {
+    const { at, id } = all.get(one.takesOneBack ?? "") ?? one;
+    return `${at} ${id}${one.takesOneBack ? " ~" : ""}`;
   };
-  const inOrder = [...held].sort(([, a], [, b]) =>
+  const inOrder = [...all.values()].sort((a, b) =>
     orderOf(a) < orderOf(b) ? -1 : 1,
   );
-  for (const [id, { turn, list }] of inOrder) {
-    const next = { ...turn },
-      basis = basisOf(turn, list),
-      basisId = basis && answerId(basis);
-    if (turn.agrees || turn.takesBack) {
-      const place = basisId === undefined ? undefined : places.get(basisId);
-      // What it speaks of is not there: it says nothing.
-      if (place === undefined) continue;
-      if (turn.agrees) next.agrees = place;
-      else next.takesBack = place;
-    }
-    if (turn.choice !== undefined && basisId !== undefined)
-      next.choice = renamed.get(basisId)?.get(turn.choice) ?? turn.choice;
-    if (turn.choices) {
-      // Two offers made apart can have given the same letters.
-      const { choices, ids } = withFreeIds(
-        turn.choices,
-        turnsOf(asked, joined),
-      );
-      next.choices = choices;
-      if (turn.pick)
+  const joined: Answer[] = [],
+    places = new Map([[theQuestion, 0]]),
+    offered = new Map<string, readonly Choice[]>([
+      [theQuestion, asked.choices ?? []],
+    ]);
+  for (const { agreesTo, takesOneBack, chooses, ...answer } of inOrder) {
+    const next: Answer = answer;
+    const spokenOf = agreesTo ?? takesOneBack ?? chooses?.of;
+    const place = spokenOf === undefined ? 0 : places.get(spokenOf);
+    const choice = chooses && offered.get(chooses.of)?.[chooses.place]?.id;
+    if (place === undefined || (chooses && choice === undefined)) continue;
+    if (agreesTo !== undefined) next.agrees = place;
+    if (takesOneBack !== undefined) next.takesBack = place;
+    if (choice !== undefined) next.choice = choice;
+    if (next.choices && news.has(answer.id)) {
+      const free = withFreeIds(next.choices, [...turns, ...joined]);
+      next.choices = free.choices;
+      if (next.pick)
         next.pick = {
-          ...turn.pick,
-          choice: ids.get(turn.pick.choice) ?? turn.pick.choice,
+          ...next.pick,
+          choice: free.ids.get(next.pick.choice) ?? next.pick.choice,
         };
-      renamed.set(id, ids);
     }
     joined.push(next);
-    places.set(id, joined.length);
+    places.set(answer.id, joined.length);
+    if (next.choices) offered.set(answer.id, next.choices);
   }
-  return joined;
+  return joined.some(({ id }) => id !== undefined && news.has(id))
+    ? joined
+    : known;
 }

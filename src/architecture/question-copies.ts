@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: MIT
 /** Questions between the checkouts of one repository on this machine, until Git
- * brings them. Each checkout writes only its own ignored folder, and reads that
- * of the others: `.pymtheg/shared/talk/<question's key>/question.json` is the
- * question as that checkout knows it, one small file however often it changes;
- * what is said there about another checkout's question lies beside it. */
-import { accessSync, constants, rmSync } from "node:fs";
+ * brings them. Each checkout writes only its own ignored folder,
+ * `.pymtheg/shared/talk/<question's key>/`, and reads those of the others.
+ *
+ * `question.json` is the question as its owner has it, the checkout that
+ * asked: nobody else writes one. An answer given in another checkout is a file
+ * of its own there, written once; so is what is said (question-talk-files.ts).
+ * The owner takes both, and then they are removed. */
+import { randomBytes } from "node:crypto";
+import { accessSync, constants, readdirSync, rmdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { designFolder } from "../storage/layout.js";
 import { otherCheckouts, type OtherCheckout } from "../shared/git-folders.js";
-import {
-  answerSchema,
-  askedSchema,
-  type Answer,
-  type Asked,
-} from "./question.js";
-import { answerId } from "./question-together.js";
+import { answerSchema, askedSchema, type Answer } from "./question.js";
+import { idOf, type Loose } from "./question-together.js";
 import {
   inDesign,
   onThisMachine,
   readTalkFile,
+  stamp,
   talkFolder,
   talkNames,
   talkFiles,
@@ -28,6 +28,7 @@ import {
 } from "./question-talk-files.js";
 
 const time = z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+const id = z.string().min(1).max(300);
 const copySchema = z.object({
   /** Its record's ID there. */
   question: z.string().min(1).max(120),
@@ -35,8 +36,6 @@ const copySchema = z.object({
   situation: z.string().max(6000),
   asked: askedSchema,
   answers: z.array(answerSchema.extend({ at: time })).max(1000),
-  /** It was asked there: that checkout writes the answers into the plan. */
-  isHome: z.boolean(),
   isSetAside: z.boolean(),
   /** What stands there: the plan can say otherwise than the answers. */
   stands: z.object({ title: z.string(), text: z.string() }).optional(),
@@ -44,37 +43,82 @@ const copySchema = z.object({
   /** What is built there on the answer. */
   built: z.array(z.string().max(120)).max(50),
 });
-export type Copy = Omit<z.infer<typeof copySchema>, "answers" | "asked"> & {
+export type Copy = Omit<z.infer<typeof copySchema>, "answers"> & {
   answers: readonly Answer[];
-  asked: Asked;
 };
-const copyFile = "question.json";
+const looseSchema = z.object({
+  ...answerSchema.omit({
+    agrees: true,
+    takesBack: true,
+    choice: true,
+    id: true,
+  }).shape,
+  at: time,
+  agreesTo: id.optional(),
+  takesOneBack: id.optional(),
+  chooses: z.object({ of: id, place: z.number().int().min(0) }).optional(),
+});
+const copyFile = "question.json",
+  looseFile = /^(\d{8}T\d{9}Z-[0-9a-f]{12})\.answer\.json$/;
+const here = (root: string): TalkPlace => ({ root, base: onThisMachine });
+/** The ID of an answer given now: no two have the same. */
+export const newAnswerId = (at: string) =>
+  `${stamp(at)}-${randomBytes(6).toString("hex")}`;
 
-function readCopy(root: string, name: string): Copy | undefined {
-  const folder = talkFolder({ root, base: onThisMachine }, name, false);
+const codeOf = (error: unknown) =>
+  String((error as NodeJS.ErrnoException).code ?? "");
+const isClosed = (error: unknown) =>
+  ["EACCES", "EPERM", "EROFS"].includes(codeOf(error));
+
+export function readCopy(root: string, name: string): Copy | undefined {
+  const folder = talkFolder(here(root), name, false);
   return folder === null
     ? undefined
     : copySchema.safeParse(readTalkFile(folder, copyFile)).data;
 }
-export function ownCopies(root: string): ReadonlyMap<string, Copy> {
-  const copies = new Map<string, Copy>();
-  for (const name of talkNames({ root, base: onThisMachine })) {
-    const copy = readCopy(root, name);
-    if (copy) copies.set(name, copy);
-  }
-  return copies;
-}
-/** Keeps a copy. A checkout that cannot be written to has none: what it did is
- * in its plan, and Git carries it. */
+/** Publishes a question asked here. A checkout that cannot be written to has
+ * it in its plan all the same, and Git carries it. */
 export function keepCopy(root: string, name: string, copy: Copy) {
   try {
-    writeTalkFile({ root, base: onThisMachine }, name, copyFile, copy);
+    writeTalkFile(here(root), name, copyFile, copy);
   } catch (error) {
-    if (!["EACCES", "EPERM", "EROFS"].includes(codeOf(error))) throw error;
+    if (!isClosed(error)) throw error;
   }
 }
-const codeOf = (error: unknown) =>
-  String((error as NodeJS.ErrnoException).code ?? "");
+/** Gives an answer to a question of another checkout. */
+export function giveAnswer(
+  root: string,
+  name: string,
+  { id, ...answer }: Loose,
+) {
+  try {
+    writeTalkFile(here(root), name, `${id}.answer.json`, answer);
+  } catch (error) {
+    if (!isClosed(error)) throw error;
+    throw Object.assign(
+      Error(
+        `This answer could not be kept, and nothing was saved: ${onThisMachine} cannot be written in this worktree. Answer in the worktree that asked, or where it can.`,
+        { cause: error },
+      ),
+      { code: codeOf(error) },
+    );
+  }
+}
+/** What a checkout has of a question. Its folder is looked at once. */
+function readBoth(root: string, name: string) {
+  const folder = talkFolder(here(root), name, false),
+    loose: Loose[] = [];
+  let copy: Copy | undefined;
+  for (const file of folder === null ? [] : readdirSync(folder)) {
+    const id = looseFile.exec(file)?.[1];
+    if (id) {
+      const { data } = looseSchema.safeParse(readTalkFile(folder!, file));
+      if (data) loose.push({ ...data, id });
+    } else if (file === copyFile)
+      copy = copySchema.safeParse(readTalkFile(folder!, file)).data;
+  }
+  return { copy, loose };
+}
 
 /** Whether a checkout can take answers: into its plan and the design folder
  * alike. With one of them alone, looking at the questions would leave a change
@@ -91,73 +135,105 @@ export const canTake = (root: string) =>
     },
   );
 
-/** What the other checkouts say of a question. */
-export interface CopyThere {
+/** The other checkout that asked a question, and what it says of it. */
+export interface Owner {
   from: OtherCheckout;
   copy: Copy;
 }
-export interface Copies {
-  of: (name: string) => readonly CopyThere[];
-  all: ReadonlyMap<string, readonly CopyThere[]>;
+/** What the checkouts of this repository have of one question. */
+export interface Between {
+  owner?: Owner;
+  /** It was asked here. */
+  isOwn: boolean;
+  /** Answers given in checkouts that did not ask, this one too. */
+  loose: Loose[];
+  /** Where something is said of it. */
+  roots: string[];
+}
+export interface Checkouts {
+  of: (name: string) => Between;
+  all: ReadonlyMap<string, Between>;
   /** Checkouts that are there and cannot be read. */
   unread: readonly string[];
 }
-export function copiesElsewhere(root: string): Copies {
+const nothing = (): Between => ({ isOwn: false, loose: [], roots: [] });
+/** Of all questions, or of those alone that this checkout has something of. */
+export function betweenCheckouts(
+  root: string,
+  which: "all" | "mine" = "all",
+): Checkouts {
+  const mine = new Set(which === "mine" ? talkNames(here(root)) : []);
+  if (which === "mine" && !mine.size)
+    return { of: nothing, all: new Map(), unread: [] };
   const { others, unread } = otherCheckouts(root);
-  const all = new Map<string, CopyThere[]>();
-  for (const from of others)
+  const all = new Map<string, Between>();
+  for (const from of [undefined, ...others])
     try {
-      for (const [name, copy] of ownCopies(from.root)) {
-        const there = all.get(name);
-        if (there) there.push({ from, copy });
-        else all.set(name, [{ from, copy }]);
+      const at = from?.root ?? root;
+      for (const name of talkNames(here(at))) {
+        if (which === "mine" && !mine.has(name)) continue;
+        const one = all.get(name) ?? nothing();
+        const { copy, loose } = readBoth(at, name);
+        if (copy && from) one.owner ??= { from, copy };
+        else if (copy) one.isOwn = true;
+        one.loose.push(...loose);
+        one.roots.push(at);
+        all.set(name, one);
       }
-    } catch {
+    } catch (error) {
+      if (!from) throw error;
       unread.push(from.root);
     }
-  return { of: (name) => all.get(name) ?? [], all, unread };
+  return { of: (name) => all.get(name) ?? nothing(), all, unread };
 }
 
 /** Where a question's talk is: here, and in the checkouts that know of it. */
-export const talkPlaces = (
-  root: string,
-  there: readonly CopyThere[],
-): TalkPlace[] =>
-  [root, ...there.map(({ from }) => from.root)].flatMap((one) => [
+export const talkPlaces = (root: string, { roots }: Between): TalkPlace[] =>
+  [...new Set([root, ...roots])].flatMap((one) => [
     { root: one, base: inDesign },
-    { root: one, base: onThisMachine },
+    here(one),
   ]);
 
-/** How long a settled question is kept for the other checkouts. */
-const keptForMs = 14 * 24 * 60 * 60 * 1000;
-/** Removes what has arrived: an answer or message that the checkout which
- * asked has taken; and of the questions asked here, those the plan has no more
- * (`isThere`), and those settled long ago, which Git has brought by then. */
-export function tidyCopies(
+/** Removes what was said here of a question, once `taken` has it: the answers
+ * with their IDs, and the messages in that checkout's design. */
+export function removeTaken(
   root: string,
-  elsewhere: Copies,
-  isThere: (name: string, question: string) => boolean,
-  now = Date.now(),
+  name: string,
+  taken: { root: string; answers: readonly Answer[] },
 ) {
-  for (const [name, copy] of ownCopies(root)) {
-    const here = { root, base: onThisMachine };
-    const home = elsewhere.of(name).find((one) => one.copy.isHome);
-    const isTaken = () => {
-      if (!home) return false;
-      const taken = new Set(home.copy.answers.map(answerId));
-      const said = new Set(
-        talkFiles([{ root: home.from.root, base: inDesign }], name).keys(),
-      );
-      return (
-        copy.answers.every((turn) => taken.has(answerId(turn))) &&
-        [...talkFiles([here], name).keys()].every((file) => said.has(file))
-      );
-    };
+  const folder = talkFolder(here(root), name, false);
+  if (folder === null) return;
+  const ids = new Set(taken.answers.map(idOf)),
+    said = talkFiles([{ root: taken.root, base: inDesign }], name);
+  try {
+    for (const file of readdirSync(folder))
+      if (ids.has(looseFile.exec(file)?.[1] ?? "") || said.has(file))
+        rmSync(join(folder, file));
+    rmdirSync(folder);
+  } catch (error) {
+    // Something is left in it; or nothing here can be changed.
+    if (!isClosed(error) && codeOf(error) !== "ENOTEMPTY") throw error;
+  }
+}
+/** How long a settled question is kept for the other checkouts: Git has
+ * brought it by then. */
+const keptForMs = 14 * 24 * 60 * 60 * 1000;
+/** Removes questions asked here that the plan has no more (`isThere`), or that
+ * were settled long ago. */
+export function removeOld(
+  root: string,
+  isThere: (name: string, question: string) => boolean,
+) {
+  for (const name of talkNames(here(root))) {
+    const copy = readCopy(root, name);
+    if (!copy) continue;
     const last = copy.answers.at(-1)?.at ?? copy.asked.at ?? "";
     const isOld =
       (copy.isSetAside || copy.stands !== undefined) &&
-      now - Date.parse(last) > keptForMs;
-    if (copy.isHome ? isOld || !isThere(name, copy.question) : isTaken())
-      rmSync(talkFolder(here, name, false)!, { recursive: true, force: true });
+      Date.now() - Date.parse(last) > keptForMs;
+    if (isOld || !isThere(name, copy.question))
+      rmSync(join(talkFolder(here(root), name, false)!, copyFile), {
+        force: true,
+      });
   }
 }
