@@ -23,6 +23,15 @@ export function keepSayDraft(next: SayDraft | null) {
   keepInTab("say", next);
   for (const reader of readers) reader();
 }
+/** Puts back what did not arrive, or was taken back: before what was written
+ * since, so that neither is lost. */
+export function giveBackSayDraft(one: SayDraft) {
+  if (draft?.words.includes(one.words)) return;
+  keepSayDraft({
+    ...one,
+    words: [one.words, draft?.words].filter(Boolean).join("\n\n"),
+  });
+}
 /** Clears what was sent, and nothing that was written since. */
 export function dropSayDraft(sent: SayDraft) {
   if (draft?.words === sent.words) keepSayDraft(null);
