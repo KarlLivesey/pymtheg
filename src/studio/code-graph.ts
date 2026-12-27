@@ -3,6 +3,7 @@
 // the folders and files directly inside a folder (code-graph-folders.ts), or
 // the declarations of one file (here). Links between the shown nodes are
 // counted, never listed; a file's level reads only that file's own links.
+import { FILE_ITSELF } from "../shared/code-ties.js";
 import { FILE_PAGE_SIZE } from "../shared/graph-pages.js";
 import { extendLineStarts, lineOf } from "../shared/lines.js";
 import type { SqliteGraphStore } from "../graph/store.js";
@@ -66,7 +67,6 @@ export interface FileView {
 
 export const MORE = "@more";
 const OTHERS = "@others";
-export const FILE_ITSELF = "@file";
 /** Declaration kinds whose nested declarations are locals (folded). */
 const BODY_KINDS = new Set([
   "function",

@@ -2,6 +2,10 @@
 // What a file or a folder of the code is used by and uses, as Studio reads it:
 // the two columns beside what is in it.
 
+/** Stands for a file itself among its declarations: its imports and the code
+ * outside of any. */
+export const FILE_ITSELF = "@file";
+
 /** One declaration of another file. */
 export interface TiedName {
   /** Null for that file's own code outside any declaration. */
@@ -9,9 +13,11 @@ export interface TiedName {
   name: string;
   kind: string;
   links: number;
-  /** What joins the two, the most links first: declarations of this file as
-   * its page lists them (`@file` for the file itself). */
-  with: { id: string; kind: string; links: number }[];
+  /** What joins the two, the most links first, of `withTotal`: declarations
+   * of this file as its page lists them (`@file`, without a name, for the file
+   * itself). */
+  with: { id: string; name: string; kind: string; links: number }[];
+  withTotal: number;
   /** Each of its links has several targets, of which it is one. */
   several?: true;
 }
@@ -34,8 +40,10 @@ export interface NotKnown {
   calls: number;
   /** Calls first, then by their place. */
   first: {
-    /** The declaration it is written in, as the page lists them. */
+    /** The declaration it is written in, as the page lists them, and its name:
+     * none for the file itself. */
     id: string;
+    within: string;
     name: string;
     kind: string;
     line: number;
@@ -53,8 +61,9 @@ export interface FileTies {
   tests: { total: number; links: number; files: string[] };
   uses: Column;
   notKnown: NotKnown;
-  /** Links into libraries, and how many of them are calls. */
-  libraries: { links: number; calls: number };
+  /** Links into libraries, and how many of them are calls; of the names, as
+   * they are written, the most used calls first. */
+  libraries: { links: number; calls: number; names: string[] };
 }
 
 /** A folder, or a file that lies beside one of the folders above. */
