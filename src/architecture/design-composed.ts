@@ -28,7 +28,6 @@ import {
   setMeta,
   tracked,
   writeMetaValues,
-  writing,
   written,
   writtenRevision,
 } from "./design-marks.js";
@@ -232,7 +231,8 @@ function keptAsWritten(
 }
 
 /** Saves what a choice ends in: the store and the folder were then last the
- * same at the folder as it was read. */
+ * same at the folder as it was read. A mark of a write that stopped part way
+ * (`writing`) stays until the save that follows: the folder has some of it. */
 async function saveEnd(
   store: ArchitectureStore,
   manifest: Manifest,
@@ -251,7 +251,6 @@ async function saveEnd(
     [heldRender]: null,
     [loadedFolder]: null,
     [loading]: null,
-    [writing]: null,
     ...(lost.length
       ? {
           [leftOut]: JSON.stringify([
