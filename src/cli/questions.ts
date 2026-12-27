@@ -224,7 +224,7 @@ function detailLines(detail: QuestionDetail): string[] {
     ...(answer ? recordLines("Rests on it:", detail.rests) : []),
     ...(detail.turns.length ? ["Answers, the latest first:"] : []),
     ...detail.turns.flatMap((turn) => [
-      `  ${turn.turn}  ${said(turn.by)} · ${turn.at}`,
+      `  ${turn.turn}  ${said(turn.by)} · ${turn.at}${turn.takenBack ? " · taken back" : ""}`,
       ...(turn.choice !== undefined ? [`     chose ${turn.choice}`] : []),
       ...(turn.agrees !== undefined
         ? [
@@ -442,7 +442,7 @@ export async function questionsCommand(
       });
       data = done;
       lines = [
-        `Took your answer to ${done.question} back.${done.answer ? ` “${done.answer.title}” stands again.` : ""}${done.waitsFor ? ` It waits for ${target(done.waitsFor)}.` : ""}`,
+        `${done.already ? "Taken back before" : "Took your answer back"}: ${done.question}.${done.answer ? ` “${done.answer.title}” stands again.` : ""}${done.waitsFor ? ` It waits for ${target(done.waitsFor)}.` : ""}`,
       ];
     } else if (sub === "withdraw") {
       const done = await withdrawQuestion({

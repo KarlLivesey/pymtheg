@@ -22,6 +22,7 @@ import { waitingFor } from "./plan-waits.js";
 import {
   conversation,
   isFor,
+  lastAnswer,
   sameWho,
   meaningOf,
   questionFields,
@@ -235,7 +236,7 @@ export function questionFrom(now: Reading, record: PlanItem): Question {
           talkSince(
             root,
             talkName(record.id, asked),
-            answers.at(-1)?.at ?? asked.at ?? "",
+            lastAnswer(answers)?.at ?? asked.at ?? "",
           ),
         );
   const settledBy = plan.records
@@ -311,7 +312,7 @@ export const restingOn = (
     ),
   ]),
 ];
-export const dependents = ({ records }: PlanReading, id: string) =>
+const dependents = ({ records }: PlanReading, id: string) =>
   records
     .connectionsInto(id)
     .filter(({ kind }) => kind === "depends-on")
@@ -419,7 +420,7 @@ export async function listQuestions(
           waitsFor !== null && !answer
             ? (heldUp ??= heldUpBy(now))(record.id).length
             : 0,
-        at: (stands === "answered" ? answers.at(-1)?.at : asked.at) ?? "",
+        at: (stands === "answered" ? lastAnswer(answers)?.at : asked.at) ?? "",
       });
     }
     places.sort((a, b) => {

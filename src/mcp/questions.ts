@@ -111,7 +111,7 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
             .min(0)
             .optional()
             .describe(
-              "answer, take-back: turnsTotal as you read it; refused if another answer came since",
+              "answer, and always with take-back: turnsTotal as you read it, or turn as the answer gave it; refused if another answer came since",
             ),
           evenIfBuilt: z
             .boolean()
@@ -194,7 +194,7 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
                 ...common,
                 question: need(a.question, "question: its ID"),
                 by: who(),
-                ...(a.seen !== undefined ? { seen: a.seen } : {}),
+                seen: need(a.seen, "seen: turnsTotal as you read it"),
                 ...(a.evenIfBuilt ? { evenIfBuilt: true } : {}),
               })),
             });

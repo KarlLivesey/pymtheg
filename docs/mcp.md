@@ -1245,7 +1245,8 @@ agree. Records it is about wait for the answer only where `meanwhile` is `waits`
 `list` (the default) puts what holds up most work first.
 
 `take-back` undoes one's own last answer while nobody has said anything since:
-what waited waits again. `write` says something under a question and settles nothing. `ask-back` makes
+what waited waits again. It takes `seen`, the answer's `turn`, so that a repeated
+call never takes another one back. An offer is not taken back; give a better one. `write` says something under a question and settles nothing. `ask-back` makes
 it the other side's turn; a decision stands meanwhile. `resolve` says that an
 answered question needs no more talk: an agent's word waits for a person to
 agree, and writing again opens it. The talk goes with the design into Git, one
@@ -1352,6 +1353,7 @@ expect(pressed.replaced === "ABC");
 const undone = await call("questions", {
   action: "take-back",
   question: askedByPerson.question,
+  seen: pressed.turn,
   by: "Claude",
   person: "Sam",
 });

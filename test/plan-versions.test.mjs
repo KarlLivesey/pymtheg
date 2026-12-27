@@ -3781,6 +3781,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       assert.equal(right.answer.decision, wrong + "-answer");
       await answer(wrong, sam, { choice: "a" });
       assert.equal((await takeBack(wrong, sam)).answer.title, "Right");
+      await answer(wrong, sam, { choice: "a" });
       await write(wrong, claude, "On it");
       await assert.rejects(takeBack(wrong, sam), /Claude has written/);
       // Under what is built, it is said first, as for another answer; what
@@ -3807,15 +3808,59 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         evenIfBuilt: true,
       });
       assert.deepEqual([undone.waitsFor, undone.answer], ["person", undefined]);
-      // An offer taken back holds nothing up any more.
+      // Its number and its choices never mean another answer: the turn stays.
+      const kept3 = await readQuestion({ ...at, question: built });
+      assert.deepEqual(
+        [kept3.turnsTotal, !!kept3.turns[0].takenBack, kept3.turns[1].choice],
+        [2, true, "a"],
+      );
+      const repeat = { ...saves, question: built, by: sam, seen: 2 };
+      assert.equal((await takeBackAnswer(repeat)).already, true);
+      await answer(built, sam, { choice: "a" });
+      await assert.rejects(takeBackAnswer(repeat), /got another answer/);
+      // What the record said before comes back, not what an answer once said.
+      const { question: edited } = await ask(claude, { title: "In what?" });
+      await answer(edited, sam, { words: "Files" });
+      for (const fields of [
+        { title: "Table", note: "A table" },
+        { status: "accepted" },
+      ])
+        await changePlanVersion({
+          ...at,
+          action: "plan",
+          items: [{ item: edited + "-answer", ...fields }],
+        });
+      await answer(edited, sam, { words: "Memory" });
+      await takeBack(edited, sam);
+      const restored = (await readQuestion({ ...at, question: edited })).answer;
+      assert.deepEqual([restored.title, restored.text], ["Table", "A table"]);
+      // An offer is followed by a better one, and not taken back.
       const { question: turned } = await ask(sam, { title: "Whose?", about });
-      await answer(turned, claude, {
-        choices: [{ title: "One" }, { title: "Two" }],
-        meanwhile: "waits",
+      const either = { choices: [{ title: "One" }, { title: "Two" }] };
+      await answer(turned, claude, either);
+      await assert.rejects(takeBack(turned, claude), /Give a better one/);
+      // To resolve says something again once there is another answer; and an
+      // answer comes after all one can see, also from a clock that is ahead.
+      const { asked: when } = await readQuestion({ ...at, question: edited });
+      const ahead = new Date(Date.parse(when.at) + 60_000);
+      await writeToQuestion({
+        ...at,
+        question: edited,
+        by: claude,
+        words: "For how long?",
+        does: "asks-back",
+        now: ahead,
       });
-      assert.ok((await waits()).N8.includes(turned));
-      await takeBack(turned, claude);
-      assert.ok(!(await waits()).N8.includes(turned));
+      await answer(edited, sam, { words: "A year" });
+      const inTime = await readQuestion({ ...at, question: edited });
+      assert.deepEqual(
+        [inTime.stands, inTime.answer.title],
+        ["answered", "A year"],
+      );
+      await write(edited, sam, undefined, "resolves");
+      await answer(edited, sam, { words: "A week" });
+      await write(edited, sam, undefined, "resolves");
+      assert.ok((await readQuestion({ ...at, question: edited })).resolved);
     } finally {
       await rm(twice, { recursive: true, force: true });
     }

@@ -169,6 +169,14 @@ const answerSchema = z.looseObject({
   agrees: z.number().int().min(0).optional(),
   title: line.optional(),
   ...keptOffer,
+  /** What the decision's record said before, where no answer had said it: it
+   * was edited in the plan. */
+  stood: z
+    .looseObject({ title: z.string(), text: z.string(), status: z.string() })
+    .optional(),
+  /** It counts no more. It stays, so that no number and no choice's ID ever
+   * means another one. */
+  takenBack: z.looseObject({ by: whoSchema, at: time }).optional(),
 });
 export type Answer = z.infer<typeof answerSchema>;
 
@@ -324,6 +332,7 @@ export function conversation(
     return sameName(asked.for, by.name) ? asked.for : "person";
   };
   const read = (turn: Answer, index: number) => {
+    if (turn.takenBack) return;
     const { by, agrees } = turn;
     // Only what came before counts: a later turn never changes what an
     // earlier one meant.
@@ -493,14 +502,21 @@ export const sameTurn = (a: object, b: object) => {
     const said: Record<string, unknown> = { ...turn };
     delete said.at;
     delete said.key;
+    delete said.stood;
     return said;
   });
   return sameSortedJson(one, other);
 };
 
+/** The latest answer that counts. */
+export const lastAnswer = (answers: readonly Answer[]) =>
+  answers.findLast(({ takenBack }) => !takenBack);
+
 /** What an asker goes on with while the question is open. */
 export function goingOnWith(turns: readonly Partial<Answer>[]) {
-  const at = turns.findLastIndex(({ meanwhile }) => meanwhile === "goes-on");
+  const at = turns.findLastIndex(
+    ({ meanwhile, takenBack }) => meanwhile === "goes-on" && !takenBack,
+  );
   return at < 0 ? undefined : meaningOf(turns, at);
 }
 
