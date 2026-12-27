@@ -111,6 +111,8 @@ import {
 import { connect } from "./fixtures/mcp-graph/client.mjs";
 import { whyOf } from "../dist/architecture/questions-why.js";
 import { lookedAt } from "../dist/architecture/questions-seen.js";
+import { heardFrom, noNews } from "../dist/architecture/questions-news.js";
+import { tellingNews } from "../dist/mcp/news.js";
 import { loosened, together } from "../dist/architecture/question-together.js";
 import { otherCheckouts } from "../dist/shared/git-folders.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
@@ -4620,6 +4622,136 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await take();
         await withdrawQuestion({ ...there, question: tips, by: sam });
         assert.deepEqual(await look(), [["Coins", undefined, true]]);
+        await take();
+        // An agent hears what is new beside something else it asked for: once,
+        // at most once a minute, and it has not looked by that.
+        const { asked: navyAsked } = await readQuestion({
+          ...there,
+          question: navy,
+        });
+        let clock = Date.parse(navyAsked.at),
+          tick = 0;
+        const news = noNews(() => (clock += tick));
+        const asked4 = (reply = {}, signal = new AbortController().signal) =>
+          tellingNews({ news, root: tree }, async () => ({
+            content: [],
+            structuredContent: {},
+            ...reply,
+          }))({}, { mcpReq: { signal } });
+        const heard = async (reply) =>
+          (await asked4(reply)).structuredContent.news;
+        const aMinuteLater = async () => {
+          clock += 60_001;
+          return await heard();
+        };
+        const flint = { name: "Flint", is: "agent" };
+        const flintReads = async (question) => {
+          const read4 = [];
+          const onShown = (one) => read4.push(one);
+          await readQuestion({ ...there, question, onShown });
+          await lookedAt(there, "Flint", read4);
+        };
+        await heard();
+        heardFrom(news, "Flint");
+        const { question: fee } = await askQuestion({
+          ...there,
+          by: flint,
+          ask: askSchema.parse({ title: "Which fee?" }),
+        });
+        const fee3 = `${fee}@${name}`,
+          stood = (title) => [
+            `${fee} “Which fee?”: “${title}” stands no more. Read it.`,
+          ];
+        await answerThere(fee3, sam, { words: "Low" });
+        assert.equal(await heard(), undefined);
+        clock += 60_001;
+        assert.equal(await heard({ isError: true }), undefined);
+        // A call that is stopped, or has no room for it, uses nothing up.
+        const news4 = [`Sam answered ${fee} “Which fee?”. Read it.`];
+        await asked4({}, AbortSignal.abort());
+        clock += 60_001;
+        const full = { structuredContent: { page: "x".repeat(32_700) } };
+        assert.equal(await heard(full), undefined);
+        assert.deepEqual(await aMinuteLater(), news4);
+        assert.equal(await aMinuteLater(), undefined);
+        // Changed, and changed back, are two pieces.
+        const high = await answerThere(fee3, sam, { words: "High" });
+        assert.equal(high.seenBy, undefined);
+        assert.deepEqual(await aMinuteLater(), stood("Low"));
+        await answerThere(fee3, sam, { words: "Low" });
+        assert.deepEqual(await aMinuteLater(), stood("High"));
+        // What it did itself is no news, also when a person told it to.
+        const passed4 = { ...sam, passedOnBy: "flint" };
+        await answerThere(fee3, passed4, { words: "High" });
+        assert.equal(await aMinuteLater(), undefined);
+        // The same words again are another answer. A title stays in one line.
+        const { question: tip } = await askQuestion({
+          ...there,
+          by: flint,
+          ask: askSchema.parse({ title: "Tip”?\nQ9 “All", for: "person" }),
+        });
+        // It saw its own suggestion there, and that nothing stands yet.
+        await answerThere(`${tip}@${name}`, flint, { words: "High" });
+        await flintReads(tip);
+        for (const round of [1, 2]) {
+          await answerThere(`${tip}@${name}`, sam, { words: "Low" });
+          assert.deepEqual(
+            await aMinuteLater(),
+            [`Sam answered ${tip} “Tip'? Q9 'All”. Read it.`],
+            `round ${round}`,
+          );
+          await flintReads(tip);
+          await takeBack(`${tip}@${name}`, sam);
+          await flintReads(tip);
+          assert.equal(await aMinuteLater(), undefined);
+        }
+        // What it has read is not told; nor is a draft.
+        await answerThere(fee3, sam, { words: "None" });
+        await flintReads(fee);
+        await draftOf({ ...there, question: fee, by: sam, words: "Or tips?" });
+        assert.equal(await aMinuteLater(), undefined);
+        // It goes by the later of what it read and what it was told, also where
+        // the plan changes and nobody answers.
+        await take();
+        const item = `${fee}-answer`;
+        const change = (action, fields) =>
+          changePlanVersion({ ...there, action, ...fields });
+        const inPlan = async (does, isRead) => {
+          // Other words are proposed until they are accepted.
+          for (const fields of does.title ? [does, { status: "accepted" }] : [])
+            await change("plan", { items: [{ item, ...fields }] });
+          if (!does.title) await change(does, { item });
+          if (isRead) await flintReads(fee);
+          return aMinuteLater();
+        };
+        const planSays = [`The plan answered ${fee} “Which fee?”. Read it.`];
+        assert.equal(await inPlan({ title: "South" }, true), undefined);
+        assert.deepEqual(await inPlan({ title: "None" }), stood("South"));
+        assert.equal(await inPlan({ title: "South" }, true), undefined);
+        assert.deepEqual(await inPlan("drop"), stood("South"));
+        assert.equal(await inPlan("replan", true), undefined);
+        assert.equal(await inPlan("drop", true), undefined);
+        assert.deepEqual(await inPlan("replan"), planSays);
+        assert.deepEqual(await inPlan({ title: "None" }), stood("South"));
+        await take();
+        // With two names it is not known whose call it is: only what waits for
+        // any agent is told.
+        heardFrom(news, "Reed");
+        await answerThere(fee3, sam, { words: "Some" });
+        const { question: free } = await askQuestion({
+          ...there,
+          by: sam,
+          ask: askSchema.parse({ title: "Who is free?" }),
+        });
+        assert.deepEqual(await aMinuteLater(), [
+          `${free} “Who is free?” waits for an agent. Read it.`,
+        ]);
+        news.names.delete("reed");
+        assert.deepEqual(await aMinuteLater(), stood("None"));
+        // After a long look the next one waits a hundred times as long.
+        tick = 1000;
+        await aMinuteLater();
+        assert.ok(news.nextLook - clock >= 100_000);
         await take();
         // What is said only here stays here, whoever reads it, until a person
         // shares words of their own; then what they name is gone.

@@ -21,6 +21,7 @@ import {
   type Question,
 } from "../architecture/questions-read.js";
 import { discardDrafts, draftOf } from "../architecture/questions-drafts.js";
+import { heardFrom } from "../architecture/questions-news.js";
 import { lookedAt } from "../architecture/questions-seen.js";
 import { whyOf } from "../architecture/questions-why.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
@@ -188,6 +189,7 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
         else if (isWrite)
           await agentWorkspace.trustForFirstWrite(workspace, undefined);
         const root = await projectRoot(workspace.root);
+        if (a.by) heardFrom(workspace.news, a.by);
         // What asks why changes nothing.
         const taken =
           a.action === "why"
