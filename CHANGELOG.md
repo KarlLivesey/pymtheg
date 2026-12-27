@@ -1,5 +1,30 @@
 # Changes
 
+## 0.9.22
+
+Ask an agent or a person from anywhere in Studio, and see and answer what is asked in any worktree of the repository.
+
+Upgrading from 0.9.21 does not change your planning database. All files are indexed again once, at the next sync, which can take a while on a large project; the result is the same.
+
+### Questions
+
+- Ask in Studio from wherever you are: **Ask** at the foot of the rail, in the phone's menu or in Plan > Questions, or the key A. Write one line and press Enter. It goes to an agent unless you choose somebody else, and is about the record, the line of a design or the code file you are in, unless you take that off. "Undo" takes the question back (#2836).
+- A question asked in one worktree of a repository is seen and answered in the others at once, on the command line, by agents and in Studio, without a commit. It is called `Q1@name` there. If the decision was edited in the plan in the meantime, the edit stands, and both sides are told (#2833).
+- While you work elsewhere in Studio, a line says so when something new waits for you: a question, a reply, or a word that something is resolved. "Look" opens it, "Later" puts it away, and it goes by itself after 20 seconds in which you could see it. The number at Home stays (#2842).
+- In a worktree that has no plan of its own yet, Home and Plan > Questions show what is asked in the others, and you can answer it there (#2842).
+- An agent that has read an answer is told at its next look if that answer was changed or taken back since. Whoever changes it sees which agents had read it. Agents have to give their name (`--agent NAME`, over MCP `by`) for this (#2841).
+- The list of questions comes in about half the time in a repository with many worktrees and questions (#2844).
+
+### Fixes
+
+- After you answered a question that was added as a plain record (`plan add --kind question`), its decision and what had waited for it stood under "Needs attention" as "a linked record changed". That is gone for these too (#2843).
+- If a write of the design files stopped part way and somebody edited one of them just then, you were told to mend the plan's order by hand. Now you are asked which version stands (#2840).
+- "10 worth a look" opens the finding also if another check ends at that moment (#2839).
+
+### For scripts
+
+- Studio's HTTP interface has `/api/questions/ask` and `/api/questions/withdraw` (POST) (#2836).
+
 ## 0.9.21
 
 Questions are now in Studio: see what waits for your answer as soon as you open it, answer with one press or in your own words, and go on with the talk under it. To ask a new question you still need the command line or an agent.
