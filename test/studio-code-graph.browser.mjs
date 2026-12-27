@@ -939,9 +939,9 @@ try {
   );
   // Nothing follows the files in this Studio: it says so, with the way out.
   await expect(graph.locator(".reindex-code")).toContainText(
-    "does not follow changes to the files here",
+    "The code is as it was when it was last read.",
   );
-  await graph.getByRole("button", { name: "Re-index code" }).press("Enter");
+  await graph.getByRole("button", { name: "Read it again" }).press("Enter");
   const told = graph.locator(".reindex-code");
   const cancel = told.getByRole("button", { name: "Cancel indexing" });
   await expect(cancel).toBeVisible();
@@ -958,7 +958,7 @@ try {
   for (const text of ["did not finish: the graph worker ended", ...notices])
     await expect(told).toContainText(text);
   await page.unroute("**/api/code-index");
-  await graph.getByRole("button", { name: "Re-index code" }).press("Enter");
+  await graph.getByRole("button", { name: "Read it again" }).press("Enter");
   await search.focus();
   await expect(graph.getByText("Nothing matches “adds tax”.")).toBeVisible();
   await expect(search).toBeFocused();

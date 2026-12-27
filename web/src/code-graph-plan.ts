@@ -37,8 +37,9 @@ export function planRequest(
   if (level.type === "folder" && "nodes" in data && !("focus" in data))
     return {
       type: "folder",
-      dir: level.dir,
+      dir: data.dir,
       nodes: data.nodes.map((n) => n.id),
+      ...(data.dir === level.dir ? {} : { from: level.dir }),
     };
   if (level.type === "file") return { type: "file", path: level.path };
   if ("focus" in data)

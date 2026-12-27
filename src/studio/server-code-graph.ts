@@ -106,6 +106,7 @@ function request(url: URL): CodeGraphRequest | null {
         dir: parameter(url, "dir"),
         offset,
         anchor,
+        enter: url.searchParams.get("enter") === "1",
       };
     }
     case "/api/code-graph/file": {
@@ -446,7 +447,12 @@ function levelRequest(raw: unknown): PlanLevelRequest {
   };
   switch (v.type) {
     case "folder":
-      return { type: "folder", dir: text(v.dir), nodes: nodes(v.nodes) };
+      return {
+        type: "folder",
+        dir: text(v.dir),
+        nodes: nodes(v.nodes),
+        ...(v.from === undefined ? {} : { from: text(v.from) }),
+      };
     case "file":
       return { type: "file", path: text(v.path) };
     case "plan":

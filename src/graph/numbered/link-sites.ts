@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { STRUCTURE } from "../store-rollup.js";
+import { counted, membersOf } from "./link-sql.js";
 import { fileOf, read, symbolAt, symbolId, wordAt } from "./read.js";
 import { statement, type NumberedStore } from "./store.js";
 import { textOf } from "./text.js";
@@ -21,8 +21,6 @@ export interface LinkSite {
   start: number;
   stop: number;
 }
-const counted = `l.kind IS NOT (SELECT id FROM word WHERE text='${STRUCTURE}')`;
-const membersOf = "link l CROSS JOIN candidate c ON c.link=l.id";
 const sites = {
   in: `SELECT l.source AS other,l.id,l.kind,l.start,l.stop FROM link l WHERE l.target=:id AND ${counted}
     UNION ALL SELECT l.source,l.id,l.kind,l.start,l.stop FROM candidate c CROSS JOIN link l ON l.id=c.link

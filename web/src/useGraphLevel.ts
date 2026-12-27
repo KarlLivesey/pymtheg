@@ -33,6 +33,7 @@ interface Status {
  * (the node ID) is unchanged. Never carry links across that change. */
 function sameChildren(a: FolderNodes, b: FolderNodes) {
   return (
+    a.dir === b.dir &&
     a.page === b.page &&
     a.more === b.more &&
     a.nodes.length === b.nodes.length &&
@@ -164,7 +165,7 @@ export function useGraphLevel(level: Level, codeChanges: number) {
     else {
       // Nodes first; the links between them follow when counted.
       const query =
-        "?dir=" +
+        "?enter=1&dir=" +
         encodeURIComponent(level.dir) +
         (level.anchor
           ? "&anchor=" + encodeURIComponent(level.anchor)

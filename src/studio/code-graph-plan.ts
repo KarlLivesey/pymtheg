@@ -23,7 +23,14 @@ import { loadDesignTextForRead } from "../architecture/design-read.js";
 
 /** The level being shown, with the ids of its nodes (as the graph names them). */
 export type PlanLevelRequest =
-  | { type: "folder"; dir: string; nodes: string[] }
+  | {
+      type: "folder";
+      dir: string;
+      nodes: string[];
+      /** The folder that was asked for, where `dir` is the first below it with
+       * a choice: what is planned in between, with no code yet, is shown. */
+      from?: string;
+    }
   | { type: "file"; path: string }
   | { type: "plan"; item: string }
   /** A focus or path: its declarations, as `file\u0000identity`. */
@@ -184,6 +191,58 @@ export async function planLevel(
       if (offset + PAGE >= page.total) return;
     }
   };
+  /** Draws what is planned below a folder where `isUnshown` says that no node
+   * here holds it: its code is not there yet. */
+  const drawUnshown = async (
+    dir: string,
+    isUnshown: (path: string) => boolean,
+  ) => {
+    const unshown = new Map<string, PlannedRow>();
+    // What each record below is part of, to fold parts across records
+    // that are not drawn themselves.
+    const parentOf = new Map<string, string>();
+    for (let offset = 0; ; offset += PAGE) {
+      const page = await plannedAtPath({
+        ...asked,
+        path: dir,
+        offset,
+        limit: PAGE,
+        counts: false,
+      });
+      for (const item of page.items) {
+        if (item.parent) parentOf.set(item.item, item.parent);
+        if (
+          item.path !== undefined &&
+          isUnshown(item.path) &&
+          plannedCode(item)
+        )
+          unshown.set(item.item, item);
+      }
+      if (offset + PAGE >= page.total) break;
+    }
+    // A part folds into the topmost of its ancestors drawn here (a cycle
+    // stops after a few steps).
+    const hostOf = (item: PlannedRow) => {
+      let host: string | undefined;
+      let ancestor = item.parent;
+      for (let step = 0; ancestor && step < 64; step++) {
+        if (unshown.has(ancestor)) host = ancestor;
+        ancestor = parentOf.get(ancestor);
+      }
+      return host;
+    };
+    for (const item of unshown.values()) if (!hostOf(item)) drawHere(item);
+    for (const item of unshown.values()) {
+      const host = hostOf(item);
+      if (host && !holder.has(item.item)) holder.set(item.item, "plan:" + host);
+    }
+  };
+  const drawPlannedIn = async (dir: string) => {
+    if (dir) return drawPlaced(dir);
+    await visitUnplaced(asked, (item) => {
+      if (plannedCode(item)) drawHere(item);
+    });
+  };
   if (level.type === "folder") {
     // Every child on screen in one read of each kind: code under it, and
     // items planned under it (with counts over all of them).
@@ -258,50 +317,21 @@ export async function planLevel(
     });
     if (under.total > shownUnder) {
       const shown = new Set(level.nodes);
-      const unshown = new Map<string, PlannedRow>();
-      // What each record below is part of, to fold parts across records
-      // that are not drawn themselves.
-      const parentOf = new Map<string, string>();
-      for (let offset = 0; ; offset += PAGE) {
-        const page = await plannedAtPath({
-          ...asked,
-          path: level.dir,
-          offset,
-          limit: PAGE,
-          counts: false,
-        });
-        for (const item of page.items) {
-          if (item.parent) parentOf.set(item.item, item.parent);
-          const below = item.path?.slice(prefix.length) ?? "";
-          if (below && !shown.has(below.split("/")[0]!) && plannedCode(item))
-            unshown.set(item.item, item);
-        }
-        if (offset + PAGE >= page.total) break;
-      }
-      // A part folds into the topmost of its ancestors drawn here (a cycle
-      // stops after a few steps).
-      const hostOf = (item: PlannedRow) => {
-        let host: string | undefined;
-        let ancestor = item.parent;
-        for (let step = 0; ancestor && step < 64; step++) {
-          if (unshown.has(ancestor)) host = ancestor;
-          ancestor = parentOf.get(ancestor);
-        }
-        return host;
-      };
-      for (const item of unshown.values()) if (!hostOf(item)) drawHere(item);
-      for (const item of unshown.values()) {
-        const host = hostOf(item);
-        if (host && !holder.has(item.item))
-          holder.set(item.item, "plan:" + host);
-      }
+      await drawUnshown(level.dir, (path) => {
+        const below = path.slice(prefix.length);
+        return !!below && !shown.has(below.split("/")[0]!);
+      });
     }
     // Planned in this folder itself; at the project, the unplaced items.
-    if (level.dir) await drawPlaced(level.dir);
-    else
-      await visitUnplaced(asked, (item) => {
-        if (plannedCode(item)) drawHere(item);
-      });
+    await drawPlannedIn(level.dir);
+    const { from } = level;
+    if (from !== undefined && from !== level.dir) {
+      await drawUnshown(
+        from,
+        (path) => path !== level.dir && !path.startsWith(prefix),
+      );
+      if (!from) await drawPlannedIn(from);
+    }
   } else if (level.type === "file" || level.type === "declarations") {
     const visible = level.type === "declarations" ? new Set(level.nodes) : null;
     const paths =

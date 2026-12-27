@@ -9,8 +9,15 @@ import { STRUCTURE } from "../store-rollup.js";
 import { queryLimit } from "../store-symbols.js";
 import type * as view from "../store-view.js";
 import { problemStatus } from "../store-schema.js";
-import { fileOfKey, firstKey } from "./keys.js";
+import { fileOfKey } from "./keys.js";
 import { linkId, openLinks } from "./link-rows.js";
+import {
+  bounds,
+  counted,
+  membersOf,
+  standsForFile,
+  within,
+} from "./link-sql.js";
 import {
   symbolsNamed,
   idList,
@@ -71,9 +78,6 @@ export const adjacentProblems = (store: NumberedStore, path: string) =>
     ).get(textColumn(path)) as ReturnType<typeof view.adjacentProblems>;
   });
 
-/** The symbol that stands for the file itself. */
-const FILE_SYMBOL =
-  "k.text IN ('file','module') AND s.key IN ('file','module')";
 export const fileDeclarations = (
   store: NumberedStore,
   path: string,
@@ -83,7 +87,7 @@ export const fileDeclarations = (
       store,
       `SELECT ${symbolId("s")} AS id,s.name,s.identity,k.text AS kind,s.start,s.stop,
          json_extract(s.data,'$.scoped') AS scoped,json_extract(s.data,'$.doc') AS doc
-       FROM ${rows.symbol} s ${besideSymbols} WHERE s.id>=? AND s.id<? AND NOT (${FILE_SYMBOL}) ORDER BY s.public`,
+       FROM ${rows.symbol} s ${besideSymbols} WHERE s.id>=? AND s.id<? AND NOT ${standsForFile("s")} ORDER BY s.public`,
     )
       .all(...fileKeys(fileNumber(store, path) ?? -1))
       .map((row) => ({
@@ -102,7 +106,7 @@ export const fileNote = (store: NumberedStore, path: string): string | null =>
     const row = statement(
       store,
       `SELECT json_extract(s.data,'$.doc') AS doc FROM ${rows.symbol} s ${besideSymbols}
-       WHERE s.id>=? AND s.id<? AND ${FILE_SYMBOL} LIMIT 1`,
+       WHERE s.id>=? AND s.id<? AND ${standsForFile("s")} LIMIT 1`,
     ).get(...fileKeys(fileNumber(store, path) ?? -1));
     return (row?.doc as string | null | undefined) ?? null;
   });
@@ -124,9 +128,6 @@ export const declarationLabels = (
       })),
   );
 
-/** Every link counts here but `contains`, which records nesting. */
-const counted = `l.kind IS NOT (SELECT id FROM word WHERE text='${STRUCTURE}')`;
-const membersOf = "link l CROSS JOIN candidate c ON c.link=l.id";
 type Named = Record<string, SQLInputValue>;
 /** The rows of grouped links `g`, with the text of what they name by number
  * and the public ids of their `source` and `target`. */
@@ -154,12 +155,6 @@ const groupedLinks = (
     }));
 /** One target before a set of several. */
 const singleFirst = "g.class='all-of'";
-/** Bounds of a file's rows, by name: SQLite takes named or placed values. */
-function bounds(store: NumberedStore, path: string) {
-  const file = fileNumber(store, path) ?? -1;
-  return { first: firstKey(file), end: firstKey(file + 1) };
-}
-const within = (key: string) => `${key}>=:first AND ${key}<:end`;
 
 export const linksFromFile = (
   store: NumberedStore,

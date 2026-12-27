@@ -347,8 +347,10 @@ Reloading the tab keeps your place in the graph and reads the latest design.
 ## See the code as a graph
 
 **Code** shows the project's last code index one level at a time, from
-folders and files to the declarations in a file. When auto-sync is off or
-unavailable, choose **Re-index code** to build or refresh the graph. You can
+folders and files to the declarations in a file. It begins where there is
+something to choose from: a folder that holds only one other is gone through.
+When auto-sync is off or unavailable, a line below the graph says that the code
+is as it was when it was last read; choose **Read it again** there. You can
 keep browsing an existing graph, cancel indexing or leave and return to see
 progress. The bar tracks the current phase. When a phase reports individual
 files, Studio shows the count and the last file processed.
@@ -878,10 +880,10 @@ Choose **Link** on the matching declaration to add it.
 If a linked declaration is missing after a rename, use **Link action** to
 choose the missing link. Search for its replacement, preview the source and
 choose **Replace** to keep the same link and its history.
-When auto-sync is off or unavailable, choose **Read it again**, or
-**Re-index code** in **Code**. You can
+When auto-sync is off or unavailable, choose **Read it again**, here or in
+**Code**. You can
 leave and return to see progress or choose **Cancel indexing** to stop
-the manual run. Run **Re-index code** again to finish an interrupted index.
+the manual run. Choose **Read it again** to finish an interrupted index.
 `pymtheg link check` also re-indexes.
 
 **Plan** lists every record on one line. **Next** shows what can be built, in

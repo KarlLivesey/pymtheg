@@ -591,6 +591,8 @@ test("the code graph shows a folder's children with their links counted, a file'
         "export function box(n: number) {\n  return n;\n}\nexport const go = (x: any) => x.start();\n",
       "ui/page.ts":
         'import { box } from "./parts/box";\nexport function page() {\n  return box(1) + box(2);\n}\n',
+      "deep/only/one.ts": "export const one = 1;\n",
+      "deep/only/two.ts": "export const two = 2;\n",
       "ui/test/box.test.ts": 'import { box } from "../parts/box";\nbox(3);\n',
     })) {
       await mkdir(dirname(join(dir, path)), { recursive: true });
@@ -674,6 +676,14 @@ test("the code graph shows a folder's children with their links counted, a file'
         (e) => e.from === main.id && e.to.startsWith("file:service/pricing/"),
       ),
     );
+    // A folder that is all there is is gone through, where that is asked for.
+    const entered = await get("folder?enter=1&dir=deep");
+    assert.deepEqual(
+      [entered.dir, entered.nodes.map(({ label }) => label)],
+      ["deep/only", ["one.ts", "two.ts"]],
+    );
+    assert.equal((await get("folder-links?enter=1&dir=deep")).dir, "deep/only");
+    assert.equal((await get("folder?enter=1&dir=service")).dir, "service");
     // The columns beside a file: names at both ends, tests apart, and what is
     // not known with its line and why.
     const beside = await get("file-ties?path=service/main.go");
@@ -899,6 +909,17 @@ test("the code graph shows a folder's children with their links counted, a file'
     const ahead = await level({ type: "folder", dir: "", nodes: ["service"] });
     assert.deepEqual(
       ahead.planned.map((i) => i.title),
+      ["Billing"],
+    );
+    // Shown as well from the folder that Studio went on into.
+    const within = await level({
+      type: "folder",
+      dir: "service",
+      nodes: ["main.go", "pricing"],
+      from: "",
+    });
+    assert.deepEqual(
+      within.planned.map((i) => i.title),
       ["Billing"],
     );
   } finally {
