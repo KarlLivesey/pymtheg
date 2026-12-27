@@ -9,7 +9,10 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { QuestionPage } from "../../../src/studio/questions-protocol";
+import type {
+  FeedbackPage,
+  QuestionPage,
+} from "../../../src/studio/questions-protocol";
 import { counted } from "../app-helpers";
 import { useRead } from "../home/useRead";
 import { Button } from "../ui/Button";
@@ -41,7 +44,7 @@ export function NewWaiting({
   const as = asYou(useYourName());
   // Something else is said: it is told anew, and the older is not shown.
   const key = news.map((one) => `${one.question} ${one.said}`).join();
-  const read = useRead<QuestionPage>(
+  const read = useRead<({ kind: "question" } & QuestionPage) | FeedbackPage>(
     only
       ? `questions/one?question=${encodeURIComponent(only)}&limit=1${as}`
       : null,
@@ -52,9 +55,9 @@ export function NewWaiting({
   const text = one
     ? lastWords(one)
     : news.length > 1
-      ? `${news.length} new questions`
+      ? `${news.length} new for you`
       : only && read.error
-        ? "A new question"
+        ? "Something new for you"
         : "";
   // What is told stays until the next is there: nothing goes from under the
   // pointer or the focus while it is read.
@@ -67,7 +70,12 @@ export function NewWaiting({
   if (!news.length) {
     if (told) setTold(null);
   } else if (text && told?.key !== key)
-    setTold({ key, news, text, held: one?.holdsUp.total ?? 0 });
+    setTold({
+      key,
+      news,
+      text,
+      held: one?.kind === "question" ? one.holdsUp.total : 0,
+    });
   const isShown = !!told,
     toldKey = told?.key ?? "";
   // Its time stands still while one aims at it, has the focus in it, or does

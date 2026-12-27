@@ -33,6 +33,13 @@ export function aboutHere(
   };
 }
 
+/** The declaration that is chosen in Code, by the graph's ID; else "". */
+export function symbolHere(): string {
+  const here = readAddress(location.hash);
+  const chosen = (here?.view === "code" && here.selected) || "";
+  return chosen.startsWith("symbol:") ? chosen : "";
+}
+
 /** What a question from an answer to "why" is about; null for words. */
 export function aboutOf({ is, about, place }: WhyPage): AskedAbout | null {
   if (is === "record") return { of: "record", id: recordId(about) };

@@ -8,7 +8,7 @@ import { keepFocus } from "../home/NotRead";
 import { Button } from "../ui/Button";
 import { withMod } from "../ui/keys";
 import { tellDone } from "../ui/undo";
-import { withdrawAsked } from "./AskDialog";
+import { withdrawAsked } from "./AskForm";
 import { dropWhyDraft, keepWhyDraft, useWhyDraft } from "./answer-drafts";
 import type { AskedAbout } from "./asked-about";
 import { forWhom } from "./question-words";

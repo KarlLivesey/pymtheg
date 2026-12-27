@@ -35,6 +35,7 @@ function follow(reader: () => void) {
 /** The one that is begun, the same in every dialog. */
 export const useAskDraft = () => useSyncExternalStore(follow, () => draft);
 
+export const askDraft = () => draft;
 export function keepAskDraft(next: AskDraft | null) {
   draft = next;
   keepInTab("ask", next);

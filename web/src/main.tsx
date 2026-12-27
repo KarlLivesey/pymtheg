@@ -72,8 +72,13 @@ import { footSigns, placeNames } from "./Rail";
 import { KeysDialog, SettingsDialog } from "./StudioDialogs";
 import { HistorySpaceDialog } from "./HistorySpaceDialog";
 import { browsed } from "./useAddress";
-import { AskDialog, withdrawAsked } from "./questions/AskDialog";
-import { aboutHere, type AskedAbout } from "./questions/asked-about";
+import { withdrawAsked } from "./questions/AskForm";
+import { SayPanel, takeBackSaid, type Saying } from "./questions/SayPanel";
+import {
+  aboutHere,
+  symbolHere,
+  type AskedAbout,
+} from "./questions/asked-about";
 import { useYourName } from "./questions/your-name";
 import { NewWaiting } from "./questions/NewWaiting";
 import { useNewWaiting } from "./questions/useNewWaiting";
@@ -119,6 +124,9 @@ import { NoSession } from "./NoSession";
 import { tellDone } from "./ui/undo";
 import { UndoLine } from "./ui/UndoLine";
 import { useCheckAsIEdit } from "./useCheckAsIEdit";
+
+/** Counts the panels in which something was said. */
+let panels = 0;
 
 function App() {
   const [tryOpen, setTryOpen] = useState(false);
@@ -640,20 +648,35 @@ function App() {
   const waiting = useDesignWaiting(refused, planningChange.count);
   const [versionsOpen, setVersionsOpen] = useState(false);
   if (versionsOpen && !waiting) setVersionsOpen(false);
-  /** What a question that is being asked is about, as far as one sees it. */
-  const [asking, setAsking] = useState<{ about: AskedAbout | null } | null>(
-    null,
-  );
+  /** What is being said, and what it is about, as far as one sees it. */
+  const [saying, setSaying] = useState<{
+    as: Saying;
+    about: AskedAbout | null;
+    /** The declaration that is chosen in Code. */
+    symbol: string;
+    /** Which panel it is: one that was closed closes no other. */
+    opened: number;
+    call: number;
+    from: HTMLElement | null;
+  } | null>(null);
   const yourName = useYourName();
   // While the questions are awaited Git may still have a name.
   const { value: questionsRead, error: questionsUnread } =
     waitingQuestions.list;
   const isUnknown =
     !yourName && !questionsRead?.you && !!(questionsRead || questionsUnread);
-  const startAsking = () =>
-    setAsking({
-      about: aboutHere(relativePath(project?.root, file), value, cursor),
-    });
+  const say = (as: Saying) =>
+    setSaying((now) => ({
+      ...(now ?? {
+        about: aboutHere(relativePath(project?.root, file), value, cursor),
+        from: document.activeElement as HTMLElement | null,
+        symbol: symbolHere(),
+        opened: ++panels,
+      }),
+      as,
+      call: (now?.call ?? 0) + 1,
+    }));
+  const saySomething = () => say("feedback");
   const openDialogs = {
     setupOpen,
     help,
@@ -672,7 +695,6 @@ function App() {
     keysOpen,
     preferencesOpen,
     versionsOpen,
-    askOpen: asking && (isUnknown ? "who" : "question"),
   };
   const modalOpen = Object.values(openDialogs).some(Boolean);
   const editDifference = useCallback(
@@ -701,7 +723,6 @@ function App() {
     setKeysOpen(false);
     setPreferencesOpen(false);
     setVersionsOpen(false);
-    setAsking(null);
   };
   const goOnFromDialog = useDialogFocus(openDialogs, closeDialogs);
   // Back and Forward leave a dialog as Escape does: its form is kept. In Designs
@@ -831,13 +852,13 @@ function App() {
         main={main}
         onGo={places.go}
         onKeys={() => setKeysOpen(true)}
-        onAsk={startAsking}
+        onSay={say}
         foot={[
           {
-            label: "Ask",
-            key: "A",
-            icon: footSigns.ask,
-            onSelect: startAsking,
+            label: "Say something",
+            key: "F",
+            icon: footSigns.say,
+            onSelect: saySomething,
           },
           // On a phone the header has no room for it.
           ...(asksTrust && phone
@@ -1136,7 +1157,7 @@ function App() {
                 }
                 openView={places.openView}
                 questions={waitingQuestions}
-                onAsk={startAsking}
+                onAsk={saySomething}
                 onOpenSource={(file) => {
                   askPlace("line");
                   void openFile(file);
@@ -1412,25 +1433,43 @@ function App() {
           places.open({ view: "plan", show: "questions", question })
         }
       />
-      {asking && (
-        <AskDialog
-          about={asking.about}
+      {saying && !modalOpen && (
+        <SayPanel
+          key={saying.opened}
+          as={saying.as}
+          about={saying.about}
+          symbol={saying.symbol}
+          call={saying.call}
+          from={saying.from}
           isUnknown={isUnknown}
+          list={waitingQuestions.list.value}
+          onTurn={say}
+          onClose={() =>
+            setSaying((now) => (now?.opened === saying.opened ? null : now))
+          }
           onFailed={(why) =>
             tellDone({
-              text: `${why} It is kept: open Ask again`,
+              text: `${why} It is kept: open Say something again`,
               here: () => false,
             })
           }
-          list={waitingQuestions.list.value}
-          onClose={() => setAsking((now) => (now === asking ? null : now))}
-          onAsked={({ said, question, by }) => {
+          onSaid={({ said, question, by, restore }, as) => {
             const from = places.moves();
+            waitingQuestions.readAgain();
             tellDone({
               text: said,
               look: () =>
                 places.open({ view: "plan", show: "questions", question }),
-              undo: () => withdrawAsked(question, by),
+              undo: async () => {
+                await (as === "feedback" ? takeBackSaid : withdrawAsked)(
+                  question,
+                  by,
+                );
+                waitingQuestions.readAgain();
+                if (!restore) return;
+                restore();
+                say(as);
+              },
               here: () => places.moves() === from,
             });
           }}

@@ -19,6 +19,7 @@ import { sentenceOf } from "./happened-words";
 import { HappenedNow } from "./HappenedNow";
 import { periodOf, periodsOf, useToday, type PeriodId } from "./periods";
 import { WhatHappened } from "./WhatHappened";
+import { usePhone } from "../useCompactArchitecture";
 import { useRead } from "./useRead";
 import { useOpenQuestion, WaitsForYou, withAnswers } from "./WaitsForYou";
 import "./home.css";
@@ -80,6 +81,9 @@ export function Home({
   const nextRead = useRead<PlanList>(planOf("next", nextShown), round);
   const wrong = useRead<PlanList>(planOf("attention", wrongShown), round);
   const question = useOpenQuestion(waiting);
+  const isPhone = usePhone(),
+    feedback =
+      waiting.list.value?.yours?.filter((one) => one.isFeedback).length ?? 0;
   const isDays = address.show === "days";
   const today = useToday();
   const periods = periodsOf(today, data?.history?.since ?? null);
@@ -159,12 +163,11 @@ export function Home({
         <div className="home-top">
           {failed && <NotRead error={failed} rows={0} onRetry={retry} />}
           <HappenedNow
-            sentence={sentenceOf(
-              nextRead.value,
-              happened.value,
-              told,
-              waiting.count,
-            )}
+            sentence={sentenceOf(nextRead.value, happened.value, told, {
+              questions: waiting.count - feedback,
+              feedback,
+              isShort: isPhone,
+            })}
             isAwaited={
               !isFirstKnown ||
               !(nextRead.value || nextRead.error) ||

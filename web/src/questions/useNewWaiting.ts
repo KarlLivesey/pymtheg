@@ -3,7 +3,7 @@
 // reply, a word that something is resolved. It is told by what waited at the
 // last read, not by the clock: what others wrote yesterday can come in today.
 import { useState } from "react";
-import type { QuestionsPage } from "../../../src/studio/questions-protocol";
+import type { TalkPage } from "../../../src/studio/questions-protocol";
 
 /** A question there is something new of, and what was last said to it. */
 export interface News {
@@ -11,7 +11,7 @@ export interface News {
   said: string;
 }
 interface Known {
-  page: QuestionsPage;
+  page: TalkPage;
   /** What was last said to each that waited. */
   said: ReadonlyMap<string, string>;
   /** All of it that was here before: nothing is told twice. */
@@ -20,7 +20,7 @@ interface Known {
   news: readonly string[];
 }
 
-function after(before: Known | null, page: QuestionsPage): Known {
+function after(before: Known | null, page: TalkPage): Known {
   const yours = page.yours ?? [];
   const said = new Map(yours.map((one) => [one.question, one.said]));
   // What waited already is no news, nor is it for somebody else.
@@ -41,7 +41,7 @@ function after(before: Known | null, page: QuestionsPage): Known {
 }
 
 export function useNewWaiting(
-  page: QuestionsPage | null,
+  page: TalkPage | null,
   /** What waits is on the screen: it is seen there. */
   isSeen: boolean,
 ): {

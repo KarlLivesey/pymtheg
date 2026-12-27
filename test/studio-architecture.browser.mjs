@@ -78,7 +78,7 @@ try {
   // many records there are of each.
   await expect(
     page.getByRole("group", { name: "Views of the plan" }).getByRole("button"),
-  ).toHaveText(["List", "Map", "Versions", "Questions"]);
+  ).toHaveText(["List", "Map", "Versions", "Talk"]);
   await page.getByRole("button", { name: /^Filters/ }).click();
   const kinds = page.getByLabel("Record type");
   await expect(kinds.locator('option[value="requirement"]')).toHaveText(
@@ -412,8 +412,8 @@ try {
     pick: { choice: "a", why: "simplest" },
   });
   const { question: store } = await asked("How do I store the baskets?");
-  await page.getByRole("button", { name: "Questions", exact: true }).click();
-  const list = page.getByRole("navigation", { name: "Questions" });
+  await page.getByRole("button", { name: "Talk", exact: true }).click();
+  const list = page.getByRole("navigation", { name: "Talk" });
   await list.getByRole("button", { name: /Where does a refund go/ }).click();
   await expect(page).toHaveURL(new RegExp(`question=${refund}$`));
   const words = page.getByRole("textbox", {
@@ -717,11 +717,9 @@ try {
   await asked("Which sail is it?", { choices: [{ title: "The red one" }] });
   await asked("Which knot is it?");
   const homeLink = page.getByRole("link", { name: "Home", exact: true });
-  await expect(homeLink).toHaveAccessibleDescription(
-    "2 questions wait for you",
-  );
+  await expect(homeLink).toHaveAccessibleDescription("2 wait for you");
   await expect(
-    page.getByRole("button", { name: "Questions", exact: true }),
+    page.getByRole("button", { name: "Talk", exact: true }),
   ).toHaveAccessibleDescription("2 wait for you");
   await homeLink.click();
   const waits = page.getByRole("region", { name: "Waits for you" });
@@ -752,9 +750,7 @@ try {
   await words.fill("The old flag");
   await words.press("ControlOrMeta+Enter");
   await expect(saidThere).toHaveText("Decided: The old flag");
-  await expect(homeLink).toHaveAccessibleDescription(
-    "1 question waits for you",
-  );
+  await expect(homeLink).toHaveAccessibleDescription("1 waits for you");
   // Something new for them is said where they are, once, and not what they did
   // themselves; the number stays when it goes.
   const fresh = page.getByRole("region", { name: "New for you" }),
@@ -810,9 +806,7 @@ try {
   await writes();
   await later.click();
   await expect(fresh.getByRole("button")).toHaveCount(0);
-  await expect(homeLink).toHaveAccessibleDescription(
-    "2 questions wait for you",
-  );
+  await expect(homeLink).toHaveAccessibleDescription("2 wait for you");
   // Nothing points at it any more.
   await page.mouse.move(0, 0);
   // The time of one runs out while the next is read: that is still told.
@@ -877,9 +871,16 @@ try {
   await happenedAgain;
   // One asks from where one is, about what is there, and stays; a question
   // that was only begun waits for one, and an asked one can be taken back.
-  const ask = page.getByRole("dialog", { name: "Ask" }),
+  const ask = page.getByRole("region", { name: "Say something" }),
     asksWhat = ask.getByLabel("Your question"),
-    done = page.getByRole("region", { name: "Just done" });
+    done = page.getByRole("region", { name: "Just done" }),
+    startAsking = async () => {
+      await page
+        .getByRole("button", { name: "Say something", exact: true })
+        .last()
+        .click();
+      await ask.getByRole("button", { name: "A question" }).click();
+    };
   await changePlanVersion({
     root,
     action: "plan",
@@ -915,6 +916,16 @@ try {
     route.fulfill({ status: 404, json: { error: "No such record." } }),
   );
   await page.locator(".plan-row").filter({ hasText: "Cart store" }).click();
+  await expect(page.getByText(/Couldn’t open/)).toBeVisible();
+  // It stays said when the plan is read again.
+  await changePlanVersion({
+    root,
+    action: "plan",
+    items: [{ item: "LATER", title: "Read them later", kind: "requirement" }],
+  });
+  await expect(
+    page.locator(".plan-row").filter({ hasText: "Read them later" }),
+  ).toBeVisible();
   await expect(page.getByText(/Couldn’t open/)).toBeVisible();
   await page.unroute("**/api/architecture/record?*R2");
   const fact = page.locator(".architecture-detail [data-field=title]");
@@ -972,7 +983,7 @@ try {
     .filter({ hasText: "Keep accepted writes" })
     .click();
   await expect(page).toHaveURL(/record=plan:R1/);
-  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await startAsking();
   await ask.getByText("Say more, or offer choices").click();
   await ask.getByRole("button", { name: "Add choices" }).click();
   await ask.getByLabel("R1 waits until this is answered").check();
@@ -997,7 +1008,7 @@ try {
   await expect(
     page.getByRole("heading", { name: "How long is a write kept?" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Ask", exact: true }).last().click();
+  await startAsking();
   await asksWhat.fill("Asked by mistake?");
   // One that is still being sent takes nothing from the next.
   let sendIt;
@@ -1009,7 +1020,7 @@ try {
   await asksWhat.press("Enter");
   await expect(ask.getByLabel("For", { exact: true })).toBeDisabled();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Ask", exact: true }).last().click();
+  await startAsking();
   await asksWhat.fill("And the next?");
   sendIt();
   await expect(done).toContainText("It waits for an agent.");
@@ -1134,7 +1145,7 @@ try {
   await toQuestion.click();
   await expect(waits).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "‹ All questions" }).click();
+  await page.getByRole("button", { name: "‹ All talk" }).click();
   await expect(list).toContainText("Answered 9");
   await expect(page.locator(".question-page")).toHaveCount(0);
   console.log(

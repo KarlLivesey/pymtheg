@@ -2,8 +2,13 @@
 // How the parts of a question are said.
 import type { AnsweredQuestion } from "../../../src/architecture/questions-change";
 import type { QuestionRow } from "../../../src/architecture/questions-list";
-import type { QuestionPage } from "../../../src/studio/questions-protocol";
+import type { FeedbackRow } from "../../../src/architecture/feedback-read";
+import type {
+  FeedbackPage,
+  QuestionPage,
+} from "../../../src/studio/questions-protocol";
 import { counted } from "../app-helpers";
+import { shownRecordId } from "../display";
 import { shownState } from "../ui/state";
 
 /** For whom: a name, or one of a kind. */
@@ -41,18 +46,28 @@ export function askBackWords({ asksBack, asked, turns, talk }: QuestionPage) {
   return name ? `Ask ${name} back` : "Ask back";
 }
 
+const writes = (does: string | undefined) =>
+  does === "resolves"
+    ? "says it is resolved"
+    : does === "asks-back"
+      ? "asks back"
+      : does === "opens"
+        ? "opened it again"
+        : "writes";
 /** The last that was said to a question, as news of it. */
-export function lastWords({ title, asked, turns, talk }: QuestionPage) {
+export function lastWords(
+  page: ({ kind: "question" } & QuestionPage) | FeedbackPage,
+) {
+  if (page.kind === "feedback") {
+    const { title, by, talk } = page,
+      last = talk.messages[0];
+    return `${(last?.by ?? by).name} ${last ? writes(last.does) : "says"}: ${title}`;
+  }
+  const { title, asked, turns, talk } = page;
   const message = talk.messages[0],
     turn = turns[0];
   if (message && message.at > (turn?.at ?? ""))
-    return `${message.by.name} ${
-      message.does === "resolves"
-        ? "says it is resolved"
-        : message.does === "asks-back"
-          ? "asks back"
-          : "writes"
-    }: ${title}`;
+    return `${message.by.name} ${writes(message.does)}: ${title}`;
   return turn
     ? `${turn.by.name} answers: ${title}`
     : `${asked.by?.name ?? "Somebody"} asks: ${title}`;
@@ -153,4 +168,36 @@ export function rowWords(row: QuestionRow, you: string | null) {
           ];
   if (row.draftForYou) parts.push("a note for you, only here");
   return parts.filter(Boolean).join(" · ");
+}
+
+/** A place that something is about, as one would say it. */
+export function placeWords(about: FeedbackRow["about"][number]) {
+  if ("isUnknown" in about) return "a place this Studio does not know";
+  if ("id" in about) return shownRecordId(about.id);
+  const line = about.line ?? about.wasLine;
+  return about.path + (line === undefined ? "" : `, line ${line}`);
+}
+/** An agent says that it is resolved; a person resolves it. */
+export const resolvedWords = (
+  { by, isClaim }: NonNullable<FeedbackRow["resolved"]>,
+  you: string | null,
+) =>
+  `${by.name === you ? "You" : by.name} ${isClaim ? "says it is resolved" : "resolved it"}`;
+/** The line below something that was said, in the list. */
+export function feedbackWords(row: FeedbackRow, you: string | null) {
+  const { by, last, resolved, waitsFor, waitsForYou, became, about } = row;
+  const who = (name: string) => (name === you ? "You" : name);
+  return [
+    resolved
+      ? resolvedWords(resolved, you)
+      : last
+        ? `${who(last.by.name)}${last.by.name === you ? " wrote" : ` ${writes(last.does)}`}`
+        : `${who(by.name)} said it`,
+    !waitsForYou && waitsFor && `waits for ${forWhom(waitsFor)}`,
+    became &&
+      `became ${shownRecordId(became.record)}${became.state ? `, ${shownState(became.state).word}` : ""}`,
+    about.length > 0 && `about ${about.map(placeWords).join(", ")}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
