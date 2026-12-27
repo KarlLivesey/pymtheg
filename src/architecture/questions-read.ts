@@ -2,6 +2,7 @@
 /** The plan's questions as they are read, and one of them whole. What a
  * question is, is question.ts; asking and answering is questions-change.ts;
  * the list of them is questions-list.ts. */
+import type { OtherCheckout } from "../shared/git-folders.js";
 import {
   betweenCheckouts,
   talkPlaces,
@@ -148,6 +149,27 @@ export interface Reading {
   /** Whether the open version has put a record away (`table.putAway`). */
   isPutAway: (id: string) => boolean;
 }
+/** What is read of a plan that is open. */
+export function readingOf(
+  root: string,
+  plan: PlanReading,
+  { store, code }: Pick<Reading, "store" | "code">,
+  /** The other checkouts, where they are known already. */
+  among?: readonly OtherCheckout[],
+): Reading {
+  let checkouts: Checkouts | undefined,
+    putAway: ReadonlySet<string> | undefined;
+  return {
+    root,
+    checkouts: () => (checkouts ??= betweenCheckouts(root, "all", among)),
+    hasTalk: designsWithTalk(),
+    store,
+    code,
+    plan,
+    judge: statusJudge(plan.records, code ?? { linksOf: () => [] }),
+    isPutAway: (id) => !!store && (putAway ??= table.putAway(store.db)).has(id),
+  };
+}
 /** `use` on the head plan, or an empty one. */
 export async function reading<T>(
   input: ReadInput,
@@ -156,22 +178,8 @@ export async function reading<T>(
   const read = (
     root: string,
     plan: PlanReading,
-    { store, code }: Pick<Reading, "store" | "code">,
-  ) => {
-    let checkouts: Checkouts | undefined,
-      putAway: ReadonlySet<string> | undefined;
-    return use({
-      root,
-      checkouts: () => (checkouts ??= betweenCheckouts(root)),
-      hasTalk: designsWithTalk(),
-      store,
-      code,
-      plan,
-      judge: statusJudge(plan.records, code ?? { linksOf: () => [] }),
-      isPutAway: (id) =>
-        !!store && (putAway ??= table.putAway(store.db)).has(id),
-    });
-  };
+    from: Pick<Reading, "store" | "code">,
+  ) => use(readingOf(root, plan, from));
   try {
     return await withPlan(
       { ...input, noSync: true, storedGraph: true, orEmpty: true },

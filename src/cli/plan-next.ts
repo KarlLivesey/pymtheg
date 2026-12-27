@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { planBuildOrder, workKinds } from "../architecture/plan-next.js";
 import {
+  askedThereWords,
+  looksBuiltWords,
+  unreadThere,
+} from "../shared/elsewhere.js";
+import {
   checkPlanPage,
   PlanVersionError,
 } from "../architecture/plan-versions.js";
@@ -37,11 +42,13 @@ export async function planNext(
     );
   const owner = values.get("--owner");
   const { offset, limit } = pageOptions(values);
+  const now = new Date();
   const { orderDigest, ...order } = await planBuildOrder({
     ...input,
     offset,
     limit,
     includeOrderDigest: true,
+    withOthers: true,
     ...(readiness ? { readiness } : {}),
     ...(work ? { work } : {}),
     ...(owner ? { owner } : {}),
@@ -76,11 +83,16 @@ export async function planNext(
     lines.push(
       `  ${row.ready ? "READY  " : "WAITING"} ${row.item} ${row.title} [${row.work}, ${row.owner}]${row.cycle ? " (in a cycle)" : ""}`,
     );
+    for (const one of row.elsewhere ?? [])
+      lines.push(`    ${looksBuiltWords(one, now)}`);
+    for (const one of row.askedThere ?? [])
+      lines.push(`    ${askedThereWords(one)}`);
     for (const wait of row.waitsFor)
       lines.push(
         `    waits for ${wait.item} ${wait.title} (${wait.because}${wait.outOfScope ? ", " + wait.outOfScope : ""})`,
       );
   }
+  lines.push(...(order.elsewhere?.unread ?? []).map(unreadThere));
   lines.push(
     ...pageText(
       [
