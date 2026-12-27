@@ -1274,6 +1274,14 @@ questions; `kind` tells which is which, and `resolved` counts what is done. `rea
 A line is found by its words: `line` where they are now, or `nowAt` where they are
 there more than once, or not at all.
 
+`say`, `write` and `ask-back` take `photos`: up to four paths of PNG, JPEG or WebP
+files, in the project or the system's temporary folder. A photo is kept without
+what its file tells beside the picture (where and with what it was taken), and
+stays on this machine. `read` says where each is: `this-machine`, `design` or
+`not-here`. `{"action":"photo","question":"F-7K3M","photo":"a3f1"}` answers with the
+picture, up to 1 MB, and its path. Only a person takes one into the design, with
+`pymtheg feedback photo F-7K3M a3f1 --with-design`: Git then keeps it for good.
+
 `plan_versions` and `requirement_links` tell what is new among the questions in
 `news`, a few lines, at most once a minute and each once: somebody answered you,
 an answer you had read stands no more, or a question or feedback waits for an agent. Then

@@ -1,5 +1,48 @@
 # Changes
 
+## 0.9.25
+
+Say what you notice, as feedback, on the command line or as an agent: it stays open until a person says that it is resolved. Studio's search answers "Why …?".
+
+Upgrading from 0.9.24 does not change your planning database, and your code is not indexed again.
+
+### Feedback
+
+- `pymtheg feedback say "The Save button is cut off" --about src/form.css:2` says something about a line, a file, a record or the whole project. It changes no plan. It is always somebody's turn, and it stays open until a person says that it is resolved; what an agent calls resolved waits for a person to agree (#2862).
+- `read`, `write`, `ask-back`, `resolve`, `reopen` and `take-back` go on with it. `--became R31` says which record came of it. `take-back` removes your own feedback while nobody else has replied (#2862, #2864).
+- Feedback about a line keeps that line's words, up to 500 characters, **in the design that goes into Git**. They are looked for in the same file when the line has moved; if several lines have them now, or none, it says so (#2862).
+- `pymtheg questions` lists questions and feedback together, `pymtheg feedback` only feedback; both begin with what waits for you (#2864).
+- Other worktrees on this machine see feedback at once; Git brings it to everybody else with the design. If Git has already brought the feedback into the worktree where you reply, commit your reply there. Otherwise run `pymtheg feedback` where the feedback began, and commit the design there, before you remove the worktree where you replied (#2862).
+- Agents that work over MCP can say what they notice, take up feedback that waits for an agent, and hear of it beside their other work (#2864).
+- Studio does not show feedback yet.
+
+### Why
+
+- Type a name, an ID, a place like `src/store.ts:40` or a few words in "Search everything" and choose the last line, "Why …?". If it fits several, you choose which. If nothing says why and nobody has asked yet, "Ask why" is there; what you began to write stays in the tab until you send it (#2861).
+- "Why" says when other choices were offered after the decision (#2865).
+
+### Questions
+
+- Once a person has said that the talk under a question is resolved, a remark of an agent does not open it again. A person's words do, and so does anybody who asks back or reopens it (#2862).
+
+### Fixes
+
+- If only `.pymtheg/design/` was committed and somebody cloned it, looking at the plan left a database that `git add -A` took. Now Pymtheg's own files there are ignored. If an earlier release has left one in your clone, the next command that changes something adds the ignore file; until then look at what `git add -A` takes (#2863).
+- In Studio a question about a record with an ID longer than 16 characters was refused, in "Ask" and in "Ask why" beside linked code (#2861).
+- If Studio does not follow your files (auto-sync is off, or it cannot watch them), a record and Code say that what they show is as of the last index (#2865).
+- Studio opened as an empty page in a browser that refuses to store anything. On a phone the button below an answer could stand behind the bar. The focus was lost when a link or connection was removed elsewhere, and could not be seen after "Show older" on Home (#2865).
+- Records that depend on a question are shown with their real state where you read the question, for instance "dropped" (#2864).
+
+### For scripts
+
+- `pymtheg questions --json` and the `list` of `questions` over MCP have feedback among the questions. Each item has `kind` (`question` or `feedback`), and `resolved` counts the feedback that is resolved. A feedback's name (`F-7K3M`) stands in `question` (#2864).
+- `questions` over MCP has the action `say`, and `became` with `write` and `resolve`. News can be about feedback (#2864).
+- `GET /api/questions` still lists questions alone unless you give `feedback=1`; both have `kind` on each item and `resolved`. `one`, `write` and `take-back` take the name of a feedback too. New: `POST /api/questions/say`, and `talkOffset` for `GET /api/questions/one` (#2864).
+- `why`: `place` can have `symbolId` and `asks` (the line and its words), and a reason `offeredSince`. If the file has changed since the last index, the answer about a line names no symbol (#2861, #2865).
+- The states of records in a question's `became`, `holdsUp` and `rests` are now those the plan shows, for instance `dropped` or `carried` (#2864).
+
+**If somebody still uses 0.9.24 on the same project:** it keeps feedback and does not show it, and a remark of an agent can still open a talk there that a person has called resolved.
+
 ## 0.9.24
 
 Studio says why something is as it is, and where nothing says it you can ask right there. An agent hears that a question was answered while it works on something else.

@@ -17,6 +17,7 @@ import { designFolder } from "../storage/layout.js";
 import { otherCheckouts, type OtherCheckout } from "../shared/git-folders.js";
 import { answerSchema, askedSchema, type Answer } from "./question.js";
 import { idOf, type Loose } from "./question-together.js";
+import { dropTakenPhotos, isPhoto } from "./photo-files.js";
 import {
   inDesign,
   isMessage,
@@ -128,6 +129,7 @@ function readBoth(root: string, name: string) {
   let copy: Copy | undefined,
     hasTalk = false,
     drafts = 0;
+  const photos: string[] = [];
   for (const file of folder === null ? [] : readdirSync(folder)) {
     const id = looseFile.exec(file)?.[1];
     if (id) {
@@ -137,8 +139,9 @@ function readBoth(root: string, name: string) {
       copy = copySchema.safeParse(readTalkFile(folder!, file)).data;
     else if (isMessage(file)) hasTalk = true;
     else if (/\.(draft|sharing)\.json$/.test(file)) drafts++;
+    else if (isPhoto(file)) photos.push(file);
   }
-  return { copy, loose, hasTalk, drafts };
+  return { copy, loose, hasTalk, drafts, photos };
 }
 
 /** Whether a checkout can take answers: into its plan and the design folder
@@ -174,6 +177,8 @@ export interface Between {
   withTalk: string[];
   /** How many drafts of it are in which of them (question-drafts.ts). */
   drafts: { root: string; count: number }[];
+  /** And photos outside of a design, by their files. */
+  photos: { root: string; file: string }[];
 }
 export interface Checkouts {
   of: (name: string) => Between;
@@ -187,6 +192,7 @@ export const nothing = (): Between => ({
   roots: [],
   withTalk: [],
   drafts: [],
+  photos: [],
 });
 /** Of all questions, or of those alone that this checkout has something of. */
 export function betweenCheckouts(
@@ -204,13 +210,14 @@ export function betweenCheckouts(
       for (const name of talkNames(here(at))) {
         if (which === "mine" && !mine.has(name)) continue;
         const one = all.get(name) ?? nothing();
-        const { copy, loose, hasTalk, drafts } = readBoth(at, name);
+        const { copy, loose, hasTalk, drafts, photos } = readBoth(at, name);
         if (copy && from) one.owner ??= { from, copy };
         else if (copy) one.isOwn = true;
         one.loose.push(...loose);
         one.roots.push(at);
         if (hasTalk) one.withTalk.push(at);
         if (drafts) one.drafts.push({ root: at, count: drafts });
+        one.photos.push(...photos.map((file) => ({ root: at, file })));
         all.set(name, one);
       }
     } catch (error) {
@@ -240,6 +247,7 @@ export function removeTaken(
   name: string,
   taken: { root: string; answers: readonly Answer[] },
 ) {
+  dropTakenPhotos(root, name, taken.root);
   const folder = talkFolder(here(root), name, false);
   if (folder === null) return;
   const ids = new Set(taken.answers.map(idOf)),

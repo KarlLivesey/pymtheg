@@ -46,6 +46,9 @@ function reasonLines(one: Reason): string[] {
           `  It is asked again in ${one.askedAgainIn}, and not decided there yet.`,
         ]
       : []),
+    ...(one.offeredSince
+      ? ["  Other choices were offered since, and none is taken yet."]
+      : []),
     ...(one.notInPlanYet
       ? ["  Said in another worktree; the plan does not have it yet."]
       : []),

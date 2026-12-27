@@ -23,6 +23,7 @@ import { shownRecordId } from "../display";
 import { FunctionDesignSummary } from "../FunctionDesign";
 import type { RecordInVersion } from "../../../src/shared/plan-list";
 import { useRead } from "../home/useRead";
+import { useFocusOnRemoval } from "../useFocusOnRemoval";
 import { ago } from "../ago";
 import { useWhy, WhyPart } from "../questions/WhyPart";
 import { PlanningEvidence } from "../PlanningEvidence";
@@ -149,6 +150,9 @@ export function Inspector({
     typeof data[field] === "string" ? data[field] : "";
   const place = stands?.place;
   const top = useRef<HTMLParagraphElement>(null);
+  // A connection removed elsewhere takes its button with it.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const leaving = useFocusOnRemoval(heading);
   const { valueOf, keep, refused, forget, whenSaved } = useRecordEdit(
     detail,
     place,
@@ -242,6 +246,7 @@ export function Inspector({
   ];
   const link = (target: string, note?: string) => (
     <button
+      ref={leaving}
       type="button"
       className="text-link"
       onClick={() => void inspect(target)}
@@ -273,7 +278,7 @@ export function Inspector({
       </p>
       <div data-field="title">
         <InPlace label="title" needed most={240} {...field("title")}>
-          <h2 tabIndex={-1}>
+          <h2 ref={heading} tabIndex={-1}>
             <RecordTitle
               record={
                 own.title === valueOf("title", own.title)

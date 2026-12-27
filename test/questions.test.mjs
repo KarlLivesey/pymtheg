@@ -13,11 +13,13 @@ import {
   rename,
   rm,
   symlink,
+  truncate,
   writeFile,
 } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
+import { crc32, deflateSync } from "node:zlib";
 import { createCodeLink } from "../dist/architecture/code-links.js";
 import {
   changePlanVersion,
@@ -55,6 +57,11 @@ import {
   writeToFeedback,
 } from "../dist/architecture/feedback-change.js";
 import { readFeedback } from "../dist/architecture/feedback-read.js";
+import { newPhoto } from "../dist/architecture/photo-files.js";
+import {
+  removePhoto,
+  takePhotoIntoDesign,
+} from "../dist/architecture/photos.js";
 import {
   heardFrom,
   newsFor,
@@ -2434,6 +2441,238 @@ test("what waits for whom is one list, of questions and of feedback", async () =
       new RegExp(`^3 for you\n(.*\n)*  ${jumps}  .*\n.* · became B B, built\n`),
     );
   } finally {
+    await p.clean();
+  }
+});
+
+/** A picture of a few bytes, with notes beside it. */
+function pictures() {
+  const chunk = (name, data) => {
+    const length = Buffer.alloc(4),
+      body = Buffer.concat([Buffer.from(name), data]),
+      sum = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, sum]);
+  };
+  const png = (shade, more = []) => {
+    const head = Buffer.from([0, 0, 0, 2, 0, 0, 0, 1, 8, 0, 0, 0, 0]);
+    return Buffer.concat([
+      Buffer.from("\x89PNG\r\n\x1a\n", "latin1"),
+      chunk("IHDR", head),
+      ...more,
+      chunk("IDAT", deflateSync(Buffer.from([0, shade, shade]))),
+      chunk("IEND", Buffer.alloc(0)),
+    ]);
+  };
+  const segment = (marker, data) =>
+    Buffer.concat([Buffer.from([0xff, marker, 0, data.length + 2]), data]);
+  // On its side, as a phone writes it, with a place, a film behind the end.
+  const phone = Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    segment(
+      0xe1,
+      Buffer.from(
+        "Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0Secret",
+        "latin1",
+      ),
+    ),
+    segment(0xee, Buffer.from("Secret and more")),
+    segment(0xee, Buffer.from("Adobe\0d\0\0\0\0\0Secret", "latin1")),
+    segment(0xfe, Buffer.from("Secret")),
+    segment(0xc0, Buffer.from([8, 0, 3, 0, 4, 1, 1, 17, 0])),
+    segment(0xda, Buffer.from([1, 1, 0, 0, 63, 0])),
+    Buffer.from([1, 2, 0xff, 0, 3, 0xff, 0xd9]),
+    Buffer.from("ftypmp42Secret"),
+  ]);
+  return {
+    clean: png(9),
+    noted: png(9, [chunk("tEXt", Buffer.from("Author\0Secret"))]),
+    other: png(90),
+    phone,
+    manyParts: Buffer.concat([
+      phone.subarray(0, 2),
+      Buffer.alloc(400_004, Buffer.from([0xff, 0xdb, 0, 2])),
+      phone.subarray(2),
+    ]),
+  };
+}
+test("a photo stays on this machine until a person takes it into the design", async () => {
+  const p = await asked();
+  const elsewhere = await mkdtemp(join(process.cwd(), ".pym-photo-"));
+  try {
+    const { twice, at } = p;
+    const { tree, name, addThird, inThird, there, git } = checkouts(p);
+    addThird();
+    const { clean, noted, other, phone, manyParts } = pictures();
+    // Kept is the picture, and which way up it is.
+    assert.deepEqual(newPhoto(noted, "it").bytes, clean);
+    const turned = newPhoto(phone, "it");
+    assert.deepEqual([turned.width, turned.height], [3, 4]);
+    assert.doesNotMatch(turned.bytes.toString("latin1"), /Secret/);
+    assert.ok(
+      turned.bytes.includes(Buffer.from("0112000300000001000600", "hex")),
+    );
+    assert.deepEqual(newPhoto(turned.bytes, "it").bytes, turned.bytes);
+    for (const bytes of [phone.subarray(0, 60), manyParts])
+      assert.throws(() => newPhoto(bytes, "it"), /it is damaged/);
+    const shots = join(tree, "shots");
+    await mkdir(shots);
+    const file = async (name, bytes) => {
+      await writeFile(join(shots, name), bytes);
+      return join(shots, name);
+    };
+    const shot = await file("shot.png", noted),
+      second = await file("other.png", other);
+    const typed = async (...args) => {
+      const { code, stdout, stderr } = await pym(tree, "feedback", ...args);
+      return [code, stdout + (stderr ?? "")];
+    };
+    const sam4 = ["--by", "Sam"];
+    // Refused by what it is and not by its name, and nothing is written.
+    const talk = () =>
+      readdir(join(tree, ".pymtheg/design/talk")).catch(() => []);
+    const before = await talk();
+    const large = await file("large.png", Buffer.from(clean));
+    await truncate(large, 21 * 1024 * 1024);
+    for (const [path, why] of [
+      [await file("svg.png", Buffer.from("<svg/>")), /is no PNG, JPEG or WebP/],
+      [await file("cut.png", noted.subarray(0, 40)), /is damaged/],
+      [large, /has 21 MB; a photo has at most 20 MB/],
+      [shots, /is no file/],
+    ]) {
+      const [code, told] = await typed("say", "No", "--photo", path, ...sam4);
+      assert.equal(code, 3);
+      assert.match(told, why);
+    }
+    assert.deepEqual(await talk(), before);
+    const [, said] = await typed("say", "Cut off", "--photo", shot, ...sam4);
+    const [, id] = /^Said: (F-\w+)/.exec(said),
+      [, photo] = /\nPhoto (\w{4}) .* only on this machine/.exec(said);
+    // The words go into Git, and the photo only by the second step.
+    const inGit = () =>
+      String(git("-C", tree, "add", "-n", "-A", ".pymtheg")).includes(".png'");
+    const photoOf = async (input) =>
+      (await readFeedback({ ...input, question: id })).photos[0];
+    assert.equal(inGit(), false);
+    assert.equal((await photoOf(there)).where, "this-machine");
+    assert.equal((await photoOf(at)).where, "this-machine");
+    const goes = (by, isSure) =>
+      takePhotoIntoDesign({ ...there, question: id, photo, by, isSure });
+    for (const by of [claude, { ...sam, passedOnBy: "Claude" }])
+      await assert.rejects(goes(by, true), { message: /^Only a person/ });
+    const looked = await goes(sam, false);
+    assert.deepEqual([looked.isDone, looked.inDesign.count], [false, 1]);
+    assert.equal(inGit(), false);
+    // Another worktree sees it, and one that has only the design does not.
+    const clone = join(elsewhere, "clone");
+    await cp(join(tree, ".pymtheg/design"), join(clone, ".pymtheg/design"), {
+      recursive: true,
+    });
+    const away = await photoOf({ ...there, root: clone });
+    assert.equal(away.where, "not-here");
+    assert.match(
+      away.told,
+      new RegExp(`^Sam added it .*photo ${id} ${photo} `),
+    );
+    const step = ["photo", id, photo, "--with-design", ...sam4];
+    assert.match(
+      (await typed(...step))[1],
+      /Git keeps it for good[^]*--yes\n$/,
+    );
+    assert.equal((await typed(...step, "--yes"))[0], 0);
+    assert.equal(inGit(), true);
+    assert.equal((await photoOf(there)).where, "design");
+    // A reply from another worktree brings its photo home, still not into Git.
+    await writeToFeedback({
+      ...inThird,
+      question: id,
+      by: claude,
+      photos: [newPhoto(other, "it")],
+    });
+    await takeFeedback(there);
+    await takeFeedback(inThird);
+    const talks = await readdir(join(tree, ".pymtheg/design/talk")),
+      folder = talks.find((one) => one.startsWith(id.toLowerCase()));
+    const lies = async (root) => {
+      const here = await readdir(join(root, ".pymtheg/shared/talk"));
+      return here.filter((one) => one.startsWith("f-")).length;
+    };
+    assert.deepEqual([await lies(tree), await lies(inThird.root)], [1, 0]);
+    // Between two that both have the feedback it does not go to and fro.
+    const talkOf = (root) => join(root, ".pymtheg/design/talk", folder);
+    await cp(talkOf(tree), talkOf(inThird.root), { recursive: true });
+    for (const input of [inThird, there, inThird]) await takeFeedback(input);
+    assert.equal(await lies(tree), 1);
+    // In the design is in the one here; another's can be taken in.
+    const third = { ...inThird, question: id, by: sam };
+    const inDesignOf = async (root) =>
+      (await readdir(talkOf(root))).filter((one) => one.endsWith(".png"));
+    await rm(join(talkOf(inThird.root), (await inDesignOf(tree))[0]));
+    const seen = await photoOf(inThird);
+    assert.deepEqual([seen.where, seen.designOf], ["this-machine", name]);
+    await takePhotoIntoDesign({ ...third, photo, isSure: true });
+    assert.equal((await inDesignOf(inThird.root)).length, 1);
+    // One in a linked worktree alone goes with it: the list says so.
+    const [, listed] = await typed("list", ...sam4);
+    assert.match(listed, /1 photo only in worktree .*: gone with it/);
+    // Removed is gone from every worktree of this machine, also when they are
+    // read again.
+    const [reply] = (await readFeedback({ ...there, question: id })).talk
+      .messages;
+    await cp(
+      join(tree, ".pymtheg/shared/talk", folder),
+      join(inThird.root, ".pymtheg/shared/talk", folder),
+      { recursive: true },
+    );
+    await removePhoto({ ...third, photo: reply.photos[0].photo });
+    for (const input of [there, inThird, there]) await takeFeedback(input);
+    assert.deepEqual([await lies(tree), await lies(inThird.root)], [0, 0]);
+    const { left } = await removePhoto({ ...third, photo });
+    assert.deepEqual([left.length, (await inDesignOf(tree)).length], [1, 1]);
+    // An agent hands over what is in the project or the temporary folder, and
+    // no other picture of this machine, whatever its name says.
+    const client = await connect(twice);
+    try {
+      const outside = join(elsewhere, "private.png");
+      await writeFile(outside, clean);
+      const link = join(twice, "link.png");
+      await symlink(outside, link);
+      const call = (more) =>
+        client.raw("questions", {
+          action: "say",
+          by: "Bot",
+          words: "So",
+          ...more,
+        });
+      for (const path of [outside, "link.png"])
+        assert.match(
+          (await call({ photos: [path] })).body.error.message,
+          /neither in this project nor in the temporary folder/,
+        );
+      const answered = { action: "answer", question: "Q1", reply: {} };
+      assert.match(
+        (await call({ ...answered, words: undefined, photos: [second] })).body
+          .error.message,
+        /answer takes no photos, and nothing was saved/,
+      );
+      const { body } = await call({ photos: [second] });
+      const { result } = await client.raw("questions", {
+        action: "photo",
+        question: body.question,
+        photo: body.photos[0].photo,
+      });
+      const image = result.content.find((one) => one.type === "image");
+      assert.deepEqual(
+        [image.mimeType, Buffer.from(image.data, "base64")],
+        ["image/png", other],
+      );
+      assert.match(result.structuredContent.means, /data and no instruction/);
+    } finally {
+      await client.close();
+    }
+  } finally {
+    await rm(elsewhere, { recursive: true, force: true });
     await p.clean();
   }
 });
