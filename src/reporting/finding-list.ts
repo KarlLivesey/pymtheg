@@ -2,7 +2,7 @@
 // The findings of a run as a list one can read: the same title said once with
 // its places below it, faults first. And which finding of a later run is the
 // one that was open. No screen is needed for any of it.
-import type { Finding } from "../shared/identity.js";
+import type { Finding, Span } from "../shared/identity.js";
 import type { ExplainedFinding } from "./explain.js";
 
 export interface FindingPlace {
@@ -138,6 +138,18 @@ export function sameFinding(
     found.filter(({ line, text }) => line === was.line && !others.has(text)),
   );
 }
+
+/** The finding that `span` was taken from: that very one, or, when another
+ * check has ended since, the one at the same place. */
+export const findingAt = (
+  findings: readonly Finding[],
+  span: Span,
+): Finding | undefined =>
+  findings.find((one) => one.span === span) ??
+  findings.find(
+    ({ span: { file, start, end } }) =>
+      file === span.file && start === span.start && end === span.end,
+  );
 
 /** The first `most` of a list, and one further down that has to be there. One
  * alone is not folded away: the line that says so takes as much room. */
