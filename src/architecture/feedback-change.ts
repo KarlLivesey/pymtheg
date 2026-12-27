@@ -6,6 +6,7 @@ import { randomInt } from "node:crypto";
 import { rmSync } from "node:fs";
 import type { z } from "zod";
 import type { CodeLinkOptions } from "./code-links-types.js";
+import { LaterDesign } from "./design-format.js";
 import {
   allFeedback,
   feedbackNamed,
@@ -48,6 +49,7 @@ import {
   talkFolder,
   talkNames,
   timeAfter,
+  toChange,
   writeTalkFile,
 } from "./question-talk-files.js";
 import type { Does, Message } from "./question-talk.js";
@@ -288,8 +290,11 @@ export const takeBackFeedback = (
     if (why !== undefined)
       throw refuse(`${why} Nothing was changed.`, [one.id]);
     const remove = (root: string, base: string) => {
-      const path = talkFolder({ root, base }, one.folder, false);
-      if (path !== null) rmSync(path, { recursive: true });
+      const place = { root, base },
+        path = talkFolder(place, one.folder, false);
+      if (path === null) return;
+      toChange(place);
+      rmSync(path, { recursive: true });
     };
     remove(now.root, inDesign);
     remove(now.root, onThisMachine);
@@ -332,7 +337,7 @@ export async function takeFeedback(input: { root?: string | undefined }) {
         for (const taker of isHere ? [root] : startedIn)
           removeTaken(root, folder, { root: taker, answers: [] });
     } catch (error) {
-      if (!isClosed(error)) throw error;
+      if (!isClosed(error) && !(error instanceof LaterDesign)) throw error;
     }
   }
 }

@@ -234,6 +234,8 @@ stays in the history. Two new records with the same ID can both stay:
 A file still holding Git's conflict markers is reported
 by name and nothing is loaded until it is resolved. Until then Studio shows
 the plan as it was last read and says so; commands and agents are refused.
+A design that a later Pymtheg wrote in a form this one cannot read is refused
+the same way: "This plan needs a later Pymtheg".
 
 - **Offline handoff.** `pymtheg handoff compare BEFORE AFTER [--json]` reads
   two directories without opening a database or running project code. It lists

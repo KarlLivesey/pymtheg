@@ -7,6 +7,7 @@ import { describe, test as nodeTest } from "node:test";
 import {
   chmod,
   cp,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
@@ -3108,6 +3109,45 @@ test("a photo stays on this machine until a person takes it into the design", as
         [page.photos[0].where, page.photosInDesign.count],
         ["design", 1],
       );
+      // On a design of a later release nobody changes a file of it, whichever
+      // way they write; what waits is still read.
+      await writeToFeedback({ ...inThird, question, by: claude, words: "Yes" });
+      const { saved: own } = await sent("/say", { words: "Mine" });
+      const design = join(twice, ".pymtheg/design"),
+        format = join(design, "format.json"),
+        lies = async () => {
+          const names = await readdir(design, { recursive: true });
+          return Promise.all(
+            names.sort().map(async (one) => {
+              const path = join(design, one),
+                isFile = (await lstat(path)).isFile();
+              return [one, isFile && (await readFile(path, "base64"))];
+            }),
+          );
+        };
+      await rm(join(design, ".gitattributes"), { force: true });
+      await writeFile(format, '{ "format": 2 }');
+      const asItWas = await lies(),
+        later =
+          /This plan needs a later Pymtheg\. Upgrade with pymtheg upgrade/;
+      for (const [path, data] of [
+        ["/say", { words: "More" }],
+        ["/write", { question, words: "More" }],
+        ["/take-back", { question: own.question }],
+        ["/photo/remove", meant],
+        ["/ask", { ask: { title: "Which?" } }],
+      ])
+        assert.match(JSON.stringify(await sent(path, data)), later, path);
+      assert.ok((await sent("?by=Sam&feedback=1")).items.length > 0);
+      for (const args of [
+        ["feedback", "list"],
+        ["init", ".", "--source-only"],
+        ["history", "prune", "--keep", "1", "--apply", "0".repeat(64)],
+        ["plan", "add", "R9", "--title", "More"],
+      ])
+        assert.match((await pym(twice, ...args)).stderr, later, args.join(" "));
+      assert.deepEqual(await lies(), asItWas);
+      await rm(format);
       const { saved: gone } = await sent("/photo/remove", meant);
       assert.deepEqual(
         [gone.wasInDesign, gone.photo.where],

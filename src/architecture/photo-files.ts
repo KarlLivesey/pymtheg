@@ -30,6 +30,7 @@ import {
   inDesign,
   onThisMachine,
   talkFolder,
+  toChange,
   talkNames,
   writeTalkBytes,
   type TalkPage,
@@ -227,8 +228,11 @@ export function inOthers(
 /** Removes a photo from this machine and from the design here. */
 export function removePhotoFrom(root: string, folder: string, file: string) {
   const isIt = (one: string) => one === file,
-    own = pathIn({ root, base: inDesign }, folder, file);
-  if (own !== undefined) rmSync(own, { force: true });
+    design = { root, base: inDesign };
+  if (has(design, folder, file)) {
+    toChange(design);
+    rmSync(pathIn(design, folder, file)!);
+  }
   dropPhotos(root, folder, isIt);
   return inOthers(root, (other) => {
     dropPhotos(other, folder, isIt);

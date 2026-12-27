@@ -2294,6 +2294,21 @@ test("a planning record shows its requirement links to code and their state afte
       return JSON.parse(decodeURIComponent(said)).at(-1);
     };
     assert.equal(await saidBeside(), refusal);
+    // Of a later release: there is nothing to mend, and the page says so.
+    const formatFile = join(root, ".pymtheg/design/format.json");
+    assert.equal((await lastPlan()).isLater, false);
+    await writeFile(formatFile, '{ "format": 2 }');
+    const tooNew = await lastPlan();
+    assert.deepEqual(
+      [tooNew.isLater, tooNew.shown, tooNew.refused],
+      [
+        true,
+        true,
+        "This plan needs a later Pymtheg. Upgrade with pymtheg upgrade; nothing was changed.",
+      ],
+    );
+    await rm(formatFile);
+    assert.equal((await lastPlan()).refused, refusal);
     const stranger = await fetch(new URL("/api/last-plan", app.url));
     assert.equal(stranger.status, 401);
     assert.equal(stranger.headers.get("x-pymtheg-last-plan"), null);

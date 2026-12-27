@@ -4,12 +4,9 @@
  * leaves the rest. */
 import type { SavedBy } from "../shared/recent-saves.js";
 import { z } from "zod";
+import type { SaidLastPlan } from "../shared/last-plan.js";
 import type { DesignWaiting } from "../shared/design-questions.js";
-import {
-  designWaits,
-  lastPlanRead,
-  type LastPlan,
-} from "../architecture/design-last-plan.js";
+import { designWaits, lastPlanRead } from "../architecture/design-last-plan.js";
 import { keepDesign, type KeptDesign } from "../architecture/design-load.js";
 import { loadDesignTextForRead } from "../architecture/design-read.js";
 import { lastSaved, recentSaves } from "../architecture/recent-saves.js";
@@ -67,7 +64,7 @@ const storeHasRecords = ({ db }: ArchitectureStore) =>
 export async function lastPlan(
   { root }: studio.StudioService,
   signal: AbortSignal,
-): Promise<LastPlan> {
+): Promise<SaidLastPlan> {
   await loadDesignTextForRead(root, undefined, signal).catch(() => {});
   return lastPlanRead(root);
 }
