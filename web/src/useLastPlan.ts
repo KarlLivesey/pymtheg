@@ -20,7 +20,11 @@ export function useLastPlan(
   );
   const mended = useEffectEvent(onMended);
   // The answer says it, as every answer does.
-  useEffect(() => void api("last-plan").catch(() => {}), [changes]);
+  useEffect(() => {
+    const request = new AbortController();
+    api("last-plan", undefined, request.signal).catch(() => {});
+    return () => request.abort();
+  }, [changes]);
   const isRefused = refused !== null;
   useEffect(() => {
     if (!isRefused) return;

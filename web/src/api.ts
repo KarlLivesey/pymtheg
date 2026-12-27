@@ -191,14 +191,14 @@ const pauses = [250, 500, 1000];
 
 /** After a pause, or as soon as Studio is there again; without a pause only
  * then. While nobody sees the page it waits until somebody does. */
-function nextChance(pause: number | undefined, signal?: AbortSignal) {
+function nextChance(pause: number | undefined, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     let isDue = false;
     const end = () => {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", seen);
       waiting.delete(go);
-      signal?.removeEventListener("abort", stop);
+      signal.removeEventListener("abort", stop);
     };
     const go = () => {
       isDue = true;
@@ -211,19 +211,19 @@ function nextChance(pause: number | undefined, signal?: AbortSignal) {
     };
     const stop = () => {
       end();
-      reject(signal!.reason as Error);
+      reject(signal.reason as Error);
     };
     const timer = pause === undefined ? undefined : setTimeout(go, pause);
     waiting.add(go);
     document.addEventListener("visibilitychange", seen);
-    signal?.addEventListener("abort", stop);
-    if (signal?.aborted) stop();
+    signal.addEventListener("abort", stop);
+    if (signal.aborted) stop();
   });
 }
 /** A read that got no answer, as the network changed or Studio was away, is
  * asked again by itself. While Studio is away the page says so in one place;
  * where it is there and still does not answer, the reader says it. */
-async function readAgain(read: () => Promise<unknown>, signal?: AbortSignal) {
+async function readAgain(read: () => Promise<unknown>, signal: AbortSignal) {
   for (let tries = 0; ; tries++) {
     try {
       return await read();
@@ -261,8 +261,11 @@ export async function api(
   signal?: AbortSignal,
   progress?: (message: string) => void,
 ): Promise<unknown> {
+  // Asked again it can come late: only where its owner can call it off.
   if (data === undefined)
-    return readAgain(() => apiJson(path, undefined, signal, progress), signal);
+    return signal
+      ? readAgain(() => apiJson(path, undefined, signal, progress), signal)
+      : apiJson(path, undefined, undefined, progress);
   return apiJson(path, { body: JSON.stringify(data) }, signal, progress);
 }
 
