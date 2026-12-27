@@ -1377,6 +1377,26 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
       });
       const { ready, askedThere } = await next("N9");
       assert.deepEqual([ready, askedThere], [true, [`${first}@${name}`]]);
+      // Of one ID, but made apart: a question there is not about this one.
+      for (const [where, title] of [
+        [at, "Print the receipt"],
+        [there, "Take the payment"],
+      ])
+        await changePlanVersion({
+          ...where,
+          action: "plan",
+          items: [{ item: "N4", title }],
+        });
+      await askQuestion({
+        ...there,
+        by: claude,
+        ask: askSchema.parse({
+          title: "Which card?",
+          about: [{ of: "record", id: "N4" }],
+          meanwhile: "waits",
+        }),
+      });
+      assert.equal((await next("N4")).askedThere, undefined);
       await answerQuestion({
         ...there,
         question: first,
@@ -1395,6 +1415,25 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
       ];
       const before = await lies();
       assert.equal(await isThere(), name);
+      // In the whole order all that waits for it goes with it.
+      await changePlanVersion({
+        ...at,
+        action: "plan",
+        items: [
+          {
+            item: "N6",
+            title: "After it",
+            connections: [{ kind: "depends-on", to: "N9" }],
+          },
+          { item: "N5", title: "On its own" },
+        ],
+      });
+      assert.deepEqual(
+        (await order()).items
+          .map(({ item }) => item)
+          .filter((item) => ["N5", "N6", "N9"].includes(item)),
+        ["N5", "N9", "N6"],
+      );
       const list = await order({ readiness: "ready" });
       assert.equal(list.items.at(-1).item, "N9");
       assert.deepEqual(list.elsewhere, {
