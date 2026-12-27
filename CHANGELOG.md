@@ -25,7 +25,7 @@ Upgrading from 0.9.20 does not change your planning database, and nothing is ind
 ### For scripts
 
 - Studio's HTTP interface has `/api/questions` and `/api/questions/one` (GET), and `/api/questions/answer`, `/api/questions/take-back` and `/api/questions/write` (POST) (#2831, #2834).
-- `/api/architecture/plan-list` takes `withoutQuestions=1` for the views `next` and `attention` and then says in `questions` how many were left out. A row that waits for a question names it in `trouble.waitsForAnswer` (#2835).
+- `/api/architecture/plan-list` takes `withoutQuestions=1` for the views `next` and `attention` and then says in `questions` how many were left out. In `next`, when the first thing a row waits for is a question, `trouble.waitsForAnswer` gives its ID (#2835).
 - A question read with `--json` or over MCP can have `askedBack`, and its answer `choice` (#2831, #2834).
 
 ## 0.9.20
