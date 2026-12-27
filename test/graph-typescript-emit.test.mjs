@@ -624,6 +624,116 @@ test("a build config that states an entry's file and its source leads to it", as
         "again.ts",
         'import "stated";\ndeclare module "stated" { interface Has<R> { again: R } }',
       ],
+      // Such a name handed to a function without a type for it.
+      [
+        "hand.ts",
+        'import { open } from "folder";\nfunction run(tool) { tool.start(); }\nrun(open);',
+      ],
+      [
+        "make.ts",
+        'import { Made } from "placed"; import { two } from "two-alike"; new Made(); two();\nimport { way } from "branches"; import { both, sure } from "stars"; import { later } from "types-first"; import { inner } from "folder-of-it"; import { sided } from "sides"; import { mid, brought } from "passed"; import { rival } from "rivals"; import { deep } from "above"; sided(); mid(); brought(); rival(); deep(); way(); both(); sure(); later(); inner();\nimport type { later as typed } from "types-first"; typed(); function own() {} (later ?? own)(); later()();',
+      ],
+      // The output folder before the source's whole path; two sources that it can be; the branch of an import, not that
+      // of a `require`; two `export *` with one name; declarations whose
+      // name no source has; and a source that is a folder's index. Then a
+      // source of another condition; a name passed on from two; a folder's
+      // index beside a test of the same path; and a source named above.
+      ...[
+        ["placed", "./dist/src/made.js", "src/made.ts", "export class Made {}"],
+        [
+          "two-alike",
+          "./dist/two.js",
+          "src/two.ts",
+          "export function two() {}",
+        ],
+        [
+          "branches",
+          {
+            import: { source: "./src/esm.ts", default: "./dist/esm.js" },
+            require: "./src/cjs.cts",
+          },
+          "src/esm.ts",
+          "export function way() {}",
+        ],
+        [
+          "folder-of-it",
+          { source: "./src/diff/index.ts", default: "./dist/diff.js" },
+          "src/diff/index.ts",
+          "export function inner() {}",
+        ],
+        [
+          "stars",
+          "./dist/index.js",
+          "src/index.ts",
+          'export * from "./a.js"; export * from "./b.js"; export { sure } from "./b.js";',
+        ],
+        [
+          "types-first",
+          { types: "./dist/index.d.ts", default: "./dist/main.js" },
+          "src/main.ts",
+          "export function later() {}",
+        ],
+      ].flatMap(([name, exports, file, text]) => [
+        [`packages/${name}/package.json`, JSON.stringify({ name, exports })],
+        [`packages/${name}/${file}`, text],
+      ]),
+      ...[
+        [
+          "sides",
+          {
+            browser: "./src/browser/index.ts",
+            node: {
+              development: "./src/server.ts",
+              default: "./dist/node/index.js",
+            },
+          },
+          ["src/browser/index.ts", "src/server.ts"],
+          "export function sided() {}",
+        ],
+        [
+          "passed",
+          "./dist/index.js",
+          ["src/index.ts"],
+          'import { brought } from "./mid.js"; export { mid } from "./mid.js"; export { brought };',
+        ],
+        [
+          "rivals",
+          "./dist/diff.js",
+          ["src/diff/index.ts", "test/diff.ts"],
+          "export function rival() {}",
+        ],
+        [
+          "above",
+          {
+            source: "./src/public/index.ts",
+            import: { types: "./dist/index.d.ts", default: "./dist/index.js" },
+          },
+          ["src/public/index.ts"],
+          "export function deep() {}",
+        ],
+      ].flatMap(([name, exports, files, text]) => [
+        [`packages/${name}/package.json`, JSON.stringify({ name, exports })],
+        ...files.map((file) => [`packages/${name}/${file}`, text]),
+      ]),
+      [
+        "packages/passed/src/mid.ts",
+        'export * from "./a.js"; export * from "./b.js";',
+      ],
+      [
+        "packages/passed/src/a.ts",
+        "export function mid() {} export function brought() {}",
+      ],
+      [
+        "packages/passed/src/b.ts",
+        "export function mid() {} export function brought() {}",
+      ],
+      ["packages/two-alike/lib/two.ts", "export function two() {}"],
+      ["packages/branches/src/cjs.cts", "export function way() {}"],
+      ["packages/branches/test/esm.ts", "export function way() {}"],
+      ...["a", "b"].map((name) => [
+        `packages/stars/src/${name}.ts`,
+        "export function both() {} export function sure() {}",
+      ]),
       [
         "use.ts",
         [...names, ...open]
@@ -651,10 +761,45 @@ test("a build config that states an entry's file and its source leads to it", as
       assert.deepEqual(found[0].data.assumes, [
         "ts-unbuilt-entry-is-stated-by-build",
       ]);
+      const handed = graph.link("hand.ts", "start", "calls").data;
+      assert.deepEqual(
+        [handed.reason, handed.callers],
+        ["any-receiver", undefined],
+      );
+      assert.deepEqual(
+        graphStore
+          .linksForFile(graph.store, "make.ts")
+          .filter(({ kind }) => kind === "calls")
+          .flatMap(({ targetName, data }) =>
+            data.reason === "named-by-package-entry"
+              ? [[targetName, ...data.targets.map(({ file }) => file)]]
+              : [],
+          ),
+        // Only the name itself, called: not what it gives, nor a choice.
+        [
+          ["Made", "packages/placed/src/made.ts"],
+          ["deep", "packages/above/src/public/index.ts"],
+          ["way", "packages/branches/src/esm.ts"],
+          ["sure", "packages/stars/src/b.ts"],
+          ["later", "packages/types-first/src/main.ts"],
+          ["inner", "packages/folder-of-it/src/diff/index.ts"],
+          ["later", "packages/types-first/src/main.ts"],
+        ],
+      );
       for (const link of calls(open))
         assert.deepEqual(
-          [link.resolution, link.data.reason, link.data.assumes],
-          ["unresolved", "workspace-entry-source-not-stated", undefined],
+          [link.resolution, link.data.reason, link.data.targets],
+          [
+            "unresolved",
+            "named-by-package-entry",
+            // What the source of that name exports: possible, not proven.
+            [
+              {
+                file: `packages/${link.targetName}/src/main.ts`,
+                key: "function:open",
+              },
+            ],
+          ],
           link.targetName,
         );
     },

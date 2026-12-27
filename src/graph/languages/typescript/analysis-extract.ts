@@ -246,6 +246,8 @@ export function groupExtractor(env: GroupExtraction) {
             workspaceReason: model.workspaceReason,
             ...provenance.get(session.program)!,
             workspaceBoundaryKnown: model.workspaceBoundaryKnown,
+            entrySource: model.entrySource,
+            isEntrySource: model.isEntrySource,
             skip,
             moduleKind: (target) => moduleKind(session, target),
             anyFailed: unseen.size > 0,

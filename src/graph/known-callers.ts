@@ -23,7 +23,7 @@ export function knownCallers(data: unknown): string | undefined {
   const { callers, targets, possibleLibraries, reason } = record(data);
   const byCompiler = callers === undefined && NAMED_BY_COMPILER.has(reason);
   if (callers === undefined && !byCompiler) return undefined;
-  const { from, more, of } = record(callers);
+  const { from, more, of, entry } = record(callers);
   const known = [
     ...list(targets).map(({ key }) => text(key).replace(/^[a-z]+:/, "")),
     ...list(possibleLibraries).map(({ unit, symbol }) =>
@@ -42,6 +42,8 @@ export function knownCallers(data: unknown): string | undefined {
     return known.length
       ? `Possible: ${targetsNamed}, which the compiler names. It may be something else too.`
       : undefined;
+  if (entry)
+    return `Possible: ${targetsNamed}, which the source of the package's entry exports by this name. Build the package for a definite link.`;
   const names = Array.isArray(of) ? of.map(text) : [];
   const functions = names.some(isUnnamed) ? "it" : names.join(" and ");
   return `Possible: ${targetsNamed}, by what the project shows${shown}. ${
