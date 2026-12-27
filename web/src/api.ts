@@ -183,6 +183,57 @@ async function reach(path: string, options: RequestInit) {
     throw error instanceof TypeError ? new NoAnswer() : error;
   }
 }
+/** The workspace's events come in: Studio is there. */
+let isConnected = false;
+/** The reads that wait until it is. */
+const waiting = new Set<() => void>();
+const pauses = [250, 500, 1000];
+
+/** After a pause, or as soon as Studio is there again; without a pause only
+ * then. While nobody sees the page it waits until somebody does. */
+function nextChance(pause: number | undefined, signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    let isDue = false;
+    const end = () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", seen);
+      waiting.delete(go);
+      signal?.removeEventListener("abort", stop);
+    };
+    const go = () => {
+      isDue = true;
+      if (document.hidden) return;
+      end();
+      resolve();
+    };
+    const seen = () => {
+      if (isDue) go();
+    };
+    const stop = () => {
+      end();
+      reject(signal!.reason as Error);
+    };
+    const timer = pause === undefined ? undefined : setTimeout(go, pause);
+    waiting.add(go);
+    document.addEventListener("visibilitychange", seen);
+    signal?.addEventListener("abort", stop);
+    if (signal?.aborted) stop();
+  });
+}
+/** A read that got no answer, as the network changed or Studio was away, is
+ * asked again by itself. While Studio is away the page says so in one place;
+ * where it is there and still does not answer, the reader says it. */
+async function readAgain(read: () => Promise<unknown>, signal?: AbortSignal) {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await read();
+    } catch (error) {
+      const isLast = isConnected && tries >= pauses.length;
+      if (!(error instanceof NoAnswer) || isLast) throw error;
+    }
+    await nextChance(pauses[tries], signal);
+  }
+}
 const conflictKinds = [
   "architecture",
   "design-files",
@@ -210,15 +261,12 @@ export async function api(
   signal?: AbortSignal,
   progress?: (message: string) => void,
 ): Promise<unknown> {
-  return apiJson(
-    path,
-    data === undefined ? undefined : { body: JSON.stringify(data) },
-    signal,
-    progress,
-  );
+  if (data === undefined)
+    return readAgain(() => apiJson(path, undefined, signal, progress), signal);
+  return apiJson(path, { body: JSON.stringify(data) }, signal, progress);
 }
 
-/** Send a GET or a POST with an already serialized JSON body. */
+/** Send a GET or a POST with an already serialized JSON body, once. */
 export async function apiJson(
   path: string,
   post: { body: string } | undefined,
@@ -294,9 +342,24 @@ export async function events(
       response.status,
       "Could not connect to the workspace event stream.",
     );
-  for await (const value of lines(response.body)) {
-    if (record(value) && value.kind === "connected") await onConnected();
-    else if (record(value) && value.kind === "run")
+  try {
+    await eventsFrom(response.body, onEvent, onConnected, signal);
+  } finally {
+    isConnected = false;
+  }
+}
+async function eventsFrom(
+  body: ReadableStream<Uint8Array>,
+  onEvent: (event: StudioEvent) => void,
+  onConnected: () => Promise<void>,
+  signal: AbortSignal,
+) {
+  for await (const value of lines(body)) {
+    if (record(value) && value.kind === "connected") {
+      isConnected = true;
+      for (const read of [...waiting]) read();
+      await onConnected();
+    } else if (record(value) && value.kind === "run")
       onEvent({ kind: "run", run: run(value.run) });
     else if (
       record(value) &&

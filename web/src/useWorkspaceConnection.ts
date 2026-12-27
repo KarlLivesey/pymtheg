@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ProjectView, StudioEvent } from "../../src/studio/protocol";
-import { api, ApiError, events, project } from "./api";
+import { ApiError, apiJson, events, project } from "./api";
 import { onNewSession } from "./session";
 
 const newAddress =
@@ -35,7 +35,8 @@ export function useWorkspaceConnection(
     const { signal } = controller;
     let timer: number | undefined;
     async function snapshot() {
-      const data = project(await api("project", undefined, signal));
+      // Once: whether it is answered is what is asked here.
+      const data = project(await apiJson("project", undefined, signal));
       signal.throwIfAborted();
       if (opened.current) update(data);
       else {

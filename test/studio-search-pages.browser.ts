@@ -740,6 +740,13 @@ try {
   await expect(alert).toHaveCount(0);
   await expect(page.getByText("No record matches these filters")).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).first().click();
+  // One that the network broke off is asked again by itself.
+  await page.route(lists, (route) => route.abort(), { times: 1 });
+  const broken = page.waitForEvent("requestfailed");
+  await which("All").click();
+  await broken;
+  await expect(rows.first()).toBeVisible();
+  await expect(alert).toHaveCount(0);
   // Neither the tools nor their menu are wider than the window.
   for (const width of [320, 390, 600, 680, 900, 1024, 1440]) {
     await page.setViewportSize({ width, height: 844 });
