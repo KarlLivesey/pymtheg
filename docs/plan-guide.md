@@ -89,6 +89,21 @@ the rest. The draft is saved.
 A `question` record is asked and answered with the `questions` tool. Where
 it says `waits`, the records it is about wait for the answer in `next`.
 
+## When another plan says the same
+
+`project_info` names the `otherPlans` of the repository. Look in them for what
+you are about to plan. When a rule there and one of yours are the same, so that
+it could be built once, say it to your user, once, as one question
+(`questions`, `ask`) that names both records, with three choices:
+
+- one of them is built, and both use it;
+- each builds its own, behind a common interface;
+- they are two on purpose, and why.
+
+Say which you would take, and go on with your plan. What every plan here needs
+(people, roles, products, a history) does not count, nor does a word that both
+use. Where nothing is the same, say nothing.
+
 ## Change scope and finish
 
 Use `drop`, `carry` or `replan` with an item ID and optional reason. Use
