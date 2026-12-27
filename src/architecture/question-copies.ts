@@ -65,14 +65,17 @@ const looseSchema = z.object({
 });
 const copyFile = "question.json",
   looseFile = /^(\d{8}T\d{9}Z-[0-9a-f]{12})\.answer\.json$/;
-const here = (root: string): TalkPlace => ({ root, base: onThisMachine });
+export const here = (root: string): TalkPlace => ({
+  root,
+  base: onThisMachine,
+});
 /** The ID of an answer given now: no two have the same. */
 export const newAnswerId = (at: string) =>
   `${stamp(at)}-${randomBytes(6).toString("hex")}`;
 
 const codeOf = (error: unknown) =>
   String((error as NodeJS.ErrnoException).code ?? "");
-const isClosed = (error: unknown) =>
+export const isClosed = (error: unknown) =>
   ["EACCES", "EPERM", "EROFS"].includes(codeOf(error));
 
 export function readCopy(root: string, name: string): Copy | undefined {
@@ -224,7 +227,7 @@ export function removeTaken(
     if (!isClosed(error) && codeOf(error) !== "ENOTEMPTY") throw error;
   }
 }
-const days = 24 * 60 * 60 * 1000;
+export const days = 24 * 60 * 60 * 1000;
 /** How long a settled question is kept for the other checkouts: Git has
  * brought it by then. */
 const settledKeptForMs = 14 * days;

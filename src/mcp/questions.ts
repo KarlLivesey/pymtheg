@@ -15,7 +15,12 @@ import {
   withdrawQuestion,
   writeToQuestion,
 } from "../architecture/questions-change.js";
-import { listQuestions, readQuestion } from "../architecture/questions-read.js";
+import {
+  listQuestions,
+  readQuestion,
+  type Question,
+} from "../architecture/questions-read.js";
+import { lookedAt } from "../architecture/questions-seen.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import { agentLimits } from "./limits.js";
 import { refusal } from "./operation-errors.js";
@@ -92,7 +97,7 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
             .max(120)
             .optional()
             .describe(
-              "your name as an agent, needed to ask, answer or withdraw; with list, also shows what waits for you by name",
+              "your name as an agent, needed to ask, answer or withdraw; give it with list and read too: it shows what waits for you by name, and `changed` tells you once if an answer you had read stands no more: check what you did because of it",
             ),
           person: z
             .string()
@@ -168,14 +173,17 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
           return [];
         });
         if (!isWrite) await loadDesignTextForRead(root);
-        const answer = (value: Record<string, unknown>) =>
-          output({ ...value, ...(taken.length ? { taken } : {}) });
         const common = {
           root,
           signal: ctx.mcpReq.signal,
           source: "Saved over MCP (questions)",
           ...(isWrite ? {} : { designLoaded: true }),
         };
+        const answer = (value: Record<string, unknown>) =>
+          output({
+            ...value,
+            ...(taken.length ? { taken } : {}),
+          });
         const who = (): Who =>
           a.person
             ? { name: a.person, is: "person", passedOnBy: a.by! }
@@ -235,8 +243,15 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
             });
           }
           default: {
+            let shown: Question[] = [];
             const read = async (limit: number) => {
-              const page = { ...common, offset: a.offset, limit };
+              shown = [];
+              const page = {
+                ...common,
+                offset: a.offset,
+                limit,
+                onShown: (one: Question) => void shown.push(one),
+              };
               const found =
                 a.action === "read"
                   ? await readQuestion({
@@ -250,7 +265,7 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
                     });
               const { nextOffset, ...rest } = found;
               const nextTalk = "talk" in found ? found.talk.nextOffset : null;
-              return answer({
+              return {
                 ...rest,
                 ...(nextTalk === null
                   ? {}
@@ -272,17 +287,24 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
                         offset: nextOffset,
                         limit,
                       },
-              });
+              };
             };
+            // What an agent is told beside the page: at most 50 short lines.
+            const roomBeside = a.by ? 100_000 : 0;
             // A page of long texts is made shorter until it fits.
             for (let limit = a.limit; ; limit = Math.ceil(limit / 2)) {
-              const result = await read(limit);
+              const found = await read(limit);
               if (
-                limit === 1 ||
-                Buffer.byteLength(JSON.stringify(result)) <=
-                  agentLimits.responseBytes
+                limit > 1 &&
+                Buffer.byteLength(JSON.stringify(answer(found))) >
+                  agentLimits.responseBytes - roomBeside
               )
-                return result;
+                continue;
+              const changed = a.by ? await lookedAt(common, a.by, shown) : [];
+              return answer({
+                ...found,
+                ...(changed.length ? { changed } : {}),
+              });
             }
           }
         }

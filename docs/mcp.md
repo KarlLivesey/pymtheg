@@ -1250,6 +1250,11 @@ The worktree that asked writes the answers into its plan at its next `questions`
 call or plan change, which then names them in `taken`. A decision changed in the
 plan stands over an answer given without knowing of that; `overruled` says which.
 
+Give `by` with `list` and `read` too. If an answer you had read stands no more,
+the next look says so once in `changed`: `youSaw`, and what is there `now`. Check
+what you did because of it. Whoever changes an answer reads in `seenBy` which agents had
+seen it.
+
 `take-back` undoes one's own last answer while nobody has said anything since:
 what waited waits again. It takes `seen`, the answer's `turn`, so that a repeated
 call never takes another one back. An offer is not taken back; give a better one. `write` says something under a question and settles nothing. `ask-back` makes

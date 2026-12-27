@@ -33,6 +33,18 @@ export function findProjectRoot(start: string): string {
     if (dirname(root) === root) return initial;
   }
 }
+/** Has Git ignore all that is in a folder, also in a checkout that was never set
+ * up (a linked worktree, say). */
+export function keepOutOfGit(directory: string) {
+  try {
+    writeFileSync(join(directory, ".gitignore"), "*\n", {
+      flag: "wx",
+      mode: 0o600,
+    });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+}
 /** Read paths never create directories. Every existing component must be real. */
 export function storagePath(
   root: string,
@@ -70,14 +82,7 @@ export function storagePath(
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
     if (create && directory === resolve(root, ".pymtheg/rebuildable"))
-      try {
-        writeFileSync(join(directory, ".gitignore"), "*\n", {
-          flag: "wx",
-          mode: 0o600,
-        });
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      }
+      keepOutOfGit(directory);
   }
   const file = resolve(root, layout[item]);
   validateDatabaseFiles(file);

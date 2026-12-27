@@ -693,6 +693,8 @@ export async function listQuestions(
     limit?: number;
     withYours?: boolean;
     withNames?: boolean;
+    /** Told of each question that is on the page. */
+    onShown?: (question: Question) => void;
   },
 ): Promise<QuestionList> {
   const { you, offset = 0, limit = 20 } = input;
@@ -758,14 +760,11 @@ export async function listQuestions(
       yours: places.flatMap(({ id, group }) => (group === "yours" ? id : [])),
       items: places
         .slice(offset, offset + limit)
-        .map(({ id, question, holdsUp, group }) =>
-          rowOf(
-            now,
-            question ?? findQuestion(now, id),
-            holdsUp,
-            group === "yours",
-          ),
-        ),
+        .map(({ id, question, holdsUp, group }) => {
+          const one = question ?? findQuestion(now, id);
+          input.onShown?.(one);
+          return rowOf(now, one, holdsUp, group === "yours");
+        }),
       unread: now.checkouts().unread,
       nextOffset: offset + limit < places.length ? offset + limit : null,
     };
@@ -813,12 +812,15 @@ export async function readQuestion(
     offset?: number;
     talkOffset?: number;
     limit?: number;
+    /** Told of the question that is read. */
+    onShown?: (question: Question) => void;
   },
 ): Promise<QuestionDetail> {
   const id = bare(input.question),
     { you, offset = 0, talkOffset = 0, limit = 10 } = input;
   return reading(input, (now): QuestionDetail => {
     const question = findQuestion(now, id);
+    input.onShown?.(question);
     const {
       record,
       asked,
