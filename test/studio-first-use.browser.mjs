@@ -150,7 +150,8 @@ try {
   const question = page.locator(".question-page");
   await question.getByLabel("Who are you?").fill("Ivy");
   await question.getByRole("button", { name: "That’s me" }).click();
-  await question.getByRole("textbox").fill("By the left");
+  // Not just any field: the one for the name is there until it is read anew.
+  await question.getByLabel("Your answer").fill("By the left");
   await question.getByRole("button", { name: "Decide" }).click();
   await expect(question).toContainText("Decided: By the left");
   await expect(

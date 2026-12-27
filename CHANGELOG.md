@@ -1,5 +1,34 @@
 # Changes
 
+## 0.9.22
+
+Ask an agent or a person from anywhere in Studio. What is asked in one worktree of a repository can be answered in the others on the same machine, without a commit.
+
+Upgrading from 0.9.21 does not change your planning database. The next sync indexes all your code again, which can take a while on a large project. The rules for indexing have not changed.
+
+### Questions
+
+- Ask in Studio from wherever you are: **Ask** at the foot of the rail, in the phone's menu or in Plan > Questions, or the key A. Write one line and press Enter. It goes to an agent unless you choose somebody else. The record, the line of a design or the code file you are in goes with it, a design's line with its text; you can take that off. "Undo" takes the question back (#2836).
+- Questions asked with this version are shared between the linked worktrees of a repository on the same machine. One from another worktree is called `Q1@name` until Git brings it into your plan. In a worktree without a plan of its own you see and answer them too. Other clones and machines get them through Git, as before (#2833, #2842).
+- An answer from another worktree becomes part of the plan where the question was asked, at the next `pymtheg questions` or plan change there, by you or an agent; opening Studio alone does not do it. Commit it before you delete that worktree (#2833).
+- If somebody changes the decision in the plan and an answer arrives that was given before that, the change stands. `pymtheg questions read` and agents are told which answer was set aside; Studio does not show that yet (#2833).
+- While you work elsewhere in Studio, a line says so when something new waits for you: a question, a reply, or a word that something is resolved. "Look" opens it, "Later" puts it away. It goes by itself after 20 seconds in which you could see it; the number at Home stays. A question from another worktree shows up within a minute while Studio is visible (#2842).
+- An agent that gives its name when it reads or lists questions (`--agent NAME`, over MCP `by`) is told at its next look in that worktree if an answer it saw no longer stands. If you change or take back an answer on the command line or over MCP, you see which agents had seen it; Studio does not show that yet (#2841).
+
+**If somebody still uses 0.9.21 in another worktree:** they see questions and answers that Git brings, but nothing that is only shared, and their agents are not told of changed answers. Questions that were asked with 0.9.21 are not shared either; they go through Git as before.
+
+### Fixes
+
+- Answering a question that was added with `plan add --kind question` no longer puts its decision, or what waits for it, under "Needs attention" as "a linked record changed" (#2843).
+- If a write of the design files stopped part way and somebody edited a file as Pymtheg tried to finish it, you were told to mend the plan's order by hand. Now you are asked which version stands (#2840).
+- "10 worth a look" opens the finding also if another check ends at that moment (#2839).
+
+### For scripts
+
+- **Changed:** in `GET /api/questions` of Studio, `yours` has objects with `question`, `said` and sometimes `byYou` in the place of plain IDs, and is always there. `names` is new (#2842, #2836).
+- New: `POST /api/questions/ask` and `POST /api/questions/withdraw` (#2836).
+- `questions --json` and the MCP tool can have `askedIn`, `unread`, `taken`, `overruled`, `changed` and `seenBy`; plan changes can have `taken` (#2833, #2841).
+
 ## 0.9.21
 
 Questions are now in Studio: see what waits for your answer as soon as you open it, answer with one press or in your own words, and go on with the talk under it. To ask a new question you still need the command line or an agent.
