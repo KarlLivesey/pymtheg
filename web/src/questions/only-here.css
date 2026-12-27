@@ -1,0 +1,88 @@
+/* SPDX-License-Identifier: MIT */
+/* The broken outline is for what stays on this machine, and for nothing else:
+ * it is told apart without its colour too. */
+.only-here {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1.5px dashed var(--line-control);
+  border-radius: var(--corner-panel);
+  background: var(--canvas);
+}
+.question-page .only-here > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: center;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-lead);
+  line-height: 28px;
+}
+.only-here > h3 > small {
+  color: var(--ink-2);
+  font-size: var(--text-body);
+  font-weight: 400;
+  line-height: 1.4;
+}
+.only-here > ol {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.only-here li {
+  display: grid;
+  gap: var(--space-1);
+}
+.only-here li[data-stopped] {
+  padding: var(--space-3);
+  border-radius: var(--corner);
+  background: var(--surface);
+}
+.note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+.note-actions > .text-link {
+  min-height: 24px;
+}
+.note-actions > span {
+  color: var(--ink-2);
+}
+.only-here > [role="status"] {
+  color: var(--built);
+}
+.only-here > [role="status"]:empty {
+  position: absolute;
+}
+.only-here textarea {
+  width: 100%;
+  field-sizing: content;
+  min-height: 60px;
+  max-height: 40vh;
+  resize: vertical;
+  border-style: dashed;
+  background: var(--canvas);
+}
+.think-over {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-self: start;
+  min-height: var(--control);
+}
+.question-sign.here path {
+  stroke-dasharray: 2.4 2;
+}
+.from-only-here {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+.from-only-here > p {
+  flex: 1 1 260px;
+}

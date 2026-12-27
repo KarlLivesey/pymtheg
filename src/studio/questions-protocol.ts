@@ -8,6 +8,11 @@ import type {
   withdrawQuestion,
 } from "../architecture/questions-change.js";
 import type {
+  DraftsGone,
+  Shared,
+  draftOf,
+} from "../architecture/questions-drafts.js";
+import type {
   QuestionDetail,
   QuestionList,
 } from "../architecture/questions-read.js";
@@ -36,6 +41,9 @@ export type Outcome<T> =
       message: string;
     };
 export type AnswerResult = Outcome<AnsweredQuestion>;
+export type DraftResult = Outcome<Awaited<ReturnType<typeof draftOf>>>;
+export type DiscardResult = Outcome<DraftsGone>;
+export type ShareResult = Outcome<Shared>;
 export type AskResult = Outcome<AskedQuestion>;
 export type WithdrawResult = Outcome<
   Awaited<ReturnType<typeof withdrawQuestion>>

@@ -53,10 +53,10 @@
   .app-shell:has(.questions) {
     background: var(--surface);
   }
-  .answer-field .answer-actions {
+  :is(.answer-field, .only-here) .answer-actions {
     justify-content: flex-end;
   }
-  .answer-field .answer-actions > span {
+  :is(.answer-field, .only-here) .answer-actions > span {
     flex-basis: 100%;
   }
   .questions-one {

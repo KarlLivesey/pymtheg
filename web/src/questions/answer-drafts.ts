@@ -12,6 +12,16 @@ export interface Draft {
   as: BegunAs;
   /** How many answers there were when it was begun. */
   seen: number;
+  /** The notes that were only here whose words are in it: they go once it is
+   * said. */
+  notes?: Notes;
+}
+export interface Notes {
+  ids: string[];
+  /** Whose they are, to name them. */
+  names: string[];
+  /** What stood in the field before them. */
+  before: string;
 }
 
 const storeKey = "pymtheg-answers";

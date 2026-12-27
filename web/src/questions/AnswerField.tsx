@@ -10,6 +10,8 @@ import type {
   WrittenMessage,
 } from "../../../src/architecture/questions-change";
 import type { QuestionPage } from "../../../src/studio/questions-protocol";
+import type { Shared } from "../../../src/architecture/questions-drafts";
+import { api } from "../api";
 import { Button } from "../ui/Button";
 import { withMod } from "../ui/keys";
 import {
@@ -30,6 +32,7 @@ export function AnswerField({
   onWrite,
   onSaved,
   onKeep,
+  onNotesGone,
 }: {
   detail: QuestionPage;
   /** Something is added: nothing is decided here. */
@@ -43,6 +46,8 @@ export function AnswerField({
   onSaved: (said: Said) => void;
   /** Leaves an answer there is as it is. */
   onKeep: (() => void) | undefined;
+  /** Notes that were only here are gone: read again. */
+  onNotesGone: () => void;
 }) {
   const { question, turnsTotal, waitsFor, turns, talk } = detail;
   const offer = isRemark ? undefined : detail.offer;
@@ -53,8 +58,11 @@ export function AnswerField({
     own = words.trim();
   // Nothing but blanks is not begun yet.
   const begun = own && draft ? draft.as : begunNow(detail, isRemark);
+  // Words that were only here: those notes go once these are said.
+  const notes = own ? draft?.notes : undefined;
   const write = (next: string) => {
     keepAnswerDraft(question, {
+      ...(next.trim() && notes ? { notes } : {}),
       as: begun,
       seen: own && draft ? draft.seen : turnsTotal,
       words: next,
@@ -66,16 +74,47 @@ export function AnswerField({
     onSaved(said);
   };
 
+  /** Notes whose words were said another way than by sharing them. */
+  const removeNotes = () => {
+    if (notes)
+      void api("questions/discard", { question, drafts: notes.ids, ...by })
+        // They are only here still: to be thrown away by hand.
+        .catch(() => {})
+        .finally(onNotesGone);
+  };
+  function share(as: "answer" | "remark") {
+    void send<Shared>(
+      "share",
+      {
+        question,
+        words: own,
+        as,
+        drafts: notes!.ids,
+        seen: turnsTotal,
+        ...by,
+      },
+      ({ answer: given, remark }) =>
+        saved({
+          ...(given
+            ? answerWords(given)
+            : { words: "Added.", waitsFor: remark?.waitsFor }),
+          turns: given?.turn ?? turnsTotal,
+          messages: talk.total + (remark && !remark.already ? 1 : 0),
+        }),
+    );
+  }
   function answer(reply: Reply) {
     void send<AnsweredQuestion>(
       "answer",
       { question, reply, seen: turnsTotal, ...by },
-      (result) =>
+      (result) => {
+        removeNotes();
         saved({
           ...answerWords(result),
           turns: result.turn,
           messages: talk.total,
-        }),
+        });
+      },
     );
   }
   /** Says it without deciding anything. */
@@ -88,7 +127,8 @@ export function AnswerField({
         ...(asksBack ? { does: "asks-back" } : {}),
         ...by,
       },
-      ({ waitsFor: next, already }) =>
+      ({ waitsFor: next, already }) => {
+        removeNotes();
         saved({
           words:
             (asksBack ? "Asked back." : "Added.") +
@@ -98,11 +138,13 @@ export function AnswerField({
           waitsFor: next,
           turns: turnsTotal,
           messages: talk.total + (already ? 0 : 1),
-        }),
+        });
+      },
     );
   }
   const take = ({ does }: Way) => {
     if (!own) field.current?.focus();
+    else if (notes && does !== "asks-back") share(does);
     else if (does === "answer") answer({ words: own });
     else say(does === "asks-back");
   };
@@ -147,6 +189,31 @@ export function AnswerField({
           ))}
         </ul>
       )}
+      {notes && (
+        <div className="from-only-here">
+          <p>
+            <strong>
+              From “Only here”: {new Intl.ListFormat("en").format(notes.names)}.
+            </strong>{" "}
+            Change it as you like: what stands here is what all will read. Then{" "}
+            {notes.ids.length === 1 ? "the note is" : "these notes are"} thrown
+            away.
+          </p>
+          <Button
+            reason={saving}
+            onClick={() => {
+              keepAnswerDraft(question, {
+                as: begun,
+                seen: turnsTotal,
+                words: notes.before,
+              });
+              unask();
+            }}
+          >
+            Leave it only here
+          </Button>
+        </div>
+      )}
       <label className="sr-only" htmlFor={id}>
         {isRemark
           ? "What you want to add"
@@ -185,7 +252,7 @@ export function AnswerField({
         <span>
           {isSaving
             ? "Saving…"
-            : `Goes with the design folder.${offer && own ? " Your words go along with a choice." : ""}`}
+            : `All who have the project ${notes ? "will read" : "read"} it.${offer && own ? " Your words go along with a choice." : ""}`}
         </span>
         {onKeep && (
           <Button

@@ -8,7 +8,7 @@ import type {
 } from "../../../src/studio/questions-protocol";
 import { api } from "../api";
 
-type Route = "answer" | "take-back" | "write";
+type Route = "answer" | "take-back" | "write" | "share" | "draft" | "discard";
 export interface Trouble {
   message: string;
   route: Route;

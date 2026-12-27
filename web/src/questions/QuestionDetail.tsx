@@ -11,8 +11,14 @@ import { counted } from "../app-helpers";
 import { moment } from "../home/moment";
 import { Button } from "../ui/Button";
 import { AnswerField } from "./AnswerField";
-import { restoreAnswerDraft, useAnswerDraft } from "./answer-drafts";
+import {
+  keepAnswerDraft,
+  restoreAnswerDraft,
+  useAnswerDraft,
+} from "./answer-drafts";
+import { begunNow } from "./answer-ways";
 import { Choices } from "./Choices";
+import { OnlyHere, type Note } from "./OnlyHere";
 import { QuestionAround } from "./QuestionAround";
 import { QuestionSign } from "./QuestionSign";
 import { QuestionTurns } from "./QuestionTurns";
@@ -136,6 +142,33 @@ export function QuestionDetail({
           messages: talk.total + (already ? 0 : 1),
         }),
     );
+  /** Its words go into the field that all read, below what stands there. */
+  const makePublic = ({ id, words, by: from }: Note) => {
+    const as = draft?.as ?? (isSettled ? "remark" : begunNow(detail, isRemark)),
+      stood = draft?.words.trimEnd() ?? "",
+      notes = draft?.notes;
+    keepAnswerDraft(question, {
+      as,
+      seen: draft?.seen ?? turnsTotal,
+      words: stood ? `${stood}\n${words}` : words,
+      notes: {
+        ids: [...(notes?.ids ?? []), id],
+        names: [
+          ...new Set([
+            ...(notes?.names ?? []),
+            from.name === you ? "yours" : `${from.name}’s`,
+          ]),
+        ],
+        before: notes?.before ?? draft?.words ?? "",
+      },
+    });
+    setWants(isSettled ? (as === "remark" ? "remark" : "answer") : null);
+    requestAnimationFrame(() =>
+      page.current
+        ?.querySelector<HTMLElement>(".answer-field textarea")
+        ?.focus(),
+    );
+  };
   // Beside what was just said; later it is one of what can be done.
   const isRead = !last || turnsTotal >= last.turns;
   const undoing = !isAsked && isRead && detail.canTakeBack && (
@@ -268,8 +301,21 @@ export function QuestionDetail({
             save={save}
             by={by}
             trouble={why}
+            onNotesGone={onChanged}
           />
         ))}
+      {!isBrief && (
+        <OnlyHere
+          key={question}
+          detail={detail}
+          you={you}
+          by={isAsked ? undefined : by}
+          used={draft?.notes?.ids ?? []}
+          onChanged={onChanged}
+          onEarlier={onEarlier}
+          onMakePublic={stands === "set-aside" ? undefined : makePublic}
+        />
+      )}
       {stands !== "set-aside" && !detail.you && !isAsked && (
         <p className="question-meta">
           as {you} ·{" "}

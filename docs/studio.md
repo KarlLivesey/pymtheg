@@ -262,6 +262,11 @@ project's own Git, which is asked only in a trusted project.
 When something new waits for you while you are elsewhere, a line at the lower edge
 says so for a while. **Look** opens it, **Later** leaves only the number.
 
+**Think it over, only here** opens a place of its own under a question, with a
+broken outline: what you write there stays on this machine, where agents can read
+it and reply. **Make public…** puts a note's words into the answer field; nothing
+is shared until you send them from there, and the note is then gone.
+
 **Undo** takes your last answer back, as long as nobody has said anything since.
 
 An answered question shows its answer first, then what else was offered and what

@@ -27,7 +27,13 @@ export function waysOf(
 ): [first: Way, beside?: Way] {
   const { waitsFor, waitsForYou, askedBack, youDecide, resolved } = detail;
   const answer: Way = {
-      label: youDecide ? "Decide" : "Answer",
+      // One that stands makes room for it: the button says so.
+      label:
+        detail.answer && detail.stands === "answered" && youDecide
+          ? "Put mine in its place"
+          : youDecide
+            ? "Decide"
+            : "Answer",
       does: "answer",
     },
     reply: Way = { label: "Reply", does: "remark" },
