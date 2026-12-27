@@ -180,9 +180,12 @@
   flex: 1;
   min-height: 0;
   display: grid;
+  /* Never more than there is: the stylesheet knows of a narrower window before
+     the page has put one side away. */
+  --least: min(320px, 50%);
   grid-template-columns:
-    minmax(320px, 1fr)
-    clamp(320px, var(--results, 50%), calc(100% - 320px));
+    minmax(var(--least), 1fr)
+    clamp(var(--least), var(--results, 50%), calc(100% - var(--least)));
   gap: 0;
 }
 .work-area > * {
