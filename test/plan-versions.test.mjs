@@ -103,6 +103,11 @@ import {
   listQuestions,
   readQuestion,
 } from "../dist/architecture/questions-read.js";
+import {
+  discardDrafts,
+  draftOf,
+  shareDraft,
+} from "../dist/architecture/questions-drafts.js";
 import { lookedAt } from "../dist/architecture/questions-seen.js";
 import { loosened, together } from "../dist/architecture/question-together.js";
 import { otherCheckouts } from "../dist/shared/git-folders.js";
@@ -4319,6 +4324,164 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await withdrawQuestion({ ...there, question: tips, by: sam });
         assert.deepEqual(await look(), [["Coins", undefined, true]]);
         await take();
+        // What is said only here stays here, whoever reads it, until a person
+        // shares words of their own; then what they name is gone.
+        const { question: hours } = await askQuestion({
+          ...there,
+          by: claude,
+          ask: askSchema.parse({ title: "Which hours?" }),
+        });
+        const hours3 = { ...inThird, question: `${hours}@${name}` };
+        const hoursThere = { ...there, question: hours };
+        const { draft: mused } = await draftOf({
+          ...hoursThere,
+          by: sam,
+          words: "Mornings, I suppose",
+        });
+        const drafted = async (you) =>
+          (
+            await listQuestions({
+              ...inThird,
+              you,
+              limit: 500,
+              withDrafts: true,
+            })
+          ).items.find((i) => i.question === hours3.question).draftForYou;
+        assert.deepEqual(
+          [await drafted(claude), await drafted(sam)],
+          [true, undefined],
+        );
+        const { draft: hinted } = await draftOf({
+          ...hours3,
+          by: claude,
+          words: "Say why: the light",
+        });
+        const read2 = await readQuestion({ ...hoursThere, withDrafts: true });
+        assert.deepEqual(
+          read2.onlyHere.map((one) => [one.id, one.onlyHere, one.worktree]),
+          [
+            [hinted, true, basename(third)],
+            [mused, true, name],
+          ],
+        );
+        assert.deepEqual([read2.waitsFor, read2.talk.total], ["person", 0]);
+        assert.ok(!("onlyHere" in (await readQuestion(hoursThere))));
+        const files = await readdir(
+          join(third, ".pymtheg/shared/talk", read2.asked.key),
+        );
+        assert.ok(files.some((file) => file.endsWith(".draft.json")));
+        assert.doesNotMatch(
+          String(git("-C", third, "status", "--short", "-uall")),
+          /draft|shared/,
+        );
+        const share = (by, more = {}) =>
+          shareDraft({
+            ...hoursThere,
+            by,
+            as: "remark",
+            words: "Mornings, for the light",
+            drafts: [hinted],
+            ...more,
+          });
+        await assert.rejects(share(claude), {
+          message: /Only a person shares/,
+        });
+        await assert.rejects(share({ ...sam, passedOnBy: "Claude" }), {
+          message: /Only a person shares/,
+        });
+        await assert.rejects(
+          discardDrafts({ ...hoursThere, by: claude, drafts: [mused] }),
+          { message: /only its own/ },
+        );
+        const drafts3 = join(third, ".pymtheg/shared/talk", read2.asked.key);
+        const left3 = async () =>
+          (
+            await readQuestion({ ...hoursThere, withDrafts: true })
+          ).onlyHere?.map(({ id, wasBeingShared }) => [id, !!wasBeingShared]);
+        const both3 = [
+          [hinted, false],
+          [mused, false],
+        ];
+        // One that cannot be taken away: nothing is said, and the other is
+        // where it was. Nor is what is too long to be read again.
+        await chmod(drafts3, 0o500);
+        await assert.rejects(share(sam, { drafts: [mused, hinted] }), {
+          message: /cannot be taken out of .*Nothing was shared/,
+        });
+        await chmod(drafts3, 0o700);
+        const tooLong = "x".repeat(4001);
+        await assert.rejects(share(sam, { as: "answer", words: tooLong }), {
+          message: /4,000/,
+        });
+        await assert.rejects(
+          answerQuestion({ ...hoursThere, by: sam, reply: { words: tooLong } }),
+          { code: "invalid-input" },
+        );
+        // An answer since one looked is not written over.
+        await answerQuestion({
+          ...hoursThere,
+          by: sam,
+          reply: { words: "Noon" },
+        });
+        await assert.rejects(share(sam, { as: "answer", seen: 0 }), {
+          code: "conflict",
+        });
+        assert.deepEqual(await left3(), both3);
+        // A name that fits two takes neither.
+        const own3 = (await readdir(drafts3)).find((file) =>
+          file.endsWith(".draft.json"),
+        );
+        const twin3 = join(
+          drafts3,
+          own3.replace(/......\.draft/, "000000.draft"),
+        );
+        await cp(join(drafts3, own3), twin3);
+        await assert.rejects(share(sam), {
+          message: /names 2 drafts: Claude, /,
+        });
+        await rm(twin3);
+        // Stopped in between, it is neither a draft nor gone.
+        const stopped3 = join(drafts3, own3.replace(".draft.", ".sharing."));
+        await rename(join(drafts3, own3), stopped3);
+        assert.deepEqual(await left3(), [[hinted, true], both3[1]]);
+        await assert.rejects(share(sam), { message: /was being shared/ });
+        // Drafted again, it is another that can be shared.
+        const { draft: anew } = await draftOf({
+          ...hours3,
+          by: claude,
+          words: "Say why: the light",
+        });
+        assert.notEqual(anew, hinted);
+        assert.deepEqual((await share(sam, { drafts: [anew] })).removed, [
+          anew,
+        ]);
+        await rename(stopped3, join(drafts3, own3));
+        assert.deepEqual((await share(sam)).removed, [hinted]);
+        await assert.rejects(share(sam), { message: /There is no draft/ });
+        assert.deepEqual(
+          (await readQuestion(hoursThere)).talk.messages.map(
+            (one) => one.words,
+          ),
+          ["Mornings, for the light"],
+        );
+        // The same words as before another answer are said again.
+        const asAnswer = { as: "answer", drafts: [], words: "Mornings" };
+        await share(sam, asAnswer);
+        await share(sam, { ...asAnswer, words: "Never" });
+        const last3 = await share(sam, { ...asAnswer, drafts: [mused] });
+        assert.deepEqual(
+          [last3.answer.answer.title, last3.answer.turn, last3.removed],
+          ["Mornings", 4, [mused]],
+        );
+        const after3 = await readQuestion({ ...hoursThere, withDrafts: true });
+        assert.equal(after3.onlyHere, undefined);
+        assert.deepEqual(Object.keys(after3.turns[0]).sort(), [
+          "at",
+          "by",
+          "id",
+          "turn",
+          "words",
+        ]);
         // Given at once, each is there, with a number of its own; and said
         // again after it was taken, it is known.
         const { question: many } = await askQuestion({
@@ -4443,6 +4606,101 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await rm(join(third, ".pymtheg"), { recursive: true });
         const bareList = await listQuestions({ ...inThird, you: sam });
         assert.ok(bareList.items.some((i) => i.question === `${plain}@main`));
+        // Nor does it have an ignore file: what is only here, a draft or what
+        // an agent has seen, is out of Git's sight all the same. And no answer
+        // but that of read, which was asked for it, has a word of the draft.
+        // Also where an ignore file that says less is there already.
+        const shared3 = join(third, ".pymtheg/shared");
+        await mkdir(shared3, { recursive: true });
+        await writeFile(join(shared3, ".gitignore"), "*.db\n");
+        const plain3 = { ...inThird, question: `${plain}@main` };
+        const { draft: secret } = await draftOf({
+          ...plain3,
+          by: sam,
+          words: "Quillwort, but do not tell",
+        });
+        await answer(plain, sam, { words: "Ferns" });
+        await lookIn(inThird, plain3.question);
+        const unseen = async () => {
+          const seenByGit = String(
+            git(
+              "-C",
+              third,
+              "ls-files",
+              "-co",
+              "--exclude-standard",
+              ".pymtheg",
+            ),
+          );
+          assert.doesNotMatch(seenByGit, /\.pymtheg\/shared\/talk/);
+          for (const [at, ...args] of [
+            [twice, "questions", "--json"],
+            [twice, "questions", "--agent", "Claude", "--json"],
+            [twice, "plan", "status", "--all", "--json"],
+            [twice, "plan", "item", plain, "--json"],
+            [twice, "plan", "checkpoints", "--json"],
+            [third, "questions", "--json"],
+          ]) {
+            const said = await pym(at, ...args);
+            assert.equal(said.code, 0, said.stderr);
+            assert.doesNotMatch(said.stdout + said.stderr, /Quillwort/);
+          }
+          assert.throws(() => git("grep", "-q", "--untracked", "Quillwort"), {
+            status: 1,
+          });
+        };
+        await unseen();
+        const readHere = await pym(twice, "questions", "read", plain);
+        assert.match(readHere.stdout, /Only here[^]*Quillwort/);
+        await shareDraft({
+          ...saves,
+          question: plain,
+          by: sam,
+          as: "remark",
+          words: "Shade will do",
+          drafts: [secret],
+        });
+        await unseen();
+        const readAfter = await pym(twice, "questions", "read", plain);
+        assert.doesNotMatch(readAfter.stdout, /Quillwort|Only here/);
+        // The first look sets nothing up. What it prints does what it shows,
+        // run as it is by a shell, where Git may have another name.
+        const pine = "Pine & Sons' own";
+        const { draft: signed } = await draftOf({
+          ...plain3,
+          by: sam,
+          words: "It's shady",
+        });
+        const look3 = await pym(
+          third,
+          ...["questions", "share", plain3.question, signed, "--answer"],
+          ...["--even-if-built", "--by", pine, "--root", third],
+        );
+        assert.match(look3.stdout, /as Pine & Sons' own, for all/);
+        assert.deepEqual(await readdir(join(third, ".pymtheg")), ["shared"]);
+        const printed = look3.stdout
+          .split("\n")
+          .find((one) => one.endsWith(" --yes"));
+        assert.match(printed, /--even-if-built/);
+        execFileSync(
+          "sh",
+          ["-c", printed.replace("pymtheg", '"$NODE" "$CLI"')],
+          {
+            cwd: tmpdir(),
+            env: {
+              ...process.env,
+              NODE: process.execPath,
+              CLI: join(process.cwd(), "dist/cli/main.js"),
+            },
+            stdio: "pipe",
+          },
+        );
+        const signedBy = (await readQuestion({ ...at, question: plain }))
+          .answer;
+        assert.deepEqual(
+          [signedBy.title, signedBy.by.name],
+          ["It's shady", pine],
+        );
       } finally {
         await rm(third, { recursive: true, force: true });
         await rm(tree, { recursive: true, force: true });

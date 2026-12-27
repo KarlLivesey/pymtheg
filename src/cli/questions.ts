@@ -28,11 +28,18 @@ import {
   type Resting,
 } from "../architecture/questions-read.js";
 import {
+  discardDrafts,
+  draftOf,
+  shareDraft,
+  type DraftsGone,
+} from "../architecture/questions-drafts.js";
+import {
   lookedAt,
   type ChangedAnswer,
 } from "../architecture/questions-seen.js";
 import { nameInGit } from "../project/git-name.js";
 import { errorMessage } from "../shared/error-message.js";
+import { commandLine, optionWords } from "./command-line.js";
 import { initialiseForCliWrite } from "./main-trust.js";
 import { designWaits } from "./waiting.js";
 
@@ -64,6 +71,12 @@ export const questionsUsage = `pymtheg questions [SUBCOMMAND] [--root DIRECTORY]
                                          agent says so waits for a person to agree
   reopen QUESTION [TEXT]                 it is not resolved
   withdraw QUESTION [--reason TEXT]      set it aside; nothing waits for it any more
+  draft QUESTION TEXT                    say something only here, on this machine: to think it
+                                         over, with an agent too. read shows it
+  share QUESTION [DRAFT]... [--answer] [--words TEXT | --yes] [--even-if-built]
+                                         a person says it for all, as a remark or as the answer.
+                                         Shows first what would go; the named drafts are then gone
+  discard QUESTION DRAFT...              throw drafts away
 A question asked in another worktree of this repository is there too, as Q1@WORKTREE.
 You are a person, called as in Git's user.name if you trust this project, or --by NAME.
 An agent says so: --agent NAME.
@@ -121,6 +134,7 @@ function rowLines(row: QuestionRow): string[] {
       : []),
     ...(row.before ? [`before: ${row.before.title} (${row.before.by})`] : []),
     ...resolvedWords(row.resolved),
+    ...(row.draftForYou ? ["a draft for you, only here"] : []),
     ...Object.entries(became ?? {}).map(
       ([state, count]) => `${count} ${state}`,
     ),
@@ -159,7 +173,9 @@ const goesTo = (askedIn: string | undefined) =>
   askedIn
     ? `${askedIn} takes it into its plan when it next looks at its questions.`
     : "It is in the plan and goes with it into Git.";
-function listLines(list: QuestionList): string[] {
+/** This command again, with `more` in the place of the options it names. */
+type Again = (more: Partial<Record<Option, string>>) => string;
+function listLines(list: QuestionList, again: Again): string[] {
   const { waitsForYou, waitsForOthers, answered, setAside, items } = list;
   if (!waitsForYou && !waitsForOthers && !answered && !setAside)
     return [
@@ -183,9 +199,13 @@ function listLines(list: QuestionList): string[] {
       rows.length || index === 0 ? [heading, ...rows.flatMap(rowLines)] : [],
     ),
     ...unreadLines(list.unread),
+    ...(list.draftsOnlyIn ?? []).map(
+      ({ worktree, drafts: count }) =>
+        `${drafts(count)} only in worktree ${worktree}: gone with it when it is removed.`,
+    ),
     ...(list.nextOffset === null
       ? []
-      : [`More: pymtheg questions --offset ${list.nextOffset}`]),
+      : [`More: ${again({ offset: String(list.nextOffset) })}`]),
   ];
 }
 
@@ -217,7 +237,7 @@ const resolvedWords = (resolved: QuestionRow["resolved"]) =>
           : `resolved by ${resolved.by.name}`,
       ]
     : [];
-function detailLines(detail: QuestionDetail): string[] {
+function detailLines(detail: QuestionDetail, again: Again): string[] {
   const { question, title, situation, offer, answer, waitsFor, asked } = detail;
   const said = (by: Who) =>
     by.name + (by.passedOnBy ? `, passed on by ${by.passedOnBy}` : "");
@@ -272,6 +292,20 @@ function detailLines(detail: QuestionDetail): string[] {
       `  ${said(by)} · ${at}${doing[does ?? ""] ?? ""}`,
       ...(words ? indented(words, "     ") : []),
     ]),
+    ...(detail.onlyHere
+      ? [
+          "Only here, on this machine, the latest first:",
+          ...detail.onlyHere.flatMap(
+            ({ id, by, at, words, worktree, wasBeingShared }) => [
+              `  ${id}  ${said(by)} · ${at}${worktree ? ` · only in worktree ${worktree}` : ""}${wasBeingShared ? " · was being shared when that stopped: look whether it was said, then discard it" : ""}`,
+              ...indented(words, "     "),
+            ],
+          ),
+          ...((detail.onlyHereTotal ?? 0) > detail.onlyHere.length
+            ? [`  ${drafts(detail.onlyHereTotal!)} in all: --limit shows more`]
+            : []),
+        ]
+      : []),
     ...(detail.talk.unreadable
       ? [
           `${detail.talk.unreadable} of its files in .pymtheg/design/talk/ cannot be read`,
@@ -280,13 +314,11 @@ function detailLines(detail: QuestionDetail): string[] {
     ...(detail.talk.nextOffset === null
       ? []
       : [
-          `More talk: pymtheg questions read ${question} --talk-offset ${detail.talk.nextOffset}`,
+          `More talk: ${again({ "talk-offset": String(detail.talk.nextOffset) })}`,
         ]),
     ...(detail.nextOffset === null
       ? []
-      : [
-          `More: pymtheg questions read ${question} --offset ${detail.nextOffset}`,
-        ]),
+      : [`More: ${again({ offset: String(detail.nextOffset) })}`]),
   ];
 }
 function answeredLine(done: AnsweredQuestion): string {
@@ -316,6 +348,8 @@ const options = {
   waits: { type: "boolean" },
   seen: { type: "string" },
   "even-if-built": { type: "boolean" },
+  answer: { type: "boolean" },
+  yes: { type: "boolean" },
   reason: { type: "string" },
   "talk-offset": { type: "string" },
   limit: { type: "string" },
@@ -334,6 +368,9 @@ const takes: Record<string, readonly Option[]> = {
   "ask-back": [],
   resolve: [],
   reopen: [],
+  draft: [],
+  share: ["answer", "words", "yes", "seen", "even-if-built"],
+  discard: [],
 };
 /** What each kind of message does beside saying something. */
 const talk: Record<string, Does | undefined> = {
@@ -342,6 +379,49 @@ const talk: Record<string, Does | undefined> = {
   resolve: "resolves",
   reopen: "opens",
 };
+const ids = (first: string | undefined, rest: readonly string[]) => {
+  if (first === undefined) throw usage("Which draft? read shows their names.");
+  return [first, ...rest];
+};
+/** The drafts' own words, in the order they were written, and how many answers
+ * there are while one looks at them. */
+async function wordsOf(
+  input: { root: string; signal: AbortSignal },
+  question: string,
+  drafts: readonly string[],
+): Promise<{ words: string; seen: number }> {
+  if (!drafts.length)
+    throw usage("Which drafts? Name them, or say it with --words.");
+  const { onlyHere = [], turnsTotal } = await readQuestion({
+    ...input,
+    question,
+    withDrafts: true,
+    limit: Number.MAX_SAFE_INTEGER,
+  });
+  const missing = drafts.find((id) => !onlyHere.some((one) => one.id === id));
+  if (missing)
+    throw usage(
+      `There is no draft ${missing} under ${question} on this machine.`,
+    );
+  const words = onlyHere
+    .filter(({ id }) => drafts.includes(id))
+    .reverse()
+    .map(({ words }) => words)
+    .join("\n\n");
+  return { words, seen: turnsTotal };
+}
+const drafts = (count: number) => `${count} draft${count === 1 ? "" : "s"}`;
+const goneLines = ({ removed, stillThere, left }: DraftsGone) => [
+  ...(removed.length ? [`Gone: ${removed.join(", ")}.`] : []),
+  ...(stillThere.length
+    ? [
+        `Could not be removed, and still only here: ${stillThere.join(", ")}. Discard them when that folder can be written.`,
+      ]
+    : []),
+  ...(left > stillThere.length
+    ? [`${drafts(left - stillThere.length)} of it left, only here.`]
+    : []),
+];
 const always: readonly Option[] = ["root", "json", "by", "agent"];
 
 export async function questionsCommand(
@@ -378,9 +458,13 @@ export async function questionsCommand(
       return { [option]: Number(text) } as { [name in Name]: number };
     };
     const [first, second, ...rest] = positionals;
+    const takesDrafts = sub === "share" || sub === "discard";
     if (
-      rest.length ||
-      (second !== undefined && sub !== "answer" && !(sub in talk))
+      !takesDrafts &&
+      (rest.length ||
+        (second !== undefined &&
+          !["answer", "draft"].includes(sub) &&
+          !(sub in talk)))
     )
       throw usage(`Too many words after ${sub}. Put a text in quotes.`);
     if (sub === "list" && first !== undefined)
@@ -395,7 +479,21 @@ export async function questionsCommand(
     if (values.by !== undefined && values.agent !== undefined)
       throw usage("Give --by for a person or --agent for an agent, not both.");
     const isWrite = !["list", "read"].includes(sub);
-    if (isWrite) await initialiseForCliWrite(values.root, signal);
+    const again: Again = (more) =>
+      commandLine([
+        "pymtheg",
+        "questions",
+        sub,
+        ...positionals,
+        ...optionWords(values, Object.keys(more)),
+        ...optionWords(more),
+      ]);
+    const isFirstLook =
+      sub === "share" && values.words === undefined && !values.yes;
+    // A draft is no change of the plan, and to look at one is none either:
+    // neither sets anything up.
+    if (isWrite && !["draft", "discard"].includes(sub) && !isFirstLook)
+      await initialiseForCliWrite(values.root, signal);
     const root = await projectRoot(values.root);
     const is = values.agent === undefined ? "person" : "agent";
     const name =
@@ -497,6 +595,71 @@ export async function questionsCommand(
           ? `${done.question} was set aside before.`
           : `Set ${done.question} aside. Nothing waits for it any more.`,
       ];
+    } else if (sub === "draft") {
+      const done = await draftOf({
+        ...common,
+        question: question(),
+        by: who(),
+        words: second ?? "",
+      });
+      data = done;
+      lines = [
+        done.already
+          ? `That is there already (${done.draft}), only here.`
+          : `Only here, on this machine (${done.draft}). Nobody else gets it, and ${done.question} waits for whom it did.`,
+      ];
+    } else if (sub === "discard") {
+      const done = await discardDrafts({
+        ...common,
+        question: question(),
+        by: who(),
+        drafts: ids(second, rest),
+      });
+      data = done;
+      lines = goneLines(done);
+    } else if (sub === "share") {
+      const drafts = second === undefined ? [] : ids(second, rest),
+        as = values.answer ? "answer" : "remark";
+      if (values.words !== undefined && values.yes)
+        throw usage("Give --words, or --yes for the words of the drafts.");
+      const own =
+        values.words === undefined
+          ? await wordsOf(common, question(), drafts)
+          : undefined;
+      const words = values.words ?? own!.words;
+      if (own && isFirstLook) {
+        const { seen } = own;
+        data = { question: question(), as, words, seen, isShared: false };
+        const shared = again({
+          by: who().name,
+          ...(as === "answer" ? { seen: String(seen) } : {}),
+        });
+        lines = [
+          `${as === "answer" ? `This would answer ${question()}` : `This would be written under ${question()}`}, as ${who().name}, for all to read:`,
+          ...indented(words),
+          "Nothing was shared. Share it so, or say it your way:",
+          `  ${shared} --yes`,
+          `  ${shared} --words "..."`,
+        ];
+      } else {
+        const done = await shareDraft({
+          ...common,
+          question: question(),
+          by: who(),
+          words,
+          as,
+          drafts,
+          ...number("seen"),
+          ...(values["even-if-built"] ? { evenIfBuilt: true } : {}),
+        });
+        data = done;
+        lines = [
+          done.answer
+            ? answeredLine(done.answer) + seenWords(done.answer)
+            : `Written under ${done.question}, for all to read.`,
+          ...goneLines(done),
+        ];
+      }
     } else if (sub in talk) {
       const does = talk[sub];
       const done = await writeToQuestion({
@@ -521,20 +684,22 @@ export async function questionsCommand(
         ...number("offset"),
         ...talkOffset,
         ...number("limit"),
+        withDrafts: true,
         onShown,
       });
       data = detail;
-      lines = detailLines(detail);
+      lines = detailLines(detail, again);
     } else {
       const found = await listQuestions({
         ...common,
         you: { is, ...(name ? { name } : {}) },
         ...number("offset"),
         ...number("limit"),
+        withDrafts: true,
         onShown,
       });
       data = found;
-      lines = listLines(found);
+      lines = listLines(found, again);
     }
     const changed =
       !isWrite && is === "agent"
