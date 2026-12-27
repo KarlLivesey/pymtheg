@@ -109,6 +109,22 @@
   overscroll-behavior: contain;
   padding: var(--space-1);
 }
+.search-why {
+  min-height: 0;
+  max-height: 60vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.search-why:focus {
+  outline: none;
+}
+.search-why > h2 {
+  margin: var(--space-2) 0 var(--space-3);
+  font-size: var(--text-lead);
+  overflow-wrap: anywhere;
+}
 .search-group {
   padding: var(--space-2) var(--space-3) var(--space-1);
   color: var(--ink-2);
@@ -236,6 +252,9 @@
   }
   .search-panel:focus-within {
     outline: none;
+  }
+  .search-why {
+    max-height: none;
   }
   :root:has(.search-panel) {
     overflow: hidden;

@@ -640,6 +640,8 @@ try {
   });
   await replace.click();
   await expect(page.getByRole("alert")).toContainText("There is no draft");
+  // Read again, the page knows which note is gone.
+  await expect(onlyHere.getByRole("listitem")).toHaveCount(1);
   await replace.click();
   await expect(said).toContainText("Decided: Two queues.");
   assert.equal(await notes(), undefined);
@@ -724,6 +726,9 @@ try {
   await homeLink.click();
   const waits = page.getByRole("region", { name: "Waits for you" });
   const saidThere = waits.getByRole("status");
+  await expect(
+    waits.getByRole("button", { name: /^The red one/ }),
+  ).toBeVisible();
   // A more urgent one does not take its place under somebody's hands.
   await askQuestion({
     root,
@@ -878,7 +883,14 @@ try {
   await changePlanVersion({
     root,
     action: "plan",
-    items: [{ item: "COUNT", title: "Count the writes", kind: "requirement" }],
+    items: [
+      // Longer than what is shown of an ID.
+      {
+        item: "count-accepted-writes",
+        title: "Count the writes",
+        kind: "requirement",
+      },
+    ],
   });
   await page.keyboard.press("a");
   await expect(asksWhat).toBeFocused();
@@ -913,14 +925,14 @@ try {
     page.locator(".plan-row").filter({ hasText: "Count every write" }),
   ).toBeVisible();
   await expect(fact.getByRole("heading")).toHaveText("Count every write");
-  await expect(page).toHaveURL(/record=plan:COUNT/);
+  await expect(page).toHaveURL(/record=plan:count-accepted-writes/);
   // It is asked by the name it has now; and what one writes stays while
   // somebody else asks, and when it is refused.
   await why.getByRole("button", { name: "Ask why" }).click();
   await expect(asksWhy).toHaveValue("Why is “Count every write” as it is?");
   await asksWhy.fill("Why every single one?");
   const { question: counted } = await asked("Which writes are counted?", {
-    about: [{ of: "record", id: "COUNT" }],
+    about: [{ of: "record", id: "count-accepted-writes" }],
     choices: [{ title: "All of them" }, { title: "Every tenth" }],
     pick: { choice: "a", why: "nothing is lost" },
   });
@@ -1033,6 +1045,92 @@ try {
   await expect(why).toContainText("Sam decided");
   await expect(why).toContainText("The law asks for it.");
   assert.deepEqual((await new AxeBuilder({ page }).analyze()).violations, []);
+  // The search says it of words too. Where they fit several one chooses, and
+  // Escape goes back a step at a time.
+  const everything = page.getByRole("combobox", { name: "Search everything" }),
+    found = page.getByRole("search", { name: "Search everything" }),
+    flag = found.getByRole("button", { name: "Which flag is it?" });
+  await page.keyboard.press("Control+k");
+  await everything.fill("which is it");
+  const whyRow = found.getByRole("option", { name: "Why “which is it”?" });
+  await expect(whyRow).toBeVisible();
+  await everything.press("ArrowUp");
+  await expect(whyRow).toHaveAttribute("aria-selected", "true");
+  await everything.press("Enter");
+  await expect(found).toContainText("have these words. Which one?");
+  await flag.click();
+  await expect(found).toContainText("The old flag");
+  assert.deepEqual((await new AxeBuilder({ page }).analyze()).violations, []);
+  await page.keyboard.press("Escape");
+  await expect(flag).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(everything).toBeFocused();
+  await expect(whyRow).toHaveAttribute("aria-selected", "true");
+  await everything.press("Enter");
+  await flag.click();
+  await found.getByRole("link", { name: "Which flag is it?" }).click();
+  await expect(found).toHaveCount(0);
+  await expect(page).toHaveURL(/question=Q7$/);
+  // What one writes there is still there after a press beside the search and
+  // after a reload, and gone once it is asked.
+  const asksOfWords = found.getByLabel("Your question"),
+    askWords = async (button, about = "harbour lights") => {
+      await page.getByRole("button", { name: /^Search everything/ }).click();
+      await everything.fill(about);
+      await found.getByRole("option", { name: `Why “${about}”?` }).click();
+      await found.getByRole("button", { name: button }).click();
+    };
+  // Two lines of the same words are two places.
+  await writeFile(
+    join(root, "door.ts"),
+    "function a() {\n  return false;\n}\nfunction b() {\n  return false;\n}\n",
+  );
+  for (const line of [2, 5]) {
+    await askWords("Ask why", `door.ts:${line}`);
+    await asksOfWords.fill(`Why on ${line}?`);
+    await page.getByRole("heading", { name: "Plan" }).click();
+  }
+  await askWords("Go on with your question", "door.ts:2");
+  await expect(asksOfWords).toHaveValue("Why on 2?");
+  await page.getByRole("heading", { name: "Plan" }).click();
+  await askWords("Ask why");
+  await expect(asksOfWords).toHaveValue("Why “harbour lights”?");
+  await asksOfWords.fill("Who pays?");
+  await found.getByLabel("To").selectOption("person");
+  await page.getByRole("heading", { name: "Plan" }).click();
+  await expect(found).toHaveCount(0);
+  await askWords("Go on with your question");
+  await expect(asksOfWords).toHaveValue("Who pays?");
+  // Refused once one has closed the search, it is said all the same.
+  let refuse;
+  const isRefused = new Promise((resolve) => (refuse = resolve));
+  await page.route("**/api/questions/ask", async (route) => {
+    await isRefused;
+    await route.fulfill({ status: 503, json: { error: "Busy." } });
+  });
+  await asksOfWords.press("Control+Enter");
+  await page.getByRole("heading", { name: "Plan" }).click();
+  await expect(found).toHaveCount(0);
+  refuse();
+  await expect(done).toContainText(/Not asked: .*It is kept/);
+  await page.unroute("**/api/questions/ask");
+  await page.reload();
+  await askWords("Go on with your question");
+  await expect(asksOfWords).toHaveValue("Who pays?");
+  await expect(found.getByLabel("To")).toHaveValue("person");
+  await asksOfWords.press("Control+Enter");
+  // It leads to what was asked, though the search does not find it.
+  await expect(found.getByRole("link", { name: "Who pays?" })).toHaveAttribute(
+    "href",
+    /question=Q\d+$/,
+  );
+  await expect(found.getByRole("button", { name: /question|Ask/ })).toHaveCount(
+    0,
+  );
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(found).toHaveCount(0);
+  await page.goBack();
   await toQuestion.click();
   await expect(waits).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });

@@ -3,11 +3,12 @@
 // linked to, below its link.
 import { useState } from "react";
 import type { NodeDetail } from "../../../src/studio/code-graph-detail";
+import { aboutOf } from "./asked-about";
 import { useWhy, WhyPart } from "./WhyPart";
 
 export function WhyOfSymbol({
   id,
-  detail: { name, file, line, source },
+  detail: { name, file },
   round,
 }: {
   id: string;
@@ -16,17 +17,11 @@ export function WhyOfSymbol({
 }) {
   const [again, setAgain] = useState(0);
   const read = useWhy(id, `${round} ${again}`);
-  // A line is found again by its words.
-  const text = source?.text.split("\n", 1)[0]!.trim().slice(0, 500);
   return (
     <WhyPart
       read={read}
       title={name}
-      about={{
-        of: "file",
-        path: file,
-        ...(line ? { line, ...(text ? { text } : {}) } : {}),
-      }}
+      about={read.value ? aboutOf(read.value) : { of: "file", path: file }}
       onAgain={() => setAgain((n) => n + 1)}
     />
   );
@@ -52,7 +47,7 @@ export function WhyOfLink({
         read={read}
         title={name}
         about={{ of: "record", id: record }}
-        isPlain
+        heading={null}
         onAgain={() => setAgain((n) => n + 1)}
       />
     </div>

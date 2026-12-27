@@ -281,6 +281,8 @@ A record, a symbol in **Code** and the code a record is linked to (**Why?**) say
 why they are as they are: what was decided, to which question, by whom and in
 whose words. If the code has changed since, that stands there too. Where nothing
 says why, **Ask why** asks it right there, of anyone unless you choose otherwise.
+The search answers it too: type a name, an ID, a place like `src/store.ts:40` or a
+few words, and choose **Why “…”?**, its last line.
 
 ## Explore a planned function
 
