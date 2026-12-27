@@ -3893,6 +3893,17 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       await answer(edited, sam, { words: "A week" });
       await write(edited, sam, undefined, "resolves");
       assert.ok((await readQuestion({ ...at, question: edited })).resolved);
+      // Before anybody asks back it says for whom it would wait then: here
+      // not for who asked, but for who decided.
+      const { question: paid } = await ask(
+        { name: "Red", is: "person" },
+        { title: "Who pays?", for: "Sam" },
+      );
+      await answer(paid, sam, { words: "The shop" });
+      const you = { name: "Brook", is: "person" };
+      const { asksBack } = await readQuestion({ ...at, question: paid, you });
+      const waitsAfter = await write(paid, you, "And tax?", "asks-back");
+      assert.deepEqual([asksBack, waitsAfter], ["Sam", "Sam"]);
     } finally {
       await rm(twice, { recursive: true, force: true });
     }

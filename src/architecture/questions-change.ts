@@ -51,8 +51,10 @@ import {
   decisionOf,
   restingOn,
   notThere,
+  isAsDecided,
   questions,
   readQuestion,
+  whyNotTakenBack,
 } from "./questions-read.js";
 
 type WriteInput = RecordWriteInput;
@@ -339,19 +341,6 @@ function timeOfNext(
   return new Date(Math.max(now.getTime(), last + 1)).toISOString();
 }
 
-/** Whether the decision's record is exactly as the answers left it, and nobody
- * edited it since, or put another decision in its place. */
-function isAsDecided(now: Reading, { record, said }: Question): boolean {
-  const own = decisionOf(now, record.id),
-    held = own && now.plan.records.record(own);
-  if (!held) return !said.settled?.isDecision;
-  return said.settled?.isDecision
-    ? held.title === said.settled.title &&
-        held.detail === said.settled.text &&
-        held.status === "accepted"
-    : held.status === "superseded";
-}
-
 /** What was built before was built on: the decision, or what the asker went
  * on with. */
 const builtOn = ({
@@ -608,7 +597,7 @@ export function takeBackAnswer(
   return onNewestPlan(async () => {
     const found = await reading(input, (now) => {
       const question = findQuestion(now, id);
-      const { record, asked, answers, said, answer, stands } = question,
+      const { record, asked, answers, said, answer } = question,
         { revision } = now.plan;
       const refuse = (why: string) =>
         new PlanVersionError("invalid-input", `${why} Nothing was changed.`, [
@@ -617,29 +606,12 @@ export function takeBackAnswer(
       const last = answers.at(-1);
       if (last?.takesBack && sameWho(last.by, input.by))
         return { already: true as const, revision };
-      if (!last || last.takesBack || stands === "set-aside")
-        throw refuse(`${id} has no answer to take back.`);
-      if ((seen ??= answers.length) !== answers.length)
+      if (last && (seen ??= answers.length) !== answers.length)
         throw refuse(`${id} got another answer meanwhile.`);
-      if (!sameWho(last.by, input.by))
-        throw refuse(
-          `The last answer to ${id} is not yours: only ${last.by.name} can take it back.`,
-        );
-      if (last.choices || last.about || last.meanwhile)
-        throw refuse(
-          "An answer that offers choices or names records is not taken back. Give a better one.",
-        );
-      const since = talkSince(now.root, talkName(id, asked), last.at)[0];
-      if (since)
-        throw refuse(
-          `${since.by.name} has written something since. Give another answer instead.`,
-        );
+      const why = whyNotTakenBack(now, question, input.by);
+      if (why) throw refuse(why);
       const isDecided =
         said.settled?.turn === answers.length && said.settled.isDecision;
-      if (isDecided && (last.afterEdit || !isAsDecided(now, question)))
-        throw refuse(
-          `The decision was changed in the plan ${last.afterEdit ? "before" : "since"} this answer. Give another answer instead.`,
-        );
       const at = timeOfNext(now, question, input.now);
       const next: Answer[] = [
         ...answers,
@@ -762,8 +734,8 @@ export async function writeToQuestion(
   input: CodeLinkOptions & {
     question: string;
     by: Who;
-    words?: string;
-    does?: Does;
+    words?: string | undefined;
+    does?: Does | undefined;
     now?: Date;
   },
 ): Promise<WrittenMessage> {

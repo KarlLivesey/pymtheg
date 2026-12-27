@@ -72,7 +72,7 @@ export function QuestionList({
                       <QuestionSign look={look} />
                       <span>
                         <strong>{row.title}</strong>
-                        <small>{rowWords(row, list.you)}</small>
+                        <small>{rowWords(row, list.readAs)}</small>
                       </span>
                     </button>
                   </li>

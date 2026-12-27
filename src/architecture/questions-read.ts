@@ -24,6 +24,7 @@ import {
   isFor,
   lastAnswer,
   sameWho,
+  sidesOf,
   meaningOf,
   questionFields,
   recordsAbout,
@@ -91,6 +92,12 @@ export interface QuestionDetail {
   waitsForYou?: true;
   /** Their answer would settle it. */
   youDecide?: true;
+  /** What it waits for is a reply: somebody only asked back. */
+  askedBack?: true;
+  /** For whom it would wait if they asked back. */
+  asksBack?: string;
+  /** The last answer is theirs, and can be taken back. */
+  canTakeBack?: true;
   resolved?: TalkStands["resolved"];
   asked: Asked;
   /** The choices that count now, and who offered them. */
@@ -164,6 +171,8 @@ export interface Question {
   /** With what was said since its last answer. */
   waitsFor: string | null;
   resolved?: TalkStands["resolved"];
+  /** It waits for them since somebody asked back: a reply will do. */
+  askedBack?: true;
   /** Who waits for them. */
   speaker: Who | undefined;
   /** The records that settle it. */
@@ -272,6 +281,7 @@ export function questionFrom(now: Reading, record: PlanItem): Question {
           : "waits",
     waitsFor,
     ...(resolved ? { resolved } : {}),
+    ...(speaker && !resolved ? { askedBack: true as const } : {}),
     speaker: speaker ?? said.speaker,
     settledBy,
     ...(answer ? { answer } : {}),
@@ -298,6 +308,46 @@ export const decisionOf = ({ plan }: Reading, id: string) =>
         /^(-\d+)?$/.test(one.slice(decisionId(id).length)) &&
         plan.records.progressFacts(one)?.kind === "decision",
     );
+
+/** Whether the decision's record is exactly as the answers left it, and nobody
+ * edited it since, or put another decision in its place. */
+export function isAsDecided(now: Reading, { record, said }: Question): boolean {
+  const own = decisionOf(now, record.id),
+    held = own && now.plan.records.record(own);
+  if (!held) return !said.settled?.isDecision;
+  return said.settled?.isDecision
+    ? held.title === said.settled.title &&
+        held.detail === said.settled.text &&
+        held.status === "accepted"
+    : held.status === "superseded";
+}
+
+/** Why `by` cannot take the last answer back: it is for a wrong press, so
+ * nothing may have come after it or in between. */
+export function whyNotTakenBack(
+  now: Reading,
+  question: Question,
+  by: Who,
+): string | undefined {
+  const { record, asked, answers, said, stands } = question,
+    last = answers.at(-1);
+  if (!last || last.takesBack || stands === "set-aside")
+    return `${record.id} has no answer to take back.`;
+  if (!sameWho(last.by, by))
+    return `The last answer to ${record.id} is not yours: only ${last.by.name} can take it back.`;
+  if (last.choices || last.about || last.meanwhile)
+    return "An answer that offers choices or names records is not taken back. Give a better one.";
+  const since = talkSince(now.root, talkName(record.id, asked), last.at)[0];
+  if (since)
+    return `${since.by.name} has written something since. Give another answer instead.`;
+  if (
+    said.settled?.turn === answers.length &&
+    said.settled.isDecision &&
+    (last.afterEdit || !isAsDecided(now, question))
+  )
+    return `The decision was changed in the plan ${last.afterEdit ? "before" : "since"} this answer. Give another answer instead.`;
+  return undefined;
+}
 
 const resting = ({ plan, judge }: Reading, ids: readonly string[]) =>
   ids.map(
@@ -476,7 +526,8 @@ const isYours = (
 export async function readQuestion(
   input: ReadInput & {
     question: string;
-    /** Whoever looks: then it says whether it waits for them. */
+    /** Whoever looks: then it says whether it waits for them, and whether
+     * they can take their answer back. */
     you?: You;
     offset?: number;
     talkOffset?: number;
@@ -518,9 +569,22 @@ export async function readQuestion(
       ...(you && waitsFor !== null && isYours(waitsFor, question.speaker, you)
         ? { waitsForYou: true as const }
         : {}),
+      ...(question.askedBack ? { askedBack: true as const } : {}),
+      ...(you
+        ? {
+            asksBack: sidesOf(asked, answers).otherSide(
+              { is: you.is, name: you.name ?? "" },
+              said.decider,
+            ),
+          }
+        : {}),
       ...(you &&
       wouldSettle(asked, answers, { is: you.is, name: you.name ?? "" })
         ? { youDecide: true as const }
+        : {}),
+      ...(you?.name !== undefined &&
+      !whyNotTakenBack(now, question, { is: you.is, name: you.name })
+        ? { canTakeBack: true as const }
         : {}),
       ...(question.resolved ? { resolved: question.resolved } : {}),
       asked,

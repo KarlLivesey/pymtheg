@@ -60,6 +60,20 @@ function relationshipHash(item: PlanItem, content: string): string {
   );
 }
 
+/** What a question that was asked (`asked`) says of its answers. */
+const answerFields = new Set(["asked", "answers", "status"]);
+/** For such a question, its relationship hash without its answers: somebody
+ * answered, and that is no change of what is linked to it. Evidence reads the
+ * whole: what was tried can have been tried for another answer. */
+function linkHash(item: PlanItem): string | undefined {
+  if (item.kind !== "question" || !Object.hasOwn(item, "asked"))
+    return undefined;
+  const said = Object.entries(item).filter(
+    ([key]) => !reviewBookkeeping.has(key) && !answerFields.has(key),
+  );
+  return hash(JSON.stringify(Object.fromEntries(said)));
+}
+
 /** The earlier revisions a planning record names: its evidence's (when it
  * has evidence), the one its links were reviewed or made against, and each
  * link's baseline. */
@@ -95,7 +109,7 @@ export const reviewStillHolds = (
  * only these (a record picker) need not make the rest. */
 export type PlanListing = Omit<
   ArchitectureEntity,
-  "contentHash" | "reviewHash" | "relationshipHash" | "searchText"
+  "contentHash" | "reviewHash" | "relationshipHash" | "linkHash" | "searchText"
 >;
 
 /** `planEntity`'s fields read off the record (`PlanListing`). */
@@ -178,7 +192,7 @@ export function planEntity(
   // fields added after the spread in a store of their own.
   const listing = planListing(item, path, position);
   const content = contentHash(item);
-  return {
+  const entity: ArchitectureEntity = {
     id: listing.id,
     key: listing.key,
     name: listing.name,
@@ -195,4 +209,7 @@ export function planEntity(
     pointer: listing.pointer,
     identity: listing.identity,
   };
+  const compared = linkHash(item);
+  if (compared) entity.linkHash = compared;
+  return entity;
 }

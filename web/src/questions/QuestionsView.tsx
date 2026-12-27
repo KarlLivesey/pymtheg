@@ -11,6 +11,7 @@ import { useRead } from "../home/useRead";
 import { Empty } from "../ui/Empty";
 import { QuestionDetail } from "./QuestionDetail";
 import { QuestionList } from "./QuestionList";
+import { asYou, useYourName } from "./your-name";
 import "./questions.css";
 
 const pageSize = 20;
@@ -31,16 +32,17 @@ export function QuestionsView({
   const [limit, setLimit] = useState(pageSize);
   const [turns, setTurns] = useState(pageSize);
   const [again, setAgain] = useState(0);
+  const as = asYou(useYourName());
   const round = changes + again;
   const retry = () => setAgain((n) => n + 1);
   const list = useRead<QuestionsPage>(
-    `questions?limit=${limit}`,
+    `questions?limit=${limit}${as}`,
     round,
     "questions",
   );
   const one = useRead<QuestionPage>(
     selected
-      ? `questions/one?question=${encodeURIComponent(selected)}&limit=${turns}`
+      ? `questions/one?question=${encodeURIComponent(selected)}&limit=${turns}${as}`
       : null,
     round,
     selected,

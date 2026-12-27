@@ -10,8 +10,12 @@
   flex: 1 0 auto;
   flex-direction: column;
 }
-.question-change {
-  justify-self: start;
+.question-actions,
+.question-said {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
 }
 .questions {
   display: grid;
@@ -171,8 +175,19 @@
 .question-text {
   white-space: pre-wrap;
 }
-.question-said:empty {
-  display: none;
+/* Empty it takes no room, and is still there to be heard. */
+.question-said:not(:has(button)):has(> p:empty) {
+  position: absolute;
+}
+.question-said {
+  gap: 0;
+}
+.question-said > p:not(:empty) {
+  margin-right: var(--space-3);
+}
+.question-turns li[data-taken-back] .question-text {
+  color: var(--ink-2);
+  text-decoration: line-through;
 }
 .question-said {
   color: var(--built);
@@ -231,8 +246,19 @@
   max-height: 40vh;
   resize: vertical;
 }
-.answer-name {
-  max-width: 20rem;
+.who-are-you {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: end;
+}
+.who-are-you > .field {
+  flex: 0 1 20rem;
+}
+.who-are-you > small {
+  flex: 1 0 100%;
+  color: var(--ink-2);
+  font-size: var(--text-body);
 }
 .answer-actions {
   display: flex;
