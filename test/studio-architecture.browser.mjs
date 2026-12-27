@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import {
   answerQuestion,
   askQuestion,
+  writeToQuestion,
 } from "../dist/architecture/questions-change.js";
 import { openHistory } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
@@ -487,6 +488,33 @@ try {
   await expect(
     page.getByRole("heading", { name: "in the database" }),
   ).toBeFocused();
+  // Asked back, one has the word, and still nothing of theirs would decide it.
+  const pip = { name: "Pip", is: "agent" };
+  const { question: road } = await askQuestion({
+    root,
+    source,
+    by: { name: "Robin", is: "person" },
+    ask: { title: "Which road is it?", situation: "", for: pip.name },
+  });
+  await list.getByRole("button", { name: /Which road/ }).click();
+  await words.fill("Take the coast road");
+  const answers = page.getByRole("button", { name: "Answer", exact: true });
+  await answers.click();
+  await expect(said).toHaveText(
+    "Added as a suggestion. It still waits for Pip.",
+  );
+  await writeToQuestion({
+    root,
+    question: road,
+    by: pip,
+    words: "What is the forecast?",
+    does: "asks-back",
+  });
+  await expect(
+    page.locator(".question-page .question-sign.yours"),
+  ).toBeVisible();
+  await expect(said).toHaveText("");
+  await expect(answers).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "‹ All questions" }).click();
   await expect(list).toContainText("Answered 2");

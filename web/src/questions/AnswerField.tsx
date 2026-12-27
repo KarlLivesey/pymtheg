@@ -40,7 +40,7 @@ export function AnswerField({
   /** What became of it; nothing where it has only to be read again. */
   onSaved: (saved?: AnsweredQuestion) => void;
 }) {
-  const { question, offer, turnsTotal, waitsForYou, waitsFor, turns } = detail;
+  const { question, offer, turnsTotal, turns } = detail;
   const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   const words = useAnswerDraft(question);
@@ -225,7 +225,7 @@ export function AnswerField({
           title={withMod("Enter")}
           onClick={inWords}
         >
-          {waitsForYou || !waitsFor ? "Decide" : "Answer"}
+          {detail.youDecide ? "Decide" : "Answer"}
         </Button>
       </div>
     </div>

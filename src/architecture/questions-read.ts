@@ -28,6 +28,7 @@ import {
   questionFields,
   recordsAbout,
   turnsOf,
+  wouldSettle,
   type Answer,
   type Asked,
   type Choice,
@@ -88,6 +89,8 @@ export interface QuestionDetail {
   waitsFor?: string;
   /** Given only to a reader who said who they are. */
   waitsForYou?: true;
+  /** Their answer would settle it. */
+  youDecide?: true;
   resolved?: TalkStands["resolved"];
   asked: Asked;
   /** The choices that count now, and who offered them. */
@@ -514,6 +517,10 @@ export async function readQuestion(
       ...(waitsFor === null ? {} : { waitsFor }),
       ...(you && waitsFor !== null && isYours(waitsFor, question.speaker, you)
         ? { waitsForYou: true as const }
+        : {}),
+      ...(you &&
+      wouldSettle(asked, answers, { is: you.is, name: you.name ?? "" })
+        ? { youDecide: true as const }
         : {}),
       ...(question.resolved ? { resolved: question.resolved } : {}),
       asked,

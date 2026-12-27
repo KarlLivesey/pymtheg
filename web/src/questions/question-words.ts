@@ -32,12 +32,17 @@ export function whoAsks(
 }
 
 /** What became of an answer, while it is the last word: nothing once somebody
- * else has answered, or the plan says something else. */
+ * else has answered, it waits for another side, or the plan says something
+ * else. */
 export function savedWords(
   { turn, isSuggestion, waitsFor, answer }: AnsweredQuestion,
   now: QuestionDetail,
 ) {
-  if (now.turnsTotal > turn) return "";
+  if (
+    now.turnsTotal > turn ||
+    (now.turnsTotal === turn && now.waitsFor !== waitsFor)
+  )
+    return "";
   if (isSuggestion)
     return `Added as a suggestion.${waitsFor ? ` It still waits for ${forWhom(waitsFor)}.` : ""}`;
   if (!answer) return "Answered.";

@@ -524,6 +524,18 @@ export const sameTurn = (a: object, b: object) => {
   return sameSortedJson(one, other);
 };
 
+/** Whether an answer `by` them would settle it now. It is tried, so that no
+ * other rule says who may. That it waits for them does not: they may only
+ * have been asked back. */
+export const wouldSettle = (
+  asked: Asked,
+  answers: readonly Answer[],
+  by: Who,
+) =>
+  conversation(asked, [...answers, { by, at: "", words: "so" }]).settled
+    ?.turn ===
+  answers.length + 1;
+
 /** What an asker goes on with while the question is open. */
 export function goingOnWith(turns: readonly Partial<Answer>[]) {
   const at = turns.findLastIndex(({ meanwhile }) => meanwhile === "goes-on");
