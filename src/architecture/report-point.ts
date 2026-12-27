@@ -27,8 +27,8 @@ const pointSchema = z.object({
    * from before that reading came later, by Git say. */
   base: time,
   known: z.record(z.string(), z.number()),
-  /** How much had come so when it was shown. */
-  late: z.number().int().min(0),
+  /** What had come so when it was shown, and since when it was looked for. */
+  late: z.object({ count: z.number().int(), from: time }).optional(),
 });
 export type ReadingPoint = z.infer<typeof pointSchema>;
 

@@ -18,8 +18,15 @@ import { PlanVersionError } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
 import { howFar, planVersionStatus } from "./plan-version-status.js";
 import { listQuestions, type QuestionList } from "./questions-list.js";
-import { heldUpBy, reading, type Reading, type You } from "./questions-read.js";
-import { isFeedback } from "./question-talk-files.js";
+import {
+  heldUpBy,
+  questionFrom,
+  reading,
+  resting,
+  type Reading,
+  type You,
+} from "./questions-read.js";
+import { bare } from "./plan-records-read.js";
 import { lastSaidAt, saidSince, type SaidSince } from "./report-said.js";
 import { readingPoint, type ReadingPoint } from "./report-point.js";
 
@@ -71,7 +78,11 @@ export interface ProjectReport {
   since: Since;
   /** What agents wrote of their work since then. */
   said?: SaidSince;
-  forYou: Shown<Waits>;
+  forYou: Shown<Waits> & {
+    /** What cannot be read and may be for them: so much feedback, and the
+     * folders of other worktrees. */
+    unreadable?: { feedback: number; worktrees: readonly string[] };
+  };
   /** The open version, or the last one. */
   version?: {
     id: string;
@@ -84,10 +95,16 @@ export interface ProjectReport {
     canBuild: number;
     /** And the questions among it. */
     toAnswer: number;
+    /** Those that were answered in another worktree, whose plan has that
+     * first. */
+    answeredElsewhere: number;
     /** That were built and whose code is gone. */
     codeGone: number;
     /** Others whose code could not be checked. */
     unchecked: number;
+    /** Files that changed since the code was read: what is built is judged by
+     * what they were. */
+    staleFiles?: string[];
   };
   /** All of them, whichever version they are in. */
   recordsInPlan: number;
@@ -130,7 +147,10 @@ async function askedSince(
       daysAgo >= 0
         ? midnightBefore(now, daysAgo)
         : new Date(Number(year), Number(month) - 1, Number(day));
-    if (year && from.getDate() !== Number(day))
+    if (
+      year &&
+      (from.getMonth() + 1 !== Number(month) || from.getDate() !== Number(day))
+    )
       throw refuse(`There is no day ${text}.`);
     if (from > now) throw refuse(`${text} is still to come.`);
     const name = dayName(from, now);
@@ -195,14 +215,16 @@ function inOne(
   { built, changes, answered, resolved }: Happened,
   bounds: readonly string[],
   first: string,
+  /** What has a day after it is told when that has come. */
+  end: string,
 ): Counted {
   const one = <T extends { counts: number[]; latest: { at: string }[] }>({
     counts,
     ...all
   }: T) => ({
     ...all,
-    count: countFrom(counts, bounds, first),
-    latest: all.latest.filter(({ at }) => at >= first),
+    count: countFrom(counts, bounds, first, end),
+    latest: all.latest.filter(({ at }) => at >= first && at < end),
   });
   return {
     built: "counts" in built ? one(built) : built,
@@ -229,13 +251,11 @@ async function sinceLastRead(
   const from = last?.from ?? midnightBefore(now, 6).toISOString(),
     base = midnightBefore(now, lateDays).toISOString();
   const bounds = [
-    ...new Set([base, from, ...(last ? [last.base, last.read] : [])]),
+    ...new Set([base, from, read, ...(last ? [last.base, last.read] : [])]),
   ].sort();
   const all = await happened({ ...input, bounds, most: mostOfAKind });
-  const count = (kind: (typeof kinds)[number], first: string, end?: string) =>
+  const count = (kind: (typeof kinds)[number], first: string, end = read) =>
     countFrom(countsIn(all, kind) ?? [], bounds, first, end);
-  const total = (first: string, end?: string) =>
-    sum(kinds.map((kind) => count(kind, first, end)));
   // What is not known is left out: once it is, it was not told yet.
   const point = {
     read,
@@ -246,12 +266,12 @@ async function sinceLastRead(
       ),
     ),
   };
-  const back = (at: string) => inOne(all, bounds, at);
+  const back = (at: string) => inOne(all, bounds, at, read);
   if (!last)
     return {
       since: { at: from, because: "first-look", said: "in the last 7 days" },
       found: back(from),
-      point: { ...point, from, wasRead: false, late: 0 },
+      point: { ...point, from, wasRead: false },
     };
   const cameLate = sum(
     kinds.map((kind) =>
@@ -259,22 +279,26 @@ async function sinceLastRead(
     ),
   );
   const isNew =
-      total(last.read) > 0 ||
       cameLate > 0 ||
+      kinds.some((kind) => count(kind, last.read) > 0) ||
       (lastSaidAt(root) ?? "") >= last.read,
     at = isNew ? last.read : last.from,
     wasRead = isNew || last.wasRead,
-    late = isNew ? cameLate : last.late;
+    late = !isNew
+      ? last.late
+      : cameLate
+        ? { count: cameLate, from: last.base }
+        : undefined;
   return {
     since: {
       at,
       because: wasRead ? "read" : "first-look",
       said: `since ${wasRead ? moment(at, now) : dayName(new Date(at), now)}`,
       ...(isNew ? {} : { nothingSince: last.read }),
-      ...(late ? { late: { count: late, from: last.base } } : {}),
+      ...(late ? { late } : {}),
     },
     found: back(at),
-    point: { ...point, from: at, wasRead, late },
+    point: { ...point, from: at, wasRead, ...(late ? { late } : {}) },
   };
 }
 
@@ -322,6 +346,30 @@ function heldBy(now: Reading, questions: readonly string[]): Standing["held"] {
     answers: held.length,
   };
 }
+/** How many records of the open version were built and lost their code. */
+function codeGoneIn(now: Reading): number {
+  const { store, code } = now,
+    open = store && table.openVersion(store.db)?.id;
+  if (!open || !code?.view) return 0;
+  const gone: string[] = [];
+  for (const { record, links } of code.records())
+    if (links.some(({ state }) => state === "missing")) gone.push(bare(record));
+  // As the version judges them: with other code left, one is built still.
+  return resting(now, gone).filter(
+    ({ record, state }) =>
+      state === "unverified" && table.versionEntry(store.db, open, record),
+  ).length;
+}
+/** What is not known of what is built. */
+const codeOf = (
+  { built }: Counted,
+  staleFiles: readonly string[],
+): Pick<NonNullable<Standing["version"]>, "code"> =>
+  "unknown" in built
+    ? { code: "not-read" }
+    : staleFiles.length
+      ? { code: "stale" }
+      : {};
 /** What a project says that has no plan yet: nothing, and no refusal. */
 const orNoPlan = <T>(read: Promise<T>): Promise<T | undefined> =>
   read.catch((error: unknown) => {
@@ -360,12 +408,10 @@ export async function projectReport(
     ));
   else {
     since = await askedSince(common, asked, now);
-    const all = await happened({
-      ...common,
-      bounds: [since.at],
-      most: mostOfAKind,
-    });
-    found = inOne(all, [since.at], since.at);
+    const end = now.toISOString(),
+      bounds = [since.at, end];
+    const all = await happened({ ...common, bounds, most: mostOfAKind });
+    found = inOne(all, bounds, since.at, end);
   }
   const ready = (limit: number, work?: "answer") =>
     orNoPlan(
@@ -378,10 +424,11 @@ export async function projectReport(
       }),
     );
   // A question is answered, not started: it stands with whom it is for.
-  const toAnswer = (await ready(1, "answer"))?.ready ?? 0;
+  const waiting = await ready(Number.MAX_SAFE_INTEGER, "answer"),
+    questionsReady = waiting?.items.map(({ item }) => item) ?? [];
   const [mine, order] = await Promise.all([
     listQuestions({ ...common, you, limit: mostOfAKind, withYours: true }),
-    ready(mostOfAKind + toAnswer),
+    ready(mostOfAKind + questionsReady.length),
   ]);
   const facts = await reading(common, (now) => ({
     records: now.plan.records
@@ -393,16 +440,19 @@ export async function projectReport(
           mine.yours.map(({ question }) => question),
         )
       : undefined,
+    codeGone: codeGoneIn(now),
+    answeredElsewhere: questionsReady.filter(
+      (id) =>
+        questionFrom(now, now.plan.records.record(id)!).stands === "answered",
+    ).length,
   }));
   const said = await saidSince({
     ...common,
     since: since.at,
     most: mostOfAKind,
   });
-  const canBuild = (order?.ready ?? 0) - toAnswer;
-  const feedback = (mine.yours ?? []).filter(({ said }) =>
-      isFeedback(said.split(" ")[0]!),
-    ).length,
+  const canBuild = (order?.ready ?? 0) - questionsReady.length;
+  const feedback = (mine.yours ?? []).filter((one) => one.isFeedback).length,
     questions = mine.waitsForYou - feedback;
   // What others are asked is stuck only where work waits for it. In the list
   // they come after your own, those that hold up most first.
@@ -419,10 +469,9 @@ export async function projectReport(
     ({ holdsUp }) => holdsUp,
   );
   const chosen = status?.version;
-  const codeGone = Math.min(
-    chosen?.missingCodeTotal ?? 0,
-    chosen?.progress.unverified ?? 0,
-  );
+  const { answeredElsewhere } = facts,
+    codeGone = chosen?.status === "open" ? facts.codeGone : 0,
+    staleFiles = status?.graph?.staleFiles ?? [];
   const version = chosen
     ? {
         id: chosen.id,
@@ -430,9 +479,11 @@ export async function projectReport(
         open: chosen.status === "open",
         ...howFar(chosen.progress),
         canBuild,
-        toAnswer,
+        toAnswer: questionsReady.length - answeredElsewhere,
+        answeredElsewhere,
         codeGone,
         unchecked: chosen.progress.unverified - codeGone,
+        ...(staleFiles.length ? { staleFiles } : {}),
       }
     : undefined;
   const gone = chosen?.missingCode ?? [];
@@ -448,6 +499,8 @@ export async function projectReport(
       title,
     })),
   ];
+  const unreadable = mine.unreadable?.length ?? 0,
+    worktrees = mine.unread ?? [];
   const report: ProjectReport = {
     sentence: sentencesOf({
       ...(version
@@ -457,10 +510,11 @@ export async function projectReport(
               isOpen: version.open,
               total: version.total,
               done: version.done,
+              ...codeOf(found, staleFiles),
             },
           }
         : {}),
-      waits: { questions, feedback },
+      waits: { questions, feedback, unreadable },
       ...(facts.held ? { held: facts.held } : {}),
     }).join(" "),
     since,
@@ -468,6 +522,9 @@ export async function projectReport(
     forYou: {
       total: mine.waitsForYou,
       items: waitsOf(mine, Math.min(mine.waitsForYou, mostOfAKind)),
+      ...(unreadable || worktrees.length
+        ? { unreadable: { feedback: unreadable, worktrees } }
+        : {}),
     },
     ...(version ? { version } : {}),
     recordsInPlan: facts.records,

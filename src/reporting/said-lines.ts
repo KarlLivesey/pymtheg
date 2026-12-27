@@ -50,19 +50,16 @@ const isGood = ({ state }: Held) =>
 const isExpected = ({ state }: Held) =>
   ["not-built", "there", "not-answered", "open"].includes(state);
 
-function namedWords(
-  one: Named,
-  kind: LineKind,
-  worktree: string | undefined,
-): string {
+/** It was there where that was written, and is not here. */
+const isElsewhere = (one: Named, worktree: string | undefined) =>
+  worktree !== undefined && !!one.was && isGood(one.was) && !isGood(one);
+function namedWords(one: Named, kind: LineKind): string {
   const { name, was } = one;
   if (was && isGood(was) && !isGood(one))
-    return worktree === undefined
-      ? `${name} ${heldWords(one)} (${heldWords(was)} when this was written)`
-      : `${name} ${was.state === "there" ? "there" : heldWords(was)} in worktree ${worktree} then, not here yet`;
+    return `${name} ${heldWords(one)} (${heldWords(was)} when this was written)`;
   if (kind !== "done" && isExpected(one)) return name;
   if (was && isGood(one) && !isGood(was))
-    return `${name} ${heldWords(one)}${one.state === "built" || one.state === "there" ? "" : ","} since`;
+    return `${name} ${heldWords(one)}${one.by ? "," : ""} since`;
   return `${name} ${heldWords(one)}`;
 }
 const headings: Record<LineKind, string> = {
@@ -76,7 +73,14 @@ function lineLines(
   kind: LineKind,
   worktree: string | undefined,
 ): string[] {
-  const named = about.map((one) => namedWords(one, kind, worktree));
+  const elsewhere = about.filter((one) => isElsewhere(one, worktree)),
+    named = about
+      .filter((one) => !elsewhere.includes(one))
+      .map((one) => namedWords(one, kind));
+  if (elsewhere.length)
+    named.push(
+      `${elsewhere.map(({ name, was }) => `${name} ${was!.state === "there" ? "there" : heldWords(was!)}`).join(", ")} in worktree ${worktree} then, not here yet`,
+    );
   if (!named.length && kind === "done")
     named.push("names nothing that can be looked up");
   return [
@@ -85,8 +89,8 @@ function lineLines(
   ];
 }
 /** Its lines, each kind under a heading that says whose words they are. */
-export const saidSections = (said: SaidReport): string[] =>
-  (["done", "inWork", "stuck", "next"] as const).flatMap((kind) =>
+export const saidSections = (said: SaidReport): string[] => [
+  ...(["done", "inWork", "stuck", "next"] as const).flatMap((kind) =>
     said[kind].length
       ? [
           "",
@@ -94,7 +98,14 @@ export const saidSections = (said: SaidReport): string[] =>
           ...said[kind].flatMap((line) => lineLines(line, kind, said.worktree)),
         ]
       : [],
-  );
+  ),
+  ...(said.staleFiles?.length
+    ? [
+        "",
+        `${said.staleFiles[0]}${said.staleFiles.length > 1 ? " and others" : ""} changed since the code was read, so what stands beside the lines may be out of date.`,
+      ]
+    : []),
+];
 const whose = ({ by, at, worktree, report }: SaidHead, now: Date) =>
   `${by.name}, ${moment(at, now)}${worktree === undefined ? "" : `, in worktree ${worktree}`} (${report})`;
 /** The sentence, and whose it is. */
@@ -148,6 +159,12 @@ export function whatNow(all: readonly NotFitting[], again: string): string {
       ? [
           "What still waits is not done: answer or resolve it, or name it under stuck.",
         ]
+      : []),
+    ...(has("status")
+      ? ["A decision is done once a person has accepted it."]
+      : []),
+    ...(has("code-gone")
+      ? ["Where the code is gone, link what took its place."]
       : []),
     `Your words are not what is compared: other words change nothing. If all of it is right as it is, send it again with ${again}; the person then sees both.`,
   ].join(" ");

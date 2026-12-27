@@ -81,6 +81,7 @@ import { executeGraph } from "../dist/graph/commands.js";
 import { whyOf } from "../dist/architecture/questions-why.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
 import { projectReport } from "../dist/architecture/report.js";
+import { reportLines } from "../dist/reporting/report-lines.js";
 import { happened } from "../dist/architecture/happened.js";
 import { changesToMain } from "../dist/shared/git-changes.js";
 import { writeLocalTrust } from "../dist/project/local-trust.js";
@@ -2811,6 +2812,16 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     await writeFile(join(root, ".git/shallow"), cutAt);
     const cut = await changed();
     assert.deepEqual([cut.counts, cut.knownFrom], [[0, 0, 2], day(16)]);
+    const now = new Date(day(18));
+    const { report } = await projectReport({
+      ...options,
+      you: { is: "person" },
+      since: "2026-11-12",
+      now,
+    });
+    const told = reportLines(report, now).join("\n");
+    assert.match(told, /^ *At least 3 changes reached main:$/m);
+    assert.match(told, /before 16 November is not known: Git here goes back/);
     await rm(join(root, ".git"), { recursive: true });
     // Every status, judged a chunk of records at a time in one pass (as
     // Studio and MCP records pages read them), is the one each record's

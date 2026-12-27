@@ -21,6 +21,7 @@ import { linkedWorktree } from "../shared/linked-worktree.js";
 import { keepOutOfGit } from "../storage/local.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { shortNames } from "./feedback-read.js";
+import { withPlan } from "./plan-snapshot.js";
 import { PlanVersionError } from "./plan-versions.js";
 import { whoSchema, type Who } from "./question.js";
 import {
@@ -67,15 +68,23 @@ export type Said = z.infer<typeof saidSchema>;
 export function saidOf(given: unknown): Said {
   const { data, error } = saidSchema.safeParse(given);
   if (data) return data;
-  const first = error.issues[0]!,
-    where = first.path
+  const issue = error.issues[0]!,
+    where = issue.path
       .map((step) =>
         typeof step === "number" ? `line ${step + 1}` : String(step),
       )
       .join(", ");
+  const why =
+    issue.code === "too_big"
+      ? `has at most ${String(issue.maximum)}${issue.origin === "string" ? " characters" : ""}`
+      : issue.code === "too_small"
+        ? "is empty"
+        : issue.code === "invalid_type"
+          ? "is missing, or no text or list"
+          : issue.message;
   throw new PlanVersionError(
     "invalid-input",
-    `${where ? `${where}: ` : ""}${first.code === "too_big" ? `at most ${String(first.maximum)}${first.origin === "string" ? " characters" : ""}` : first.message}. A report has a sentence and lists of lines (done, inWork, stuck, next), each {"words","about"}. Nothing was kept.`,
+    `${where ? `${where} ` : ""}${why.replace(/\.$/, "")}. A report has a sentence and lists of lines (done, inWork, stuck, next), each {"words","about"}. Nothing was kept.`,
   );
 }
 
@@ -119,7 +128,12 @@ export interface SaidHead {
   worktree?: string;
   sentence: string;
 }
-export type SaidReport = SaidHead & Record<LineKind, SaidLine[]>;
+export type SaidReport = SaidHead &
+  Record<LineKind, SaidLine[]> & {
+    /** Files that changed since the code was read: what is built is judged by
+     * what they were. */
+    staleFiles?: string[];
+  };
 
 const fileName = new RegExp(`^\\d{8}T\\d{9}Z-(p-[${alphabet}]{16})\\.json$`);
 interface Place {
@@ -161,6 +175,21 @@ const headOf = (root: string, { report }: Place, one: Kept): SaidHead => ({
   sentence: one.sentence,
 });
 
+/** Has the code read as it is now, unless that is not wanted; the files that
+ * are not. */
+const codeFirst = (input: CodeLinkOptions): Promise<string[]> =>
+  withPlan(
+    { ...input, orEmpty: true },
+    false,
+    (_store, _plan, code) => code.summary?.staleFiles ?? [],
+  ).catch((error: unknown) => {
+    if (error instanceof PlanVersionError && error.code === "no-plan")
+      return [];
+    throw error;
+  });
+const withStale = (said: SaidReport, staleFiles: string[]): SaidReport =>
+  staleFiles.length ? { ...said, staleFiles } : said;
+
 /** A report with what stands behind each thing it names, then and now. */
 function heldAll(now: Reading, place: Place, one: Kept): SaidReport {
   const line = ({ words, about }: Kept["done"][number]): SaidLine => ({
@@ -201,15 +230,16 @@ export type Written =
     };
 /** Keeps what somebody says. If something under `done` does not stand so, or a
  * name leads nowhere, nothing is kept unless that was read before (`asItIs`). */
-export const writeReport = (
+export async function writeReport(
   input: CodeLinkOptions & {
     by: Who;
     said: Said;
     asItIs?: boolean;
     now?: Date;
   },
-): Promise<Written> =>
-  reading(input, (now) => {
+): Promise<Written> {
+  const staleFiles = await codeFirst(input);
+  return reading(input, (now) => {
     const { by, said } = input,
       { root } = now;
     if (!existsSync(join(root, ".pymtheg")))
@@ -254,12 +284,17 @@ export const writeReport = (
       return {
         kept: true,
         already: true,
-        said: heldAll(now, last.place, last.one),
+        said: withStale(heldAll(now, last.place, last.one), staleFiles),
       };
     const file = keep(root, kept),
       place = places(root).find((one) => one.file === file)!;
-    return { kept: true, already: false, said: heldAll(now, place, kept) };
+    return {
+      kept: true,
+      already: false,
+      said: withStale(heldAll(now, place, kept), staleFiles),
+    };
   });
+}
 
 /** Writes it into the main checkout, or here where that cannot be. */
 function keep(root: string, kept: Kept): string {
@@ -298,10 +333,11 @@ function keep(root: string, kept: Kept): string {
 }
 
 /** The one that is meant, by four letters of its name or more. */
-export const readReport = (
+export async function readReport(
   input: CodeLinkOptions & { report: string },
-): Promise<SaidReport> =>
-  reading(input, (now) => {
+): Promise<SaidReport> {
+  const staleFiles = await codeFirst(input);
+  return reading(input, (now) => {
     const letters = input.report.trim().toLowerCase().replace(/^p-/, ""),
       called = `P-${letters.toUpperCase()}`,
       fits =
@@ -311,7 +347,7 @@ export const readReport = (
               fileName.exec(file)![1]!.startsWith(`p-${letters}`),
             ),
       one = fits.length === 1 ? read(fits[0]!) : undefined;
-    if (one) return heldAll(now, fits[0]!, one);
+    if (one) return withStale(heldAll(now, fits[0]!, one), staleFiles);
     throw new PlanVersionError(
       "item-not-found",
       fits.length > 1
@@ -322,6 +358,7 @@ export const readReport = (
       [called],
     );
   });
+}
 
 export interface ReportList {
   items: SaidHead[];
@@ -359,9 +396,13 @@ export const saidSince = (
 ): Promise<SaidSince | undefined> =>
   reading(input, (now) => {
     const from = stamp(input.since),
-      [first, ...rest] = places(now.root).filter(({ file }) => file >= from),
+      all = places(now.root).filter(({ file }) => file >= from),
+      // One that cannot be read hides none of the others.
+      at = all.findIndex((place) => read(place)),
+      first = all[at],
       one = first && read(first);
     if (!one) return undefined;
+    const rest = all.slice(at + 1);
     return {
       newest: heldAll(now, first, one),
       others: rest.slice(0, input.most).flatMap((place) => {

@@ -10,13 +10,27 @@ export const many = (n: number, one: string, more: string): string =>
 export const versionName = ({ id, title }: { id: string; title: string }) =>
   title || id.replace(/^v(?=\d[\d.]*$)/i, "Version ");
 
-/** How the project stands, as plain facts. */
+/** How the project stands, as plain facts. What is not fully known is never
+ * said as if it were. */
 export interface Standing {
   /** The open version, else the last one; none before the first. */
-  version?: { name: string; isOpen: boolean; total: number; done: number };
+  version?: {
+    name: string;
+    isOpen: boolean;
+    total: number;
+    done: number;
+    /** What is built is judged by the code: that was never read, or has
+     * changed since. */
+    code?: "not-read" | "stale";
+  };
   /** What waits for whoever is told: questions, and what was said of the
    * project. Nothing where that is not known. */
-  waits?: { questions: number; feedback: number };
+  waits?: {
+    questions: number;
+    feedback: number;
+    /** So much feedback cannot be read: it may wait for them too. */
+    unreadable?: number;
+  };
   /** How many records wait for their answers, those behind them too; the group
    * where all of them are in one. */
   held?: { group?: string; records: number; answers: number };
@@ -27,21 +41,26 @@ export function sentencesOf({ version, waits, held }: Standing): string[] {
   const said: string[] = [];
   if (!version) said.push("No version is open.");
   else {
-    const { name, isOpen, total, done } = version;
+    const { name, isOpen, total, done, code } = version,
+      isStale = code === "stale",
+      has = isStale ? "had" : "has",
+      then = isStale ? " when its code was last read" : "";
     said.push(
       !isOpen
         ? `${name} is finished.`
         : !total
           ? `${name} has no records yet.`
-          : done === total
-            ? `${name} is done.`
-            : done === 0
-              ? `${name} has ${many(total, "record", "records")} to build.`
-              : `${name} has ${done.toLocaleString("en")} of its ${total.toLocaleString("en")} records done.`,
+          : code === "not-read"
+            ? `${name} has ${many(total, "record", "records")}; what is built is not known.`
+            : done === total
+              ? `${name} ${isStale ? "was" : "is"} done${then}.`
+              : done === 0
+                ? `${name} ${has} ${many(total, "record", "records")} to build${then}.`
+                : `${name} ${has} ${done.toLocaleString("en")} of its ${total.toLocaleString("en")} records done${then}.`,
     );
   }
   if (!waits) return said;
-  const { questions, feedback } = waits;
+  const { questions, feedback, unreadable } = waits;
   if (held)
     said.push(
       `${capital(few(held.records, "record", "records"))}${held.group ? ` in ${held.group}` : ""} ${held.records === 1 ? "waits" : "wait"} for ${few(held.answers, "answer", "answers")} from you.`,
@@ -53,6 +72,10 @@ export function sentencesOf({ version, waits, held }: Standing): string[] {
   else if (feedback)
     said.push(
       `${capital(few(feedback, "piece of feedback waits", "pieces of feedback wait"))} for you.`,
+    );
+  else if (unreadable)
+    said.push(
+      `${capital(few(unreadable, "piece of feedback", "pieces of feedback"))} cannot be read; nothing else waits for you.`,
     );
   else said.push("Nothing waits for you.");
   return said;
