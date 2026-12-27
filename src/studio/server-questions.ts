@@ -22,6 +22,7 @@ import {
   shareDraft,
 } from "../architecture/questions-drafts.js";
 import { listQuestions, readQuestion } from "../architecture/questions-read.js";
+import { whyOf } from "../architecture/questions-why.js";
 import { personInStudio } from "../architecture/recent-saves.js";
 import { nameInGit } from "../project/git-name.js";
 import type {
@@ -73,6 +74,8 @@ const shareSchema = z
   .strict();
 const pageSchema = z.object({
   question: z.string().max(120).default(""),
+  /** What it is asked of: why it is as it is. */
+  about: z.string().trim().max(2000).default(""),
   /** Who looks, as they said, where Git has no name for them. */
   by: z.string().trim().max(120).default(""),
   /** With the first that waits for them, whole. */
@@ -147,6 +150,10 @@ export async function questionsRoute({
         withDrafts: true,
       });
       return send({ ...detail, ...forYou });
+    }
+    if (page && url.pathname === "/api/questions/why") {
+      const told = await whyOf({ ...input, about: page.about, noSync: true });
+      return send({ ...told, ...forYou });
     }
     if (req.method !== "POST") return false;
     if (url.pathname === "/api/questions/answer") {

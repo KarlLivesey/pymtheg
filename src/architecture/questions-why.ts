@@ -44,8 +44,13 @@ import type { PlanItem } from "./schema.js";
 
 /** One thing that was decided or told. */
 export interface Reason {
-  /** What stands, in one line, and all of it where that is more. */
+  /** What stands, in one line. */
   because: string;
+  /** What the choice means, in the words of whoever offered it. */
+  means?: string;
+  /** What each said who decided it, in order: also whose words were agreed to. */
+  said: { by?: string; words: string }[];
+  /** All of it as the plan has it, where nobody said it in an answer. */
   text?: string;
   by?: Who;
   agreedWith?: string;
@@ -63,7 +68,9 @@ export interface Reason {
   overruled?: { title: string; by?: string };
   /** What whoever offered the choices would have taken. */
   pick?: { by?: string; title: string; why?: string };
-  notTaken: { title: string; means?: string }[];
+  /** That is what was taken: its reason is one for what stands. */
+  tookPick?: true;
+  notTaken: { title: string; means?: string; isPick?: true }[];
   /** What stood earlier, the latest first. */
   before: { title: string; by?: string; at?: string }[];
   /** What was said since, the latest first. */
@@ -371,13 +378,15 @@ function answer(now: Reading, about: string, target: Target): Why {
   } else {
     const one = named(now, about)!;
     if (isQuestion(one)) add({ subject: one, way: [], rank: 0 });
-    else if (one.kind === "question" || one.kind === "decision")
-      add({ subject: subjectOf(now, one), way: [], rank: 0 });
-    else starts = [{ record: one.id, how: "" }];
+    else {
+      // What it says itself, and then what was asked about it.
+      if (one.kind === "question" || one.kind === "decision")
+        add({ subject: subjectOf(now, one), way: [], rank: 0 });
+      starts = [{ record: one.id, how: "" }];
+    }
   }
   const passed = climb(now, starts, add);
   const all = [...found.values()].sort((a, b) => a.rank - b.rank);
-  const isDirect = target.is === "record" && !starts.length;
   const said = all.filter((one) => says(now, one.subject));
   why.reasonsTotal = said.length;
   why.reasons = said.slice(0, reasonsShown).map((one) => reasonOf(now, one));
@@ -385,14 +394,13 @@ function answer(now: Reading, about: string, target: Target): Why {
     .filter((one) => !said.includes(one))
     .flatMap((one) => undecided(now, one))
     .slice(0, reasonsShown);
-  if (isDirect || !said.length)
-    why.fallen = all
-      .filter((one) => !said.includes(one))
-      .flatMap((one) => fallen(now, one))
-      .slice(0, reasonsShown);
+  why.fallen = all
+    .filter((one) => !said.includes(one) && (!said.length || !one.rank))
+    .flatMap((one) => fallen(now, one))
+    .slice(0, reasonsShown);
   if (!said.length)
     why.nearest = passed
-      .filter(({ detail }) => detail.trim())
+      .filter(({ id, detail }) => detail.trim() && !found.has(id))
       .slice(0, 3)
       .map(({ id, title, detail }) => ({
         record: id,
@@ -650,6 +658,7 @@ function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
   if (!isQuestion(subject))
     return {
       because: subject.title,
+      said: [],
       ...(subject.detail.trim() ? { text: cut(subject.detail.trim()) } : {}),
       decision: subject.id,
       notTaken: [],
@@ -664,7 +673,15 @@ function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
       ? table.openVersion(now.store.db)?.id
       : undefined;
   const turns = turnsOf(asked, answers);
-  const offer = turns.findLast((turn) => !!turn.choices),
+  // The offer that it is from: a later one has not been answered yet. An answer
+  // in other words, or one that the plan gives, names no choice.
+  const { choice } = answer,
+    offers = turns
+      .slice(0, answer.turn ?? subject.said.settled?.turn)
+      .filter((turn) => !!turn.choices);
+  const offer =
+      offers.find(({ choices }) => choices!.some(({ id }) => id === choice)) ??
+      offers.at(-1),
     pick = offer?.choices?.find(({ id }) => id === offer.pick?.choice);
   const since = talkSince(
     talk.places,
@@ -673,9 +690,7 @@ function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
   );
   return {
     because: answer.title,
-    ...(answer.text && answer.text !== answer.title
-      ? { text: cut(answer.text) }
-      : {}),
+    ...whoseWords(turns, answer),
     ...(answer.by ? { by: answer.by } : {}),
     ...(answer.agreedWith ? { agreedWith: answer.agreedWith } : {}),
     ...(answer.at ? { at: answer.at } : {}),
@@ -695,12 +710,15 @@ function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
           },
         }
       : {}),
+    ...(pick && pick.id === choice ? { tookPick: true as const } : {}),
+    // One of the same title may be what was meant: that is not known.
     notTaken: (offer?.choices ?? [])
-      .filter(({ title }) => title !== answer.title)
+      .filter(({ id, title }) => id !== choice && title !== answer.title)
       .slice(0, listed)
-      .map(({ title, means }) => ({
+      .map(({ id, title, means }) => ({
         title,
         ...(means ? { means: cut(means, 600) } : {}),
+        ...(id === pick?.id ? { isPick: true as const } : {}),
       })),
     before: stoodBefore(subject, answers),
     since: since
@@ -714,6 +732,26 @@ function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
       })),
     ...how,
   };
+}
+/** What was said, each by whom, and apart from that what the choice means. */
+function whoseWords(
+  turns: ReturnType<typeof turnsOf>,
+  { title, text, turn, choice }: NonNullable<Question["answer"]>,
+): Pick<Reason, "means" | "said" | "text"> {
+  if (turn === undefined)
+    return { said: [], ...(text && text !== title ? { text: cut(text) } : {}) };
+  const said: Reason["said"] = [];
+  for (let at: number | undefined = turn; at !== undefined; ) {
+    const { by, words, choices, agrees }: Partial<Answer> = turns[at]!;
+    // An offer's words lead to its choices, and the title says short ones whole.
+    if (words && !choices && words !== title)
+      said.unshift({ ...(by ? { by: by.name } : {}), words: cut(words) });
+    at = agrees !== undefined && agrees < at ? agrees : undefined;
+  }
+  const means = turns
+    .flatMap(({ choices }) => choices ?? [])
+    .find(({ id }) => id === choice)?.means;
+  return { ...(means ? { means: cut(means, 600) } : {}), said };
 }
 /** What was settled earlier and is not any more, the latest first. */
 function stoodBefore(
