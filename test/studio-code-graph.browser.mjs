@@ -1083,7 +1083,7 @@ try {
   await expect(page.locator(".architecture-detail .eyebrow")).toHaveText(
     "its linked code is there",
   );
-  assert.match(nowRow, /function[^]*\bbuilt$/);
+  assert.match(nowRow, /function[^]*\bbuilt\nits code changed$/);
   assert.equal(nowBadge, "built");
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })

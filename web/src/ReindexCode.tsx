@@ -263,6 +263,7 @@ export function ReindexCode({
   statusError,
   first = false,
   saysAge = true,
+  isQuiet = false,
 }: {
   onIndexed: (completedRevision?: number) => void;
   /** Say nothing while auto-sync keeps the index current. */
@@ -277,6 +278,8 @@ export function ReindexCode({
   /** Say that Studio does not follow the files, unless what stands beside it
    * tells how the index is. */
   saysAge?: boolean;
+  /** One line at the end of something else. */
+  isQuiet?: boolean;
 }) {
   const [run, setRun] = useState<IndexView | null>(null);
   const [starting, setStarting] = useState(false);
@@ -399,21 +402,31 @@ export function ReindexCode({
     );
   }
   return (
-    <div className="reindex-code" ref={controls}>
+    <div
+      className={`reindex-code ${isQuiet ? "quiet" : ""}`.trim()}
+      ref={controls}
+    >
       {autoSync && !automatic && !first && saysAge && (
         <p>
-          {autoSync.mode === "on-demand"
-            ? `Studio cannot follow changes to the files: ${autoSync.reason}.`
-            : "Studio does not follow changes to the files here."}{" "}
-          What it says of the code is as of the last index: re-index after a
-          change.
+          {isQuiet
+            ? "The code is as it was when it was last read."
+            : `${
+                autoSync.mode === "on-demand"
+                  ? `Studio cannot follow changes to the files: ${autoSync.reason}.`
+                  : "Studio does not follow changes to the files here."
+              } What it says of the code is as of the last index: re-index after a change.`}
         </p>
       )}
       <button
         ref={startButton}
         data-read-code
         type="button"
-        className="button secondary"
+        className={isQuiet ? "text-link" : "button secondary"}
+        title={
+          isQuiet && autoSync?.mode === "on-demand"
+            ? `Studio cannot follow changes to the files: ${autoSync.reason}.`
+            : undefined
+        }
         disabled={!run || starting || running || checking}
         onClick={() => void start()}
       >
@@ -423,7 +436,9 @@ export function ReindexCode({
             : "Read the code"
           : starting || running
             ? "Re-indexing code…"
-            : "Re-index code"}
+            : isQuiet
+              ? "Read it again"
+              : "Re-index code"}
       </button>
       {running && run.id && (
         <CancelIndex key={run.id} id={run.id} ref={cancelButton} />

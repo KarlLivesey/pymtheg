@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { OpenCode } from "./CodeLinkActions";
-import { useEffect } from "react";
+import { useEffect, type ComponentProps } from "react";
 import { proposeContractChange } from "../../src/architecture/planning";
 import {
   type ArchitectureEntity,
@@ -57,6 +57,8 @@ export function ArchitectureViewDetail({
   startPlanning,
   editDocument,
   onRecordRemoved,
+  isYours,
+  onSay,
 }: {
   rowStatus: string | undefined;
   /** Its code and the plan have come apart. */
@@ -90,6 +92,8 @@ export function ArchitectureViewDetail({
   editBlocked: boolean;
   /** A planning record was deleted (in a new revision). */
   onRecordRemoved: (id: string) => void;
+  isYours: ComponentProps<typeof Inspector>["isYours"];
+  onSay: () => void;
   startPlanning: (
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
@@ -172,6 +176,8 @@ export function ArchitectureViewDetail({
             startPlanning(item, target, revision)
           }
           onRemoved={onRecordRemoved}
+          isYours={isYours}
+          onSay={onSay}
         />
       ) : detail ? (
         <>

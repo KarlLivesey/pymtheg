@@ -61,6 +61,10 @@ export interface RecordInVersion {
   waitsFor: NamedRecord[];
   /** All of them: a long list is not told in full. */
   waits: number;
+  /** The open questions it waits for, also through others. */
+  asks: NamedRecord[];
+  /** How the records round it stand, by their IDs. */
+  around: Record<string, { state: string; waitsForAnswers?: string[] }>;
   /** Its state and where that comes from; not of an earlier plan. */
   shown?: ShownState;
   /** What to do with it next; not of an earlier plan. */
@@ -82,6 +86,18 @@ export interface RowTrouble {
   /** The question it waits for first, by its ID. */
   waitsForAnswer?: string;
 }
+/** Where the list is in the order of the open version: its groups, one after
+ * the other. */
+export interface PlanSection {
+  /** Empty for the records of the version in no group, null for those that
+   * are not in it. */
+  name: string | null;
+  /** The records of it that are listed. */
+  rows: number;
+  /** Those among them that the version counts, and how many of them are done. */
+  total: number;
+  done: number;
+}
 export interface PlanListRow {
   id: string;
   /** What its catalogue calls it, for a record that has no plan ID. */
@@ -94,6 +110,10 @@ export interface PlanListRow {
   group: string;
   document: string;
   trouble?: RowTrouble;
+  /** The open questions it cannot be built before, or its own. */
+  waitsForAnswers?: string[];
+  /** The file its code is in now: of the first that is linked. */
+  code?: string;
   conflictOf?: string;
   /** How what it says begins. */
   gist?: string;
@@ -160,6 +180,10 @@ export interface PlanList {
   noCode?: true;
   /** How many questions are among them otherwise, where they are left out. */
   questions?: number;
+  /** The open version, by whose groups they are. */
+  sectionsOf?: { id: string; title: string };
+  /** The rows by groups, in this order; none where they are not. */
+  sections?: PlanSection[];
   /** Next: how many of them wait for nothing. */
   ready?: number;
   /** Next: the version they are of; none before the first. */
