@@ -18,6 +18,7 @@ import { daemonSocketPath } from "../dist/graph/daemon-client.js";
 import {
   createCodeLink,
   createCodeLinks,
+  removeCodeLink,
   createRequirement,
 } from "../dist/architecture/code-links.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
@@ -518,12 +519,47 @@ try {
   );
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(linked).toBeVisible();
-  await createCodeLink({ ...options, record: "R2", selector: "start" });
+  const { link: started } = await createCodeLink({
+    ...options,
+    record: "R2",
+    selector: "start",
+  });
   await expect(linked).toContainText("start (function)");
   await createRequirement({ ...options, id: "R4", title: "Report" });
   await expect(
     page.locator(".plan-row").filter({ hasText: "Report" }),
   ).toBeVisible();
+  await expect(linked).toContainText("start (function)");
+  // One removed elsewhere leaves the focus with the links, not with the page.
+  await linked
+    .getByRole("button", { name: "Open in code graph (start in app.ts)" })
+    .focus();
+  await removeCodeLink({ ...options, link: started.id });
+  await expect(linked).not.toContainText("start (function)");
+  await expect(
+    linked.getByRole("heading", { name: "Linked code" }),
+  ).toBeFocused();
+  await createCodeLink({ ...options, record: "R2", selector: "start" });
+  await expect(linked).toContainText("start (function)");
+  // So with a connection of the plan: it stays with the record.
+  const needsStart = (change) =>
+    changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R4", [change]: [{ kind: "depends-on", to: "R1" }] }],
+    });
+  await needsStart("connections");
+  await page.locator(".plan-row").filter({ hasText: "Report" }).click();
+  const needed = page
+    .getByRole("region", { name: "Needs", exact: true })
+    .getByRole("button", { name: /Start/ });
+  await needed.focus();
+  await needsStart("disconnect");
+  await expect(needed).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Report" }),
+  ).toBeFocused();
+  await page.locator(".plan-row").filter({ hasText: "Total" }).first().click();
   await expect(linked).toContainText("start (function)");
   // Removing a link asks first; keeping it changes nothing.
   await linked.getByRole("button", { name: "Remove link to start" }).click();
@@ -743,6 +779,16 @@ try {
     days.getByRole("button", { name: /1 question answered/, pressed: true }),
   ).toBeVisible();
   await expect(days.getByRole("listitem").getByRole("link")).toHaveCount(1);
+  // The line one comes to by keyboard after "Show older" is seen.
+  await page.keyboard.press("Tab");
+  assert.notEqual(
+    await days.locator(".day-lines li").evaluate((line) => {
+      line.tabIndex = -1;
+      line.focus();
+      return getComputedStyle(line).outlineStyle;
+    }),
+    "none",
+  );
   // What the address asks for is kept where it is not known: this project has
   // no Git, and nothing else stands in its place.
   const ofAnswers = page.url();
