@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { TicketPattern } from "./ticket-address.js";
 import type { ShownState } from "../architecture/plan-shown-state.js";
 import type { WorkIssue } from "../architecture/work.js";
 import type { NamedRecord, RecordNext } from "./record-next.js";
@@ -71,6 +72,8 @@ export interface RecordInVersion {
   next?: RecordNext;
   /** What the checks say about it. */
   issues: WorkIssue[];
+  /** How the names of tickets become addresses here. */
+  ticketPatterns: TicketPattern[];
 }
 
 /** What is wrong with a record, or what it waits for. */

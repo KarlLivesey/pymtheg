@@ -14,6 +14,7 @@ import type {
   RecordInVersion,
 } from "../shared/plan-list.js";
 import { hash } from "../shared/identity.js";
+import { ticketPatterns } from "../project/ticket-addresses.js";
 import {
   hasPlanVersionTables,
   openVersion,
@@ -842,10 +843,18 @@ export async function recordInVersion(
   const { view, store } = read,
     { db } = store;
   const record = view.entity(id)!;
-  if (storeActiveRevisionId(store) !== view.id || !id.startsWith("plan:"))
-    return { waitsFor: [], waits: 0, asks: [], around: {}, issues };
-  await orderStanding(standing, signal);
   const { root } = standing;
+  const patterns = { ticketPatterns: await ticketPatterns(root) };
+  if (storeActiveRevisionId(store) !== view.id || !id.startsWith("plan:"))
+    return {
+      waitsFor: [],
+      waits: 0,
+      asks: [],
+      around: {},
+      issues,
+      ...patterns,
+    };
+  await orderStanding(standing, signal);
   const at = { root, storedGraph: true, designLoaded: true, signal } as const;
   const [{ states }, listed] = await Promise.all([
     planShownStates(at, [id.slice(5)]),
@@ -892,6 +901,7 @@ export async function recordInVersion(
     record.kind === "decision" &&
     !!(await planItemDetail({ ...at, item: id })).previousDecision;
   return {
+    ...patterns,
     ...(version === undefined ? {} : { version }),
     ...(version !== undefined &&
     entry &&

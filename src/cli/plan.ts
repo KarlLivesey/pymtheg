@@ -10,6 +10,8 @@ import { z } from "zod";
 import { useGraphRunner } from "../architecture/code-links.js";
 import { plannedItemSchema } from "../architecture/plan-item-input.js";
 import { projectRoot } from "../architecture/code-links-store.js";
+import { ticketPatterns } from "../project/ticket-addresses.js";
+import { ticketAddress } from "../shared/ticket-address.js";
 import { keepDesign, keptAside } from "../architecture/design-load.js";
 import { chosenIn } from "../architecture/design-question.js";
 import { planDrift } from "../architecture/plan-drift.js";
@@ -220,6 +222,15 @@ async function fileItems(values: Map<string, string>) {
   return items.data;
 }
 
+/** The tickets of a record, with their addresses where there are some. */
+async function ticketLines(root: string, tickets: readonly string[]) {
+  const patterns = await ticketPatterns(root);
+  return tickets.map((ticket) => {
+    const found = ticketAddress(ticket, patterns);
+    return `  ticket: ${ticket}${found ? ` ${found.address}${found.from === "project" ? " (address from the project)" : ""}` : ""}`;
+  });
+}
+
 export async function planCommand(
   args: string[],
   signal: AbortSignal,
@@ -337,7 +348,9 @@ export async function planCommand(
             ]
           : []),
         `  owner: ${d.owner} · status: ${d.status}`,
-        ...(d.tickets ? [`  tickets: ${d.tickets.join(", ")}`] : []),
+        ...(d.tickets
+          ? await ticketLines(await projectRoot(common.root), d.tickets)
+          : []),
         ...(d.previousDecision
           ? [
               `  Wording changed since ${d.previousDecision.status} at ${d.previousDecision.revision} (plan:${d.previousDecision.id}). Review it before accepting again.`,
