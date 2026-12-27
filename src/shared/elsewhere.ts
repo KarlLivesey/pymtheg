@@ -21,7 +21,7 @@ export const looksBuiltWords = (
   `looks built in worktree ${worktree} (${branch === undefined || branch === worktree ? "" : `branch ${branch}, `}${dayName(new Date(at), now)}): look there before you build it`;
 /** Where there is room for a few words. */
 export const looksBuiltBriefly = (some: readonly Elsewhere[]): string =>
-  `looks built in ${some.map(({ worktree }) => worktree).join(" and ")}`;
+  `looks built in worktree${some.length === 1 ? "" : "s"} ${some.map(({ worktree }) => worktree).join(" and ")}`;
 /** `Q1@work`: "Q1 was asked about it in worktree work and waits". */
 export function askedThereWords(question: string): string {
   const [id, worktree] = question.split("@") as [string, string];

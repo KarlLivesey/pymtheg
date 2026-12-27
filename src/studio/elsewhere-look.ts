@@ -6,6 +6,8 @@
 import {
   elsewhereMark,
   othersWithPlan,
+  restsAsBefore,
+  type OthersHave,
 } from "../architecture/other-worktrees.js";
 import type { Remarks } from "../shared/elsewhere.js";
 import { askPlan } from "./plan-reader.js";
@@ -15,11 +17,13 @@ interface Look {
   remarks: Remarks;
   /** What they were found from. */
   mark: string;
+  rests: OthersHave["rests"];
   /** The look that is under way. */
-  turn: Promise<unknown>;
+  running: Promise<Remarks> | undefined;
 }
 const looks = new WeakMap<StudioService, Look>();
 
+/** One that is asked for while another looks takes that answer. */
 export async function remarksElsewhere(
   service: StudioService,
   signal: AbortSignal,
@@ -28,36 +32,39 @@ export async function remarksElsewhere(
   if (!look)
     looks.set(
       service,
-      (look = { remarks: {}, mark: "", turn: Promise.resolve() }),
+      (look = { remarks: {}, mark: "", rests: [], running: undefined }),
     );
+  while (look.running)
+    try {
+      return await look.running;
+    } catch {
+      // Whoever began it has left, or it failed for them: this one looks.
+      signal.throwIfAborted();
+    }
   const mine = look,
-    answer = mine.turn.then(() => lookAgain(service, mine, signal));
-  mine.turn = answer.catch(() => {});
-  return answer;
+    running = lookAgain(service, mine, signal).finally(() => {
+      mine.running = undefined;
+    });
+  mine.running = running;
+  return running;
 }
 async function lookAgain(
   service: StudioService,
   look: Look,
   signal: AbortSignal,
 ): Promise<Remarks> {
-  signal.throwIfAborted();
   const { root } = service,
-    others = othersWithPlan(root);
+    others = await othersWithPlan(root);
   if (!others.length) return {};
   // Taken first: what changes meanwhile is found changed the next time.
   const mark = elsewhereMark(root, others);
-  if (look.mark === mark) return look.remarks;
+  if (look.mark === mark && restsAsBefore(look.rests)) return look.remarks;
+  let found = await askPlan(service, { what: "elsewhere", others }, signal);
   // Between two worktrees whoever asked can have left: then it ends, and what
   // was read of those is kept for the next look (other-worktrees.ts).
-  for (let isFirst = true; ; isFirst = false) {
-    const found = await askPlan(
-      service,
-      { what: "elsewhere", others, isFirst },
-      signal,
-    );
-    if (!found) continue;
-    // One that was locked is read the next time, though no file changes.
-    look.mark = found.unread.length ? "" : mark;
-    return (look.remarks = found.remarks);
-  }
+  while (!found) found = await askPlan(service, { what: "elsewhere" }, signal);
+  // One that was locked is read the next time, though no file changes.
+  look.mark = found.unread.length ? "" : mark;
+  look.rests = found.rests;
+  return (look.remarks = found.remarks);
 }

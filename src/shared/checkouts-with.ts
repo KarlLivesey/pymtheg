@@ -19,11 +19,13 @@ import {
   type OtherCheckout,
 } from "./git-folders.js";
 
-export function checkoutsWith(
+/** Looked at in one go: a few milliseconds. */
+const atOnce = 100;
+export async function checkoutsWith(
   root: string,
   /** Whether a project, by its root, has it. */
   has: (project: string) => boolean,
-): OtherCheckout[] {
+): Promise<OtherCheckout[]> {
   const tree = workTreeRoot(root),
     own = tree && gitDirectoryOf(tree);
   if (!own) return [];
@@ -59,7 +61,9 @@ export function checkoutsWith(
     const project = at(dirname(common), common);
     if (project !== undefined) found.push({ name: "main", root: project });
   }
-  for (const entry of entries) {
+  for (const [i, entry] of entries.entries()) {
+    // Whoever else has something to do here does not wait for thousands.
+    if (i && i % atOnce === 0) await new Promise((go) => setImmediate(go));
     const folder = join(worktrees, entry);
     if (resolve(folder) === resolve(own)) continue;
     let path: string;

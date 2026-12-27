@@ -31,10 +31,16 @@ export function useElsewhere(
 
 export const remarkOf = (remarks: Remarks, row: { id: string }) =>
   remarks[row.id.replace(/^plan:/, "")];
-/** What can be started, with what looks built elsewhere as the last of it. */
-export function builtLast(list: PlanList, remarks: Remarks): PlanList {
+/** Of the rows that are shown, what looks built elsewhere is the last that can
+ * be started: it is not pushed out of sight, with what is said of it. */
+export function builtLast(
+  list: PlanList,
+  remarks: Remarks,
+  shown: number,
+): PlanList {
   const { items, ready = 0 } = list,
-    start = items.slice(0, ready),
+    last = Math.min(ready, shown),
+    start = items.slice(0, last),
     isThere = (row: { id: string }) => !!remarkOf(remarks, row)?.elsewhere;
   return start.some(isThere)
     ? {
@@ -42,7 +48,7 @@ export function builtLast(list: PlanList, remarks: Remarks): PlanList {
         items: [
           ...start.filter((row) => !isThere(row)),
           ...start.filter(isThere),
-          ...items.slice(ready),
+          ...items.slice(last),
         ],
       }
     : list;

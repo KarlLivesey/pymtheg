@@ -105,9 +105,10 @@ export function Home({
     "happened",
   );
   const yours = new Set(waiting.list.value?.yours?.map((one) => one.question));
+  const most = question.id ? nextBelow : nextShown;
   const next = withAnswers(
     nextRead.value
-      ? { ...nextRead, value: builtLast(nextRead.value, elsewhere) }
+      ? { ...nextRead, value: builtLast(nextRead.value, elsewhere, most) }
       : nextRead,
     waiting,
   );
@@ -207,7 +208,7 @@ export function Home({
               <NextToBuild
                 list={next}
                 elsewhere={elsewhere}
-                most={question.id ? nextBelow : nextShown}
+                most={most}
                 onQuestions={() => onPlan("next", { kind: "question" })}
                 acceptance={
                   typeof acceptance === "string" ? acceptance.trim() : ""

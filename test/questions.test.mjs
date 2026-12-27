@@ -1464,6 +1464,19 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
           await Promise.all([remarks(), remarks()]),
           Array(2).fill([["N9", name]]),
         );
+        // A file that is written over in place changes no folder.
+        const [{ link: one }] = (
+            await listCodeLinks({ ...there, record: "N9" })
+          ).links,
+          linked = join(linksThere, `${one.id}.json`),
+          was = await readFile(linked, "utf8");
+        await writeFile(
+          linked,
+          was.replace('"removed": false', '"removed": true'),
+        );
+        assert.deepEqual(await remarks(), []);
+        await writeFile(linked, was);
+        assert.deepEqual(await remarks(), [["N9", name]]);
         await changePlanVersion({ ...there, action: "drop", item: "N9" });
         assert.deepEqual(await remarks(), []);
         await changePlanVersion({ ...there, action: "replan", item: "N9" });

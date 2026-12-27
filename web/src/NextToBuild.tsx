@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useRef, useState } from "react";
 import type { PlanNext } from "../../src/architecture/plan-next";
-import { askedThereWords, looksBuiltWords } from "../../src/shared/elsewhere";
+import { askedThereWords, looksBuiltBriefly } from "../../src/shared/elsewhere";
 import { GraphReadError } from "./GraphReadError";
 import { usePanelRead } from "./usePanelRead";
 import { Button } from "./ui/Button";
@@ -198,9 +198,9 @@ export function NextToBuild({
                       </>
                     )}
                     {[
-                      ...(elsewhere[n.item]?.elsewhere ?? []).map((one) =>
-                        looksBuiltWords(one, new Date()),
-                      ),
+                      ...(elsewhere[n.item]?.elsewhere
+                        ? [looksBuiltBriefly(elsewhere[n.item]!.elsewhere!)]
+                        : []),
                       ...(elsewhere[n.item]?.askedThere ?? []).map(
                         askedThereWords,
                       ),

@@ -15,6 +15,7 @@ import type { DatabaseSync as Database } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { checkoutsWith } from "../shared/checkouts-with.js";
 import { isFileError } from "../shared/file-errors.js";
+import { settledKey, statKey } from "../shared/file-stat.js";
 import { branchOf } from "../shared/git-branch.js";
 import type { OtherCheckout } from "../shared/git-folders.js";
 import type { Elsewhere } from "../shared/elsewhere.js";
@@ -61,6 +62,8 @@ export interface OthersHave {
   asked: ReadonlyMap<string, AskedThere[]>;
   /** Worktrees with a store that cannot be read. */
   unread: string[];
+  /** The design files that were read for it, each as it was then. */
+  rests: [path: string, key: string][];
 }
 /** What is read here to look at the others with. */
 export interface OwnPlan {
@@ -89,7 +92,7 @@ function mayHaveStore(root: string): boolean {
   }
 }
 /** The other worktrees that have a store. */
-export const othersWithPlan = (root: string): OtherCheckout[] =>
+export const othersWithPlan = (root: string): Promise<OtherCheckout[]> =>
   checkoutsWith(root, mayHaveStore);
 
 /** How long a store there may be busy. */
@@ -149,10 +152,19 @@ function stateOf(root: string) {
   return { mark: marks.join(), last: new Date(last).toISOString() };
 }
 
+/** A file as it is, by its stat; empty where that cannot vouch for it. */
+function keyOf(path: string): string {
+  const file = statSync(path, { bigint: true, throwIfNoEntry: false });
+  return file ? settledKey(statKey(file), file.mtimeNs) : "none";
+}
+/** Whether the design files it rests on are as they were read. */
+export const restsAsBefore = (rests: OthersHave["rests"]): boolean =>
+  rests.every(([path, key]) => key !== "" && keyOf(path) === key);
 const changedAt = (path: string) =>
   statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0;
-/** Another whenever `othersHave` could say something else. It is told by the
- * times of files, and no store is opened for it. */
+/** Another whenever `othersHave` could say something else, but for the files it
+ * rests on (`restsAsBefore`). It is told by the times of files, and no store is
+ * opened for it. */
 export function elsewhereMark(
   root: string,
   others: readonly OtherCheckout[],
@@ -313,7 +325,12 @@ async function haveThere(
   { name, root }: OtherCheckout,
   questions: readonly Asked[],
   outstanding: OwnPlan["outstanding"],
-): Promise<{ built: [string, There][]; asked: [string, AskedThere][] }> {
+): Promise<
+  Pick<OthersHave, "rests"> & {
+    built: [string, There][];
+    asked: [string, AskedThere][];
+  }
+> {
   const { mark, last } = stateOf(root),
     found = foundIn(root, mark),
     { judged, held } = found;
@@ -331,8 +348,11 @@ async function haveThere(
     });
   // Another branch can be checked out there since: it says so itself, or
   // nothing is said of it.
+  const rests: OthersHave["rests"] = [];
   const isLoaded = ({ design }: Judged) =>
     design.every(([path, before]) => {
+      const file = join(root, designFolder, path);
+      rests.push([file, keyOf(file)]);
       const text = projectText(root, join(designFolder, path));
       return (text === undefined ? undefined : fileDigest(text)) === before;
     });
@@ -356,6 +376,7 @@ async function haveThere(
           { called, words },
         ]),
     ),
+    rests,
   };
 }
 
@@ -381,7 +402,8 @@ export async function* lookElsewhere(
 ): AsyncGenerator<undefined, OthersHave> {
   const built = new Map<string, There[]>(),
     asked = new Map<string, AskedThere[]>(),
-    unread: string[] = [];
+    unread: string[] = [],
+    rests: OthersHave["rests"] = [];
   if (outstanding.size)
     for (const other of others) {
       // One that is closed to us, locked, damaged, or of a release that keeps
@@ -396,12 +418,13 @@ export async function* lookElsewhere(
           built.set(id, [...(built.get(id) ?? []), one]);
         for (const [id, one] of found.asked)
           asked.set(id, [...(asked.get(id) ?? []), one]);
+        rests.push(...found.rests);
       } catch {
         unread.push(other.name);
       }
       yield;
     }
-  return { built, asked, unread };
+  return { built, asked, unread, rests };
 }
 export async function othersHave(
   others: readonly OtherCheckout[],
