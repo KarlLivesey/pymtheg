@@ -875,12 +875,86 @@ try {
   const ask = page.getByRole("dialog", { name: "Ask" }),
     asksWhat = ask.getByLabel("Your question"),
     done = page.getByRole("region", { name: "Just done" });
+  await changePlanVersion({
+    root,
+    action: "plan",
+    items: [{ item: "COUNT", title: "Count the writes", kind: "requirement" }],
+  });
   await page.keyboard.press("a");
   await expect(asksWhat).toBeFocused();
   await expect(ask.getByText("about")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("button", { name: "List", exact: true }).click();
+  await page
+    .locator(".plan-row")
+    .filter({ hasText: "Count the writes" })
+    .click();
+  // Where nothing says why, one asks it there, of anyone, and can take it back.
+  const why = page.getByRole("region", { name: "Why", exact: true });
+  await expect(why).toContainText("Nothing says why.");
+  await why.getByRole("button", { name: "Ask why" }).click();
+  const asksWhy = why.getByLabel("Your question");
+  await expect(asksWhy).toBeFocused();
+  await expect(asksWhy).toHaveValue("Why is “Count the writes” as it is?");
+  await why.getByRole("button", { name: "Cancel" }).click();
+  // A record that could not be opened is not come back to: one has gone on.
+  await page.route("**/api/architecture/record?*R2", (route) =>
+    route.fulfill({ status: 404, json: { error: "No such record." } }),
+  );
+  await page.locator(".plan-row").filter({ hasText: "Cart store" }).click();
+  await expect(page.getByText(/Couldn’t open/)).toBeVisible();
+  await page.unroute("**/api/architecture/record?*R2");
+  const fact = page.locator(".architecture-detail [data-field=title]");
+  await fact.getByRole("button", { name: /title/ }).click();
+  await fact.getByRole("textbox").fill("Count every write");
+  await fact.getByRole("textbox").press("Enter");
+  await expect(
+    page.locator(".plan-row").filter({ hasText: "Count every write" }),
+  ).toBeVisible();
+  await expect(fact.getByRole("heading")).toHaveText("Count every write");
+  await expect(page).toHaveURL(/record=plan:COUNT/);
+  // It is asked by the name it has now; and what one writes stays while
+  // somebody else asks, and when it is refused.
+  await why.getByRole("button", { name: "Ask why" }).click();
+  await expect(asksWhy).toHaveValue("Why is “Count every write” as it is?");
+  await asksWhy.fill("Why every single one?");
+  const { question: counted } = await asked("Which writes are counted?", {
+    about: [{ of: "record", id: "COUNT" }],
+    choices: [{ title: "All of them" }, { title: "Every tenth" }],
+    pick: { choice: "a", why: "nothing is lost" },
+  });
+  await page.clock.runFor(60_000);
+  await expect(why).toContainText("Which writes are counted?");
+  await expect(asksWhy).toHaveValue("Why every single one?");
+  await page.route("**/api/questions/ask", (route) =>
+    route.fulfill({ status: 503, json: { error: "Busy." } }),
+  );
+  await asksWhy.press("Control+Enter");
+  await expect(why.getByRole("alert")).toContainText("Not asked");
+  await expect(asksWhy).toHaveValue("Why every single one?");
+  await page.unroute("**/api/questions/ask");
+  await expect(why.getByLabel("To")).toHaveValue("anyone");
+  await asksWhy.press("Control+Enter");
+  await expect(why).toContainText("Why every single one?");
+  await expect(why).toContainText("waits for anyone");
+  await expect(why).toBeFocused();
+  // The question stands there, and not once more in the lists below.
+  await expect(
+    page.locator(".architecture-detail").getByText("Why every single one?"),
+  ).toHaveCount(1);
+  await done.getByRole("button", { name: /^Undo/ }).click();
+  await expect(why).toContainText("Why every single one? withdrawn");
+  // Why it was recommended stands with what was taken.
+  await answerQuestion({
+    root,
+    source,
+    by: sam,
+    question: counted,
+    reply: { choice: "a" },
+  });
+  await page.clock.runFor(60_000);
+  await expect(why).toContainText("Claude recommended it: nothing is lost");
   await page
     .locator(".plan-row")
     .filter({ hasText: "Keep accepted writes" })
@@ -931,12 +1005,39 @@ try {
   await page.unroute("**/api/questions/ask");
   await page.keyboard.press("Escape");
   await done.getByRole("button", { name: /^Undo/ }).click();
-  await expect(list).toContainText("Set aside 1");
+  await expect(list).toContainText("Set aside 2");
   await expect(list).toBeVisible();
+  // Its record leads to the question, and says what was decided once it is.
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await page
+    .locator(".plan-row")
+    .filter({ hasText: "Keep accepted writes" })
+    .click();
+  const toQuestion = page.getByRole("link", {
+    name: "How long is a write kept?",
+  });
+  await expect(why).toContainText("Not decided yet");
+  await toQuestion.click();
+  await expect(
+    page.getByRole("heading", { name: "How long is a write kept?" }),
+  ).toBeVisible();
+  await answerQuestion({
+    root,
+    source,
+    by: sam,
+    question: new URL(page.url()).hash.match(/question=([^&]+)/)[1],
+    reply: { choice: "a", words: "The law asks for it." },
+  });
+  await page.goBack();
+  await expect(why).toContainText("A year");
+  await expect(why).toContainText("Sam decided");
+  await expect(why).toContainText("The law asks for it.");
+  assert.deepEqual((await new AxeBuilder({ page }).analyze()).violations, []);
+  await toQuestion.click();
   await expect(waits).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "‹ All questions" }).click();
-  await expect(list).toContainText("Answered 7");
+  await expect(list).toContainText("Answered 9");
   await expect(page.locator(".question-page")).toHaveCount(0);
   console.log(
     "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location, a code connection and requires parts; a value-equal change is no edit; accessibility passed.",

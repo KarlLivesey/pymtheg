@@ -277,6 +277,11 @@ agent says that a question is resolved, choose **Yes, resolved** or write back.
 The address of a question can be shared
 with others who have the same project open.
 
+A record, a symbol in **Code** and the code a record is linked to (**Why?**) say
+why they are as they are: what was decided, to which question, by whom and in
+whose words. If the code has changed since, that stands there too. Where nothing
+says why, **Ask why** asks it right there, of anyone unless you choose otherwise.
+
 ## Explore a planned function
 
 In **Plan**, choose **Map**, then **Add module** and give it a short title.

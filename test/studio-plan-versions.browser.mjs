@@ -491,10 +491,25 @@ try {
   await page.locator(".plan-row").filter({ hasText: "Total" }).first().click();
   const linked = page.getByRole("region", { name: "Linked code" });
   await expect(linked).toContainText("total (function)");
+  // Why it is so is asked of the code beside its link, and in the code graph.
+  const whyLinked = linked.getByRole("button", {
+    name: "Why? (total in app.ts)",
+  });
+  await whyLinked.click();
+  await expect(linked.getByRole("region", { name: "Why total" })).toContainText(
+    "Nothing says why.",
+  );
+  await whyLinked.click();
+  await expect(linked.getByRole("region", { name: "Why total" })).toHaveCount(
+    0,
+  );
   await linked
     .getByRole("button", { name: "Open in code graph (total in app.ts)" })
     .click();
   const graph = page.getByRole("region", { name: "Code graph", exact: true });
+  await expect(
+    graph.getByRole("region", { name: "Why", exact: true }),
+  ).toContainText("Nothing says why.");
   await expect(graph.locator(".code-graph-node.selected")).toContainText(
     "total",
   );

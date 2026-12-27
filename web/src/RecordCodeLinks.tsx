@@ -13,6 +13,7 @@ import {
   type RecordCodeLinks as Links,
 } from "../../src/shared/record-code-links";
 import { api, ApiError, readUntilAnswered } from "./api";
+import { shownRecordId } from "./display";
 import { GraphReadError } from "./GraphReadError";
 import { LinkedCodeDifference } from "./LinkedCodeDifference";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
@@ -22,6 +23,7 @@ import { IndexStatusError, ReindexCode, useCodeIndex } from "./ReindexCode";
 import { StateMark } from "./ui/StateMark";
 import { tellDone } from "./ui/undo";
 import { shownState } from "./ui/state";
+import { WhyOfLink } from "./questions/WhyOfCode";
 import { SaveButton, useSavingWaits } from "./SaveButton";
 
 const errorMessage = (e: unknown) =>
@@ -124,6 +126,8 @@ export function RecordCodeLinks({
     onToggle: () => setPreview(preview === row ? "" : row),
     onSource: setPreviewed,
   });
+  /** The link of which one asked why its code is as it is. */
+  const [askedOf, setAskedOf] = useState("");
   const linkRow = (link: Links["links"][number]) =>
     `link ${link.id} ${link.ref}`;
   // Whoever has a link's source open decides by what they see: nothing of the
@@ -398,6 +402,17 @@ export function RecordCodeLinks({
                     >
                       Open in code graph
                     </button>{" "}
+                    <button
+                      type="button"
+                      className="text-link"
+                      aria-expanded={askedOf === link.id}
+                      aria-label={`Why? (${link.name} in ${link.path})`}
+                      onClick={() =>
+                        setAskedOf(askedOf === link.id ? "" : link.id)
+                      }
+                    >
+                      Why?
+                    </button>{" "}
                   </CodeLinkActions>
                 )}
                 {removalControls(link)}
@@ -436,6 +451,14 @@ export function RecordCodeLinks({
                   )}
                 {link.state === "changed" && (
                   <LinkedCodeDifference link={link.id} readKey={current?.key} />
+                )}
+                {link.ref && askedOf === link.id && (
+                  <WhyOfLink
+                    symbol={link.ref}
+                    name={link.name}
+                    record={shownRecordId(record)}
+                    round={changes + version}
+                  />
                 )}
               </li>
             ))}
