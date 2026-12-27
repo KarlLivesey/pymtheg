@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The keys that work everywhere: G and a letter for a place, / for the
-// filter, ? for the list of keys. Never while someone types, and never with
+// filter, A to ask, ? for the list of keys. Never while someone types, and never with
 // a dialog open.
 import { useEffect, useEffectEvent } from "react";
 import type { Place } from "./address";
@@ -21,6 +21,7 @@ export const keyList: readonly (readonly [what: string, keys: string])[] = [
   ["Go to Documents", "G D"],
   ["Go to Designs", "G E"],
   ["Go to Code", "G C"],
+  ["Ask", "A"],
   ["Filter what is shown", "/"],
   ["This list", "?"],
   ["Take back what was just done", "Ctrl / ⌘ Z"],
@@ -40,14 +41,17 @@ export function useStudioKeys({
   blocked,
   onGo,
   onKeys,
+  onAsk,
 }: {
   /** A dialog is open: its own keys count. */
   blocked: boolean;
   onGo: (place: Place) => void;
   onKeys: () => void;
+  onAsk: () => void;
 }) {
   const go = useEffectEvent(onGo);
   const keys = useEffectEvent(onKeys);
+  const ask = useEffectEvent(onAsk);
   useEffect(() => {
     if (blocked) return;
     // G waits this long for its letter.
@@ -81,6 +85,9 @@ export function useStudioKeys({
       else if (key === "?") {
         event.preventDefault();
         keys();
+      } else if (key === "A") {
+        event.preventDefault();
+        ask();
       } else if (key === "/") {
         const filter = [
           ...document.querySelectorAll<HTMLInputElement>("[data-filter]"),

@@ -15,7 +15,11 @@ import {
   withdrawQuestion,
   writeToQuestion,
 } from "../architecture/questions-change.js";
-import { listQuestions, readQuestion } from "../architecture/questions-read.js";
+import {
+  listQuestions,
+  readQuestion,
+  type Question,
+} from "../architecture/questions-read.js";
 import { lookedAt } from "../architecture/questions-seen.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import { agentLimits } from "./limits.js";
@@ -175,19 +179,10 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
           source: "Saved over MCP (questions)",
           ...(isWrite ? {} : { designLoaded: true }),
         };
-        const changed =
-          !isWrite && a.by
-            ? await lookedAt(
-                common,
-                a.by,
-                a.action === "read" ? a.question : undefined,
-              )
-            : [];
         const answer = (value: Record<string, unknown>) =>
           output({
             ...value,
             ...(taken.length ? { taken } : {}),
-            ...(changed.length ? { changed } : {}),
           });
         const who = (): Who =>
           a.person
@@ -248,8 +243,15 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
             });
           }
           default: {
+            let shown: Question[] = [];
             const read = async (limit: number) => {
-              const page = { ...common, offset: a.offset, limit };
+              shown = [];
+              const page = {
+                ...common,
+                offset: a.offset,
+                limit,
+                onShown: (one: Question) => void shown.push(one),
+              };
               const found =
                 a.action === "read"
                   ? await readQuestion({
@@ -263,7 +265,7 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
                     });
               const { nextOffset, ...rest } = found;
               const nextTalk = "talk" in found ? found.talk.nextOffset : null;
-              return answer({
+              return {
                 ...rest,
                 ...(nextTalk === null
                   ? {}
@@ -285,17 +287,24 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
                         offset: nextOffset,
                         limit,
                       },
-              });
+              };
             };
+            // What an agent is told beside the page: at most 50 short lines.
+            const roomBeside = a.by ? 100_000 : 0;
             // A page of long texts is made shorter until it fits.
             for (let limit = a.limit; ; limit = Math.ceil(limit / 2)) {
-              const result = await read(limit);
+              const found = await read(limit);
               if (
-                limit === 1 ||
-                Buffer.byteLength(JSON.stringify(result)) <=
-                  agentLimits.responseBytes
+                limit > 1 &&
+                Buffer.byteLength(JSON.stringify(answer(found))) >
+                  agentLimits.responseBytes - roomBeside
               )
-                return result;
+                continue;
+              const changed = a.by ? await lookedAt(common, a.by, shown) : [];
+              return answer({
+                ...found,
+                ...(changed.length ? { changed } : {}),
+              });
             }
           }
         }

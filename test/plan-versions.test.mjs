@@ -4239,12 +4239,20 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           ask: askSchema.parse({ title: "How do they pay?" }),
         });
         const paying3 = `${paying}@${name}`;
-        const look = async (question) =>
-          (await lookedAt(inThird, "Claude", question)).map((one) => [
+        /** Reads as the callers for an agent do: then what was shown is noted. */
+        const lookIn = async (input, question) => {
+          const shown = [],
+            onShown = (one) => shown.push(one);
+          await (question
+            ? readQuestion({ ...input, question, onShown })
+            : listQuestions({ ...input, you: claude, limit: 1, onShown }));
+          return (await lookedAt(input, "Claude", shown)).map((one) => [
             one.youSaw,
             one.now,
-            one.isTakenBack,
+            one.isTakenBack ?? one.isWithdrawn,
           ]);
+        };
+        const look = (question) => lookIn(inThird, question);
         await answer(paying3, sam, { words: "Card" });
         assert.deepEqual(await look(paying3), []);
         assert.deepEqual((await takeBack(paying3, sam)).seenBy, ["Claude"]);
@@ -4257,15 +4265,59 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         assert.deepEqual(await look(paying3), [["Cash", "Cheque", undefined]]);
         assert.deepEqual(await look(), []);
         // Also after it said something itself; but not of its own change.
+        // Another of the same name, in another worktree, is.
         await answer(paying3, sam, { words: "Token" });
         await answer(paying3, claude, { words: "Or both" });
         assert.deepEqual(await look(), [["Cheque", "Token", undefined]]);
-        await answer(
+        await lookIn(there, paying);
+        const tab = await answerThere(
           paying3,
           { ...sam, passedOnBy: "Claude" },
           { words: "Tab" },
         );
+        assert.deepEqual(tab.seenBy, ["Claude"]);
         assert.deepEqual(await look(), []);
+        assert.deepEqual(await lookIn(there), [["Token", "Tab", undefined]]);
+        // It is told also where its note cannot be written: then once more.
+        const { key: payingKey } = (
+          await readQuestion({ ...inThird, question: paying3 })
+        ).asked;
+        const notes = join(third, ".pymtheg/shared/talk", payingKey);
+        await answer(paying3, sam, { words: "Loan" });
+        await chmod(notes, 0o500);
+        for (const mode of [0o500, 0o700]) {
+          await chmod(notes, mode);
+          assert.deepEqual(await look(), [["Tab", "Loan", undefined]]);
+        }
+        assert.deepEqual(await look(), []);
+        // A note that is old counts for nobody.
+        const noted = join(
+          notes,
+          (await readdir(notes)).find((file) => file.endsWith(".seen.json")),
+        );
+        const note = JSON.parse(await readFile(noted, "utf8"));
+        await writeFile(
+          noted,
+          JSON.stringify({ ...note, at: "2026-01-01T00:00:00.000Z" }),
+        );
+        await take();
+        await lookIn(there, paying);
+        assert.deepEqual(await look(), []);
+        assert.ok(
+          !(await readdir(notes)).some((file) => file.endsWith(".seen.json")),
+        );
+        // A question can be withdrawn once its answer is taken back.
+        const { question: tips } = await askQuestion({
+          ...there,
+          by: sam,
+          ask: askSchema.parse({ title: "Do they tip?" }),
+        });
+        await answer(`${tips}@${name}`, sam, { words: "Coins" });
+        await look(`${tips}@${name}`);
+        await takeBack(`${tips}@${name}`, sam);
+        await take();
+        await withdrawQuestion({ ...there, question: tips, by: sam });
+        assert.deepEqual(await look(), [["Coins", undefined, true]]);
         await take();
         // Given at once, each is there, with a number of its own; and said
         // again after it was taken, it is known.
@@ -5576,6 +5628,70 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     }
     assert.match(await readFile(taken, "utf8"), /"Changed here"/);
     await pym(root, "plan", "add", "RX1", "--parent", "none");
+    // A write that stopped between two files leaves the order with a record
+    // that has none. The folder stays this store's own to finish, also where
+    // the next write meets an edit before its first file: what was changed
+    // twice is asked, and nobody has to mend the order.
+    {
+      const fs = createRequire(import.meta.url)("node:fs");
+      const { renameSync, writeFileSync } = fs;
+      const instead = (calls) => {
+        Object.assign(fs, { renameSync, writeFileSync }, calls);
+        syncBuiltinESMExports();
+      };
+      const retitle = (path, title) =>
+        writeFileSync(
+          path,
+          fs
+            .readFileSync(path, "utf8")
+            .replace(/"title": .*/, `"title": "${title}",`),
+        );
+      for (const [item, isPutTogetherFirst] of [
+        ["SW1", false],
+        ["SW2", true],
+      ])
+        try {
+          instead({
+            renameSync: (from, to) => {
+              if (dirname(to) === blocked)
+                throw Object.assign(Error("stopped"), { code: "EIO" });
+              renameSync(from, to);
+            },
+          });
+          await assert.rejects(
+            changePlanVersion({
+              ...options,
+              action: "plan",
+              items: [
+                { item, title: "New" },
+                { item: "RX1", title: `With ${item}` },
+              ],
+            }),
+            { code: "EIO" },
+          );
+          if (isPutTogetherFirst) retitle(join(blocked, "R10.json"), item);
+          instead({
+            writeFileSync: (path, ...rest) => {
+              writeFileSync(path, ...rest);
+              if (dirname(String(path)) !== blocked) return;
+              instead({});
+              retitle(taken, `Beside ${item}`);
+            },
+          });
+          await loadDesignText(root).catch(() => {});
+          assert.match(await readFile(taken, "utf8"), /"Beside SW/);
+          const asked = await pym(root, "plan", "status");
+          assert.match(asked.stderr, /Two versions of RX1:/);
+          const settled = await pym(root, "plan", "keep", "saved", "RX1");
+          assert.equal(settled.code, 0, settled.stderr);
+          assert.match(
+            await readFile(join(blocked, item + ".json"), "utf8"),
+            /"New"/,
+          );
+        } finally {
+          instead({});
+        }
+    }
     // Two new records with one ID: both are kept, and the one made here gets
     // the next one that nothing had before, with what leads to it. Never the
     // one in the files, though nothing leads to it: others have it by that ID,

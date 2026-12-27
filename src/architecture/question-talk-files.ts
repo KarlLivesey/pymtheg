@@ -16,9 +16,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { designFolder } from "../storage/layout.js";
 import { readDesignFile } from "./design-folder.js";
+import { keepOutOfGit } from "../storage/local.js";
 import { fileName } from "./design-text.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { messageSchema, type Message } from "./question-talk.js";
@@ -89,13 +90,16 @@ export function readTalkFile(folder: string, file: string): unknown {
     return undefined;
   }
 }
-/** Writes a file: whole, or not at all. */
+/** Writes a file: whole, or not at all. One for this machine alone is out of
+ * Git's sight from the first on. */
 export function writeTalkFile(
   place: TalkPlace,
   name: string,
   file: string,
   value: unknown,
 ) {
+  if (place.base === onThisMachine)
+    keepOutOfGit(dirname(talkFolder(place, undefined, true)!));
   const folder = talkFolder(place, name, true)!,
     staged = join(folder, `.${randomUUID()}.tmp`);
   try {

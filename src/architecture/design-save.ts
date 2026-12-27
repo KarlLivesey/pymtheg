@@ -128,7 +128,9 @@ async function save(store: ArchitectureStore, force: boolean) {
     });
     return "unchanged" as const;
   }
-  // Marked first: a stop part way through is finished from the store.
+  // Marked first: a stop part way through is finished from the store. One that
+  // stopped before may have left some of its files.
+  const before = meta(store, writing);
   await setMeta(store, { [writing]: digest });
   try {
     await writeDesignText(
@@ -140,7 +142,7 @@ async function save(store: ArchitectureStore, force: boolean) {
     );
   } catch (error) {
     if (!(error instanceof ChangedOutside)) throw error;
-    if (!error.partly) await setMeta(store, { [writing]: null });
+    if (!error.partly) await setMeta(store, { [writing]: before ?? null });
     return "changed-outside" as const;
   }
   // The folder now: files left as they were keep their stat; written ones

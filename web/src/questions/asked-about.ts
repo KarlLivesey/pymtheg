@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MIT
+// What one is looking at, for a question about it: a record of the plan, or a
+// file with the line one is in.
+import type { Ask } from "../../../src/architecture/question";
+import { readAddress } from "../address";
+import { shownRecordId } from "../display";
+
+export type AskedAbout = NonNullable<Ask["about"]>[number];
+
+export function aboutHere(
+  /** The design in the editor, from the project's root. */
+  design: string,
+  text: string,
+  cursor: number,
+): AskedAbout | null {
+  const here = readAddress(location.hash);
+  if (here?.view === "plan" && here.record?.startsWith("plan:"))
+    return { of: "record", id: shownRecordId(here.record) };
+  if (here?.view === "code" && here.file)
+    return { of: "file", path: here.file };
+  if (here?.view !== "designs" || !design) return null;
+  const before = text.slice(0, cursor).split("\n"),
+    line = before.length;
+  // At its start one is in no line yet.
+  if (!cursor) return { of: "file", path: design };
+  const words = text.split("\n", line).at(-1)!.trim().slice(0, 500);
+  return {
+    of: "file",
+    path: design,
+    line,
+    ...(words ? { text: words } : {}),
+  };
+}
+
+export const aboutWords = (about: AskedAbout) =>
+  about.of === "record"
+    ? about.id
+    : about.path + (about.line ? `, line ${about.line}` : "");

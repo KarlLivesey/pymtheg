@@ -642,7 +642,68 @@ try {
   await expect(homeLink).toHaveAccessibleDescription(
     "1 question waits for you",
   );
-  await page.goBack();
+  // One asks from where one is, about what is there, and stays; a question
+  // that was only begun waits for one, and an asked one can be taken back.
+  const ask = page.getByRole("dialog", { name: "Ask" }),
+    asksWhat = ask.getByLabel("Your question"),
+    done = page.getByRole("region", { name: "Just done" });
+  await page.keyboard.press("a");
+  await expect(asksWhat).toBeFocused();
+  await expect(ask.getByText("about")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await page
+    .locator(".plan-row")
+    .filter({ hasText: "Keep accepted writes" })
+    .click();
+  await expect(page).toHaveURL(/record=plan:R1/);
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await ask.getByText("Say more, or offer choices").click();
+  await ask.getByRole("button", { name: "Add choices" }).click();
+  await ask.getByLabel("R1 waits until this is answered").check();
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  await homeLink.click();
+  await page.keyboard.press("a");
+  await expect(ask.getByText("about R1")).toBeVisible();
+  await expect(ask.getByLabel("R1 waits until this is answered")).toBeChecked();
+  await asksWhat.fill("How long is a write kept?");
+  await ask.getByLabel("Choice 1", { exact: true }).fill("A year");
+  await expect(
+    ask.getByRole("button", { name: "Ask", exact: true }),
+  ).toHaveAccessibleDescription(/One choice is none/);
+  await ask.getByLabel("Choice 2", { exact: true }).fill("For ever");
+  await asksWhat.press("Enter");
+  await expect(done).toContainText(
+    "It waits for an agent, and 1 record waits for it.",
+  );
+  await expect(page).toHaveURL(/#view=home$/);
+  await done.getByRole("button", { name: "Look" }).click();
+  await expect(
+    page.getByRole("heading", { name: "How long is a write kept?" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Ask", exact: true }).last().click();
+  await asksWhat.fill("Asked by mistake?");
+  // One that is still being sent takes nothing from the next.
+  let sendIt;
+  const isSent = new Promise((resolve) => (sendIt = resolve));
+  await page.route("**/api/questions/ask", async (route) => {
+    await isSent;
+    await route.continue();
+  });
+  await asksWhat.press("Enter");
+  await expect(ask.getByLabel("For", { exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Ask", exact: true }).last().click();
+  await asksWhat.fill("And the next?");
+  sendIt();
+  await expect(done).toContainText("It waits for an agent.");
+  await expect(asksWhat).toHaveValue("And the next?");
+  await page.unroute("**/api/questions/ask");
+  await page.keyboard.press("Escape");
+  await done.getByRole("button", { name: /^Undo/ }).click();
+  await expect(list).toContainText("Set aside 1");
   await expect(list).toBeVisible();
   await expect(waits).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });

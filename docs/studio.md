@@ -246,6 +246,11 @@ you wrote in the field goes along with it. Or write your own answer and choose
 the design folder. If you have to know something first, write it and choose
 **Ask … back**: nothing is decided, and the question waits for the other side.
 
+Ask yourself with **Ask** or the key A, from wherever you are: write one line and
+press Enter. It goes to an agent, or to whom you choose, and is about the record,
+the design's line or the code file you are in, unless you take that off. **Undo**
+takes the question back.
+
 **Home** has the first question that waits for you, and you can answer it there;
 its number stands at **Home** and at **Questions**.
 

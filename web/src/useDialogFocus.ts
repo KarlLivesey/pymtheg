@@ -22,6 +22,8 @@ export type OpenDialogs = {
   keysOpen: boolean;
   preferencesOpen: boolean;
   versionsOpen: boolean;
+  /** Another value once it asks for something else: it has the focus anew. */
+  askOpen: unknown;
 };
 
 /** Gives back what a dialog calls when its result, not what opened it, is
@@ -45,6 +47,7 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
     keysOpen,
     preferencesOpen,
     versionsOpen,
+    askOpen,
   } = dialogs;
   const escape = useEffectEvent(onEscape);
   // What had the focus before the first of dialogs that follow each other.
@@ -68,7 +71,8 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
       !recoveryReview &&
       !keysOpen &&
       !preferencesOpen &&
-      !versionsOpen
+      !versionsOpen &&
+      !askOpen
     )
       return;
     const now = document.activeElement as HTMLElement | null;
@@ -149,6 +153,7 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
     keysOpen,
     preferencesOpen,
     versionsOpen,
+    askOpen,
   ]);
   return () => {
     leaving.current = true;

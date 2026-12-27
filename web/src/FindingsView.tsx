@@ -14,6 +14,7 @@ import {
   scenarioGuidance,
 } from "../../src/reporting/explain";
 import {
+  findingAt,
   groupFindings,
   type FindingPlace,
 } from "../../src/reporting/finding-list";
@@ -163,10 +164,17 @@ export function FindingsView({
   // Asked for from the head or the text, a finding is not kept back by what one
   // had looked for before.
   const wentTo = useRef(goneTo);
+  // Which one is meant is settled here, once: a press can come when another
+  // check has ended and is not drawn yet, and two can stand at one place.
+  const span = goneTo?.finding,
+    others = consumers?.diagnostics ?? none;
+  const asked = useMemo(
+    () => span && findingAt([...all, ...others], span),
+    [all, others, span],
+  );
   const giveWay = useEffectEvent(() => {
-    const span = goneTo?.finding;
-    const isIt = (one: Finding) => one.span === span;
-    if (span && all.some(isIt) && !findings.some(isIt)) onResetFilters();
+    if (asked && all.includes(asked) && !findings.includes(asked))
+      onResetFilters();
   });
   useEffect(() => {
     if (wentTo.current === goneTo) return;
@@ -177,6 +185,7 @@ export function FindingsView({
   const [areUsersOpen, setUsersOpen] = useState(false);
   const { open, select, keys } = useOpenFinding(list, everyone, {
     goneTo,
+    asked,
     file: openPath,
     follow: isFollowed ? (span) => onJump(span, true) : undefined,
     onLeave,
