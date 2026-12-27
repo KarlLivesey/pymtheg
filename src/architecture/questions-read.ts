@@ -19,7 +19,7 @@ import {
   type Edit,
   type Loose,
 } from "./question-together.js";
-import { linkedWorktree } from "../shared/git-folders.js";
+import { linkedWorktree } from "../shared/linked-worktree.js";
 import { draftsIn, type Draft } from "./question-drafts.js";
 import { newPlanItem } from "./planning.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
