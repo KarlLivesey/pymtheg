@@ -126,14 +126,45 @@ try {
   const past = home.getByRole("region", { name: "What happened" }),
     numbers = past.getByRole("group", { name: "Shown by the day" });
   await expect(home).toContainText(/ is 0 of 2 done/);
-  await expect(numbers).toContainText(/0 records built 0 in the 7 days before/);
+  await expect(numbers).toContainText(
+    /0 records got their code 0 in the 7 days before/,
+  );
   await past.getByRole("button", { name: "Today", exact: true }).click();
-  await expect(numbers).toContainText(/0 records built 0 yesterday/);
-  await expect(past).toContainText("Nothing today.");
+  await expect(numbers).toContainText(/0 records got their code 0 yesterday/);
+  await expect(past).toContainText("Nothing counted here happened today.");
+  // Before a clone was cut off nothing is known, and that is not none.
+  await page.route("**/api/happened?*", (route) => {
+    const bounds = new URL(route.request().url()).searchParams
+      .get("bounds")
+      .split(",");
+    const nothing = { counts: bounds.map(() => 0), latest: [] };
+    return route.fulfill({
+      json: {
+        since: bounds[0],
+        built: { ...nothing, hasUndated: false },
+        answered: nothing,
+        changes: {
+          ...nothing,
+          branch: "main",
+          counts: bounds.map((_, i) => (i > 5 ? 1 : 0)),
+          knownFrom: bounds[6],
+        },
+      },
+    });
+  });
+  await past.getByRole("button", { name: "7 days", exact: true }).click();
+  await numbers.getByRole("button", { name: /2 changes to main/ }).click();
+  const spoken = past.getByRole("figure").locator("li > .sr-only");
+  await expect(spoken).toHaveText([
+    ...Array(5).fill(/: not known$/),
+    /^yesterday: 1$/,
+    /^today: 1$/,
+  ]);
+  await page.unroute("**/api/happened?*");
   await past.getByRole("button", { name: "30 days", exact: true }).click();
   await numbers.getByRole("button", { name: /questions answered/ }).click();
   await expect(past.getByRole("figure")).toContainText(
-    "Questions answered each day",
+    "Questions answered, by the day",
   );
   const audit = await new AxeBuilder({ page })
     .include('[aria-label="Home"]')

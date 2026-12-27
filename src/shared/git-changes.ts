@@ -124,8 +124,13 @@ export async function changesToMain(
   if (!ref) return { branch, times: [], latest: [] };
   const log = (...args: string[]) =>
     git(root, ["log", ref, "--first-parent", ...args, "--"], signal);
+  const times = `--format=%cI${FIELD}%H`;
   const [since, newest] = await Promise.all([
-    log(`--since=${from}`, `--format=%cI${FIELD}%H`),
+    // A commit older than the time does not end it: a history made anew can
+    // have one between newer ones. Git before 2.37 cannot do that.
+    log(`--since-as-filter=${from}`, times).then(
+      (read) => read ?? log(`--since=${from}`, times),
+    ),
     log(`-n${most}`, `--format=%cI${FIELD}%P${FIELD}%s${FIELD}%b${END}`),
   ]);
   if (since === undefined || newest === undefined) return undefined;
@@ -133,12 +138,11 @@ export async function changesToMain(
     .split("\n")
     .filter(Boolean)
     .map((line) => line.split(FIELD) as [at: string, commit: string]);
-  const shallow = join(commonDirectory(folder), "shallow"),
-    oldest = lines.at(-1);
-  const isCut =
-    oldest &&
-    existsSync(shallow) &&
-    readFileSync(shallow, "utf8").split("\n").includes(oldest[1]);
+  const shallow = join(commonDirectory(folder), "shallow");
+  const cuts = existsSync(shallow)
+    ? readFileSync(shallow, "utf8").split("\n")
+    : [];
+  const cutAt = lines.find(([, commit]) => cuts.includes(commit))?.[0];
   return {
     branch,
     times: lines.map(([at]) => new Date(at).toISOString()),
@@ -146,6 +150,6 @@ export async function changesToMain(
       .split(END)
       .filter((one) => one.trim())
       .map((one) => changeOf(one.trimStart())),
-    ...(isCut ? { knownFrom: new Date(oldest[0]).toISOString() } : {}),
+    ...(cutAt ? { knownFrom: new Date(cutAt).toISOString() } : {}),
   };
 }

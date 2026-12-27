@@ -3976,12 +3976,40 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       const tree = `${twice}-tree`,
         third = `${twice}-third`;
       const there = { ...saves, root: tree };
+      const { question: hinge } = await askQuestion({
+        ...saves,
+        by: claude,
+        ask: askSchema.parse({ title: "Which hinge?" }),
+      });
       try {
         git("init", "-q");
         git("add", "-A");
         git("commit", "-qm", "all");
         git("worktree", "add", "-q", tree);
         const name = basename(tree);
+        // Answered where it was asked, though Git has brought it here too: it
+        // is counted here when it is shown here.
+        await answerQuestion({
+          ...saves,
+          question: hinge,
+          by: sam,
+          reply: { words: "Brass" },
+        });
+        const { answer: brass } = await readQuestion({
+          ...there,
+          question: hinge,
+        });
+        assert.equal(brass.title, "Brass");
+        const { answered: counted } = await happened({
+          ...there,
+          bounds: [new Date(Date.parse(brass.at) - 1).toISOString()],
+          most: 9,
+        });
+        assert.ok(
+          counted.latest.some(
+            ({ question, answer }) => question === hinge && answer === "Brass",
+          ),
+        );
         const { question: far } = await askQuestion({
           ...there,
           by: claude,
@@ -4627,19 +4655,22 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     git(day(15), "merge", "-q", "--no-ff", "side", "-m", ...merge);
     commit(day(16), "Count faster (#8)");
     commit(day(17), "Correct a word");
+    // Made anew with its old time, it hides none of those below it.
+    commit(day(12), "Begin the next");
     const reached = await changed();
     assert.deepEqual(
       [reached.branch, reached.counts, reached.knownFrom],
       ["main", [0, 1, 2], undefined],
     );
     assert.deepEqual(reached.latest, [
+      { at: day(12), title: "Begin the next", isMerge: false },
       { at: day(17), title: "Correct a word", isMerge: false },
       { at: day(16), title: "Count faster", isMerge: false, number: "#8" },
       { at: day(15), title: "Count from one", isMerge: true, number: "#7" },
       { at: day(10), title: "Begin", isMerge: false },
     ]);
     // Cut off by a shallow clone, it is known only from there.
-    const cutAt = execFileSync("git", ["rev-parse", "main~1"], { cwd: root });
+    const cutAt = execFileSync("git", ["rev-parse", "main~2"], { cwd: root });
     await writeFile(join(root, ".git/shallow"), cutAt);
     const cut = await changed();
     assert.deepEqual([cut.counts, cut.knownFrom], [[0, 0, 2], day(16)]);

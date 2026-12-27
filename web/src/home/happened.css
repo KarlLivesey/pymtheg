@@ -1,5 +1,9 @@
 /* SPDX-License-Identifier: MIT */
+/* Room for the sentence and the line below it, from the start: what comes
+ * next does not move when they are read. */
 .home-now {
+  box-sizing: content-box;
+  min-height: 53px;
   padding: var(--space-4);
   border-bottom: 1px solid var(--line);
 }
@@ -9,9 +13,8 @@
   line-height: 1.3;
   text-wrap: balance;
 }
-/* As tall as the sentence and the line below it, on most screens. */
 .home-now.home-awaited > span {
-  height: 53px;
+  height: auto;
 }
 /* Its line is kept where there is nothing for it: what is below stays. */
 .home-now small {
@@ -99,6 +102,9 @@
   background: var(--ink-2);
   opacity: 0.55;
 }
+.happened-days i[data-unknown] {
+  visibility: hidden;
+}
 .happened-days li[data-today] i {
   background: var(--action);
   opacity: 1;
@@ -132,13 +138,21 @@ a.happened-line:hover > span {
   gap: var(--space-1);
   align-items: center;
 }
+@media (max-width: 1200px) {
+  .home-now {
+    min-height: 82px;
+  }
+}
 @media (max-width: 920px) {
   .home-now {
     padding-inline: var(--space-3);
   }
 }
 @media (max-width: 700px) {
-  .home-now.home-awaited > span {
-    height: 110px;
+  .home-now {
+    min-height: 128px;
+  }
+  .home .home-now p {
+    font-size: 1.25rem;
   }
 }

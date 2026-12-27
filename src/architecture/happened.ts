@@ -195,10 +195,13 @@ function answeredIn(
   const given: Question[] = [];
   for (const record of now.plan.records.ofKinds(questions)) {
     const { asked, answers } = questionFields(record);
-    // An answer given in another checkout is not in the plan here yet.
+    // Every answer it can have is in the plan here, in a checkout that did not
+    // ask, or in the one that did.
+    const { loose, owner } = now.checkouts().of(talkName(record.id, asked));
     const isRecent =
       answers.some(({ at }) => isIn(at, bounds)) ||
-      now.checkouts().of(talkName(record.id, asked)).loose.length > 0;
+      loose.length > 0 ||
+      owner !== undefined;
     if (isRecent) given.push(questionFrom(now, record));
   }
   const found = [...given, ...questionsElsewhere(now)].flatMap(

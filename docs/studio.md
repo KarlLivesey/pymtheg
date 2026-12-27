@@ -255,8 +255,8 @@ takes the question back.
 its number stands at **Home** and at **Questions**.
 
 **Home** also says what happened since you were here, today, or in the last 7 or
-30 days: the records built, the changes that reached the main branch and the
-questions answered. Press a number to see it by the day. The changes come from the
+30 days: the records that got their code, the changes that reached the main branch
+and the questions answered. Press a number to see it by the day. The changes come from the
 project's own Git, which is asked only in a trusted project.
 
 When something new waits for you while you are elsewhere, a line at the lower edge

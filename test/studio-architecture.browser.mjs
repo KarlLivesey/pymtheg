@@ -757,6 +757,11 @@ try {
   await page.clock.runFor(60_000);
   await listAgain;
   await homeLink.click();
+  // So is what happened: another worktree can have answered one.
+  await expect(page.getByLabel("Shown by the day")).toBeVisible();
+  const happenedAgain = page.waitForRequest(/\/api\/happened\?/);
+  await page.clock.runFor(60_000);
+  await happenedAgain;
   // One asks from where one is, about what is there, and stays; a question
   // that was only begun waits for one, and an asked one can be taken back.
   const ask = page.getByRole("dialog", { name: "Ask" }),

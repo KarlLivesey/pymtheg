@@ -11,7 +11,8 @@ export interface Count {
   /** In the period, and in the time before it, where that is known. */
   now: number;
   before: number | undefined;
-  days: number[];
+  /** Each day's; none where it is not known. */
+  days: (number | undefined)[];
   name: string;
   /** From when it is known at all, where that is within the time. */
   knownFrom: string | undefined;
@@ -29,8 +30,12 @@ export function countsOf(found: Happened, period: Period): Count[] {
     name: (n: number) => string,
     knownFrom?: string,
   ): Count => {
-    const days = period.before ? counts.slice(1) : counts,
-      now = sum(days);
+    const from = period.before ? 1 : 0,
+      now = sum(counts.slice(from));
+    const days = counts.slice(from).map((n, i) => {
+      const ends = period.bounds[from + i + 1];
+      return knownFrom && ends && ends <= knownFrom ? undefined : n;
+    });
     return {
       kind,
       now,
@@ -45,7 +50,7 @@ export function countsOf(found: Happened, period: Period): Count[] {
     ...("counts" in built
       ? [
           count("built", built.counts, (n) =>
-            n === 1 ? "record built" : "records built",
+            n === 1 ? "record got its code" : "records got their code",
           ),
         ]
       : []),
@@ -89,24 +94,17 @@ export function sentenceOf(
       `${version.title || version.id} is ${version.done.toLocaleString("en")} of ${version.total.toLocaleString("en")} done`,
     );
   if (found) {
-    const { built, changes } = found;
+    const { changes } = found;
     const counts = countsOf(found, period),
       of = (kind: Kind) => counts.find((one) => one.kind === kind)?.now ?? 0;
     if (of("built"))
       parts.push(
-        `${many(of("built"), "record was", "records were")} built ${period.said}`,
+        `${many(of("built"), "record got its", "records got their")} code ${period.said}`,
       );
     else if (of("changes") && "branch" in changes)
       parts.push(
         `${many(of("changes"), "change", "changes")} reached ${changes.branch} ${period.said}`,
       );
-    else if (
-      period.id === "visit" &&
-      "counts" in built &&
-      "counts" in changes &&
-      !of("answered")
-    )
-      parts.push(`nothing happened ${period.said}`);
   }
   if (waiting)
     parts.push(`${many(waiting, "question waits", "questions wait")} for you`);

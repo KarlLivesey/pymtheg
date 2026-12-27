@@ -82,7 +82,8 @@ export function Home({
     periods.find(({ id }) => id === "week")!;
   const happened = useRead<Happened>(
     planned && `happened?lines=6&bounds=${period.bounds.join()}`,
-    round,
+    // Also when the questions are: another worktree can have answered one.
+    round + waiting.round,
     "happened",
   );
   // Until those of another time are read, what stands there is of the one
@@ -205,23 +206,26 @@ export function Home({
             onHistory={() => onPlan("changes")}
             onRetry={retry}
           />
-          <NeedsAttention
-            list={wrong}
-            designs={designs}
-            onDesign={onDesign}
-            onDesigns={onDesigns}
-            openReviews={
-              reviews.value?.gates.filter((g) => g.accepted < g.targets)
-                .length ?? 0
-            }
-            reviewsError={reviews.error}
-            onReviews={() => onPlan("versions", undefined, "reviews")}
-            onCodeRead={onCodeRead}
-            onOpen={onRecord}
-            onAll={() => onPlan("attention", { withoutQuestions: true })}
-            onWithoutCheck={() => onPlan("attention", { withoutCheck: true })}
-            onRetry={retry}
-          />
+          {/* Below what is still read it would be pushed down. */}
+          {(happened.value || happened.error) && (
+            <NeedsAttention
+              list={wrong}
+              designs={designs}
+              onDesign={onDesign}
+              onDesigns={onDesigns}
+              openReviews={
+                reviews.value?.gates.filter((g) => g.accepted < g.targets)
+                  .length ?? 0
+              }
+              reviewsError={reviews.error}
+              onReviews={() => onPlan("versions", undefined, "reviews")}
+              onCodeRead={onCodeRead}
+              onOpen={onRecord}
+              onAll={() => onPlan("attention", { withoutQuestions: true })}
+              onWithoutCheck={() => onPlan("attention", { withoutCheck: true })}
+              onRetry={retry}
+            />
+          )}
         </div>
       )}
     </section>

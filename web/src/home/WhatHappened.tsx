@@ -100,9 +100,11 @@ export function WhatHappened({
           />
         </>
       )}
-      <button type="button" className="text-link" onClick={onHistory}>
-        Who saved what in the plan
-      </button>
+      {(found || read.error) && (
+        <button type="button" className="text-link" onClick={onHistory}>
+          Who saved what in the plan
+        </button>
+      )}
     </section>
   );
 }
@@ -111,7 +113,7 @@ export function WhatHappened({
 function Unknown({ found: { built, changes } }: { found: Happened }) {
   const says = [
     "unknown" in built &&
-      "What is built is not known: the code has not been read.",
+      "Which records got their code is not known: the code has not been read.",
     "hasUndated" in built &&
       built.hasUndated &&
       "A record built by changing older code is not counted: the day is not known.",
@@ -137,14 +139,14 @@ function Days({
   period: Period;
 }) {
   if (days.length < 2) return null;
-  const most = Math.max(...days, 1),
+  const most = Math.max(...days.map((n = 0) => n), 1),
     begins = period.bounds.slice(period.before ? 1 : 0),
     isLong = days.length > 10;
   const dayOf = (i: number) => new Date(begins[i]!);
   return (
     <figure className="happened-days" data-long={isLong || undefined}>
       <figcaption>
-        {name.charAt(0).toUpperCase() + name.slice(1)} each day
+        {name.charAt(0).toUpperCase() + name.slice(1)}, by the day
       </figcaption>
       <ol>
         {days.map((n, i) => {
@@ -154,10 +156,13 @@ function Days({
           return (
             <li key={begins[i]} data-today={isToday || undefined}>
               <span className="sr-only">
-                {dayName(dayOf(i), new Date())}: {n}
+                {dayName(dayOf(i), new Date())}: {n ?? "not known"}
               </span>
-              <b aria-hidden="true">{n > 0 && isTold ? n : ""}</b>
-              <i style={{ height: `${(n / most) * 48}px` }} />
+              <b aria-hidden="true">{n && isTold ? n : ""}</b>
+              <i
+                data-unknown={n === undefined || undefined}
+                style={{ height: `${((n ?? 0) / most) * 48}px` }}
+              />
               <small aria-hidden="true">
                 {isLong
                   ? (days.length - 1 - i) % 7 === 0
@@ -249,7 +254,11 @@ function Lines({
     .filter(({ at }) => at >= from)
     .toSorted((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
     .slice(0, linesShown);
-  if (!all.length) return <p className="home-quiet">Nothing {period.said}.</p>;
+  // It speaks of what is counted alone: other things can have no day.
+  if (!all.length)
+    return (
+      <p className="home-quiet">Nothing counted here happened {period.said}.</p>
+    );
   const days = new Map<string, Line[]>();
   for (const one of all) {
     const name = dayName(new Date(one.at), new Date());

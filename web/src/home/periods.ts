@@ -25,7 +25,8 @@ const midnight = (today: number, daysBefore: number) => {
     date.getDate() - daysBefore,
   );
 };
-const longest = 31;
+/** With the visit itself no more than the server counts. */
+const longest = 60;
 
 /** The days of a visit: from the moment one was here, then by midnight. */
 function sinceVisit(today: number, since: string): string[] {
