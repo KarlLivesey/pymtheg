@@ -534,7 +534,11 @@ export function RecordCodeLinks({
           The code has not been indexed yet. Re-index it to check and link code.
         </p>
       )}
-      <ReindexCode hideIdle onIndexed={reload} />
+      <ReindexCode
+        hideIdle
+        saysAge={codeIndex.indexExists !== false}
+        onIndexed={reload}
+      />
     </section>
   );
 }

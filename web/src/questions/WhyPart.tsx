@@ -217,10 +217,9 @@ function Said({ reason, you }: { reason: Reason; you: string | null }) {
           It is asked again in {reason.askedAgainIn}, and not decided there yet.
         </p>
       )}
-      {reason.offeredSinceTo && question && (
+      {reason.offeredSince && question && (
         <p className="why-careful">
-          Other choices were offered since, and wait for{" "}
-          {forWhom(reason.offeredSinceTo)}:{" "}
+          Other choices were offered since, and none is taken yet:{" "}
           <ToQuestion id={question}>look at them</ToQuestion>
         </p>
       )}

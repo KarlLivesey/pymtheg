@@ -262,6 +262,7 @@ export function ReindexCode({
   graphSync,
   statusError,
   first = false,
+  saysAge = true,
 }: {
   onIndexed: (completedRevision?: number) => void;
   /** Say nothing while auto-sync keeps the index current. */
@@ -273,6 +274,9 @@ export function ReindexCode({
   focusTarget?: RefObject<HTMLElement | null>;
   /** The code was never read. */
   first?: boolean;
+  /** Say that Studio does not follow the files, unless what stands beside it
+   * tells how the index is. */
+  saysAge?: boolean;
 }) {
   const [run, setRun] = useState<IndexView | null>(null);
   const [starting, setStarting] = useState(false);
@@ -396,7 +400,7 @@ export function ReindexCode({
   }
   return (
     <div className="reindex-code" ref={controls}>
-      {autoSync && !automatic && !first && (
+      {autoSync && !automatic && !first && saysAge && (
         <p>
           {autoSync.mode === "on-demand"
             ? `Studio cannot follow changes to the files: ${autoSync.reason}.`
@@ -502,7 +506,7 @@ export function CodeIndexNotice({
           ? `${staleFiles} file${staleFiles === 1 ? "" : "s"} changed since the last code index, so built states may be out of date.`
           : "The code has not been indexed yet, so code-linked records cannot be confirmed built and code links cannot be checked."}
       </p>
-      <ReindexCode onIndexed={onIndexed} />
+      <ReindexCode saysAge={false} onIndexed={onIndexed} />
     </div>
   );
 }

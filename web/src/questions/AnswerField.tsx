@@ -20,7 +20,7 @@ import {
 } from "./answer-drafts";
 import { begunNow, waysOf, type Way } from "./answer-ways";
 import { answerWords, forWhom, type Said } from "./question-words";
-import { staysInSight } from "./in-sight";
+import { useStaysInSight } from "./in-sight";
 import type { QuestionSave } from "./useQuestionSave";
 
 export function AnswerField({
@@ -54,6 +54,7 @@ export function AnswerField({
   const draft = useAnswerDraft(question);
   const words = draft?.words ?? "",
     own = words.trim();
+  const staysInSight = useStaysInSight(field, words);
   // Nothing but blanks is not begun yet.
   const begun = own && draft ? draft.as : begunNow(detail, isRemark);
   // Words that were only here: those notes go once these are said.
@@ -245,7 +246,6 @@ export function AnswerField({
         value={words}
         readOnly={isSaving}
         onFocus={staysInSight}
-        onInput={staysInSight}
         onChange={(event) => {
           write(event.target.value);
           onWrite();

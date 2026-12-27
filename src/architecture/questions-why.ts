@@ -61,8 +61,8 @@ export interface Reason {
   askedIn?: string;
   /** The open version it is asked in again, and not decided there yet. */
   askedAgainIn?: string;
-  /** For whom the choices wait that were offered since, and not taken yet. */
-  offeredSinceTo?: string;
+  /** Other choices were offered since, and none is taken yet. */
+  offeredSince?: true;
   /** Another worktree gave the answer, and the plan does not have it yet. */
   notInPlanYet?: true;
   decision?: string;
@@ -705,7 +705,7 @@ function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
     ...(owner ? { askedIn: owner.from.name } : {}),
     ...(subject.isNews ? { notInPlanYet: true } : {}),
     ...(again === undefined ? {} : { askedAgainIn: again }),
-    ...(isOfferedSince ? { offeredSinceTo: subject.waitsFor! } : {}),
+    ...(isOfferedSince ? { offeredSince: true as const } : {}),
     ...(answer.decision ? { decision: answer.decision } : {}),
     ...(overruled ? { overruled } : {}),
     ...(pick
