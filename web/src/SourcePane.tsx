@@ -22,7 +22,7 @@ import { Segmented } from "./ui/Segmented";
 import { usePhone } from "./useCompactArchitecture";
 import { useTyping } from "./useTyping";
 import { useModal } from "./ui/useModal";
-import type { Over } from "./useDesignsSides";
+import type { Over } from "../../src/studio/designs-layout";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 type Range = SourceRange | null;

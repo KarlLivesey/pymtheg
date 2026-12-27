@@ -3,7 +3,7 @@
 import type { RefObject } from "react";
 import type { SymbolView } from "../../src/studio/protocol";
 import type { EditorActions } from "./Editor";
-import type { Over } from "./useDesignsSides";
+import type { Over } from "../../src/studio/designs-layout";
 import { InterfaceHint } from "./InterfaceHint";
 import { withMod } from "./ui/keys";
 import { Menu, type MenuAction } from "./ui/Menu";

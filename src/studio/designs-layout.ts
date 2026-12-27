@@ -50,6 +50,26 @@ export interface DesignPlace {
   form: Form;
 }
 
+/** What lies over a design, one at a time: on a phone its actions or the list
+ * of all, anywhere the blocks one can add to the text or what goes in and comes
+ * back. */
+export const overs = ["actions", "list", "block", "interface"] as const;
+export type Over = (typeof overs)[number];
+
+/** What of it is open: only what its place in sight has. A modal in a hidden
+ * place would hold everything and could not be seen. */
+export function openOver(
+  over: Over | null,
+  { sides, list }: DesignsLayout,
+  { side, form }: DesignPlace,
+): Over | null {
+  const isThere =
+    over === "actions" || over === "list"
+      ? list === "behind"
+      : form === "text" && (sides === "both" || side === "text");
+  return isThere ? over : null;
+}
+
 /** What is asked for. Each names all that has to be there for it, so that
  * nobody can show a line and leave the results in front of it. */
 export type PlaceAsked =

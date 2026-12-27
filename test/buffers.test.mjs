@@ -8,6 +8,7 @@ import { analyseFile } from "../dist/analysis/index.js";
 import {
   designsLayout,
   isTyping,
+  openOver,
   placeAfter,
 } from "../dist/studio/designs-layout.js";
 import { filesAfter, runToShow } from "../dist/studio/state.js";
@@ -218,6 +219,22 @@ test("Designs shows both sides where there is room, and else the one that was as
   const narrowed = (isFindingOpen, hadFocus) => ({
     narrowed: { isFindingOpen, hadFocus },
   });
+  // What lies over a design is open only where its place is in sight.
+  for (const [over, width, side, form, open] of [
+    ["block", 1024, "results", "text", true],
+    ["block", 768, "results", "text", false],
+    ["interface", 390, "text", "text", true],
+    ["interface", 1024, "text", "blocks", false],
+    ["actions", 390, "results", "text", true],
+    ["actions", 1024, "results", "text", false],
+    ["list", 768, "text", "text", false],
+    [null, 390, "text", "text", false],
+  ])
+    assert.equal(
+      openOver(over, designsLayout(width), { side, form, view: "findings" }),
+      open ? over : null,
+      JSON.stringify([over, width, side, form]),
+    );
   // Where one is at the trace, with the blocks in front, on a phone.
   const now = { side: "text", view: "trace", form: "blocks" };
   for (const [asked, side, view, form, sides = "one"] of [

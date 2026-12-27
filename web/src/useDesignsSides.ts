@@ -11,8 +11,11 @@ import {
 } from "react";
 import {
   designsLayout,
+  openOver,
+  overs,
   placeAfter,
   type DesignPlace,
+  type Over,
   type PlaceAsked,
   type Side,
 } from "../../src/studio/designs-layout";
@@ -27,14 +30,7 @@ const sideOf = (element: Element | null): Side | null =>
       ? "results"
       : null;
 
-/** What lies over a design, one at a time: on a phone its actions or the list
- * of all, anywhere the blocks one can add or what goes in and comes back. */
-const overs = ["actions", "list", "block", "interface"] as const;
-export type Over = (typeof overs)[number];
-/** The same where the window has room for what they hold. */
-const onlyBehind = (over: Over | null) => over === "actions" || over === "list";
-
-export function useDesignsSides() {
+export function useDesignsSides(isShown: boolean) {
   const [layout, setLayout] = useState(() => designsLayout(innerWidth));
   const [place, setPlace] = useState<DesignPlace>({
     side: "results",
@@ -42,7 +38,10 @@ export function useDesignsSides() {
     form: "text",
   });
   const { side } = place;
-  const [over, setOver] = useState<Over | null>(null);
+  const [asked, setOver] = useState<Over | null>(null);
+  // What cannot be seen is not open, and does not come back by itself.
+  const over = isShown ? openOver(asked, layout, place) : null;
+  if (asked !== over) setOver(over);
   // The side one worked in last: a menu or a dialog may have the focus now.
   const worked = useRef<Side | null>(null);
   /** Where one was in the results: gone back to, they are at that again. */
@@ -61,8 +60,6 @@ export function useDesignsSides() {
       if (next.sides === before.sides && next.list === before.list) return;
       seen.current = next;
       setLayout(next);
-      if (next.list === "beside")
-        setOver((now) => (onlyBehind(now) ? null : now));
       if (next.sides === "one" && before.sides === "both") {
         isReturn.current = true;
         setPlace((now) =>
@@ -96,12 +93,9 @@ export function useDesignsSides() {
     else row.focus();
   }, [isBack]);
   const closeOver = useCallback(() => setOver(null), []);
-  /** As an address has it: what it does not know, or has no place for in this
-   * window, is not open. */
+  /** As an address has it. */
   const showOver = useCallback((asked: string | undefined) => {
-    const known = overs.find((one) => one === asked) ?? null;
-    const isBeside = designsLayout(innerWidth).list === "beside";
-    setOver(isBeside && onlyBehind(known) ? null : known);
+    setOver(overs.find((one) => one === asked) ?? null);
   }, []);
   /** The only way from one place in Designs to another. */
   const ask = useCallback((asked: PlaceAsked) => {

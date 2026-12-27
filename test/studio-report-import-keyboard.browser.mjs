@@ -82,6 +82,7 @@ try {
   await expect(page.getByRole("separator")).toBeVisible();
   await expect(seed).toHaveValue("731");
   await page.setViewportSize({ width: 390, height: 900 });
+  await expect(page.getByRole("separator")).toBeHidden();
   // Back closes what is open and stays here; what was written is there again.
   await page.goBack();
   await expect(seed).toHaveCount(0);
@@ -96,6 +97,19 @@ try {
   await page.goBack();
   await expect(picker).toHaveCount(0);
   await expect(source).toBeVisible();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  // Turned so that the text is no longer seen, it is not open either: neither
+  // at once nor by going forward.
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.getByRole("button", { name: "Add a block" }).click();
+  await expect(picker).toBeVisible();
+  await page.goBack();
+  await expect(picker).toHaveCount(0);
+  await finding(page, "N002").first().click();
+  await page.goForward();
+  await expect(picker).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expect(page.locator(".finding-detail")).toBeVisible();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   // Behind the list there is nothing the keys could come to.
   await showSide(page, "Text");

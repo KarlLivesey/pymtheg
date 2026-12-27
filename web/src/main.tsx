@@ -175,7 +175,7 @@ function App() {
     frozen,
   );
   const report = current?.report ?? null;
-  const sides = useDesignsSides();
+  const sides = useDesignsSides(editorOpen);
   const { side, form: editorMode, ask: askPlace } = sides;
   /** To a place in the text; one the text only goes along to asks for none. */
   const setRange = useCallback(

@@ -80,7 +80,7 @@ export function useAddress() {
   // The first report after an ask settles its address. It is no step.
   const settling = useRef(true);
   // Closing an editor goes back over its own entry: the views are there.
-  const closing = useRef(false);
+  const closing = useRef<string | null>(null);
   // What is shown before that step back has happened: the entry there still is
   // would be the wrong one for it.
   const meanwhile = useRef<(() => void) | null>(null);
@@ -96,10 +96,18 @@ export function useAddress() {
       const address = readAddress(location.hash) ?? { view: "home" as const },
         { more } = entry();
       setHere(address);
-      if (closing.current) {
-        closing.current = false;
-        const say = meanwhile.current;
-        meanwhile.current = null;
+      if (closing.current !== null) {
+        const hash = closing.current,
+          say = meanwhile.current;
+        closing.current = meanwhile.current = null;
+        // The entry there was rewritten since, with another window: it says what
+        // is seen.
+        if (location.hash !== hash)
+          history.replaceState(
+            history.state,
+            "",
+            location.pathname + location.search + hash,
+          );
         say?.();
         return;
       }
@@ -118,7 +126,7 @@ export function useAddress() {
   const [report] = useState(
     () =>
       function report(address: Address, more?: unknown, how?: How) {
-        if (closing.current) {
+        if (closing.current !== null) {
           meanwhile.current = () => report(address, more, how);
           return;
         }
@@ -134,8 +142,12 @@ export function useAddress() {
           isOverClosed = isOn(wasOver, isOver),
           // One thing in place of another is no step.
           isSwapped = !!isOver && !isOverClosed && !isOn(isOver, wasOver);
-        const isChange = how !== "same" && isStep(before, address),
-          isNew = isChange && !settling.current && !(wasOver && isSwapped);
+        // With another window one is where one was, but for what was open over
+        // it and has no place there.
+        const isSame = how === "same",
+          isChange = isStep(before, address) && (!isSame || isOverClosed),
+          isNew =
+            isChange && !isSame && !settling.current && !(wasOver && isSwapped);
         settling.current = false;
         const { key, from } = entry();
         // The editor, or what lay over a view, was closed, not left open behind
@@ -148,7 +160,7 @@ export function useAddress() {
             (from === hash || (before?.show || "") === (address.show || "")));
         // Also where an address asked for it, and it cannot be opened from there.
         if ((isNew || (isChange && isOverClosed)) && closed && from === hash) {
-          closing.current = true;
+          closing.current = hash;
           history.back();
           return;
         }
