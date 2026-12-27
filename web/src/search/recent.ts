@@ -4,6 +4,7 @@
 // one came to it.
 import type { Address } from "../address";
 import { basename } from "../app-helpers";
+import { keepInTab, readFromTab } from "../tab-store";
 import { codeRow, designFileRow, documentRow, recordRow } from "./found-rows";
 import type { FoundRow } from "./found-rows";
 
@@ -14,7 +15,6 @@ type Kept =
   | { of: "code"; file: string; id?: string; name: string; kind: string };
 
 const most = 9;
-const storageKey = "pymtheg.recent";
 let kept: Kept[] | undefined;
 
 const keyOf = (thing: Kept) => rowOf(thing).key;
@@ -33,24 +33,13 @@ function rowOf(thing: Kept): FoundRow {
 
 function read(): Kept[] {
   if (kept) return kept;
-  try {
-    const said = JSON.parse(sessionStorage.getItem(storageKey) ?? "[]") as
-      | Kept[]
-      | null;
-    kept = Array.isArray(said) ? said.filter((thing) => keyOf(thing)) : [];
-  } catch {
-    // Refused or unreadable: it begins anew.
-    kept = [];
-  }
+  const said = readFromTab("recent") as Kept[] | null;
+  kept = Array.isArray(said) ? said.filter((thing) => keyOf(thing)) : [];
   return kept;
 }
 function keep(things: Kept[]) {
   kept = things.slice(0, most);
-  try {
-    sessionStorage.setItem(storageKey, JSON.stringify(kept));
-  } catch {
-    // It still holds until the page is left.
-  }
+  keepInTab("recent", kept);
 }
 function toFront(thing: Kept) {
   const key = keyOf(thing);

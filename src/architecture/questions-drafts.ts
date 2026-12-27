@@ -104,7 +104,8 @@ export type Shared = DraftsGone & {
   answer?: AnsweredQuestion;
   remark?: WrittenMessage;
 };
-/** Shares `words` as the answer, or as a remark, and removes the drafts that
+/** Shares `words` as the answer, with a choice perhaps, as a remark or to ask
+ * back, and removes the drafts that
  * are named: only those. Always with the words themselves, so that nobody
  * shares what they have not seen. The drafts are taken away first, and put back
  * where nothing was said. */
@@ -112,7 +113,9 @@ export async function shareDraft(
   input: RecordWriteInput &
     AboutOne & {
       words: string;
-      as: "answer" | "remark";
+      as: "answer" | "remark" | "asks-back";
+      /** With an answer: the choice it goes along with. */
+      choice?: string | undefined;
       drafts?: readonly string[];
       /** How many answers there were when the words were looked at; another
        * since is not written over. */
@@ -121,7 +124,7 @@ export async function shareDraft(
       now?: Date;
     },
 ): Promise<Shared> {
-  const { by, as, drafts: ids = [], ...rest } = input;
+  const { by, as, choice, drafts: ids = [], ...rest } = input;
   if (by.is !== "person" || by.passedOnBy !== undefined)
     throw new PlanVersionError(
       "invalid-input",
@@ -156,10 +159,17 @@ export async function shareDraft(
               ...rest,
               by,
               seen,
-              reply: { words },
+              reply: { words, ...(choice === undefined ? {} : { choice }) },
             }),
           }
-        : { remark: await writeToQuestion({ ...rest, by, words }) };
+        : {
+            remark: await writeToQuestion({
+              ...rest,
+              by,
+              words,
+              ...(as === "asks-back" ? { does: as } : {}),
+            }),
+          };
   } catch (error) {
     putBack(taken, talk);
     throw error;

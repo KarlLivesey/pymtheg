@@ -172,6 +172,8 @@ export interface QuestionDetail {
   /** What was said only on this machine, the latest first. */
   onlyHere?: (Draft & { worktree?: string })[];
   onlyHereTotal?: number;
+  /** Which there are, where not all are on the page. */
+  onlyHereIds?: string[];
   /** Records that settle it without having been given as an answer. */
   alsoAnsweredBy: string[];
   revision: string;
@@ -987,7 +989,7 @@ function onlyHere(
   now: Reading,
   { talk }: Question,
   limit: number,
-): Pick<QuestionDetail, "onlyHere" | "onlyHereTotal"> {
+): Pick<QuestionDetail, "onlyHere" | "onlyHereTotal" | "onlyHereIds"> {
   const drafts = draftsIn(draftRoots(now, talk.name), talk.name).reverse();
   if (!drafts.length) return {};
   return {
@@ -1004,6 +1006,9 @@ function onlyHere(
       };
     }),
     onlyHereTotal: drafts.length,
+    ...(drafts.length > limit
+      ? { onlyHereIds: drafts.map(({ id }) => id) }
+      : {}),
   };
 }
 /** One question whole: what is offered, what it holds up, what rests on it,

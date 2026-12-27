@@ -3,6 +3,7 @@
 // It stays in this tab until it is: over another view, a failed save and a
 // reload.
 import { useSyncExternalStore } from "react";
+import { keepInTab, readFromTab } from "../tab-store";
 
 /** What sending it would do: settle the question, suggest an answer, reply to
  * whoever asked back, or add something that decides nothing. */
@@ -12,21 +13,18 @@ export interface Draft {
   as: BegunAs;
   /** How many answers there were when it was begun. */
   seen: number;
+  /** The notes that were only here whose words are in it: they go once it is
+   * said. */
+  notes?: Notes;
+}
+export interface Notes {
+  /** Each with whose it is, to name them. */
+  of: { id: string; whose: string }[];
+  /** What stood in the field before them. */
+  before: string;
 }
 
-const storeKey = "pymtheg-answers";
-
-function read(): Record<string, Draft> {
-  try {
-    return JSON.parse(sessionStorage.getItem(storeKey) ?? "{}") as Record<
-      string,
-      Draft
-    >;
-  } catch {
-    return {};
-  }
-}
-const drafts = read();
+const drafts = (readFromTab("answers") ?? {}) as Record<string, Draft>;
 const readers = new Set<() => void>();
 function follow(reader: () => void) {
   readers.add(reader);
@@ -39,11 +37,7 @@ export const useAnswerDraft = (question: string) =>
 export function keepAnswerDraft(question: string, draft: Draft) {
   if (draft.words) drafts[question] = draft;
   else delete drafts[question];
-  try {
-    sessionStorage.setItem(storeKey, JSON.stringify(drafts));
-  } catch {
-    // Storage refused: it is kept until a reload.
-  }
+  keepInTab("answers", drafts);
   for (const reader of readers) reader();
 }
 /** Clears what was sent, and nothing that was written since. */

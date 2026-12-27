@@ -151,5 +151,6 @@ export function rowWords(row: QuestionRow, you: string | null) {
             !waitsForYou && waitsFor && `waits for ${forWhom(waitsFor)}`,
             held,
           ];
+  if (row.draftForYou) parts.push("a note for you, only here");
   return parts.filter(Boolean).join(" · ");
 }
