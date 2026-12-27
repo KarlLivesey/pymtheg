@@ -12,6 +12,10 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import {
+  answerQuestion,
+  askQuestion,
+} from "../dist/architecture/questions-change.js";
 import { openHistory } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-architecture-ui-"));
@@ -66,7 +70,7 @@ try {
   // many records there are of each.
   await expect(
     page.getByRole("group", { name: "Views of the plan" }).getByRole("button"),
-  ).toHaveText(["List", "Map", "Versions"]);
+  ).toHaveText(["List", "Map", "Versions", "Questions"]);
   await page.getByRole("button", { name: /^Filters/ }).click();
   const kinds = page.getByLabel("Record type");
   await expect(kinds.locator('option[value="requirement"]')).toHaveText(
@@ -380,6 +384,79 @@ try {
   await expect(page.getByRole("region", { name: "Parts" })).toContainText(
     "Cart store",
   );
+  // A question that waits for a person is answered where it is read: by one of
+  // its choices, with what was written, or in one's own words.
+  const claude = { name: "Claude", is: "agent" },
+    sam = { name: "Sam", is: "person" },
+    source = "Asked in the test",
+    asked = (title, more = {}) =>
+      askQuestion({
+        root,
+        source,
+        by: claude,
+        ask: { title, situation: "", ...more },
+      });
+  const { question: refund } = await asked("Where does a refund go?", {
+    choices: [
+      { title: "To the card", means: "Takes days." },
+      { title: "To the account" },
+    ],
+    pick: { choice: "a", why: "simplest" },
+  });
+  const { question: store } = await asked("How do I store the baskets?");
+  await page.getByRole("button", { name: "Questions", exact: true }).click();
+  const list = page.getByRole("navigation", { name: "Questions" });
+  await list.getByRole("button", { name: /Where does a refund go/ }).click();
+  await expect(page).toHaveURL(new RegExp(`question=${refund}$`));
+  const words = page.getByRole("textbox", {
+    name: /Something else|Your answer/,
+  });
+  await words.fill("phone support does it");
+  // Nobody is known by name here: it is asked for, and nothing is lost.
+  await page.getByLabel("Your name").fill("Robin");
+  const card = page.getByRole("button", { name: /^To the card/ });
+  await card.press("ArrowDown");
+  await expect(card).toBeFocused();
+  const questionAudit = await new AxeBuilder({ page }).analyze();
+  assert.deepEqual(questionAudit.violations, []);
+  await card.press("Enter");
+  const settled = page.getByRole("heading", { name: "To the card" });
+  await expect(settled).toBeFocused();
+  await expect(page.locator(".question-page")).toContainText(
+    "phone support does it",
+  );
+  // What is written stays over another question, a refused save and somebody
+  // else's answer.
+  await list.getByRole("button", { name: /store the baskets/ }).click();
+  await words.fill("in the database");
+  await list.getByRole("button", { name: /Where does a refund go/ }).click();
+  await expect(settled).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`question=${store}$`));
+  await expect(words).toHaveValue("in the database");
+  await page.route("**/api/questions/answer", (route) =>
+    route.fulfill({ status: 503, json: { error: "The store is busy." } }),
+  );
+  await words.press("ControlOrMeta+Enter");
+  await expect(page.getByRole("alert")).toContainText("The store is busy.");
+  await page.unroute("**/api/questions/answer");
+  await answerQuestion({
+    root,
+    source,
+    by: sam,
+    question: store,
+    reply: { words: "In files" },
+  });
+  await expect(page.locator(".answer-news")).toContainText("Sam answered");
+  await expect(words).toHaveValue("in the database");
+  await words.press("ControlOrMeta+Enter");
+  await expect(
+    page.getByRole("heading", { name: "in the database" }),
+  ).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "‹ All questions" }).click();
+  await expect(list).toContainText("Answered 2");
+  await expect(page.locator(".question-page")).toHaveCount(0);
   console.log(
     "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location, a code connection and requires parts; a value-equal change is no edit; accessibility passed.",
   );

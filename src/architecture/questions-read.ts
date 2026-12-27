@@ -76,6 +76,8 @@ export interface QuestionDetail {
   situationCut?: true;
   stands: Stands;
   waitsFor?: string;
+  /** Given only to a reader who said who they are. */
+  waitsForYou?: true;
   asked: Asked;
   /** The choices that count now, and who offered them. */
   offer?: Pick<Answer, "pick" | "meanwhile"> & {
@@ -340,7 +342,7 @@ function rowOf(
  * what is answered, the latest first; then what was set aside. */
 export async function listQuestions(
   input: ReadInput & {
-    you: { is: Who["is"]; name?: string };
+    you: You;
     offset?: number;
     limit?: number;
   },
@@ -364,12 +366,7 @@ export async function listQuestions(
           ? stands === "waits"
             ? "others"
             : stands
-          : // Nobody is to answer what they ask themselves.
-            isFor(waitsFor, you) &&
-              !(
-                you.name !== undefined &&
-                sameWho(said.speaker, { ...you, name: you.name })
-              )
+          : isYours(waitsFor, said, you)
             ? "yours"
             : "others";
       counts[group]++;
@@ -413,13 +410,34 @@ export async function listQuestions(
   };
 }
 
+/** Whoever looks. */
+interface You {
+  is: Who["is"];
+  name?: string;
+}
+/** Whether it waits for whoever looks. Nobody is to answer what they ask
+ * themselves. */
+const isYours = (
+  waitsFor: string,
+  { speaker }: Conversation,
+  { is, name }: You,
+) =>
+  isFor(waitsFor, { is, name }) &&
+  !(name !== undefined && sameWho(speaker, { is, name }));
+
 /** One question whole: what is offered, what it holds up, what rests on it,
  * how it was settled, and a page of its answers, the latest first. */
 export async function readQuestion(
-  input: ReadInput & { question: string; offset?: number; limit?: number },
+  input: ReadInput & {
+    question: string;
+    /** Whoever looks: then it says whether it waits for them. */
+    you?: You;
+    offset?: number;
+    limit?: number;
+  },
 ): Promise<QuestionDetail> {
   const id = bare(input.question),
-    { offset = 0, limit = 10 } = input;
+    { you, offset = 0, limit = 10 } = input;
   const detail = await reading(input, (now): QuestionDetail => {
     const question = findQuestion(now, id);
     const {
@@ -450,6 +468,9 @@ export async function readQuestion(
         : {}),
       stands,
       ...(waitsFor === null ? {} : { waitsFor }),
+      ...(you && waitsFor !== null && isYours(waitsFor, said, you)
+        ? { waitsForYou: true as const }
+        : {}),
       asked,
       ...(offer
         ? {
