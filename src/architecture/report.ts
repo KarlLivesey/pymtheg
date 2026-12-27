@@ -436,10 +436,15 @@ export async function projectReport(
         )
       : undefined,
     codeGone: codeGoneIn(now),
-    answeredElsewhere: questionsReady.filter(
-      (id) =>
-        questionFrom(now, now.plan.records.record(id)!).stands === "answered",
-    ).length,
+    // Only what another checkout says: one that is settled here and planned
+    // again is still to answer.
+    answeredElsewhere: questionsReady.filter((id) => {
+      const { stands, isNews, owner } = questionFrom(
+        now,
+        now.plan.records.record(id)!,
+      );
+      return stands === "answered" && (isNews || !!owner);
+    }).length,
   }));
   const canBuild = (order?.ready ?? 0) - questionsReady.length;
   const feedback = (mine.yours ?? []).filter((one) => one.isFeedback).length,
@@ -504,7 +509,11 @@ export async function projectReport(
             },
           }
         : {}),
-      waits: { questions, feedback, unreadable },
+      waits: {
+        questions,
+        feedback,
+        ...(unreadable || worktrees.length ? { isPartly: true } : {}),
+      },
       ...(facts.held ? { held: facts.held } : {}),
     }).join(" "),
     since,

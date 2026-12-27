@@ -59,6 +59,7 @@ import {
 import { readFeedback } from "../dist/architecture/feedback-read.js";
 import { newPhoto } from "../dist/architecture/photo-files.js";
 import { projectReport } from "../dist/architecture/report.js";
+import { sentencesOf } from "../dist/shared/project-sentence.js";
 import { keepReadingPoint } from "../dist/architecture/report-point.js";
 import { reportLines } from "../dist/reporting/report-lines.js";
 import {
@@ -2555,6 +2556,10 @@ test("what waits for whom is one list, of questions and of feedback", async () =
       noSync: true,
     });
     assert.deepEqual(partly.forYou.unreadable, { feedback: 1, worktrees: [] });
+    assert.deepEqual(
+      sentencesOf({ waits: { questions: 0, feedback: 0, isPartly: true } }),
+      ["No version is open.", "Something that may be for you cannot be read."],
+    );
     assert.ok(read.some((line) => /cannot be read and may be for/.test(line)));
     await rm(join(twice, "ts/app.ts"));
     const { report: stale } = await report("25", { noSync: true });

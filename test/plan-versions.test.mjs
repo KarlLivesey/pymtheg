@@ -2723,15 +2723,25 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     // What it was answered with is still why the code is so.
     const [stillWhy] = (await whyOf({ ...options, about: "Q1" })).reasons;
     assert.equal(stillWhy.askedAgainIn, "v3");
+    // It is to answer again, and no other worktree has said anything.
+    const { report: plannedAgain } = await projectReport({
+      ...options,
+      you: { is: "person" },
+    });
+    assert.deepEqual(
+      [plannedAgain.version.toAnswer, plannedAgain.version.answeredElsewhere],
+      [1, 0],
+    );
     // What was built in a time: F1 only from a link made after it came into
     // v3 with its old code, on that link's day, and never by the old one.
-    const day = (n) => `2026-11-${n}T00:00:00.000Z`;
-    const since = () =>
+    // The link's day is that of the writer's clock, in UTC.
+    const utc = (n) => `2026-11-${n}T00:00:00.000Z`;
+    const since = (day) =>
       happened({ ...options, bounds: [day(14), day(15), day(16)], most: 9 });
     const builtAt = async (item) =>
-      (await since()).built.latest.find(({ record }) => record === item)?.at;
+      (await since(utc)).built.latest.find(({ record }) => record === item)?.at;
     assert.equal(await builtAt("F1"), undefined);
-    assert.equal((await since()).built.hasUndated, true);
+    assert.equal((await since(utc)).built.hasUndated, true);
     assert.ok(await builtAt("F2"));
     const { link: newer } = await createCodeLink({
       ...options,
@@ -2739,12 +2749,14 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       selector: "inner",
     });
     assert.equal(await builtAt("F1"), newer.created);
-    const { counts, latest } = (await since()).built;
+    const { counts, latest } = (await since(utc)).built;
     assert.deepEqual(counts, [0, latest.length, 0]);
     // What reached the main branch: a merge is one change, called by what it
     // brings, and so is a commit on it. Git is asked where the folder is
     // trusted; what is not known is said, and is not none.
-    const changed = async () => (await since()).changes;
+    // Days are the reader's own, wherever this runs.
+    const day = (n) => new Date(2026, 10, n).toISOString();
+    const changed = async () => (await since(day)).changes;
     assert.deepEqual(await changed(), { unknown: "no-git" });
     const git = (at, ...args) =>
       execFileSync(

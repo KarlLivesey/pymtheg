@@ -28,8 +28,8 @@ export interface Standing {
   waits?: {
     questions: number;
     feedback: number;
-    /** So much feedback cannot be read: it may wait for them too. */
-    unreadable?: number;
+    /** Feedback or a worktree cannot be read: more may wait for them. */
+    isPartly?: boolean;
   };
   /** How many records wait for their answers, those behind them too; the group
    * where all of them are in one. */
@@ -60,7 +60,7 @@ export function sentencesOf({ version, waits, held }: Standing): string[] {
     );
   }
   if (!waits) return said;
-  const { questions, feedback, unreadable } = waits;
+  const { questions, feedback, isPartly } = waits;
   if (held)
     said.push(
       `${capital(few(held.records, "record", "records"))}${held.group ? ` in ${held.group}` : ""} ${held.records === 1 ? "waits" : "wait"} for ${few(held.answers, "answer", "answers")} from you.`,
@@ -73,10 +73,7 @@ export function sentencesOf({ version, waits, held }: Standing): string[] {
     said.push(
       `${capital(few(feedback, "piece of feedback waits", "pieces of feedback wait"))} for you.`,
     );
-  else if (unreadable)
-    said.push(
-      `${capital(few(unreadable, "piece of feedback", "pieces of feedback"))} cannot be read; nothing else waits for you.`,
-    );
+  else if (isPartly) said.push("Something that may be for you cannot be read.");
   else said.push("Nothing waits for you.");
   return said;
 }
