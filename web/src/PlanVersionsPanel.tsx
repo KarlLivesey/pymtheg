@@ -286,7 +286,8 @@ export function PlanVersionsPanel({
     part.focus({ preventScroll: true });
   }, [goTo, status, isFormOpen, parts.reviews]);
   const lost = useRef<HTMLHeadingElement>(null);
-  const roof = useVersionRoof(reads);
+  const roofRead = useVersionRoof(reads),
+    roof = roofRead.last;
   /** The same as its slate shows. */
   const held = new Set(
     roof?.roof?.courses.flatMap(({ slates }) =>
@@ -461,7 +462,7 @@ export function PlanVersionsPanel({
                   onOpenRecord={onOpenRecord}
                 />
                 <BeforeFinished
-                  list={roof}
+                  roof={roofRead}
                   isYours={isYours}
                   reads={reads}
                   missingCode={v.missingCodeTotal}

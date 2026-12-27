@@ -17,7 +17,7 @@ const roofOf = "architecture/plan-list?view=next&withRoof=1&offset=0&limit=1";
 
 /** The open version by its groups, read again with every read of the panel. */
 export const useVersionRoof = (reads: number) =>
-  usePanelRead<PlanList>(roofOf, reads).last;
+  usePanelRead<PlanList>(roofOf, reads);
 
 export function VersionRoof({
   list,
@@ -46,7 +46,7 @@ export function VersionRoof({
 
 /** Nothing stands between: it says so. */
 export function BeforeFinished({
-  list,
+  roof,
   isYours,
   reads,
   missingCode,
@@ -55,7 +55,7 @@ export function BeforeFinished({
   onCode,
   onMissing,
 }: {
-  list: PlanList | undefined;
+  roof: ReturnType<typeof useVersionRoof>;
   isYours: IsYours;
   reads: number;
   /** Records whose linked code is gone. */
@@ -68,16 +68,16 @@ export function BeforeFinished({
   onMissing: () => void;
 }) {
   const read = usePanelRead<{ gates: Gate[] }>("plan-versions/reviews", reads),
-    reviews = read.last;
-  if (!list?.roof) return null;
-  const { half, slipped } = countLooks(list.roof.counts, isYours);
+    reviews = read.last,
+    list = roof.last;
+  if (!list?.roof && !roof.error) return null;
+  const counts = list?.roof?.counts ?? [];
+  const { half, slipped } = countLooks(counts, isYours);
   const rows: ReactNode[] = [];
   const many = (n: number, one: string, more: string) =>
     n === 1 ? `1 record ${one}` : `${n.toLocaleString("en")} records ${more}`;
   // Questions of one's own, and what cannot be built before.
-  const held = list.roof.counts.filter((one) =>
-      one.waitsForAnswers?.some(isYours),
-    ),
+  const held = counts.filter((one) => one.waitsForAnswers?.some(isYours)),
     asked = new Set(
       held.flatMap(({ waitsForAnswers = [] }) =>
         waitsForAnswers.filter(isYours),
@@ -134,21 +134,32 @@ export function BeforeFinished({
       </Row>,
     );
   // What is not known is said first: all else is said on that ground.
-  if (isCodeStale || list.builtUnknown)
+  if (isCodeStale || list?.builtUnknown)
     rows.unshift(
       <Row
         key="code"
         state={shownState("unverified")}
         title={
-          list.builtUnknown
+          list?.builtUnknown
             ? "The code was not read yet"
             : "The code changed since it was read"
         }
         onOpen={onCode}
       >
-        {list.builtUnknown
+        {list?.builtUnknown
           ? "read it, and what is built is known"
           : "read it again, and this is as it is now"}
+      </Row>,
+    );
+  if (roof.error)
+    rows.push(
+      <Row
+        key="roof"
+        state={shownState("unverified")}
+        title="How the version stands could not be read"
+        onOpen={roof.retry}
+      >
+        try again
       </Row>,
     );
   if (read.error)
@@ -185,11 +196,12 @@ export function BeforeFinished({
         <ul>{rows}</ul>
       ) : (
         <p className="muted">
-          {list.version?.done !== list.version?.total
-            ? "Only what is still to build."
-            : read.data
+          {/* What was read before a change says nothing of now. */}
+          {!roof.data || !read.data
+            ? "Reading how it stands…"
+            : roof.data.version?.done === roof.data.version?.total
               ? "Nothing: it can be finished."
-              : "Reading the reviews…"}
+              : "Only what is still to build."}
         </p>
       )}
     </section>
@@ -218,12 +230,15 @@ function Row({
           onClick={() =>
             // It goes on in what the line leads to, once that is there.
             requestAnimationFrame(() =>
-              requestAnimationFrame(() =>
-                (
-                  document.querySelector<HTMLElement>(".tools [data-filter]") ??
-                  document.querySelector("main")
-                )?.focus(),
-              ),
+              requestAnimationFrame(() => {
+                // Whoever has gone on to another field stays there.
+                if (document.activeElement === document.body)
+                  (
+                    document.querySelector<HTMLElement>(
+                      ".tools [data-filter]",
+                    ) ?? document.querySelector("main")
+                  )?.focus();
+              }),
             )
           }
         >

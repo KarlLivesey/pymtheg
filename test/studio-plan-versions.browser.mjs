@@ -412,6 +412,11 @@ try {
   await expect(remaining).toBeChecked();
   await remaining.uncheck();
   await expect(items.locator("tbody tr")).toHaveCount(2);
+  // While it is not known how it stands, it is not called ready to finish.
+  const roofRead = /plan-list\?.*withRoof=1/;
+  await page.route(roofRead, (route) =>
+    route.fulfill({ status: 400, json: { error: "Not now" } }),
+  );
   await mark(/R1 Start/, "Drop", "start is fixed at one");
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 1 dropped, 1 carried",
@@ -419,6 +424,13 @@ try {
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
     "dropped (start is fixed at one)",
   );
+  const notRead = panel.getByRole("button", {
+    name: "How the version stands could not be read",
+  });
+  await expect(notRead).toBeVisible();
+  await page.unroute(roofRead);
+  await notRead.click();
+  await expect(notRead).toHaveCount(0);
   const finish = panel.getByRole("form", { name: "Finish version" });
   // Enter in a field of a form does what the form is for.
   await nextName.press("Enter");
