@@ -3464,6 +3464,14 @@ test("a planning record shows its requirement links to code and their state afte
         words: "Nobody looks sooner.",
       },
     });
+    // A question asked from a place in the code is found there again.
+    const { place } = await ok(
+      "questions/why?about=" + encodeURIComponent("total.ts:1"),
+    );
+    const [firstLine] = (await readFile(join(root, "total.ts"), "utf8")).split(
+      "\n",
+    );
+    assert.deepEqual(place.asks, { line: 1, text: firstLine.trim() });
     const why = await ok("questions/why?about=N3");
     assert.deepEqual(
       [

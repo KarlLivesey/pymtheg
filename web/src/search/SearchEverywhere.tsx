@@ -32,6 +32,8 @@ import { StateMark } from "../ui/StateMark";
 import { studioCommands, type CommandActions } from "./commands";
 import { commandRow, type FoundRow, type RowKind } from "./found-rows";
 import { noteOpened, recentRows } from "./recent";
+import { FoundWhy, type AskedWhy } from "./FoundWhy";
+import { QuestionSign } from "../questions/QuestionSign";
 import { useFoundList } from "./useFoundList";
 import "./search.css";
 
@@ -44,6 +46,13 @@ const kinds: readonly (readonly [id: RowKind | "", title: string])[] = [
   ["commands", "Commands"],
 ];
 const retry = "Try again:";
+/** The line that asks why, of what was typed. */
+const whyRow = (query: string): FoundRow => ({
+  ...commandRow(`Why “${query}”?`, () => {}),
+  key: "why",
+  word: "why",
+  path: "what was decided and said",
+});
 const titleOf = (kind: RowKind | "") =>
   kinds.find(([id]) => id === kind)![1].toLowerCase();
 /** The kind a word begins to name, when it can be no other. */
@@ -156,6 +165,11 @@ export function SearchEverywhere({
           {...shared}
           onClose={close}
           onLeave={() => setOpen(false)}
+          onFollow={(address) => {
+            setOpen(false);
+            main.current?.focus({ preventScroll: true });
+            shared.onAddress(address);
+          }}
           onDone={(row) => {
             setOpen(false);
             const { opens } = row;
@@ -189,12 +203,15 @@ function SearchPanel({
   codeChanges,
   onClose,
   onLeave,
+  onFollow,
   onDone,
 }: Omit<Shared, "onAddress" | "onDeclaration"> & {
   /** Given up: the focus goes back. */
   onClose: () => void;
   /** Left for something else on the page, which has the focus. */
   onLeave: () => void;
+  /** Gone on to what an answer leads to. */
+  onFollow: (address: Address) => void;
   onDone: (row: FoundRow) => void;
 }) {
   const id = useId();
@@ -205,11 +222,15 @@ function SearchPanel({
     recentRows(readAddress(location.hash) ?? { view: "home" }),
   );
   const commands = studioCommands(place, act);
+  /** Of what one asked why, and then of which of the several it fits: the
+   * answer to the last stands in place of the list. */
+  const [asks, setAsks] = useState<AskedWhy[]>([]);
+  const asked = asks.at(-1);
   const { typed, list, failed, slow, index, type, again, move, choose, enter } =
     useFoundList({
       own: [...designs, ...commands.all],
       start: () => [...recent, ...commands.here],
-      lead(query, more, none, silent) {
+      lead(query, more, none, silent, only) {
         if (silent.length)
           return [
             commandRow(
@@ -221,17 +242,26 @@ function SearchPanel({
           ...commandRow(`${name} with “${query}”`, () => {}),
           opens: { address: { view, q: query } },
         });
+        const why = only ? [] : [whyRow(query)];
         return none
-          ? [commandRow(`New record “${query}”`, () => onNewRecord(query))]
+          ? [
+              commandRow(`New record “${query}”`, () => onNewRecord(query)),
+              ...why,
+            ]
           : [
               ...(more.has("records") ? [all("All records", "plan")] : []),
               ...(more.has("documents")
                 ? [all("All documents", "documents")]
                 : []),
+              ...why,
             ];
       },
       onOpen: (row) =>
-        row.leads && row.name.startsWith(retry) ? again() : onDone(row),
+        row.key === "why"
+          ? setAsks([{ about: typed.query.trim(), title: typed.query.trim() }])
+          : row.leads && row.name.startsWith(retry)
+            ? again()
+            : onDone(row),
     });
   const { query, only } = typed;
   const { rows, chosen, waiting, words } = list;
@@ -263,15 +293,23 @@ function SearchPanel({
     // "code: pay" looks in code only.
     const [, word, rest] = /^\s*(\w+):(?!:)(?=.)\s*(.*)$/.exec(text) ?? [];
     const named = word && kindNamed(word.toLowerCase());
+    setAsks([]);
     type(named ? { query: rest!, only: named } : { query: text, only });
   }
   function narrow(kind: RowKind | "", text = query) {
+    setAsks([]);
     type({ query: text, only: kind });
     input.current?.focus({ preventScroll: true });
+  }
+  function backFromWhy() {
+    if (asks.length === 1) input.current?.focus({ preventScroll: true });
+    setAsks(asks.slice(0, -1));
   }
   function key(event: KeyboardEvent) {
     if (isComposing(event) || event.altKey || event.ctrlKey || event.metaKey)
       return;
+    // Over an answer there is no list to choose in.
+    if (asked && event.key !== "Escape") return;
     const does: Record<string, () => void> = {
       ArrowDown: () => move(1, true),
       ArrowUp: () => move(-1, true),
@@ -280,7 +318,7 @@ function SearchPanel({
       Enter: () => {
         if (!event.repeat) enter();
       },
-      Escape: onClose,
+      Escape: asked ? backFromWhy : onClose,
       Tab: () => {
         const named = !event.shiftKey && !only && kindNamed(query.trim());
         if (named) return narrow(named, "");
@@ -325,13 +363,13 @@ function SearchPanel({
   const done = words.length > 0 && !waiting.length;
   const nothing = done && !matches && !failed.length;
   /** How many kinds were asked. */
-  const asked = only ? 1 : searchedKinds.length;
+  const kindsAsked = only ? 1 : searchedKinds.length;
   // Said while it lasts: what is not known yet must not look like nothing.
   const asking =
     slow && waiting.length > 0
       ? `Still searching in ${waiting.map(titleOf).join(" and ")}…`
       : done && failed.length
-        ? `No answer for ${failed.map(titleOf).join(" and ")}${matches || failed.length === asked ? "" : "; nothing found in the others"}.`
+        ? `No answer for ${failed.map(titleOf).join(" and ")}${matches || failed.length === kindsAsked ? "" : "; nothing found in the others"}.`
         : "";
   const said = nothing
     ? `Nothing ${only ? `in ${titleOf(only)} ` : ""}matches “${query.trim()}”.`
@@ -358,7 +396,7 @@ function SearchPanel({
       aria-label="Search everything"
       onMouseDown={(event) => {
         // The focus stays in the field.
-        if (event.target !== input.current) event.preventDefault();
+        if (!asked && event.target !== input.current) event.preventDefault();
       }}
     >
       <div className="search-field">
@@ -368,9 +406,9 @@ function SearchPanel({
           role="combobox"
           aria-label="Search everything"
           aria-autocomplete="list"
-          aria-expanded={rows.length > 0}
-          aria-controls={rows.length ? id : undefined}
-          aria-activedescendant={at < 0 ? undefined : `${id}-${at}`}
+          aria-expanded={!asked && rows.length > 0}
+          aria-controls={!asked && rows.length ? id : undefined}
+          aria-activedescendant={asked || at < 0 ? undefined : `${id}-${at}`}
           aria-describedby={`${id}-keys`}
           autoComplete="off"
           autoCapitalize="off"
@@ -389,14 +427,25 @@ function SearchPanel({
           <kbd aria-hidden="true">Esc</kbd>
         </button>
       </div>
-      <Segmented
-        label="Look in"
-        options={kinds}
-        value={only}
-        onChange={(kind) => narrow(kind)}
-      />
-      {said && <p className="search-said">{said}</p>}
-      {rows.length > 0 && (
+      {!asked && (
+        <Segmented
+          label="Look in"
+          options={kinds}
+          value={only}
+          onChange={(kind) => narrow(kind)}
+        />
+      )}
+      {asked && (
+        <FoundWhy
+          key={asked.about}
+          asked={asked}
+          onAsk={(next) => setAsks([...asks, next])}
+          onBack={backFromWhy}
+          onFollow={onFollow}
+        />
+      )}
+      {!asked && said && <p className="search-said">{said}</p>}
+      {!asked && rows.length > 0 && (
         <div
           id={id}
           className="search-rows"
@@ -419,30 +468,40 @@ function SearchPanel({
               )}
         </div>
       )}
-      {(aboutCode || asking) && (
+      {!asked && (aboutCode || asking) && (
         <p className="search-note">
           {asking} {aboutCode}
         </p>
       )}
       <p className="search-hints" id={`${id}-keys`}>
-        <span>
-          <kbd>↑</kbd> <kbd>↓</kbd> choose
-        </span>
-        <span>
-          <kbd>Enter</kbd> open
-        </span>
-        <span>
-          <kbd>Tab</kbd> look in one kind
-        </span>
+        {asked ? (
+          <span>
+            <kbd>Esc</kbd> back
+          </span>
+        ) : (
+          <>
+            <span>
+              <kbd>↑</kbd> <kbd>↓</kbd> choose
+            </span>
+            <span>
+              <kbd>Enter</kbd> open
+            </span>
+            <span>
+              <kbd>Tab</kbd> look in one kind
+            </span>
+          </>
+        )}
       </p>
       <p className="sr-only" role="status">
-        {asking
-          ? `${asking} ${matches ? `${matches} found so far` : ""}`
-          : done
-            ? nothing
-              ? said
-              : `${matches} found`
-            : ""}
+        {asked
+          ? ""
+          : asking
+            ? `${asking} ${matches ? `${matches} found so far` : ""}`
+            : done
+              ? nothing
+                ? said
+                : `${matches} found`
+              : ""}
       </p>
     </div>
   );
@@ -490,6 +549,8 @@ function Line({
       <span className="search-mark">
         {state ? (
           <StateMark state={state}>{""}</StateMark>
+        ) : row.key === "why" ? (
+          <QuestionSign look="answered" />
         ) : kind === "commands" ? (
           doing
         ) : (

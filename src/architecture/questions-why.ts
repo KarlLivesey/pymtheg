@@ -103,7 +103,13 @@ export interface Why {
   /** What it was taken for. */
   is: "record" | "code" | "words";
   /** The place in the code. */
-  place?: { path: string; line?: number; symbol?: string };
+  place?: {
+    path: string;
+    line?: number;
+    symbol?: string;
+    /** The line to ask about, with the words it is found by later. */
+    asks?: { line: number; text: string };
+  };
   /** The nearest first. */
   reasons: Reason[];
   reasonsTotal: number;
@@ -370,6 +376,12 @@ function answer(now: Reading, about: string, target: Target): Why {
       ...(line === undefined ? {} : { line }),
       ...(symbol === undefined ? {} : { symbol }),
     };
+    const asks = line ?? target.place.within?.[0],
+      text = textOf(now.root, path)
+        ?.split("\n")
+        [(asks ?? 0) - 1]?.trim()
+        .slice(0, 500);
+    if (asks && text) why.place.asks = { line: asks, text };
     why.notes.push(...new Set(notes));
     const asked = askedAt(now, target.place);
     for (const one of asked.found) add(one);

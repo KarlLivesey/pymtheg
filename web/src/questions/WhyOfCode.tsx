@@ -52,7 +52,7 @@ export function WhyOfLink({
         read={read}
         title={name}
         about={{ of: "record", id: record }}
-        isPlain
+        heading={null}
         onAgain={() => setAgain((n) => n + 1)}
       />
     </div>

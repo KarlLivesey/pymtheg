@@ -107,11 +107,12 @@ export function Inspector({
   const [again, setAgain] = useState(0);
   // What names this record, and what only depends on it through others.
   const why = useWhy(past || question ? null : id, changes + again);
-  // The question that “Why” leads to stands there, and not once more below.
+  // What “Why” names stands there, and not once more below.
   const led = new Set(
     [
       ...(why.value?.reasons.map((reason) => reason.question) ?? []),
       ...(why.value?.undecided.map((one) => one.id) ?? []),
+      ...(why.value?.fallen.map((one) => one.id) ?? []),
     ].map((one) => `plan:${one}`),
   );
   const near = [...new Set([...impact.direct, ...impact.planning])].filter(
@@ -444,6 +445,7 @@ export function Inspector({
           read={why}
           title={own.title}
           about={{ of: "record", id }}
+          on={id}
           onAgain={() => setAgain((n) => n + 1)}
         />
       )}

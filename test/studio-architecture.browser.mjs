@@ -1033,6 +1033,62 @@ try {
   await expect(why).toContainText("Sam decided");
   await expect(why).toContainText("The law asks for it.");
   assert.deepEqual((await new AxeBuilder({ page }).analyze()).violations, []);
+  // The search says it of words too. Where they fit several one chooses, and
+  // Escape goes back a step at a time.
+  const everything = page.getByRole("combobox", { name: "Search everything" }),
+    found = page.getByRole("search", { name: "Search everything" }),
+    flag = found.getByRole("button", { name: "Which flag is it?" });
+  await page.keyboard.press("Control+k");
+  await everything.fill("which is it");
+  const whyRow = found.getByRole("option", { name: "Why “which is it”?" });
+  await expect(whyRow).toBeVisible();
+  await everything.press("ArrowUp");
+  await expect(whyRow).toHaveAttribute("aria-selected", "true");
+  await everything.press("Enter");
+  await expect(found).toContainText("have these words. Which one?");
+  await flag.click();
+  await expect(found).toContainText("The old flag");
+  assert.deepEqual((await new AxeBuilder({ page }).analyze()).violations, []);
+  await page.keyboard.press("Escape");
+  await expect(flag).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(everything).toBeFocused();
+  await expect(whyRow).toHaveAttribute("aria-selected", "true");
+  await everything.press("Enter");
+  await flag.click();
+  await found.getByRole("link", { name: "Which flag is it?" }).click();
+  await expect(found).toHaveCount(0);
+  await expect(page).toHaveURL(/question=Q7$/);
+  // What one writes there is still there after a press beside the search and
+  // after a reload, and gone once it is asked.
+  const asksOfWords = found.getByLabel("Your question"),
+    askWords = async (button) => {
+      await page.keyboard.press("Control+k");
+      await everything.fill("harbour lights");
+      await found.getByRole("option", { name: /^Why “harbour/ }).click();
+      await found.getByRole("button", { name: button }).click();
+    };
+  await askWords("Ask why");
+  await expect(asksOfWords).toHaveValue("Why “harbour lights”?");
+  await asksOfWords.fill("Who pays for the harbour lights?");
+  await found.getByLabel("To").selectOption("person");
+  await page.getByRole("heading", { name: "Plan" }).click();
+  await expect(found).toHaveCount(0);
+  await askWords("Go on with your question");
+  await expect(asksOfWords).toHaveValue("Who pays for the harbour lights?");
+  await page.reload();
+  await askWords("Go on with your question");
+  await expect(asksOfWords).toHaveValue("Who pays for the harbour lights?");
+  await expect(found.getByLabel("To")).toHaveValue("person");
+  await asksOfWords.press("Control+Enter");
+  await expect(found).toContainText("Not decided yet");
+  await expect(found.getByRole("button", { name: /question|Ask/ })).toHaveCount(
+    0,
+  );
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(found).toHaveCount(0);
+  await page.goBack();
   await toQuestion.click();
   await expect(waits).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
