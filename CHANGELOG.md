@@ -9,11 +9,11 @@ Upgrading from 0.9.26 does not change your planning database, and your code is n
 ### What is happening
 
 - `pymtheg report` says how far the open version is, what waits for you, what is stuck, what comes next, and what happened since you last read it. It is counted at that moment from the plan, the code and Git (#2872).
-- The first report covers today and the 6 days before. After that it looks back to your last reading; if nothing new has happened, it shows the same again. `--since yesterday`, a day or a version looks from there. `--since`, `--json` and an agent's reading leave your place as it was (#2872).
+- The first report covers today and the 6 days before. After that it looks back to your last reading; if nothing new has happened, it shows the same again. `--since yesterday`, a day or a version looks from there. `--since`, `--json` and a report read over MCP leave your place as it was (#2872).
 - "Built" says that a record's code is there. It does not say that it works. What is not fully known is said as such (#2872).
-- An agent writes a report at the end of a piece of work: one sentence and a few lines. Below each line you read what the plan and the code say of the records and files it names, and what has changed since it was written: "built", "built in worktree work, not here yet". A line under "Done" that names none says "names nothing that can be looked up" (#2877).
+- An agent writes a report at the end of a piece of work: one sentence and a few lines. Pymtheg checks the records and files that a line names, says how they stand, and points out what has changed since it was written: "built", "built in worktree work, not here yet". A line under "Done" that names none says "names nothing that can be looked up" (#2877).
 - If the plan contradicts what an agent calls done, or a name leads nowhere, the agent is told why and nothing is kept. It can insist (`--as-it-is`, over MCP `asItIs`); then you see its words and what Pymtheg found (#2877).
-- These reports stay on this machine, out of Git, in the main checkout. `pymtheg report list` and `report read P-7K3M` show older ones (#2877).
+- These reports stay on this machine, out of Git, normally in the main checkout. If one can only be kept in its worktree, the writer is told that it goes with that worktree. `pymtheg report list` and `report read P-7K3M` show older ones (#2877).
 - What is built in another worktree can still be offered as next here: by the report, by `pymtheg plan next` and on Home.
 
 ### Studio
@@ -28,7 +28,7 @@ Upgrading from 0.9.26 does not change your planning database, and your code is n
 
 **Where things are now**
 
-- On a record, press the name of a linked function to see its source. "Open in code graph", "Why is it as it is?" and "Remove link" are in the menu at the end of its line. "Re-index code" is called "Read it again" there (#2875).
+- On a record, press the name of a linked function to see its source. "Open in code graph", "Why is it as it is?" and "Remove link" are in the menu at the end of its line; where the code is gone or not clear, "Remove link" stays on the line. "Re-index code" is called "Read it again" there (#2875).
 - In "Versions", "Ready" is called "Can begin", "Planned records" is "Its records", and "Drift" is "Plan and code compared". "Disable (optional)" for a built record is in its Actions menu (#2879).
 
 ### Fixes
