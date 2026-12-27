@@ -668,6 +668,10 @@ try {
       action: "plan",
       items: [{ item: "R4", [change]: [{ kind: "depends-on", to: "R1" }] }],
     });
+  // The network fails while the plan is read again: the page asks once more.
+  await interceptFirst(page, "**/api/architecture?summary=1*", (route) =>
+    route.abort("internetdisconnected"),
+  );
   await needsStart("connections");
   await page.locator(".plan-row").filter({ hasText: "Report" }).click();
   const needed = page

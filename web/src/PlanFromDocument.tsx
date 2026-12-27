@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from "react";
 import type { DocumentRecords } from "../../src/architecture/plan-from-document";
-import { api } from "./api";
+import { api, readUntilAnswered } from "./api";
 import { SaveButton } from "./SaveButton";
 
 type Outcome =
@@ -59,19 +59,18 @@ export function PlanFromDocument({
   // into (as the Plan versions panel offers "Add records" only then).
   const [open, setOpen] = useState<boolean | null>(null);
   useEffect(() => {
-    let current = true;
-    api("plan-versions")
+    const request = new AbortController(),
+      { signal } = request;
+    readUntilAnswered("plan-versions", signal)
       .then((status) => {
         const versions =
           (status as { versions?: { status: string }[] }).versions ?? [];
-        if (current) setOpen(versions.some((v) => v.status === "open"));
+        if (!signal.aborted) setOpen(versions.some((v) => v.status === "open"));
       })
       .catch(() => {
-        if (current) setOpen(false);
+        if (!signal.aborted) setOpen(false);
       });
-    return () => {
-      current = false;
-    };
+    return () => request.abort();
   }, [path, revision]);
   const plan = async () => {
     const submission = (submissions.get(path) ?? 0) + 1;

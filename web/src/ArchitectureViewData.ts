@@ -9,7 +9,7 @@ import {
   type SetStateAction,
 } from "react";
 import { useChanged } from "./useChanged";
-import { api, ApiError } from "./api";
+import { api, ApiError, readUntilAnswered } from "./api";
 import { sayLeaving } from "./useScrollMemory";
 import {
   listedRevisionSchema,
@@ -68,13 +68,14 @@ export async function readRecord(
   revision: string,
   id: string,
   signal: AbortSignal,
+  /** For who does not end the read when they go on: `api`. */
+  read = readUntilAnswered,
 ): Promise<Detail> {
-  const raw = await api(
+  const raw = await read(
     "architecture/record?revision=" +
       revision +
       "&id=" +
       encodeURIComponent(id),
-    undefined,
     signal,
   );
   if (
@@ -237,11 +238,10 @@ export function useArchitectureOverview({
   ) {
     try {
       return overviewSchema.parse(
-        await api(
+        await readUntilAnswered(
           "architecture?summary=1" +
             (revision ? "&revision=" + encodeURIComponent(revision) : "") +
             (loadFolder ? "&load=1" : ""),
-          undefined,
           request.signal,
         ),
       );
@@ -409,12 +409,11 @@ export function useArchitectureOverview({
       } else {
         const { revision, path, fragment } = target;
         const doc = documentSchema.parse(
-          await api(
+          await readUntilAnswered(
             "architecture/document?revision=" +
               revision +
               "&path=" +
               encodeURIComponent(path),
-            undefined,
             signal,
           ),
         );
@@ -458,9 +457,8 @@ export function useArchitectureOverview({
     comparison.current = request;
     setDifference(null);
     if (!previous) return;
-    void api(
+    void readUntilAnswered(
       "architecture/compare?current=" + current + "&previous=" + previous,
-      undefined,
       request.signal,
     )
       .then((v) => {
