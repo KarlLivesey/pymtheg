@@ -21,6 +21,10 @@ import {
   createRequirement,
 } from "../dist/architecture/code-links.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import {
+  answerQuestion,
+  askQuestion,
+} from "../dist/architecture/questions-change.js";
 import { interceptFirst } from "./browser-intercept.ts";
 
 const expect = baseExpect.configure({ timeout: 0 }),
@@ -118,6 +122,19 @@ try {
   await wrong.getByRole("button", { name: "Try again" }).click();
   await expect(wrong).toContainText("records do not say when they are done");
   await expect(wrong).toBeFocused();
+  // What happened, in the time one asks for; a number pressed shows its days.
+  const past = home.getByRole("region", { name: "What happened" }),
+    numbers = past.getByRole("group", { name: "Shown by the day" });
+  await expect(home).toContainText(/ is 0 of 2 done/);
+  await expect(numbers).toContainText(/0 records built 0 in the 7 days before/);
+  await past.getByRole("button", { name: "Today", exact: true }).click();
+  await expect(numbers).toContainText(/0 records built 0 yesterday/);
+  await expect(past).toContainText("Nothing today.");
+  await past.getByRole("button", { name: "30 days", exact: true }).click();
+  await numbers.getByRole("button", { name: /questions answered/ }).click();
+  await expect(past.getByRole("figure")).toContainText(
+    "Questions answered each day",
+  );
   const audit = await new AxeBuilder({ page })
     .include('[aria-label="Home"]')
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
@@ -649,17 +666,28 @@ try {
   await expect(remaining).toBeFocused();
   await expect(items.getByRole("button")).toHaveCount(0);
   await page.unroute(v1Read);
-  // Home follows a change of the plan made elsewhere, and says who made it.
+  // Home follows what happens elsewhere, and says who did it.
   await page.getByRole("link", { name: "Home", exact: true }).click();
-  await createRequirement({
+  await expect(numbers).toContainText("0 questions answered");
+  const asked = await askQuestion({
     ...options,
-    id: "R90",
-    title: "Refresh",
-    source: "Saved by pymtheg link",
+    by: { name: "Claude", is: "agent" },
+    ask: { title: "How often is it read?", situation: "" },
   });
-  await expect(home.locator(".since li").first()).toContainText(
-    "The command line added Refresh",
-  );
+  await answerQuestion({
+    ...options,
+    question: asked.question,
+    by: { name: "Sam", is: "person" },
+    reply: { words: "Hourly" },
+  });
+  await expect(numbers).toContainText("1 question answered");
+  await expect(
+    past.getByRole("link", { name: /How often is it read\? Hourly/ }),
+  ).toContainText("Sam decided");
+  await past
+    .getByRole("button", { name: "Who saved what in the plan" })
+    .click();
+  await expect(page).toHaveURL(/show=history/);
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   // Auto-sync: an edit on disk reaches the open record's links with no click,
   // and no re-index button is offered while the index keeps itself current.

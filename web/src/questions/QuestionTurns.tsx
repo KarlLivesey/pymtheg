@@ -3,7 +3,7 @@
 // first. The choices that count stand by the field; here an offer has its
 // words, and one that was replaced names what it offered.
 import type { QuestionPage } from "../../../src/studio/questions-protocol";
-import { moment } from "../home/since-sentence";
+import { moment } from "../home/moment";
 
 type Turn = QuestionPage["turns"][number];
 type Message = QuestionPage["talk"]["messages"][number];

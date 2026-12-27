@@ -1,0 +1,144 @@
+/* SPDX-License-Identifier: MIT */
+.home-now {
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.home .home-now p {
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+/* As tall as the sentence and the line below it, on most screens. */
+.home-now.home-awaited > span {
+  height: 53px;
+}
+/* Its line is kept where there is nothing for it: what is below stays. */
+.home-now small {
+  display: block;
+  min-height: 20px;
+  margin-top: var(--space-1);
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.home-happened {
+  display: grid;
+  gap: var(--space-3);
+}
+.home .home-happened > header {
+  margin: 0;
+}
+.home-happened > .text-link {
+  justify-self: start;
+}
+.happened-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: var(--space-2);
+}
+.happened-counts button {
+  display: grid;
+  align-content: start;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.happened-counts button:hover {
+  background: var(--canvas);
+}
+.happened-counts button[aria-pressed="true"] {
+  background: var(--selection);
+}
+.happened-counts strong {
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.happened-counts small,
+.happened-line small,
+.happened-days :is(figcaption, small) {
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.happened-days {
+  margin: 0;
+}
+.home .happened-days ol {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  align-items: end;
+  margin-top: var(--space-2);
+}
+.happened-days li {
+  display: grid;
+  grid-template-rows: 18px auto 20px;
+  justify-items: center;
+  min-width: 0;
+}
+/* Of many days the numbers are wider than their columns. */
+.happened-days[data-long] small {
+  display: flex;
+  justify-content: center;
+  width: 0;
+}
+.happened-days b {
+  font-size: var(--text-caption);
+  font-weight: 600;
+}
+.happened-days i {
+  align-self: end;
+  width: 60%;
+  max-width: 48px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 3px 3px 0 0;
+  background: var(--ink-2);
+  opacity: 0.55;
+}
+.happened-days li[data-today] i {
+  background: var(--action);
+  opacity: 1;
+}
+@media (forced-colors: active) {
+  .happened-days i {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}
+.happened-day h3 {
+  margin: 0 0 var(--space-1);
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.happened-line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+a.happened-line:hover > span {
+  text-decoration: underline;
+}
+.happened-line small {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+}
+@media (max-width: 920px) {
+  .home-now {
+    padding-inline: var(--space-3);
+  }
+}
+@media (max-width: 700px) {
+  .home-now.home-awaited > span {
+    height: 110px;
+  }
+}

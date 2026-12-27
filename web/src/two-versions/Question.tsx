@@ -8,7 +8,7 @@ import type {
   DesignSide,
   DesignWaiting,
 } from "../../../src/shared/design-questions";
-import { shortMoment } from "../home/since-sentence";
+import { shortMoment } from "../home/moment";
 import { differing, marked, titleOf } from "./version-fields";
 
 /** What a file is of, for one that is no record. */

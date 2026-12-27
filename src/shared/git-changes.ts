@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: MIT
+/** What reached the main branch, from the project's own Git: its first-parent
+ * line, on which a merge is one change and so is a commit made on it. Offline,
+ * and no host is known. Git is started here: for a trusted folder only. */
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  commonDirectory,
+  gitDirectoryOf,
+  workTreeRoot,
+} from "./git-folders.js";
+import { safeGit } from "./safe-git.js";
+
+export interface MainChange {
+  at: string;
+  title: string;
+  isMerge: boolean;
+  /** As its message has it: `#214`. */
+  number?: string;
+}
+export interface MainChanges {
+  /** The branch's own name. */
+  branch: string;
+  /** When each change since the time asked for came, the newest first. */
+  times: string[];
+  /** The newest changes, however old they are. */
+  latest: MainChange[];
+  /** Before this the history is not here (a shallow clone). */
+  knownFrom?: string;
+}
+
+const LIMIT = 16 * 1024 * 1024;
+/** Between the fields of a line, and after it. */
+const FIELD = "\x1f",
+  END = "\x1e";
+const usual = ["main", "master"];
+
+async function git(root: string, args: string[], signal?: AbortSignal) {
+  const done = await safeGit(args, {
+    cwd: root,
+    timeoutMs: 20_000,
+    maxBytes: LIMIT,
+    ...(signal ? { signal } : {}),
+  });
+  return done?.kind === "exited" && done.code === 0 ? done.stdout : undefined;
+}
+
+/** The branch the project calls its main one: what a remote has as its
+ * default, as last fetched, else `main` or `master`, else the one that is
+ * checked out. Of the remote's and one's own the one that has the other. It
+ * has no `ref` before the first commit. */
+async function mainBranch(root: string, signal?: AbortSignal) {
+  const refs = await git(
+    root,
+    [
+      "for-each-ref",
+      "--format=%(refname)%1f%(symref)",
+      "refs/remotes",
+      "refs/heads",
+    ],
+    signal,
+  );
+  if (refs === undefined) return undefined;
+  const all = refs
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.split(FIELD) as [name: string, leadsTo: string]);
+  const names = new Set(all.map(([name]) => name));
+  const remote = all.find(
+    ([name, leadsTo]) =>
+      /^refs\/remotes\/[^/]+\/HEAD$/.test(name) && names.has(leadsTo),
+  )?.[1];
+  const name = remote
+    ? remote.replace(/^refs\/remotes\/[^/]+\//, "")
+    : usual.find((one) => names.has(`refs/heads/${one}`));
+  if (name === undefined) {
+    const head = await git(
+      root,
+      ["symbolic-ref", "-q", "--short", "HEAD"],
+      signal,
+    );
+    return {
+      ref: all.length ? "HEAD" : undefined,
+      name: head?.trim() || "HEAD",
+    };
+  }
+  const own = `refs/heads/${name}`;
+  if (!remote) return { ref: own, name };
+  const isAhead =
+    names.has(own) &&
+    (await git(root, ["merge-base", "--is-ancestor", remote, own], signal)) !==
+      undefined;
+  return { ref: isAhead ? own : remote, name };
+}
+
+/** A merge says in its text what it brings; its subject says which branch. */
+function changeOf(line: string): MainChange {
+  const [at = "", parents = "", subject = "", body = ""] = line.split(FIELD);
+  const isMerge = parents.includes(" "),
+    said = isMerge ? body.split("\n").find((one) => one.trim()) : undefined,
+    number = /#\d+\b/.exec(subject)?.[0];
+  return {
+    at: new Date(at).toISOString(),
+    title: (said ?? subject.replace(/\s*\(#\d+\)$/, "")).trim().slice(0, 300),
+    isMerge,
+    ...(number ? { number } : {}),
+  };
+}
+
+/** The changes since `from`, and the newest `most`. Undefined where there is
+ * no Git, or it gave no answer. */
+export async function changesToMain(
+  root: string,
+  from: string,
+  most: number,
+  signal?: AbortSignal,
+): Promise<MainChanges | undefined> {
+  const tree = workTreeRoot(root),
+    folder = tree && gitDirectoryOf(tree);
+  if (!folder) return undefined;
+  const main = await mainBranch(root, signal);
+  if (!main) return undefined;
+  const { ref, name: branch } = main;
+  if (!ref) return { branch, times: [], latest: [] };
+  const log = (...args: string[]) =>
+    git(root, ["log", ref, "--first-parent", ...args, "--"], signal);
+  const [since, newest] = await Promise.all([
+    log(`--since=${from}`, `--format=%cI${FIELD}%H`),
+    log(`-n${most}`, `--format=%cI${FIELD}%P${FIELD}%s${FIELD}%b${END}`),
+  ]);
+  if (since === undefined || newest === undefined) return undefined;
+  const lines = since
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.split(FIELD) as [at: string, commit: string]);
+  const shallow = join(commonDirectory(folder), "shallow"),
+    oldest = lines.at(-1);
+  const isCut =
+    oldest &&
+    existsSync(shallow) &&
+    readFileSync(shallow, "utf8").split("\n").includes(oldest[1]);
+  return {
+    branch,
+    times: lines.map(([at]) => new Date(at).toISOString()),
+    latest: newest
+      .split(END)
+      .filter((one) => one.trim())
+      .map((one) => changeOf(one.trimStart())),
+    ...(isCut ? { knownFrom: new Date(oldest[0]).toISOString() } : {}),
+  };
+}

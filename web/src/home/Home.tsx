@@ -12,7 +12,11 @@ import { NeedsAttention } from "./NeedsAttention";
 import { EmptyVersion, NextToBuild } from "./NextToBuild";
 import { NotRead } from "./NotRead";
 import type { QuestionsWaiting } from "../questions/useQuestionsWaiting";
-import { Since } from "./Since";
+import type { Happened } from "../../../src/architecture/happened";
+import { sentenceOf } from "./happened-words";
+import { HappenedNow } from "./HappenedNow";
+import { periodsOf, useToday, type PeriodId } from "./periods";
+import { WhatHappened } from "./WhatHappened";
 import { useRead } from "./useRead";
 import { useOpenQuestion, WaitsForYou, withAnswers } from "./WaitsForYou";
 import "./home.css";
@@ -26,6 +30,7 @@ export function Home({
   waiting,
   onQuestion,
   designs,
+  cleanDesigns,
   onDesign,
   onDesigns,
   onCodeRead,
@@ -43,6 +48,8 @@ export function Home({
   onQuestion: (question: string) => void;
   /** What the last checks found in the designs. */
   designs: readonly DesignKnown[];
+  /** How many of them the last checks found nothing in. */
+  cleanDesigns: number;
   onDesign: (design: DesignKnown) => void;
   onDesigns: (first: DesignKnown) => void;
   onCodeRead: (completedRevision?: number) => void;
@@ -66,6 +73,22 @@ export function Home({
   const nextRead = useRead<PlanList>(planOf("next", nextShown), round);
   const wrong = useRead<PlanList>(planOf("attention", wrongShown), round);
   const question = useOpenQuestion(waiting);
+  const today = useToday();
+  const periods = periodsOf(today, data?.history?.since ?? null);
+  const [chosen, setPeriod] = useState<PeriodId>();
+  // Coming back, one is told what happened since; else the last days.
+  const period =
+    periods.find(({ id }) => id === (chosen ?? "visit")) ??
+    periods.find(({ id }) => id === "week")!;
+  const happened = useRead<Happened>(
+    planned && `happened?lines=6&bounds=${period.bounds.join()}`,
+    round,
+    "happened",
+  );
+  // Until those of another time are read, what stands there is of the one
+  // before, and says so.
+  const told =
+    periods.find(({ bounds }) => bounds[0] === happened.value?.since) ?? period;
   const next = withAnswers(nextRead, waiting);
   const first = next.value?.items[0];
   const record = useRead<{ data?: { acceptance?: unknown } }>(
@@ -78,6 +101,10 @@ export function Home({
   const reviews = useRead<{ gates: { accepted: number; targets: number }[] }>(
     data?.reviews ? "plan-versions/reviews" : null,
     round,
+  );
+  const isFirstKnown = !!(
+    (data || overview.error) &&
+    (waiting.list.value || waiting.list.error)
   );
   const retry = () => setAgain((n) => n + 1);
   const failed =
@@ -106,9 +133,28 @@ export function Home({
     );
   return (
     <section className="home" aria-label="Home" tabIndex={-1}>
-      {failed && <NotRead error={failed} rows={0} onRetry={retry} />}
+      {!begins && (
+        <div className="home-top">
+          {failed && <NotRead error={failed} rows={0} onRetry={retry} />}
+          <HappenedNow
+            sentence={sentenceOf(
+              nextRead.value?.version,
+              happened.value,
+              told,
+              waiting.count,
+            )}
+            isAwaited={
+              !isFirstKnown ||
+              !(nextRead.value || nextRead.error) ||
+              !(happened.value || happened.error)
+            }
+            found={happened.value}
+            cleanDesigns={designs.length ? 0 : cleanDesigns}
+          />
+        </div>
+      )}
       <div className="home-main">
-        {waiting.list.value || waiting.list.error ? (
+        {isFirstKnown ? (
           <>
             <WaitsForYou
               waiting={waiting}
@@ -147,6 +193,18 @@ export function Home({
       </div>
       {!begins && (
         <div className="home-beside">
+          <WhatHappened
+            read={happened}
+            periods={periods}
+            period={period}
+            told={told}
+            onPeriod={setPeriod}
+            you={waiting.list.value?.readAs ?? null}
+            onRecord={onRecord}
+            onQuestion={onQuestion}
+            onHistory={() => onPlan("changes")}
+            onRetry={retry}
+          />
           <NeedsAttention
             list={wrong}
             designs={designs}
@@ -164,15 +222,6 @@ export function Home({
             onWithoutCheck={() => onPlan("attention", { withoutCheck: true })}
             onRetry={retry}
           />
-          {data?.history ? (
-            <Since
-              history={data.history}
-              onOpen={onRecord}
-              onHistory={() => onPlan("changes")}
-            />
-          ) : (
-            <NotRead error={data?.errors.history} rows={3} onRetry={retry} />
-          )}
         </div>
       )}
     </section>

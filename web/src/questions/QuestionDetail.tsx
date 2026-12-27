@@ -8,7 +8,7 @@ import type {
   TakeBackResult,
 } from "../../../src/studio/questions-protocol";
 import { counted } from "../app-helpers";
-import { moment } from "../home/since-sentence";
+import { moment } from "../home/moment";
 import { Button } from "../ui/Button";
 import { AnswerField } from "./AnswerField";
 import { restoreAnswerDraft, useAnswerDraft } from "./answer-drafts";
