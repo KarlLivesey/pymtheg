@@ -1247,7 +1247,8 @@ agree. Records it is about wait for the answer only where `meanwhile` is `waits`
 A question asked in another worktree of the repository is listed too, with
 `askedIn`, as `Q1@worktree`. It can be answered and talked about like any other.
 The worktree that asked writes the answers into its plan at its next `questions`
-call or plan change, which then names them in `taken`.
+call or plan change, which then names them in `taken`. A decision changed in the
+plan stands over an answer given without knowing of that; `overruled` says which.
 
 `take-back` undoes one's own last answer while nobody has said anything since:
 what waited waits again. It takes `seen`, the answer's `turn`, so that a repeated

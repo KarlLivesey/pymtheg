@@ -4162,6 +4162,74 @@ test("plan versions: a decision or risk is done when settled; a requirement when
             );
           }
         }
+        // An answer given before the edit does not undo it: its giver could
+        // not know. The plan stands, both are told, and it can be said again.
+        let doors = 0;
+        const plans = (item) =>
+          changePlanVersion({ ...there, action: "plan", items: [item] });
+        for (const edited of [
+          async (item) => {
+            await plans({ item, title: "Navy", note: "Navy" });
+            await plans({ item, status: "accepted" });
+          },
+          async (item) => {
+            const file = join(
+              tree,
+              ".pymtheg/design/documents/architecture/plan.json",
+            );
+            const plan = JSON.parse(await readFile(file, "utf8"));
+            Object.assign(
+              plan.items.find(({ id }) => id === item),
+              { title: "Navy", detail: "Navy" },
+            );
+            await writeFile(file, JSON.stringify(plan, null, 2) + "\n");
+          },
+        ]) {
+          const { question: door } = await askQuestion({
+            ...there,
+            by: claude,
+            ask: askSchema.parse({ title: `Which door, ${doors++}?` }),
+          });
+          const door3 = `${door}@${name}`,
+            both = [
+              { ...there, question: door },
+              { ...inThird, question: door3 },
+            ];
+          const says = async (input) => {
+            const read = await readQuestion({ ...input, you: sam });
+            return [read.answer?.title, read.overruled?.title];
+          };
+          const { answer: red } = await answerQuestion({
+            ...there,
+            question: door,
+            by: sam,
+            reply: { words: "Red" },
+          });
+          await answerThere(door3, sam, { words: "Green" });
+          await edited(red.decision);
+          assert.deepEqual(await says(both[0]), ["Navy", "Green"]);
+          const [late] = await takeAnswers(there);
+          assert.deepEqual(
+            [late.answer, late.overruled],
+            ["Navy", { title: "Green", by: "Sam" }],
+          );
+          for (const input of both) {
+            assert.deepEqual(await says(input), ["Navy", "Green"]);
+            await assert.rejects(takeBackAnswer({ ...input, by: sam }), {
+              message: /changed in the plan since this answer/,
+            });
+          }
+          assert.deepEqual(await take(), []);
+          // Over the edit it decides, and so does what follows on it.
+          const again = await answerThere(door3, sam, { words: "Green" });
+          assert.equal(again.replaced, "Navy");
+          await answerThere(door3, pat, { words: "Blue" });
+          for (const input of both)
+            assert.deepEqual(await says(input), ["Blue", undefined]);
+          assert.deepEqual(await take(), [[door, "Blue"]]);
+          for (const input of both)
+            assert.deepEqual(await says(input), ["Blue", undefined]);
+        }
         // Given at once, each is there, with a number of its own; and said
         // again after it was taken, it is known.
         const { question: many } = await askQuestion({

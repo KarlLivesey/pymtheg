@@ -5,6 +5,7 @@
  * belong to that list alone. Given elsewhere, it is kept loose: it names the
  * answer it speaks of, and which of an offer's choices it takes by place. A
  * list is made of them each time it is read. */
+import { hash } from "../shared/identity.js";
 import {
   conversation,
   turnsOf,
@@ -20,6 +21,8 @@ export type Loose = Answer & {
   agreesTo?: string | undefined;
   takesOneBack?: string | undefined;
   chooses?: { of: string; place: number } | undefined;
+  /** What stood where it was given (`wordingOf`); none where nothing did. */
+  over?: string | undefined;
 };
 /** The question itself, which can offer choices as an answer can. */
 const theQuestion = "question";
@@ -27,16 +30,29 @@ const theQuestion = "question";
 export const idOf = ({ id, at, by }: Pick<Answer, "id" | "at" | "by">) =>
   id ?? `${at} ${by.is} ${by.name.trim().toLowerCase()}`;
 
+/** What tells one wording from another. */
+export const wordingOf = ({ title, text }: { title: string; text: string }) =>
+  hash(JSON.stringify([title, text]));
+
+/** Somebody edited the decision that the answers made. */
+export interface Edit {
+  /** What stands since, by its wording; none where that is not accepted. */
+  stands: string | undefined;
+  /** What stood where each answer was given that the plan does not have yet.
+   * Of one that is not in it, whoever gives it knows what stands. */
+  over: ReadonlyMap<string, string | undefined>;
+}
 /** What `answers` change of the decision that `known`, the ones the plan has,
  * made there: another turn settles it now, or the turn that did is taken back.
- * Taking back changes nothing where somebody edited the decision (`isEdited`).
- * With neither, the plan keeps what it says. */
+ * An edited decision is changed only by an answer given over it: who answered
+ * before could not know of it. With neither, the plan keeps what it says. */
 export function decisionAfter(
   asked: Asked,
   known: readonly Answer[],
   answers: readonly Answer[],
-  isEdited: boolean,
+  edit: Edit | undefined,
 ) {
+  const has = new Set(known.map(idOf));
   const decided = (list: readonly Answer[]) => {
     const { settled } = conversation(asked, list);
     const given = settled?.isDecision ? list[settled.turn - 1]! : undefined;
@@ -44,12 +60,22 @@ export function decisionAfter(
   };
   const was = decided(known),
     is = decided(answers);
-  const isNew = !!is && !known.some((turn) => idOf(turn) === is.id);
+  /** Once one was given over the edit, those that follow go on from it. */
+  const isGivenOver = ({ stands, over }: Edit) =>
+    answers.some((answer, index) => {
+      const id = idOf(answer);
+      return (
+        !has.has(id) &&
+        (!over.has(id) || over.get(id) === stands) &&
+        decided(answers.slice(0, index + 1))?.id === id
+      );
+    });
+  const isNews = !!is && !has.has(is.id);
   return {
     is,
-    isNew,
+    isNew: isNews && (!edit || isGivenOver(edit)),
     isTakenBack:
-      !isNew && !!was && was.id !== is?.id && !isEdited && !was.given.afterEdit,
+      !isNews && !!was && was.id !== is?.id && !edit && !was.given.afterEdit,
   };
 }
 
@@ -106,7 +132,8 @@ export function together(
       [theQuestion, asked.choices ?? []],
     ]);
   for (const { agreesTo, takesOneBack, chooses, ...answer } of inOrder) {
-    const next: Answer = answer;
+    const next: Answer & Pick<Loose, "over"> = answer;
+    delete next.over;
     const spokenOf = agreesTo ?? takesOneBack ?? chooses?.of;
     const place = spokenOf === undefined ? 0 : places.get(spokenOf);
     const choice = chooses && offered.get(chooses.of)?.[chooses.place]?.id;

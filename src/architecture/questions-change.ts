@@ -5,7 +5,12 @@
  * Every change is one checkpoint, made again on the newer plan when another
  * writer saved first. A repeated question or answer saves nothing. */
 import { projectRoot } from "./code-links-store.js";
-import { decisionAfter, idOf, loosened } from "./question-together.js";
+import {
+  decisionAfter,
+  idOf,
+  loosened,
+  wordingOf,
+} from "./question-together.js";
 import {
   betweenCheckouts,
   canTake,
@@ -69,7 +74,6 @@ import {
   type Question,
   decisionOf,
   restingOn,
-  isAsDecided,
   questions,
   whyNotTakenBack,
 } from "./questions-read.js";
@@ -348,7 +352,7 @@ function publish(
     answers,
     isSetAside: question.stands === "set-aside",
     ...(answer ? { stands: { title: answer.title, text: answer.text } } : {}),
-    isEdited: question.isEdited,
+    isEdited: !!question.edit,
     holdsUp: waitsFor !== null && !answer ? heldUp(record.id).length : 0,
     built: builtUnder(now, question).slice(0, 50),
   });
@@ -469,14 +473,13 @@ function settling(
   records: PlanRecordInput[];
   fields: Record<string, Partial<PlanItem>>;
 } {
-  const { record, asked } = question,
-    own = decisionOf(now, record.id),
-    isEdited = !isAsDecided(now, question);
+  const { record, asked, edit } = question,
+    own = decisionOf(now, record.id);
   const { is, isNew, isTakenBack } = decisionAfter(
     asked,
     questionFields(record).answers,
     answers,
-    isEdited,
+    edit,
   );
   const item =
     own ?? freeId(now, (n) => decisionId(record.id) + (n > 1 ? `-${n}` : ""));
@@ -507,7 +510,7 @@ function settling(
     fields: {
       [record.id]: {
         answers:
-          isNew && isEdited
+          isNew && edit
             ? answers.map((turn) =>
                 idOf(turn) === is?.id ? { ...turn, afterEdit: true } : turn,
               )
@@ -520,14 +523,13 @@ function settling(
 /** Gives an answer to another checkout's question, for that one to take. */
 const give = (
   { root }: Reading,
-  { asked, talk }: Question,
+  { asked, talk, answer }: Question,
   answers: readonly Answer[],
 ) =>
-  giveAnswer(
-    root,
-    talk.name,
-    loosened(answers.at(-1)!, turnsOf(asked, answers)),
-  );
+  giveAnswer(root, talk.name, {
+    ...loosened(answers.at(-1)!, turnsOf(asked, answers)),
+    ...(answer ? { over: wordingOf(answer) } : {}),
+  });
 
 export interface TakenAnswer {
   question: string;
@@ -536,6 +538,9 @@ export interface TakenAnswer {
   by?: string;
   /** What is built on what was decided before. */
   built?: string[];
+  /** An answer decided this without knowing that the plan was changed. The
+   * plan stands. */
+  overruled?: NonNullable<Question["overruled"]>;
 }
 /** Writes into the plan what other checkouts answered to questions asked here,
  * or took back, and brings what was said there. Only the question and its
@@ -593,6 +598,11 @@ const publishAgain = (
     }
     return isHere;
   });
+/** Whether what was last decided is an answer the plan does not have yet. */
+const isLate = ({ said, answers, known }: Question) => {
+  const last = said.settled && answers[said.settled.turn - 1];
+  return !!last && !known.some((one) => idOf(one) === idOf(last));
+};
 function takeOne(
   input: WriteInput,
   name: string,
@@ -612,13 +622,14 @@ function takeOne(
             was?.isDecision && was.title !== question.answer?.title
               ? builtUnder(now, question)
               : [],
+          overruled: isLate(question) ? question.overruled : undefined,
           change: settling(now, question, question.answers),
         };
       }
       return undefined;
     });
     if (!found) return undefined;
-    const { id, question, change, revision, built } = found,
+    const { id, question, change, revision, built, overruled } = found,
       { record, answer, answers, isNews } = question;
     if (isNews)
       await save(
@@ -638,6 +649,7 @@ function takeOne(
       ...(answer ? { answer: answer.title } : {}),
       ...(answer?.by ? { by: answer.by.name } : {}),
       ...(built.length ? { built } : {}),
+      ...(overruled ? { overruled } : {}),
     };
   });
 }

@@ -15,6 +15,9 @@ import {
   idOf,
   loosened,
   together,
+  wordingOf,
+  type Edit,
+  type Loose,
 } from "./question-together.js";
 import { newPlanItem } from "./planning.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
@@ -125,6 +128,8 @@ export interface QuestionDetail {
   canTakeBack?: true;
   resolved?: TalkStands["resolved"];
   askedIn?: string;
+  /** An answer decided this before the plan was changed to what stands. */
+  overruled?: { title: string; by?: string };
   asked: Asked;
   /** The choices that count now, and who offered them. */
   offer?: Pick<Answer, "pick" | "meanwhile"> & {
@@ -230,10 +235,12 @@ export interface Question {
   /** Another checkout gave an answer, or took one back, that the plan here
    * does not have yet. */
   isNews: boolean;
-  /** Its decision was edited in the plan that has it, after the answers that
-   * plan has (`known`). */
-  isEdited: boolean;
+  /** The answers the plan has that it was asked in. */
   known: readonly Answer[];
+  /** Its decision was edited there after them. */
+  edit?: Edit;
+  /** What was last decided in an answer, where the plan says otherwise since. */
+  overruled?: { title: string; by?: string };
   /** The other checkout that asked it: it writes the answers into its plan,
    * also where Git has brought the question here. */
   owner?: Owner;
@@ -260,6 +267,13 @@ const has = (list: readonly Answer[], answer: Answer) =>
 type Wording = Pick<StandingAnswer, "title" | "text" | "decision">;
 const saysTheSame = (a: Wording | undefined, b: Wording | undefined) =>
   a?.title === b?.title && a?.text === b?.text;
+const editOf = (
+  stands: Wording | undefined,
+  loose: readonly Loose[],
+): Edit => ({
+  stands: stands && wordingOf(stands),
+  over: new Map(loose.map(({ id, over }) => [id, over])),
+});
 /** What stands, and for whom the question waits then, when `answers` came to
  * those the plan has (`known`). What the plan says (`planned`) stands until
  * they change its decision, by the rule that writes it there; so it reads the
@@ -270,12 +284,12 @@ function standing(
     known,
     answers,
     said,
-    isEdited,
-  }: Pick<Question, "asked" | "known" | "answers" | "said" | "isEdited">,
+    edit,
+  }: Pick<Question, "asked" | "known" | "answers" | "said" | "edit">,
   planned: Wording | undefined,
-): { answer: StandingAnswer | undefined; settledFor: string | null } {
+): Pick<Question, "answer" | "overruled"> & { settledFor: string | null } {
   const { settled } = said;
-  const { isNew, isTakenBack } = decisionAfter(asked, known, answers, isEdited);
+  const { isNew, isTakenBack } = decisionAfter(asked, known, answers, edit);
   // Words that decide nothing are in no record: the last ones stand.
   const isTold =
     settled &&
@@ -285,17 +299,24 @@ function standing(
       : !has(known, answers[settled.turn - 1]!));
   const stands: Wording | undefined =
     isNew || isTakenBack || isTold ? settled : planned;
+  const by = settled && answers[settled.turn - 1]?.by.name;
   return {
-    answer:
-      stands &&
-      (settled && saysTheSame(stands, settled)
-        ? {
-            ...(planned?.decision && stands === planned
-              ? { decision: planned.decision }
-              : {}),
-            ...answerOfTurn(turnsOf(asked, answers), settled),
-          }
-        : stands),
+    ...(stands
+      ? {
+          answer:
+            settled && saysTheSame(stands, settled)
+              ? {
+                  ...(planned?.decision && stands === planned
+                    ? { decision: planned.decision }
+                    : {}),
+                  ...answerOfTurn(turnsOf(asked, answers), settled),
+                }
+              : stands,
+        }
+      : {}),
+    ...(edit && !isNew && settled?.isDecision
+      ? { overruled: { title: settled.title, ...(by ? { by } : {}) } }
+      : {}),
     settledFor: stands
       ? settled
         ? said.waitsFor
@@ -364,14 +385,15 @@ function fromOwner(
 ): Question {
   const { asked, answers: known, stands, isSetAside } = owner.copy;
   const turns = turnsOf(asked, own?.answers ?? []);
-  const answers = together(asked, known, [
-      ...(own?.answers ?? []).map((answer) => loosened(answer, turns)),
-      ...between.loose,
-    ]),
+  const loose = [
+    ...(own?.answers ?? []).map((answer) => loosened(answer, turns)),
+    ...between.loose,
+  ];
+  const answers = together(asked, known, loose),
     said = conversation(asked, answers);
-  const { isEdited } = owner.copy;
-  const { answer, settledFor } = standing(
-    { asked, known, answers, said, isEdited },
+  const edit = owner.copy.isEdited ? editOf(stands, loose) : undefined;
+  const { settledFor, ...standsThere } = standing(
+    { asked, known, answers, said, ...(edit ? { edit } : {}) },
     stands,
   );
   return withTalk(
@@ -383,15 +405,15 @@ function fromOwner(
       said,
       settledBy: own?.settledBy ?? [],
       isNews: answers !== known,
-      isEdited,
       known,
+      ...(edit ? { edit } : {}),
       talk: {
         name: talkName(record.id, asked),
         places: talkPlaces(root, between),
       },
       owner,
       isInPlan: !!own,
-      ...(answer ? { answer } : {}),
+      ...standsThere,
     },
     settledFor,
     isSetAside,
@@ -422,12 +444,11 @@ export function questionFrom(
     : together(asked, fields.answers, between.loose);
   const known = fields.answers,
     isNews = answers !== known,
-    said = conversation(asked, answers),
-    isEdited = !isAsDecided(now, { record, asked });
+    said = conversation(asked, answers);
   const own = decisionOf(now, record.id);
   // The plan has the last word: another record can settle a question, and an
   // edited decision settles none until it is accepted again.
-  const planned = () => {
+  const inPlan = () => {
     const decision =
       own !== undefined && settledBy.includes(own) ? own : settledBy[0];
     const held = decision && plan.records.record(decision);
@@ -435,9 +456,13 @@ export function questionFrom(
     const { settled } = conversation(asked, known);
     return settled?.isDecision ? undefined : settled;
   };
-  const { answer, settledFor } = standing(
-    { asked, known, answers, said, isEdited },
-    status === "answered" ? planned() : undefined,
+  const planned = status === "answered" ? inPlan() : undefined,
+    edit = isAsDecided(now, { record, asked })
+      ? undefined
+      : editOf(planned, between.loose);
+  const { settledFor, ...stands } = standing(
+    { asked, known, answers, said, ...(edit ? { edit } : {}) },
+    planned,
   );
   return withTalk(
     {
@@ -447,13 +472,13 @@ export function questionFrom(
       said,
       settledBy,
       isNews,
-      isEdited,
       known,
+      ...(edit ? { edit } : {}),
       isInPlan: true,
       talk: { name, places: talkPlaces(root, between) },
-      ...(answer ? { answer } : {}),
+      ...stands,
     },
-    !isNews && status === "answered" && !answer ? null : settledFor,
+    !isNews && status === "answered" && !stands.answer ? null : settledFor,
     status === "superseded",
   );
 }
@@ -529,7 +554,7 @@ export function whyNotTakenBack(
   question: Question,
   by: Who,
 ): string | undefined {
-  const { record, answers, known, isEdited, said, stands, talk } = question,
+  const { record, asked, answers, known, edit, said, stands, talk } = question,
     last = answers.at(-1);
   if (!last || last.takesBack || stands === "set-aside")
     return `${record.id} has no answer to take back.`;
@@ -543,10 +568,10 @@ export function whyNotTakenBack(
   if (
     said.settled?.turn === answers.length &&
     said.settled.isDecision &&
-    (last.afterEdit || isEdited)
+    (last.afterEdit || edit)
   ) {
-    // The plan has it already, and was edited then; or it comes to that.
-    const isBefore = last.afterEdit || !has(known, last);
+    const isBefore =
+      last.afterEdit || decisionAfter(asked, known, answers, edit).isNew;
     return `The decision was changed in the plan ${isBefore ? "before" : "since"} this answer. Give another answer instead.`;
   }
   return undefined;
@@ -827,6 +852,7 @@ export async function readQuestion(
         : {}),
       ...(question.resolved ? { resolved: question.resolved } : {}),
       ...(question.owner ? { askedIn: question.owner.from.name } : {}),
+      ...(question.overruled ? { overruled: question.overruled } : {}),
       asked,
       ...(offer
         ? {

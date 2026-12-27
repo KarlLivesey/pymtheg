@@ -61,6 +61,7 @@ const looseSchema = z.object({
   agreesTo: id.optional(),
   takesOneBack: id.optional(),
   chooses: z.object({ of: id, place: z.number().int().min(0) }).optional(),
+  over: z.string().max(100).optional(),
 });
 const copyFile = "question.json",
   looseFile = /^(\d{8}T\d{9}Z-[0-9a-f]{12})\.answer\.json$/;

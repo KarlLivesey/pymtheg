@@ -130,10 +130,15 @@ const unreadLines = (unread: readonly string[] = []) =>
     (folder) =>
       `Cannot read the worktree ${folder} from here: its questions come only through Git.`,
   );
+const overruledWords = (
+  { title, by }: NonNullable<TakenAnswer["overruled"]>,
+  stands: string | undefined,
+) =>
+  `${by ?? "Somebody"} answered “${title}” before the decision was changed in the plan. ${stands === undefined ? "What it says there is not accepted yet." : `“${stands}” stands; answer again if it should not.`}`;
 export const takenLines = (taken: readonly TakenAnswer[]) =>
   taken.map(
-    ({ question, title, answer, by, built }) =>
-      `Taken from another worktree: ${question} ${title}: ${answer === undefined ? "open again" : `${by ? `${by}: ` : ""}${answer}`}.${built ? ` ${built.join(", ")} built already, for the answer before.` : ""}`,
+    ({ question, title, answer, by, built, overruled }) =>
+      `Taken from another worktree: ${question} ${title}: ${answer === undefined ? "open again" : `${by ? `${by}: ` : ""}${answer}`}.${built ? ` ${built.join(", ")} built already, for the answer before.` : ""}${overruled ? ` ${overruledWords(overruled, answer)}` : ""}`,
   );
 /** Where what was said to a question goes. */
 const goesTo = (askedIn: string | undefined) =>
@@ -213,6 +218,9 @@ function detailLines(detail: QuestionDetail): string[] {
             ? indented(answer.text)
             : []),
         ]
+      : []),
+    ...(detail.overruled
+      ? [overruledWords(detail.overruled, answer?.title)]
       : []),
     ...detail.alsoAnsweredBy.map((record) => `Settled by ${record}`),
     ...(waitsFor
