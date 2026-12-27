@@ -11,10 +11,12 @@ import { askSchema, replySchema, type Who } from "../architecture/question.js";
 import {
   answerQuestion,
   askQuestion,
+  takeAnswers,
   takeBackAnswer,
   withdrawQuestion,
   writeToQuestion,
   type AnsweredQuestion,
+  type TakenAnswer,
 } from "../architecture/questions-change.js";
 import {
   listQuestions,
@@ -57,6 +59,7 @@ export const questionsUsage = `pymtheg questions [SUBCOMMAND] [--root DIRECTORY]
                                          agent says so waits for a person to agree
   reopen QUESTION [TEXT]                 it is not resolved
   withdraw QUESTION [--reason TEXT]      set it aside; nothing waits for it any more
+A question asked in another worktree of this repository is there too, as Q1@WORKTREE.
 You are a person, called as in Git's user.name if you trust this project, or --by NAME.
 An agent says so: --agent NAME.
 `;
@@ -97,6 +100,7 @@ const target = (waitsFor: string) =>
 function rowLines(row: QuestionRow): string[] {
   const { question, title, pick, holdsUp, answer, answeredBy, became } = row;
   const facts = [
+    ...(row.askedIn ? [`asked in ${row.askedIn}`] : []),
     ...(row.waitsFor && !row.waitsForYou
       ? [`waits for ${target(row.waitsFor)}`]
       : []),
@@ -110,6 +114,7 @@ function rowLines(row: QuestionRow): string[] {
           `${answeredBy ? `${answeredBy}${row.agreedWith ? ` agreed with ${row.agreedWith}` : ""}: ` : ""}${answer}`,
         ]
       : []),
+    ...(row.before ? [`before: ${row.before.title} (${row.before.by})`] : []),
     ...resolvedWords(row.resolved),
     ...Object.entries(became ?? {}).map(
       ([state, count]) => `${count} ${state}`,
@@ -120,10 +125,33 @@ function rowLines(row: QuestionRow): string[] {
     ...(facts.length ? [`      ${facts.join(" · ")}`] : []),
   ];
 }
+const unreadLines = (unread: readonly string[] = []) =>
+  unread.map(
+    (folder) =>
+      `Cannot read the worktree ${folder} from here: its questions come only through Git.`,
+  );
+const overruledWords = (
+  { title, by }: NonNullable<TakenAnswer["overruled"]>,
+  stands: string | undefined,
+) =>
+  `${by ?? "Somebody"} answered “${title}” before the decision was changed in the plan. ${stands === undefined ? "What it says there is not accepted yet." : `“${stands}” stands; answer again if it should not.`}`;
+export const takenLines = (taken: readonly TakenAnswer[]) =>
+  taken.map(
+    ({ question, title, answer, by, built, overruled }) =>
+      `Taken from another worktree: ${question} ${title}: ${answer === undefined ? "open again" : `${by ? `${by}: ` : ""}${answer}`}.${built ? ` ${built.join(", ")} built already, for the answer before.` : ""}${overruled ? ` ${overruledWords(overruled, answer)}` : ""}`,
+  );
+/** Where what was said to a question goes. */
+const goesTo = (askedIn: string | undefined) =>
+  askedIn
+    ? `${askedIn} takes it into its plan when it next looks at its questions.`
+    : "It is in the plan and goes with it into Git.";
 function listLines(list: QuestionList): string[] {
   const { waitsForYou, waitsForOthers, answered, setAside, items } = list;
   if (!waitsForYou && !waitsForOthers && !answered && !setAside)
-    return ["No questions yet. Ask one: pymtheg questions ask TITLE"];
+    return [
+      "No questions yet. Ask one: pymtheg questions ask TITLE",
+      ...unreadLines(list.unread),
+    ];
   const parts: [string, QuestionRow[]][] = [
     [`${waitsForYou} for you`, items.filter((one) => one.waitsForYou)],
     [
@@ -140,6 +168,7 @@ function listLines(list: QuestionList): string[] {
     ...parts.flatMap(([heading, rows], index) =>
       rows.length || index === 0 ? [heading, ...rows.flatMap(rowLines)] : [],
     ),
+    ...unreadLines(list.unread),
     ...(list.nextOffset === null
       ? []
       : [`More: pymtheg questions --offset ${list.nextOffset}`]),
@@ -189,6 +218,9 @@ function detailLines(detail: QuestionDetail): string[] {
             ? indented(answer.text)
             : []),
         ]
+      : []),
+    ...(detail.overruled
+      ? [overruledWords(detail.overruled, answer?.title)]
       : []),
     ...detail.alsoAnsweredBy.map((record) => `Settled by ${record}`),
     ...(waitsFor
@@ -251,8 +283,8 @@ function answeredLine(done: AnsweredQuestion): string {
   if (waitsFor)
     return `Added to ${question}. It waits for ${target(waitsFor)} now.`;
   return answer?.decision
-    ? `Decided ${question}: ${answer.title} (${answer.decision})${done.replaced ? `, instead of ${done.replaced}` : ""}. It is in the plan and goes with it into Git.`
-    : `Answered ${question}. It is in the plan and goes with it into Git.`;
+    ? `Decided ${question}: ${answer.title} (${answer.decision})${done.replaced ? `, instead of ${done.replaced}` : ""}. ${goesTo(done.askedIn)}`
+    : `Answered ${question}. ${goesTo(done.askedIn)}`;
 }
 
 const options = {
@@ -364,6 +396,12 @@ export async function questionsCommand(
       signal,
       source: "Saved with pymtheg questions",
     };
+    // What others answered meanwhile. A checkout that cannot be written to
+    // shows it all the same.
+    const taken = await takeAnswers(common).catch((error: unknown) => {
+      if (isWrite) throw error;
+      return [];
+    });
     let data: object, lines: string[];
     if (sub === "ask") {
       if ((first === undefined) === (values.file === undefined))
@@ -455,7 +493,7 @@ export async function questionsCommand(
       lines = [
         done.already
           ? `${done.question} says that already.`
-          : `Written under ${done.question}${done.waitsFor ? `. It waits for ${target(done.waitsFor)}` : ""}. It goes with the design into Git.`,
+          : `Written under ${done.question}${done.waitsFor ? `. It waits for ${target(done.waitsFor)}` : ""}. It goes ${done.askedIn ? `to ${done.askedIn}, and from there ` : ""}with the design into Git.`,
       ];
     } else if (sub === "read") {
       const { "talk-offset": from } = number("talk-offset");
@@ -481,8 +519,13 @@ export async function questionsCommand(
     }
     process.stdout.write(
       json
-        ? JSON.stringify({ ...data, command: sub, exitCode: 0 }) + "\n"
-        : lines.join("\n") + "\n",
+        ? JSON.stringify({
+            ...data,
+            ...(taken.length ? { taken } : {}),
+            command: sub,
+            exitCode: 0,
+          }) + "\n"
+        : [...takenLines(taken), ...lines].join("\n") + "\n",
     );
     return 0;
   } catch (error) {

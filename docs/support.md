@@ -773,7 +773,10 @@ Questions and answers go into Git with the plan. Earlier releases keep them,
 but show neither choices nor an answer that is no decision. Where two
 people answer the same question on two machines, one of them has to choose which
 goes on, as for any record changed twice. Names are as
-given: nothing proves who wrote. Talk under a question
+given: nothing proves who wrote. Worktrees of one
+repository see each other's questions at once, through ignored files in
+`.pymtheg/shared/talk/`; what stands only in a worktree goes when it is deleted.
+Talk under a question
 is one file per message in `.pymtheg/design/talk/`; 0.9.19 keeps these files
 and does not show them. Studio, `plan item`
 and MCP `read_architecture` show one status for a record: as the open version

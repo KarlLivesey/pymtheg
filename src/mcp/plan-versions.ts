@@ -22,6 +22,7 @@ import * as graphJobs from "./graph-jobs.js";
 import * as linkJobs from "./links-jobs.js";
 import * as agentWorkspace from "./workspace.js";
 import { loadDesignTextForRead } from "../architecture/design-read.js";
+import { takeAnswers } from "../architecture/questions-change.js";
 import { projectRoot } from "../architecture/code-links-store.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import { planBuildOrder, workKinds } from "../architecture/plan-next.js";
@@ -499,6 +500,14 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
         // subdirectory reads the project above it.
         const root = await projectRoot(workspace.root);
         const designLoaded = !writes;
+        // What other worktrees answered to questions asked here.
+        const taken = writes
+          ? await takeAnswers({
+              root,
+              signal: ctx.mcpReq.signal,
+              source: "Saved over MCP (plan_versions)",
+            })
+          : [];
         if (designLoaded) await loadDesignTextForRead(root);
         // A read whose answer uses no code (no code links, no planned
         // locations, or no plan) neither syncs nor waits for auto-sync.
@@ -841,7 +850,10 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
               };
           }
         }
-        const result = output(body);
+        const result = output({
+          ...body,
+          ...(taken.length ? { taken } : {}),
+        });
         if (
           Buffer.byteLength(JSON.stringify(result)) >
           agentLimits.linkResponseBytes
