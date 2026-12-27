@@ -255,29 +255,6 @@ try {
   await expect(
     compare.getByRole("list", { name: "Catalogue changes" }),
   ).toContainText("function:R1 function changed: report · fields /returns");
-  // One that the network broke off gives way to the next: it is not asked
-  // again behind it, to come late and take its place.
-  await page.clock.install();
-  let asked = 0;
-  const comparisons = "**/api/architecture/catalogue-compare?*";
-  await page.route(comparisons, (route) =>
-    ++asked === 1 ? route.abort() : route.continue(),
-  );
-  const press = () =>
-    compare.getByRole("button", { name: "Compare", exact: true }).click();
-  const broken = page.waitForEvent("requestfailed");
-  await press();
-  await broken;
-  const answered = page.waitForResponse(comparisons);
-  await press();
-  await answered;
-  await page.clock.runFor(10_000);
-  assert.equal(asked, 2);
-  // Alone it is asked again by itself.
-  asked = 0;
-  await press();
-  await page.clock.runFor(10_000);
-  await expect.poll(() => asked).toBe(2);
   console.log(
     "Planning GUI: changed-contract evidence is flagged, unknown links are rejected, and requirement-heading names resolve without copying IDs.",
   );

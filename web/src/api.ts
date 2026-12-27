@@ -220,13 +220,19 @@ function nextChance(pause: number | undefined, signal: AbortSignal) {
     if (signal.aborted) stop();
   });
 }
-/** A read that got no answer, as the network changed or Studio was away, is
- * asked again by itself. While Studio is away the page says so in one place;
- * where it is there and still does not answer, the reader says it. */
-async function readAgain(read: () => Promise<unknown>, signal: AbortSignal) {
+/** Reads something the page shows, and asks again by itself where no answer
+ * came, as the network changed or Studio was away. While it is away the page
+ * says so in one place; where it is there and still does not answer, this
+ * fails as `api` does.
+ *
+ * An answer can come long after it was asked for. Whoever calls this promises
+ * to end the read by `signal` as soon as they ask for something newer, or go
+ * away: an effect with a controller of its own, ended in its clean-up, and
+ * with all the answer depends on among its dependencies. Others use `api`. */
+export async function readUntilAnswered(path: string, signal: AbortSignal) {
   for (let tries = 0; ; tries++) {
     try {
-      return await read();
+      return await api(path, undefined, signal);
     } catch (error) {
       const isLast = isConnected && tries >= pauses.length;
       if (!(error instanceof NoAnswer) || isLast) throw error;
@@ -261,15 +267,15 @@ export async function api(
   signal?: AbortSignal,
   progress?: (message: string) => void,
 ): Promise<unknown> {
-  // Asked again it can come late: only where its owner can call it off.
-  if (data === undefined)
-    return signal
-      ? readAgain(() => apiJson(path, undefined, signal, progress), signal)
-      : apiJson(path, undefined, undefined, progress);
-  return apiJson(path, { body: JSON.stringify(data) }, signal, progress);
+  return apiJson(
+    path,
+    data === undefined ? undefined : { body: JSON.stringify(data) },
+    signal,
+    progress,
+  );
 }
 
-/** Send a GET or a POST with an already serialized JSON body, once. */
+/** Send a GET or a POST with an already serialized JSON body. */
 export async function apiJson(
   path: string,
   post: { body: string } | undefined,

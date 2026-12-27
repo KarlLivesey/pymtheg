@@ -9,7 +9,7 @@ import type {
 } from "../../src/studio/code-graph-folders";
 import type { FocusView } from "../../src/studio/code-graph-focus";
 import type { FolderView, Level, LevelData } from "./code-graph-draw";
-import { api, ApiError } from "./api";
+import { ApiError, readUntilAnswered } from "./api";
 
 /** Nodes and links arrive separately. A write during either read invalidates it. */
 type FolderRead<T> = T & { snapshot: string | null };
@@ -101,7 +101,7 @@ export function useGraphLevel(level: Level, codeChanges: number) {
 
   useEffect(() => {
     const abort = new AbortController();
-    void api("code-graph/status", undefined, abort.signal)
+    void readUntilAnswered("code-graph/status", abort.signal)
       .then((s) => {
         if (abort.signal.aborted) return;
         setStatusError("");
@@ -140,17 +140,16 @@ export function useGraphLevel(level: Level, codeChanges: number) {
     // A planned item's parts come from the plan the view already has.
     if (level.type === "plan") return;
     if (level.type === "focus" || level.type === "path")
-      api(
+      readUntilAnswered(
         level.type === "focus"
           ? `code-graph/focus?id=${encodeURIComponent(level.id)}&direction=${level.direction}&depth=${level.depth}`
           : `code-graph/path?from=${encodeURIComponent(level.from)}&to=${encodeURIComponent(level.to)}&depth=${level.depth}`,
-        undefined,
         abort.signal,
       )
         .then((d) => show(d as FocusView))
         .catch(fail);
     else if (level.type === "file")
-      api(
+      readUntilAnswered(
         "code-graph/file?path=" +
           encodeURIComponent(level.path) +
           (level.anchor
@@ -158,7 +157,6 @@ export function useGraphLevel(level: Level, codeChanges: number) {
             : level.page
               ? `&page=${level.page}`
               : ""),
-        undefined,
         abort.signal,
       )
         .then((d) => show(d as FileView))
@@ -177,14 +175,12 @@ export function useGraphLevel(level: Level, codeChanges: number) {
         // A new index can land between these requests. Retry the pair once
         // without waiting for the workspace notification or mixing versions.
         for (let attempt = 0; attempt < 2; attempt++) {
-          const nodes = api(
+          const nodes = readUntilAnswered(
             "code-graph/folder" + query,
-            undefined,
             abort.signal,
           );
-          const links = api(
+          const links = readUntilAnswered(
             "code-graph/folder-links" + query,
-            undefined,
             abort.signal,
           ).catch((error: unknown) => {
             fail(error);

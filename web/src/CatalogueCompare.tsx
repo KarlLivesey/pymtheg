@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "./api";
 import { Button } from "./ui/Button";
 
@@ -55,37 +55,26 @@ export function CatalogueCompare({
   } | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    const request = new AbortController(),
-      { signal } = request;
-    api(
-      "architecture/catalogue-revisions?" + query({ revision, path }),
-      undefined,
-      signal,
-    )
+    let live = true;
+    api("architecture/catalogue-revisions?" + query({ revision, path }))
       .then((value) => {
-        if (signal.aborted) return;
+        if (!live) return;
         const found = (value as { revisions: string[] }).revisions;
         setOthers(found);
         setOther((old) => (found.includes(old) ? old : (found[0] ?? "")));
       })
-      .catch(() => signal.aborted || setOthers([]));
-    return () => request.abort();
+      .catch(() => live && setOthers([]));
+    return () => {
+      live = false;
+    };
   }, [revision, path]);
-  // A comparison ends the one before it, and leaving ends them all.
-  const comparing = useRef<AbortController>(null);
-  useEffect(() => () => comparing.current?.abort(), [revision, path]);
   if (!others.length) return null;
-  const read = (to: string, offset: number) => {
-    comparing.current?.abort();
-    const { signal } = (comparing.current = new AbortController());
-    return api(
+  const read = (to: string, offset: number) =>
+    api(
       "architecture/catalogue-compare?" +
         query({ revision, from: path, to, offset }),
-      undefined,
-      signal,
     )
       .then((value) => {
-        if (signal.aborted) return;
         const page = value as Comparison;
         setError("");
         setShown((before) =>
@@ -100,11 +89,9 @@ export function CatalogueCompare({
             : { to, comparison: page },
         );
       })
-      .catch((e: unknown) => {
-        if (!signal.aborted)
-          setError(e instanceof Error ? e.message : String(e));
-      });
-  };
+      .catch((e: unknown) =>
+        setError(e instanceof Error ? e.message : String(e)),
+      );
   const c = shown?.comparison;
   return (
     <section aria-label="Compare catalogue revisions">
