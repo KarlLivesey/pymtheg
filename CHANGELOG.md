@@ -1,5 +1,42 @@
 # Changes
 
+## 0.9.26
+
+Studio has a look of its own, and Home shows your plan as a slate roof, one slate for each record. You can say what you notice from anywhere in Studio, and add a photo to it on the command line.
+
+Upgrading from 0.9.25 does not change your planning database, and your code is not indexed again.
+
+### Studio
+
+- Home begins with how far the open version is and what waits for you, in two sentences, and draws it as a roof: a row for each group, a slate for each record. Press a slate to open its record, or a group's name for its list; the arrow keys go along the roof (#2873).
+- The first question is answered right there, and the newest things of the last 7 days are a list. The numbers and the chart are in "All, day by day"; "Needs attention" shows only where something does (#2873).
+- In a large version one slate stands for 10, 20 or more records, and Home says so. It shows the eight groups with most to do (#2873).
+- A new look: titles in a letter of their own, one quiet ground, and white only where you can answer, open or write. A record's state is a small slate everywhere: an outline is to build, half is not checked, full is built, and one that hangs by its nail has drifted (#2871).
+- Say something from anywhere: press F, or Ctrl/⌘ and the full stop while you type. It is about what you have open, a record, a line of a design, a file or a function; one press takes that off. Undo takes it back and gives you your words again (#2868).
+- "Talk" in Plan is one list of questions and feedback. A piece of feedback has its page: reply, ask back, resolve or open again. When an agent says that it is resolved, you agree or write what is still wrong (#2868).
+- What you write stays in this tab until it is sent, also when sending fails (#2868).
+
+### Photos
+
+- `pymtheg feedback say "Cut off" --photo phone.jpg` adds a photo to feedback, and `--photo` with `write` to a remark under a question. PNG, JPEG or WebP, up to 20 MB each and four at a time (#2866).
+- A photo stays on this machine until a person takes it into the design with `pymtheg feedback photo F-7K3M a3f1 --with-design`, up to 1 MB. Then everybody with the repository gets it, and **Git keeps it for good**, also after you remove it. The command says so and does nothing until you add `--yes` (#2866).
+- Where, when and with what it was taken is left out when a photo is added (#2866).
+- Agents can add photos over MCP, from the project or the system's temporary folder, and look at them. An agent cannot take one into the design (#2866).
+- Studio does not show photos yet.
+
+### Fixes
+
+- When a record could not be opened, the message about it could vanish at once (#2868).
+- A request to Studio that was too large broke the next one: what you saved after it could be lost (#2869).
+
+### For scripts
+
+- `GET /api/happened` has `resolved`: the feedback people have resolved, by the day, and what is still open. `resolved` of a feedback also says when (#2870).
+- `questions` over MCP takes `photos` with `say`, `write` and `ask-back`, and has the action `photo` (#2866).
+- Studio's routes for photos: `photos` with `POST /api/questions/say` and `/write`, `GET /api/questions/photo`, `POST /api/questions/photo/with-design` and `/photo/remove` (#2869).
+
+**If somebody still uses 0.9.25 on the same project:** it keeps photos and does not show them.
+
 ## 0.9.25
 
 Say what you notice, as feedback, on the command line or as an agent: it stays open until a person says that it is resolved. Studio's search answers "Why …?".
