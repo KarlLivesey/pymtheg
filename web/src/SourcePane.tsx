@@ -3,7 +3,7 @@
 // editor's block menu, navigation and format actions, and the interface hint.
 import type React from "react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import type { Side } from "../../src/studio/designs-layout";
+import type { Form, Side } from "../../src/studio/designs-layout";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import type { EditorOffsets } from "../../src/studio/editor-offsets";
 import type { RangeDraft } from "../../src/studio/range-data";
@@ -40,7 +40,7 @@ function lineCount(value: string) {
 
 export function SourcePane({
   side,
-  onSide,
+  onPlace,
   below,
   file,
   path,
@@ -53,7 +53,6 @@ export function SourcePane({
   checkedText,
   checkedCurrent,
   editorMode,
-  setEditorMode,
   cursor,
   setCursor,
   range,
@@ -86,7 +85,7 @@ export function SourcePane({
 }: {
   /** What is seen of the design. The tools of the text are there with it. */
   side: Side | "both";
-  onSide: (side: Side) => void;
+  onPlace: (asked: "results" | Form) => void;
   /** The status bar where it has no place of its own: under the text. */
   below: ReactNode;
   file: string;
@@ -102,8 +101,7 @@ export function SourcePane({
   checkedText: string | undefined;
   // The checked snapshot holds the open buffer as it is now.
   checkedCurrent: boolean;
-  editorMode: "text" | "blocks";
-  setEditorMode: (mode: "text" | "blocks") => void;
+  editorMode: Form;
   cursor: number;
   setCursor: (offset: number) => void;
   range: Range;
@@ -186,9 +184,9 @@ export function SourcePane({
     template: string;
     documentId: string;
   } | null>(null);
-  function chooseMode(mode: "text" | "blocks") {
+  function chooseMode(mode: Form) {
+    onPlace(mode);
     if (mode === editorMode) return;
-    setEditorMode(mode);
     if (mode === "blocks" && (!ownCheck || !checkedCurrent)) onCheck();
   }
   return (
@@ -200,9 +198,8 @@ export function SourcePane({
             options={oneSided}
             value={side === "results" ? side : editorMode}
             onChange={(chosen) => {
-              if (chosen === "results") return onSide(chosen);
-              onSide("text");
-              chooseMode(chosen);
+              if (chosen === "results") onPlace(chosen);
+              else chooseMode(chosen);
             }}
           />
         </Slot>
@@ -373,7 +370,7 @@ export function SourcePane({
           onChange={onChange}
           onCheck={onCheck}
           onText={(start) => {
-            setEditorMode("text");
+            onPlace("text");
             if (start !== undefined) setRange({ start, end: start });
           }}
           onInterface={onInterface}

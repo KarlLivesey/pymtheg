@@ -208,6 +208,23 @@ try {
       .locator(".obligations")
       .filter({ hasText: "Establish use precondition" }),
   ).toContainText("other.pym:3:3");
+  // A new design made from the list is what one sees then.
+  await openDesignList(page);
+  await page.getByRole("button", { name: "New design file" }).click();
+  await page
+    .getByRole("button", { name: /Describe inputs and outputs/ })
+    .click();
+  await page
+    .getByRole("button", { name: "Next: return value", exact: true })
+    .click();
+  await page.getByLabel("Design file name").fill("fresh.pym");
+  await page
+    .getByRole("button", { name: "Create and check", exact: true })
+    .click();
+  await expect(page.locator(".current-file-name")).toContainText("fresh.pym");
+  await expect(
+    page.getByRole("button", { name: "Check design" }),
+  ).toBeVisible();
   console.log(
     "Located initial-domain error, corrected starting value, Space-activated range focus and pending-call line/column verified.",
   );

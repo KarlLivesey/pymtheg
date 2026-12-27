@@ -201,6 +201,15 @@ try {
   await expect(blocks.getByRole("status")).toContainText(
     "Blocks match the current source",
   );
+  await expect(
+    blocks.getByRole("article", { name: "reserve", exact: true }),
+  ).toBeVisible();
+  // A line is shown in the text, also where the blocks were seen last.
+  await showSide(page, "Results");
+  await finding(page, "C004").click();
+  await page.getByRole("button", { name: /^Go to line/ }).click();
+  await expect(page.locator(".cm-content")).toBeFocused();
+  await showSide(page, "Blocks");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.locator(".cm-content")).toContainText("n + 2");
   console.log(

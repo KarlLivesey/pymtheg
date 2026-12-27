@@ -22,35 +22,67 @@ export const designsLayout = (width: number): DesignsLayout => ({
   list: width >= listFrom ? "beside" : "behind",
 });
 
-/** What was asked for that only one side can answer. */
-export type SideAsked =
-  /** How a design stands: from Home, a report opened, or the first time. */
-  | "standing"
-  /** A view of a run: Trace, Evidence, Compare and the others. */
-  | "view"
-  /** A line of the text: Go to line, a definition, a reference, a source link,
-   * a declaration from the plan, the map or the search. */
+/** The text of a design, or its blocks. */
+export type Form = "text" | "blocks";
+
+/** Where one is in Designs, as a whole. */
+export interface DesignPlace {
+  /** The one that is seen, where they take turns. */
+  side: Side;
+  /** Of the results: the findings, the trace and the others. */
+  view: string;
+  form: Form;
+}
+
+/** What is asked for. Each names all that has to be there for it, so that
+ * nobody can show a line and leave the results in front of it. */
+export type PlaceAsked =
+  /** The results, at what they were. */
+  | "results"
+  /** A view of them: also how a design stands, which is its findings. */
+  | { view: string }
+  /** A line of the text: Go to line, a definition, a source link, a declaration
+   * from the plan, the map or the search. Beside the results the blocks show it
+   * too. */
   | "line"
+  | "text"
+  | "blocks"
   /** A new design, which is to be written. */
   | "new-design"
+  /** What is seen once one goes there: the side stays. A check that ends, a
+   * form that was applied. */
+  | { behind: { view?: string; form?: Form } }
+  /** As it was: Back, an address, the last session. */
+  | { was: Partial<DesignPlace> }
   /** The window became too narrow for both. */
   | { narrowed: { isFindingOpen: boolean; hadFocus: Side | null } };
 
-/** The side that comes. All that is not asked for here leaves the one there
- * is: another design from the list, going back to Designs, the next finding
- * (F8), Blocks, a form that was applied, a check and its end. */
-export function sideFor(asked: SideAsked): Side {
+/** Where one is then. What is not asked for here leaves it as it is: another
+ * design from the list, going back to Designs, the next finding (F8). */
+export function placeAfter(
+  now: DesignPlace,
+  asked: PlaceAsked,
+  sides: DesignsLayout["sides"],
+): DesignPlace {
   switch (asked) {
-    case "standing":
-    case "view":
-      return "results";
+    case "results":
+      return { ...now, side: "results" };
     case "line":
+      return {
+        ...now,
+        side: "text",
+        form: sides === "one" ? "text" : now.form,
+      };
+    case "text":
+    case "blocks":
+      return { ...now, side: "text", form: asked };
     case "new-design":
-      return "text";
-    default: {
-      const { isFindingOpen, hadFocus } = asked.narrowed;
-      // Who reads a finding goes on with it, wherever the focus was.
-      return isFindingOpen ? "results" : (hadFocus ?? "results");
-    }
+      return { ...now, side: "text", view: "findings" };
   }
+  if ("view" in asked) return { ...now, side: "results", view: asked.view };
+  if ("behind" in asked) return { ...now, ...asked.behind };
+  if ("was" in asked) return { ...now, ...asked.was };
+  const { isFindingOpen, hadFocus } = asked.narrowed;
+  // Who reads a finding goes on with it, wherever the focus was.
+  return { ...now, side: isFindingOpen ? "results" : (hadFocus ?? "results") };
 }

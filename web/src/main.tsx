@@ -112,8 +112,8 @@ import { UndoLine } from "./ui/UndoLine";
 import { useCheckAsIEdit } from "./useCheckAsIEdit";
 
 function App() {
-  const [editorMode, setEditorMode] = useState<"text" | "blocks">("text");
   const [tryOpen, setTryOpen] = useState(false);
+  const [triesAsked, setTriesAsked] = useState(0);
   const places = usePlaces();
   const { ask, shown } = places;
   const phone = usePhone();
@@ -170,19 +170,17 @@ function App() {
   );
   const report = current?.report ?? null;
   const sides = useDesignsSides();
-  const { side, ask: askSide } = sides;
+  const { side, form: editorMode, ask: askPlace } = sides;
   /** To a place in the text; one the text only goes along to asks for none. */
   const setRange = useCallback(
     (next: SetStateAction<SourceRange | null>) => {
-      if (next && typeof next !== "function" && !next.isAlong) askSide("line");
+      if (next && typeof next !== "function" && !next.isAlong) askPlace("line");
       setRangeState(next);
     },
-    [askSide],
+    [askPlace],
   );
-  const selection = useAnalysisSelection(current?.id, editorOpen, () =>
-    askSide("view"),
-  );
-  const { tab, setTab, resetFindingFilters } = selection;
+  const selection = useAnalysisSelection(current?.id, editorOpen, sides);
+  const { tab, resetFindingFilters } = selection;
   const scenarioState = useScenarioSettings();
   const { settings, setSettings, settingsOpen, closeScenario } = scenarioState;
   const drafts = useFormDrafts();
@@ -251,6 +249,7 @@ function App() {
     { runId: current?.id ?? "", file, frozen },
     range,
     selection,
+    askPlace,
     relative,
     (view, location) => {
       setSelectedRun(view.runId);
@@ -455,7 +454,7 @@ function App() {
       current.report.diagnostics.some(({ severity }) => severity === "error")
     ) {
       resetFindingFilters();
-      setTab("findings");
+      askPlace({ behind: { view: "findings" } });
     }
   }
   const { projectTypes, typeCatalogue } = useTypeCatalogue(
@@ -531,8 +530,9 @@ function App() {
     showArchitecture: () => places.openRecords("records"),
     restoreContext: (context) => {
       setEntry(context.entry, context.file);
-      setTab(context.tab);
-      setEditorMode(context.editorMode ?? "text");
+      askPlace({
+        was: { view: context.tab, form: context.editorMode ?? "text" },
+      });
       setSettings(context.settings);
       setEditorCursor(context.cursor ?? 0);
       drafts.restore(context);
@@ -581,7 +581,6 @@ function App() {
         selection.setBaseline(run.id);
         return;
       }
-      askSide("standing");
       setRuns((old) => mergeRun(old, run));
       setSelectedRun(run.id);
       setFrozen(true);
@@ -589,7 +588,7 @@ function App() {
       setRange(null);
       setError("");
       resetFindingFilters();
-      setTab("findings");
+      askPlace({ view: "findings" });
     },
   );
   async function createRecipe(draft: RecipeDraft) {
@@ -603,9 +602,8 @@ function App() {
     setRange(null);
     setFrozen(false);
     resetFindingFilters();
-    setTab("findings");
     setRecipeDraft({ ...draft, path });
-    askSide("new-design");
+    askPlace("new-design");
     setNewFile(false);
     setNewDesign(null);
     checkAsIEdit.turnOn();
@@ -644,10 +642,10 @@ function App() {
   const editDifference = useCallback(
     (offset: number) => {
       setDiskConflict(null);
-      setEditorMode("text");
       setRange({ start: offset, end: offset, focus: true });
+      askPlace("text");
     },
-    [setDiskConflict, setRange],
+    [setDiskConflict, setRange, askPlace],
   );
   const closeDialogs = () => {
     setHelp(false);
@@ -682,8 +680,6 @@ function App() {
     places,
     file: source.recoveryFile,
     files: project?.files,
-    tab,
-    setTab,
     sides,
     openFile,
   });
@@ -704,8 +700,8 @@ function App() {
     if (path !== file || frozen) {
       if (!(await openFile(path))) return;
     }
-    setEditorMode("text");
     setRange({ start, end: start, focus: true });
+    askPlace("text");
   }
   async function formatBuffer() {
     try {
@@ -769,6 +765,7 @@ function App() {
         place={places.place}
         connected={connected}
         blocked={modalOpen}
+        isCovered={editorOpen && sides.isListBehind && sides.isListOpen}
         main={main}
         onGo={places.go}
         onKeys={() => setKeysOpen(true)}
@@ -986,7 +983,7 @@ function App() {
               const kept = runs.find(({ id }) => id === run);
               if (kept) inspectRun(kept, "findings");
               else {
-                askSide("standing");
+                askPlace({ view: "findings" });
                 places.openDesigns();
                 void openFile(file);
               }
@@ -1064,6 +1061,7 @@ function App() {
                 }
                 openView={places.openView}
                 onOpenSource={(file) => {
+                  askPlace("line");
                   void openFile(file);
                   places.openDesigns();
                 }}
@@ -1109,7 +1107,9 @@ function App() {
                   // It stands with the results: open behind the text, it comes.
                   const isSeen = tryOpen && side !== "text";
                   setTryOpen(!isSeen);
-                  if (!isSeen) askSide("view");
+                  if (isSeen) return;
+                  setTriesAsked((n) => n + 1);
+                  askPlace("results");
                 }}
                 onScenario={scenarioState.openScenario}
                 scopes={scopes}
@@ -1162,7 +1162,7 @@ function App() {
               typeForm={typeForm}
               declarationForms={declarationForms}
               onOpenRange={(draft) => {
-                setEditorMode("blocks");
+                askPlace("blocks");
                 void openFile(draft.file);
               }}
               recoveryNotice={recoveryNotice}
@@ -1190,7 +1190,7 @@ function App() {
                 text={
                   <SourcePane
                     side={side}
-                    onSide={sides.setSide}
+                    onPlace={askPlace}
                     below={phone && statusBar}
                     file={file}
                     path={sourcePath}
@@ -1203,7 +1203,6 @@ function App() {
                     checkedText={checkedText}
                     checkedCurrent={checkedCurrent}
                     editorMode={editorMode}
-                    setEditorMode={setEditorMode}
                     cursor={cursor}
                     setCursor={external ? setSnapshotCursor : setEditorCursor}
                     range={range}
@@ -1279,6 +1278,7 @@ function App() {
                     onDraftFromRun={scenarioState.draftFromRun}
                     scenarioOperations={scenarioOperations}
                     tryOpen={tryOpen}
+                    triesAsked={triesAsked}
                     onTryOpen={() => setTryOpen(true)}
                     recipeDraft={recipeDraft}
                     onRecipeDraft={setRecipeDraft}
@@ -1309,8 +1309,8 @@ function App() {
                     goneTo={range}
                     onOpenSnapshot={(path) => {
                       if (!current) return;
-                      setEditorMode("text");
                       navigation.onHistoryInspect(current, path);
+                      askPlace("text");
                     }}
                     {...navigation}
                   />
@@ -1473,7 +1473,7 @@ function App() {
         absolute={absolute}
         recoverySaved={recovery.currentAcknowledged}
         applySourcePreview={source.applySourcePreview}
-        showBlocks={() => setEditorMode("blocks")}
+        showBlocks={() => askPlace({ behind: { form: "blocks" } })}
         drafts={drafts}
         interfaceForm={interfaceForm}
         typeForm={typeForm}

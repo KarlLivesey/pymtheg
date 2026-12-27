@@ -10,6 +10,7 @@ import { analyseFile } from "../dist/analysis/index.js";
 import { json } from "../dist/shared/identity.js";
 import { browserEvidence } from "./browser-evidence.ts";
 import {
+  askBehaviour,
   finding,
   openDesignList,
   openView,
@@ -69,9 +70,30 @@ try {
   const tries = page.getByRole("button", { name: "Try inputs", exact: true });
   await tries.press("Enter");
   const trial = page.getByRole("region", { name: "Try inputs", exact: true });
-  await expect(trial).toBeVisible();
+  await expect(trial).toBeInViewport();
   await tries.press("Enter");
   await expect(trial).toHaveCount(0);
+  // A window that gets wide is no way back: a form that is open stays.
+  await showSide(page, "Text");
+  await askBehaviour(page, "Scenario…");
+  const seed = page.getByLabel("Seed", { exact: true });
+  await seed.fill("731");
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect(page.getByRole("separator")).toBeVisible();
+  await expect(seed).toHaveValue("731");
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.keyboard.press("Escape");
+  await expect(seed).toHaveCount(0);
+  // Behind the list there is nothing the keys could come to.
+  await showSide(page, "Text");
+  await openDesignList(page);
+  await expect(page.getByRole("main")).toHaveCount(1);
+  await page.keyboard.press("End");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".cm-content")).not.toBeFocused();
+  await page.getByRole("button", { name: "Close", exact: true }).press("Enter");
+  await showSide(page, "Results");
   const includeSource = page.getByLabel("Include source text");
   await openView(page, "History");
   await includeSource.check();

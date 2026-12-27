@@ -23,7 +23,7 @@ import {
   type DesignPosition,
 } from "./design-position";
 import { noteShown } from "./search/recent";
-import { cameFrom, useAddress, type Ask } from "./useAddress";
+import { cameFrom, useAddress, type Ask, type How } from "./useAddress";
 import type { RecordAction, RecordRequest } from "./useGraphEditor";
 
 /** What fills the page. Plan is the records view or the map; Documents is
@@ -92,8 +92,8 @@ export function usePlaces() {
     moved.current++;
   }, [ask.count]);
 
-  function show(next: Shown, to: Address, more?: unknown, done = false) {
-    announce(to, more, done);
+  function show(next: Shown, to: Address, more?: unknown, how?: How) {
+    announce(to, more, how);
     chosen.current = true;
     setLeft(ask.count);
     setShown(next);
@@ -130,12 +130,12 @@ export function usePlaces() {
     }
     setOpenRecord((old) => ({ ...action, count: (old?.count ?? 0) + 1 }));
   }
-  const openMap = (position = design, done = false) =>
+  const openMap = (position = design, how?: How) =>
     show(
       "map",
       position ? mapAddress(position) : { view: "plan", show: "map" },
       position,
-      done,
+      how,
     );
   function openCode(start?: GraphStart) {
     const before = last.current.code;
@@ -158,12 +158,12 @@ export function usePlaces() {
   }
 
   /** What the shown view shows, as its address. */
-  const onShown = (address: Address, more?: unknown, along = false) => {
+  const onShown = (address: Address, more?: unknown, how?: How) => {
     // A view that has just left the screen has nothing to say.
     if (shownAt(address) !== shown) return;
     last.current[address.view] = address;
     noteShown(address);
-    report(address, more, along);
+    report(address, more, how);
   };
   const atHome = useEffectEvent(() => report({ view: "home" }));
   useLayoutEffect(() => {
@@ -243,7 +243,7 @@ export function usePlaces() {
           : design;
       setDesign(position);
       // The editor took the map's place: this takes the editor's.
-      if (!left) openMap(position, true);
+      if (!left) openMap(position, "done");
     },
     onShown,
   };

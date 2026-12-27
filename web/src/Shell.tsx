@@ -22,6 +22,7 @@ export function Shell({
   place,
   connected,
   blocked,
+  isCovered,
   main,
   foot,
   search,
@@ -37,6 +38,8 @@ export function Shell({
   connected: boolean;
   /** A dialog is open above all of this. */
   blocked: boolean;
+  /** `side` is a screen of its own now: nothing behind it is there. */
+  isCovered: boolean;
   main: RefObject<HTMLElement | null>;
   foot: Parameters<typeof Rail>[0]["foot"];
   /** The search over everything: the first row keeps its place free. */
@@ -87,7 +90,11 @@ export function Shell({
         foot={foot}
       />
       <div className="stage">
-        <header className="where" inert={blocked}>
+        <header
+          className="where"
+          inert={blocked || isCovered}
+          hidden={isCovered}
+        >
           <h1 id="place-name">{placeNames[place]}</h1>
           <div className="where-slot" ref={setWhere} />
           <div className="where-search">{search}</div>
@@ -100,7 +107,8 @@ export function Shell({
         <section
           className="tools"
           aria-label={`${placeNames[place]} tools`}
-          inert={blocked}
+          inert={blocked || isCovered}
+          hidden={isCovered}
         >
           <div className="tools-views" ref={setViews} />
           <div className="tools-filter" ref={setFilter} />
@@ -110,7 +118,8 @@ export function Shell({
         {side}
         <main
           className="main-workspace"
-          inert={blocked}
+          inert={blocked || isCovered}
+          hidden={isCovered}
           ref={main}
           tabIndex={-1}
           aria-labelledby="place-name"

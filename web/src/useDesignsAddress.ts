@@ -17,9 +17,7 @@ export function useDesignsAddress({
   places: { ask, shown, onShown },
   file,
   files,
-  tab,
-  setTab,
-  sides: { side, setSide },
+  sides: { side, view: tab, ask: askPlace },
   openFile,
 }: {
   places: Places;
@@ -27,8 +25,6 @@ export function useDesignsAddress({
   file: string;
   /** Undefined until the project is loaded. */
   files: readonly StudioFile[] | undefined;
-  tab: string;
-  setTab: (tab: string) => void;
   sides: DesignsSides;
   openFile: (path: string) => Promise<unknown>;
 }) {
@@ -40,11 +36,16 @@ export function useDesignsAddress({
   const answer = useEffectEvent(async () => {
     const { file: wanted, tab: view } = ask.address;
     const { count } = ask;
-    if (analysisViews.some(([id]) => id === view)) setTab(view!);
-    else if (count) setTab("findings");
+    const isView = analysisViews.some(([id]) => id === view);
     // Back from the text comes to the results one was at.
-    if (count || ask.address.side)
-      setSide(ask.address.side === "text" ? "text" : "results");
+    askPlace({
+      was: {
+        ...((isView || count) && { view: isView ? view! : "findings" }),
+        ...((count || ask.address.side) && {
+          side: ask.address.side === "text" ? "text" : "results",
+        }),
+      },
+    });
     if (wanted && wanted !== file && files?.some((f) => f.path === wanted))
       await openFile(wanted);
     setApplied(count);
@@ -71,7 +72,7 @@ export function useDesignsAddress({
         side: side === "text" ? side : "",
       },
       undefined,
-      isResized,
+      isResized ? "same" : undefined,
     );
   });
   useLayoutEffect(() => {

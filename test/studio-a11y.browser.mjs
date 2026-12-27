@@ -227,6 +227,7 @@ try {
   // On a phone it opens in the results; the text is there once both fit.
   const opened = places.and(page.locator("[aria-expanded=true]"));
   await showSide(page, "Results");
+  await page.getByRole("button", { name: "Trace", exact: true }).click();
   await looks.press("Enter");
   await expect(opened).toBeVisible();
   await expect(page.locator(".source-finding")).toBeHidden();

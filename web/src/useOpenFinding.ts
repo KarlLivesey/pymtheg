@@ -16,7 +16,7 @@ import {
 } from "../../src/reporting/finding-list";
 import type { Span } from "../../src/shared/identity";
 import type { SourceRange } from "./run-navigation";
-import { isAnalysisStacked } from "./useAnalysisSelection";
+import { isOneSided } from "./useDesignsSides";
 import { useRowKeys } from "./ui/useRowKeys";
 
 export function useOpenFinding(
@@ -58,7 +58,7 @@ export function useOpenFinding(
     setOpen(name);
     const place = places().find((one) => one.name === name);
     // Without the text beside it, it opens alone: one is where one was there.
-    if (place?.finding.span.file === file && !isAnalysisStacked())
+    if (place?.finding.span.file === file && !isOneSided())
       follow?.(place.finding.span);
   }
   const keys = useRowKeys(list, {
@@ -76,7 +76,7 @@ export function useOpenFinding(
   // Without the text beside it the key of the text goes through the rows.
   const stepRows = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== "F8" || event.defaultPrevented) return;
-    if (!isAnalysisStacked() || !list.current?.getClientRects().length) return;
+    if (!isOneSided() || !list.current?.getClientRects().length) return;
     event.preventDefault();
     keys.step(event.shiftKey ? -1 : 1);
   });

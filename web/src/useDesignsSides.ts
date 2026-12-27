@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-// Which side of Designs is seen, the text or the results, where the window has
-// no room for both. The rules are in designs-layout.ts.
+// Where one is in Designs: the side that is seen where the window has no room
+// for both, the view of the results, and the text or its blocks. The rules are
+// in designs-layout.ts.
 import {
   useCallback,
   useEffect,
@@ -10,9 +11,10 @@ import {
 } from "react";
 import {
   designsLayout,
-  sideFor,
+  placeAfter,
+  type DesignPlace,
+  type PlaceAsked,
   type Side,
-  type SideAsked,
 } from "../../src/studio/designs-layout";
 
 /** Whether the text and the results take turns now. */
@@ -27,12 +29,18 @@ const sideOf = (element: Element | null): Side | null =>
 
 export function useDesignsSides() {
   const [layout, setLayout] = useState(() => designsLayout(innerWidth));
-  const [side, setSide] = useState<Side>("results");
+  const [place, setPlace] = useState<DesignPlace>({
+    side: "results",
+    view: "findings",
+    form: "text",
+  });
+  const { side } = place;
   const [isListOpen, setListOpen] = useState(false);
   // The side one worked in last: a menu or a dialog may have the focus now.
   const worked = useRef<Side | null>(null);
   /** Where one was in the results: gone back to, they are at that again. */
   const left = useRef<HTMLElement | null>(null);
+  const isReturn = useRef(false);
   const seen = useRef(layout);
   useEffect(() => {
     const focused = ({ target }: FocusEvent) => {
@@ -47,15 +55,21 @@ export function useDesignsSides() {
       seen.current = next;
       setLayout(next);
       if (next.list === "beside") setListOpen(false);
-      if (next.sides === "one" && before.sides === "both")
-        setSide(
-          sideFor({
-            narrowed: {
-              isFindingOpen: !!document.querySelector(".finding-detail"),
-              hadFocus: worked.current,
+      if (next.sides === "one" && before.sides === "both") {
+        isReturn.current = true;
+        setPlace((now) =>
+          placeAfter(
+            now,
+            {
+              narrowed: {
+                isFindingOpen: !!document.querySelector(".finding-detail"),
+                hadFocus: worked.current,
+              },
             },
-          }),
+            next.sides,
+          ),
         );
+      }
     };
     document.addEventListener("focusin", focused);
     window.addEventListener("resize", resized);
@@ -66,18 +80,27 @@ export function useDesignsSides() {
   }, []);
   const isBack = layout.sides === "one" && side === "results";
   useLayoutEffect(() => {
-    const place = left.current;
-    if (!isBack || !place?.isConnected) return;
+    const row = left.current;
+    if (!isBack || !isReturn.current || !row?.isConnected) return;
     // Who pressed Results stays on it: the row is only brought into view.
     if (document.activeElement?.closest(".tools"))
-      place.scrollIntoView({ block: "center" });
-    else place.focus();
+      row.scrollIntoView({ block: "center" });
+    else row.focus();
   }, [isBack]);
-  const ask = useCallback((asked: SideAsked) => setSide(sideFor(asked)), []);
+  /** The only way from one place in Designs to another. */
+  const ask = useCallback((asked: PlaceAsked) => {
+    // Asked for one thing in the results, one is not led to what one left.
+    isReturn.current =
+      asked === "results" || (typeof asked === "object" && "was" in asked);
+    // The list was open to go somewhere: one is there.
+    if (typeof asked !== "object" || !("behind" in asked)) setListOpen(false);
+    setPlace((now) => placeAfter(now, asked, designsLayout(innerWidth).sides));
+  }, []);
   return {
     /** The one that is seen; both where there is room. */
     side: layout.sides === "one" ? side : ("both" as const),
-    setSide,
+    view: place.view,
+    form: place.form,
     ask,
     isListBehind: layout.list === "behind",
     isListOpen,

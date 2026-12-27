@@ -12,7 +12,8 @@ import { EventSearch, StepJump } from "./EventSearch";
 import { isPlainKey } from "./search-keys";
 import { traceTargets } from "./TraceLink";
 import { TraceValues } from "./TraceValues";
-import { isAnalysisStacked, type TraceSettings } from "./useAnalysisSelection";
+import type { TraceSettings } from "./useAnalysisSelection";
+import { isOneSided } from "./useDesignsSides";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 import { Empty } from "./ui/Empty";
 
@@ -106,7 +107,7 @@ export function TraceView({
   function traceStep(next: number) {
     onTraceIndex(next);
     // In the stacked layout a source jump scrolls the trace off screen.
-    if (isAnalysisStacked()) return;
+    if (isOneSided()) return;
     const target = eventLocation(next);
     if (target?.available) onJump(target.span);
   }

@@ -52,6 +52,7 @@ import { Notice } from "./ui/Notice";
 import { useArchitectureAddress } from "./useArchitectureAddress";
 import { showOf, viewOf, type ViewRequest } from "./usePlaces";
 import { readAddress, type Address } from "./address";
+import type { How } from "./useAddress";
 import type { Ask } from "./useAddress";
 import { PlanViews } from "./PlanViews";
 import { Slot } from "./Slots";
@@ -107,7 +108,7 @@ export function ArchitectureView({
   ask: Ask | undefined;
   /** This view is the one on the screen. */
   visible: boolean;
-  onShown: (address: Address, more?: unknown, along?: boolean) => void;
+  onShown: (address: Address, more?: unknown, how?: How) => void;
   onOpenMap: () => void;
 }) {
   const draft = useArchitectureDraft();
@@ -628,7 +629,7 @@ export function ArchitectureView({
     onShown: (address) => {
       const along = following.current;
       following.current = false;
-      onShown(address, undefined, along);
+      onShown(address, undefined, along ? "done" : undefined);
     },
   });
   // Each part of this place starts at its top.

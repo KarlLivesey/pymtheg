@@ -179,6 +179,7 @@ export function Editor(props: {
     view = useRef<EditorView | null>(null),
     latest = useRef(props),
     editable = useRef(new Compartment()),
+    looking = useRef<(() => void) | null>(null),
     applying = useRef(false),
     lastEdit = useRef<{ doc: Text; value: string } | null>(null),
     positions = useRef(completionPositions.createCompletionPositions());
@@ -361,6 +362,10 @@ export function Editor(props: {
               update.changes,
             );
           if (update.selectionSet || update.docChanged) {
+            update.view.requestMeasure({
+              key: looking,
+              read: () => looking.current?.(),
+            });
             const { from } = update.state.selection.main;
             const line = update.state.doc.lineAt(from);
             latest.current.onCursor(from, {
@@ -459,18 +464,29 @@ export function Editor(props: {
       "Specification source scroll area",
     );
     view.current = editor;
-    // The keyboard of a phone takes room from below: a caret that was in sight
-    // stays there.
-    let height = 0;
+    // The keyboard of a phone takes room from below, and a narrower window
+    // breaks other lines: a caret that was in sight stays there. A height it
+    // does not know yet is of a change that is under way.
+    let height = 0,
+      wasSeen = false;
+    const isSeen = () => {
+      const caret = editor.coordsAtPos(editor.state.selection.main.head),
+        view = editor.scrollDOM.getBoundingClientRect();
+      return !!caret && caret.bottom <= view.bottom && caret.top >= view.top;
+    };
+    const look = () => {
+      if (editor.scrollDOM.clientHeight === height) wasSeen = isSeen();
+    };
+    looking.current = look;
+    editor.scrollDOM.addEventListener("scroll", look);
     const room = new ResizeObserver(() => {
-      const before = height;
       height = editor.scrollDOM.clientHeight;
-      if (height >= before || !editor.hasFocus) return;
-      const { head } = editor.state.selection.main,
-        { top } = editor.scrollDOM.getBoundingClientRect(),
-        lower = (editor.coordsAtPos(head)?.bottom ?? top) - top;
-      if (lower > height && lower <= before)
-        editor.dispatch({ effects: EditorView.scrollIntoView(head) });
+      if (!height) return;
+      if (wasSeen && editor.hasFocus && !isSeen())
+        editor.dispatch({
+          effects: EditorView.scrollIntoView(editor.state.selection.main.head),
+        });
+      else wasSeen = isSeen();
     });
     room.observe(editor.scrollDOM);
     latest.current.onActions?.({

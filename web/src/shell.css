@@ -473,8 +473,8 @@
   width: auto;
   border: 0;
 }
-.stage:has(> .as-screen) > :is(.tools, .main-workspace, .where) {
-  display: none;
+.stage > [hidden] {
+  display: none !important;
 }
 .file-chooser {
   display: flex;
@@ -509,13 +509,13 @@
     background: var(--surface-2);
   }
   /* The text has the whole screen and scrolls in itself. */
-  .app-shell:has(.work-area[data-side="text"]) {
+  .app-shell:has(main:not([hidden]) .work-area[data-side="text"]) {
     display: flex;
     flex-direction: column;
     height: 100dvh;
     min-height: 0;
   }
-  .app-shell:has(.work-area[data-side="text"]) > .stage {
+  .app-shell:has(main:not([hidden]) .work-area[data-side="text"]) > .stage {
     flex: 1;
     min-height: 0;
     grid-template-rows: minmax(48px, auto) auto auto minmax(0, 1fr);

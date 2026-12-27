@@ -196,6 +196,12 @@ try {
               .toBeGreaterThanOrEqual(0);
           }
       }
+      // A caret at the end stays in sight when the window gets narrow.
+      await resize(page, { width: 1440, height });
+      await page.keyboard.press("ControlOrMeta+End");
+      await expect(page.locator(".cm-activeLine")).toBeInViewport({ ratio: 1 });
+      await resize(page, { width, height });
+      await expect(page.locator(".cm-activeLine")).toBeInViewport({ ratio: 1 });
       await page.keyboard.press("ControlOrMeta+a");
       await page.keyboard.insertText(text);
       await resize(page, { width, height });
