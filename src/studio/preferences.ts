@@ -2,13 +2,15 @@
 /** How someone likes Studio to look, whatever the project: kept in the user's
  * own configuration, not in the browser, which keeps what it stores by the
  * port and Studio takes another at each start. The page comes with them
- * (`withPreferences`), so its first picture is already the chosen one. */
+ * (`pageFor`), so its first picture is already the chosen one. */
 import { mkdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { userConfigDirectory } from "../project/local-trust.js";
+import { readWorkspace } from "../project/workspace.js";
 import { atomicWrite } from "../reporting/publish.js";
-import { json } from "../shared/identity.js";
+import { hash, json } from "../shared/identity.js";
 import { body } from "./server-http.js";
 import type { StudioRoute } from "./server-http.js";
 import { StudioError } from "./errors.js";
@@ -51,13 +53,27 @@ function read(): Preferences {
   }
 }
 
-/** The page with the choices on its root element. */
-export function withPreferences(page: string): string {
+/** A mark of a project, by which a tab keeps what was typed there
+ * (web/src/tab-store.ts): the same at every start, and it says nothing of where
+ * the project is. It is made of both, where that is and its ID: two worktrees
+ * share the ID, and another project can be put in the place of one. One that has
+ * no ID yet goes by the folder itself. */
+export async function markOf(root: string): Promise<string> {
+  const id =
+    (await readWorkspace(root).catch(() => null))?.id ??
+    (await stat(root).then(
+      ({ ino }) => `folder ${ino}`,
+      () => "",
+    ));
+  return hash(`Studio, a tab of ${root}\n${id}`).slice(0, 16);
+}
+/** The page with the choices, and the project's mark, on its root element. */
+export function pageFor(project: string, page: string): string {
   const chosen = Object.entries(read())
     .filter(([, value]) => value)
     .map(([name, value]) => ` data-${name}="${value}"`)
     .join("");
-  return page.replace(/<html\b/, `<html${chosen}`);
+  return page.replace(/<html\b/, `<html data-project="${project}"${chosen}`);
 }
 
 /** Changes are written one after another: each keeps what the others chose. */

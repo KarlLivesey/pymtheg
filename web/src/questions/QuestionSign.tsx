@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // The sign of a question: full while it waits for you, else an outline. The
-// words beside it say the same.
+// words beside it say the same. Broken: it is only on this machine.
 export function QuestionSign({
   look,
 }: {
-  look: "yours" | "others" | "answered";
+  look: "yours" | "others" | "answered" | "here";
 }) {
   return (
     <svg

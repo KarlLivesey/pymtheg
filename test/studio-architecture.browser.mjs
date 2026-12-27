@@ -18,6 +18,10 @@ import {
   writeToQuestion,
 } from "../dist/architecture/questions-change.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import {
+  discardDrafts,
+  draftOf,
+} from "../dist/architecture/questions-drafts.js";
 import { readQuestion } from "../dist/architecture/questions-read.js";
 import { lookedAt } from "../dist/architecture/questions-seen.js";
 import { openHistory } from "./studio-places.ts";
@@ -564,6 +568,81 @@ try {
   await expect(page.locator(".question-page > header")).toContainText(
     "You answered “then the database” before the decision was changed in the plan. “A queue” stands",
   );
+  // Thought over only here, with an agent; made public, the words go through
+  // the field that all read, and both notes are gone.
+  const onlyHere = page.getByRole("region", { name: /^Only here/ }),
+    note = onlyHere.getByRole("textbox", { name: "A note, only here" }),
+    notes = async () =>
+      (await readQuestion({ root, question: store, withDrafts: true })).onlyHere
+        ?.length;
+  await page.getByRole("button", { name: "Think it over, only here" }).click();
+  await note.fill("A queue loses nothing.");
+  await note.press("ControlOrMeta+Enter");
+  await expect(onlyHere.getByRole("status")).toHaveText("Kept, only here.");
+  await draftOf({ root, question: store, by: claude, words: "It costs more." });
+  await page.reload();
+  for (const count of [2, 1]) {
+    await expect(
+      onlyHere.getByRole("button", { name: "Make public…" }),
+    ).toHaveCount(count);
+    await onlyHere
+      .getByRole("button", { name: "Make public…" })
+      .first()
+      .click();
+  }
+  await expect(more).toHaveValue("A queue loses nothing.\nIt costs more.");
+  assert.equal(await notes(), 2);
+  await more.fill("A queue: it costs more and loses nothing.");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(said).toHaveText("Added.");
+  await expect(page.locator(".question-before")).toContainText(
+    "A queue: it costs more and loses nothing.",
+  );
+  assert.equal(await notes(), undefined);
+  await expect(onlyHere).toHaveCount(0);
+  // Begun as another answer it stays one. What is asked about it is about the
+  // words that stood there, and one note that is gone keeps no other.
+  const drafts = [];
+  for (const text of ["Two queues.", "One for each shop."])
+    drafts.push(
+      (await draftOf({ root, question: store, by: claude, words: text })).draft,
+    );
+  await page.reload();
+  await page.getByRole("button", { name: "Change the answer" }).click();
+  const makePublic = onlyHere.getByRole("button", { name: "Make public…" });
+  await words.fill("Three queues.");
+  await makePublic.first().click();
+  await words.fill("Three queues.");
+  await page.route("**/api/questions/share", (route) =>
+    route.fulfill({
+      json: { refused: "answer-is-built", message: "R1 is built already." },
+    }),
+  );
+  const replace = page.getByRole("button", { name: "Put mine in its place" });
+  await replace.click();
+  await expect(anyway).toBeVisible();
+  // Without the note it would be another request, though in the same words.
+  await page.getByRole("button", { name: "Leave it only here" }).click();
+  await expect(words).toHaveValue("Three queues.");
+  await expect(anyway).toHaveCount(0);
+  await words.fill("");
+  await makePublic.first().click();
+  await replace.click();
+  await expect(anyway).toBeVisible();
+  await makePublic.click();
+  await expect(anyway).toHaveCount(0);
+  await page.unroute("**/api/questions/share");
+  await discardDrafts({
+    root,
+    question: store,
+    by: claude,
+    drafts: [drafts[0]],
+  });
+  await replace.click();
+  await expect(page.getByRole("alert")).toContainText("There is no draft");
+  await replace.click();
+  await expect(said).toContainText("Decided: Two queues.");
+  assert.equal(await notes(), undefined);
   // Asked back, one has the word, and still nothing of theirs would decide it.
   const pip = { name: "Pip", is: "agent" };
   const { question: road } = await askQuestion({

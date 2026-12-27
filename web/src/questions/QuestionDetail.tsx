@@ -11,8 +11,14 @@ import { counted } from "../app-helpers";
 import { moment } from "../home/moment";
 import { Button } from "../ui/Button";
 import { AnswerField } from "./AnswerField";
-import { restoreAnswerDraft, useAnswerDraft } from "./answer-drafts";
+import {
+  keepAnswerDraft,
+  restoreAnswerDraft,
+  useAnswerDraft,
+} from "./answer-drafts";
+import { begunNow } from "./answer-ways";
 import { Choices } from "./Choices";
+import { OnlyHere, type Note } from "./OnlyHere";
 import { QuestionAround } from "./QuestionAround";
 import { QuestionSign } from "./QuestionSign";
 import { QuestionTurns } from "./QuestionTurns";
@@ -92,7 +98,7 @@ export function QuestionDetail({
     setWants(null);
     onChanged();
   };
-  const save = useQuestionSave(detail, onChanged),
+  const save = useQuestionSave(detail, draft, onChanged),
     { isSaving, trouble, send } = save;
   const by = detail.you || !you ? {} : { by: you };
   const why = <SaveTrouble trouble={trouble} />;
@@ -136,6 +142,32 @@ export function QuestionDetail({
           messages: talk.total + (already ? 0 : 1),
         }),
     );
+  /** Its words go into the field that all read, below what stands there. */
+  const makePublic = ({ id, words, by: from }: Note) => {
+    // What one chose to do stays; else it is added to what is settled.
+    const way = open ?? (isSettled ? "remark" : "answer"),
+      as = draft?.as ?? (way === "remark" ? "remark" : begunNow(detail, false)),
+      stood = draft?.words.trimEnd() ?? "",
+      notes = draft?.notes;
+    keepAnswerDraft(question, {
+      as,
+      seen: draft?.seen ?? turnsTotal,
+      words: stood ? `${stood}\n${words}` : words,
+      notes: {
+        of: [
+          ...(notes?.of ?? []),
+          { id, whose: from.name === you ? "yours" : `${from.name}’s` },
+        ],
+        before: notes?.before ?? draft?.words ?? "",
+      },
+    });
+    setWants(isSettled ? way : null);
+    requestAnimationFrame(() =>
+      page.current
+        ?.querySelector<HTMLElement>(".answer-field textarea")
+        ?.focus(),
+    );
+  };
   // Beside what was just said; later it is one of what can be done.
   const isRead = !last || turnsTotal >= last.turns;
   const undoing = !isAsked && isRead && detail.canTakeBack && (
@@ -270,6 +302,18 @@ export function QuestionDetail({
             trouble={why}
           />
         ))}
+      {!isBrief && (
+        <OnlyHere
+          key={question}
+          detail={detail}
+          you={you}
+          by={isAsked ? undefined : by}
+          used={draft?.notes?.of.map((note) => note.id) ?? []}
+          onChanged={onChanged}
+          onEarlier={onEarlier}
+          onMakePublic={stands === "set-aside" ? undefined : makePublic}
+        />
+      )}
       {stands !== "set-aside" && !detail.you && !isAsked && (
         <p className="question-meta">
           as {you} ·{" "}
@@ -279,7 +323,6 @@ export function QuestionDetail({
             aria-label="Change who you are"
             disabled={isSaving}
             onClick={() => {
-              save.unask();
               setWants(null);
               setRenaming(true);
             }}
