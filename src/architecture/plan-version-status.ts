@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Project one plan reading and its code links into version progress and
  * paged status rows. planVersionStatus opens a snapshot for standalone reads. */
+import { ticketsOf } from "../shared/ticket-names.js";
 import { stateInVersion } from "./plan-shown-state.js";
 import { createHash } from "node:crypto";
 import { hash } from "../shared/identity.js";
@@ -79,6 +80,8 @@ export interface PlanVersionItem {
   reason?: string;
   /** Only all its live parts build it, not its own code links. */
   requires?: "parts";
+  /** The tickets it names; absent without any. */
+  tickets?: string[];
   /** The stored entry as shown (`entryDigest`); absent when the record is
    * not in the version. A drop, carry or replan sends it as expectedEntry. */
   entry?: string;
@@ -231,6 +234,7 @@ export function itemRow(
     ? current.filter((l) => entry.links!.includes(l.id))
     : current;
   const record = records.record(entry.item);
+  const tickets = record ? ticketsOf(record) : [];
   const document = record && records.documentOf(entry.item);
   const status = open && record ? stateInVersion(record, state) : state;
   return {
@@ -245,6 +249,7 @@ export function itemRow(
     ...(status !== state ? { status } : {}),
     ...(entry.reason ? { reason: entry.reason } : {}),
     ...(record?.requires ? { requires: record.requires } : {}),
+    ...(tickets.length ? { tickets } : {}),
     ...(entry.state
       ? { entry: entryDigest({ ...entry, state: entry.state }) }
       : {}),

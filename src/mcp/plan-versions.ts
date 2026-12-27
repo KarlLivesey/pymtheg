@@ -235,6 +235,7 @@ function statusView(
       ...(i.status ? { status: i.status } : {}),
       ...(i.reason ? { reason: i.reason } : {}),
       ...(i.requires ? { requires: i.requires } : {}),
+      ...(i.tickets ? { tickets: i.tickets } : {}),
       ...(i.entry ? { entry: i.entry } : {}),
       code: i.links.map((l) => ({
         ...(linkIds ? { id: l.id } : {}),
