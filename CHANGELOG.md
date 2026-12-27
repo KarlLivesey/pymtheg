@@ -9,14 +9,16 @@ Upgrading from 0.9.24 does not change your planning database, and your code is n
 ### Feedback
 
 - `pymtheg feedback say "The Save button is cut off" --about src/form.css:2` says something about a line, a file, a record or the whole project. It changes no plan. It is always somebody's turn, and it stays open until a person says that it is resolved; what an agent calls resolved waits for a person to agree (#2862).
-- `read`, `write`, `ask-back`, `resolve`, `reopen` and `take-back` go on with it. `--became R31` says which record came of it. If a line has moved it is found again by its words; if several lines have them now, or none, it says so (#2862, #2864).
-- `pymtheg questions` and `pymtheg feedback` show one list, first what waits for you. Other worktrees on this machine see feedback at once; Git brings it to everybody else with the design (#2864).
+- `read`, `write`, `ask-back`, `resolve`, `reopen` and `take-back` go on with it. `--became R31` says which record came of it. `take-back` removes your own feedback while nobody else has replied (#2862, #2864).
+- Feedback about a line keeps that line's words, up to 500 characters, **in the design that goes into Git**. They are looked for in the same file when the line has moved; if several lines have them now, or none, it says so (#2862).
+- `pymtheg questions` lists questions and feedback together, `pymtheg feedback` only feedback; both begin with what waits for you (#2864).
+- Other worktrees on this machine see feedback at once; Git brings it to everybody else with the design. If you replied in another worktree, run `pymtheg feedback` where the feedback began, and commit the design there, before you remove that worktree (#2862).
 - Agents that work over MCP can say what they notice, take up feedback that waits for an agent, and hear of it beside their other work (#2864).
 - Studio does not show feedback yet.
 
 ### Why
 
-- Type a name, an ID, a place like `src/store.ts:40` or a few words in "Search everything" and choose the last line, "Why …?". If it fits several, you choose which. If nothing says why, "Ask why" is there; what you began to write stays in the tab until you send it (#2861).
+- Type a name, an ID, a place like `src/store.ts:40` or a few words in "Search everything" and choose the last line, "Why …?". If it fits several, you choose which. If nothing says why and nobody has asked yet, "Ask why" is there; what you began to write stays in the tab until you send it (#2861).
 - "Why" says when other choices were offered after the decision (#2865).
 
 ### Questions
@@ -35,10 +37,11 @@ Upgrading from 0.9.24 does not change your planning database, and your code is n
 
 - `pymtheg questions --json` and the `list` of `questions` over MCP have feedback among the questions. Each item has `kind` (`question` or `feedback`), and `resolved` counts the feedback that is resolved. A feedback's name (`F-7K3M`) stands in `question` (#2864).
 - `questions` over MCP has the action `say`, and `became` with `write` and `resolve`. News can be about feedback (#2864).
-- `GET /api/questions` answers as before; with `feedback=1` it has both. New: `POST /api/questions/say`, and `talkOffset` for `GET /api/questions/one` (#2864).
-- `why`: `place` can have `symbolId` and `asks`, and a reason `offeredSince` (#2861, #2865).
+- `GET /api/questions` still lists questions alone unless you give `feedback=1`; both have `kind` on each item and `resolved`. `one`, `write` and `take-back` take the name of a feedback too. New: `POST /api/questions/say`, and `talkOffset` for `GET /api/questions/one` (#2864).
+- `why`: `place` can have `symbolId` and `asks` (the line and its words), and a reason `offeredSince`. If the file has changed since the last index, the answer about a line names no symbol (#2861, #2865).
+- The states of records in a question's `became`, `holdsUp` and `rests` are now those the plan shows, for instance `dropped` or `carried` (#2864).
 
-**If somebody still uses 0.9.24 on the same project:** it keeps feedback and does not show it.
+**If somebody still uses 0.9.24 on the same project:** it keeps feedback and does not show it, and a remark of an agent can still open a talk there that a person has called resolved.
 
 ## 0.9.24
 
