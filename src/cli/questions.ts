@@ -18,14 +18,14 @@ import {
   type TakenAnswer,
 } from "../architecture/questions-change.js";
 import {
-  listQuestions,
   readQuestion,
   type Question,
   type QuestionDetail,
-  type QuestionList,
-  type QuestionRow,
   type Resting,
 } from "../architecture/questions-read.js";
+import { takeFeedback } from "../architecture/feedback-change.js";
+import { listQuestions } from "../architecture/questions-list.js";
+import { namesFeedback } from "../architecture/questions-and-feedback.js";
 import {
   discardDrafts,
   draftOf,
@@ -38,6 +38,7 @@ import {
 } from "../architecture/questions-seen.js";
 import { errorMessage } from "../shared/error-message.js";
 import { commandLine, optionWords } from "./command-line.js";
+import { feedbackCommand } from "./feedback.js";
 import {
   doing,
   indented,
@@ -49,11 +50,12 @@ import {
   usage,
   wholeNumber,
 } from "./speaking.js";
+import { drafts, listLines, records } from "./questions-list.js";
 import { designWaits } from "./waiting.js";
 
 export const questionsUsage = `pymtheg questions [SUBCOMMAND] [--root DIRECTORY] [--json]
   [list] [--limit N] [--offset N]        what waits for you, then for others, by how much work
-                                         it holds up; then what is answered
+                                         it holds up; then what is answered. With the feedback
   read QUESTION [--limit N] [--offset N] its choices, what it holds up, and its answers
   ask TITLE [--situation TEXT] [--for person|agent|anyone|NAME] [--about RECORD]... [--waits]
                                          --waits: these records cannot be built without the
@@ -112,41 +114,6 @@ function checked<T>(schema: z.ZodType<T>, value: unknown, from: string): T {
   );
 }
 
-const records = (count: number) => `${count} record${count === 1 ? "" : "s"}`;
-function rowLines(row: QuestionRow): string[] {
-  const { question, title, pick, holdsUp, answer, answeredBy, became } = row;
-  const facts = [
-    ...(row.askedIn ? [`asked in ${row.askedIn}`] : []),
-    ...(row.waitsFor && !row.waitsForYou
-      ? [`waits for ${target(row.waitsFor)}`]
-      : []),
-    ...(holdsUp ? [`holds up ${records(holdsUp)}`] : []),
-    ...(row.stands === "waits" && row.askedBy ? [`${row.askedBy} asks`] : []),
-    ...(pick
-      ? [`${pick.by || "whoever asked"} would take: ${pick.title}`]
-      : []),
-    ...(answer !== undefined
-      ? [
-          `${answeredBy ? `${answeredBy}${row.agreedWith ? ` agreed with ${row.agreedWith}` : ""}: ` : ""}${answer}`,
-        ]
-      : []),
-    ...(row.before ? [`before: ${row.before.title} (${row.before.by})`] : []),
-    ...resolvedWords(row.resolved),
-    ...(row.draftForYou ? ["a draft for you, only here"] : []),
-    ...Object.entries(became ?? {}).map(
-      ([state, count]) => `${count} ${state}`,
-    ),
-  ];
-  return [
-    `  ${question}  ${title}`,
-    ...(facts.length ? [`      ${facts.join(" · ")}`] : []),
-  ];
-}
-const unreadLines = (unread: readonly string[] = []) =>
-  unread.map(
-    (folder) =>
-      `Cannot read the worktree ${folder} from here: its questions come only through Git.`,
-  );
 const overruledWords = (
   { title, by }: NonNullable<TakenAnswer["overruled"]>,
   stands: string | undefined,
@@ -182,39 +149,6 @@ const goesTo = (askedIn: string | undefined) =>
     : "It is in the plan and goes with it into Git.";
 /** This command again, with `more` in the place of the options it names. */
 type Again = (more: Partial<Record<Option, string>>) => string;
-function listLines(list: QuestionList, again: Again): string[] {
-  const { waitsForYou, waitsForOthers, answered, setAside, items } = list;
-  if (!waitsForYou && !waitsForOthers && !answered && !setAside)
-    return [
-      "No questions yet. Ask one: pymtheg questions ask TITLE",
-      ...unreadLines(list.unread),
-    ];
-  const parts: [string, QuestionRow[]][] = [
-    [`${waitsForYou} for you`, items.filter((one) => one.waitsForYou)],
-    [
-      `${waitsForOthers} for others`,
-      items.filter((one) => one.stands === "waits" && !one.waitsForYou),
-    ],
-    [`${answered} answered`, items.filter((one) => one.stands === "answered")],
-    [
-      `${setAside} set aside`,
-      items.filter((one) => one.stands === "set-aside"),
-    ],
-  ];
-  return [
-    ...parts.flatMap(([heading, rows], index) =>
-      rows.length || index === 0 ? [heading, ...rows.flatMap(rowLines)] : [],
-    ),
-    ...unreadLines(list.unread),
-    ...(list.draftsOnlyIn ?? []).map(
-      ({ worktree, drafts: count }) =>
-        `${drafts(count)} only in worktree ${worktree}: gone with it when it is removed.`,
-    ),
-    ...(list.nextOffset === null
-      ? []
-      : [`More: ${again({ offset: String(list.nextOffset) })}`]),
-  ];
-}
 
 const recordLines = (
   heading: string,
@@ -400,7 +334,6 @@ async function wordsOf(
     .join("\n\n");
   return { words, seen: turnsTotal };
 }
-const drafts = (count: number) => `${count} draft${count === 1 ? "" : "s"}`;
 const goneLines = ({ removed, stillThere, left }: DraftsGone) => [
   ...(removed.length ? [`Gone: ${removed.join(", ")}.`] : []),
   ...(stillThere.length
@@ -412,6 +345,7 @@ const goneLines = ({ removed, stillThere, left }: DraftsGone) => [
     ? [`${drafts(left - stillThere.length)} of it left, only here.`]
     : []),
 ];
+const alsoOfFeedback = new Set(["read", "take-back", ...Object.keys(talk)]);
 const always: readonly Option[] = ["root", "json", "by", "agent"];
 
 export async function questionsCommand(
@@ -499,6 +433,13 @@ export async function questionsCommand(
       isWrite &&
         !isFirstLook && { check: ask && (() => checkFirstQuestion(ask)) },
     );
+    // Both are in one list: what is said to feedback here is said to it there.
+    if (
+      first !== undefined &&
+      alsoOfFeedback.has(sub) &&
+      (await namesFeedback({ root, signal, question: first }))
+    )
+      return await feedbackCommand(args, signal);
     const common = {
       root,
       signal,
@@ -506,6 +447,7 @@ export async function questionsCommand(
     };
     // What others answered meanwhile. A checkout that cannot be written to
     // shows it all the same.
+    if (!isWrite) await takeFeedback(common);
     const taken = await takeAnswers(common).catch((error: unknown) => {
       if (isWrite) throw error;
       return [];
@@ -677,7 +619,11 @@ export async function questionsCommand(
         onShown,
       });
       data = found;
-      lines = listLines(found, again);
+      lines = listLines(
+        found,
+        again,
+        "No questions yet, and no feedback. Ask: pymtheg questions ask TITLE. Say what you notice: pymtheg feedback say TEXT",
+      );
     }
     const changed =
       !isWrite && is === "agent"

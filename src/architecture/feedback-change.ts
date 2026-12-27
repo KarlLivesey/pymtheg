@@ -4,13 +4,13 @@
  * is a file that nobody else writes. */
 import { randomInt } from "node:crypto";
 import { rmSync } from "node:fs";
+import type { z } from "zod";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import {
   allFeedback,
-  alphabet,
   feedbackNamed,
   foldersIn,
-  isWhole,
+  whyItStays,
   startFile,
   startsOf,
   type About,
@@ -18,16 +18,25 @@ import {
   type Start,
 } from "./feedback-read.js";
 import { lineCount, projectText, wordsAt } from "./line-by-words.js";
+import { projectRoot } from "./code-links-store.js";
 import { bare } from "./plan-records-read.js";
 import { PlanVersionError } from "./plan-versions.js";
-import { sameTurn, sameWho, wordsSchema, type Who } from "./question.js";
-import { isClosed, removeTaken } from "./question-copies.js";
+import {
+  sameTurn,
+  wordsSchema,
+  type placeSchema,
+  type Who,
+} from "./question.js";
+import { here, isClosed, removeTaken } from "./question-copies.js";
 import {
   addNext,
+  alphabet,
   bringTalk,
   inDesign,
+  isFeedback,
   onThisMachine,
   talkFolder,
+  talkNames,
   timeAfter,
   writeTalkFile,
 } from "./question-talk-files.js";
@@ -49,10 +58,7 @@ function wordsIn(words: string | undefined, nothing: string) {
 
 /** What somebody names. As text, `R1`, `src/a.ts` or `src/a.ts:4`: how it
  * looks does not say what it is, but the plan does. */
-export type Place =
-  | string
-  | { of: "record"; id: string }
-  | { of: "file"; path: string; line?: number | undefined };
+export type Place = string | z.infer<typeof placeSchema>;
 const mostPlaces = 50;
 const nothing = "Nothing was said.";
 function placeIn(
@@ -62,10 +68,13 @@ function placeIn(
   /** As somebody typed it, where that says less than `of`. */
   typed?: string,
 ): About[number] {
+  // Another code for a file: what is told to do about a record does not help.
   const missing = (why: string) =>
-    new PlanVersionError("item-not-found", `${why} ${nothing}`, [
-      typed ?? (place.of === "record" ? place.id : place.path),
-    ]);
+    new PlanVersionError(
+      place.of === "record" ? "item-not-found" : "invalid-input",
+      `${why} ${nothing}`,
+      [typed ?? (place.of === "record" ? place.id : place.path)],
+    );
   if (place.of === "record") {
     const id = bare(place.id);
     if (!hasRecord(id)) throw missing(`There is no record ${id}.`);
@@ -176,17 +185,27 @@ export const sayFeedback = (
  * not. What an agent says is resolved waits for a person to agree. */
 export const writeToFeedback = (
   input: Input & {
-    feedback: string;
+    question: string;
     words?: string | undefined;
     does?: Does | undefined;
+    /** The record that came of it. */
+    became?: string | undefined;
   },
 ): Promise<FeedbackChanged> =>
   reading(input, (now) => {
     const { by, does } = input,
       nothing = "Nothing was written.",
-      one = feedbackNamed(now.root, input.feedback);
+      one = feedbackNamed(now.root, input.question);
+    const became = input.became === undefined ? undefined : bare(input.became);
+    if (became !== undefined && !now.plan.records.record(became))
+      throw new PlanVersionError(
+        "item-not-found",
+        `There is no record ${became}. ${nothing}`,
+        [became],
+      );
     const words =
-      input.words === undefined && (does === "resolves" || does === "opens")
+      input.words === undefined &&
+      (does === "resolves" || does === "opens" || became !== undefined)
         ? undefined
         : wordsIn(input.words, nothing);
     if (does === "opens" && !one.resolved)
@@ -204,6 +223,7 @@ export const writeToFeedback = (
         at: timeAfter([one.start.at, last?.at], input.now),
         ...(words === undefined ? {} : { words }),
         ...(does ? { does } : {}),
+        ...(became === undefined ? {} : { became }),
       },
       last,
     );
@@ -213,42 +233,41 @@ export const writeToFeedback = (
 /** Takes one's own feedback back, while nobody else has written under it: its
  * folder is removed. */
 export const takeBackFeedback = (
-  input: Input & { feedback: string },
+  input: Input & { question: string },
 ): Promise<Pick<FeedbackChanged, "question" | "kind" | "title">> =>
   reading(input, (now) => {
-    const one = feedbackNamed(now.root, input.feedback),
-      { id, title, start, folder } = one;
-    const no = (why: string) => refuse(`${why} Nothing was changed.`, [id]);
-    if (!sameWho(start.by, input.by))
-      throw no(`${start.by.name} said ${id}: only they can take it back.`);
-    const other = one.said.find(({ by }) => !sameWho(by, input.by));
-    if (other || !isWhole(one))
-      throw no(
-        `${other ? other.by.name : "Somebody"} has written under ${id} since. Resolve it instead.`,
-      );
-    if (!one.startedIn.includes(now.root))
-      throw no(`${id} was said in another worktree. Take it back there.`);
-    const path = talkFolder({ root: now.root, base: inDesign }, folder, false);
+    const one = feedbackNamed(now.root, input.question),
+      why = whyItStays(now, one, input.by);
+    if (why !== undefined)
+      throw refuse(`${why} Nothing was changed.`, [one.id]);
+    const path = talkFolder(
+      { root: now.root, base: inDesign },
+      one.folder,
+      false,
+    );
     if (path !== null) rmSync(path, { recursive: true });
-    return { question: id, kind: "feedback", title };
+    return { question: one.id, kind: "feedback", title: one.title };
   });
 
 /** Brings into this design what other worktrees wrote under feedback that
  * began in it, and removes here what those that have its beginning took. Where
- * nothing can be written it is read all the same. */
-export const takeFeedback = (input: CodeLinkOptions): Promise<void> =>
-  reading(input, ({ root }) => {
-    for (const [folder, places] of foldersIn(root)) {
-      const waiting = places.filter(({ base }) => base === onThisMachine);
-      if (!waiting.length) continue;
-      const startedIn = startsOf(folder, places).map((one) => one.root);
-      try {
-        if (startedIn.includes(root)) bringTalk(root, waiting, folder);
-        if (waiting.some((place) => place.root === root))
-          for (const taker of startedIn)
-            removeTaken(root, folder, { root: taker, answers: [] });
-      } catch (error) {
-        if (!isClosed(error)) throw error;
-      }
+ * nothing can be written it is read all the same. A project without feedback
+ * looks at no other worktree. */
+export async function takeFeedback(input: { root?: string | undefined }) {
+  const root = await projectRoot(input.root),
+    own = [{ root, base: inDesign }, here(root)];
+  if (!own.some((place) => talkNames(place).some(isFeedback))) return;
+  for (const [folder, places] of foldersIn(root)) {
+    const waiting = places.filter(({ base }) => base === onThisMachine);
+    if (!waiting.length) continue;
+    const startedIn = startsOf(folder, places).map((one) => one.root);
+    try {
+      if (startedIn.includes(root)) bringTalk(root, waiting, folder);
+      if (waiting.some((place) => place.root === root))
+        for (const taker of startedIn)
+          removeTaken(root, folder, { root: taker, answers: [] });
+    } catch (error) {
+      if (!isClosed(error)) throw error;
     }
-  });
+  }
+}

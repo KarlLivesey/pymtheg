@@ -10,10 +10,11 @@ import type { CodeLinkOptions } from "./code-links-types.js";
 import { isCut, linesAround, linesWith, projectText } from "./line-by-words.js";
 import { bare } from "./plan-records-read.js";
 import { PlanVersionError } from "./plan-versions.js";
-import { answerSchema, type Who } from "./question.js";
+import { answerSchema, sameWho, type Who } from "./question.js";
 import { here } from "./question-copies.js";
 import {
   inDesign,
+  isFeedback,
   readTalkFile,
   talkFiles,
   talkFolder,
@@ -29,13 +30,15 @@ import {
   type Message,
   type TalkStands,
 } from "./question-talk.js";
-import { isYours, reading, type Reading, type You } from "./questions-read.js";
+import {
+  isYours,
+  reading,
+  resting,
+  type Reading,
+  type You,
+} from "./questions-read.js";
 
 export const startFile = "start.json";
-/** Without letters and digits that look alike. */
-export const alphabet = "23456789abcdefghjkmnpqrstvwxyz";
-const folderName = new RegExp(`^f-[${alphabet}]{16}$`);
-export const isFeedback = (folder: string) => folderName.test(folder);
 
 const startSchema = messageSchema.extend({
   words: z.string().min(1).max(4000),
@@ -60,6 +63,8 @@ export interface Feedback {
   resolved?: TalkStands["resolved"];
   /** What was said under it, the oldest first. */
   said: Message[];
+  /** The last of it, or its beginning. */
+  last: Message;
 }
 
 /** For each, its first four letters, or as many more as tell it apart. */
@@ -152,6 +157,7 @@ export function allFeedback(
         ...(speaker ? { speaker } : {}),
         ...(resolved ? { resolved } : {}),
         said,
+        last: said.at(-1) ?? start,
       },
     ];
   });
@@ -246,115 +252,94 @@ function aboutNow(now: Reading, about: About = []): AboutNow[] {
   });
 }
 
-/** Whom it waits for, and whether that is whoever looks. */
-const turnOf = ({ waitsFor, speaker, resolved }: Feedback, you?: You) => ({
-  ...(waitsFor === null ? {} : { waitsFor }),
-  ...(you && waitsFor !== null && isYours(waitsFor, speaker, you)
-    ? { waitsForYou: true as const }
-    : {}),
-  ...(resolved ? { resolved } : {}),
-});
-/** What a feedback is called where questions are named beside it. */
-interface Named {
-  question: string;
-  kind: "feedback";
-  title: string;
+/** The record that came of it, as the plan shows that now. */
+export interface Became {
+  record: string;
+  title?: string;
+  state?: string;
 }
-type Turn = ReturnType<typeof turnOf>;
-export interface FeedbackRow extends Named, Turn {
-  by: Who;
-  at: string;
+function becameNow(now: Reading, { said }: Feedback): Became | undefined {
+  const record = said.findLast((one) => one.became !== undefined)?.became;
+  return record === undefined
+    ? undefined
+    : (resting(now, [record])[0] ?? { record });
+}
+/** What a feedback is called, where it stands and whose turn it is, for
+ * whoever looks. */
+function standing(now: Reading, one: Feedback, you?: You) {
+  const { waitsFor, speaker, resolved, start } = one,
+    became = becameNow(now, one);
+  return {
+    kind: "feedback" as const,
+    question: one.id,
+    title: one.title,
+    stands: waitsFor === null ? ("resolved" as const) : ("waits" as const),
+    ...(waitsFor === null ? {} : { waitsFor }),
+    ...(you && waitsFor !== null && isYours(waitsFor, speaker, you)
+      ? { waitsForYou: true as const }
+      : {}),
+    ...(resolved ? { resolved } : {}),
+    ...(became ? { became } : {}),
+    by: start.by,
+    at: start.at,
+    about: aboutNow(now, start.about),
+  };
+}
+type Standing = ReturnType<typeof standing>;
+export interface FeedbackRow extends Standing {
   /** What was said last, unless that is its beginning. */
   last?: Message;
-  about: AboutNow[];
 }
-export interface FeedbackList {
-  waitsForYou: number;
-  waitsForOthers: number;
-  resolved: number;
-  /** Folders whose beginning cannot be read: one Git left conflicted, say. */
-  unreadable: string[];
-  items: FeedbackRow[];
-  nextOffset: number | null;
+export function feedbackRow(
+  now: Reading,
+  one: Feedback,
+  you: You,
+): FeedbackRow {
+  const last = one.said.at(-1);
+  return { ...standing(now, one, you), ...(last ? { last } : {}) };
 }
-/** The open ones, first what waits for whoever looks, each the latest first;
- * or those that are resolved. */
-export const listFeedback = (
-  input: CodeLinkOptions & {
-    you: You;
-    isResolved?: boolean;
-    offset?: number;
-    limit?: number;
-  },
-): Promise<FeedbackList> =>
-  reading(input, (now) => {
-    const { you, isResolved = false, offset = 0, limit = 20 } = input;
-    const unreadable: string[] = [];
-    const all = allFeedback(
-      now.root,
-      (_, folder) => void unreadable.push(folder),
-    );
-    const rows = all.map((one) => {
-      const last = one.said.at(-1);
-      return { one, last, at: (last ?? one.start).at, turn: turnOf(one, you) };
-    });
-    rows.sort((a, b) => (a.at > b.at ? -1 : 1));
-    const open = rows.filter(({ one }) => one.waitsFor !== null),
-      yours = open.filter(({ turn }) => turn.waitsForYou),
-      others = open.filter(({ turn }) => !turn.waitsForYou),
-      resolved = rows.filter(({ one }) => one.waitsFor === null);
-    const shown = isResolved ? resolved : [...yours, ...others],
-      end = offset + limit;
-    return {
-      waitsForYou: yours.length,
-      waitsForOthers: others.length,
-      resolved: resolved.length,
-      unreadable,
-      items: shown.slice(offset, end).map(({ one, last, turn }) => ({
-        question: one.id,
-        kind: "feedback",
-        title: one.title,
-        ...turn,
-        by: one.start.by,
-        at: one.start.at,
-        ...(last ? { last } : {}),
-        about: aboutNow(now, one.start.about),
-      })),
-      nextOffset: end < shown.length ? end : null,
-    };
-  });
 
-export interface FeedbackDetail extends Named, Turn {
-  by: Who;
-  at: string;
+/** Why `by` cannot take it back: it is for a slip, so nobody else may have
+ * written under it. */
+export function whyItStays(
+  { root }: Reading,
+  { id, start, said, startedIn, places, folder }: Feedback,
+  by: Who,
+): string | undefined {
+  if (!sameWho(start.by, by))
+    return `${start.by.name} said ${id}: only they can take it back.`;
+  const other = said.find((one) => !sameWho(one.by, by));
+  // One that cannot be read is somebody's as well.
+  if (other || talkFiles(places, folder).size !== said.length)
+    return `${other ? other.by.name : "Somebody"} has written under ${id} since. Resolve it instead.`;
+  return startedIn.includes(root)
+    ? undefined
+    : `${id} was said in another worktree. Take it back there.`;
+}
+
+export interface FeedbackDetail extends Standing {
   words: string;
-  about: AboutNow[];
+  canTakeBack?: true;
   talk: TalkPage;
 }
 export const readFeedback = (
   input: CodeLinkOptions & {
-    feedback: string;
+    question: string;
     you?: You;
-    offset?: number;
+    talkOffset?: number;
     limit?: number;
   },
 ): Promise<FeedbackDetail> =>
   reading(input, (now) => {
-    const { you, offset = 0, limit = 10 } = input;
-    const one = feedbackNamed(now.root, input.feedback),
-      { by, at, words, about } = one.start;
+    const { you, talkOffset = 0, limit = 10 } = input;
+    const one = feedbackNamed(now.root, input.question);
+    const canTakeBack =
+      you?.name !== undefined &&
+      whyItStays(now, one, { is: you.is, name: you.name }) === undefined;
     return {
-      question: one.id,
-      kind: "feedback",
-      title: one.title,
-      ...turnOf(one, you),
-      by,
-      at,
-      words,
-      about: aboutNow(now, about),
-      talk: talkPage(one.places, one.folder, offset, limit),
+      ...standing(now, one, you),
+      words: one.start.words,
+      ...(canTakeBack ? { canTakeBack } : {}),
+      talk: talkPage(one.places, one.folder, talkOffset, limit),
     };
   });
-/** Whether each message under it can be read. */
-export const isWhole = ({ places, folder, said }: Feedback) =>
-  talkFiles(places, folder).size === said.length;
