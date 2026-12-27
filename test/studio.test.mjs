@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
+import { whyNotKnown } from "../dist/shared/not-known-words.js";
 import { DatabaseSync } from "node:sqlite";
 import { mergeRun } from "../dist/studio/state.js";
 import {
@@ -706,6 +707,15 @@ test("the code graph shows a folder's children with their links counted, a file'
       [open.id, open.kind, open.line, open.reasons.length],
       [go.id, "calls", 4, 1],
     );
+    // Said in words; what has none is said to be open, with its term.
+    assert.match(
+      whyNotKnown(open.reasons, "typescript").why,
+      /what kind of value this belongs to/,
+    );
+    assert.deepEqual(whyNotKnown(["a-new-term"]), {
+      why: "Where this leads could not be settled.",
+      terms: ["a-new-term"],
+    });
     // A folder's: by the place outside it that a person would name.
     const parts = await get("folder-ties?dir=ui/parts");
     assert.deepEqual(

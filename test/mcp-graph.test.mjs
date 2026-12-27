@@ -109,7 +109,11 @@ test("stdio mixed init-free graph: every action, certainty classes, failures, pa
     assert.ok(hints.items.some((l) => l.reasons.length));
     const legend = await possible.page("legend");
     assert.ok(
-      legend.items.some((r) => ["reason", "uncertainty"].includes(r.field)),
+      legend.items.some(
+        (r) =>
+          ["reason", "uncertainty"].includes(r.field) &&
+          /^It could not be worked out/.test(r.description),
+      ),
     );
     const detail = await possible.page("detail", {
       ref: hints.items[0].detailRef,
