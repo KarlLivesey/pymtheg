@@ -40,24 +40,23 @@ export const reviewHash = (item: PlanItem): string => {
   return hash(JSON.stringify(said));
 };
 
+/** What a question says of its answers, which is no change of the question:
+ * what is linked to it needs no review because somebody answered. */
+const answerFields = new Set(["asked", "answers", "status"]);
+
 /** A record's hash as link change detection reads it: without its review
- * and baseline bookkeeping. With none of those fields of its own, that is
- * the same text as the whole record's, so its `content` hash is it. */
+ * and baseline bookkeeping, and for a question that was asked (`asked`)
+ * without its answers. With none of those fields of its own, that is the
+ * same text as the whole record's, so its `content` hash is it. */
 function relationshipHash(item: PlanItem, content: string): string {
-  let bookkeeping = false;
-  for (const key of reviewBookkeeping)
-    if (Object.hasOwn(item, key)) {
-      bookkeeping = true;
-      break;
-    }
-  if (!bookkeeping) return content;
-  return hash(
-    JSON.stringify(
-      Object.fromEntries(
-        Object.entries(item).filter(([key]) => !reviewBookkeeping.has(key)),
-      ),
-    ),
-  );
+  const wasAsked = item.kind === "question" && Object.hasOwn(item, "asked");
+  const isLeftOut = (key: string) =>
+    reviewBookkeeping.has(key) || (wasAsked && answerFields.has(key));
+  const fields = Object.entries(item),
+    kept = fields.filter(([key]) => !isLeftOut(key));
+  return kept.length === fields.length
+    ? content
+    : hash(JSON.stringify(Object.fromEntries(kept)));
 }
 
 /** The earlier revisions a planning record names: its evidence's (when it

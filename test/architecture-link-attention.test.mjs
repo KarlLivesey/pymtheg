@@ -14,6 +14,11 @@ import * as edits from "../dist/architecture/edits.js";
 import { architectureDocument } from "../dist/architecture/store-document.js";
 import * as imports from "../dist/architecture/imports.js";
 import { loadDesignTextForRead } from "../dist/architecture/design-read.js";
+import { askSchema, replySchema } from "../dist/architecture/question.js";
+import {
+  answerQuestion,
+  askQuestion,
+} from "../dist/architecture/questions-change.js";
 
 const signal = new AbortController().signal;
 const planPath = "architecture/plan.json";
@@ -136,6 +141,56 @@ test("reviewed and newly added links are tracked separately, and any real change
       fs.lstatSync = lstatSync;
       syncBuiltinESMExports();
     }
+
+    // An answer is no change of the question it answers: neither the decision
+    // it makes nor what waits for it is to be reviewed. A baseline to the
+    // question is there, as 0.9.20 wrote it too.
+    const sam = { name: "Sam", is: "person" };
+    const answer = async (words) =>
+      (
+        await answerQuestion({
+          root,
+          question: "Q1",
+          by: sam,
+          reply: replySchema.parse({ words }),
+        })
+      ).revision;
+    ({ revision: rev } = await askQuestion({
+      root,
+      by: { name: "Claude", is: "agent" },
+      ask: askSchema.parse({ title: "Where?" }),
+    }));
+    await save(rev, item("w", "Waits", ["plan:Q1"]));
+    rev = await answer("Files");
+    const decided = await record(rev, "Q1-answer");
+    await save(
+      rev,
+      {
+        ...decided,
+        links: [...decided.links, { kind: "satisfies", target: "plan:c" }],
+      },
+      edit("Q1-answer"),
+    );
+    rev = await answer("A table");
+    for (const id of ["w", "Q1-answer"]) {
+      const { linkBaselines } = await record(rev, id);
+      assert.ok(linkBaselines["plan:Q1"], id);
+      assert.deepEqual(summary(await issues(rev, id)), [], id);
+    }
+    // What else the decision is linked to is told, and so is a question that
+    // asks something else now.
+    for (const id of ["c", "Q1"])
+      rev = await save(
+        rev,
+        { ...(await record(rev, id)), detail: "Other words" },
+        edit(id),
+      );
+    const asksOther = ["changed-target", "never-reviewed", "plan:Q1"];
+    assert.deepEqual(summary(await issues(rev, "w")), [asksOther]);
+    assert.deepEqual(summary(await issues(rev, "Q1-answer")), [
+      asksOther,
+      ["changed-target", "never-reviewed", "plan:c"],
+    ]);
   }));
 
 test("a link to a locally kept fork reports upstream changes until reviewed, across restart", () =>
