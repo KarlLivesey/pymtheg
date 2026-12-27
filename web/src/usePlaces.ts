@@ -254,6 +254,7 @@ export type { Ask };
 /** The records view's own names for its parts, and those in its address. */
 const parts: Record<string, string> = {
   versions: "versions",
+  questions: "questions",
   history: "changes",
 };
 export const viewOf = (show: string | undefined) =>

@@ -237,6 +237,19 @@ type/event-machine cards now edit existing field/payload types, state values,
 event conditions/updates and invariants. Structural additions/removals and finite
 state bounds still use Text.
 
+## Answer a question
+
+In **Plan**, **Questions** has what an agent or a person asked: first what waits
+for you, by how much work it holds up. Press a choice, and it is decided; what
+you wrote in the field goes along with it. Or write your own answer and choose
+**Decide** (Ctrl/⌘ Enter). The answer becomes a decision of the plan and goes with
+the design folder.
+
+An answered question shows its answer first, then what else was offered and what
+rests on it. **Change the answer** says so if something is built on it already,
+and changes nothing until you confirm. The address of a question can be shared
+with others who have the same project open.
+
 ## Explore a planned function
 
 In **Plan**, choose **Map**, then **Add module** and give it a short title.
