@@ -24,6 +24,7 @@ import { FunctionDesignSummary } from "../FunctionDesign";
 import type { RecordInVersion } from "../../../src/shared/plan-list";
 import { useRead } from "../home/useRead";
 import { ago } from "../ago";
+import { useWhy, WhyPart } from "../questions/WhyPart";
 import { PlanningEvidence } from "../PlanningEvidence";
 import { RecordCodeLinks } from "../RecordCodeLinks";
 import { RecordTitle } from "../RecordTitle";
@@ -84,7 +85,7 @@ export function Inspector({
   onEdit: (last: Base) => void;
   onRemoved: (id: string) => void;
 }) {
-  const { entity, edges, impact, parts, incoming } = detail;
+  const { entity, edges, impact, parts } = detail;
   const data = object(detail.data) ? detail.data : {};
   const id = typeof data.id === "string" ? data.id : shownRecordId(entity.id);
   const evidence = typeof data.evidence === "string" && data.evidence;
@@ -99,14 +100,27 @@ export function Inspector({
         .join(" · ")
     : "";
   const needs = edges.filter((edge) => edge.kind !== "part-of");
-  // What names this record, and what only depends on it through others.
-  const near = [...new Set([...impact.direct, ...impact.planning])];
-  const far = impact.transitive.filter((other) => !near.includes(other));
   const question = entity.kind === "question";
   // All of it from one reading, so that nothing on the page denies another.
   // The plan as it is has no revision here: right after a save the one shown
   // is an earlier one.
   const [again, setAgain] = useState(0);
+  // What names this record, and what only depends on it through others.
+  const why = useWhy(past || question ? null : id, changes + again);
+  // The question that “Why” leads to stands there, and not once more below.
+  const led = new Set(
+    [
+      ...(why.value?.reasons.map((reason) => reason.question) ?? []),
+      ...(why.value?.undecided.map((one) => one.id) ?? []),
+    ].map((one) => `plan:${one}`),
+  );
+  const near = [...new Set([...impact.direct, ...impact.planning])].filter(
+    (other) => !led.has(other),
+  );
+  const incoming = detail.incoming.filter(({ from }) => !led.has(from));
+  const far = impact.transitive.filter(
+    (other) => !near.includes(other) && !led.has(other),
+  );
   const savingWaits = useSavingWaits();
   const read = useRead<RecordInVersion>(
     "architecture/record-in-version?" +
@@ -169,7 +183,7 @@ export function Inspector({
     status === entity.status ? ownStatus : status,
     entity.kind,
   );
-  const why = whyShown(
+  const whyThisState = whyShown(
     status === entity.status ? ownStatus : status,
     entity.kind,
     shown,
@@ -322,7 +336,7 @@ export function Inspector({
                 intro={
                   setWord === shownWord
                     ? undefined
-                    : `Set to ${setWord}. Shown as ${shownWord}${why && `: ${why}`}.`
+                    : `Set to ${setWord}. Shown as ${shownWord}${whyThisState && `: ${whyThisState}`}.`
                 }
                 items={planItemSchema.shape.status.options
                   .filter(
@@ -338,7 +352,9 @@ export function Inspector({
               />
             </span>
           )}
-          <small className="eyebrow">{past ? "as recorded" : why}</small>
+          <small className="eyebrow">
+            {past ? "as recorded" : whyThisState}
+          </small>
           {refused?.field === "status" && (
             <span role="alert" className="in-place-refused">
               “{shownState(refused.value).word}” was not kept. {refused.reason}
@@ -422,6 +438,15 @@ export function Inspector({
           />
         </section>
       )}
+      {!past && !question && (
+        <WhyPart
+          key={`why ${id}`}
+          read={why}
+          title={own.title}
+          about={{ of: "record", id }}
+          onAgain={() => setAgain((n) => n + 1)}
+        />
+      )}
       {code}
       {(wrong.length > 0 || read.error) && (
         <RecordIssues
@@ -461,6 +486,7 @@ export function Inspector({
       {(evidence || incoming.length > 0 || question) && (
         <PlanningEvidence
           detail={detail}
+          incoming={incoming}
           byId={byId}
           inspect={inspect}
           limit={impactCount}

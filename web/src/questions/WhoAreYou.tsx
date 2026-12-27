@@ -8,10 +8,13 @@ import { setYourName } from "./your-name";
 export function WhoAreYou({
   before,
   onNamed,
+  autoFocus = false,
 }: {
   /** The name to be changed. */
   before: string;
   onNamed: () => void;
+  /** Asked for by a press that led here. */
+  autoFocus?: boolean;
 }) {
   const [name, setName] = useState(before);
   return (
@@ -28,6 +31,7 @@ export function WhoAreYou({
         <span>Who are you?</span>
         <input
           className="text-input"
+          autoFocus={autoFocus}
           value={name}
           maxLength={120}
           autoComplete="name"

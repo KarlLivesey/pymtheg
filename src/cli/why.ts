@@ -35,6 +35,10 @@ function reasonLines(one: Reason): string[] {
   const from = [question, decision].filter(Boolean).join(", ");
   return [
     `Because: ${one.because}`,
+    ...(one.means ? [`  That means: ${one.means}`] : []),
+    ...one.said.flatMap(({ by, words }) =>
+      `${by ?? "Somebody"}: ${words}`.split("\n").map((line) => `  ${line}`),
+    ),
     ...(one.text ? one.text.split("\n").map((line) => `  ${line}`) : []),
     `  ${by ? `${by.name}${day(at)}${agreedWith ? `, who agreed with ${agreedWith}` : ""}` : "as the plan says"}${one.questionTitle ? `, to “${one.questionTitle}”` : ""} (${from}${one.askedIn ? `, asked in ${one.askedIn}` : ""})`,
     ...(one.askedAgainIn
@@ -52,7 +56,7 @@ function reasonLines(one: Reason): string[] {
       : []),
     ...(pick
       ? [
-          `  ${pick.by ?? "Whoever asked"} would have taken ${pick.title}${pick.why ? `: ${pick.why}` : ""}`,
+          `  ${pick.by ?? "Whoever asked"} ${one.tookPick ? "recommended it" : `would have taken ${pick.title}`}${pick.why ? `: ${pick.why}` : ""}`,
         ]
       : []),
     ...one.notTaken.map(

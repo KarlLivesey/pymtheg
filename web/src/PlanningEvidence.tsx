@@ -9,19 +9,22 @@ import { shownState } from "./ui/state";
  * Only the question's recorded answers say which links actually settled it. */
 export function PlanningEvidence({
   detail,
+  incoming,
   byId,
   inspect,
   limit,
   showMore,
 }: {
   detail: Detail;
+  /** What names it, without what stands elsewhere on the page. */
+  incoming: Detail["incoming"];
   byId: EntityLookup["byId"];
   inspect: (id: string) => Promise<void>;
   limit: number;
   showMore: () => void;
 }) {
   const data = object(detail.data) ? detail.data : {};
-  const { incoming, answeredBy } = detail;
+  const { answeredBy } = detail;
   const answers = new Set(answeredBy);
   const question = detail.entity.kind === "question";
   return (

@@ -15,7 +15,7 @@ export interface Read<T> {
  * was read of the same thing stays until the newer answer is there. */
 export function useRead<T>(
   path: string | null,
-  round: number,
+  round: number | string,
   /** What it is of, where the path has more in it, as the revision. */
   of = path,
 ): Read<T> {

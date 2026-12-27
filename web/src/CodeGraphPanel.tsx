@@ -19,6 +19,7 @@ import {
   DeclarationSource,
   NumberedSource,
 } from "./DeclarationSource";
+import { WhyOfSymbol } from "./questions/WhyOfCode";
 import { CallPathActions } from "./CodeGraphPath";
 import { PlanHereForm } from "./CodeGraphPlanForms";
 import { short, type DrawnEdge, type DrawnNode } from "./CodeGraphCanvas";
@@ -396,6 +397,14 @@ export function CodeGraphPanel({
             onPath={onPath}
           />
         </div>
+      )}
+      {selected.type === "symbol" && details.last?.exists && (
+        <WhyOfSymbol
+          key={`why ${selected.id}`}
+          detail={details.last}
+          id={selected.id}
+          round={`${codeChanges} ${planning.revision}`}
+        />
       )}
       <GraphReadError
         error={linked.error}

@@ -16,6 +16,7 @@ import type {
   QuestionDetail,
   QuestionList,
 } from "../architecture/questions-read.js";
+import type { Why } from "../architecture/questions-why.js";
 
 /** Who the page speaks for: Git's name in a trusted project, else none. */
 interface ForYou {
@@ -30,6 +31,8 @@ export type QuestionsPage = QuestionList &
     /** The first that waits for them, whole, where the page asked for it. */
     first?: QuestionPage;
   };
+/** Why something is as it is. */
+export type WhyPage = Why & ForYou;
 
 /** What became of what somebody did to a question. Refused, nothing was saved:
  * something is built on the answer before, somebody else answered meanwhile,
