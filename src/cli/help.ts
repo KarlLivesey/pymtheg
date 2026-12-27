@@ -14,6 +14,10 @@ const commands = [
     "Plan work in versions; built comes from requirement links to code, and finish starts the next version.",
   ],
   [
+    "questions [list]|read QUESTION|ask TITLE|ask --file FILE|answer QUESTION [CHOICE] [--words TEXT] [--agree]|withdraw QUESTION [--by NAME | --agent NAME] [--root DIRECTORY] [--json]",
+    "See what waits for you and how much work it holds up; ask and answer, people and agents alike.",
+  ],
+  [
     "init [DIRECTORY] [--name NAME] [--trust | --source-only] [--import-docs] [--resolutions FILE] [--allow-broken-links] [--format text|json]",
     "Start here: create .pymtheg/ without overwriting existing work; old layouts are unused. Asks once whether you trust the repository (--trust or --source-only answers it).",
   ],

@@ -46,12 +46,18 @@ export function waitGraph(
   const waits = new Map<string, Map<string, string>>(
     order.map((o) => [o.item, new Map()]),
   );
+  /** A question taken back is never answered: nothing waits for it. */
+  const isTakenBack = (item: string) => {
+    if (excluded.get(item) !== "dropped") return false;
+    const facts = plan.records.progressFacts(item);
+    return facts?.kind === "question" && facts.status === "superseded";
+  };
   const wait = (who: string, onWhat: string, because: string) => {
     const needs = waits.get(who);
     if (!needs || who === onWhat || needs.has(onWhat)) return;
     if (
       position.has(onWhat) ||
-      (because === "depends-on" && excluded.has(onWhat))
+      (because === "depends-on" && excluded.has(onWhat) && !isTakenBack(onWhat))
     )
       needs.set(onWhat, because);
   };
@@ -68,6 +74,31 @@ export function waitGraph(
       }
   }
   return { position, waits };
+}
+
+/** What waits for an item, through others too, from what each waits for. */
+export function waitingFor(
+  waits: ReadonlyMap<string, ReadonlyMap<string, string>>,
+) {
+  const direct = new Map<string, string[]>();
+  for (const [who, on] of waits)
+    for (const what of on.keys()) {
+      const held = direct.get(what);
+      if (held) held.push(who);
+      else direct.set(what, [who]);
+    }
+  return (items: Iterable<string>): Set<string> => {
+    const asked = new Set(items),
+      found = new Set<string>(),
+      next = [...asked];
+    for (let item = next.pop(); item !== undefined; item = next.pop())
+      for (const who of direct.get(item) ?? [])
+        if (!found.has(who) && !asked.has(who)) {
+          found.add(who);
+          next.push(who);
+        }
+    return found;
+  };
 }
 
 /** Iterative Tarjan, restricted to the work reachable from the given roots. */
