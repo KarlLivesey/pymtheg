@@ -8,6 +8,7 @@
   margin: 0;
   font-size: var(--text-home);
   font-weight: 620;
+  overflow-wrap: anywhere;
   line-height: 1.18;
 }
 .standing > h2 > span {

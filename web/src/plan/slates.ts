@@ -84,11 +84,13 @@ function round(n: number): number {
 /** What the slates of a course look like where one stands for several. What
  * one has to look at has a slate of its own, however few they are. */
 export function severalOf(counts: LookCounts, each: number): Look[] {
-  return looks.flatMap((look) => {
+  const several = looks.flatMap((look) => {
     const n = Math.round(counts[look] / each),
       isSeen = look !== "laid" && look !== "open";
     return Array<Look>(counts[look] && isSeen ? Math.max(1, n) : n).fill(look);
   });
+  // A course is there, however little is in it beside the others.
+  return several.length ? several : looks.filter((look) => counts[look]);
 }
 
 /** The same for a record every time: which of the slates it is, and how wide. */
