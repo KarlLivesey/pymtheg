@@ -72,6 +72,7 @@ export function Inspector({
   onOpenCopy,
   changes,
   blocked,
+  fieldsBlocked,
   past,
   offers,
   onEdit: openForm,
@@ -95,6 +96,8 @@ export function Inspector({
   changes: number;
   /** Another edit or a draft to recover comes first. */
   blocked: boolean;
+  /** The same for what is written in its place. */
+  fieldsBlocked: boolean;
   /** An earlier version of the plan: changed by the form alone. */
   past: boolean;
   offers: { owners: string[]; groups: string[] };
@@ -194,7 +197,7 @@ export function Inspector({
   /** What a field shows, and keeps. */
   const field = (name: EditedField) => ({
     value: valueOf(name, own[name]),
-    blocked: blocked || past || !editable,
+    blocked: fieldsBlocked || past || !editable,
     of: editOf(entity.id, name),
     onKeep: (value: string, was: string) => keep(name, value, was),
   });
@@ -233,7 +236,7 @@ export function Inspector({
   const add = (name: Added, words: string) => {
     if (past || !editable) return null;
     // It stays while nothing can be saved, and the focus with it.
-    const waits = blocked || !!savingWaits;
+    const waits = fieldsBlocked || !!savingWaits;
     return (
       <button
         type="button"

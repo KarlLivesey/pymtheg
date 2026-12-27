@@ -73,6 +73,7 @@ export function InPlace({
   /** What was refused goes on where it was, and against what stood there then:
    * what someone else wrote since is not taken for what one saw. */
   const open = () => {
+    if (blocked) return;
     closed.current = false;
     if (refused) beginEdit(of, edit.was, edit.words);
     else beginEdit(of, value);
@@ -176,7 +177,8 @@ export function InPlace({
         <IconButton
           label={`Change ${label}`}
           title={waits ?? `Change ${label}`}
-          disabled={blocked}
+          // Not disabled: it would lose the focus for good.
+          aria-disabled={blocked || undefined}
           onClick={open}
         >
           {pencil}
