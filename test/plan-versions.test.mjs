@@ -113,6 +113,7 @@ import { loosened, together } from "../dist/architecture/question-together.js";
 import { otherCheckouts } from "../dist/shared/git-folders.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
 import { happened } from "../dist/architecture/happened.js";
+import { changesToMain } from "../dist/shared/git-changes.js";
 import { writeLocalTrust } from "../dist/project/local-trust.js";
 import {
   startVersion as startVersionRows,
@@ -4934,6 +4935,10 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       most: 1,
     });
     assert.deepEqual([one.counts, one.latest], [[3], [reached.latest[0]]]);
+    // Asked for in groups, since a command has a longest length, they are the
+    // same in the same order.
+    const inTwos = await changesToMain(root, day(11), 9, undefined, 2);
+    assert.deepEqual(inTwos.latest, reached.latest);
     // Cut off by a shallow clone, it is known only from there.
     const cutAt = execFileSync("git", ["rev-parse", "main~2"], { cwd: root });
     await writeFile(join(root, ".git/shallow"), cutAt);

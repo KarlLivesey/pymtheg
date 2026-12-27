@@ -7,6 +7,8 @@ import type { PlanList } from "../../../src/shared/plan-list";
 import type { DesignKnown } from "../../../src/studio/protocol";
 import type { StudioOverview } from "../../../src/studio/overview-protocol";
 import type { ViewPart, ViewRequest } from "../usePlaces";
+import type { Address } from "../address";
+import { DayByDay } from "./DayByDay";
 import { FirstSteps } from "./FirstSteps";
 import { NeedsAttention } from "./NeedsAttention";
 import { EmptyVersion, NextToBuild } from "./NextToBuild";
@@ -15,7 +17,7 @@ import type { QuestionsWaiting } from "../questions/useQuestionsWaiting";
 import type { Happened } from "../../../src/architecture/happened";
 import { sentenceOf } from "./happened-words";
 import { HappenedNow } from "./HappenedNow";
-import { periodsOf, useToday, type PeriodId } from "./periods";
+import { periodOf, periodsOf, useToday, type PeriodId } from "./periods";
 import { WhatHappened } from "./WhatHappened";
 import { useRead } from "./useRead";
 import { useOpenQuestion, WaitsForYou, withAnswers } from "./WaitsForYou";
@@ -26,6 +28,8 @@ const nextShown = 8;
 const wrongShown = 3;
 
 export function Home({
+  address,
+  onAddress,
   changes,
   waiting,
   onQuestion,
@@ -40,6 +44,9 @@ export function Home({
   onSetup,
   onConnect,
 }: {
+  /** Home itself, or the days behind it. */
+  address: Address;
+  onAddress: (address: Address) => void;
   /** Another number whenever the plan or its code changed. */
   changes: number;
   /** The questions that wait for whoever is here. */
@@ -73,15 +80,16 @@ export function Home({
   const nextRead = useRead<PlanList>(planOf("next", nextShown), round);
   const wrong = useRead<PlanList>(planOf("attention", wrongShown), round);
   const question = useOpenQuestion(waiting);
+  const isDays = address.show === "days";
   const today = useToday();
   const periods = periodsOf(today, data?.history?.since ?? null);
   const [chosen, setPeriod] = useState<PeriodId>();
   // Coming back, one is told what happened since; else the last days.
-  const period =
-    periods.find(({ id }) => id === (chosen ?? "visit")) ??
-    periods.find(({ id }) => id === "week")!;
+  const period = periodOf(periods, chosen);
   const happened = useRead<Happened>(
-    planned && `happened?lines=6&bounds=${period.bounds.join()}`,
+    planned && !isDays
+      ? `happened?lines=6&bounds=${period.bounds.join()}`
+      : null,
     // Also when the questions are: another worktree can have answered one.
     round + waiting.round,
     "happened",
@@ -132,6 +140,19 @@ export function Home({
         <NotRead error={failed} rows={0} onRetry={retry} />
       </section>
     );
+  if (isDays && !begins)
+    return data || overview.error ? (
+      <DayByDay
+        address={address}
+        since={data?.history?.since ?? null}
+        round={round + waiting.round}
+        you={waiting.list.value?.readAs ?? null}
+        onAddress={onAddress}
+        onHome={() => onAddress({ view: "home" })}
+        onRecord={onRecord}
+        onQuestion={onQuestion}
+      />
+    ) : null;
   return (
     <section className="home" aria-label="Home" tabIndex={-1}>
       {!begins && (
@@ -221,6 +242,7 @@ export function Home({
             you={waiting.list.value?.readAs ?? null}
             onRecord={onRecord}
             onQuestion={onQuestion}
+            onDays={onAddress}
             onHistory={() => onPlan("changes")}
             onRetry={retry}
           />
