@@ -187,36 +187,22 @@ function textOf(root: string, path: string): string | undefined {
     throw error;
   }
 }
-/** The first and the last line of a symbol in its file as it is now. If the
- * file has changed since it was indexed, that is known only of what stands
- * whole above the first line that changed, or below the last. */
-function whereNow(
+/** The first and the last line of a symbol, if its file is as it was indexed.
+ * In a changed one nothing tells it for certain from another one like it. */
+function linesOf(
   root: string,
   { file, range: { start, end } }: GraphSymbol,
 ): readonly [number, number] | undefined {
   const text = textOf(root, file),
     graph = text === undefined ? undefined : openGraph(root);
   if (text === undefined || !graph) return undefined;
-  let indexed: string | undefined;
   try {
-    indexed = graphStore.fileSnapshot(graph, file)?.text;
+    return graphStore.fileSnapshot(graph, file)?.text === text
+      ? [lineAt(text, start), lineAt(text, end)]
+      : undefined;
   } finally {
     graphStore.close(graph);
   }
-  if (indexed === undefined) return undefined;
-  const was = indexed.split("\n"),
-    is = text.split("\n"),
-    shorter = Math.min(was.length, is.length);
-  let above = 0,
-    below = 0;
-  while (above < shorter && was[above] === is[above]) above++;
-  while (below < shorter - above && was.at(-1 - below) === is.at(-1 - below))
-    below++;
-  const first = lineAt(indexed, start),
-    last = lineAt(indexed, end),
-    moved = is.length - was.length;
-  if (last <= above) return [first, last];
-  return first > was.length - below ? [first + moved, last + moved] : undefined;
 }
 /** What `about` names in the code, by the graph's own selectors. */
 async function inCode(
@@ -277,7 +263,7 @@ async function inCode(
   const isFile = symbol.kind === "module";
   place.path = symbol.file;
   if (!isFile) {
-    const within = whereNow(root, symbol);
+    const within = linesOf(root, symbol);
     if (!within)
       place.notes.push(
         `${symbol.file} has changed since it was indexed: where ${symbol.identity} is now is not known.`,

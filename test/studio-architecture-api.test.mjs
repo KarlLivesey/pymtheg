@@ -3476,26 +3476,24 @@ test("a planning record shows its requirement links to code and their state afte
       text: firstLine.trim(),
       isOnce: true,
     });
-    // Changed since it was indexed, a symbol is asked about where it is now, or
-    // else its file as a whole: never where another one like it stands.
+    // Changed since it was indexed, the file as a whole is asked about: never
+    // the line where another one like it stands.
     const guard = join(root, "guard.ts"),
       allowed = "  allowed() { return false; }",
-      guards = ["class Guest {", allowed, "}", "class Member {", allowed, "}"],
+      guest = ["class Guest {", allowed, "}"],
+      member = ["class Member {", allowed, "}"],
       asksOf = async (about) =>
-        (await ok("questions/why?about=" + about)).place.asks,
-      at = (line) => ({ line, text: allowed.trim() });
-    await writeFile(guard, guards.join("\n"));
+        (await ok("questions/why?about=" + about)).place.asks;
+    await writeFile(guard, guest.join("\n"));
     await reindex();
-    await writeFile(guard, ["let feature = true;", ...guards].join("\n"));
-    assert.deepEqual(await asksOf("Guest.allowed"), at(3));
-    assert.deepEqual(await asksOf("Member.allowed"), at(6));
-    guards[1] = allowed.replace("false", "true");
-    await writeFile(guard, guards.join("\n"));
-    assert.equal(await asksOf("Guest.allowed"), undefined);
-    assert.deepEqual(await asksOf("Member.allowed"), {
-      ...at(5),
+    assert.deepEqual(await asksOf("Guest.allowed"), {
+      line: 2,
+      text: allowed.trim(),
       isOnce: true,
     });
+    guest[1] = allowed.replace("false", "true");
+    await writeFile(guard, [...guest, ...member].join("\n"));
+    assert.equal(await asksOf("Guest.allowed"), undefined);
     await rm(guard);
     await reindex();
     const why = await ok("questions/why?about=N3");
