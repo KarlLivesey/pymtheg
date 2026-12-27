@@ -16,6 +16,15 @@ import {
 
 /** `asks-back` waits for the other side, `opens` takes a resolution back. */
 export type Does = "asks-back" | "resolves" | "opens";
+/** A photo, as a message names it. The file lies beside it, or does not
+ * (photo-files.ts). */
+const photoSchema = z.looseObject({
+  file: z.string().max(60),
+  width: z.number(),
+  height: z.number(),
+  bytes: z.number(),
+});
+export type PhotoNote = z.infer<typeof photoSchema>;
 export const messageSchema = z.looseObject({
   by: whoSchema,
   at: z.string().max(40),
@@ -25,6 +34,7 @@ export const messageSchema = z.looseObject({
   does: z.string().max(40).optional(),
   /** The record that came of it. */
   became: z.string().max(120).optional(),
+  photos: z.array(photoSchema).max(20).optional(),
 });
 export type Message = z.infer<typeof messageSchema>;
 

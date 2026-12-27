@@ -25,6 +25,13 @@ export const notBegun = (about: AskedAbout | null): AskDraft => ({
   about,
 });
 
+/** Whether it is a sentence and what helps to answer it, and nothing more. */
+export const isOnlyWords = ({ choices, waits, target }: AskDraft) =>
+  !choices.length && !waits && target === notBegun(null).target;
+/** Whether something of it would be missed. */
+export const isBegun = (one: AskDraft) =>
+  !!one.title.trim() || !!one.situation.trim() || !isOnlyWords(one);
+
 const kept = readFromTab("ask") as Partial<AskDraft> | null;
 let draft: AskDraft | null = kept && { ...notBegun(null), ...kept };
 const readers = new Set<() => void>();

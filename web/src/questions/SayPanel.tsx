@@ -15,10 +15,17 @@ import { IconButton } from "../ui/IconButton";
 import { withMod } from "../ui/keys";
 import { Segmented } from "../ui/Segmented";
 import { AskForm, type AskedNow } from "./AskForm";
-import { askDraft, keepAskDraft, notBegun } from "./ask-draft";
+import {
+  askDraft,
+  isBegun,
+  isOnlyWords,
+  keepAskDraft,
+  notBegun,
+} from "./ask-draft";
 import { aboutOf, aboutWords, type AskedAbout } from "./asked-about";
 import {
   dropSayDraft,
+  giveBackSayDraft,
   keepSayDraft,
   sayDraft,
   useSayDraft,
@@ -33,7 +40,7 @@ import "./say.css";
 export type Saying = "feedback" | "question";
 
 /** Takes back what was just said, before anybody has written under it. */
-export async function takeBackSaid(question: string, by: string | undefined) {
+async function takeBackSaid(question: string, by: string | undefined) {
   const result = (await api("questions/take-back", {
     question,
     ...(by ? { by } : {}),
@@ -41,22 +48,23 @@ export async function takeBackSaid(question: string, by: string | undefined) {
   if ("refused" in result) throw new Error(result.message);
 }
 
-/** The words go along when one says them as the other after all. */
+/** The words go along when one says them as the other after all. Where that has
+ * something of its own, or would lose what it has no place for, each stays. */
 function turnInto(next: Saying, about: AskedAbout | null) {
+  const said = sayDraft(),
+    asked = askDraft();
   if (next === "question") {
-    const said = sayDraft();
-    if (!said?.words.trim()) return;
+    if (!said?.words.trim() || (asked && isBegun(asked))) return;
     const [title = "", ...rest] = said.words.trim().split("\n");
     keepAskDraft({
-      ...(askDraft() ?? notBegun(said.about)),
-      about: said.about,
+      ...notBegun(said.about),
       title: title.slice(0, 240),
       situation: [title.slice(240), ...rest].join("\n").trim(),
     });
     keepSayDraft(null);
   } else {
-    const asked = askDraft();
-    if (!asked?.title.trim() && !asked?.situation.trim()) return;
+    if (said?.words.trim() || !asked || !isBegun(asked) || !isOnlyWords(asked))
+      return;
     keepSayDraft({
       ...notSaid(about),
       about: asked.about,
@@ -235,7 +243,9 @@ function SayForm({
   const reason = isSaving ? "Sending…" : words ? undefined : "Write it first";
   const fail = (why: string) => {
     setTrouble(why);
-    if (!isOpen.current) onFailed(why);
+    giveBackSayDraft(draft);
+    if (!isOpen.current)
+      onFailed(`${why} It is kept: open Say something again`);
   };
   async function send() {
     if (reason) return;
@@ -258,17 +268,22 @@ function SayForm({
         ...(by ? { by } : {}),
       })) as SayResult;
       if ("refused" in result) return fail(result.message);
-      const { question, title } = result.saved;
+      const { question, title, already } = result.saved;
       dropSayDraft(draft);
       if (isOpen.current) onClose();
       onSaid({
         question,
-        by,
-        said: `Said: ${title}`,
-        // Unless something else was begun since.
-        restore: () => {
-          if (!sayDraft()) keepSayDraft(draft);
-        },
+        said: `${already ? "Said before" : "Said"}: ${title}`,
+        undo: already
+          ? undefined
+          : async () => {
+              if (sayDraft())
+                throw new Error(
+                  "you have begun something else. Send or clear that first",
+                );
+              await takeBackSaid(question, by);
+              giveBackSayDraft(draft);
+            },
       });
     } catch (error) {
       fail(

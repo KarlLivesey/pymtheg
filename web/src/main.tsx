@@ -72,8 +72,7 @@ import { footSigns, placeNames } from "./Rail";
 import { KeysDialog, SettingsDialog } from "./StudioDialogs";
 import { HistorySpaceDialog } from "./HistorySpaceDialog";
 import { browsed } from "./useAddress";
-import { withdrawAsked } from "./questions/AskForm";
-import { SayPanel, takeBackSaid, type Saying } from "./questions/SayPanel";
+import { SayPanel, type Saying } from "./questions/SayPanel";
 import {
   aboutHere,
   symbolHere,
@@ -668,7 +667,11 @@ function App() {
   const say = (as: Saying) =>
     setSaying((now) => ({
       ...(now ?? {
-        about: aboutHere(relativePath(project?.root, file), value, cursor),
+        about: aboutHere(
+          relativePath(project?.root, file),
+          dirty ? null : value,
+          cursor,
+        ),
         from: document.activeElement as HTMLElement | null,
         symbol: symbolHere(),
         opened: ++panels,
@@ -1449,27 +1452,24 @@ function App() {
           }
           onFailed={(why) =>
             tellDone({
-              text: `${why} It is kept: open Say something again`,
+              text: why,
               here: () => false,
             })
           }
-          onSaid={({ said, question, by, restore }, as) => {
+          onSaid={({ said, question, undo }, as) => {
             const from = places.moves();
             waitingQuestions.readAgain();
             tellDone({
               text: said,
               look: () =>
                 places.open({ view: "plan", show: "questions", question }),
-              undo: async () => {
-                await (as === "feedback" ? takeBackSaid : withdrawAsked)(
-                  question,
-                  by,
-                );
-                waitingQuestions.readAgain();
-                if (!restore) return;
-                restore();
-                say(as);
-              },
+              undo:
+                undo &&
+                (async () => {
+                  await undo();
+                  waitingQuestions.readAgain();
+                  if (as === "feedback") say(as);
+                }),
               here: () => places.moves() === from,
             });
           }}
