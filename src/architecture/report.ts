@@ -47,7 +47,9 @@ export interface Waits {
   title: string;
   /** Records that wait until it is settled. */
   holdsUp?: number;
+  /** Who spoke last, and with what: they ask back, or say it is resolved. */
   by?: string;
+  does?: string;
   waitsFor?: string;
 }
 export type Stuck =
@@ -56,6 +58,13 @@ export type Stuck =
   | { of: "cycle"; records: string[] }
   /** It was built, and its code is gone. */
   | { of: "code-gone"; record: string; title: string };
+type InOne<T> = T extends { counts: number[] }
+  ? Omit<T, "counts"> & { count: number }
+  : T;
+/** What happened in that time, with one number for each kind. */
+export type Counted = {
+  [Kind in Exclude<keyof Happened, "since">]: InOne<Happened[Kind]>;
+};
 export interface ProjectReport {
   sentence: string;
   since: Since;
@@ -72,16 +81,18 @@ export interface ProjectReport {
     canBuild: number;
     /** And the questions among it. */
     toAnswer: number;
-    /** Whose code is gone, or could not be checked. */
+    /** That were built and whose code is gone. */
+    codeGone: number;
+    /** Others whose code could not be checked. */
     unchecked: number;
   };
-  /** All records of the plan, whichever version they are in. */
-  records: number;
+  /** All of them, whichever version they are in. */
+  recordsInPlan: number;
   stuck: Shown<Stuck>;
   /** What can be started, in the plan's order. */
   comingNext: Shown<{ record: string; title: string }>;
   /** Counted since then; the newest of each kind. */
-  happened: Omit<Happened, "since">;
+  happened: Counted;
 }
 
 /** When a version was started, as this machine recorded it. */
@@ -156,33 +167,45 @@ async function askedSince(
   };
 }
 
-type Counted = Omit<Happened, "since">;
 const kinds = ["built", "changes", "answered", "resolved"] as const;
-const countsIn = (found: Counted, kind: (typeof kinds)[number]) => {
+const countsIn = (found: Happened, kind: (typeof kinds)[number]) => {
   const one = found[kind];
   return "counts" in one ? one.counts : undefined;
 };
 const sum = (counts: readonly number[] = []) =>
   counts.reduce((a, b) => a + b, 0);
+/** How many from `first` on, up to `end`, where each count begins at one of
+ * `bounds`. */
+const countFrom = (
+  counts: readonly number[],
+  bounds: readonly string[],
+  first: string,
+  end?: string,
+) =>
+  sum(
+    counts.filter(
+      (_, i) => bounds[i]! >= first && (end === undefined || bounds[i]! < end),
+    ),
+  );
 /** The same from `first` on, with one number for each kind. */
 function inOne(
   { built, changes, answered, resolved }: Happened,
+  bounds: readonly string[],
   first: string,
-  count: (kind: (typeof kinds)[number]) => number,
 ): Counted {
-  const one = <T extends { latest: { at: string }[] }>(
-    kind: (typeof kinds)[number],
-    all: T,
-  ): T => ({
+  const one = <T extends { counts: number[]; latest: { at: string }[] }>({
+    counts,
+    ...all
+  }: T) => ({
     ...all,
-    counts: [count(kind)],
+    count: countFrom(counts, bounds, first),
     latest: all.latest.filter(({ at }) => at >= first),
   });
   return {
-    built: "counts" in built ? one("built", built) : built,
-    changes: "counts" in changes ? one("changes", changes) : changes,
-    answered: one("answered", answered),
-    resolved: "counts" in resolved ? one("resolved", resolved) : resolved,
+    built: "counts" in built ? one(built) : built,
+    changes: "counts" in changes ? one(changes) : changes,
+    answered: one(answered),
+    resolved: "counts" in resolved ? one(resolved) : resolved,
   };
 }
 
@@ -206,14 +229,8 @@ async function sinceLastRead(
     ...new Set([base, from, ...(last ? [last.base, last.read] : [])]),
   ].sort();
   const all = await happened({ ...input, bounds, most: mostOfAKind });
-  /** How many of a kind from one of these times on, up to another. */
   const count = (kind: (typeof kinds)[number], first: string, end?: string) =>
-    sum(
-      countsIn(all, kind)?.filter(
-        (_, i) =>
-          bounds[i]! >= first && (end === undefined || bounds[i]! < end),
-      ),
-    );
+    countFrom(countsIn(all, kind) ?? [], bounds, first, end);
   const total = (first: string, end?: string) =>
     sum(kinds.map((kind) => count(kind, first, end)));
   // What is not known is left out: once it is, it was not told yet.
@@ -226,7 +243,7 @@ async function sinceLastRead(
       ),
     ),
   };
-  const back = (at: string) => inOne(all, at, (kind) => count(kind, at));
+  const back = (at: string) => inOne(all, bounds, at);
   if (!last)
     return {
       since: { at: from, because: "first-look", said: "in the last 7 days" },
@@ -261,7 +278,10 @@ const waitsOf = (list: QuestionList, take: number): Waits[] =>
     title: row.title,
     ...(row.waitsFor ? { waitsFor: row.waitsFor } : {}),
     ...(row.kind === "feedback"
-      ? { by: row.last?.by.name ?? row.by.name }
+      ? {
+          by: row.last?.by.name ?? row.by.name,
+          ...(row.last?.does ? { does: row.last.does } : {}),
+        }
       : {
           ...(row.holdsUp ? { holdsUp: row.holdsUp } : {}),
           ...(row.askedBy ? { by: row.askedBy } : {}),
@@ -339,7 +359,7 @@ export async function projectReport(
       bounds: [since.at],
       most: mostOfAKind,
     });
-    found = inOne(all, since.at, (kind) => sum(countsIn(all, kind)));
+    found = inOne(all, [since.at], since.at);
   }
   const ready = (limit: number, work?: "answer") =>
     orNoPlan(
@@ -388,6 +408,10 @@ export async function projectReport(
     ({ holdsUp }) => holdsUp,
   );
   const chosen = status?.version;
+  const codeGone = Math.min(
+    chosen?.missingCodeTotal ?? 0,
+    chosen?.progress.unverified ?? 0,
+  );
   const version = chosen
     ? {
         id: chosen.id,
@@ -396,7 +420,8 @@ export async function projectReport(
         ...howFar(chosen.progress),
         canBuild,
         toAnswer,
-        unchecked: chosen.progress.unverified,
+        codeGone,
+        unchecked: chosen.progress.unverified - codeGone,
       }
     : undefined;
   const gone = chosen?.missingCode ?? [];
@@ -433,7 +458,7 @@ export async function projectReport(
       items: waitsOf(mine, Math.min(mine.waitsForYou, mostOfAKind)),
     },
     ...(version ? { version } : {}),
-    records: facts.records,
+    recordsInPlan: facts.records,
     stuck: {
       total:
         held.length +

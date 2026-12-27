@@ -2518,10 +2518,7 @@ test("what waits for whom is one list, of questions and of feedback", async () =
     const { report: fromDay, point: none } = await report("13", {
       since: "2999-01-01",
     });
-    assert.deepEqual(
-      [none, fromDay.happened.resolved.counts],
-      [undefined, [1]],
-    );
+    assert.deepEqual([none, fromDay.happened.resolved.count], [undefined, 1]);
     await resolvedOn("09");
     assert.deepEqual(await looked("14"), ["13", undefined, 1, []]);
     assert.deepEqual(await looked("15"), ["13", "14", 1, []]);

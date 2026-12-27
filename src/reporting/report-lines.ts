@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 /** A project's report (architecture/report.ts) as it is read in a terminal and
  * passed on by an agent: the same words for both. */
-import type { Happened } from "../architecture/happened.js";
 import type {
+  Counted,
   ProjectReport,
   Shown,
   Stuck,
@@ -36,11 +36,17 @@ const waitsRow = ({
   title,
   holdsUp,
   by,
+  does,
 }: Waits): [string, string] => [
   question,
   facts(title, [
     holdsUp && `${records(holdsUp)} ${holdsUp === 1 ? "waits" : "wait"} for it`,
-    by && `from ${by}`,
+    by &&
+      (does === "asks-back"
+        ? `${by} asks back`
+        : does === "resolves"
+          ? `${by} says it is resolved: is it?`
+          : `from ${by}`),
   ]),
 ];
 const whom = (waitsFor: string | undefined) =>
@@ -72,7 +78,7 @@ function stuckRow(one: Stuck): [string, string] {
 /** How far the version is, beyond what the first sentence says. */
 function howFarLines({
   version,
-  records: all,
+  recordsInPlan: all,
   happened,
 }: ProjectReport): string[] {
   if (!all)
@@ -84,7 +90,7 @@ function howFarLines({
   const inPlan = `The plan has ${records(all)}`;
   if (!version?.open)
     return [`  ${inPlan}. Start a version: pymtheg plan start ID`];
-  const { total, done, canBuild, toAnswer, unchecked } = version,
+  const { total, done, canBuild, toAnswer, codeGone, unchecked } = version,
     left = total - done;
   if (!total)
     return [
@@ -96,7 +102,7 @@ function howFarLines({
       `  ${records(left)} ${left === 1 ? "is" : "are"} left. Whether ${left === 1 ? "it is" : "they are"} built is not known: the code has not been read.`,
       "  Read it: pymtheg graph index",
     ];
-  const waits = left - canBuild - toAnswer - unchecked;
+  const waits = left - canBuild - toAnswer - codeGone - unchecked;
   if (canBuild === left)
     return [
       left === 1
@@ -110,23 +116,21 @@ function howFarLines({
         `${many(toAnswer, "is a question", "are questions")} to answer`,
       waits > 0 &&
         `${waits.toLocaleString("en")} ${waits === 1 ? "waits" : "wait"} for others`,
+      codeGone && `the code of ${codeGone.toLocaleString("en")} is gone`,
       unchecked &&
-        `the code of ${unchecked.toLocaleString("en")} is gone or could not be checked`,
+        `the code of ${unchecked.toLocaleString("en")} could not be checked`,
     ]
       .filter(Boolean)
       .join(", ")}.`,
   ];
 }
 
-const sum = (counts: readonly number[]) => counts.reduce((a, b) => a + b, 0);
-type Counted = Omit<Happened, "since">;
 /** One kind of what happened: how many, then the newest. */
 function kindLines(
-  counts: readonly number[],
+  n: number,
   [one, some]: [string, string],
   items: readonly string[],
 ): string[] {
-  const n = sum(counts);
   if (!n) return [];
   const shown = items.slice(0, n);
   return [
@@ -136,16 +140,16 @@ function kindLines(
 }
 function happenedLines({ built, changes, answered, resolved }: Counted) {
   return [
-    ...("counts" in built
+    ...("count" in built
       ? kindLines(
-          built.counts,
+          built.count,
           ["record got its code", "records got their code"],
           built.latest.map(({ record, title }) => `${record}  ${title}`),
         )
       : []),
-    ...("counts" in changes
+    ...("count" in changes
       ? kindLines(
-          changes.counts,
+          changes.count,
           [
             `change reached ${changes.branch}`,
             `changes reached ${changes.branch}`,
@@ -154,16 +158,16 @@ function happenedLines({ built, changes, answered, resolved }: Counted) {
         )
       : []),
     ...kindLines(
-      answered.counts,
+      answered.count,
       ["question was answered", "questions were answered"],
       answered.latest.map(
         ({ question, title, answer, by }) =>
           `${question}  ${title} ${by ? `${by}: ` : ""}${answer}`,
       ),
     ),
-    ...("counts" in resolved
+    ...("count" in resolved
       ? kindLines(
-          resolved.counts,
+          resolved.count,
           [
             "piece of feedback was resolved",
             "pieces of feedback were resolved",

@@ -667,7 +667,11 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
             graphUpdate: update,
             text: reportLines(report, now).join("\n"),
             ...report,
-            next: "This is counted, for the person you work with. Asked how it goes, pass text on as it is, and what you add as yours.",
+            next:
+              (update && !["updated", "current"].includes(update.state)
+                ? "The code was still being read or could not be: what is built may be out of date. Wait for graphUpdate.jobId with graph_result, where there is one, and ask again. "
+                : "") +
+              "This is counted, for the person you work with. Asked how it goes, pass text on as it is, and what you add as yours. You and your in it are that person. It looks back to when they last read one themselves; your asking does not move that.",
           };
         } else if (a.action === "next") {
           const order = await planBuildOrder({
