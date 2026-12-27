@@ -105,6 +105,14 @@ function note(
   if (!readdirSync(folder).length) rmdirSync(folder);
 }
 
+/** What an agent has seen of a question in this checkout. */
+export function noteOf(root: string, name: string, agent: string) {
+  const folder = talkFolder(here(root), name, false);
+  const { data } = noteSchema.safeParse(
+    folder === null ? undefined : readTalkFile(folder, fileOf(agent)),
+  );
+  return data && !isOld(data) ? data : undefined;
+}
 /** The agent that says something: itself, or what a person told it. */
 export const agentOf = ({ is, name, passedOnBy }: Who) =>
   is === "agent" ? name : passedOnBy;

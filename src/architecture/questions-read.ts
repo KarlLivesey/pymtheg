@@ -872,7 +872,7 @@ interface You {
 }
 /** Whether it waits for whoever looks. Nobody is to answer what they ask
  * themselves. */
-const isYours = (
+export const isYours = (
   waitsFor: string,
   speaker: Who | undefined,
   { is, name }: You,

@@ -178,6 +178,7 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
         else if (isWrite)
           await agentWorkspace.trustForFirstWrite(workspace, undefined);
         const root = await projectRoot(workspace.root);
+        if (a.by) workspace.news.names.add(a.by);
         const taken = await takeAnswers({
           root,
           signal: ctx.mcpReq.signal,

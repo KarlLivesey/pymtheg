@@ -184,6 +184,34 @@ test("E: the first MCP planning write initialises the project exactly as pymtheg
           "settings.json",
           "shared",
         ]);
+        // Who works on the plan hears beside it that a question was answered.
+        const working = await connect(root);
+        try {
+          await working.call("questions", {
+            action: "ask",
+            by: "Flint",
+            ask: { title: "Save where?" },
+          });
+          const said = cli(
+            root,
+            "questions",
+            "answer",
+            "Q1",
+            "--words",
+            "Here",
+            "--by",
+            "Sam",
+          );
+          assert.equal(said.status, 0, said.stderr);
+          const status = () =>
+            working.call("plan_versions", { action: "status" });
+          assert.deepEqual((await status()).news, [
+            "Sam answered Q1 “Save where?”. Read it.",
+          ]);
+          assert.equal((await status()).news, undefined);
+        } finally {
+          await working.close();
+        }
         const add = await links(s, "add", { record: "R1", selector: "Save" });
         assert.equal(add.summary.status, "created");
         // trust means something only on the first planning writes.

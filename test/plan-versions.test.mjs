@@ -109,6 +109,8 @@ import {
   shareDraft,
 } from "../dist/architecture/questions-drafts.js";
 import { lookedAt } from "../dist/architecture/questions-seen.js";
+import { noNews } from "../dist/architecture/questions-news.js";
+import { tellingNews } from "../dist/mcp/news.js";
 import { loosened, together } from "../dist/architecture/question-together.js";
 import { otherCheckouts } from "../dist/shared/git-folders.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
@@ -4353,6 +4355,83 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await take();
         await withdrawQuestion({ ...there, question: tips, by: sam });
         assert.deepEqual(await look(), [["Coins", undefined, true]]);
+        await take();
+        // An agent hears what is new beside something else it asked for: once,
+        // at most once a minute, and it has not looked by that.
+        const { asked: navyAsked } = await readQuestion({
+          ...there,
+          question: navy,
+        });
+        let clock = Date.parse(navyAsked.at),
+          tick = 0;
+        const news = noNews(() => (clock += tick));
+        const asked4 = (reply = {}) =>
+          tellingNews({ news, root: tree }, async () => ({
+            content: [],
+            structuredContent: {},
+            ...reply,
+          }))({}, { mcpReq: { signal: new AbortController().signal } });
+        const heard = async (reply) =>
+          (await asked4(reply)).structuredContent.news;
+        const aMinuteLater = async () => {
+          clock += 60_001;
+          return await heard();
+        };
+        const flint = { name: "Flint", is: "agent" };
+        await heard();
+        news.names.add("Flint");
+        const { question: fee } = await askQuestion({
+          ...there,
+          by: flint,
+          ask: askSchema.parse({ title: "Which fee?" }),
+        });
+        const fee3 = `${fee}@${name}`,
+          stood = (title) => [
+            `${fee} “Which fee?”: “${title}” stands no more. Read it.`,
+          ];
+        await answerThere(fee3, sam, { words: "Low" });
+        assert.equal(await heard(), undefined);
+        clock += 60_001;
+        assert.equal(await heard({ isError: true }), undefined);
+        assert.deepEqual(await heard(), [
+          `Sam answered ${fee} “Which fee?”. Read it.`,
+        ]);
+        assert.equal(await aMinuteLater(), undefined);
+        // Changed, and changed back, are two pieces.
+        const high = await answerThere(fee3, sam, { words: "High" });
+        assert.equal(high.seenBy, undefined);
+        assert.deepEqual(await aMinuteLater(), stood("Low"));
+        await answerThere(fee3, sam, { words: "Low" });
+        assert.deepEqual(await aMinuteLater(), stood("High"));
+        // What it has read is not told; nor is a draft.
+        await answerThere(fee3, sam, { words: "None" });
+        const read4 = [];
+        await readQuestion({
+          ...there,
+          question: fee,
+          onShown: (one) => read4.push(one),
+        });
+        await lookedAt(there, "Flint", read4);
+        await draftOf({ ...there, question: fee, by: sam, words: "Or tips?" });
+        assert.equal(await aMinuteLater(), undefined);
+        // With two names it is not known whose call it is: only what waits for
+        // any agent is told.
+        news.names.add("Reed");
+        await answerThere(fee3, sam, { words: "Some" });
+        const { question: free } = await askQuestion({
+          ...there,
+          by: sam,
+          ask: askSchema.parse({ title: "Who is free?" }),
+        });
+        assert.deepEqual(await aMinuteLater(), [
+          `${free} “Who is free?” waits for an agent. Read it.`,
+        ]);
+        news.names.delete("Reed");
+        assert.deepEqual(await aMinuteLater(), stood("None"));
+        // After a long look the next one waits a hundred times as long.
+        tick = 1000;
+        await aMinuteLater();
+        assert.ok(news.nextLook - clock >= 100_000);
         await take();
         // What is said only here stays here, whoever reads it, until a person
         // shares words of their own; then what they name is gone.

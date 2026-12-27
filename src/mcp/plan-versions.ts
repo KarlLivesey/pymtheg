@@ -16,6 +16,7 @@ import { z } from "zod";
 import { fitPlanPage, output, oversizedRead } from "./plan-response.js";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { agentLimits } from "./limits.js";
+import { tellingNews } from "./news.js";
 import { refusal } from "./operation-errors.js";
 import type { AgentWorkspace } from "./workspace.js";
 import * as graphJobs from "./graph-jobs.js";
@@ -454,7 +455,7 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
         })
         .strict(),
     },
-    async (a, ctx) => {
+    tellingNews(workspace, async (a, ctx) => {
       // Changes run in the connection's planning-write order (item 11).
       const writes =
         changing.has(a.action) ||
@@ -882,6 +883,6 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
       } finally {
         slot?.release();
       }
-    },
+    }),
   );
 }
