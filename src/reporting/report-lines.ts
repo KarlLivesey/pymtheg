@@ -8,6 +8,12 @@ import type {
   Stuck,
   Waits,
 } from "../architecture/report.js";
+import {
+  askedThereWords,
+  looksBuiltWords,
+  someLookBuilt,
+  unreadThere,
+} from "../shared/elsewhere.js";
 import { otherReports, saidHead, saidSections } from "./said-lines.js";
 import { many } from "../shared/project-sentence.js";
 import { dayName, dayOf, moment } from "../shared/said-time.js";
@@ -97,6 +103,8 @@ function howFarLines({
       canBuild,
       toAnswer,
       answeredElsewhere,
+      looksBuilt,
+      unreadWorktrees = [],
       codeGone,
       unchecked,
       staleFiles = [],
@@ -124,11 +132,16 @@ function howFarLines({
       : ["  Finish it, and start the next: pymtheg plan finish ID"];
   const waits =
     left - canBuild - toAnswer - answeredElsewhere - codeGone - unchecked;
+  const elsewhere = [
+    ...(looksBuilt ? [`  ${someLookBuilt(looksBuilt, canBuild === 1)}.`] : []),
+    ...unreadWorktrees.map((one) => `  ${unreadThere(one)}`),
+  ];
   if (canBuild === left)
     return [
       left === 1
         ? "  1 record is left, and it can be started now."
         : `  ${records(left)} are left, and all can be started now.`,
+      ...elsewhere,
       ...stale,
     ];
   return [
@@ -146,6 +159,7 @@ function howFarLines({
     ]
       .filter(Boolean)
       .join(", ")}.`,
+    ...elsewhere,
     ...stale,
   ];
 }
@@ -284,7 +298,15 @@ export function reportLines(report: ProjectReport, now: Date): string[] {
       ? []
       : section("Next", [
           ...inColumns(
-            comingNext.items.map(({ record, title }) => [record, title]),
+            comingNext.items.map(
+              ({ record, title, elsewhere = [], askedThere = [] }) => [
+                record,
+                facts(title, [
+                  ...elsewhere.map((one) => looksBuiltWords(one, now)),
+                  ...askedThere.map(askedThereWords),
+                ]),
+              ],
+            ),
           ),
           ...more(comingNext),
         ])),

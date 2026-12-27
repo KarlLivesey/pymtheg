@@ -25,6 +25,8 @@ import { chunks } from "./view.js";
 import * as table from "./plan-versions-table.js";
 import { withPlan } from "./plan-versions-store.js";
 import type { PlanReading } from "./plan-version-shape.js";
+import { readingOf } from "./questions-read.js";
+import type { ArchitectureStore } from "./store.js";
 import type { PlanLocation } from "./schema.js";
 import { bare } from "./plan-records-read.js";
 import { buildScope, type ExcludedState } from "./plan-waits.js";
@@ -32,6 +34,19 @@ import { orderedWork } from "./plan-order.js";
 import { waitingFor } from "./plan-waits.js";
 import { codeLinkMark } from "./code-link-changes.js";
 import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
+import { projectRoot } from "./code-links-store.js";
+import type { Elsewhere } from "../shared/elsewhere.js";
+import type { OtherCheckout } from "../shared/git-folders.js";
+import { hashParts } from "../shared/identity.js";
+import {
+  askedElsewhere,
+  askedAbout,
+  looksBuilt,
+  othersHave,
+  othersWithPlan,
+  type OthersHave,
+  type OwnPlan,
+} from "./other-worktrees.js";
 export { readyOrder } from "./plan-order.js";
 export { buildScope };
 
@@ -91,6 +106,11 @@ export interface NextItem {
   connections: { kind: string; to: string; toBuild: boolean }[];
   /** Records in a cycle of waiting cannot be ordered: the cycle. */
   cycle?: string[];
+  /** Other worktrees where it looks built (`withOthers`): to look at before
+   * it is built here, and no more than that. */
+  elsewhere?: Elsewhere[];
+  /** Questions that were asked about it in other worktrees and wait. */
+  askedThere?: string[];
 }
 export interface PlanNext {
   schema: typeof planVersionsSchema;
@@ -108,6 +128,9 @@ export interface PlanNext {
   nextOffset: number | null;
   cycles: string[][];
   cyclesTotal: number;
+  /** With `withOthers`: how many that are ready look built in other worktrees,
+   * and which of those cannot be read. */
+  elsewhere?: { count: number; worktrees: string[]; unread: string[] };
 }
 export interface PlanNextInput extends CodeLinkOptions {
   offset?: number;
@@ -120,9 +143,53 @@ export interface PlanNextInput extends CodeLinkOptions {
   /** Studio's order, wherever it shows it: what can start first, then the
    * rest as before. One whose code cannot be found is no start. */
   startFirst?: boolean;
+  /** With what other worktrees of this machine have of it. */
+  withOthers?: boolean;
 }
 
 export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
+  const others = input.withOthers
+    ? othersWithPlan(await projectRoot(input.root))
+    : [];
+  if (!others.length) return orderHere(input);
+  // The first read syncs and checks this plan; the one after it need not.
+  const have = await othersHave(
+    others,
+    await planHere(input, others),
+    input.signal,
+  );
+  return orderHere(
+    {
+      ...input,
+      noSync: true,
+      designLoaded: true,
+      ...(input.noSync ? {} : { storedGraph: true }),
+    },
+    have,
+  );
+}
+/** Which records are to build in the open version, and what is asked in other
+ * worktrees. */
+const planHere = (input: PlanNextInput, others: readonly OtherCheckout[]) =>
+  withPlan(
+    { ...input, orEmpty: true },
+    false,
+    (store, plan, code, root): OwnPlan => {
+      const open = table.openVersion(store.db)?.id;
+      return {
+        outstanding:
+          open === undefined
+            ? new Set<string>()
+            : keptOrder(store, plan, code, root, open, input).position,
+        asked: askedElsewhere(readingOf(root, plan, { store, code }, others)),
+      };
+    },
+  );
+
+async function orderHere(
+  input: PlanNextInput,
+  others?: OthersHave,
+): Promise<PlanNext> {
   const offset = input.offset ?? 0;
   const limit = input.limit ?? 50;
   return withPlan(
@@ -132,47 +199,67 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
       const db = store.db;
       const open = table.openVersion(db);
       if (!open) return emptyPage(plan, null, offset);
-      // withPlan holds one read transaction. Entries can change without a
-      // revision (disable, carry, replan), so check them in that snapshot
-      // once. Check the store files on both sides of the calculation.
-      let entriesKey: string | null | undefined;
-      const key = () => {
-        if (code.graphKey === null) return null;
-        const state = storeStateKey(root, store);
-        const mark = codeLinkMark(db);
-        if (!state || !mark) return null;
-        entriesKey ??= table.versionOrderKey(db, open.id);
-        return (
-          entriesKey &&
-          JSON.stringify([
-            state,
-            plan.revision,
-            open.id,
-            entriesKey,
-            mark,
-            code.graphKey,
-            input.work,
-            input.owner,
-            !!input.includeOrderDigest,
-          ])
-        );
-      };
-      // Keep only the last order per project, never record bodies or pages.
-      const work = keptAnswer(
-        root,
-        "build order",
-        key,
-        () => readOrder(db, plan, code, open.id, input),
-        ({ waits }) => {
-          let edges = 0;
-          for (const row of waits.values()) {
-            edges += row.size;
-            if (edges > 40_000) return false;
-          }
-          return true;
-        },
+      const work = keptOrder(store, plan, code, root, open.id, input);
+      return workPage(
+        plan,
+        open.id,
+        work,
+        offset,
+        limit,
+        input,
+        others && { have: others, code },
       );
-      return workPage(plan, open.id, work, offset, limit, input);
+    },
+  );
+}
+
+function keptOrder(
+  store: ArchitectureStore,
+  plan: PlanReading,
+  code: PlanCode,
+  root: string,
+  version: string,
+  input: PlanNextInput,
+) {
+  const { db } = store;
+  // withPlan holds one read transaction. Entries can change without a
+  // revision (disable, carry, replan), so check them in that snapshot
+  // once. Check the store files on both sides of the calculation.
+  let entriesKey: string | null | undefined;
+  const key = () => {
+    if (code.graphKey === null) return null;
+    const state = storeStateKey(root, store);
+    const mark = codeLinkMark(db);
+    if (!state || !mark) return null;
+    entriesKey ??= table.versionOrderKey(db, version);
+    return (
+      entriesKey &&
+      JSON.stringify([
+        state,
+        plan.revision,
+        version,
+        entriesKey,
+        mark,
+        code.graphKey,
+        input.work,
+        input.owner,
+        !!input.includeOrderDigest,
+      ])
+    );
+  };
+  // Keep only the last order per project, never record bodies or pages.
+  return keptAnswer(
+    root,
+    "build order",
+    key,
+    () => readOrder(db, plan, code, version, input),
+    ({ waits }) => {
+      let edges = 0;
+      for (const row of waits.values()) {
+        edges += row.size;
+        if (edges > 40_000) return false;
+      }
+      return true;
     },
   );
 }
@@ -362,6 +449,31 @@ function emptyPage(
   };
 }
 
+/** The build order with the `marked` that can be started, and all that waits
+ * for them, behind the rest: each part in its order, so that nothing comes
+ * before what it waits for. */
+function markedLast(
+  sequence: readonly string[],
+  waits: ReadonlyMap<string, ReadonlyMap<string, string>>,
+  isMarked: (item: string) => boolean,
+): readonly string[] {
+  const behind = new Set(sequence.filter(isMarked));
+  // Once is not enough where some wait for each other: one of them can stand
+  // before the one that waits for a marked one.
+  for (let before = 0; before < behind.size; ) {
+    before = behind.size;
+    for (const item of sequence)
+      if ([...waits.get(item)!.keys()].some((on) => behind.has(on)))
+        behind.add(item);
+  }
+  return behind.size
+    ? [
+        ...sequence.filter((item) => !behind.has(item)),
+        ...sequence.filter((item) => behind.has(item)),
+      ]
+    : sequence;
+}
+
 // Read only the visible rows and their prerequisites from this snapshot.
 // Arrays returned to a caller never alias the retained order.
 function workPage(
@@ -374,6 +486,7 @@ function workPage(
   offset: number,
   limit: number,
   { readiness, startFirst }: Pick<PlanNextInput, "readiness" | "startFirst">,
+  there?: { have: OthersHave; code: PlanCode },
 ): PlanNext {
   const {
     order,
@@ -399,12 +512,29 @@ function workPage(
   const canStart = (item: string) =>
     !waits.get(item)!.size &&
     !(startFirst && order[position.get(item)!]!.state === "unverified");
-  const inOrder = startFirst
-    ? [
-        ...sequence.filter(canStart),
-        ...sequence.filter((item) => !canStart(item)),
-      ]
-    : sequence;
+  // What looks built elsewhere, of all that is left to build here.
+  const elsewhere = new Map<string, Elsewhere[]>();
+  for (const item of there?.have.built.keys() ?? []) {
+    const record = position.has(item) && plan.records.record(item),
+      some = record ? looksBuilt(there!.have, record, there!.code) : [];
+    if (some.length) elsewhere.set(item, some);
+  }
+  // It is the last of what can be started.
+  const startable = sequence.filter(canStart),
+    ready = [
+      ...startable.filter((item) => !elsewhere.has(item)),
+      ...startable.filter((item) => elsewhere.has(item)),
+    ];
+  const inOrder =
+    readiness === "ready"
+      ? ready
+      : startFirst
+        ? [...ready, ...sequence.filter((item) => !canStart(item))]
+        : markedLast(
+            sequence,
+            waits,
+            (item) => canStart(item) && elsewhere.has(item),
+          );
   // A ready record can follow a long chain of earlier work. Keep the
   // order, but select across the whole queue before taking a page.
   const visible =
@@ -415,7 +545,7 @@ function workPage(
             (!readiness || canStart(item) === (readiness === "ready")),
         )
       : inOrder;
-  const ready = (ids: string[]) => ids.filter(canStart).length;
+  const alsoThere = [...elsewhere].filter(([item]) => canStart(item));
   const items = visible.slice(offset, offset + limit).map((item) => {
     const record = plan.records.record(item);
     titles.set(item, record?.title ?? "");
@@ -429,6 +559,7 @@ function workPage(
       };
     });
     const cycle = cycleOf.get(item);
+    const askedThere = there && record ? askedAbout(there.have, record) : [];
     const state = order[position.get(item)!]!.state;
     const row: NextItem = {
       item,
@@ -440,6 +571,8 @@ function workPage(
       work: workFor(record?.kind, state),
       ready: canStart(item),
       waitsFor,
+      ...(elsewhere.has(item) ? { elsewhere: elsewhere.get(item)! } : {}),
+      ...(askedThere.length ? { askedThere } : {}),
       ...(record?.location ? { location: record.location } : {}),
       ...(record?.parent ? { parent: bare(record.parent) } : {}),
       connections: (record?.links ?? [])
@@ -455,11 +588,33 @@ function workPage(
   });
   return {
     ...emptyPage(plan, version, offset),
-    ...(orderDigest ? { orderDigest } : {}),
+    ...(orderDigest
+      ? {
+          // A later page is of the same list only with the same of these.
+          orderDigest: elsewhere.size
+            ? hashParts(orderDigest, JSON.stringify([...elsewhere.keys()]))
+            : orderDigest,
+        }
+      : {}),
+    ...(there
+      ? {
+          elsewhere: {
+            count: alsoThere.length,
+            worktrees: [
+              ...new Set(
+                alsoThere.flatMap(([, some]) =>
+                  some.map(({ worktree }) => worktree),
+                ),
+              ),
+            ].sort(),
+            unread: there.have.unread,
+          },
+        }
+      : {}),
     total: visible.length,
-    ready: ready(visible),
+    ready: visible.filter(canStart).length,
     ...(matches || readiness
-      ? { all: { total: sequence.length, ready: ready(sequence) } }
+      ? { all: { total: sequence.length, ready: startable.length } }
       : {}),
     items,
     nextOffset: offset + limit < visible.length ? offset + limit : null,

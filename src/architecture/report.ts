@@ -13,6 +13,7 @@ import {
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { happened, type Happened } from "./happened.js";
 import { hasCodeLinks } from "./plan-code.js";
+import type { Elsewhere } from "../shared/elsewhere.js";
 import { planBuildOrder } from "./plan-next.js";
 import { withPlan } from "./plan-snapshot.js";
 import { PlanVersionError } from "./plan-versions.js";
@@ -99,6 +100,10 @@ export interface ProjectReport {
     /** Those that were answered in another worktree, whose plan has that
      * first. */
     answeredElsewhere: number;
+    /** How many of what can be built look built in other worktrees. */
+    looksBuilt?: { count: number; worktrees: string[] };
+    /** Other worktrees whose plan cannot be read. */
+    unreadWorktrees?: string[];
     /** That were built and whose code is gone. */
     codeGone: number;
     /** Others whose code could not be checked. */
@@ -111,7 +116,14 @@ export interface ProjectReport {
   recordsInPlan: number;
   stuck: Shown<Stuck>;
   /** What can be started, in the plan's order. */
-  comingNext: Shown<{ record: string; title: string }>;
+  comingNext: Shown<{
+    record: string;
+    title: string;
+    /** What other worktrees have of it, that does not hold it up. */
+    elsewhere?: Elsewhere[];
+    /** Questions asked about it in other worktrees (`Q1@work`). */
+    askedThere?: string[];
+  }>;
   /** Counted since then; the newest of each kind. */
   happened: Counted;
 }
@@ -421,7 +433,7 @@ export async function projectReport(
         startFirst: true,
         readiness: "ready",
         limit,
-        ...(work ? { work } : {}),
+        ...(work ? { work } : { withOthers: true }),
       }),
     );
   // A question is answered, not started: it stands with whom it is for.
@@ -490,6 +502,17 @@ export async function projectReport(
         canBuild,
         toAnswer: questionsReady.length - answeredElsewhere,
         answeredElsewhere,
+        ...(order?.elsewhere?.count
+          ? {
+              looksBuilt: {
+                count: order.elsewhere.count,
+                worktrees: order.elsewhere.worktrees,
+              },
+            }
+          : {}),
+        ...(order?.elsewhere?.unread.length
+          ? { unreadWorktrees: order.elsewhere.unread }
+          : {}),
         codeGone,
         unchecked: chosen.progress.unverified - codeGone,
         ...(staleFiles.length ? { staleFiles } : {}),
@@ -553,9 +576,11 @@ export async function projectReport(
       items: (order?.items ?? [])
         .filter(({ work }) => work !== "answer")
         .slice(0, mostOfAKind)
-        .map(({ item, title }) => ({
+        .map(({ item, title, elsewhere, askedThere }) => ({
           record: item,
           title,
+          ...(elsewhere ? { elsewhere } : {}),
+          ...(askedThere ? { askedThere } : {}),
         })),
     },
     happened: found,

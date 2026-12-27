@@ -892,6 +892,10 @@ dependency order. Filter by `--ready` or `--waiting`, `--work KIND` and
 `--owner NAME`. Waits still show prerequisites outside the filter. Follow
 the printed command or use the same filters with the JSON `nextOffset` and
 `snapshot` as `--offset` and `--snapshot` until the offset is null.
+A record that looks built in another Git worktree of this machine stays ready,
+last in every list of what is, with a remark to look there first; so does one
+with a question that was asked there and waits. `pymtheg report` says the same.
+Nothing is written there.
 
 `pymtheg plan status` shows 100 items by default. Use `--limit 1` through
 `--limit 1000` or follow the printed next command. With `--json`, pass

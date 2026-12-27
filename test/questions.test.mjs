@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Questions between people and agents: asking and answering, why something is
 // as it is, and what other worktrees, agents and drafts have to do with it.
+import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 import { describe, test as nodeTest } from "node:test";
 import {
@@ -12,14 +13,17 @@ import {
   readdir,
   rename,
   rm,
+  stat,
   symlink,
   truncate,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { crc32, deflateSync } from "node:zlib";
+import { listCodeLinks } from "../dist/architecture/code-links-list.js";
 import { createCodeLink } from "../dist/architecture/code-links.js";
 import {
   changePlanVersion,
@@ -1348,6 +1352,150 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
       assert.deepEqual(await take(), [[door, "Blue"]]);
       for (const input of both)
         assert.deepEqual(await says(input), ["Blue", undefined]);
+    }
+    {
+      // What is to build next: what looks built in another worktree is ready
+      // here all the same, the last of what is, and says where to look first.
+      // Nothing is changed there.
+      const order = (more = {}) =>
+        planBuildOrder({ ...at, withOthers: true, ...more });
+      const next = async (item, more) =>
+        (await order(more)).items.find((one) => one.item === item);
+      const isThere = async (item = "N9") => {
+        const { ready, elsewhere } = await next(item);
+        assert.equal(ready, true);
+        return elsewhere?.map(({ worktree }) => worktree).join();
+      };
+      const { question: first } = await askQuestion({
+        ...there,
+        by: claude,
+        ask: askSchema.parse({
+          title: "Which one?",
+          about: [{ of: "record", id: "N9" }],
+          meanwhile: "waits",
+        }),
+      });
+      const { ready, askedThere } = await next("N9");
+      assert.deepEqual([ready, askedThere], [true, [`${first}@${name}`]]);
+      // Of one ID, but made apart: a question there is not about this one.
+      for (const [where, title] of [
+        [at, "Print the receipt"],
+        [there, "Take the payment"],
+      ])
+        await changePlanVersion({
+          ...where,
+          action: "plan",
+          items: [{ item: "N4", title }],
+        });
+      await askQuestion({
+        ...there,
+        by: claude,
+        ask: askSchema.parse({
+          title: "Which card?",
+          about: [{ of: "record", id: "N4" }],
+          meanwhile: "waits",
+        }),
+      });
+      assert.equal((await next("N4")).askedThere, undefined);
+      await answerQuestion({
+        ...there,
+        question: first,
+        by: sam,
+        reply: { words: "Yes" },
+      });
+      assert.equal((await next("N9")).askedThere, undefined);
+      assert.equal(await isThere(), undefined);
+      await createCodeLink({ ...there, record: "N9", selector: "start" });
+      const storeThere = join(tree, ".pymtheg/shared"),
+        linksThere = join(tree, ".pymtheg/design/links");
+      const lies = async () => [
+        await readdir(storeThere),
+        await readdir(linksThere),
+        (await stat(join(storeThere, "architecture.sqlite"))).mtimeMs,
+      ];
+      const before = await lies();
+      assert.equal(await isThere(), name);
+      // In the whole order all that waits for it goes with it.
+      await changePlanVersion({
+        ...at,
+        action: "plan",
+        items: [
+          {
+            item: "N6",
+            title: "After it",
+            connections: [{ kind: "depends-on", to: "N9" }],
+          },
+          { item: "N5", title: "On its own" },
+        ],
+      });
+      assert.deepEqual(
+        (await order()).items
+          .map(({ item }) => item)
+          .filter((item) => ["N5", "N6", "N9"].includes(item)),
+        ["N5", "N9", "N6"],
+      );
+      const list = await order({ readiness: "ready" });
+      assert.equal(list.items.at(-1).item, "N9");
+      assert.deepEqual(list.elsewhere, {
+        count: 1,
+        worktrees: [name],
+        unread: [],
+      });
+      assert.deepEqual(await lies(), before);
+      assert.equal(
+        (await next("N9", { withOthers: false })).elsewhere,
+        undefined,
+      );
+      const told = await projectReport({ ...at, you: sam });
+      assert.equal(told.report.version.looksBuilt.count, 1);
+      assert.ok(
+        told.report.comingNext.items.some(
+          ({ record, elsewhere }) => record === "N9" && elsewhere,
+        ),
+      );
+      // Its design files have the say over what was loaded of them: another
+      // branch can be there since.
+      const [link] = (await listCodeLinks({ ...there, record: "N9" })).links,
+        file = join(linksThere, `${link.link.id}.json`),
+        said = await readFile(file, "utf8");
+      await writeFile(
+        file,
+        said.replace('"removed": false', '"removed": true'),
+      );
+      assert.equal(await isThere(), undefined);
+      await writeFile(file, said);
+      assert.equal(await isThere(), name);
+      await changePlanVersion({ ...there, action: "drop", item: "N9" });
+      assert.equal(await isThere(), undefined);
+      await changePlanVersion({ ...there, action: "replan", item: "N9" });
+      // What its parts there build is built there; one that is locked is not
+      // waited for.
+      await changePlanVersion({
+        ...there,
+        action: "plan",
+        items: [{ item: "N7", title: "Part", parent: "N8" }],
+      });
+      await createCodeLink({ ...there, record: "N7", selector: "start" });
+      assert.equal(await isThere("N8"), name);
+      const busy = join(storeThere, "architecture.sqlite"),
+        writer = new DatabaseSync(busy);
+      // Another than when it was read last: what is known would do else.
+      await utimes(busy, new Date(), new Date());
+      writer.exec("BEGIN EXCLUSIVE");
+      const locked = await order();
+      writer.close();
+      assert.deepEqual(locked.elsewhere.unread, [name]);
+      // One that says something else is another record.
+      await changePlanVersion({
+        ...at,
+        action: "plan",
+        items: [{ item: "N9", note: "And more." }],
+      });
+      assert.equal(await isThere(), undefined);
+      await chmod(storeThere, 0o000);
+      const closed = await order();
+      await chmod(storeThere, 0o700);
+      assert.deepEqual(closed.elsewhere.unread, [name]);
     }
   } finally {
     await p.clean();
