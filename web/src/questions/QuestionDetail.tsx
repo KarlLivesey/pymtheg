@@ -16,7 +16,14 @@ import { Choices } from "./Choices";
 import { QuestionAround } from "./QuestionAround";
 import { QuestionSign } from "./QuestionSign";
 import { QuestionTurns } from "./QuestionTurns";
-import { forWhom, stillSaid, whoAsks, type Said } from "./question-words";
+import {
+  forWhom,
+  overruledWords,
+  seenWords,
+  stillSaid,
+  whoAsks,
+  type Said,
+} from "./question-words";
 import { SaveTrouble } from "./SaveTrouble";
 import { useQuestionSave } from "./useQuestionSave";
 import { WhoAreYou } from "./WhoAreYou";
@@ -94,7 +101,8 @@ export function QuestionDetail({
     void send<TakenBack>(
       "take-back",
       { question, seen: turnsTotal, ...by },
-      ({ answer: again, waitsFor: next }) => {
+      ({ answer: again, waitsFor: next, seenBy }) => {
+        const seen = seenWords(seenBy);
         // What was written with a wrong press is there to be sent anew.
         const words = detail.turns[0]?.words;
         if (words)
@@ -106,10 +114,10 @@ export function QuestionDetail({
         done({
           ...(again
             ? {
-                words: `Taken back. “${again.title}” stands again.`,
+                words: `Taken back. “${again.title}” stands again.${seen}`,
                 stood: again.title,
               }
-            : { words: "Taken back. It waits for an answer again." }),
+            : { words: `Taken back. It waits for an answer again.${seen}` }),
           waitsFor: next,
           turns: turnsTotal + 1,
           messages: talk.total,
@@ -192,6 +200,11 @@ export function QuestionDetail({
         {isSettled && <p className="question-meta">{title}</p>}
         {isSettled && answer.text !== answer.title && (
           <p className="question-text">{answer.text}</p>
+        )}
+        {detail.overruled && (
+          <p className="question-text">
+            {overruledWords(detail.overruled, answer?.title, you)}
+          </p>
         )}
         {!isSettled && detail.situation && (
           <p className="question-text">
