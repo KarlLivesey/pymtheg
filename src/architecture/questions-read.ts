@@ -24,6 +24,7 @@ import type { CodeLinkOptions } from "./code-links-types.js";
 import { afterTalk, type TalkStands } from "./question-talk.js";
 import {
   talkName,
+  designsWithTalk,
   talkPage,
   talkSince,
   type TalkPage,
@@ -180,6 +181,8 @@ export interface Reading {
   root: string;
   /** What other checkouts say of questions; looked for when first asked. */
   checkouts: () => Checkouts;
+  /** Whether a checkout's design has talk of a question, by its talk's name. */
+  hasTalk: (root: string, name: string) => boolean;
   /** Neither where the project has no plan yet: other checkouts can have
    * questions all the same. */
   store: ArchitectureStore | null;
@@ -201,6 +204,7 @@ export async function reading<T>(
     return use({
       root,
       checkouts: () => (checkouts ??= betweenCheckouts(root)),
+      hasTalk: designsWithTalk(),
       store,
       code,
       plan,
@@ -395,14 +399,15 @@ function withTalk(
 }
 /** Another checkout's question, with all that was answered. */
 function fromOwner(
-  { root }: Reading,
+  { root, hasTalk }: Reading,
   owner: Owner,
   between: Between,
   record: PlanItem,
   /** What the plan here has of it. */
   own?: { answers: readonly Answer[]; settledBy: string[] },
 ): Question {
-  const { asked, answers: known, stands, isSetAside } = owner.copy;
+  const { asked, answers: known, stands, isSetAside } = owner.copy,
+    name = talkName(record.id, asked);
   const turns = turnsOf(asked, own?.answers ?? []);
   const loose = [
     ...(own?.answers ?? []).map((answer) => loosened(answer, turns)),
@@ -427,8 +432,8 @@ function fromOwner(
       known,
       ...(edit ? { edit } : {}),
       talk: {
-        name: talkName(record.id, asked),
-        places: talkPlaces(root, between),
+        name,
+        places: talkPlaces(root, name, between, hasTalk),
       },
       owner,
       isInPlan: !!own,
@@ -494,7 +499,7 @@ export function questionFrom(
       known,
       ...(edit ? { edit } : {}),
       isInPlan: true,
-      talk: { name, places: talkPlaces(root, between) },
+      talk: { name, places: talkPlaces(root, name, between, now.hasTalk) },
       ...stands,
     },
     !isNews && status === "answered" && !stands.answer ? null : settledFor,
@@ -706,6 +711,8 @@ export async function listQuestions(
     limit?: number;
     withYours?: boolean;
     withNames?: boolean;
+    /** Told of each question that is on the page. */
+    onShown?: (question: Question) => void;
   },
 ): Promise<QuestionList> {
   const { you, offset = 0, limit = 20 } = input;
@@ -789,14 +796,11 @@ export async function listQuestions(
       yours,
       items: places
         .slice(offset, offset + limit)
-        .map(({ id, question, holdsUp, group }) =>
-          rowOf(
-            now,
-            question ?? findQuestion(now, id),
-            holdsUp,
-            group === "yours",
-          ),
-        ),
+        .map(({ id, question, holdsUp, group }) => {
+          const one = question ?? findQuestion(now, id);
+          input.onShown?.(one);
+          return rowOf(now, one, holdsUp, group === "yours");
+        }),
       unread: now.checkouts().unread,
       nextOffset: offset + limit < places.length ? offset + limit : null,
     };
@@ -844,12 +848,15 @@ export async function readQuestion(
     offset?: number;
     talkOffset?: number;
     limit?: number;
+    /** Told of the question that is read. */
+    onShown?: (question: Question) => void;
   },
 ): Promise<QuestionDetail> {
   const id = bare(input.question),
     { you, offset = 0, talkOffset = 0, limit = 10 } = input;
   return reading(input, (now): QuestionDetail => {
     const question = findQuestion(now, id);
+    input.onShown?.(question);
     const {
       record,
       asked,

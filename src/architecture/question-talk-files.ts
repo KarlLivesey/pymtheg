@@ -16,9 +16,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { designFolder } from "../storage/layout.js";
 import { readDesignFile } from "./design-folder.js";
+import { keepOutOfGit } from "../storage/local.js";
 import { fileName } from "./design-text.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { messageSchema, type Message } from "./question-talk.js";
@@ -89,13 +90,16 @@ export function readTalkFile(folder: string, file: string): unknown {
     return undefined;
   }
 }
-/** Writes a file: whole, or not at all. */
+/** Writes a file: whole, or not at all. One for this machine alone is out of
+ * Git's sight from the first on. */
 export function writeTalkFile(
   place: TalkPlace,
   name: string,
   file: string,
   value: unknown,
 ) {
+  if (place.base === onThisMachine)
+    keepOutOfGit(dirname(talkFolder(place, undefined, true)!));
   const folder = talkFolder(place, name, true)!,
     staged = join(folder, `.${randomUUID()}.tmp`);
   try {
@@ -111,6 +115,21 @@ export function writeTalkFile(
 
 export const stamp = (at: string) => at.replace(/[-:.]/g, "");
 const messageName = /^\d{8}T\d{9}Z-[0-9a-f]{12}\.json$/;
+export const isMessage = (file: string) => messageName.test(file);
+/** Tells which questions have talk in the design of a checkout. Each design is
+ * listed once: most questions have none, and there can be very many. */
+export function designsWithTalk(): (root: string, name: string) => boolean {
+  const listed = new Map<string, ReadonlySet<string>>();
+  return (root, name) => {
+    let names = listed.get(root);
+    if (!names) {
+      const folder = talkFolder({ root, base: inDesign }, undefined, false);
+      names = new Set(folder === null ? [] : readdirSync(folder));
+      listed.set(root, names);
+    }
+    return names.has(name);
+  };
+}
 
 export interface TalkPage {
   /** The latest first. */
@@ -131,7 +150,7 @@ export function talkFiles(
     const folder = talkFolder(place, name, false);
     if (folder === null) continue;
     for (const file of readdirSync(folder))
-      if (messageName.test(file)) files.push([file, folder]);
+      if (isMessage(file)) files.push([file, folder]);
   }
   return new Map(files.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
