@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { isBrowserJourney } from "./test/files.ts";
+import { browserJourneys } from "./test/files.ts";
+import { journeyTimes } from "./test/journey-times.ts";
+import { shards as balanced } from "./test/shard.ts";
 import { browserExecutable } from "../test/browser-launch.ts";
 import { spawnSync } from "node:child_process";
 import {
@@ -28,114 +30,7 @@ if (!direct && !existsSync(helper)) {
 }
 const engine = process.env.PYM_TEST_ENGINE ?? "chromium";
 const configuredBrowser = browserExecutable(engine);
-const files = [
-  "test/studio.browser.mjs",
-  "test/studio-entry-switch.browser.mjs",
-  "test/studio-cross-browser.browser.mjs",
-  "test/studio-authoring.browser.mjs",
-  "test/studio-understanding.browser.mjs",
-  "test/studio-a11y.browser.mjs",
-  "test/studio-scenario.browser.mjs",
-  "test/studio-recovery.browser.mjs",
-  "test/studio-investigate.browser.mjs",
-  "test/studio-first-use.browser.mjs",
-  "test/studio-block-editor.browser.mjs",
-  "test/studio-block-recovery.browser.mjs",
-  "test/studio-block-outcomes.browser.mjs",
-  "test/studio-block-resources.browser.mjs",
-  "test/studio-block-data-events.browser.mjs",
-  "test/studio-block-input-help.browser.mjs",
-  "test/studio-block-focus.browser.mjs",
-  "test/studio-declaration-authoring.browser.mjs",
-  "test/studio-operation-rules.browser.mjs",
-  "test/studio-operation-edit.browser.mjs",
-  "test/studio-component-contract.browser.mjs",
-  "test/studio-declaration-recovery.browser.mjs",
-  "test/studio-declaration-stale.browser.mjs",
-  "test/studio-declaration-imports.browser.mjs",
-  "test/studio-machine-authoring.browser.mjs",
-  "test/studio-domain-error.browser.mjs",
-  "test/studio-unused-scope.browser.mjs",
-  "test/studio-state-range.browser.mjs",
-  "test/studio-resource-edit.browser.mjs",
-  "test/studio-resource-edit-recovery.browser.mjs",
-  "test/studio-resource-merge.browser.mjs",
-  "test/studio-type-authoring.browser.mjs",
-  "test/studio-type-choices.browser.mjs",
-  "test/studio-plan-versions.browser.mjs",
-  "test/studio-save-basics.browser.mjs",
-  "test/studio-two-tabs.browser.mjs",
-  "test/studio-recovery-ownership.browser.mjs",
-  "test/studio-preview-focus.browser.mjs",
-  "test/studio-virtual-reader.browser.mjs",
-  "test/studio-header-layout.browser.ts",
-  "test/studio-initialized-project.browser.mjs",
-  "test/studio-project-setup.browser.mjs",
-  "test/studio-document-removal.browser.mjs",
-  "test/studio-editing-safety.browser.mjs",
-  "test/studio-architecture.browser.mjs",
-  "test/studio-architecture-import.browser.mjs",
-  "test/studio-import-resolution.browser.mjs",
-  "test/studio-readability.browser.ts",
-  "test/studio-architecture-create-only.browser.mjs",
-  "test/studio-architecture-loading.browser.mjs",
-  "test/studio-architecture-checkpoint.browser.mjs",
-  "test/studio-architecture-rebase.browser.mjs",
-  "test/studio-architecture-history.browser.mjs",
-  "test/studio-v3-bundle.browser.mjs",
-  "test/studio-architecture-work.browser.ts",
-  "test/studio-architecture-recovery.browser.mjs",
-  "test/studio-architecture-conflict.browser.mjs",
-  "test/studio-architecture-navigation.browser.mjs",
-  "test/studio-trial.browser.mjs",
-  "test/studio-trial-edit-race.browser.mjs",
-  "test/studio-trial-assumptions.browser.mjs",
-  "test/studio-completion.browser.mjs",
-  "test/studio-completion-position.browser.mjs",
-  "test/studio-project-interface.browser.mjs",
-  "test/studio-recipe-outcomes.browser.mjs",
-  "test/studio-rich-interface.browser.mjs",
-  "test/studio-type-field-edits.browser.mjs",
-  "test/studio-guide-layout.browser.mjs",
-  "test/studio-interface-edit.browser.mjs",
-  "test/studio-interface-scale.browser.mjs",
-  "test/studio-large-sources.browser.ts",
-  "test/studio-shape-limit.browser.mjs",
-  "test/studio-retitled-link.browser.mjs",
-  "test/studio-crlf-review.browser.mjs",
-  "test/studio-search-pages.browser.ts",
-  "test/studio-document-reader.browser.mjs",
-  "test/studio-document-browsing.browser.ts",
-  "test/studio-source-planning.browser.mjs",
-  "test/studio-source-subset.browser.mjs",
-  "test/studio-stale-source-review.browser.mjs",
-  "test/studio-source-selection-cache.browser.mjs",
-  "test/studio-fork-attention.browser.mjs",
-  "test/studio-source-reopen.browser.mjs",
-  "test/studio-deleted-buffer.browser.mjs",
-  "test/studio-report-import-keyboard.browser.mjs",
-  "test/studio-source-repair.browser.mjs",
-  "test/studio-setup-conflict.browser.mjs",
-  "test/studio-source-profile.browser.mjs",
-  "test/studio-new-form-types-recovery.browser.mjs",
-  "test/studio-interface-resume.browser.mjs",
-  "test/studio-interface-merge.browser.mjs",
-  "test/studio-planning-a11y.browser.mjs",
-  "test/studio-link-repair.browser.mjs",
-  "test/studio-legacy-review.browser.mjs",
-  "test/studio-evidence-revision.browser.mjs",
-
-  "test/studio-shared-interface.browser.mjs",
-  "test/studio-reuse-type.browser.mjs",
-  "test/studio-branches.browser.mjs",
-  "test/studio-new-form-recovery.browser.mjs",
-  "test/studio-foreign-draft.browser.mjs",
-  "test/studio-output-plugin.browser.mjs",
-  "test/studio-contracts-regeneration.browser.mjs",
-  "test/studio-implementation-check.browser.mjs",
-  "test/studio-committed-recovery.browser.mjs",
-  "test/studio-code-graph.browser.mjs",
-];
+const files = browserJourneys();
 const from = process.argv.indexOf("--from");
 const start = from < 0 ? 0 : files.indexOf(process.argv[from + 1]);
 if (start < 0) throw Error("Unknown GUI test passed to --from");
@@ -143,15 +38,8 @@ const countArg = process.argv.indexOf("--count");
 const count = countArg < 0 ? files.length : Number(process.argv[countArg + 1]);
 if (!Number.isSafeInteger(count) || count < 1 || count > files.length)
   throw Error("Choose a positive --count within the registered journey list.");
-const journeys = readdirSync("test")
-  .map((name) => "test/" + name)
-  .filter(isBrowserJourney);
-const unregistered = journeys.filter((file) => !files.includes(file));
-if (unregistered.length)
-  throw Error("Register these GUI journeys: " + unregistered.join(", "));
-if (files.length !== new Set(files).size || files.length !== journeys.length)
-  throw Error("Check the GUI journey list for duplicate or missing files.");
-// --shard=k/n: every n-th journey from the k-th, for parallel CI jobs.
+// --shard=k/n: for parallel CI jobs, shared out by how long each took when it
+// was last measured (scripts/test/journey-times.ts), the longest first.
 const shardArg = process.argv.find((arg) => arg.startsWith("--shard="));
 const [shard, shards] = shardArg
   ? shardArg.slice("--shard=".length).split("/").map(Number)
@@ -163,9 +51,10 @@ if (
   !(shard >= 1 && shard <= shards)
 )
   throw Error("Choose --shard=k/n with 1 <= k <= n.");
-const selected = files
-  .slice(start, start + count)
-  .filter((_, index) => index % shards === shard - 1);
+const wanted = files.slice(start, start + count);
+const selected = shardArg
+  ? balanced(journeyTimes(wanted), shards)[shard - 1].files
+  : wanted;
 if (!selected.length) throw Error("No GUI journeys selected.");
 const evidenceArg = process.argv.indexOf("--evidence-dir");
 const evidenceRoot =
@@ -288,6 +177,8 @@ for (const file of selected) {
     error: result.error?.message ?? null,
     log: basename(file) + ".log",
   });
+  const seconds = (Date.now() - Date.parse(started)) / 1000;
+  console.log(`${seconds.toFixed(1)} s ${file}`);
   publish();
   if (result.status !== 0) {
     console.error(

@@ -11,3 +11,10 @@ export function unitFiles(): string[] {
 export function isBrowserJourney(file: string): boolean {
   return /^test\/[^/]+\.browser\.(mjs|ts)$/.test(file) && !file.includes("..");
 }
+
+export function browserJourneys(): string[] {
+  return readdirSync("test")
+    .map((name) => `test/${name}`)
+    .filter(isBrowserJourney)
+    .sort();
+}
