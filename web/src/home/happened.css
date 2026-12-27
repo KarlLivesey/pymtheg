@@ -70,7 +70,7 @@
 .happened-days {
   margin: 0;
 }
-.home .happened-days ol {
+figure.happened-days ol {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
@@ -138,17 +138,67 @@ a.happened-line:hover > span {
   gap: var(--space-1);
   align-items: center;
 }
+.day-by-day {
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 720px);
+  gap: var(--space-6) var(--space-8);
+  align-content: start;
+  align-items: start;
+  flex: 1 0 auto;
+  padding: var(--space-4) var(--space-4) var(--space-8);
+  background: var(--surface);
+}
+.day-by-day > header {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+  justify-items: start;
+}
+.day-by-day :is(h2, p) {
+  margin: 0;
+}
+.day-by-day h2 {
+  font-size: var(--text-title);
+  line-height: 1.3;
+}
+.day-by-day :is(ul, ol) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.day-by-day .home-quiet {
+  color: var(--ink-2);
+}
+.day-numbers,
+.day-lines {
+  display: grid;
+  gap: var(--space-4);
+}
+.day-lines:focus,
+.day-lines li:focus {
+  outline: none;
+}
+.day-lines > .button {
+  justify-self: start;
+}
 @media (max-width: 1200px) {
   .home-now {
     min-height: 82px;
   }
 }
 @media (max-width: 920px) {
+  .day-by-day {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: var(--space-3);
+  }
   .home-now {
     padding-inline: var(--space-3);
   }
 }
 @media (max-width: 700px) {
+  .day-by-day {
+    min-height: calc(100vh - 100px);
+  }
   .home-now {
     min-height: 128px;
   }

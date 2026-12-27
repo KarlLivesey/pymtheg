@@ -49,7 +49,7 @@ import {
   forkDesignLoadOr,
 } from "./design-load-process.js";
 import { holdPlanning } from "./planning-watch.js";
-import { pageFor, preferencesRoute } from "./preferences.js";
+import { markOf, pageFor, preferencesRoute } from "./preferences.js";
 import { architectureHead, withReaderLeases } from "../architecture/access.js";
 import { here, leave } from "./visit.js";
 import { lastPlanRead } from "../architecture/design-last-plan.js";
@@ -104,6 +104,9 @@ export async function startStudio(options: {
     assets =
       options.assets ??
       fileURLToPath(new URL("../../dist-web/", import.meta.url));
+  // Once: a folder that gets its ID while Studio runs (the plan's second save
+  // gives one) is still the same project, and what was typed stays with it.
+  const mark = markOf(root);
   const codeGraph = codeGraphJobs(root);
   // Auto-sync: a failure to start it leaves the graph as the last index left it.
   const sync = options.autoSync
@@ -286,7 +289,7 @@ export async function startStudio(options: {
       );
       res.end(
         extname(path) === ".html"
-          ? pageFor(service.root, String(content))
+          ? pageFor(await mark, String(content))
           : content,
       );
     })().catch((error) =>

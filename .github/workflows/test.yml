@@ -169,11 +169,25 @@ jobs:
             fi
           } | sudo tee "$config" >/dev/null
           node node_modules/playwright/cli.js install --with-deps chromium
-      - run: npm run build:outputs
+      # From the last kept build, as the tests do.
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            dist
+            .tsbuildinfo
+          key: tsc-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
+          restore-keys: tsc-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-
+      - run: node scripts/test/quick-build.ts
       - name: Browser journeys (shard ${{ matrix.shard }} of 4)
         run: >-
           node scripts/gui-check.mjs --direct --shard=${{ matrix.shard }}/4
           --evidence-dir "$RUNNER_TEMP/gui"
+      # For scripts/test/journey-times.ts, which shares the journeys out.
+      - name: Keep how long each took
+        uses: actions/upload-artifact@v4
+        with:
+          name: journey-times-${{ matrix.shard }}
+          path: ${{ runner.temp }}/gui/journeys.json
       - name: Keep the journey logs
         if: failure()
         uses: actions/upload-artifact@v4

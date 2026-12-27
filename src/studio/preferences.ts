@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { userConfigDirectory } from "../project/local-trust.js";
+import { readWorkspace } from "../project/workspace.js";
 import { atomicWrite } from "../reporting/publish.js";
 import { hash, json } from "../shared/identity.js";
 import { body } from "./server-http.js";
@@ -51,15 +52,24 @@ function read(): Preferences {
   }
 }
 
-/** The page with the choices on its root element, and with a mark of the
- * project: a tab keeps by it what was typed there (web/src/tab-store.ts). It is
- * the same at every start, and says nothing of where the project is. */
-export function pageFor(root: string, page: string): string {
+/** A mark of a project, by which a tab keeps what was typed there
+ * (web/src/tab-store.ts): the same at every start, and it says nothing of where
+ * the project is. It is made of both, where that is and its ID: two worktrees
+ * share the ID, and another project can be put in the place of one. */
+export async function markOf(root: string): Promise<string> {
+  // One that is not set up, or cannot be read, has none.
+  const id = await readWorkspace(root).then(
+    (workspace) => workspace?.id ?? "",
+    () => "",
+  );
+  return hash(`Studio, a tab of ${root}\n${id}`).slice(0, 16);
+}
+/** The page with the choices, and the project's mark, on its root element. */
+export function pageFor(project: string, page: string): string {
   const chosen = Object.entries(read())
     .filter(([, value]) => value)
     .map(([name, value]) => ` data-${name}="${value}"`)
     .join("");
-  const project = hash(`Studio, a tab of ${root}`).slice(0, 16);
   return page.replace(/<html\b/, `<html data-project="${project}"${chosen}`);
 }
 
