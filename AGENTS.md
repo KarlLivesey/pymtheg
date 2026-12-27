@@ -29,7 +29,7 @@ is still unclear.
 - **No publishing, releases, tags or deployment** without Karl's own request.
   Karl publishes.
 - **Never use Karl's own browser.** Agents run their own headless browser
-  (Playwright on the dev server) for Studio checks.
+  (Playwright, through `pymtheg-browser`) for Studio checks.
 
 ## The standard for all work
 
@@ -94,8 +94,8 @@ builder and reviewer. They hold for each change, not for one task.
 - Judge file size by cohesion, coupling and testability. Explain why the
   responsibilities of a large or growing file belong together, and extract an
   independently verifiable responsibility when that makes the code simpler.
-- Use the project's own formatter and linter through its npm scripts, on the
-  dev server where the pinned versions are installed. A globally installed
+- Use the project's own formatter and linter through its npm scripts, in
+  the job runner where the pinned versions are installed. A globally installed
   tool of another version formats differently. Fix causes; do not silence new
   lint findings broadly.
 
@@ -180,23 +180,25 @@ builder and reviewer. They hold for each change, not for one task.
   Karl can resolve goes first, in plain words, until it is resolved. Report
   decisions; do not end an update with a request for approval.
 
-## The dev server
+## Running things
 
-- Heavy work never runs on the workstation (15 November 2026): dependency
-  installs, builds, the test suite, compiler checks (`go`, `cargo`, `rustc`),
-  grammar builds and corpus indexing. It runs on the dev server; when that is
-  too crowded on the MacBook; then on a Boat machine (26 December 2026).
-  From the worktree run
-  `pymtheg-dev --name <unique-name> -- <command>`; it mirrors the working
-  tree to the server and runs the command with the pinned toolchains.
-  Editing, git and `gh` stay local.
-- Use one mirror name per running job; never re-sync a name while a job runs
-  in it.
-- Pinned corpora on the server are clean and read-only: copy, never edit.
-  Use `$PYM_SCRATCH` for scratch.
-- Scratch left idle for two hours is deleted. A detached job keeps its scratch
-  alive (touch it periodically) and copies its results back as soon as it
-  finishes.
-- Stop a server job only after checking that its process's working directory
-  is inside your own mirror; never by script name. Clean finished mirrors with
-  `pymtheg-dev --name <name> --clean`.
+- **Every build, test and check goes through the shared job runner, with no
+  exception** (27 December 2026): dependency installs, builds, the test
+  suite, compiler checks (`go`, `cargo`, `rustc`), browser journeys, grammar
+  builds and corpus indexing. Nothing of it runs on the workstation, and
+  nobody starts it by hand on another machine. Editing, git and `gh` stay
+  local.
+- From the worktree: `pymtheg-run [--cpus N] [--mem 8G] -- <command>` for
+  builds, checks and tests; `pymtheg-browser <journey>...` or
+  `pymtheg-browser -- <command>` for what needs the built tree and Chromium.
+  Both send the tree as it stands, without ignored files, and end with the
+  command's own exit code. There is no network inside: begin with
+  `npm ci --offline`.
+- A job may wait in the queue. Set no time limit of your own around it, and
+  do not start it a second time.
+- When something needed is missing there, say so and do the other work first;
+  do not go around the runner.
+- A result counts only with the real outcome: pass the exit code of the tests
+  on, and report nothing as passed that did not run.
+- Pinned corpora are read-only: copy, never edit.
+- Stop only a job that is your own.
