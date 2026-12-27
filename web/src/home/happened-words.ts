@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What happened, in numbers and in words, from what was counted.
 import type { Happened } from "../../../src/architecture/happened";
-import type { PlanListVersion } from "../../../src/shared/plan-list";
+import type { PlanList } from "../../../src/shared/plan-list";
 import { dayName } from "./moment";
 import type { Period } from "./periods";
 
@@ -16,6 +16,8 @@ export interface Count {
   name: string;
   /** From when it is known at all, where that is within the time. */
   knownFrom: string | undefined;
+  /** Within the period: there can be more than is counted. */
+  isPart: boolean;
 }
 
 const many = (n: number, one: string, more: string) =>
@@ -43,6 +45,7 @@ export function countsOf(found: Happened, period: Period): Count[] {
       name: name(now),
       before: period.before && !knownFrom ? counts[0] : undefined,
       knownFrom,
+      isPart: !!knownFrom && knownFrom > period.bounds[from]!,
     };
   };
   const { built, changes, answered } = found;
@@ -83,11 +86,13 @@ export const beforeWords = (
 /** All of it in one sentence. What is said to have happened is the same number
  * that stands in the column, of the same time. */
 export function sentenceOf(
-  version: PlanListVersion | undefined,
+  /** None while the plan is not read, or cannot be. */
+  list: PlanList | null,
   found: Happened | null,
   period: Period,
   waiting: number,
 ): string {
+  const version = list?.version;
   const parts: string[] = [];
   if (version?.open && version.total > 0)
     parts.push(
@@ -96,19 +101,26 @@ export function sentenceOf(
   if (found) {
     const { changes } = found;
     const counts = countsOf(found, period),
-      of = (kind: Kind) => counts.find((one) => one.kind === kind)?.now ?? 0;
-    if (of("built"))
+      of = (kind: Kind) => counts.find((one) => one.kind === kind);
+    const built = of("built"),
+      reached = of("changes");
+    if (built?.now)
       parts.push(
-        `${many(of("built"), "record got its", "records got their")} code ${period.said}`,
+        `${many(built.now, "record got its", "records got their")} code ${period.said}`,
       );
-    else if (of("changes") && "branch" in changes)
+    else if (reached?.now && "branch" in changes)
       parts.push(
-        `${many(of("changes"), "change", "changes")} reached ${changes.branch} ${period.said}`,
+        `${reached.isPart ? "at least " : ""}${many(reached.now, "change", "changes")} reached ${changes.branch} ${period.said}`,
       );
   }
   if (waiting)
     parts.push(`${many(waiting, "question waits", "questions wait")} for you`);
-  if (!parts.length) return "";
+  if (!parts.length)
+    return version?.open
+      ? `${version.title || version.id} has no records yet.`
+      : list
+        ? "No version is open."
+        : "";
   const last = parts.length > 1 ? parts.pop()! : undefined;
   const all = parts.join("; ") + (last ? `, and ${last}` : "");
   return `${all.charAt(0).toUpperCase()}${all.slice(1)}.`;

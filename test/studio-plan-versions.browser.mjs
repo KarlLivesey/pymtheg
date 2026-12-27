@@ -160,6 +160,9 @@ try {
     /^yesterday: 1$/,
     /^today: 1$/,
   ]);
+  await expect(home).toContainText(
+    "at least 2 changes reached main in the last 7 days",
+  );
   await page.unroute("**/api/happened?*");
   await past.getByRole("button", { name: "30 days", exact: true }).click();
   await numbers.getByRole("button", { name: /questions answered/ }).click();

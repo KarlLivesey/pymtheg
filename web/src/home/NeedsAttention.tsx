@@ -61,7 +61,7 @@ export function NeedsAttention({
         )}
       </header>
       {!value ? (
-        <NotRead error={list.error} rows={3} onRetry={onRetry} />
+        <NotRead error={list.error} rows={2} onRetry={onRetry} />
       ) : (
         <>
           {value.items.length > 0 && (

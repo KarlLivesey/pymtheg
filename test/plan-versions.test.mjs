@@ -4921,12 +4921,19 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       ["main", [0, 1, 2], undefined],
     );
     assert.deepEqual(reached.latest, [
-      { at: day(12), title: "Begin the next", isMerge: false },
       { at: day(17), title: "Correct a word", isMerge: false },
       { at: day(16), title: "Count faster", isMerge: false, number: "#8" },
       { at: day(15), title: "Count from one", isMerge: true, number: "#7" },
+      { at: day(12), title: "Begin the next", isMerge: false },
       { at: day(10), title: "Begin", isMerge: false },
     ]);
+    // What is counted and what is listed are of one list.
+    const { changes: one } = await happened({
+      ...options,
+      bounds: [day(14)],
+      most: 1,
+    });
+    assert.deepEqual([one.counts, one.latest], [[3], [reached.latest[0]]]);
     // Cut off by a shallow clone, it is known only from there.
     const cutAt = execFileSync("git", ["rev-parse", "main~2"], { cwd: root });
     await writeFile(join(root, ".git/shallow"), cutAt);

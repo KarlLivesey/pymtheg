@@ -54,7 +54,7 @@ async function mainBranch(root: string, signal?: AbortSignal) {
     root,
     [
       "for-each-ref",
-      "--format=%(refname)%1f%(symref)",
+      "--format=%(refname)%1f%(symref)%1f%(objectname)",
       "refs/remotes",
       "refs/heads",
     ],
@@ -64,8 +64,11 @@ async function mainBranch(root: string, signal?: AbortSignal) {
   const all = refs
     .split("\n")
     .filter(Boolean)
-    .map((line) => line.split(FIELD) as [name: string, leadsTo: string]);
-  const names = new Set(all.map(([name]) => name));
+    .map(
+      (line) =>
+        line.split(FIELD) as [name: string, leadsTo: string, commit: string],
+    );
+  const names = new Map(all.map(([name, , commit]) => [name, commit]));
   const remote = all.find(
     ([name, leadsTo]) =>
       /^refs\/remotes\/[^/]+\/HEAD$/.test(name) && names.has(leadsTo),
@@ -85,14 +88,16 @@ async function mainBranch(root: string, signal?: AbortSignal) {
     };
   }
   const own = `refs/heads/${name}`;
-  if (!remote) return { ref: own, name };
+  if (!remote) return { ref: own, name, commit: names.get(own) };
   const isAhead =
     names.has(own) &&
     (await git(root, ["merge-base", "--is-ancestor", remote, own], signal)) !==
       undefined;
-  return { ref: isAhead ? own : remote, name };
+  const ref = isAhead ? own : remote;
+  return { ref, name, commit: names.get(ref) };
 }
 
+const isoOf = (seconds: number) => new Date(seconds * 1000).toISOString();
 /** A merge says in its text what it brings; its subject says which branch. */
 function changeOf(line: string): MainChange {
   const [at = "", parents = "", subject = "", body = ""] = line.split(FIELD);
@@ -100,13 +105,16 @@ function changeOf(line: string): MainChange {
     said = isMerge ? body.split("\n").find((one) => one.trim()) : undefined,
     number = /#\d+\b/.exec(subject)?.[0];
   return {
-    at: new Date(at).toISOString(),
+    at: isoOf(Number(at)),
     title: (said ?? subject.replace(/\s*\(#\d+\)$/, "")).trim().slice(0, 300),
     isMerge,
     ...(number ? { number } : {}),
   };
 }
 
+/** What was read, for Home that asks once a minute. */
+const kept = new Map<string, MainChanges>();
+const keptMost = 8;
 /** The changes since `from`, and the newest `most`. Undefined where there is
  * no Git, or it gave no answer. */
 export async function changesToMain(
@@ -120,36 +128,67 @@ export async function changesToMain(
   if (!folder) return undefined;
   const main = await mainBranch(root, signal);
   if (!main) return undefined;
-  const { ref, name: branch } = main;
+  const { ref, name: branch, commit: at } = main;
   if (!ref) return { branch, times: [], latest: [] };
-  const log = (...args: string[]) =>
-    git(root, ["log", ref, "--first-parent", ...args, "--"], signal);
-  const times = `--format=%cI${FIELD}%H`;
-  const [since, newest] = await Promise.all([
-    // A commit older than the time does not end it: a history made anew can
-    // have one between newer ones. Git before 2.37 cannot do that.
-    log(`--since-as-filter=${from}`, times).then(
-      (read) => read ?? log(`--since=${from}`, times),
-    ),
-    log(`-n${most}`, `--format=%cI${FIELD}%P${FIELD}%s${FIELD}%b${END}`),
-  ]);
-  if (since === undefined || newest === undefined) return undefined;
-  const lines = since
+  const shallow = join(commonDirectory(folder), "shallow"),
+    cutText = existsSync(shallow) ? readFileSync(shallow, "utf8") : "";
+  // The same as long as the branch is where it was.
+  const key = at && [folder, ref, at, from, most, cutText].join("\n"),
+    known = key ? kept.get(key) : undefined;
+  if (known) return known;
+  // The whole line, once: a history made anew can have an older time between
+  // newer ones, so where to stop is not known before.
+  const line = await git(
+    root,
+    ["log", at ?? ref, "--first-parent", "--format=%ct %H", "--"],
+    signal,
+  );
+  if (line === undefined) return undefined;
+  // As numbers: a long line is read in one go, with others waiting.
+  const all = line
     .split("\n")
     .filter(Boolean)
-    .map((line) => line.split(FIELD) as [at: string, commit: string]);
-  const shallow = join(commonDirectory(folder), "shallow");
-  const cuts = existsSync(shallow)
-    ? readFileSync(shallow, "utf8").split("\n")
-    : [];
-  const cutAt = lines.find(([, commit]) => cuts.includes(commit))?.[0];
-  return {
+    .map((one) => {
+      const gap = one.indexOf(" ");
+      return { at: Number(one.slice(0, gap)), commit: one.slice(gap + 1) };
+    });
+  const newestFirst = all.toSorted((a, b) => b.at - a.at),
+    shown = newestFirst.slice(0, most).map(({ commit }) => commit);
+  const said = shown.length
+    ? await git(
+        root,
+        [
+          "log",
+          "--no-walk=unsorted",
+          `--format=%ct${FIELD}%P${FIELD}%s${FIELD}%b${END}`,
+          ...shown,
+          "--",
+        ],
+        signal,
+      )
+    : "";
+  if (said === undefined) return undefined;
+  const cuts = cutText.split("\n").filter(Boolean);
+  const cut = cuts.length
+    ? all.find(({ commit }) => cuts.includes(commit))
+    : undefined;
+  const cutAt = cut && isoOf(cut.at),
+    begins = Date.parse(from) / 1000,
+    older = newestFirst.findIndex(({ at }) => at < begins);
+  const found: MainChanges = {
     branch,
-    times: lines.map(([at]) => new Date(at).toISOString()),
-    latest: newest
+    times: newestFirst
+      .slice(0, older < 0 ? undefined : older)
+      .map(({ at }) => isoOf(at)),
+    latest: said
       .split(END)
       .filter((one) => one.trim())
       .map((one) => changeOf(one.trimStart())),
-    ...(cutAt ? { knownFrom: new Date(cutAt).toISOString() } : {}),
+    ...(cutAt && cutAt >= from ? { knownFrom: cutAt } : {}),
   };
+  if (key) {
+    kept.set(key, found);
+    if (kept.size > keptMost) kept.delete(kept.keys().next().value!);
+  }
+  return found;
 }

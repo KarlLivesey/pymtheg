@@ -139,7 +139,7 @@ export function Home({
           {failed && <NotRead error={failed} rows={0} onRetry={retry} />}
           <HappenedNow
             sentence={sentenceOf(
-              nextRead.value?.version,
+              nextRead.value,
               happened.value,
               told,
               waiting.count,
@@ -194,6 +194,24 @@ export function Home({
       </div>
       {!begins && (
         <div className="home-beside">
+          {/* What is wrong comes first, and waits for nothing else. */}
+          <NeedsAttention
+            list={wrong}
+            designs={designs}
+            onDesign={onDesign}
+            onDesigns={onDesigns}
+            openReviews={
+              reviews.value?.gates.filter((g) => g.accepted < g.targets)
+                .length ?? 0
+            }
+            reviewsError={reviews.error}
+            onReviews={() => onPlan("versions", undefined, "reviews")}
+            onCodeRead={onCodeRead}
+            onOpen={onRecord}
+            onAll={() => onPlan("attention", { withoutQuestions: true })}
+            onWithoutCheck={() => onPlan("attention", { withoutCheck: true })}
+            onRetry={retry}
+          />
           <WhatHappened
             read={happened}
             periods={periods}
@@ -206,26 +224,6 @@ export function Home({
             onHistory={() => onPlan("changes")}
             onRetry={retry}
           />
-          {/* Below what is still read it would be pushed down. */}
-          {(happened.value || happened.error) && (
-            <NeedsAttention
-              list={wrong}
-              designs={designs}
-              onDesign={onDesign}
-              onDesigns={onDesigns}
-              openReviews={
-                reviews.value?.gates.filter((g) => g.accepted < g.targets)
-                  .length ?? 0
-              }
-              reviewsError={reviews.error}
-              onReviews={() => onPlan("versions", undefined, "reviews")}
-              onCodeRead={onCodeRead}
-              onOpen={onRecord}
-              onAll={() => onPlan("attention", { withoutQuestions: true })}
-              onWithoutCheck={() => onPlan("attention", { withoutCheck: true })}
-              onRetry={retry}
-            />
-          )}
         </div>
       )}
     </section>
