@@ -6,31 +6,45 @@
   color: var(--ink-2);
   overflow-wrap: normal;
 }
-.state-mark svg {
+.slate {
   flex: none;
-  fill: currentColor;
+  overflow: visible;
+  fill: var(--slate);
 }
-.state-mark .ring {
+.slate .open {
   fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
+  stroke: var(--slate-open);
+  stroke-width: 1.4;
 }
-.state-mark .tick {
+.slate .tick {
   fill: none;
   stroke: var(--surface);
-  stroke-width: 1.6;
+  stroke-width: 1.7;
 }
-.state-mark.good {
-  color: var(--built);
+.slate .slipped {
+  stroke: var(--slate-waits-edge);
+  stroke-width: 1.5;
 }
-.state-mark.look {
-  color: var(--lichen);
+.slate .waits {
+  fill: var(--slate-waits);
+  stroke: var(--slate-waits-edge);
+  stroke-width: 1.4;
+}
+.slate .hole {
+  fill: var(--surface);
 }
 @media (forced-colors: active) {
-  .state-mark {
-    color: CanvasText;
+  .slate {
+    fill: CanvasText;
   }
-  .state-mark .tick {
+  .slate :is(.open, .slipped, .waits, .hole) {
+    stroke: CanvasText;
+  }
+  .slate :is(.tick, .waits) {
+    fill: Canvas;
     stroke: Canvas;
+  }
+  .slate .waits {
+    stroke: CanvasText;
   }
 }

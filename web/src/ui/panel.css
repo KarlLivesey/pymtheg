@@ -14,7 +14,8 @@
   align-items: baseline;
   gap: 0 var(--space-2);
   margin: 0;
-  font-size: var(--text-lead);
+  font-family: var(--title);
+  font-size: var(--text-group);
 }
 .panel > h2 > span {
   color: var(--ink-2);

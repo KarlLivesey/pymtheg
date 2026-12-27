@@ -9,7 +9,6 @@ import type { useRunCancellation } from "./WorkspaceToolbar";
 import { findingsByFile, questionsOf } from "../../src/shared/design-findings";
 import { basename, relativePath, runProgress } from "./app-helpers";
 import { Menu, type MenuAction } from "./ui/Menu";
-import { StateMark } from "./ui/StateMark";
 import type { ShownState } from "./ui/state";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
 
@@ -140,6 +139,26 @@ function countsOf(
   return { open: here, beside };
 }
 
+/** A slate is a record. How a check went has a sign of its own: passed, to be
+ * looked at, or on its way. */
+const RunSign = ({ tone }: { tone: ShownState["tone"] }) => (
+  <svg
+    className={`run-sign ${tone}`.trim()}
+    viewBox="0 0 14 14"
+    width="14"
+    height="14"
+    aria-hidden="true"
+  >
+    {tone === "good" ? (
+      <path d="M2.5 7.4l3 3 6-6.6" />
+    ) : tone === "look" ? (
+      <circle cx="7" cy="7" r="3" />
+    ) : (
+      <circle cx="7" cy="7" r="4.6" strokeDasharray="3 2" />
+    )}
+  </svg>
+);
+
 function Mark({
   box,
   whole,
@@ -164,11 +183,12 @@ function Mark({
         className="button quiet in-bar"
         title={whole}
         label={
-          <StateMark state={mark}>
+          <span className="run-said">
+            <RunSign tone={mark.tone} />
             {/* Where there is little room the name is cut, not the outcome. */}
             <span className="run-mark-file">{file}:</span>
             <span className="run-mark-said">{mark.word}</span>
-          </StateMark>
+          </span>
         }
         items={items}
       />
