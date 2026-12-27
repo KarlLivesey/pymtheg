@@ -14,6 +14,7 @@ import {
   scenarioGuidance,
 } from "../../src/reporting/explain";
 import {
+  findingAt,
   groupFindings,
   type FindingPlace,
 } from "../../src/reporting/finding-list";
@@ -165,8 +166,8 @@ export function FindingsView({
   const wentTo = useRef(goneTo);
   const giveWay = useEffectEvent(() => {
     const span = goneTo?.finding;
-    const isIt = (one: Finding) => one.span === span;
-    if (span && all.some(isIt) && !findings.some(isIt)) onResetFilters();
+    const asked = span && findingAt(all, span);
+    if (asked && !findings.includes(asked)) onResetFilters();
   });
   useEffect(() => {
     if (wentTo.current === goneTo) return;

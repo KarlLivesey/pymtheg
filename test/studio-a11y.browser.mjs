@@ -34,6 +34,26 @@ try {
   });
   const page = await context.newPage();
   await page.addInitScript(() => {
+    // The events of a check can be held back until its last one is here.
+    const { read } = ReadableStreamDefaultReader.prototype,
+      ahead = [];
+    ReadableStreamDefaultReader.prototype.read = async function () {
+      if (ahead.length) return ahead.shift();
+      const next = await read.call(this);
+      if (!globalThis.__pymHeld) return next;
+      const text = new TextDecoder();
+      let part = next,
+        said = "";
+      for (;;) {
+        ahead.push(part);
+        said += text.decode(part.value, { stream: true });
+        if (/"status":\s*"completed"/.test(said)) break;
+        part = await read.call(this);
+      }
+      globalThis.__pymHeld.arrived = true;
+      await globalThis.__pymHeld.released;
+      return ahead.shift();
+    };
     globalThis.__pymCspViolations = [];
     document.addEventListener("securitypolicyviolation", (event) => {
       globalThis.__pymCspViolations.push({
@@ -247,6 +267,11 @@ try {
   });
   await inLine("Undo").click();
   await expect(source).not.toContainText("a wrong touch");
+  await page.evaluate(() => {
+    const held = {};
+    held.released = new Promise((resolve) => (held.release = resolve));
+    globalThis.__pymHeld = held;
+  });
   await inLine("Check").click();
   await expect(source).toBeFocused();
   await inLine("Done").click();
@@ -256,7 +281,16 @@ try {
   const opened = places.and(page.locator("[aria-expanded=true]"));
   await showSide(page, "Results");
   await page.getByRole("button", { name: "Trace", exact: true }).click();
-  await looks.press("Enter");
+  // It is pressed when the check has ended and is not drawn yet.
+  await page.waitForFunction(() => globalThis.__pymHeld.arrived);
+  await looks.evaluate(async (button) => {
+    const { release } = globalThis.__pymHeld;
+    globalThis.__pymHeld = undefined;
+    release();
+    // All of it is read in this turn, before anything is drawn.
+    for (let i = 0; i < 200; i++) await null;
+    button.click();
+  });
   await expect(opened).toBeVisible();
   await expect(page.locator(".source-finding")).toBeHidden();
   await page.setViewportSize(wide);

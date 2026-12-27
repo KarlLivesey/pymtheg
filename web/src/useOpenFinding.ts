@@ -11,6 +11,7 @@ import {
   type RefObject,
 } from "react";
 import {
+  findingAt,
   sameFinding,
   type FindingGroup,
 } from "../../src/reporting/finding-list";
@@ -50,7 +51,15 @@ export function useOpenFinding(
   const [gone, setGone] = useState<{ to: SourceRange | null; in: unknown }>();
   if (goneTo !== gone?.to || (gone.in && gone.in !== groups)) {
     const span = goneTo?.finding;
-    const place = span && places().find(({ finding }) => finding.span === span);
+    // A press can come when another check has ended and is not drawn yet.
+    const all = places();
+    const finding =
+      span &&
+      findingAt(
+        all.map((place) => place.finding),
+        span,
+      );
+    const place = finding && all.find((one) => one.finding === finding);
     if (place) setOpen(place.name);
     setGone({ to: goneTo, in: span && !place ? groups : undefined });
   }
