@@ -457,15 +457,20 @@ function markedLast(
   waits: ReadonlyMap<string, ReadonlyMap<string, string>>,
   isMarked: (item: string) => boolean,
 ): readonly string[] {
-  const behind = new Set<string>();
-  for (const item of sequence)
-    if (
-      isMarked(item) ||
-      [...waits.get(item)!.keys()].some((on) => behind.has(on))
-    )
-      behind.add(item);
+  const behind = new Set(sequence.filter(isMarked));
+  // Once is not enough where some wait for each other: one of them can stand
+  // before the one that waits for a marked one.
+  for (let before = 0; before < behind.size; ) {
+    before = behind.size;
+    for (const item of sequence)
+      if ([...waits.get(item)!.keys()].some((on) => behind.has(on)))
+        behind.add(item);
+  }
   return behind.size
-    ? [...sequence.filter((item) => !behind.has(item)), ...behind]
+    ? [
+        ...sequence.filter((item) => !behind.has(item)),
+        ...sequence.filter((item) => behind.has(item)),
+      ]
     : sequence;
 }
 
